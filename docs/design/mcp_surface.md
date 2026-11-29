@@ -3082,9 +3082,10 @@ were not, and "Samples of … computed the same results at the assign points
 listed for them" when other points differ; on a job with runs still to finish
 it says "so far". At most ten points are listed, in the order the cases ran,
 with `points_truncated` giving how many there are. A produced sample with no
-digest (recorded before samples were compared, or a raw the reader cannot
-walk to its end) at a point with another produced sample is counted in a
-`samples_not_compared` observation. Neither observation appears when every
+digest (recorded before samples were compared, a sample whose results were
+recovered after the process running it stopped, or a raw the reader cannot
+walk to its end within the limits it reads with) at a point with another
+produced sample is counted in a `samples_not_compared` observation. Neither observation appears when every
 sample was compared and no point computed one result.
 
 ### A.2 Recipe

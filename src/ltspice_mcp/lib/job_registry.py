@@ -227,7 +227,7 @@ class JobRegistry:
         Registry mutations are loop-only, the same contract that governs the
         cached editors (see ``tools/_base.py``): a worker thread swapping an
         entry could race a loop-side transition on the same job. So an off-loop
-        caller — a resource read, a preload — gets the record it just read as a
+        caller — a resource read — gets the record it just read as a
         read-only view and the registry is left untouched; the next on-loop
         resolution adopts it. This is the ONLY place that decides between the
         two, so no caller can quietly pick the other answer.
@@ -631,8 +631,7 @@ class JobRegistry:
         or the store holds no record naming it. Jobs in non-terminal states
         at load time are marked ``interrupted`` (their owning server is gone).
 
-        Synchronous — for off-loop callers (startup ``preload_recent``). On the
-        event loop use ``ensure_loaded_for_async`` so the store read (a glob +
+        Synchronous — for off-loop callers. On the event loop use ``ensure_loaded_for_async`` so the store read (a glob +
         JSON reads that stalls the whole loop on a wedged ``/mnt/c``) is offloaded.
         """
         resolved = self._claim_circuit_load(circuit_path)
@@ -689,7 +688,7 @@ class JobRegistry:
                 self.persist_job(experiment)
         self.observations.extend(observations)
 
-    def preload_recent(self, max_circuits: int = 10) -> int:
+    async def preload_recent(self, max_circuits: int = 10) -> int:
         """Eager-load persisted jobs for the ``max_circuits`` most recently
         touched circuits so first-tool-call latency doesn't spike.
 
@@ -699,15 +698,18 @@ class JobRegistry:
         side-effect. Failures for any one circuit are swallowed and logged
         — the lazy ``ensure_loaded_for`` path remains as a fallback.
 
-        Subsequent ``ensure_loaded_for`` calls for the same paths are
-        no-ops (deduped via ``_loaded_circuits``).
+        It runs on the event loop at startup, so the recent index and each
+        circuit's records are read in worker threads
+        (``ensure_loaded_for_async``); only the registry is updated on the
+        loop. Subsequent loads of the same paths are no-ops (deduped via
+        ``_loaded_circuits``).
         """
         if not self.persist_enabled or max_circuits <= 0:
             return 0
         try:
             from ltspice_mcp.lib import recent
 
-            entries = recent.load(prune_missing=True)[:max_circuits]
+            entries = (await asyncio.to_thread(recent.load, prune_missing=True))[:max_circuits]
         except Exception as e:
             logger.debug("preload_recent: failed to read recent index: %s", e)
             return 0
@@ -718,7 +720,7 @@ class JobRegistry:
             if not isinstance(raw_path, str):
                 continue
             try:
-                self.ensure_loaded_for(Path(raw_path))
+                await self.ensure_loaded_for_async(Path(raw_path))
                 loaded += 1
             except Exception as e:
                 logger.debug("preload_recent: skipped %s: %s", raw_path, e)

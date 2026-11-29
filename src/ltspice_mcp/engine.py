@@ -213,7 +213,9 @@ async def _bootstrap(
 
     preloaded = 0
     if config.persist_jobs and config.preload_recent_count > 0:
-        preloaded = state.job_registry.preload_recent(max_circuits=config.preload_recent_count)
+        preloaded = await state.job_registry.preload_recent(
+            max_circuits=config.preload_recent_count
+        )
     return BootstrapResult(state=state, preloaded_circuits=preloaded)
 
 
