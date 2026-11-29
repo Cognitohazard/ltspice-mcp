@@ -373,8 +373,9 @@ class FlatComponent:
 
     ``ref`` is the hierarchical device path (``X1.M2``), and ``written`` the
     same path as the cards write it (``Component.written``); ``nodes`` are the
-    flattened net names (internal subcircuit nets carry a unique
-    ``<instance-path>/<net>`` name so distinct instances never collide).
+    flattened net names (an internal subcircuit net is named after its
+    instance's path as written, :func:`inner_net_prefix`, so distinct
+    instances never collide).
     """
 
     ref: str
@@ -680,6 +681,15 @@ def part_key(ref: str) -> str:
     part has within its deck, where ``RLoad`` and ``R§Load`` are two parts.
     :func:`pair_parts` takes maps keyed by it."""
     return fold_name(ref.strip())
+
+
+def inner_net_prefix(written: str) -> str:
+    """What flattening puts before the name of a net inside the subcircuit
+    instance whose path the cards write as ``written`` (``X1.X§A``): the path
+    as :func:`part_key` keys a part, and ``/``. So ``XA`` and ``X§A``, two
+    instances of one deck, have nets of their own, as they are two parts to
+    :func:`pair_parts`."""
+    return f"{part_key(written)}/"
 
 
 def _normalize_value_text(text: str) -> str:
@@ -1282,8 +1292,9 @@ def flatten_graph(graph: NetlistGraph) -> FlatNetlist:
 
     Nested instances are expanded recursively. Each subcircuit's internal nets
     (those that are neither ports nor ground) get a unique flattened name keyed
-    on the instance path, so two instances of one subcircuit never share
-    internal nets. Leaf device refs become hierarchical paths (``X1.M2``).
+    on the instance path as written (:func:`inner_net_prefix`), so two
+    instances of one subcircuit never share internal nets, ``XA`` and ``X§A``
+    among them. Leaf device refs become hierarchical paths (``X1.M2``).
 
     An ``X`` instance whose subcircuit is undefined — inline and after every
     include has been followed — is emitted as a leaf black box (its instance
@@ -1429,7 +1440,9 @@ def _expand(
             written=path_text(child_written),
         )
     )
-    child_map = _build_child_net_map(sub, flat_nodes, path_text(child_path), global_nets, reader)
+    child_map = _build_child_net_map(
+        sub, flat_nodes, inner_net_prefix(path_text(child_written)), global_nets, reader
+    )
     for child in sub.components:
         _expand(
             child,
@@ -1459,10 +1472,10 @@ def _build_child_net_map(
 
     Ground stays ``0`` and a ``.global`` name stays itself; a port maps to the
     caller's already-flattened connection net; everything else is an internal
-    net, given a unique ``<prefix>/<net>`` name (prefix lowercased to stay
-    consistent with canonical net names).
+    net, named ``<prefix><net>`` with the instance's ``prefix``
+    (:func:`inner_net_prefix`).
     """
-    key = f"{fold_name(prefix)}/"
+    key = prefix
     bound = {fold_name(port): bound_ports[i] for i, port in enumerate(sub.ports)}
     net_map: dict[str, str] = {}
     for child in sub.components:
