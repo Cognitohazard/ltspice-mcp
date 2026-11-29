@@ -1513,6 +1513,17 @@ inputs = [
 ]
 keep = ["log"]
 
+[behaviour.log-meas-grid-stepped-values]
+summary = "The cells of the printed-measurement grid that the decks of log-meas-grid could not fill soundly: a FIND with no point in a stepped transient and in a stepped DC sweep whose signal is not 0 where the sweep starts (log/meas_grid_tran_step_find and log/meas_grid_dc_step_find read 0 there), and a TRIG/TARG in a stepped DC sweep that crosses both levels in every step (log/meas_grid_dc_step_value fails in step 2). Each deck states the values its recording must show."
+model = ["lib/log_parser.py", "lib/spice_lex_views.py", "lib/log_decode.py", "lib/metrics.py"]
+inputs = [
+    "log/meas_grid_dc_step_find_value.cir",
+    "log/meas_grid_dc_step_trig_targ.cir",
+    "log/meas_grid_tran_step_find_value.cir",
+]
+keep = ["log"]
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
 [behaviour.step-temp-upper-case]
 summary = "How the log and the raw name a temperature stepped as TEMP in upper case, beside raw/step_temp, which writes temp."
 model = ["lib/log_parser.py", "lib/step_values.py", "lib/step_values.py:step_axis_key", "lib/log_parser.py:read_step_line"]
@@ -4009,6 +4020,31 @@ refused = { ltspice17 = "XVII prints no result of a FIND with no point over a sw
 # every step.
 find_v = { form = "find", outcome = "step_zero", steps = [1, 2] }
 find_sz = { form = "find", outcome = "step_zero", steps = [1, 2] }
+
+[[grid.printed-measurement.cell]]
+cases = ["log/meas_grid_tran_step_find_value"]
+at = { analysis = "tran", stepped = "yes", printed = "table", outcome = "value" }
+# XVII prints no result of this form over a sweep (log/meas_grid_tran_step_find).
+refused = { ltspice17 = "XVII prints no result of a FIND with no point over a sweep." }
+[grid.printed-measurement.cell.items]
+# V(out) is v/2 at every point: the table must read 0.5 and 1.
+find_v = "find"
+
+[[grid.printed-measurement.cell]]
+cases = ["log/meas_grid_dc_step_find_value"]
+at = { analysis = "dc", stepped = "yes", printed = "table", outcome = "value" }
+# XVII prints no result of this form over a sweep (log/meas_grid_dc_step_find).
+refused = { ltspice17 = "XVII prints no result of a FIND with no point over a sweep." }
+[grid.printed-measurement.cell.items]
+# V(out) is v/2 at every point of the sweep: the table must read 0.5 and 1.
+find_v = "find"
+
+[[grid.printed-measurement.cell]]
+cases = ["log/meas_grid_dc_step_trig_targ"]
+at = { analysis = "dc", stepped = "yes", printed = "table", outcome = "value" }
+[grid.printed-measurement.cell.items]
+# Both levels are crossed in each step: the table must read 1 and 1.5.
+trig_targ_v = "trig_targ"
 
 [[grid.printed-measurement.cell]]
 cases = ["log/meas_grid_noise_value"]
