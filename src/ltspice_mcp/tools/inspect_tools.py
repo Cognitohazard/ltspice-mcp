@@ -337,7 +337,7 @@ async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
                             "type": "string",
                             "description": (
                                 "The node LTspice writes for this pin, which has nothing on "
-                                "it, where every such pin shares it (0 for an A-device)."
+                                "it: a name such as 0, or NC_nn where the exporter numbers it."
                             ),
                         },
                         "open_node_unknown": {
@@ -518,6 +518,10 @@ def _written_as_ground(node: OpenNode | None) -> bool:
     return node is not None and node.fixed is not None and is_ground(node.fixed)
 
 
+#: How many of the pins LTspice writes as node 0 a trace of ground names.
+_GROUND_PINS_NAMED = 10
+
+
 def _also_written_as_ground(nets: Nets) -> list[str]:
     """The hint of a trace of ground: the pins with nothing on them that
     LTspice writes as node 0 too, which the sheet's wiring does not join."""
@@ -527,7 +531,15 @@ def _also_written_as_ground(nets: Nets) -> list[str]:
     )
     if not pins:
         return []
-    named = ", ".join(pin.qualified_name for pin in pins)
+    named = ", ".join(pin.qualified_name for pin in pins[:_GROUND_PINS_NAMED])
+    if len(pins) > _GROUND_PINS_NAMED:
+        named += "; " + cap_note(
+            _GROUND_PINS_NAMED,
+            len(pins),
+            "pins",
+            'verify_circuit(checks=["layout"]) lists every one in its a_device_open_pins '
+            "findings",
+        )
     counted = (
         "1 A-device pin with nothing on it"
         if len(pins) == 1

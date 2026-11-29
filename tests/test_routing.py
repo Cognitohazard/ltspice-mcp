@@ -20,7 +20,10 @@ Point = tuple[int, int]
 def resistor(ref: str, x: int, y: int) -> Part:
     """An upright two-pin part: pins 48 above and below its origin, 32 wide."""
     return Part(
-        ref, box=BBox(x - 16, y - 48, x + 16, y + 48), pins=(("1", x, y - 48), ("2", x, y + 48))
+        ref,
+        box=BBox(x - 16, y - 48, x + 16, y + 48),
+        pins=(("1", x, y - 48), ("2", x, y + 48)),
+        element=ref[0],
     )
 
 

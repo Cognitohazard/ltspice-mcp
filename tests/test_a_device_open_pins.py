@@ -37,7 +37,7 @@ from ltspice_mcp.lib.simulator import symbol_library_for
 from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
-from tests._asc_ops import apply_ops, inspect_one, load_editor, sheet_findings
+from tests._asc_ops import apply_ops, inspect_one, load_editor, sha_of, sheet_findings
 from tests._schematic_fixtures import open_editor
 from tests.conftest import SyncApi
 from tests.ltspice_recorder import INPUTS
@@ -119,16 +119,6 @@ def test_every_other_recorded_letter_numbers_its_open_pins(build: str, case_id: 
         assert rec.export_instances(build, case_id)["q1"].nodes[3] == "0"
 
 
-def test_a_bipolar_transistor_is_compared_over_the_three_pins_its_symbol_draws():
-    pins = [((0, 0), ("q1", "C"), "Q"), ((0, 32), ("q1", "B"), "Q"), ((0, 64), ("q1", "E"), "Q")]
-    drawn = signature(pins, [], [])
-    assert {on_net for on_net, _names in drawn.groups} == {
-        frozenset({("q1", "C")}),
-        frozenset({("q1", "B")}),
-        frozenset({("q1", "E")}),
-    }
-
-
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_the_stock_and_gate_groups_as_ltspice_exported_it(build: str):
     """The build's own AND gate, whose symbol is not committed: eight pins of
@@ -160,7 +150,11 @@ def test_the_stock_and_gate_against_the_build(build: str, tmp_path: Path):
     shutil.copyfile(INPUTS / f"{case}.asc", sheet)
     editor = open_editor(sheet, library.for_sheet(sheet))
     pins = [
-        ((pin["x"], pin["y"]), (canon_ref(row["ref"]), str(pin["order"])), "A")
+        (
+            (pin["x"], pin["y"]),
+            (canon_ref(row["ref"]), str(pin["order"])),
+            element_class(editor, row["ref"]),
+        )
         for row in collect_component_geometry(editor)
         for pin in row["pins"]
     ]
@@ -220,27 +214,27 @@ def test_a_prefix_no_recording_establishes_leaves_the_pins_uncompared(tmp_path: 
 
 
 @pytest.mark.parametrize(
-    ("extra", "open_pins"),
+    ("extra", "open_pins", "node_0"),
     [
-        ("", ("3", "4", "6", "8")),
-        ("FLAG 64 96 p3\nFLAG 64 112 p4\nFLAG 128 64 p6\nFLAG 128 96 p8\n", None),
-        ("FLAG 64 96 c\n", ("4", "6", "8")),
-        ("FLAG 64 96 0\n", ("4", "6", "8")),
+        ("", ("3", "4", "6", "8"), "34568"),
+        ("FLAG 64 96 p3\nFLAG 64 112 p4\nFLAG 128 64 p6\nFLAG 128 96 p8\n", None, "5"),
+        ("FLAG 64 96 c\n", ("4", "6", "8"), "4568"),
+        ("FLAG 64 96 0\n", ("4", "6", "8"), "34568"),
     ],
     ids=["open", "all-wired", "labelled", "labelled-ground"],
 )
-def test_one_finding_names_the_open_pins(tmp_path: Path, extra: str, open_pins: Any):
+def test_one_finding_names_the_open_pins(
+    tmp_path: Path, extra: str, open_pins: Any, node_0: str
+):
+    """Every pin off node 0 is a node of its own; the open pins share node 0
+    with pin 5, which is on ground."""
     sheet = _sheet(tmp_path, OPEN_PIN + extra)
     for found in _both_tools(sheet):
         assert [one for one in found if one.rule == "floating_pin"] == []
         assert _open_pins(found) == ({"A1": open_pins} if open_pins else {})
-    if not extra:
-        assert _groups(sheet) == {
-            frozenset({"a1.1"}),
-            frozenset({"a1.2"}),
-            frozenset({"a1.3", "a1.4", "a1.5", "a1.6", "a1.8"}),
-            frozenset({"a1.7"}),
-        }
+    on_ground = frozenset(f"a1.{pin}" for pin in node_0)
+    others = {frozenset({f"a1.{pin}"}) for pin in "12345678" if pin not in node_0}
+    assert _groups(sheet) == {on_ground} | others
 
 
 def test_a_loose_wire_gives_the_pin_a_node_of_its_own(tmp_path: Path):
@@ -284,6 +278,10 @@ def test_the_open_pins_of_an_a_device_inside_a_block_are_the_subcircuits(
     top = rec.stage_sheet(build, "export/adevice_block_top", tmp_path)
     block = top.parent / "adevice_block.asc"
     assert _open_pins(sheet_findings(_editor(block))) == {"A1": tuple("234568")}
+    nets = sheet_nets(_editor(block)).nets
+    assert {pin.name: nets.open_node(pin) for pin in nets.pins if nets.open_node(pin)} == (
+        dict.fromkeys("234568", OpenNode(fixed="0"))
+    )
     assert _open_pins(sheet_findings(_editor(top))) == {}
     lines = rec.export_text(build, "export/adevice_block_top").splitlines()
     card = lines[lines.index(".subckt adevice_block IN OUT") + 1]
@@ -374,6 +372,7 @@ async def test_labelling_an_open_pin_ground_puts_it_on_ground(
         state_no_sim, sheet.name, [{"op": "add_net_label", "net": "0", "pin": "A1.3"}]
     )
     assert data["outcome"] == "complete", data
+    assert "short" not in str(data).lower(), data
     nets = sheet_nets(load_editor(state_no_sim, sheet))
     third = next(pin for pin in nets.pins if pin.name == "3")
     assert "0" in nets.texts(nets.of_pin(third))
@@ -474,12 +473,42 @@ async def _inspect_ground(state: SessionState, sheet: Path) -> list[str]:
 
 
 async def _python_api(state: SessionState, sheet: Path) -> list[str]:
+    """The Python API's ``verify_circuit``, ``inspect`` and ``edit_schematic``
+    each name the same four pins as their tools."""
+    api = SyncApi(state)
     data = await asyncio.to_thread(
-        lambda: SyncApi(state).verify_circuit(path=str(sheet), checks=["layout"])
+        lambda: api.verify_circuit(path=str(sheet), checks=["layout"])
     )
     rows = [f for f in data["findings"] if f["rule_id"] == "a_device_open_pins"]
     assert [row["evidence"]["detail"] for row in rows] == [DETAIL]
-    return _named_by(rows[0]["evidence"]["coords"])
+    named = _named_by(rows[0]["evidence"]["coords"])
+    queries = [{"kind": "net", "path": str(sheet), "at": f"A1.{name}"} for name in A8_PINS]
+    queries.append({"kind": "net", "path": str(sheet), "at": "0"})
+    results = (await asyncio.to_thread(lambda: api.inspect(queries=queries)))["results"]
+    assert [
+        f"A1.{name}"
+        for name, result in zip(A8_PINS, results[:-1], strict=True)
+        if [row.get("open_node") for row in result["data"]["pins"]] == ["0"]
+    ] == named
+    assert re.findall(r"A1\.\d", results[-1]["data"]["hint"]) == named
+    edited = await asyncio.to_thread(
+        lambda: api.edit_schematic(
+            path=sheet.name,
+            ops=[],
+            dry_run=True,
+            return_views=["pin_legend", "preexisting"],
+            expected_sha256=sha_of(sheet),
+        )
+    )
+    legend = edited["views"]["pin_legend"]["items"][0]["pins"]
+    assert [f"A1.{pin['name']}" for pin in legend if pin.get("open_node") == "0"] == named
+    found = [
+        row
+        for row in edited["views"]["preexisting"]["items"]
+        if row.get("kind") == "a_device_open_pins"
+    ]
+    assert [row["message"] for row in found] == [DETAIL], found
+    return named
 
 
 @pytest.mark.parametrize(
@@ -490,6 +519,28 @@ async def test_every_reader_names_the_four_open_pins(
 ):
     sheet = _sheet(work_dir, OPEN_PIN)
     assert await reader(state_no_sim, sheet) == NAMED
+
+
+async def test_a_trace_of_ground_names_ten_open_pins_and_counts_the_rest(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Twenty pins written as node 0: the hint names the first ten, gives the
+    true total and the call that lists every one."""
+    more = "SYMBOL a8 96 264 R0\nSYMATTR InstName A2\nSYMBOL a8 96 464 R0\nSYMATTR InstName A3\n"
+    sheet = _sheet(work_dir, OPEN_PIN + more)
+    data = await inspect_one(state_no_sim, {"kind": "net", "path": str(sheet), "at": "0"})
+    assert data["hint"] == (
+        "LTspice also writes node 0 for 20 A-device pins with nothing on them "
+        "(A1.3, A1.4, A1.6, A1.8, A2.1, A2.2, A2.3, A2.4, A2.5, A2.6; showing 10 of 20 "
+        'pins; verify_circuit(checks=["layout"]) lists every one in its '
+        "a_device_open_pins findings), exactly as it writes a pin on ground; the sheet "
+        "draws no connection to them."
+    )
+    verified = await run_verify_circuit(state_no_sim, path=str(sheet), checks=["layout"])
+    listed = [
+        f for f in verified["findings"] if f["rule_id"] == "a_device_open_pins"
+    ]
+    assert sum(len(f["evidence"]["coords"]) for f in listed) == 20
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -535,19 +586,22 @@ def test_an_open_input_simulates_as_a_grounded_one(build: str, tmp_path: Path):
 
 
 
-async def test_a_numbered_open_pin_carries_no_open_node(state_no_sim: SessionState, work_dir: Path):
-    """An open pin LTspice numbers is a net of its own, which already says it;
-    neither the legend nor an inspect pin row adds ``open_node`` or
-    ``open_node_unknown`` for it, and no hint calls it node 0."""
+async def test_a_numbered_open_pin_carries_open_node_nc_nn(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """An open pin LTspice numbers has ``open_node: "NC_nn"`` in the legend and
+    in an inspect pin row, never ``open_node_unknown``, and no hint calls it
+    node 0."""
     sheet = _sheet(work_dir, OPEN_PIN + "SYMBOL res -96 80 R0\nSYMATTR InstName R1\n")
     data = await apply_ops(state_no_sim, sheet.name, [], dry_run=True, return_views=["pin_legend"])
     by_ref = {item["ref"]: item["pins"] for item in data["views"]["pin_legend"]["items"]}
-    assert len(by_ref["R1"]) == 2
-    assert not [p for p in by_ref["R1"] if "open_node" in p or "open_node_unknown" in p]
+    assert [p.get("open_node") for p in by_ref["R1"]] == ["NC_nn", "NC_nn"]
+    assert not [p for p in by_ref["R1"] if "open_node_unknown" in p]
     assert [p["name"] for p in by_ref["A1"] if p.get("open_node") == "0"] == ["3", "4", "6", "8"]
     for pin in by_ref["R1"]:
         found = await inspect_one(
             state_no_sim, {"kind": "net", "path": str(sheet), "at": f"R1.{pin['name']}"}
         )
-        assert not [r for r in found["pins"] if "open_node" in r or "open_node_unknown" in r]
+        assert [r.get("open_node") for r in found["pins"]] == ["NC_nn"]
+        assert not [r for r in found["pins"] if "open_node_unknown" in r]
         assert "node 0" not in found.get("hint", "")

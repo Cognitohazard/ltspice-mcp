@@ -107,6 +107,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -121,6 +122,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -135,6 +137,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -149,6 +152,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -163,6 +167,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -177,6 +182,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -430,6 +436,7 @@
     "coordinates_sha256": "8438f710c5cae458",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 704,
@@ -475,6 +482,7 @@
     "coordinates_sha256": "420897696fc825a4",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 800,
@@ -832,6 +840,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -846,6 +855,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -860,6 +870,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -874,6 +885,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -888,6 +900,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -902,6 +915,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -1187,6 +1201,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -1201,6 +1216,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -1215,6 +1231,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -1229,6 +1246,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -1243,6 +1261,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -1257,6 +1276,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -1549,6 +1569,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -1563,6 +1584,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -1577,6 +1599,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -1591,6 +1614,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -1605,6 +1629,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -1619,6 +1644,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -1872,6 +1898,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -1886,6 +1913,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -1900,6 +1928,7 @@
     "coordinates_sha256": "57ce82846fb2b423",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 16,
@@ -1914,6 +1943,7 @@
     "coordinates_sha256": "887891d8f8deade7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 16,
@@ -2143,6 +2173,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -2157,6 +2188,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -2171,6 +2203,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -2185,6 +2218,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -2199,6 +2233,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -2213,6 +2248,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -2498,6 +2534,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -2512,6 +2549,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -2526,6 +2564,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -2540,6 +2579,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -2554,6 +2594,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -2568,6 +2609,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -2856,6 +2898,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -2870,6 +2913,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -2884,6 +2928,7 @@
     "coordinates_sha256": "91b2db14729e66f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 176,
@@ -2898,6 +2943,7 @@
     "coordinates_sha256": "911910ce45eb8028",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 80,
@@ -2912,6 +2958,7 @@
     "coordinates_sha256": "5d2a395e4ddf77cb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 224,
@@ -2926,6 +2973,7 @@
     "coordinates_sha256": "fda81ba91950a11a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 224,
@@ -3179,6 +3227,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -48,
@@ -3193,6 +3242,7 @@
     "coordinates_sha256": "cb05ef9fa8d6e4e7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -48,
@@ -3207,6 +3257,7 @@
     "coordinates_sha256": "57ce82846fb2b423",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 16,
@@ -3221,6 +3272,7 @@
     "coordinates_sha256": "887891d8f8deade7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 16,
@@ -77502,6 +77554,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -77556,6 +77609,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -77692,6 +77746,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -77746,6 +77801,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -77991,6 +78047,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -78045,6 +78102,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -78191,6 +78249,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -78205,6 +78264,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -78219,6 +78279,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -78233,6 +78294,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -78389,6 +78451,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -78403,6 +78466,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -78448,6 +78512,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -78462,6 +78527,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -84062,6 +84128,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -84076,6 +84143,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -84090,6 +84158,7 @@
     "coordinates_sha256": "23c8e690e2bd4d65",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 400,
@@ -84271,6 +84340,7 @@
     "coordinates_sha256": "d460fc5e613db60b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R6",
       "x": 400,
@@ -84360,6 +84430,7 @@
     "coordinates_sha256": "8596d12e63f8a48d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R8",
       "x": 704,
@@ -84680,6 +84751,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -84697,6 +84769,7 @@
     "coordinates_sha256": "e2a95af05202176d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -88719,6 +88792,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -88750,6 +88824,7 @@
     "coordinates_sha256": "6a0f65159bf2faf6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 288,
@@ -88764,6 +88839,7 @@
     "coordinates_sha256": "8ae3747c39d9596d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 288,
@@ -91013,6 +91089,7 @@
     "coordinates_sha256": "cf029ee10ebd8f7b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -64,
@@ -91027,6 +91104,7 @@
     "coordinates_sha256": "c87af4d6c3694ee9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -64,
@@ -91041,6 +91119,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 192,
@@ -91055,6 +91134,7 @@
     "coordinates_sha256": "80ed617cc9536c11",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 192,
@@ -91201,6 +91281,7 @@
     "coordinates_sha256": "cf029ee10ebd8f7b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": -64,
@@ -91215,6 +91296,7 @@
     "coordinates_sha256": "c87af4d6c3694ee9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": -64,
@@ -91229,6 +91311,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 192,
@@ -91243,6 +91326,7 @@
     "coordinates_sha256": "80ed617cc9536c11",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 192,
@@ -93983,6 +94067,7 @@
     "coordinates_sha256": "b8bb4cbaf19ac06b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X1",
       "x": 112,
@@ -93997,6 +94082,7 @@
     "coordinates_sha256": "21e5cb38b9075dcb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X1",
       "x": 144,
@@ -94011,6 +94097,7 @@
     "coordinates_sha256": "cd3f2c0156f76cdd",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X1",
       "x": 64,
@@ -94025,6 +94112,7 @@
     "coordinates_sha256": "d3a0eb3f3a9adff4",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X1",
       "x": 32,
@@ -94039,6 +94127,7 @@
     "coordinates_sha256": "185d75c11e35445a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X2",
       "x": 416,
@@ -94053,6 +94142,7 @@
     "coordinates_sha256": "eb22d0fab43e7e26",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X2",
       "x": 448,
@@ -94067,6 +94157,7 @@
     "coordinates_sha256": "06d96c7222b0beaa",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X2",
       "x": 368,
@@ -94081,6 +94172,7 @@
     "coordinates_sha256": "a0f084cd790962be",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X2",
       "x": 336,
@@ -94095,6 +94187,7 @@
     "coordinates_sha256": "6d0b301c308d5a48",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X3",
       "x": 716,
@@ -94109,6 +94202,7 @@
     "coordinates_sha256": "d2e71487b561283e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X3",
       "x": 748,
@@ -94123,6 +94217,7 @@
     "coordinates_sha256": "fbaca07ef9bfc1f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X3",
       "x": 668,
@@ -94137,6 +94232,7 @@
     "coordinates_sha256": "a6c44dd1508e2162",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X3",
       "x": 636,
@@ -94151,6 +94247,7 @@
     "coordinates_sha256": "3d132af0e2420c7a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X4",
       "x": 112,
@@ -94165,6 +94262,7 @@
     "coordinates_sha256": "acb06a2b0252e4f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X4",
       "x": 144,
@@ -94179,6 +94277,7 @@
     "coordinates_sha256": "edd885c6aada7dca",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X4",
       "x": 64,
@@ -94193,6 +94292,7 @@
     "coordinates_sha256": "bff27be9a90cf38b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X4",
       "x": 32,
@@ -94207,6 +94307,7 @@
     "coordinates_sha256": "d3ae13a60f911ad0",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "C",
       "reference": "Q1",
       "x": 464,
@@ -94221,6 +94322,7 @@
     "coordinates_sha256": "f6ad468284d0eb5c",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "Q1",
       "x": 400,
@@ -94235,6 +94337,7 @@
     "coordinates_sha256": "7172525ed09dd326",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "E",
       "reference": "Q1",
       "x": 464,
@@ -94249,6 +94352,7 @@
     "coordinates_sha256": "4a7337fc2006964d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "C",
       "reference": "Q2",
       "x": 624,
@@ -94263,6 +94367,7 @@
     "coordinates_sha256": "f16e5e6b166ed7cf",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "Q2",
       "x": 560,
@@ -94277,6 +94382,7 @@
     "coordinates_sha256": "052d2b239685b298",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "E",
       "reference": "Q2",
       "x": 624,
@@ -94291,6 +94397,7 @@
     "coordinates_sha256": "029c999ec3daeaf8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "A",
       "reference": "D1",
       "x": 720,
@@ -94305,6 +94412,7 @@
     "coordinates_sha256": "71ccf38edcaa3626",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "K",
       "reference": "D1",
       "x": 720,
@@ -94319,6 +94427,7 @@
     "coordinates_sha256": "d0a832383e17eacf",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "D",
       "reference": "M1",
       "x": 144,
@@ -94333,6 +94442,7 @@
     "coordinates_sha256": "4c016e6193111d4f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "G",
       "reference": "M1",
       "x": 96,
@@ -94347,6 +94457,7 @@
     "coordinates_sha256": "a1a38124a5b992e4",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "S",
       "reference": "M1",
       "x": 144,
@@ -94361,6 +94472,7 @@
     "coordinates_sha256": "fd7569b6a11aaa9f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "M1",
       "x": 144,
@@ -94375,6 +94487,7 @@
     "coordinates_sha256": "a6ace3a5e3cf5d68",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 400,
@@ -94389,6 +94502,7 @@
     "coordinates_sha256": "ea79a2c574ee86f3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 400,
@@ -94659,6 +94773,7 @@
     "coordinates_sha256": "3d132af0e2420c7a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "U1",
       "x": 112,
@@ -94673,6 +94788,7 @@
     "coordinates_sha256": "acb06a2b0252e4f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "U1",
       "x": 144,
@@ -94687,6 +94803,7 @@
     "coordinates_sha256": "edd885c6aada7dca",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "U1",
       "x": 64,
@@ -94701,6 +94818,7 @@
     "coordinates_sha256": "bff27be9a90cf38b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "U1",
       "x": 32,
@@ -94715,6 +94833,7 @@
     "coordinates_sha256": "9d622a8ffc0aac6e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X2",
       "x": 416,
@@ -94729,6 +94848,7 @@
     "coordinates_sha256": "396134952a173fa2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X2",
       "x": 448,
@@ -94743,6 +94863,7 @@
     "coordinates_sha256": "dc9b7d025508e2ed",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X2",
       "x": 368,
@@ -94757,6 +94878,7 @@
     "coordinates_sha256": "c08edcec77795043",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X2",
       "x": 336,
@@ -94771,6 +94893,7 @@
     "coordinates_sha256": "878c18de5603a71c",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "x3",
       "x": 716,
@@ -94785,6 +94908,7 @@
     "coordinates_sha256": "6d014a99ffc04e9b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "x3",
       "x": 748,
@@ -94799,6 +94923,7 @@
     "coordinates_sha256": "46f24a161e0bc1bb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "x3",
       "x": 668,
@@ -94813,6 +94938,7 @@
     "coordinates_sha256": "b18f9b79a7a86b82",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "x3",
       "x": 636,
@@ -95146,6 +95272,7 @@
     "coordinates_sha256": "c7b7f5fced56410d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "D",
       "reference": "M1",
       "x": 0,
@@ -95160,6 +95287,7 @@
     "coordinates_sha256": "fbb1b2e91f7b1023",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "G",
       "reference": "M1",
       "x": -48,
@@ -95174,6 +95302,7 @@
     "coordinates_sha256": "e31e2e1c69f6d168",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "S",
       "reference": "M1",
       "x": 0,
@@ -95188,6 +95317,7 @@
     "coordinates_sha256": "dc4fd84b88ed255f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "C",
       "reference": "Q1",
       "x": 384,
@@ -95202,6 +95332,7 @@
     "coordinates_sha256": "c9be06d6c4cded41",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "Q1",
       "x": 320,
@@ -95216,6 +95347,7 @@
     "coordinates_sha256": "71417d7b18f84bd2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "E",
       "reference": "Q1",
       "x": 384,
@@ -95230,6 +95362,7 @@
     "coordinates_sha256": "816316e00d18c502",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "A",
       "reference": "D1",
       "x": 960,
@@ -95244,6 +95377,7 @@
     "coordinates_sha256": "92737878555baeef",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "K",
       "reference": "D1",
       "x": 960,
@@ -95258,6 +95392,7 @@
     "coordinates_sha256": "ad95ee9061c15b36",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 1120,
@@ -95272,6 +95407,7 @@
     "coordinates_sha256": "309843116473a90e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 1120,
@@ -95286,6 +95422,7 @@
     "coordinates_sha256": "69cf1281680c5693",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 1280,
@@ -95300,6 +95437,7 @@
     "coordinates_sha256": "70d7dec7189c44b0",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 1280,
@@ -95314,6 +95452,7 @@
     "coordinates_sha256": "aa1dd3e394d29be1",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "L1",
       "x": 1440,
@@ -95328,6 +95467,7 @@
     "coordinates_sha256": "b5740cdb910409d5",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "L1",
       "x": 1440,
@@ -95342,6 +95482,7 @@
     "coordinates_sha256": "3efbdee52cbcd933",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 1600,
@@ -95356,6 +95497,7 @@
     "coordinates_sha256": "ead84608418824aa",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 1600,
@@ -95370,6 +95512,7 @@
     "coordinates_sha256": "36192eaed06bc295",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "In",
       "reference": "I1",
       "x": 1760,
@@ -95384,6 +95527,7 @@
     "coordinates_sha256": "2bdec4135b1174a6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "Out",
       "reference": "I1",
       "x": 1760,
@@ -96283,6 +96427,7 @@
     "coordinates_sha256": "e0640c654a8ac174",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "D",
       "reference": "Z1",
       "x": 96,
@@ -96297,6 +96442,7 @@
     "coordinates_sha256": "592bc3792445b21a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "G",
       "reference": "Z1",
       "x": 96,
@@ -96311,6 +96457,7 @@
     "coordinates_sha256": "e2a95af05202176d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "S",
       "reference": "Z1",
       "x": 96,
@@ -96325,6 +96472,7 @@
     "coordinates_sha256": "2d10883acd3fd8bf",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "I1",
       "reference": "O1",
       "x": 256,
@@ -96339,6 +96487,7 @@
     "coordinates_sha256": "4a65813537ff7a96",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "R1",
       "reference": "O1",
       "x": 256,
@@ -96353,6 +96502,7 @@
     "coordinates_sha256": "5214a03a7c4226d6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "I2",
       "reference": "O1",
       "x": 256,
@@ -96367,6 +96517,7 @@
     "coordinates_sha256": "7d5d6e27e93f18ec",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "R2",
       "reference": "O1",
       "x": 256,
@@ -96381,6 +96532,7 @@
     "coordinates_sha256": "8bfed4315a294582",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "A",
       "reference": "U1",
       "x": 416,
@@ -96395,6 +96547,7 @@
     "coordinates_sha256": "fbfcd9080d44fced",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "U1",
       "x": 416,
@@ -96409,6 +96562,7 @@
     "coordinates_sha256": "185d75c11e35445a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "C",
       "reference": "U1",
       "x": 416,
@@ -96423,6 +96577,7 @@
     "coordinates_sha256": "d702ab5ee4d4ee6e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "I1",
       "reference": "T1",
       "x": 576,
@@ -96437,6 +96592,7 @@
     "coordinates_sha256": "d2ffc60bb5d788a7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "R1",
       "reference": "T1",
       "x": 576,
@@ -96451,6 +96607,7 @@
     "coordinates_sha256": "1b2f463e5a792926",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "I2",
       "reference": "T1",
       "x": 576,
@@ -96465,6 +96622,7 @@
     "coordinates_sha256": "f1561039d65c4b09",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "R2",
       "reference": "T1",
       "x": 576,
@@ -96479,6 +96637,7 @@
     "coordinates_sha256": "8752c3a5a92b1834",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "P",
       "reference": "W1",
       "x": 736,
@@ -96493,6 +96652,7 @@
     "coordinates_sha256": "67f79630fd5d23d8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "N",
       "reference": "W1",
       "x": 736,
@@ -96689,6 +96849,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -96743,6 +96904,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -96879,6 +97041,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -96933,6 +97096,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "K",
       "reference": "D1",
       "x": -16,
@@ -97101,6 +97265,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -97115,6 +97280,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -97160,6 +97326,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -97174,6 +97341,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -97346,6 +97514,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -97360,6 +97529,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -97405,6 +97575,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -97419,6 +97590,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -97559,6 +97731,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -97613,6 +97786,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -97781,6 +97955,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -97795,6 +97970,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -97840,6 +98016,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -97854,6 +98031,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -97994,6 +98172,7 @@
     "coordinates_sha256": "6a334c1255eb90d2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": -16,
@@ -98048,6 +98227,7 @@
     "coordinates_sha256": "f55cf93fbb8277c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": -16,
@@ -98216,6 +98396,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -98230,6 +98411,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -98275,6 +98457,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -98289,6 +98472,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -98461,6 +98645,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -98475,6 +98660,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -98520,6 +98706,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 192,
@@ -98534,6 +98721,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 192,
@@ -98844,6 +99032,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -98858,6 +99047,7 @@
     "coordinates_sha256": "e2a95af05202176d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -98872,6 +99062,7 @@
     "coordinates_sha256": "6a0f65159bf2faf6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "Load",
       "x": 288,
@@ -98886,6 +99077,7 @@
     "coordinates_sha256": "8ae3747c39d9596d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "Load",
       "x": 288,
@@ -98900,6 +99092,7 @@
     "coordinates_sha256": "b6ab26082ca385f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "r3",
       "x": 480,
@@ -98914,6 +99107,7 @@
     "coordinates_sha256": "e76878202c649fa6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "r3",
       "x": 480,
@@ -98928,6 +99122,7 @@
     "coordinates_sha256": "3d132af0e2420c7a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "U1",
       "x": 112,
@@ -98942,6 +99137,7 @@
     "coordinates_sha256": "acb06a2b0252e4f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "U1",
       "x": 144,
@@ -98956,6 +99152,7 @@
     "coordinates_sha256": "edd885c6aada7dca",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "U1",
       "x": 64,
@@ -98970,6 +99167,7 @@
     "coordinates_sha256": "bff27be9a90cf38b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "U1",
       "x": 32,
@@ -98984,6 +99182,7 @@
     "coordinates_sha256": "9d622a8ffc0aac6e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "X2",
       "x": 416,
@@ -98998,6 +99197,7 @@
     "coordinates_sha256": "396134952a173fa2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "X2",
       "x": 448,
@@ -99012,6 +99212,7 @@
     "coordinates_sha256": "dc9b7d025508e2ed",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "X2",
       "x": 368,
@@ -99026,6 +99227,7 @@
     "coordinates_sha256": "c08edcec77795043",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "X2",
       "x": 336,
@@ -99040,6 +99242,7 @@
     "coordinates_sha256": "878c18de5603a71c",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "x3",
       "x": 716,
@@ -99054,6 +99257,7 @@
     "coordinates_sha256": "6d014a99ffc04e9b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "x3",
       "x": 748,
@@ -99068,6 +99272,7 @@
     "coordinates_sha256": "46f24a161e0bc1bb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "x3",
       "x": 668,
@@ -99082,6 +99287,7 @@
     "coordinates_sha256": "b18f9b79a7a86b82",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "x3",
       "x": 636,
@@ -99445,6 +99651,7 @@
     "coordinates_sha256": "48be8974b1c49ada",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -99459,6 +99666,7 @@
     "coordinates_sha256": "e2a95af05202176d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -99473,6 +99681,7 @@
     "coordinates_sha256": "6a0f65159bf2faf6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 288,
@@ -99487,6 +99696,7 @@
     "coordinates_sha256": "8ae3747c39d9596d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 288,
@@ -99501,6 +99711,7 @@
     "coordinates_sha256": "b6ab26082ca385f2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "Load",
       "x": 480,
@@ -99515,6 +99726,7 @@
     "coordinates_sha256": "e76878202c649fa6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "Load",
       "x": 480,
@@ -99529,6 +99741,7 @@
     "coordinates_sha256": "b9b1e2f4dfb2f985",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "X4",
       "x": 672,
@@ -99543,6 +99756,7 @@
     "coordinates_sha256": "6b88b5124c316677",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "X4",
       "x": 672,
@@ -99557,6 +99771,7 @@
     "coordinates_sha256": "7284f9052b93cd37",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R5",
       "x": 96,
@@ -99571,6 +99786,7 @@
     "coordinates_sha256": "1e77ab936533e5c3",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R5",
       "x": 96,
@@ -99585,6 +99801,7 @@
     "coordinates_sha256": "2b8f8ef5888ae914",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R6",
       "x": 288,
@@ -99599,6 +99816,7 @@
     "coordinates_sha256": "18c13b18768d6521",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R6",
       "x": 288,
@@ -99613,6 +99831,7 @@
     "coordinates_sha256": "f28af2037c296dda",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R7",
       "x": 480,
@@ -99627,6 +99846,7 @@
     "coordinates_sha256": "17f8a063846222d5",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R7",
       "x": 480,
@@ -99641,6 +99861,7 @@
     "coordinates_sha256": "96e2ecbdb562ed9e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "D",
       "reference": "M1",
       "x": 144,
@@ -99655,6 +99876,7 @@
     "coordinates_sha256": "de139db9fcecf1a6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "G",
       "reference": "M1",
       "x": 96,
@@ -99669,6 +99891,7 @@
     "coordinates_sha256": "19d3a60c5279abcb",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "S",
       "reference": "M1",
       "x": 144,
@@ -99683,6 +99906,7 @@
     "coordinates_sha256": "1f8220455ec41c07",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "M1",
       "x": 144,
@@ -99697,6 +99921,7 @@
     "coordinates_sha256": "957cebd3139e4fd0",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "a",
       "reference": "U1",
       "x": 416,
@@ -99711,6 +99936,7 @@
     "coordinates_sha256": "29ac03eb78edf6ad",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "b",
       "reference": "U1",
       "x": 448,
@@ -99725,6 +99951,7 @@
     "coordinates_sha256": "ecba72b3a2194a80",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "c",
       "reference": "U1",
       "x": 368,
@@ -99739,6 +99966,7 @@
     "coordinates_sha256": "e36ecd2b8d38d378",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "d",
       "reference": "U1",
       "x": 336,
@@ -101690,6 +101918,7 @@
     "coordinates_sha256": "e7ec4e8d76cb0f40",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "E1",
       "x": 0,
@@ -101704,6 +101933,7 @@
     "coordinates_sha256": "7da454650563b8c1",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "E1",
       "x": 0,
@@ -101718,6 +101948,7 @@
     "coordinates_sha256": "c5fe330ab1accc42",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "P",
       "reference": "E1",
       "x": -48,
@@ -101732,6 +101963,7 @@
     "coordinates_sha256": "4221cdc6ccaa5f3b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "N",
       "reference": "E1",
       "x": -48,
@@ -101746,6 +101978,7 @@
     "coordinates_sha256": "f269943259c0ef1a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "G1",
       "x": 512,
@@ -101760,6 +101993,7 @@
     "coordinates_sha256": "05bd34974d2f3b9a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "G1",
       "x": 512,
@@ -101774,6 +102008,7 @@
     "coordinates_sha256": "20ea8874fa5f8d20",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "NC+",
       "reference": "G1",
       "x": 464,
@@ -101788,6 +102023,7 @@
     "coordinates_sha256": "823a564f5c5c35d6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "NC-",
       "reference": "G1",
       "x": 464,
@@ -102069,6 +102305,7 @@
     "coordinates_sha256": "b1969c43226eb9ae",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "A",
       "reference": "D1",
       "x": 0,
@@ -102083,6 +102320,7 @@
     "coordinates_sha256": "5bed4c19d83ba989",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "K",
       "reference": "D1",
       "x": 0,
@@ -102097,6 +102335,7 @@
     "coordinates_sha256": "e847f7368d5712ed",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "C",
       "reference": "Q1",
       "x": 320,
@@ -102111,6 +102350,7 @@
     "coordinates_sha256": "bb7431b75a29ab42",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "B",
       "reference": "Q1",
       "x": 256,
@@ -102125,6 +102365,7 @@
     "coordinates_sha256": "93e7ef9907877c5d",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "E",
       "reference": "Q1",
       "x": 320,
@@ -102139,6 +102380,7 @@
     "coordinates_sha256": "2717acba99f5ca86",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "D",
       "reference": "M1",
       "x": 512,
@@ -102153,6 +102395,7 @@
     "coordinates_sha256": "00cb05dc757c93a6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "G",
       "reference": "M1",
       "x": 464,
@@ -102167,6 +102410,7 @@
     "coordinates_sha256": "f269943259c0ef1a",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "S",
       "reference": "M1",
       "x": 512,
@@ -102181,6 +102425,7 @@
     "coordinates_sha256": "3bf281fe527945dc",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 1024,
@@ -102195,6 +102440,7 @@
     "coordinates_sha256": "c05e117fb01a8755",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 1024,
@@ -102209,6 +102455,7 @@
     "coordinates_sha256": "7985866ea4a8067e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "In",
       "reference": "I1",
       "x": 1280,
@@ -102223,6 +102470,7 @@
     "coordinates_sha256": "dc6c325de946a2c6",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "Out",
       "reference": "I1",
       "x": 1280,
@@ -102237,6 +102485,7 @@
     "coordinates_sha256": "d3db90d62aefadb5",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "L1",
       "x": 1536,
@@ -102251,6 +102500,7 @@
     "coordinates_sha256": "00cbe93aa3534c39",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "L1",
       "x": 1536,
@@ -102265,6 +102515,7 @@
     "coordinates_sha256": "f5b4cfc3f93efeed",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "B1",
       "x": 1792,
@@ -102279,6 +102530,7 @@
     "coordinates_sha256": "b2b67d7dc90064e2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "B1",
       "x": 1792,
@@ -106645,6 +106897,7 @@
     "coordinates_sha256": "a202362bef1c7171",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RR0",
       "x": 320,
@@ -106659,6 +106912,7 @@
     "coordinates_sha256": "9254256caf1350dc",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RR0",
       "x": 320,
@@ -106673,6 +106927,7 @@
     "coordinates_sha256": "680e61e17cc6cd0c",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RR90",
       "x": 768,
@@ -106687,6 +106942,7 @@
     "coordinates_sha256": "70c7366b4ee0f058",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RR90",
       "x": 672,
@@ -106701,6 +106957,7 @@
     "coordinates_sha256": "4e4825cff6349acd",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RR180",
       "x": 1120,
@@ -106715,6 +106972,7 @@
     "coordinates_sha256": "089f6e3eb16a5202",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RR180",
       "x": 1120,
@@ -106729,6 +106987,7 @@
     "coordinates_sha256": "211378108034fe8c",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RR270",
       "x": 1472,
@@ -106743,6 +107002,7 @@
     "coordinates_sha256": "571b120785827e80",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RR270",
       "x": 1568,
@@ -106757,6 +107017,7 @@
     "coordinates_sha256": "2b28af0fc90602ec",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RM0",
       "x": 320,
@@ -106771,6 +107032,7 @@
     "coordinates_sha256": "999f1d8e1a78d6a9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RM0",
       "x": 320,
@@ -106785,6 +107047,7 @@
     "coordinates_sha256": "5943859378063a08",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RM90",
       "x": 672,
@@ -106799,6 +107062,7 @@
     "coordinates_sha256": "649277d2571afaac",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RM90",
       "x": 768,
@@ -106813,6 +107077,7 @@
     "coordinates_sha256": "2cc098085d821e15",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RM180",
       "x": 1120,
@@ -106827,6 +107092,7 @@
     "coordinates_sha256": "64d1e540d731ff19",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RM180",
       "x": 1120,
@@ -106841,6 +107107,7 @@
     "coordinates_sha256": "995a19927b11b680",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "RM270",
       "x": 1568,
@@ -106855,6 +107122,7 @@
     "coordinates_sha256": "c42cd9380b7dbf30",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "RM270",
       "x": 1472,
@@ -107855,6 +108123,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -107869,6 +108138,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -107883,6 +108153,7 @@
     "coordinates_sha256": "668570751177d268",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -107897,6 +108168,7 @@
     "coordinates_sha256": "687f611324b7c5b2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -108337,6 +108609,7 @@
     "coordinates_sha256": "b1969c43226eb9ae",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 0,
@@ -108351,6 +108624,7 @@
     "coordinates_sha256": "5bed4c19d83ba989",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 0,
@@ -108580,6 +108854,7 @@
     "coordinates_sha256": "12d504465f60d827",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -108594,6 +108869,7 @@
     "coordinates_sha256": "c351323ed861b0f8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -108608,6 +108884,7 @@
     "coordinates_sha256": "b2a96086261b0dbf",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 256,
@@ -108622,6 +108899,7 @@
     "coordinates_sha256": "e8c1e4493cd2b6ae",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 256,
@@ -108805,6 +109083,7 @@
     "coordinates_sha256": "12d504465f60d827",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -108819,6 +109098,7 @@
     "coordinates_sha256": "c351323ed861b0f8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -108833,6 +109113,7 @@
     "coordinates_sha256": "b2a96086261b0dbf",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 256,
@@ -108847,6 +109128,7 @@
     "coordinates_sha256": "e8c1e4493cd2b6ae",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 256,
@@ -108861,6 +109143,7 @@
     "coordinates_sha256": "b3c732a93177424b",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R3",
       "x": 416,
@@ -108875,6 +109158,7 @@
     "coordinates_sha256": "9a1bc5a43389de52",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R3",
       "x": 416,
@@ -108889,6 +109173,7 @@
     "coordinates_sha256": "d702ab5ee4d4ee6e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 576,
@@ -108903,6 +109188,7 @@
     "coordinates_sha256": "1b2f463e5a792926",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 576,
@@ -108917,6 +109203,7 @@
     "coordinates_sha256": "8752c3a5a92b1834",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V2",
       "x": 736,
@@ -108931,6 +109218,7 @@
     "coordinates_sha256": "68b4140c2f2523c1",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V2",
       "x": 736,
@@ -108986,6 +109274,7 @@
     "coordinates_sha256": "12d504465f60d827",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109000,6 +109289,7 @@
     "coordinates_sha256": "c351323ed861b0f8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109055,6 +109345,7 @@
     "coordinates_sha256": "12d504465f60d827",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109069,6 +109360,7 @@
     "coordinates_sha256": "c351323ed861b0f8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109124,6 +109416,7 @@
     "coordinates_sha256": "12d504465f60d827",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109138,6 +109431,7 @@
     "coordinates_sha256": "c351323ed861b0f8",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109257,6 +109551,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -109271,6 +109566,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -109285,6 +109581,7 @@
     "coordinates_sha256": "668570751177d268",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109299,6 +109596,7 @@
     "coordinates_sha256": "687f611324b7c5b2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109313,6 +109611,7 @@
     "coordinates_sha256": "907e03467f8b7107",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R2",
       "x": 192,
@@ -109327,6 +109626,7 @@
     "coordinates_sha256": "95b67c7c196838c7",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R2",
       "x": 192,
@@ -109473,6 +109773,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -109487,6 +109788,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -109501,6 +109803,7 @@
     "coordinates_sha256": "668570751177d268",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109515,6 +109818,7 @@
     "coordinates_sha256": "687f611324b7c5b2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109529,6 +109833,7 @@
     "coordinates_sha256": "bdf95035046b29b9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 192,
@@ -109543,6 +109848,7 @@
     "coordinates_sha256": "10e2f6fde6b4b53e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 192,
@@ -109689,6 +109995,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -109703,6 +110010,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -109717,6 +110025,7 @@
     "coordinates_sha256": "668570751177d268",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109731,6 +110040,7 @@
     "coordinates_sha256": "687f611324b7c5b2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109745,6 +110055,7 @@
     "coordinates_sha256": "bdf95035046b29b9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 192,
@@ -109759,6 +110070,7 @@
     "coordinates_sha256": "10e2f6fde6b4b53e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 192,
@@ -109905,6 +110217,7 @@
     "coordinates_sha256": "2e07566a5254b63f",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "+",
       "reference": "V1",
       "x": 0,
@@ -109919,6 +110232,7 @@
     "coordinates_sha256": "c9b7d729bcaf1be2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "-",
       "reference": "V1",
       "x": 0,
@@ -109933,6 +110247,7 @@
     "coordinates_sha256": "668570751177d268",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "R1",
       "x": 96,
@@ -109947,6 +110262,7 @@
     "coordinates_sha256": "687f611324b7c5b2",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "R1",
       "x": 96,
@@ -109961,6 +110277,7 @@
     "coordinates_sha256": "bdf95035046b29b9",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "1",
       "reference": "C1",
       "x": 192,
@@ -109975,6 +110292,7 @@
     "coordinates_sha256": "10e2f6fde6b4b53e",
     "pins": [
      {
+      "open_node": "NC_nn",
       "pin": "2",
       "reference": "C1",
       "x": 192,

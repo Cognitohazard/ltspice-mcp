@@ -341,8 +341,9 @@ class Part:
     #: as ``(name, text)`` in that order (``sheet.PARAMETER_ATTRIBUTES``).
     parameters: tuple[tuple[str, str], ...] = ()
     #: The element letter the part netlists as (``sheet.SheetPart.element``),
-    #: and the model its ``SpiceModel`` attribute selects, if any.
-    element: str = ""
+    #: and the model its ``SpiceModel`` attribute selects, if any. A part
+    #: always netlists as some element, so no default stands in for it.
+    element: str = field(kw_only=True)
     spice_model: str = ""
 
     @property

@@ -83,15 +83,17 @@ def build_pin_legend(
 
 def open_node_fields(node: OpenNode | None) -> dict[str, str]:
     """A pin's word on the node LTspice writes for it when it has nothing on
-    it (``Nets.open_node``), for every reply that lists pins: ``open_node``
-    when every such pin shares one node (``0`` for an A-device), which no net
-    of the sheet shows, and ``open_node_unknown`` when no recording shows it.
-    A pin the exporter gives a node of its own gets neither, because its net
-    of one pin already says so and the number is the exporter's to choose."""
-    if node is None or node.numbered is not None:
+    it (``Nets.open_node``), for every reply that lists pins: ``open_node``,
+    the name every such pin shares (``0`` for an A-device), which no net of the
+    sheet shows, or ``NC_nn`` where the exporter numbers it, the number being
+    the exporter's to choose; and ``open_node_unknown`` when no recording shows
+    it."""
+    if node is None:
         return {}
     if node.unknown is not None:
         return {"open_node_unknown": node.unknown}
+    if node.numbered is not None:
+        return {"open_node": f"{node.numbered}nn"}
     assert node.fixed is not None
     return {"open_node": node.fixed}
 

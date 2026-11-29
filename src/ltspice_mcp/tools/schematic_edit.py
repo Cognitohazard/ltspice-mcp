@@ -289,7 +289,8 @@ _LEGEND_PAGE_SCHEMA: dict[str, Any] = page_schema(
                                 "type": "string",
                                 "description": (
                                     "The node LTspice writes for this pin, which has nothing "
-                                    "on it, where every such pin shares it (0 for an A-device)."
+                                    "on it: a name such as 0, or NC_nn where the exporter "
+                                    "numbers it."
                                 ),
                             },
                             "open_node_unknown": {

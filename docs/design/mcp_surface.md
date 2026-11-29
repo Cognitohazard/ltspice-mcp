@@ -1894,9 +1894,9 @@ A pin with nothing on it is a net of its own on the sheet, but LTspice writes
 an A-device's such pin as node `0`, exactly as it writes a pin on ground
 (the `a-device-open-pin-forms` recordings), so its legend row has
 `open_node: "0"` without an export. A pin of a letter the recordings show
-numbered (`NC_nn`) has neither field, since its net of one pin already says
-so; a pin of any other letter has `open_node_unknown`, saying why the node is
-not known. The `inspect(kind: "net")` pin rows carry the same two fields.
+numbered has `open_node: "NC_nn"`, the number being the exporter's to choose;
+a pin of any other letter has `open_node_unknown`, saying why the node is not
+known. The `inspect(kind: "net")` pin rows carry the same two fields.
 The whole-sheet `pin_legend` is returned only on request, and is the only
 whole-sheet pin-to-net table on the surface.
 `inspect(kind: "components", detail: "full")` gives pin coordinates without

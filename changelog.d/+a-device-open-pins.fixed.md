@@ -5,7 +5,8 @@ reported it as a floating pin, and compared a sheet's netlist against an
 export as if the pin were not on ground. `verify_circuit` and
 `edit_schematic` now report one `a_device_open_pins` observation per part
 naming its open pins; the pin legend and `inspect(kind="net")` give an open
-pin of an A-device the node LTspice writes for it (`open_node`), and say of
+pin the node LTspice writes for it (`open_node`: `0` for an A-device, `NC_nn`
+where the exporter numbers it), and say of
 an open pin whose node no recording shows why it is not known
 (`open_node_unknown`); and a trace of ground names the A-device pins LTspice
 also writes as node 0. A floating pin of an element letter no recording

@@ -2730,7 +2730,8 @@ def test_an_a_device_pin_on_nothing_is_exported_as_ground(build: str, tmp_path: 
 #: are all beside the sheet. ``tests/test_a_device_open_pins.py`` covers the
 #: rest: the stock AND gate
 #: (``test_the_stock_and_gate_groups_as_ltspice_exported_it``), the other
-#: letters (``test_every_other_recorded_letter_numbers_its_open_pins``) and the
+#: letters (``test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them``
+#: below, over the parts whose symbols were recorded) and the
 #: block, whose pins are compared with its subcircuit body
 #: (``test_the_open_pins_of_an_a_device_inside_a_block_are_the_subcircuits``).
 A_DEVICE_OPEN = [
@@ -2757,6 +2758,44 @@ def test_a_pin_with_nothing_on_it_is_on_the_node_ltspice_writes_for_it(
     exported = exported_groups(build, case_id)
     assert netlisted_groups(sheet) == exported
     assert modelled_groups(sheet) == exported
+
+
+@pytest.mark.parametrize("case_id", ["export/open_pin_letters", "export/open_pin_controlled"])
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them(
+    build: str, case_id: str, tmp_path: Path
+):
+    """Each open pin of a D, Q, M, J, V, I, L, B, S, E, F, G or H is a node of
+    its own in the export and in the signature. Q1's card and M1's each have a
+    fourth node that their symbols draw no pin for, Q1's substrate on node 0
+    and M1's body on a node of its own, so the comparison reads the three pins
+    each draws and those two nodes alone are left out.
+
+    The recordings hold no pins for the stock ``sw``, ``f`` and ``h``, so the
+    staged copy leaves those parts out and the comparison reads the rest."""
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    blocks = re.split(r"(?m)^(?=SYMBOL )", sheet.read_text(encoding="utf-8"))
+    kept = [
+        block
+        for block in blocks
+        if not block.startswith("SYMBOL ") or (tmp_path / f"{block.split()[1]}.asy").exists()
+    ]
+    sheet.write_text("".join(kept), encoding="utf-8", newline="\n")
+    unresolved = {"s1"} if case_id.endswith("letters") else {"f1", "h1"}
+    assert len(blocks) - len(kept) == len(unresolved)
+    drawn = netlisted_groups(sheet)
+    exported = {
+        group
+        for group in exported_groups(build, case_id)
+        if not {pin.split(".")[0] for pin in group} & unresolved
+    }
+    pins = set().union(*drawn)
+    resolved = set(rec.export_instances(build, case_id)) - unresolved
+    assert {pin.split(".")[0] for pin in pins} == resolved
+    assert drawn == {group & pins for group in exported} - {frozenset()}
+    left_out = {pin for group in exported for pin in group} - pins
+    assert left_out == ({"q1.4", "m1.4"} if case_id.endswith("letters") else set())
+    assert modelled_groups(sheet) == drawn
 
 
 @pytest.mark.parametrize(
