@@ -1641,10 +1641,11 @@ def _printed_once(producer: Producer, solves: int) -> PrintedOnce:
     measured over the stepped parameter instead, on both builds
     (log/meas_grid_op_step_find_at), so its line holds no one step's value.
     Which build wrote the log is :func:`which_ltspice`'s
-    answer. Only LTspice 26 is recorded, so the step is established for it
-    alone: for another current release (24, 25 or later), XVII, which printed
-    no such line in the recording, IV, and a log no evidence names, it is
-    not. The values of the other steps are not in the log either way."""
+    answer. Only LTspice 26 is recorded printing a FIND with no point here,
+    so the step is established for it alone: for another current release
+    (24, 25 or later), XVII, which printed no line for that measurement in
+    log/meas_step_op, IV, and a log no evidence names, it is not. The values
+    of the other steps are not in the log either way."""
     others = _other_steps(solves)
     found = which_ltspice(producer.program, producer.build)
     if found is not None and found.generation == "current" and found.major == 26:
