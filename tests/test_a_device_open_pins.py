@@ -398,6 +398,22 @@ async def test_replacing_a_resistor_with_an_a_device_bridges_nothing(
     assert not net_change(before, after).joined
 
 
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_the_numbered_letters_are_the_ones_the_recordings_number(build: str):
+    """Every letter the decider calls numbered has a recorded export that
+    writes an open pin of it as ``NC_nn``, and no recorded A-device card does.
+    An export LTspice refused (``>>> ERROR``) writes no cards."""
+    numbered: set[str] = set()
+    for case_id in rec.manifest(build)["cases"]:
+        if not rec.has(build, f"{case_id}.net") or ">>> ERROR" in rec.export_text(build, case_id):
+            continue
+        for name, card in rec.export_instances(build, case_id).items():
+            if any(re.fullmatch(r"NC_\d+", node) for node in card.nodes):
+                numbered.add(name[0].upper())
+    assert "A" not in numbered
+    assert numbered == NUMBERED_OPEN_PIN_LETTERS
+
 # --------------------------------------------------------------------------
 # Every reader names the same pins
 # --------------------------------------------------------------------------
@@ -516,3 +532,22 @@ def test_an_open_input_simulates_as_a_grounded_one(build: str, tmp_path: Path):
     for form in ("open", "grounded"):
         point = rec.operating_point(build, f"export/adevice_and_{form}_input", tmp_path / form)
         assert point["v(y)"] == pytest.approx(0.999001, abs=1e-6)
+
+
+
+async def test_a_numbered_open_pin_carries_no_open_node(state_no_sim: SessionState, work_dir: Path):
+    """An open pin LTspice numbers is a net of its own, which already says it;
+    neither the legend nor an inspect pin row adds ``open_node`` or
+    ``open_node_unknown`` for it, and no hint calls it node 0."""
+    sheet = _sheet(work_dir, OPEN_PIN + "SYMBOL res -96 80 R0\nSYMATTR InstName R1\n")
+    data = await apply_ops(state_no_sim, sheet.name, [], dry_run=True, return_views=["pin_legend"])
+    by_ref = {item["ref"]: item["pins"] for item in data["views"]["pin_legend"]["items"]}
+    assert len(by_ref["R1"]) == 2
+    assert not [p for p in by_ref["R1"] if "open_node" in p or "open_node_unknown" in p]
+    assert [p["name"] for p in by_ref["A1"] if p.get("open_node") == "0"] == ["3", "4", "6", "8"]
+    for pin in by_ref["R1"]:
+        found = await inspect_one(
+            state_no_sim, {"kind": "net", "path": str(sheet), "at": f"R1.{pin['name']}"}
+        )
+        assert not [r for r in found["pins"] if "open_node" in r or "open_node_unknown" in r]
+        assert "node 0" not in found.get("hint", "")

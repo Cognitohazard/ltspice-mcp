@@ -2596,6 +2596,7 @@ def _plan_connect_route(
             Part(
                 ref=part["ref"],
                 pins=tuple((pin["name"], pin["x"], pin["y"]) for pin in part["pins"]),
+                element=element_class(editor, part["ref"]),
             )
             for part in component_geo
         ),

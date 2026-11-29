@@ -1890,6 +1890,13 @@ touches another part's. LTspice names such a net only when it exports the sheet 
 `NC_01` for a pin on nothing), so the name comes from an export and is never
 guessed. A batch with a `compare` exports the committed sheet, and each pin on
 a net that no label names then also has `net_export`, its node in that export.
+A pin with nothing on it is a net of its own on the sheet, but LTspice writes
+an A-device's such pin as node `0`, exactly as it writes a pin on ground
+(the `a-device-open-pin-forms` recordings), so its legend row has
+`open_node: "0"` without an export. A pin of a letter the recordings show
+numbered (`NC_nn`) has neither field, since its net of one pin already says
+so; a pin of any other letter has `open_node_unknown`, saying why the node is
+not known. The `inspect(kind: "net")` pin rows carry the same two fields.
 The whole-sheet `pin_legend` is returned only on request, and is the only
 whole-sheet pin-to-net table on the surface.
 `inspect(kind: "components", detail: "full")` gives pin coordinates without
@@ -1898,7 +1905,8 @@ net names, and `inspect(kind: "net")` traces one net at a time.
 **Findings are scoped to the edit.** The sheet findings are the ones
 `verify_circuit` reports for the same sheet, with the same wording. They cover
 a part whose symbol is not found, a wire LTspice leaves out of the netlist,
-floating pins, loose wire ends, dangling labels, duplicate wires, overlapping
+floating pins, the open pins of an A-device (`a_device_open_pins`, an
+observation that LTspice writes them as node 0), loose wire ends, dangling labels, duplicate wires, overlapping
 parts, a wire through a part, a label or text inside a part, stacked
 directives, and a net joined only by labels. The edit computes them on the
 text it is about to write. The findings and the label-only-pin list describe
@@ -2130,7 +2138,9 @@ part's pins stacked on one point answers that pin's own net. At a point on a
 wire's interior it traces that wire's net and names the wire under
 `snapped_to_wire`. A point on two nets is refused, saying why: two nets' wires
 cross there, it is inside a wire LTspice drops, or it holds a part's stacked
-pins.
+pins. A trace from an A-device pin with nothing on it says in its `hint` that
+LTspice writes the pin as node 0, and a trace of ground names those pins in
+its `hint`, since the sheet draws no connection to them.
 
 **Waveform panes.** `set_plot_panes{analysis, panes}` writes the plot
 settings file that LTspice's waveform window reads when the sheet runs, which

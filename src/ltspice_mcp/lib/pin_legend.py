@@ -60,9 +60,8 @@ def build_pin_legend(
     resolvable symbol geometry, each with a ``pins`` list). ``net_name_of``
     resolves a pin to its net name (``None`` = unnamed net); two pins of one
     part on one point may be on separate nets. ``open_node_of`` gives, for a
-    pin with nothing on it, the node LTspice writes: ``open_node`` is that
-    name (``0``), or ``NC_nn`` where the exporter numbers it, and
-    ``open_node_unknown`` says why no recording shows it.
+    pin with nothing on it, the node LTspice writes, which
+    :func:`open_node_fields` turns into the entry's fields.
     """
     legend: list[dict[str, Any]] = []
     for comp in geometry:
@@ -76,14 +75,25 @@ def build_pin_legend(
             }
             if p.get("dir") is not None:
                 entry["dir"] = p["dir"]
-            node = open_node_of(comp["ref"], index)
-            if node is not None and node.unknown is not None:
-                entry["open_node_unknown"] = node.unknown
-            elif node is not None:
-                entry["open_node"] = node.fixed or f"{node.numbered}nn"
+            entry.update(open_node_fields(open_node_of(comp["ref"], index)))
             pins.append(entry)
         legend.append({"ref": comp["ref"], "pins": pins})
     return legend
+
+
+def open_node_fields(node: OpenNode | None) -> dict[str, str]:
+    """A pin's word on the node LTspice writes for it when it has nothing on
+    it (``Nets.open_node``), for every reply that lists pins: ``open_node``
+    when every such pin shares one node (``0`` for an A-device), which no net
+    of the sheet shows, and ``open_node_unknown`` when no recording shows it.
+    A pin the exporter gives a node of its own gets neither, because its net
+    of one pin already says so and the number is the exporter's to choose."""
+    if node is None or node.numbered is not None:
+        return {}
+    if node.unknown is not None:
+        return {"open_node_unknown": node.unknown}
+    assert node.fixed is not None
+    return {"open_node": node.fixed}
 
 
 def pin_ties(

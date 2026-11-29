@@ -192,7 +192,12 @@ from ltspice_mcp.lib.model_fields import literal_values, model_union
 from ltspice_mcp.lib.montecarlo import matches_prefix
 from ltspice_mcp.lib.nets import Nets, OpenNode
 from ltspice_mcp.lib.ngspice_compat import mode_as_given
-from ltspice_mcp.lib.pin_legend import PageCursorError, paginate_pair, paginate_view
+from ltspice_mcp.lib.pin_legend import (
+    PageCursorError,
+    open_node_fields,
+    paginate_pair,
+    paginate_view,
+)
 from ltspice_mcp.lib.raster import RasterSupport, raster_support
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.routing import segment_json, wires_through
@@ -332,7 +337,7 @@ async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
                             "type": "string",
                             "description": (
                                 "The node LTspice writes for this pin, which has nothing on "
-                                "it: a name such as 0, or NC_nn where the exporter numbers it."
+                                "it, where every such pin shares it (0 for an A-device)."
                             ),
                         },
                         "open_node_unknown": {
@@ -457,7 +462,7 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
                 "pin": pin.name,
                 "x": pin.point[0],
                 "y": pin.point[1],
-                **_open_node_fields(nets.open_node(pin)),
+                **open_node_fields(nets.open_node(pin)),
             }
             for pin in nets.pins_on(net)
         ),
@@ -507,16 +512,6 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         data["hint"] = " ".join(hints)
 
     return format_response(data)
-
-
-def _open_node_fields(node: OpenNode | None) -> dict[str, str]:
-    """A pin row's word on the node LTspice writes for a pin with nothing on
-    it (``Nets.open_node``), as the edit's pin legend gives it."""
-    if node is None:
-        return {}
-    if node.unknown is not None:
-        return {"open_node_unknown": node.unknown}
-    return {"open_node": node.fixed or f"{node.numbered}nn"}
 
 
 def _written_as_ground(node: OpenNode | None) -> bool:
