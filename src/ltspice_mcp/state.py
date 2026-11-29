@@ -116,9 +116,9 @@ class SessionState:
     guide_read: bool = field(default=False, repr=False)
     """Whether this session has read the guide, through an ``inspect`` guide
     query or a ``spice://guide`` resource. Until it has, the first tool reply
-    carries one reminder to read the core (``server.call_tool``)."""
+    carries one reminder to read the core (``server._claim_reminder``)."""
     guide_reminded: bool = field(default=False, repr=False)
-    """Whether that one reminder has been sent."""
+    """Whether a call has claimed that one reminder for its reply."""
     code_worker: "CodeWorker | None" = field(default=None, repr=False)
     """The ``run_code`` worker supervisor, created on the first call and
     closed at shutdown."""
