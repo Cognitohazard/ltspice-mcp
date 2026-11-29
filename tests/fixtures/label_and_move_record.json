@@ -2623,6 +2623,61 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/export/adevice_block.asc": {
+   "labels": {
+    "asked_sha256": "2ae84920d4e176d2d0ac8884450b1c02e866d2133978aca0f1306c9dbb0ce5b1",
+    "order": "2 9 7 8 9 2 7 8 0 0 5 3 2 9 7 8 1 1 6 4 1 1 6 4 1 1 6 4 1 1 6 4 1 1 6 4 9 2 7 8 1 1 6 4",
+    "proposals": 44,
+    "sha256": "1c143035564187d031327979ed86978c8a5af23954fe14aeaf71f83edf229000",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 2,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 12,
+     "placed [a name already here; 1 at the point, 1 named]": 4,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 6,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 6,
+     "placed [ground; 1 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 4,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 4
+    }
+   },
+   "moves": {
+    "asked_sha256": "5ffc34a149baa2b97598877e33fd87a3d64b329f2a4dd5151b49986cd2fac533",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 25,
+    "sha256": "7c11a5b41fc689f200130b48df14b1ff8344cbdc34ae2a81644e8f97b1059f34",
+    "shapes": {
+     "moved": 25
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_block_top.asc": {
+   "labels": {
+    "asked_sha256": "049620b167520ecc55eb5495b4395755f7f31c9b5d93935af26f2dcebce65c70",
+    "order": "1 6 4 5 6 1 4 5 0 0 3 2 1 6 4 5 6 1 4 5",
+    "proposals": 20,
+    "sha256": "358f04a51c2e86aa3da33b8c721a456f5e03aec34f5abc76b9f8b4f355325abf",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 2,
+     "placed [a name already here; 1 at the point, 1 named]": 4,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 4,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 4
+    }
+   },
+   "moves": {
+    "asked_sha256": "a886e1af4b325b1abd332a5abb26ad71ab45fdaf77ad571449ba4a2d8b3cf648",
+    "order": "0 0 0 0 0 0 0",
+    "proposals": 7,
+    "sha256": "819c9be808e29f8b54b6777acc47b399defd8055e16d3bae8b7603a373178d1f",
+    "shapes": {
+     "moved": 7
+    }
+   }
+  },
   "fixtures/ltspice_recorded/inputs/export/adevice_open_pin.asc": {
    "labels": {
     "asked_sha256": "e66699c1f74bcd9533e58d0ec84ca9c00e8615f520d665ebf496239a666b8e78",
@@ -2649,6 +2704,161 @@
     "sha256": "1d7bdbe0c69ea28a908e9138bc7ad240662ff8655c23585f64a1ffb9b334a6e9",
     "shapes": {
      "moved": 41
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_open_pin_loose_wire.asc": {
+   "labels": {
+    "asked_sha256": "60e8707516e96d3c226f4b3b537db3f8491f6744c180302e4925fc93e200123b",
+    "order": "2 9 7 8 9 2 7 8 0 0 5 3 1 1 6 4 1 1 6 4 1 1 6 4 2 9 7 8 1 1 6 4 1 1 6 4 1 1 6 4 1 1 6 4 1 1 6 4 9 2 7 8 1 1 6 4",
+    "proposals": 56,
+    "sha256": "f5328117aed6924b205585da5b90244aeef0bfc8563b0abc279d43fe235653fc",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 2,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 18,
+     "placed [a name already here; 1 at the point, 1 named]": 4,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 9,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 9,
+     "placed [ground; 1 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 4,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 4
+    }
+   },
+   "moves": {
+    "asked_sha256": "fa559c7edc256f6d6bf4ac162beba934c3a7c930e2115a79ac34df96b14f7442",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 49,
+    "sha256": "661037c210e0e3d036e5c26e92a2a5f82249b022ec7f312810b9479c5615f10b",
+    "shapes": {
+     "moved": 49
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_open_pin_three.asc": {
+   "labels": {
+    "asked_sha256": "761b4ab1786405fbec577634e8def74a4c4828c514e716034b07cec2bb99dc96",
+    "order": "2 7 8 0 5 3 2 7 8 1 6 4 1 6 4",
+    "proposals": 15,
+    "sha256": "57d367aeaae41a2a2d27ffb08bff8eac8209658eec27300ede6b0714633a34f2",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 1,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 2,
+     "placed [a name already here; 1 at the point, 1 named]": 2,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 2,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 2,
+     "placed [ground; 1 at the point, 1 named]": 2,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 2
+    }
+   },
+   "moves": {
+    "asked_sha256": "ae79c2b46f84cc9525d2cc0189a3c20814c65a5feeccb150012ed55184787416",
+    "order": "0 0 0 0 0 0 0",
+    "proposals": 7,
+    "sha256": "819c9be808e29f8b54b6777acc47b399defd8055e16d3bae8b7603a373178d1f",
+    "shapes": {
+     "moved": 7
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_prefix_by_attribute.asc": {
+   "labels": {
+    "asked_sha256": "e1b858cddf54ffb43b5310da1478a53e8061039f6cea89846699e2216e219a79",
+    "order": "2 0 3 1 3 1 3 1 3 1 3 1 3 1",
+    "proposals": 14,
+    "sha256": "a329db270a9120cf730440e27a075296221adddc492a310a98d1b9297deb78cf",
+    "shapes": {
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 6,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 6
+    }
+   },
+   "moves": {
+    "asked_sha256": "84a41ea9366216ecb72bcf35b90be4ea5856ff5332f216b639badb149774b3ea",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 24,
+    "sha256": "39ccf09852fb6476d8ecc96e0227a5bc218617ecc514e356d88092519d1eb94f",
+    "shapes": {
+     "moved": 24
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_prefix_lower_case.asc": {
+   "labels": {
+    "asked_sha256": "f7892bbfa2dca22e5fbb18d1031079a25577efffe42841fe221a58e8c755e119",
+    "order": "2 0 3 1 3 1 3 1 3 1",
+    "proposals": 10,
+    "sha256": "c4db5727777494c5fb089d05fe9a3aec22b137773177c582c6ce039ee23f5edf",
+    "shapes": {
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 4,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 4
+    }
+   },
+   "moves": {
+    "asked_sha256": "81fa13fb96db5f78d2cbc58c108858599d9d608fb5d59a427ca90030996427cd",
+    "order": "0 0 0 0 0",
+    "proposals": 5,
+    "sha256": "67d7fe994bc683d18437e696c1792a73d8e923a216f17c4943d103d8dc0d82e4",
+    "shapes": {
+     "moved": 5
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_stacked_pins.asc": {
+   "labels": {
+    "asked_sha256": "3b2b4f93899b59518d5ff0e2b016d887b17134f9ec043109c1f7d96a3923c83b",
+    "order": "2 0 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1",
+    "proposals": 40,
+    "sha256": "64bfa0550d1bb5f7653912de608549fdf56b8dbe2210efba43cd0c45e75601b4",
+    "shapes": {
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 19,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 19
+    }
+   },
+   "moves": {
+    "asked_sha256": "995be6f5662a8c7b777c3572eca8d666c1395063ab47a0c98db4e375d996cfc7",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 170,
+    "sha256": "e6be1d1a322dbb7e99f7db2b1d58730bba2078103b78acc2488704d7d20e0fc4",
+    "shapes": {
+     "moved": 170
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/adevice_two_open.asc": {
+   "labels": {
+    "asked_sha256": "a2ebd57607c4ec328cb9e43eb4130e84d190816ba8e643876086bd0f2c64a0ab",
+    "order": "2 9 9 9 9 9 7 8 9 2 9 9 9 9 7 8 9 9 2 9 9 9 7 8 9 9 9 2 9 9 7 8 9 9 9 9 2 9 7 8 9 9 9 9 9 2 7 8 0 0 0 0 0 0 5 3 2 9 9 9 9 9 7 8 9 2 9 9 9 9 7 8 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 9 9 2 9 9 9 7 8 1 1 1 1 1 1 6 4 9 9 9 2 9 9 7 8 9 9 9 9 2 9 7 8 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 1 1 1 1 1 1 6 4 9 9 9 9 9 2 7 8 1 1 1 1 1 1 6 4",
+    "proposals": 184,
+    "sha256": "e0890fc89a5aee0045c2a66737a578f4aadd766b0d121170c83fb127b368a824",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 6,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 60,
+     "placed [a name already here; 1 at the point, 1 named]": 12,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 10,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 10,
+     "placed [ground; 1 at the point, 1 named]": 12,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 12,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 60
+    }
+   },
+   "moves": {
+    "asked_sha256": "a00ac0ec8ce9086d070a964626fc1246a48ef372e6bb7e370a3e9390f09b8249",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 242,
+    "sha256": "d9a49ca97cc5dd0086c1df902999ee728f648aaaa646b79fb125e965895f1a2d",
+    "shapes": {
+     "moved": 242
     }
    }
   },
