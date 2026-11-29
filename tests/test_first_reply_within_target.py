@@ -19,16 +19,18 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import presenter
 from ltspice_mcp.lib.response_budget import NOTE_RESERVE_TOKENS, estimate_tokens
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
-from tests.conftest import SyncApi, dispatch, dispatched
+from tests.conftest import LIVENESS_S, SyncApi, dispatch, dispatched
 
 #: Findings enough that the reply is cut under the default target.
 OVER = 400
@@ -183,3 +185,25 @@ async def test_a_first_inspect_reply_under_a_caller_budget_fits_it_with_the_remi
     assert len(first["results"][0]["data"]["components"]) < len(
         plain["results"][0]["data"]["components"]
     )
+
+
+async def test_of_two_first_calls_at_once_one_carries_the_reminder(config, work_dir, monkeypatch):
+    # A client often opens a session with calls in parallel. The reminder is
+    # claimed before either handler runs, so only one reply holds it, even
+    # when both replies are written while neither call has finished.
+    decks = [_deck(work_dir, folder, FEW) for folder in ("a", "b")]
+    state = _session(config, config.default_budget)
+    both_presenting = threading.Barrier(2, timeout=LIVENESS_S)
+    real_present = presenter.present
+
+    def present_once_both_are_here(*args: Any, **kwargs: Any) -> Any:
+        both_presenting.wait()
+        return real_present(*args, **kwargs)
+
+    monkeypatch.setattr(presenter, "present", present_once_both_are_here)
+
+    replies = await asyncio.gather(
+        *(dispatched(state, "verify_circuit", path=str(deck)) for deck in decks)
+    )
+
+    assert sum(GUIDE_REMINDER in reply.get("hint", "") for reply in replies) == 1

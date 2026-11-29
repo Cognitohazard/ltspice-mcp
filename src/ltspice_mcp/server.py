@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from typing import Any
@@ -464,12 +464,13 @@ async def _answer_tool_call(
     # A wait that holds the call open reports its progress (``lib/progress``).
     # The reminder is in the reply the presenter measures, so a first reply
     # fits its target with it (``presenter.closing_note``).
+    note = _claim_reminder(state)
     with (
         progress.reporting_to(ctx.session.report_progress),
-        presenter.closing_note(lambda: _pending_reminder(state)),
+        presenter.closing_note(note),
     ):
         answer = await _invoke(registered, name, arguments, state)
-    return _with_serialized_text(_with_guide_reminder(answer, state))
+    return _with_serialized_text(_with_guide_reminder(answer, note()))
 
 
 def _with_serialized_text(result: types.CallToolResult) -> types.CallToolResult:
@@ -499,28 +500,36 @@ def _with_serialized_text(result: types.CallToolResult) -> types.CallToolResult:
     return result.model_copy(update={"content": [*others, serialized]})
 
 
-def _pending_reminder(state: SessionState) -> str | None:
-    """The read-the-guide reminder, while a reply of this session still owes it."""
-    return None if state.guide_read or state.guide_reminded else GUIDE_REMINDER
+def _claim_reminder(state: SessionState) -> Callable[[], str | None]:
+    """The read-the-guide reminder this call owes, as a note read when its
+    reply is written.
+
+    The first call of a session that has not read the guide claims it here,
+    on the loop before its handler runs, so of several first calls running
+    at once only one carries it. A claimed reminder is dropped if the call
+    itself reads the guide.
+    """
+    if state.guide_read or state.guide_reminded:
+        return lambda: None
+    state.guide_reminded = True
+    return lambda: None if state.guide_read else GUIDE_REMINDER
 
 
 def _with_guide_reminder(
-    result: types.CallToolResult, state: SessionState
+    result: types.CallToolResult, reminder: str | None
 ) -> types.CallToolResult:
-    """Give the first reply of a session that has not read the guide the
-    read-the-guide reminder, once.
+    """Give a reply the read-the-guide reminder its call claimed.
 
     A reply the presenter built holds it already, measured against its target
-    (``presenter.closing_note``). Any other reply, an error among them, has
-    no target and gets it here: in ``structuredContent["hint"]``, which the
-    text block then carries serialized, or, with no ``structuredContent``, as
-    a text block of its own. The result is copied, never edited in place: a
-    replayed receipt's payload can be shared.
+    (``presenter.closing_note``), and ``append_hint`` does not repeat it. Any
+    other reply, an error among them, has no target and gets it here: in
+    ``structuredContent["hint"]``, which the text block then carries
+    serialized, or, with no ``structuredContent``, as a text block of its own.
+    The result is copied, never edited in place: a replayed receipt's payload
+    can be shared.
     """
-    reminder = _pending_reminder(state)
     if reminder is None:
         return result
-    state.guide_reminded = True
     structured = result.structured_content
     if structured is None:
         block = types.TextContent(type="text", text=reminder)
