@@ -39,6 +39,7 @@ from ltspice_mcp.lib.recovery_records import (
 from ltspice_mcp.lib.redirect import redirect_below
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
+    OPTIONS_HEADS,
     EditCards,
     SpiceCard,
     SpiceLexError,
@@ -170,8 +171,6 @@ _DIRECTIVES = frozenset(
         ".measure",
         ".save",
         ".probe",
-        ".option",
-        ".options",
         ".temp",
         ".step",
         ".ic",
@@ -182,6 +181,7 @@ _DIRECTIVES = frozenset(
         ".title",
         ".backanno",
         *INCLUDE_HEADS,
+        *OPTIONS_HEADS,
     }
 )
 _MODULE_DIRECTIVES = frozenset({".load", ".hdl", ".verilog", ".osdi", ".pre_osdi"})

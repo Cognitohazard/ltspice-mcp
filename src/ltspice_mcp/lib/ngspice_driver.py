@@ -87,7 +87,9 @@ def seeded_commands(
 def is_option_card(card: SpiceCard) -> bool:
     """Whether ngspice takes ``card`` as an option card: a directive whose
     name starts ``.opt`` (``.option``, ``.options``, ``.opt``), in any case
-    (ngspice-42 ``inp.c``)."""
+    (ngspice-42 ``inp.c``). This is ngspice's rule, wider than the heads both
+    LTspice builds read as ``.options`` (``spice_lex.is_options_card``), so a
+    reader of a run on ngspice asks this one."""
     return card.kind == "directive" and directive_head(card).startswith(".opt")
 
 

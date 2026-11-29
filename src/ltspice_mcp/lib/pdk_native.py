@@ -22,6 +22,7 @@ from ltspice_mcp.lib import atomic_write_bytes
 from ltspice_mcp.lib.cursor_codec import canonical_hash, canonical_json
 from ltspice_mcp.lib.deck_staging import scan_include_references, sha256_file
 from ltspice_mcp.lib.encoding import decode_spice_bytes
+from ltspice_mcp.lib.ngspice_driver import is_option_card
 from ltspice_mcp.lib.projection import KeepPlan, project_row
 from ltspice_mcp.lib.simulator import NGSPICE_NO_USER_INIT
 from ltspice_mcp.lib.spice_lex import INCLUDE_HEADS, SpiceCard, TokenKind, lex, tokenize_body
@@ -500,13 +501,14 @@ def _validate_controls(
             analyses.append(head)
         if capture.pdk_relative is not None:
             continue
+        options = is_option_card(card)
         for token in tokenize_body(card.body):
             if (
                 token.kind == TokenKind.KEY_VALUE
                 and (token.key or "").casefold() in owned_parameters
             ):
                 overrides.append((index, active, (token.key or "").casefold(), token.value or ""))
-            elif head in {".option", ".options"} and token.text.casefold() in _OWNED:
+            elif options and token.text.casefold() in _OWNED:
                 overrides.append((index, active, token.text.casefold(), ""))
     if len(analyses) != 1:
         raise NativeRequestError("native adapter requires exactly one .op/.tran/.ac analysis")

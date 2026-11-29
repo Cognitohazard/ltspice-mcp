@@ -39,7 +39,7 @@ GRID = grid("deck-card")
 #: How many routes answer otherwise than a recorded cell, per build, each
 #: declared on its cell (``differs``, with the routes and the reason). A count
 #: may only fall: a fix lowers it here in the same change.
-KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 17, "ltspice17": 52}
+KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 11, "ltspice17": 46}
 
 
 def _recorded(build: str, case_id: str) -> bool:
@@ -234,14 +234,6 @@ NGSPICE_DIFFERS: dict[str, str] = {
     "deck/include_end:R2": (
         "ngspice-42 reads an included file's cards past the file's own .end; lex_deck "
         "ends an included file at its .end for every simulator"
-    ),
-    "deck/card_grid_directive_variants_lower:.opt": (
-        "ngspice reads .opt as .options; the lexer names it .opt, and which spellings "
-        "are .options is decided apart in each module that reads options"
-    ),
-    "deck/card_grid_directive_variants_upper:.OPT": (
-        "ngspice reads .opt as .options; the lexer names it .opt, and which spellings "
-        "are .options is decided apart in each module that reads options"
     ),
 }
 

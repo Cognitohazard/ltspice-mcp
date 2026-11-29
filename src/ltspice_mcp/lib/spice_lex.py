@@ -43,6 +43,13 @@ if TYPE_CHECKING:
 #: (``deck/card_grid_libfile_lower``).
 INCLUDE_HEADS = frozenset({".include", ".inc", ".lib", ".libfile"})
 
+#: The heads of an options card, casefolded: LTspice 26 and LTspice XVII read
+#: ``.opt`` as ``.options`` (``deck/card_grid_directive_variants_lower`` and
+#: ``_upper``). ``is_options_card`` asks it. ngspice takes any directive whose
+#: name starts ``.opt`` (``ngspice_driver.is_option_card``), a wider rule of
+#: its own that the readers of a run on ngspice ask instead.
+OPTIONS_HEADS = frozenset({".opt", ".option", ".options"})
+
 CardKind = Literal[
     "model",
     "param",
@@ -1413,6 +1420,12 @@ def directive_head(card: SpiceCard) -> str:
         end = next((i for i, c in enumerate(body) if c in _BARE_TERMINATORS), len(body))
         return body[:end].casefold()
     return tokens[0].text.casefold() if tokens else ""
+
+
+def is_options_card(card: SpiceCard) -> bool:
+    """Whether ``card`` is an options card (``.options``, ``.option`` or
+    ``.opt``, in any case; ``OPTIONS_HEADS``)."""
+    return card.kind == "directive" and directive_head(card) in OPTIONS_HEADS
 
 
 # ---------------------------------------------------------------------------

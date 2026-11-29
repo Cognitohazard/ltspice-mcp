@@ -62,6 +62,7 @@ from ltspice_mcp.lib.spice_lex import (
     definition_rule,
     directive_head,
     find_matching_ends,
+    is_options_card,
     is_orphan_continuation,
     lex_deck,
     settle_definitions,
@@ -916,7 +917,7 @@ def resolve_hierarchy(
                 raise unreadable_card(item.card, exc, item.source.path) from exc
             for text in listed:
                 globals_.setdefault(fold_name(text), text)
-        if head in {".option", ".options"}:
+        if is_options_card(item.card):
             values = _assignments(item.card, where=item.source.path)
             if "scale" in values:
                 if profile.simulator == "ltspice":

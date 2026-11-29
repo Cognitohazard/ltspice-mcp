@@ -547,6 +547,18 @@ class TestSpiceCardTypedAccessors:
         assert card.param_name == "pp"
         assert ParamCard.from_card(card).value == "2k"
 
+    @pytest.mark.parametrize("head", [".opt", ".OPT", ".option", ".options", ".OPTIONS"])
+    def test_opt_is_an_options_card_on_each_lex_reader(self, head: str) -> None:
+        # LTspice 26 and XVII read .opt as .options
+        # (deck/card_grid_directive_variants_lower and _upper).
+        from ltspice_mcp.lib.spice_lex import is_options_card, lex_deck, lex_for_edit
+
+        text = f"* t\n{head} reltol=1e-4\n.end\n"
+        for cards in (lex_deck(text).cards, lex_for_edit(text, deck=True).read):
+            (card,) = [c for c in cards if c.kind == "directive" and c.body.startswith(head)]
+            assert is_options_card(card)
+        assert not is_options_card(lex_deck("* t\n.optx a=1\n").cards[0])
+
     def test_param_name_without_equals_is_the_bare_name(self) -> None:
         assert lex(".PARAM Vdd 5\n").cards[0].param_name == "Vdd"
 
