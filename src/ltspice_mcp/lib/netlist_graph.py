@@ -2021,11 +2021,9 @@ def _anchor_nets(
     to_ref = {inner_net_prefix(c.written): inner_net_prefix(r.written) for r, c in calls}
 
     def inside(anchor: str, prefixes: dict[str, str]) -> str | None:
-        hits = [p for p in prefixes if anchor.startswith(p)]
-        if not hits:
-            return None
-        prefix = max(hits, key=len)
-        return prefixes[prefix] + anchor[len(prefix) :]
+        head, sep, rest = anchor.partition("/")
+        other = prefixes.get(head + sep) if sep else None
+        return None if other is None else other + rest
 
     nets: list[tuple[str, str, str]] = []
     for anchor in sorted(anchors):
