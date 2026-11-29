@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.lib.device_names import naming_for
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.instance_targeting import select
 from ltspice_mcp.lib.netlist_graph import (
@@ -30,6 +31,7 @@ from ltspice_mcp.lib.netlist_graph import (
     flatten_graph,
     parse_netlist_graph,
 )
+from ltspice_mcp.lib.result_observations import subcircuit_nodes_not_saved
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import schematic_edit as se
@@ -249,6 +251,32 @@ def test_an_instance_with_the_sign_pairs_with_its_copy_without_it(reader: Semant
     assert not comparison.node_partition_mismatches
 
 
+@pytest.mark.parametrize("reader", READERS)
+@pytest.mark.parametrize("anchor", ["XA/mid", "X§A/mid"])
+def test_an_anchor_inside_the_instance_names_the_paired_net_on_each_side(
+    reader: SemanticProfile, anchor: str
+):
+    """An anchor on a net inside the instance names, on each side, the net of
+    the instance it pairs with, whichever spelling it is written in."""
+    exported, copy = _ONE.format(ref="X§A"), _ONE.format(ref="XA")
+    comparison = compare_graphs(exported, copy, reader=reader, anchors=[anchor])
+    assert not comparison.anchor_violations
+    assert comparison.equivalent
+    # And an anchor that names the net moved on one side is still caught.
+    moved = copy.replace("R2 mid b 1k", "R2 a b 1k").replace("R1 a mid 1k", "R1 a b 1k")
+    comparison = compare_graphs(exported, moved, reader=reader, anchors=[anchor])
+    assert comparison.anchor_violations
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_an_anchor_inside_one_of_the_two_instances_names_that_one(reader: SemanticProfile):
+    """In ``P`` against itself, ``XA/mid`` and ``X§A/mid`` are two nets, each
+    on its corresponding position."""
+    comparison = compare_graphs(P, P, reader=reader, anchors=["XA/mid", "X§A/mid"])
+    assert not comparison.anchor_violations
+    assert comparison.equivalent
+
+
 async def test_an_instance_with_the_sign_pairs_with_its_copy_on_verify(
     state_no_sim: SessionState, work_dir: Path
 ):
@@ -260,6 +288,8 @@ async def test_an_instance_with_the_sign_pairs_with_its_copy_on_verify(
         state_no_sim, path=str(deck), reference=str(ref), compare_mode="structural_diff"
     )
     assert data["comparison"]["equivalent"] is True
+    anchored = await _run(state_no_sim, path=str(deck), reference=str(ref), anchors=["XA/mid"])
+    assert anchored["comparison"]["equivalent"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -277,3 +307,16 @@ def test_the_runtime_hierarchy_keeps_the_two_instances_apart(tmp_path: Path):
     # A target names one of them, never both.
     assert select(hierarchy, ("XA", "R1")) is a
     assert select(hierarchy, ("X§A", "R1")) is b
+
+
+def test_the_unsaved_inner_nodes_observation_counts_the_two_instances():
+    observation = subcircuit_nodes_not_saved(
+        _flat(P, LTSPICE_READER),
+        [("V(in)", None), ("V(o1)", None)],
+        naming_for(Producer("ltspice", None, None)),
+        saves=False,
+        circuit="blocks.cir",
+    )
+    assert observation is not None
+    assert observation["evidence"]["instances"] == 2
+    assert observation["evidence"]["inner_nets"] == 2

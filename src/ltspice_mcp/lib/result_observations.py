@@ -874,14 +874,17 @@ def subcircuit_nodes_not_saved(
     on, or a ``.save`` with a wildcard saves one instance's nodes, is not
     recorded, and the detail claims neither."""
     inner: list[tuple[DevicePath, str]] = []
+    holding: set[str] = set()
     for call in flat.calls:
-        # The nets by the prefix flattening gives them; the instance by its
-        # path as a raw names it, without the ``§`` (``device_names``).
+        # The nets by the prefix flattening gives them, and the instances
+        # counted so (``XA`` and ``X§A`` are two); each instance by its path
+        # as a raw names it, without the ``§`` (``device_names``).
         prefix = inner_net_prefix(call.written)
         path = split_path(call.ref)
-        inner.extend(
-            (path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)
-        )
+        nets = [(path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)]
+        if nets:
+            holding.add(prefix)
+        inner.extend(nets)
     if not inner:
         return None
     instances = {split_path(call.ref) for call in flat.calls}
@@ -918,7 +921,7 @@ def subcircuit_nodes_not_saved(
         evidence={
             "circuit": circuit,
             "example": example,
-            "instances": len({path for path, _ in inner}),
+            "instances": len(holding),
             "inner_nets": len(inner),
             "saves": saves,
         },
