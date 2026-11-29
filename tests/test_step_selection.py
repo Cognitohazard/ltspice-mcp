@@ -12,6 +12,7 @@ names whether the run kept its step values in its log or in its raw.
 from __future__ import annotations
 
 import math
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,7 +129,9 @@ def test_a_text_value_no_step_has_is_refused_with_the_values_it_has(
     if not steps or not steps[0]:
         pytest.skip(f"{build} {case_id}: the run names no step values")
     axis = next(iter(steps[0]))
-    with pytest.raises(ResultError, match=rf"no step has {axis} = 'fast': its values are"):
+    with pytest.raises(
+        ResultError, match=rf"no step has {re.escape(axis)} = 'fast': its values are"
+    ):
         StepSelector(axis=axis, value="fast").pick(steps)
 
 
