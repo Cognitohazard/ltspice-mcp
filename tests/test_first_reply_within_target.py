@@ -207,3 +207,35 @@ async def test_of_two_first_calls_at_once_one_carries_the_reminder(config, work_
     )
 
     assert sum(GUIDE_REMINDER in reply.get("hint", "") for reply in replies) == 1
+
+
+async def test_a_first_call_cancelled_leaves_the_reminder_to_the_next(
+    config, work_dir, monkeypatch
+):
+    # A client can cancel the call that claimed the reminder. It sends no
+    # reply, so the session's next reply carries the reminder.
+    deck = _deck(work_dir, "s", FEW)
+    state = _session(config, config.default_budget)
+    presenting = threading.Event()
+    release = threading.Event()
+    real_present = presenter.present
+
+    def present_held_until_released(*args: Any, **kwargs: Any) -> Any:
+        if not presenting.is_set():
+            presenting.set()
+            release.wait(LIVENESS_S)
+        return real_present(*args, **kwargs)
+
+    monkeypatch.setattr(presenter, "present", present_held_until_released)
+    first = asyncio.ensure_future(dispatched(state, "verify_circuit", path=str(deck)))
+    try:
+        assert await asyncio.to_thread(presenting.wait, LIVENESS_S)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+    finally:
+        release.set()
+
+    second = await dispatched(state, "verify_circuit", path=str(deck))
+
+    assert GUIDE_REMINDER in second.get("hint", "")

@@ -465,11 +465,18 @@ async def _answer_tool_call(
     # The reminder is in the reply the presenter measures, so a first reply
     # fits its target with it (``presenter.closing_note``).
     note = _claim_reminder(state)
-    with (
-        progress.reporting_to(ctx.session.report_progress),
-        presenter.closing_note(note),
-    ):
-        answer = await _invoke(registered, name, arguments, state)
+    try:
+        with (
+            progress.reporting_to(ctx.session.report_progress),
+            presenter.closing_note(note),
+        ):
+            answer = await _invoke(registered, name, arguments, state)
+    except BaseException:
+        # A call that ends with no reply (cancelled by its client) gives the
+        # reminder it claimed back, for the session's next reply to carry.
+        if note() is not None:
+            state.guide_reminded = False
+        raise
     return _with_serialized_text(_with_guide_reminder(answer, note()))
 
 
