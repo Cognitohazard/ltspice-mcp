@@ -237,6 +237,12 @@ _AGGREGATES = frozenset({"max", "min", "pp", "avg", "rms", "integ"})
 #: cells of the grid, with the reason. None today.
 OUTSIDE_THE_GRID: dict[tuple[str, str], str] = {}
 
+#: ``MeasCard`` knows no ``tf`` analysis word (``spice_lex_views.MeasAnalysis``),
+#: so it reads ``.meas tf name ...`` as a measurement named ``tf``, where both
+#: builds read ``tf`` as the analysis and print the measurement under the name
+#: after it (``log/meas_grid_tf_*``). The index reads the name after it.
+MEAS_CARD_READS_TF_AS_THE_NAME = True
+
 @functools.cache
 def _deck_cards(source: str) -> tuple[SpiceCard, ...]:
     return tuple(lex_deck(read_spice_text(INPUTS / source)).cards)
@@ -259,7 +265,11 @@ def _meas_cards(source: str) -> dict[str, tuple[str, list[str]]]:
             found[name.lower()] = (name, [w.lower() for w in words[words.index(name) + 1 :]])
             continue
         words = [t.text.casefold() for t in meas.body_tokens if t.kind == TokenKind.BARE]
-        found[meas.name.lower()] = (meas.name, words)
+        name = meas.name
+        if meas.analysis is None and name.lower() == "tf":
+            assert MEAS_CARD_READS_TF_AS_THE_NAME
+            name, words = meas.body_tokens[0].text, words[1:]
+        found[name.lower()] = (name, words)
     return found
 
 
@@ -398,3 +408,12 @@ def test_every_recorded_log_that_prints_a_measurement_is_indexed():
                     missing.append(f"{build}/{case_id}:{name}")
     assert not missing, missing
 
+
+def test_meas_card_reads_the_tf_analysis_word_as_the_name():
+    """Pinned: ``MeasCard`` reads ``.meas tf name FIND ...`` as a measurement
+    named ``tf`` with no analysis, where LTspice prints it under the name after
+    ``tf`` (log/meas_grid_tf_find). When it learns ``tf``, this fails, and
+    ``MEAS_CARD_READS_TF_AS_THE_NAME`` and the reading above come out."""
+    card = next(c for c in _deck_cards("log/meas_grid_tf_find.cir") if c.kind == "meas")
+    meas = MeasCard.from_card(card)
+    assert (meas.analysis, meas.name) == (None, "tf")
