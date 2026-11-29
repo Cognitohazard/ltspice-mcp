@@ -25,7 +25,6 @@ from ltspice_mcp.lib.experiment_types import (
     ExperimentJob,
     ManifestEntry,
     SourceRecord,
-    sample_index,
 )
 from ltspice_mcp.lib.filelock import file_lock
 from ltspice_mcp.lib.job_lifecycle import (
@@ -35,10 +34,10 @@ from ltspice_mcp.lib.job_lifecycle import (
 )
 from ltspice_mcp.lib.job_types import NON_TERMINAL_LIVE_STATUSES, TERMINAL_STATUSES
 from ltspice_mcp.lib.native_records import NativeCaseRecord
-from ltspice_mcp.lib.raw_parser import has_valid_raw_header, other_raws, result_digest
+from ltspice_mcp.lib.raw_parser import has_valid_raw_header, other_raws
 from ltspice_mcp.lib.recovery_records import CaseRecovery, JobRecovery, RecoveryError
 from ltspice_mcp.lib.redirect import canonical, redirect_below, same_location
-from ltspice_mcp.lib.simulator import dialect_for_simulator_name, raw_extension_for
+from ltspice_mcp.lib.simulator import raw_extension_for
 from ltspice_mcp.lib.simulator_build import SimulatorExecutable, reported_build
 from ltspice_mcp.lib.store import (
     KIND_CANCELLATION,
@@ -573,12 +572,10 @@ def _reconcile_restart(job: ExperimentJob, *, liveness: OwnerLiveness) -> None:
             other_raws=other_raws(raw),
             completed_at=case.completed_at or now(),
             simulator_version=case.simulator_version or reported_build(log, raw),
-            result_digest=case.result_digest
-            or (
-                result_digest(raw, dialect_for_simulator_name(job.simulator))
-                if sample_index(case) is not None
-                else None
-            ),
+            # Loading a record reads no result data, so the raw is not
+            # digested here: a recovered sample keeps no digest and its
+            # receipt reports it as not compared.
+            result_digest=case.result_digest,
         )
         recovered.append(job.cases[index])
     status = stop_for_owner(job, runs_were_finished=runs_were_finished)

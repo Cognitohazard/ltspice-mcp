@@ -33,6 +33,7 @@ from tests import _ltspice_recorded as rec
 from tests.conftest import (
     FIXTURES_DIR,
     LIVENESS_S,
+    digest_within_limits,
     make_raw_mock,
     ngspice_binary_raw,
     stage_recorded_fixture,
@@ -1311,7 +1312,6 @@ class TestResultDigest:
     def test_the_same_numbers_digest_the_same_whatever_the_date(
         self, tmp_path: Path, fixture: str, codec: str, dialect: str
     ):
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         data = (FIXTURES_DIR / fixture).read_bytes()
         original, redated, changed = (tmp_path / name for name in ("a.raw", "b.raw", "c.raw"))
@@ -1321,17 +1321,16 @@ class TestResultDigest:
         flipped[-3] ^= 0xFF
         changed.write_bytes(bytes(flipped))
 
-        digest = result_digest(original, dialect)
+        digest = digest_within_limits(original, dialect)
         assert digest is not None
-        assert result_digest(redated, dialect) == digest
-        assert result_digest(changed, dialect) != digest
+        assert digest_within_limits(redated, dialect) == digest
+        assert digest_within_limits(changed, dialect) != digest
 
     def test_a_file_that_is_no_raw_has_no_digest(self, tmp_path: Path):
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         path = tmp_path / "not.raw"
         path.write_bytes(b"not a raw file\n")
-        assert result_digest(path) is None
+        assert digest_within_limits(path) is None
 
     @pytest.mark.parametrize(
         "variant", ["", "_ascii", "sp_"], ids=["ac-binary", "ac-ascii", "sp-binary"]
@@ -1340,7 +1339,6 @@ class TestResultDigest:
         """ngspice-42 writes the imaginary part of an AC frequency from memory
         it never set, so two runs of one deck differ there (recorded pair); the
         digest reads a complex axis by its real part."""
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         first, second = (
             FIXTURES_DIR
@@ -1349,14 +1347,13 @@ class TestResultDigest:
             for run in ("a", "b")
         )
         assert first.read_bytes() != second.read_bytes()
-        digest = result_digest(first, "ngspice")
+        digest = digest_within_limits(first, "ngspice")
         assert digest is not None
-        assert result_digest(second, "ngspice") == digest
+        assert digest_within_limits(second, "ngspice") == digest
 
     def test_a_deck_path_in_the_title_is_not_digested(self, tmp_path: Path):
         """LTspice titles a raw with the path of the deck it ran, which is each
         case's own."""
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         data = (FIXTURES_DIR / "ltspice_tran_rc.raw").read_bytes()
         line_end = data.index("\n".encode("utf-16-le"))
@@ -1366,7 +1363,7 @@ class TestResultDigest:
         (tmp_path / "a.raw").write_bytes(data)
         (tmp_path / "b.raw").write_bytes(data[:start] + retitled + data[line_end:])
 
-        assert result_digest(tmp_path / "a.raw", "ltspice") == result_digest(
+        assert digest_within_limits(tmp_path / "a.raw", "ltspice") == digest_within_limits(
             tmp_path / "b.raw", "ltspice"
         )
 
@@ -1376,12 +1373,11 @@ class TestResultDigest:
     def test_a_raw_cut_short_has_no_digest(self, tmp_path: Path, fixture: str):
         """A file holding fewer points than its header declares, as a run
         stopped mid-write leaves, computed nothing to compare."""
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         data = (FIXTURES_DIR / fixture).read_bytes()
         path = tmp_path / "cut.raw"
         path.write_bytes(data[: len(data) - 7])
-        assert result_digest(path) is None
+        assert digest_within_limits(path) is None
 
     @pytest.mark.parametrize(
         "fixture",
@@ -1394,7 +1390,6 @@ class TestResultDigest:
         as a file cut short, not by reading what it declares."""
         import re
 
-        from ltspice_mcp.lib.raw_parser import result_digest
 
         data = (FIXTURES_DIR / fixture).read_bytes()
         count = re.compile(
@@ -1404,7 +1399,7 @@ class TestResultDigest:
         assert inflated != data
         path = tmp_path / "inflated.raw"
         path.write_bytes(inflated)
-        assert result_digest(path) is None
+        assert digest_within_limits(path) is None
 
     @pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
     def test_a_pole_keeps_its_imaginary_part(self, tmp_path: Path):
@@ -1413,7 +1408,6 @@ class TestResultDigest:
         run computed."""
         import subprocess
 
-        from ltspice_mcp.lib.raw_parser import result_digest
         from tests.conftest import LIVENESS_S
 
         deck = tmp_path / "pz.cir"
@@ -1437,6 +1431,6 @@ class TestResultDigest:
         changed[start + 12] ^= 0x01  # inside the first pole's imaginary part
         (tmp_path / "changed.raw").write_bytes(bytes(changed))
 
-        digest = result_digest(raw, "ngspice")
+        digest = digest_within_limits(raw, "ngspice")
         assert digest is not None
-        assert result_digest(tmp_path / "changed.raw", "ngspice") != digest
+        assert digest_within_limits(tmp_path / "changed.raw", "ngspice") != digest

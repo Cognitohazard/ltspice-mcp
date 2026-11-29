@@ -1073,7 +1073,9 @@ def _sample_observations(cases: Sequence[ExperimentCase]) -> list[dict[str, Any]
                 "detail": (
                     f"{unread} produced sample{'s carry' if plural else ' carries'} no digest "
                     f"of what {'they' if plural else 'it'} computed (a job recorded before "
-                    "samples were compared, or a raw the reader cannot walk to its end), so "
+                    "samples were compared, a sample whose results were recovered after the "
+                    "process running it stopped, or a raw the reader cannot walk to its end "
+                    "within the limits it reads with), so "
                     f"whether {'they differ' if plural else 'it differs'} from the other "
                     "samples at the same assign point was not checked."
                 ),

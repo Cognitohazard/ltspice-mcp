@@ -129,9 +129,15 @@ class SheetPart:
         return self.record.rotation
 
     @property
+    def problem(self) -> str:
+        """Why the part has no usable symbol, as words that follow the symbol's
+        name ("not found"); empty when it has one."""
+        return "not found" if self.symbol is None else self.symbol.problem
+
+    @property
     def usable(self) -> bool:
         """True when the symbol was found and can be used."""
-        return self.symbol is not None and not self.symbol.problem
+        return not self.problem
 
     def attribute(self, name: str) -> str | None:
         """The value of attribute ``name``; the last one when the part repeats it."""
@@ -147,14 +153,25 @@ class SheetPart:
         return shown_value(own)
 
     @property
+    def _prefix(self) -> str | None:
+        """The ``Prefix`` that decides the part's element letter: its own,
+        else that of its symbol when the symbol is usable, else ``None``."""
+        own = self.attribute(INSTANCE_PREFIX)
+        if own:
+            return own
+        return self.symbol.file.prefix if self.symbol is not None and self.usable else None
+
+    @property
     def element(self) -> str:
         """The element letter the part netlists as (:func:`element_letter`)."""
-        found = self.symbol if self.usable else None
-        return element_letter(
-            self.attribute(INSTANCE_PREFIX),
-            found.file.prefix if found is not None else None,
-            self.reference,
-        )
+        return element_letter(self._prefix, None, self.reference)
+
+    @property
+    def element_known(self) -> bool:
+        """Whether :attr:`element` is decided by a ``Prefix``, the part's own or
+        its usable symbol's; when neither gives one it is only a guess from the
+        reference."""
+        return bool(self._prefix)
 
     @property
     def spice_model(self) -> str:
@@ -322,8 +339,7 @@ class Sheet:
                 f"'{reference}' could be on either. Give the pin's coordinate instead."
             )
         ((index, part),) = named
-        problem = "not found" if part.symbol is None else part.symbol.problem
-        pin = placed_pin(part.pins, part.reference, part.symbol_name, pin_name, problem)
+        pin = placed_pin(part.pins, part.reference, part.symbol_name, pin_name, part.problem)
         order = next(order for order, one in enumerate(part.pins) if one is pin)
         return next(one for one in self.net_pins if (one.part, one.order) == (index, order))
 
