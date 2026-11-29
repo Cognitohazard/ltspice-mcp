@@ -28,6 +28,9 @@ from tests._source_scan import PACKAGE, parsed
         (".step temp=-40°", [("temp", "-40°", -40.0)], True),
         (".step temp=-40°C", [("temp", "-40°C", -40.0)], True),
         ("  .STEP r=5k  ", [("r", "5k", None)], True),
+        # A stepped model parameter is named with its model, on both builds.
+        (".step dm(is)=1e-14", [("dm(is)", "1e-14", 1e-14)], True),
+        (".step dm(is)=1e-014, r=1k", [("dm(is)", "1e-014", 1e-14), ("r", "1k", None)], True),
         (".step x=1 and more", [("x", "1", 1.0)], False),
         ("step r=1", None, None),
         ("Measurement: x", None, None),
@@ -66,6 +69,17 @@ def test_the_raws_steps_are_the_logs_step_lines(build: str, case_id: str, tmp_pa
     assert rows == parse_step_iterations(rec.recorded(build, f"{case_id}.log"))
     if parsed.raw.descriptor.step_status == "matched":
         assert [dict(step.parameters) for step in parsed.raw.descriptor.steps] == rows
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_run_stepped_over_a_model_parameter_has_its_steps_by_the_models_name(
+    build: str, tmp_path: Path
+):
+    parsed = rec.decode(build, "raw/step_grid_list_model", tmp_path)
+    assert parsed.raw.descriptor.step_status == "matched"
+    steps = [dict(step.parameters) for step in parsed.raw.descriptor.steps]
+    assert [list(step) for step in steps] == [["dm(is)"], ["dm(is)"]]
+    assert [step["dm(is)"] for step in steps] == pytest.approx([1e-14, 1e-13])
 
 
 def test_the_corpus_has_stepped_sweeps_on_both_builds():
