@@ -23,8 +23,9 @@ from ltspice_mcp.lib.raw_header import STEPPED_TEMPERATURE
 #: does (``c=1e-007`` on XVII, ``c=1e-07`` on LTspice 26,
 #: ``log/step_two_params``). XVII keeps six significant digits there, as
 #: ``%g`` does, so it writes ``.step param v list -1 0 1.2345678`` as
-#: ``v=1.23457``, while LTspice 26 writes the value whole
-#: (``raw/step_grid_values_tran``, ``raw/step_digits``). A raw that stores one point a step
+#: ``v=1.23457``, while LTspice 26 keeps fifteen (``v=1.2345678``, and
+#: ``r=2154.43469003188`` for ``2.1544346900318838k``;
+#: ``raw/step_grid_values_tran``, ``raw/step_digits``). A raw that stores one point a step
 #: holds its step values to seven digits or more (its first variable in eight
 #: bytes, any other in four).
 #:
