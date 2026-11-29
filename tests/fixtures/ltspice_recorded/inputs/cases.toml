@@ -4968,6 +4968,7 @@ cases = ["log/cond_grid_step_timestep_collapse"]
 [grid.log-condition.cell.items]
 collapse = { form = "convergence_failed", phase = "stepped", states = "convergence_failed", text = { ltspice26 = "Time step too small", ltspice17 = "Time step too small" }, on = { ltspice26 = { rule = "convergence_failed.lt" }, ltspice17 = { rule = "convergence_failed.lt" } } }
 tolerance_relaxed = { states = "simulator_warning", text = { ltspice26 = "Simulation tolerance relaxed" }, refused = { ltspice17 = "XVII writes no such line." }, on = { ltspice26 = { rule = "simulator_warning.lt-ng" } } }
+progress = { states = "none", text = { ltspice17 = "Heightened Def Con from 5e-006" }, refused = { ltspice26 = "LTspice 26 writes no such progress." }, on = { ltspice17 = { rule = "routine.xvii.5" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_model_value_word"]
