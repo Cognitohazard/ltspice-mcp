@@ -112,7 +112,7 @@ class TestRecentDebounce:
 
 
 class TestPreloadRecent:
-    def test_preload_loads_records_for_recent_circuits(
+    async def test_preload_loads_records_for_recent_circuits(
         self, state: SessionState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Route recent.json to tmp_path so we don't touch the user's home dir.
@@ -131,11 +131,11 @@ class TestPreloadRecent:
         # Fresh registry should see zero jobs before preload.
         fresh = type(state.job_registry)(persist_enabled=True, working_dir=tmp_path)
         assert not fresh.jobs
-        loaded = fresh.preload_recent(max_circuits=10)
+        loaded = await fresh.preload_recent(max_circuits=10)
         assert loaded == 2
         assert {"exp_pre_0", "exp_pre_1"} <= set(fresh.jobs)
 
-    def test_preload_bounded_by_max_circuits(
+    async def test_preload_bounded_by_max_circuits(
         self, state: SessionState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("LTSPICE_MCP_HOME", str(tmp_path / "home"))
@@ -150,14 +150,14 @@ class TestPreloadRecent:
             recent.touch(circuit)
 
         fresh = type(state.job_registry)(persist_enabled=True, working_dir=tmp_path)
-        loaded = fresh.preload_recent(max_circuits=2)
+        loaded = await fresh.preload_recent(max_circuits=2)
         assert loaded == 2
         assert len(fresh.jobs) == 2
 
-    def test_preload_zero_is_noop(self, state: SessionState) -> None:
-        assert state.job_registry.preload_recent(max_circuits=0) == 0
+    async def test_preload_zero_is_noop(self, state: SessionState) -> None:
+        assert await state.job_registry.preload_recent(max_circuits=0) == 0
 
-    def test_preload_disabled_persistence_is_noop(self, tmp_path: Path) -> None:
+    async def test_preload_disabled_persistence_is_noop(self, tmp_path: Path) -> None:
         config = ServerConfig(
             working_dir=tmp_path,
             allowed_paths=[tmp_path],
@@ -165,4 +165,4 @@ class TestPreloadRecent:
             log_level="DEBUG",
         )
         state = SessionState.create(config, {})
-        assert state.job_registry.preload_recent(max_circuits=10) == 0
+        assert await state.job_registry.preload_recent(max_circuits=10) == 0

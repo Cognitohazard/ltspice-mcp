@@ -13,6 +13,7 @@ import logging
 import secrets
 import shutil
 import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -61,6 +62,7 @@ from ltspice_mcp.lib.log_conditions import decoded_run_diagnostics
 from ltspice_mcp.lib.log_types import run_measurement_facts
 from ltspice_mcp.lib.native_execution import prepare_native_cases
 from ltspice_mcp.lib.ngspice_driver import validate_seed
+from ltspice_mcp.lib.parser_service import raw_limits
 from ltspice_mcp.lib.pdk_native import (
     ArtifactDigest,
     NativeCaseError,
@@ -1720,10 +1722,13 @@ class ExperimentRunner(RunnerBase):
                     and case.raw_file is not None
                     and sample_index(case) is not None
                 ):
+                    config = execution.request.state.config
                     case.result_digest = await asyncio.to_thread(
                         result_digest,
                         case.raw_file,
                         dialect_for_simulator_name(execution.job.simulator),
+                        limits=raw_limits(config.max_raw_mb),
+                        deadline=time.monotonic() + config.analysis_budget_s,
                     )
                 if outcome.error is None:
                     if execution.job.recovery is not None:
