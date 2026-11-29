@@ -1195,9 +1195,11 @@ class _Waits:
         other box is left for the case to stop on. The answer counts once the
         box has closed, and a box that stays open fails the recording.
         """
-        if box.split("\n", 1)[0] != _UPDATE_PROMPT or _UPDATE_QUESTION not in box:
+        if _UPDATE_QUESTION not in box:
             return False
-        boxes = [w for w in self.top_level() if window_class(w) == DIALOG_CLASS]
+        # A box has a title; a waveform window keeps untitled dialogs of its
+        # own for its cursors (``LtspiceFrame._boxes``).
+        boxes = [w for w in self.top_level() if window_class(w) == DIALOG_CLASS and window_text(w)]
         if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
             return False
         prompt = boxes[0]
