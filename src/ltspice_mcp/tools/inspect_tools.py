@@ -506,7 +506,7 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         for pin in nets.pins_on(net)
         if _written_as_ground(nets.open_node(pin))
     ]
-    if any(nets.name_key(label) == GROUND for label in labels):
+    if any(is_ground(label) for label in labels):
         hints += _also_written_as_ground(nets)
     if hints:
         data["hint"] = " ".join(hints)
@@ -518,11 +518,6 @@ def _written_as_ground(node: OpenNode | None) -> bool:
     return node is not None and node.fixed is not None and is_ground(node.fixed)
 
 
-#: How many of the pins LTspice writes as ground with nothing on them a trace
-#: of ground names before it gives the rest as a count.
-_GROUND_OPEN_PINS_NAMED = 10
-
-
 def _also_written_as_ground(nets: Nets) -> list[str]:
     """The hint of a trace of ground: the pins with nothing on them that
     LTspice writes as node 0 too, which the sheet's wiring does not join."""
@@ -532,9 +527,7 @@ def _also_written_as_ground(nets: Nets) -> list[str]:
     )
     if not pins:
         return []
-    named = ", ".join(pin.qualified_name for pin in pins[:_GROUND_OPEN_PINS_NAMED])
-    if len(pins) > _GROUND_OPEN_PINS_NAMED:
-        named += f", and {len(pins) - _GROUND_OPEN_PINS_NAMED} more"
+    named = ", ".join(pin.qualified_name for pin in pins)
     counted = (
         "1 A-device pin with nothing on it"
         if len(pins) == 1
