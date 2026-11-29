@@ -538,6 +538,44 @@ class TestSpiceCardTypedAccessors:
     def test_param_name_with_whitespace_around_equals(self, line: str) -> None:
         assert lex(line + "\n").cards[0].param_name == "Vdd"
 
+    @pytest.mark.parametrize("head", [".params", ".PARAMS"])
+    def test_params_is_a_param_card(self, head: str) -> None:
+        # LTspice 26 and XVII read .params as .param
+        # (deck/card_grid_directive_variants_lower and _upper).
+        card = lex(f"{head} pp=2k\n").cards[0]
+        assert card.kind == "param"
+        assert card.param_name == "pp"
+        assert ParamCard.from_card(card).value == "2k"
+
+    @pytest.mark.parametrize("head", [".opt", ".OPT", ".option", ".options", ".OPTIONS"])
+    def test_opt_is_an_options_card_on_each_lex_reader(self, head: str) -> None:
+        # LTspice 26 and XVII read .opt as .options
+        # (deck/card_grid_directive_variants_lower and _upper).
+        from ltspice_mcp.lib.spice_lex import is_options_card, lex_deck, lex_for_edit
+
+        text = f"* t\n{head} reltol=1e-4\n.end\n"
+        readers = (
+            lex_deck(text).cards,
+            # An included file, which has no title line.
+            lex_deck(f"{head} reltol=1e-4\n", title=False).cards,
+            lex_for_edit(text, deck=True).read,
+        )
+        for cards in readers:
+            (card,) = [c for c in cards if c.kind == "directive" and c.body.startswith(head)]
+            assert is_options_card(card)
+
+    def test_ngspice_takes_more_heads_as_option_cards_than_ltspice(self) -> None:
+        # Both LTspice builds read only .opt, .option and .options as options
+        # (spice_lex.OPTIONS_HEADS); ngspice takes any directive whose name
+        # starts .opt (ngspice_driver.is_option_card), so a run on ngspice asks
+        # its own rule.
+        from ltspice_mcp.lib.ngspice_driver import is_option_card
+        from ltspice_mcp.lib.spice_lex import is_options_card, lex_deck
+
+        (card,) = lex_deck("* t\n.optran 0 0 0 100p 2n 0\n").cards
+        assert is_option_card(card)
+        assert not is_options_card(card)
+
     def test_param_name_without_equals_is_the_bare_name(self) -> None:
         assert lex(".PARAM Vdd 5\n").cards[0].param_name == "Vdd"
 

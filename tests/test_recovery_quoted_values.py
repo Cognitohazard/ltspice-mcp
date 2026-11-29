@@ -124,3 +124,12 @@ def test_quoted_resistor_randomness_still_requires_the_recorded_seed_contract(tm
     with pytest.raises(RecoveryError) as error:
         verify_case_inputs(captured)
     assert error.value.code == "recovery_random_unsupported"
+
+
+@pytest.mark.parametrize("head", [".options", ".opt", ".OPT"])
+def test_an_options_card_is_frozen_in_each_spelling_a_build_reads(tmp_path, head):
+    # LTspice 26 and XVII read .opt as .options
+    # (deck/card_grid_directive_variants_lower and _upper).
+    fragment = f"R1 n 0 '1k'\n{head} reltol=1e-4\n".encode()
+    captured = _capture(tmp_path, fragment, seeded=False)
+    verify_case_inputs(captured)

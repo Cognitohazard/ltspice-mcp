@@ -72,6 +72,7 @@ from ltspice_mcp.lib.netlist_graph import (
 from ltspice_mcp.lib.spice_lex import (
     AS_WRITTEN,
     INCLUDE_HEADS,
+    OPTIONS_HEADS,
     Definition,
     SpiceCard,
     SpiceLexError,
@@ -90,7 +91,7 @@ from ltspice_mcp.lib.stored_values import OtherReading, StoredDeck, read_stored_
 # Directive cards whose assignments are a set: ``.param a=1 b=2`` and
 # ``.param b=2 a=1`` define the same thing. (A ``.model`` is read through its
 # typed view, whose parameters are a set by construction.)
-_UNORDERED_ASSIGNMENTS = frozenset({".param", ".params", ".option", ".options", ".opt"})
+_UNORDERED_ASSIGNMENTS = frozenset({".param", ".params"}) | OPTIONS_HEADS
 
 # The parameterless default models LTspice's netlister declares for the stock
 # device symbols (``.model NMOS NMOS`` and ``.model PMOS PMOS`` for a MOSFET, and

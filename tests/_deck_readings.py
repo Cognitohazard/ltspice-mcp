@@ -44,6 +44,7 @@ from ltspice_mcp.lib.spice_lex import (
     SpiceCard,
     SpiceLexError,
     directive_head,
+    is_options_card,
     lex_deck,
     lex_for_edit,
 )
@@ -168,11 +169,14 @@ def directive_of(card: SpiceCard) -> str:
     """Which directive the lexer reads ``card`` as: its kind where the lexer
     gives directives a kind of their own (``param``, ``model``, ``subckt``,
     ``ends``, ``end``, ``meas``, ``control``), ``include`` or ``lib`` for an
-    include head of ``INCLUDE_HEADS``, else its head without the dot."""
+    include head of ``INCLUDE_HEADS``, ``options`` for an options card
+    (``is_options_card``), else its head without the dot."""
     if card.kind in ("param", "model", "subckt", "ends", "end", "meas"):
         return card.kind
     if card.kind == "control":
         return "control"
+    if is_options_card(card):
+        return "options"
     head = directive_head(card)
     if head in INCLUDE_HEADS:
         return "lib" if head in (".lib", ".libfile") else "include"

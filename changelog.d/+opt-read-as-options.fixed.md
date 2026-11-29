@@ -1,0 +1,1 @@
+A card written `.opt`, in any case, is now read as `.options`, as both LTspice builds read it. On LTspice, an explicit `scale` on such a card is refused as it is on `.options`. Recoverable execution freezes the card instead of refusing it. The native PDK profile refuses a profile-owned startup flag set on it, as it does on `.option`.

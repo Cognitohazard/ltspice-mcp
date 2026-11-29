@@ -457,7 +457,7 @@ inputs = [
 ]
 
 [behaviour.card-grid]
-summary = "The cells of the deck-card grid (at the end of this file) that no other recording fills: a + line after its card, right after the title and first in an included file; a ; inside braces and inside quotes; a .end inside a subcircuit; a .ends naming its subcircuit, naming none, naming another, with none open and missing; a carriage return alone and a form feed between cards; a deck whose file name is not ASCII; and each directive the server acts on, in lower and upper case, in its standard spelling and in the other the code knows. What a cell declares where no recording shows its form is a prediction, which the recording settles."
+summary = "The cells of the deck-card grid (at the end of this file) that no other recording fills: a + line after its card, right after the title and first in an included file; a ; inside braces and inside quotes; a .end inside a subcircuit; a .ends naming its subcircuit, naming none, naming another, with none open and missing; a carriage return alone and a form feed between cards; a deck whose file name is not ASCII; and each directive the server acts on, in lower and upper case, in its standard spelling and in the other the code knows. The recordings settle each form: LTspice 26 stops at a + line first in the deck or in an included file, at a .ends after the .end or with no subcircuit open, at the control cards, at .libfile (which it reads as .lib) and at a form feed, which breaks no line there; LTspice XVII stops where a ; ends a quoted include name and where lines end in a carriage return alone, reads the cards inside a control block, breaks no line at a form feed, and prints no value for a FIND measurement of an .op; both builds read .options, .opt and .params, a ; inside braces as part of the expression, and a deck whose file name is not ASCII."
 model = ["lib/spice_lex.py", "lib/spice_lex_views.py", "lib/spice_lex.py:lex_deck", "lib/spice_lex.py:directive_head", "lib/spice_lex_views.py:directive_args"]
 # Each card whose reading a cell asks about sets one node's voltage in the
 # .op raw, by a resistor or a source no other card touches, so the raw shows
@@ -500,16 +500,17 @@ extra = [
     "deck/card_grid_lib.lib",
     "deck/card_grid_libfile.lib",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.element-grid]
 summary = "The cells of the element-node grid (at the end of this file) that no other recording fills: each element letter with a value, a model, a keyed value or nothing after its nodes where its syntax allows it; a BJT with four nodes and a MOSFET with three; a voltage- and a current-controlled switch with its state after its model; and PARAMS: in upper case on a subcircuit call. What a cell declares where no recording shows its form is a prediction, which the recording settles."
-model = ["lib/spice_lex_views.py", "lib/spice_validator.py", "lib/hierarchy.py", "lib/netlist_graph.py", "lib/spice_lex_views.py:ElementSpec", "lib/spice_lex_views.py:ELEMENT_SPECS", "lib/spice_lex_views.py:read_instance", "lib/spice_validator.py:_TERMINAL_COUNTS"]
+model = ["lib/spice_lex_views.py", "lib/spice_validator.py", "lib/hierarchy.py", "lib/netlist_graph.py", "lib/netlist_diff.py", "tools/inspect_tools.py", "lib/spice_lex_views.py:ElementSpec", "lib/spice_lex_views.py:ELEMENT_SPECS", "lib/spice_lex_views.py:read_instance", "lib/spice_validator.py:_TERMINAL_COUNTS"]
 # Every node name in a deck belongs to one element card, so a word of the card
 # that the .op raw holds as a node voltage is a node LTspice gave it, and a
-# word that is no node is not in the raw. Each card that a build may refuse
+# word that is no node is not in the raw. Each card that a build might refuse
 # (one with nothing after its nodes, a special-function A card) is in a deck
-# of its own.
+# of its own: both builds stop on an R, C or I card with nothing after its
+# nodes, LTspice XVII on such an L card too, and both run the V card and the
+# A card.
 inputs = [
     "deck/element_grid_values.cir",
     "deck/element_grid_keyed.cir",
@@ -527,11 +528,10 @@ inputs = [
     "deck/element_grid_cswitch_off.cir",
     "deck/element_grid_params_upper.cir",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.declaration-grid]
-summary = "The cells of the declaration grid (at the end of this file) that no other recording fills: a .param card of one assignment, of two, in braces, in quotes and with spaces round its sign; a .model card's parameters in parentheses and bare, its level as a number and computed; and a subcircuit whose default follows its ports with no params:, used and overridden. What a cell declares where no recording shows its form is a prediction, which the recording settles."
-model = ["lib/spice_lex_views.py", "lib/hierarchy.py", "lib/result_observations.py", "lib/variations.py", "lib/spice_lex_views.py:ParamCard", "lib/spice_lex_views.py:ModelCard", "lib/spice_lex_views.py:SubcktCard", "lib/spice_lex_views.py:assigned_params"]
+summary = "The cells of the declaration grid (at the end of this file) that no other recording fills: a .param card of one assignment, of two, in braces, in quotes and with spaces round its sign; a .model card's parameters in parentheses and bare, its level as a number and computed; and a subcircuit whose default follows its ports with no params:, used and overridden. Both builds read each form as written: a value in single quotes as its number, a level computed in braces as the level it computes, and a default with no params: before it as the subcircuit's default."
+model = ["lib/spice_lex_views.py", "lib/hierarchy.py", "lib/result_observations.py", "lib/variations.py", "lib/library_parser.py", "lib/montecarlo.py", "lib/netlist_diff.py", "lib/lint_rules.py", "lib/spice_lex_views.py:ParamCard", "lib/spice_lex_views.py:ModelCard", "lib/spice_lex_views.py:SubcktCard", "lib/spice_lex_views.py:assigned_params"]
 # Each parameter sets one source's voltage, each model parameter one switch's
 # resistance, and each default one subcircuit's resistor, so the node voltage
 # in the .op raw is the value LTspice read. The computed level is read
@@ -542,7 +542,6 @@ inputs = [
     "deck/decl_grid_model.cir",
     "deck/decl_grid_subckt.cir",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.deck-structure]
 summary = "How a deck's lines are read: the title line, ; and $ comments, a $ inside a node name and at its start, + continuations, a ; comment on a line the card is continued past, inside a .model card's parentheses and outside them, cards after .end, a missing .end, CRLF line endings, case, and whether gnd is ground."
@@ -1560,18 +1559,20 @@ extra = ["deck/spaced folder/load.lib"]
 
 [behaviour.lib-whole-sectioned]
 summary = "What a build reads of a file that declares sections, named by a .lib with no section: every card, the cards outside every section, or none."
-model = ["lib/deck_staging.py"]
+model = ["lib/deck_staging.py", "lib/lint_rules.py"]
 # sections.lib sets rout outside every section, rtt in section tt and rff in
 # section ff. Each deck reads one of them through 1 A: v(a) is its value if
 # that card is read, and there is no raw if it is not (or the line is
-# refused). The server reads every card (``deck_staging.library_read``).
+# refused). Neither build runs any of the decks: each reads the file's own
+# .lib tt as a library file tt that does not exist (26: "File not found.",
+# XVII: "Could not open library file"). The server reads none of the file's
+# cards and the lint refuses the deck (``deck_staging.library_read``).
 inputs = [
     "deck/lib_whole_sectioned_rout.cir",
     "deck/lib_whole_sectioned_rtt.cir",
     "deck/lib_whole_sectioned_rff.cir",
 ]
 extra = ["deck/sections.lib"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.meas-subckt-node]
 summary = "Whether a .meas reads a node inside a subcircuit instance XAMP, named xamp:mid and amp:mid, on the build's default settings and with subcircuit node voltages saved."
@@ -1582,19 +1583,22 @@ inputs = ["deck/meas_subckt_node_x.cir", "deck/meas_subckt_node_no_x.cir"]
 
 [behaviour.save-subckt-dotted]
 summary = "Whether a .save and a .meas read a node inside a subcircuit instance spelled with a dot (xamp.mid), as ngspice spells it, as the build's own spelling with a colon."
-model = ["lib/device_names.py", "lib/lint_rules.py"]
+model = ["lib/device_names.py", "lib/lint_rules.py", "lib/result_observations.py"]
 # mid is the middle of a 1k/1k divider on a 1 V step: the raw holds V(xamp:mid)
 # (or V(amp:mid)) and the .meas reads 0.5 if the dot is read as a colon.
+# Recorded: neither build reads the dot as a colon. Each raw holds only V(in);
+# LTspice 26 logs "Voltage not found." and XVII FAIL'ed for the .meas, and
+# XVII does not refuse the .save for it.
 inputs = ["deck/save_subckt_dotted.cir"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.node-name-nonascii-case]
 summary = "Whether two node names that differ only in case beyond ASCII (Äb and äb, Maß and MASS) are one node when a deck runs."
-model = ["lib/device_names.py", "lib/connectivity.py"]
+model = ["lib/device_names.py", "lib/connectivity.py", "lib/netlist_graph.py", "lib/trace_names.py", "lib/lint_rules.py"]
 # Each current source drives its own name and each resistor sits on the other
 # spelling: I(R1) and I(R2) are 1 mA only if the two spellings are one node.
+# Recorded: LTspice 26 joins both pairs (ß with SS too); XVII keeps each
+# spelling apart and reports the current sources' nodes floating.
 inputs = ["deck/node_name_nonascii_case.cir"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.mos-charge-capacitances]
 summary = "What the .op device table prints of a charge-model (BSIM3) MOSFET's capacitances, beside the capacitances an AC run of the same bias shows at its terminals."
@@ -7668,9 +7672,11 @@ item_axis = "card"
 # build); file, included where the subject's card is in a file the deck
 # includes; read_when, for a directive with a subject, whether the subject is
 # present or absent when the card is read; printed, a measurement whose printing in the log shows the directive was
-# read; not_established, why a cell's reading is a prediction no recording
-# shows; differs, a route that answers otherwise, with the reason.
-item_keys = ["subject", "node", "volts", "reads", "file", "read_when", "printed", "not_established", "differs"]
+# read; unshown, per build, why that build's log shows no reading of a printed
+# cell although it ran the deck; not_established, why a cell's reading is a
+# prediction no recording shows; differs, a route that answers otherwise, with
+# the reason.
+item_keys = ["subject", "node", "volts", "reads", "file", "read_when", "printed", "unshown", "not_established", "differs"]
 behaviours = ["deck-structure", "include-end", "deck-encoding", "card-grid"]
 groups = [
     ["first_line"],
@@ -7838,67 +7844,67 @@ R03 = { ends = "no_name", node = "n03", volts = { "3000" = 3000.0, "absent" = "r
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_plus_first"]
 [grid.deck-card.cell.items]
-R01 = { plus_line = "first_in_deck", node = "n01", volts = { "absent" = 2000.0, "2000" = 1000.0 }, not_established = "No recording shows a + line right after the title: it may continue the title, be read as a card, or stop the run." }
+R01 = { plus_line = "first_in_deck", node = "n01", volts = { "absent" = 2000.0, "2000" = 1000.0 }, reads = { ltspice17 = "absent" }, refused = { ltspice26 = 'LTspice 26 stops at the + line: "Syntax error. + R01 n01 0 2k".' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_plus_first_in_include"]
 [grid.deck-card.cell.items]
-R01 = { plus_line = "first_in_include", file = "included", node = "n01", volts = { "absent" = 2000.0, "2000" = 1000.0 }, not_established = "No recording shows a + line first in an included file: it may be read as a card, left out, or stop the run." }
+R01 = { plus_line = "first_in_include", file = "included", node = "n01", volts = { "absent" = 2000.0, "2000" = 1000.0 }, reads = { ltspice17 = "absent" }, refused = { ltspice26 = 'LTspice 26 stops at the first line of the included file: "Expected device instantiation or directive here."' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_semicolon_in_braces"]
 [grid.deck-card.cell.items]
-R01 = { comment = "semicolon_in_braces", node = "n01", volts = { "2000" = 2000.0, "absent" = "refused" }, not_established = "No recording shows a ; inside braces: a comment there leaves {1k +1k}, which is 2000, and no comment leaves an expression no build reads." }
+R01 = { comment = "semicolon_in_braces", node = "n01", volts = { "2000" = 2000.0, "absent" = "refused" }, reads = "2000" }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_semicolon_in_quotes"]
 [grid.deck-card.cell.items]
-R01 = { comment = "semicolon_in_quotes", file = "included", node = "n01", volts = { "3000" = 3000.0, "absent" = "refused" }, not_established = "No recording shows a ; inside quotes: the included file is found only if the quoted name is read whole." }
+R01 = { comment = "semicolon_in_quotes", file = "included", node = "n01", volts = { "3000" = 3000.0, "absent" = "refused" }, reads = { ltspice26 = "3000", ltspice17 = "absent" }, refused = { ltspice17 = 'LTspice XVII ends the quoted name at the ; and stops: "Could not open include file card_grid", so the included card is not read.' }, differs = [{ build = "ltspice17", routes = ["lex_deck with its included files", "load_hierarchy"], reason = "LTspice XVII ends the quoted file name at the ; and stops, so it reads no included card; the routes that follow includes read the whole quoted name and the included R01." }] }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_end_in_subckt"]
 [grid.deck-card.cell.items]
-R01 = { end = "inside_subckt", node = "n01", volts = { "1000" = 500.0, "absent" = "refused" }, not_established = "No recording shows a .end inside a subcircuit: it may end the deck there, which leaves no circuit, or end nothing." }
+R01 = { end = "inside_subckt", node = "n01", volts = { "1000" = 500.0, "absent" = "refused" }, reads = { ltspice17 = "1000" }, refused = { ltspice26 = 'LTspice 26 stops at the .ends after the .end: "Expected device instantiation or directive here. .ends cgs".' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_ends_differs"]
 [grid.deck-card.cell.items]
-R01 = { ends = "name_differs", node = "n01", volts = { "1000" = 500.0, "absent" = "refused" }, not_established = "No recording shows a .ends naming another subcircuit: it may close the open one or stop the run." }
+R01 = { ends = "name_differs", node = "n01", volts = { "1000" = 500.0, "absent" = "refused" }, reads = "1000" }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_ends_absent"]
 [grid.deck-card.cell.items]
-R01 = { ends = "absent", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, not_established = "No recording shows a subcircuit left open at .end." }
+R01 = { ends = "absent", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, reads = "1000" }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_ends_orphan"]
 [grid.deck-card.cell.items]
-R01 = { ends = "orphan", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, not_established = "No recording shows a .ends with no subcircuit open." }
+R01 = { ends = "orphan", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, reads = { ltspice17 = "1000" }, refused = { ltspice26 = 'LTspice 26 stops at the .ends: "Expected device instantiation or directive here. .ends".' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_cr"]
 [grid.deck-card.cell.items]
-R01 = { line_ending = "cr", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, not_established = "No recording shows a deck whose lines end in a carriage return alone." }
+R01 = { line_ending = "cr", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, reads = { ltspice26 = "1000", ltspice17 = "absent" }, refused = { ltspice17 = 'LTspice XVII breaks no line at a carriage return alone, so the whole file is its title: "No lines in input", "No circuit found in source".' }, differs = [{ build = "ltspice17", routes = ["api inspect components", "extract_netlist_info", "inspect components", "lex_deck", "lex_deck with its included files", "lex_for_edit", "load_hierarchy", "netlist_diff.read_deck", "parse_netlist_graph"], reason = "LTspice XVII breaks no line at a carriage return alone, so the whole file is its title and the run stops; lex splits lines with str.splitlines, which breaks there, so every route reads R01, and the reply gives no warning." }] }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_form_feed"]
 [grid.deck-card.cell.items]
-R02 = { line_ending = "form_feed", node = "n01", volts = { "absent" = 1000.0, "1000" = 500.0 }, not_established = "No recording shows a form feed between two cards: it may break the line, as str.splitlines does, or be a space inside R01's line." }
+R02 = { line_ending = "form_feed", node = "n01", volts = { "absent" = 1000.0, "1000" = 500.0 }, reads = { ltspice17 = "absent" }, refused = { ltspice26 = 'LTspice 26 breaks no line at the form feed and stops: "Unknown parameter R01 n01 0 1kR02 n01 0 1k".' }, differs = [{ build = "ltspice17", routes = ["api inspect components", "extract_netlist_info", "inspect components", "lex_deck", "lex_deck with its included files", "lex_for_edit", "load_hierarchy", "netlist_diff.read_deck", "parse_netlist_graph"], reason = "LTspice XVII breaks no line at a form feed and reads no R02; lex splits lines with str.splitlines, which breaks there, so every route reads R02, and the reply gives no warning." }] }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_path_é"]
 [grid.deck-card.cell.items]
-R01 = { path = "non_ascii", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, not_established = "No recording shows a deck whose file name is not ASCII." }
+R01 = { path = "non_ascii", node = "n01", volts = { "1000" = 1000.0, "absent" = "refused" }, reads = "1000" }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_control_lower"]
 [grid.deck-card.cell.items]
-".control" = { directive = "control", spelling = "standard", case = "lower", subject = "element R02", read_when = "absent", node = "n01", volts = { "read" = 1000.0, "not_read" = 500.0 }, not_established = "No recording shows LTspice meet a .control region: ngspice holds it as script, LTspice may read its cards or stop." }
+".control" = { directive = "control", spelling = "standard", case = "lower", subject = "element R02", read_when = "absent", node = "n01", volts = { "read" = 1000.0, "not_read" = 500.0 }, reads = { ltspice17 = "not_read" }, refused = { ltspice26 = 'LTspice 26 stops at the .control and .endc cards: "Expected device instantiation or directive here."' }, differs = [{ build = "ltspice17", routes = ["api inspect components (element R02)", "extract_netlist_info (element R02)", "inspect components (element R02)", "lex_deck", "lex_deck (element R02)", "lex_deck with its included files", "lex_deck with its included files (element R02)", "lex_for_edit", "lex_for_edit (element R02)", "netlist_diff.read_deck (element R02)", "parse_netlist_graph (element R02)", "spice_validator._instance_terminals (element R02)", "variation targets (element R02)"], reason = "LTspice XVII reports the control cards as unknown and reads the cards between them, so it reads R02; lex_deck keeps a control region opaque for every simulator, so every route reads the control block and no R02, and the reply gives no warning." }] }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_control_upper"]
 [grid.deck-card.cell.items]
-".CONTROL" = { directive = "control", spelling = "standard", case = "upper", subject = "element R02", read_when = "absent", node = "n01", volts = { "read" = 1000.0, "not_read" = 500.0 }, not_established = "No recording shows LTspice meet a .control region: ngspice holds it as script, LTspice may read its cards or stop." }
+".CONTROL" = { directive = "control", spelling = "standard", case = "upper", subject = "element R02", read_when = "absent", node = "n01", volts = { "read" = 1000.0, "not_read" = 500.0 }, reads = { ltspice17 = "not_read" }, refused = { ltspice26 = 'LTspice 26 stops at the .CONTROL and .ENDC cards: "Expected device instantiation or directive here."' }, differs = [{ build = "ltspice17", routes = ["api inspect components (element R02)", "extract_netlist_info (element R02)", "inspect components (element R02)", "lex_deck", "lex_deck (element R02)", "lex_deck with its included files", "lex_deck with its included files (element R02)", "lex_for_edit", "lex_for_edit (element R02)", "netlist_diff.read_deck (element R02)", "parse_netlist_graph (element R02)", "spice_validator._instance_terminals (element R02)", "variation targets (element R02)"], reason = "LTspice XVII reports the control cards as unknown and reads the cards between them, so it reads R02; lex_deck keeps a control region opaque for every simulator, so every route reads the control block and no R02, and the reply gives no warning." }] }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_save_lower"]
@@ -7913,12 +7919,12 @@ cases = ["deck/card_grid_save_upper"]
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_libfile_lower"]
 [grid.deck-card.cell.items]
-".libfile" = { directive = "lib", spelling = "variant", case = "lower", node = "n01", volts = { "read" = 9000.0, "not_read" = "refused" }, not_established = "No recording shows LTspice read .libfile, which the server's INCLUDE_HEADS names." }
+".libfile" = { directive = "lib", spelling = "variant", case = "lower", node = "n01", volts = { "read" = 9000.0, "not_read" = "refused" }, reads = { ltspice17 = "read" }, refused = { ltspice26 = 'LTspice 26 reads .libfile as .lib naming the file "file card_grid_libfile.lib" and stops: "File not found."' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_libfile_upper"]
 [grid.deck-card.cell.items]
-".LIBFILE" = { directive = "lib", spelling = "variant", case = "upper", node = "n01", volts = { "read" = 9000.0, "not_read" = "refused" }, not_established = "No recording shows LTspice read .libfile, which the server's INCLUDE_HEADS names." }
+".LIBFILE" = { directive = "lib", spelling = "variant", case = "upper", node = "n01", volts = { "read" = 9000.0, "not_read" = "refused" }, reads = { ltspice17 = "read" }, refused = { ltspice26 = 'LTspice 26 reads .LIBFILE as .lib naming the file "file card_grid_libfile.lib" and stops: "File not found."' } }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_directives_lower"]
@@ -7932,8 +7938,8 @@ at = { spelling = "standard", case = "lower" }
 ".global" = { directive = "global", node = "n05", volts = { "read" = 2000.0, "not_read" = "refused" }, reads = "read" }
 ".include" = { directive = "include", node = "n06", volts = { "read" = 6000.0, "not_read" = "refused" }, reads = "read" }
 ".lib" = { directive = "lib", node = "n07", volts = { "read" = 8000.0, "not_read" = "refused" }, reads = "read" }
-".meas" = { directive = "meas", subject = "meas m08", printed = "m08", reads = "read" }
-".options" = { directive = "options", node = "n09", volts = { "read" = 1100.0, "not_read" = 1000.0 }, not_established = "No recording shows LTspice's tnom option: a resistor of tc1=0.01 at 27 degrees is 1100 ohms if tnom is 17." }
+".meas" = { directive = "meas", subject = "meas m08", printed = "m08", reads = { ltspice26 = "read" }, unshown = { ltspice17 = "LTspice XVII prints no line for a FIND measurement of a stepped .op, so its log shows nothing of the card." } }
+".options" = { directive = "options", node = "n09", volts = { "read" = 1100.0, "not_read" = 1000.0 }, reads = "read" }
 ".step" = { directive = "step", node = "n10", volts = { "read" = 2000.0, "not_read" = 1000.0 }, reads = "read" }
 ".end" = { directive = "end", subject = "element R12", read_when = "absent", node = "n11", volts = { "read" = 1000.0, "not_read" = 500.0 }, reads = "read" }
 
@@ -7949,8 +7955,8 @@ at = { spelling = "standard", case = "upper" }
 ".GLOBAL" = { directive = "global", node = "n05", volts = { "read" = 2000.0, "not_read" = "refused" }, reads = "read" }
 ".INCLUDE" = { directive = "include", node = "n06", volts = { "read" = 6000.0, "not_read" = "refused" }, reads = "read" }
 ".LIB" = { directive = "lib", node = "n07", volts = { "read" = 8000.0, "not_read" = "refused" }, reads = "read" }
-".MEAS" = { directive = "meas", subject = "meas m08", printed = "m08", reads = "read" }
-".OPTIONS" = { directive = "options", node = "n09", volts = { "read" = 1100.0, "not_read" = 1000.0 }, not_established = "No recording shows LTspice's tnom option: a resistor of tc1=0.01 at 27 degrees is 1100 ohms if tnom is 17." }
+".MEAS" = { directive = "meas", subject = "meas m08", printed = "m08", reads = { ltspice26 = "read" }, unshown = { ltspice17 = "LTspice XVII prints no line for a FIND measurement of a stepped .op, so its log shows nothing of the card." } }
+".OPTIONS" = { directive = "options", node = "n09", volts = { "read" = 1100.0, "not_read" = 1000.0 }, reads = "read" }
 ".STEP" = { directive = "step", node = "n10", volts = { "read" = 2000.0, "not_read" = 1000.0 }, reads = "read" }
 ".END" = { directive = "end", subject = "element R12", read_when = "absent", node = "n11", volts = { "read" = 1000.0, "not_read" = 500.0 }, reads = "read" }
 
@@ -7958,19 +7964,19 @@ at = { spelling = "standard", case = "upper" }
 cases = ["deck/card_grid_directive_variants_lower"]
 at = { spelling = "variant", case = "lower" }
 [grid.deck-card.cell.items]
-".params" = { directive = "param", subject = "param pp", node = "n01", volts = { "read" = 2000.0, "not_read" = "refused" }, not_established = "No recording shows LTspice read .params, which the deck comparison takes for .param." }
+".params" = { directive = "param", subject = "param pp", node = "n01", volts = { "read" = 2000.0, "not_read" = "refused" }, reads = "read" }
 ".inc" = { directive = "include", node = "n02", volts = { "read" = 7000.0, "not_read" = "refused" }, reads = "read" }
-".measure" = { directive = "meas", subject = "meas m03", printed = "m03", reads = "read" }
-".opt" = { directive = "options", node = "n04", volts = { "read" = 1100.0, "not_read" = 1000.0 }, not_established = "No recording shows LTspice read .opt, which the ngspice driver takes for .options." }
+".measure" = { directive = "meas", subject = "meas m03", printed = "m03", reads = { ltspice26 = "read" }, unshown = { ltspice17 = 'LTspice XVII echoes the card, which shows it read a measurement, and prints "FIND can not be evaluated over an interval" for a FIND measurement of an .op, so its log prints no value.' } }
+".opt" = { directive = "options", node = "n04", volts = { "read" = 1100.0, "not_read" = 1000.0 }, reads = "read" }
 
 [[grid.deck-card.cell]]
 cases = ["deck/card_grid_directive_variants_upper"]
 at = { spelling = "variant", case = "upper" }
 [grid.deck-card.cell.items]
-".PARAMS" = { directive = "param", subject = "param pp", node = "n01", volts = { "read" = 2000.0, "not_read" = "refused" }, not_established = "No recording shows LTspice read .params, which the deck comparison takes for .param." }
+".PARAMS" = { directive = "param", subject = "param pp", node = "n01", volts = { "read" = 2000.0, "not_read" = "refused" }, reads = "read" }
 ".INC" = { directive = "include", node = "n02", volts = { "read" = 7000.0, "not_read" = "refused" }, reads = "read" }
-".MEASURE" = { directive = "meas", subject = "meas m03", printed = "m03", reads = "read" }
-".OPT" = { directive = "options", node = "n04", volts = { "read" = 1100.0, "not_read" = 1000.0 }, not_established = "No recording shows LTspice read .opt, which the ngspice driver takes for .options." }
+".MEASURE" = { directive = "meas", subject = "meas m03", printed = "m03", reads = { ltspice26 = "read" }, unshown = { ltspice17 = 'LTspice XVII echoes the card, which shows it read a measurement, and prints "FIND can not be evaluated over an interval" for a FIND measurement of an .op, so its log prints no value.' } }
+".OPT" = { directive = "options", node = "n04", volts = { "read" = 1100.0, "not_read" = 1000.0 }, reads = "read" }
 
 # ---------------------------------------------------------------- the element-node grid
 
@@ -8194,41 +8200,48 @@ Jj = { letter = "J", nodes = ["j_d", "j_g", "j_s"], model = "jmod" }
 Ss = { letter = "S", nodes = ["s_a", "s_b", "s_cp", "s_cn"], model = "smod" }
 Xx = { letter = "X", nodes = ["x_a", "x_b"], model = "xsub" }
 
+# Both builds run Aa and wire all eight of its words as nodes: the raw holds
+# v(a_1) to v(a_8), and BUF is its model (element_grid_digital). LTspice XVII
+# warns of fewer than two connections to each of a_2 to a_6 and a_8, and both
+# builds call a_2 to a_5 floating. A sheet's A-device is exported with all
+# eight nodes, a pin that touches nothing written as node 0 on both builds
+# (export/adevice_open_pin).
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_digital"]
 [grid.element-node.cell.items]
-Aa = { letter = "A", follows = "model", nodes = ["a_1", "a_2", "a_3", "a_4", "a_5", "a_6", "a_7", "a_8"], model = "buf", not_established = "No recording shows a special-function A card." }
+Aa = { letter = "A", follows = "model", nodes = ["a_1", "a_2", "a_3", "a_4", "a_5", "a_6", "a_7", "a_8"], model = "buf", differs = [{ build = "ltspice26", routes = ["spice_validator._instance_terminals"], reason = "The dangling-node check counts no terminal of an A card (_TERMINAL_COUNTS has no A), so it never warns of an A pin used once, where LTspice XVII warns of fewer than two connections to a_2 to a_6 and a_8." }, { build = "ltspice17", routes = ["spice_validator._instance_terminals"], reason = "The dangling-node check counts no terminal of an A card (_TERMINAL_COUNTS has no A), so it never warns of an A pin used once, where LTspice XVII warns of fewer than two connections to a_2 to a_6 and a_8." }] }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_nothing_r"]
 [grid.element-node.cell.items]
-Rn = { letter = "R", follows = "nothing", nodes = ["r_a", "r_b"], not_established = "No recording shows a resistor with no value: LTspice may refuse it, or read the second word as its value." }
+Rn = { letter = "R", follows = "nothing", nodes = ["r_a", "r_b"], refused = { ltspice26 = "LTspice 26 stops on a resistor with nothing after its nodes: resistor parameters expected.", ltspice17 = "LTspice XVII stops on a resistor with nothing after its nodes: missing resistance value." } }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_nothing_c"]
 [grid.element-node.cell.items]
-Cn = { letter = "C", follows = "nothing", nodes = ["c_a", "c_b"], not_established = "No recording shows a capacitor with no value." }
+Cn = { letter = "C", follows = "nothing", nodes = ["c_a", "c_b"], refused = { ltspice26 = "LTspice 26 stops on a capacitor with nothing after its nodes: a device instantiation or directive expected.", ltspice17 = "LTspice XVII stops on a capacitor with nothing after its nodes: missing capacitance value." } }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_nothing_l"]
 [grid.element-node.cell.items]
-Ln = { letter = "L", follows = "nothing", nodes = ["l_a", "l_b"], not_established = "No recording shows an inductor with no value." }
+Ln = { letter = "L", follows = "nothing", nodes = ["l_a", "l_b"], refused = { ltspice17 = "LTspice XVII stops on an inductor with nothing after its nodes: missing inductance value." }, differs = [{ build = "ltspice26", routes = ["lex_deck", "lex_deck with its included files", "lex_for_edit", "parse_netlist_graph", "inspect components", "api inspect components"], reason = "The view reads the second of an L card's two words as its value, where LTspice 26 runs the card with both as nodes." }] }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_nothing_v"]
 [grid.element-node.cell.items]
-Vn = { letter = "V", follows = "nothing", nodes = ["v_a", "v_b"], not_established = "No recording shows a voltage source with no value: LTspice may run it as 0 V." }
+Vn = { letter = "V", follows = "nothing", nodes = ["v_a", "v_b"] }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_nothing_i"]
 [grid.element-node.cell.items]
-In = { letter = "I", follows = "nothing", nodes = ["i_a", "i_b"], not_established = "No recording shows a current source with no value: LTspice may run it as 0 A." }
+In = { letter = "I", follows = "nothing", nodes = ["i_a", "i_b"], refused = { ltspice26 = "LTspice 26 stops on a current source with nothing after its nodes: missing current value.", ltspice17 = "LTspice XVII stops on a current source with nothing after its nodes: missing current value." } }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_node_counts"]
+refused = { ltspice26 = "LTspice 26 stops on an M card with three nodes before its model: a node or model name expected." }
 [grid.element-node.cell.items]
-Qq = { node_count = "q_four", nodes = ["q_c", "q_b", "q_e", "q_s"], model = "qmod" }
-Mm = { node_count = "m_three", nodes = ["m_d", "m_g", "m_s"], model = "mmod" }
+Qq = { node_count = "q_four", nodes = ["q_c", "q_b", "q_e", "q_s"], model = "qmod", differs = [{ build = "ltspice17", routes = ["spice_validator._instance_terminals"], reason = "The dangling-node check counts a BJT's first three nodes and leaves its substrate out, as LTspice XVII's warning of a node used once does: it does not warn of q_s, which only Qq uses." }] }
+Mm = { node_count = "m_three", nodes = ["m_d", "m_g", "m_s"], model = "mmod", refused = { ltspice26 = "LTspice 26 stops on an M card with three nodes before its model: a node or model name expected." } }
 
 [[grid.element-node.cell]]
 cases = ["deck/element_grid_switch_on"]
@@ -8339,7 +8352,7 @@ pf = { param_form = "spaced_after", via = "V07", node = "n07", volts = { "7000" 
 [[grid.declaration.cell]]
 cases = ["deck/decl_grid_param_quotes"]
 [grid.declaration.cell.items]
-pq = { param_form = "quotes", via = "V01", node = "n01", volts = { "8000" = 8000.0, "absent" = "refused" }, not_established = "No recording shows LTspice read a .param value in single quotes, which ngspice reads as an expression." }
+pq = { param_form = "quotes", via = "V01", node = "n01", volts = { "8000" = 8000.0, "absent" = "refused" }, reads = "8000" }
 
 [[grid.declaration.cell]]
 cases = ["deck/decl_grid_model"]
@@ -8347,12 +8360,12 @@ cases = ["deck/decl_grid_model"]
 swp = { model_params = "parens", subject = "model swp ron", node = "n01", volts = { "2000" = 2.0, "absent" = "refused" }, reads = "2000" }
 swb = { model_params = "bare", subject = "model swb ron", node = "n02", volts = { "3000" = 3.0, "absent" = "refused" }, reads = "3000" }
 mlit = { model_level = "number", subject = "level mlit", node = "n04", volts = { "8" = "!=n03", "1" = "=n03" }, reads = "8" }
-mcomp = { model_level = "computed", subject = "level mcomp", node = "n05", volts = { "8" = "=n04", "1" = "=n03" }, not_established = "No recording shows a level computed in braces." }
+mcomp = { model_level = "computed", subject = "level mcomp", node = "n05", volts = { "8" = "=n04", "1" = "=n03" }, reads = "8" }
 
 [[grid.declaration.cell]]
 cases = ["deck/decl_grid_subckt"]
 [grid.declaration.cell.items]
-r = { subckt_params = "first_assignment", subject = "default simp r", node = "n01", volts = { "2000" = 2000.0, "absent" = "refused" }, not_established = "No recording shows a subcircuit default with no params: before it." }
+r = { subckt_params = "first_assignment", subject = "default simp r", node = "n01", volts = { "2000" = 2000.0, "absent" = "refused" }, reads = "2000" }
 
 [[grid.element-node.cell]]
 cases = ["deck/wavefile_nodes"]
