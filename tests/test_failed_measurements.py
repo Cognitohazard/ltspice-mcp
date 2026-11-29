@@ -37,10 +37,10 @@ from tests.ltspice_recorder import INPUTS
 
 pytestmark = pytest.mark.asyncio
 
-_FAIL_LINE = re.compile(r"""^Measurement "(\w+)" FAIL'ed""", re.M)
+_FAIL_LINE = re.compile(r"""^Measurement "([^"]+)" FAIL'ed""", re.M)
 _WHEN_LINE = re.compile(r"^(\w+): [^\r\n=]*=([^\r\n]*?) AT ", re.M)
 _TABLE = re.compile(r"^Measurement: (\S+)\r?\n(.*?)(?=\r?\n\s*\r?\n|\Z)", re.M | re.S)
-_FAILED_ROW = re.compile(r"^\s*(\d+)\tfailed\s*$", re.M)
+_FAILED_ROW = re.compile(r"^\s*(\d+)\tfailed(?:\t[^\r\n]*)?\s*$", re.M)
 
 
 def _printed_failed(log: Path) -> list[str]:
@@ -537,7 +537,7 @@ async def test_each_null_of_a_row_is_named_once_by_why(
     """In every recorded log that prints a measurement, the log's measurements
     name as failed exactly those the log printed as failed, and a recipe row,
     over every step or of one, names each of its nulls in one place: failed,
-    unreadable or not finite."""
+    unreadable, not finite or not established."""
     build, _, case_id = recorded.partition("/")
     log = work_dir / f"{Path(case_id).name}.log"
     shutil.copyfile(rec.recorded(build, f"{case_id}.log"), log)
@@ -573,6 +573,9 @@ async def test_each_null_of_a_row_is_named_once_by_why(
             continue
         nulls = {name for name, number in value["measured"].items() if number is None}
         unreadable = set(value.get("unreadable", {}))
+        # A 0 that XVII printed in a step's row is held back: XVII prints 0
+        # where LTspice 26 prints a value (log/meas_grid_tran_step_step_outcomes).
+        held = set(value.get("not_established", {}))
         assert failed <= nulls
-        assert nulls <= failed | unreadable
-        assert not failed & unreadable
+        assert nulls <= failed | unreadable | held
+        assert not failed & (unreadable | held)
