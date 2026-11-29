@@ -35,7 +35,7 @@ from ltspice_mcp.lib.encoding import (
     read_spice_text_with_encoding,
     rewrite_codec,
 )
-from ltspice_mcp.lib.experiment_runner import ExperimentRunner
+from ltspice_mcp.lib.experiment_runner import ExperimentRunner, _saves_observation
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.hierarchy_expr import evaluate
@@ -54,6 +54,7 @@ from ltspice_mcp.lib.netlist_graph import (
     parse_netlist_graph,
     values_equal,
 )
+from ltspice_mcp.lib.raw_parser import first_plot_traces
 from ltspice_mcp.lib.result_observations import parse_requested_outputs, parse_source_amplitudes
 from ltspice_mcp.lib.runner_base import deck_requirements
 from ltspice_mcp.lib.schematic_ops import netlist_card_value
@@ -2362,31 +2363,31 @@ def test_staging_copies_a_relative_data_file_and_names_the_copy(tmp_path: Path):
 )
 def test_a_data_file_named_by_an_absolute_path_is_read(build: str, stem: str, tmp_path: Path):
     """A staged deck names the staged copy of each data file by its absolute
-    path, and the staging reports that this reading is not recorded
-    (``data_path_unrecorded``) until this passes: then that note goes."""
-    pending = rec.CASES.behaviours["data-file-absolute-path"].pending
-    if pending:
-        pytest.skip(pending)
+    path, in quotes when it holds a space; both builds read it."""
     raw = rec.decode(build, f"deck/{stem}", tmp_path).raw
     assert set(np.asarray(raw.get_wave("V(a)", 0)).round(6)) == {DATA_BESIDE_THE_DECK}
 
 
+#: What v(a) is when LTspice 26 reads a relative data path on a card in an
+#: included file: the copy beside the included file holds 0.75.
+DATA_BESIDE_THE_INCLUDED_FILE = 0.75
+
+
 @pytest.mark.parametrize("build", rec.BUILDS)
-def test_which_folder_a_relative_data_path_in_an_included_file_is_read_from(
+def test_ltspice_26_reads_an_included_files_relative_data_path_from_its_folder_and_xvii_from_the_decks(
     build: str, tmp_path: Path
 ):
-    """Staging refuses a relative data path on a card in an included file for
-    LTspice (``data_file_unestablished``), since which folder it is read from
-    is not recorded. Once it is, the reading here says what staging may do:
-    from the deck's folder, staging reads it as it reads one in the deck."""
-    pending = rec.CASES.behaviours["data-file-relative-path-in-include"].pending
-    if pending:
-        pytest.skip(pending)
+    """The builds differ on a relative data path on a card in an included
+    file: LTspice 26 reads it from the included file's folder, XVII from the
+    deck's. Staging does not know which build runs the deck, so it
+    establishes no folder for it and refuses the card
+    (``data_file_unestablished``, ``tests/test_staged_data_files.py``)."""
     raw = rec.decode(build, "deck/included_relative_pwl_file", tmp_path).raw
     (level,) = set(np.asarray(raw.get_wave("V(a)", 0)).round(6))
-    assert relative_data_path_established("ltspice", in_deck=False) == (
-        level == DATA_BESIDE_THE_DECK
-    ), level
+    expected = {"xvii": DATA_BESIDE_THE_DECK, "current": DATA_BESIDE_THE_INCLUDED_FILE}
+    assert level == expected[rec.generation(build)]
+    assert not relative_data_path_established("ltspice", in_deck=False)
+    assert relative_data_path_established("ltspice", in_deck=True)
 
 
 #: ``V1 a 0 wavefile level.wav``, with no ``=``: both builds play the file, and
@@ -2765,3 +2766,83 @@ def test_the_lint_reads_a_part_exported_with_a_section_sign_on_either_copy(tmp_p
     part = ExportedPart("X§U1", "XU1", "U1")
     assert exported_part("X§U1", exported_names(lex(text).cards)) == part
     assert exported_part("XU1", exported_names(lex(copy).cards)) == part
+
+
+_MISSING_NODE_SAVES = ["raw/save_one_missing", "raw/save_only_missing"]
+
+
+@pytest.mark.parametrize("case_id", _MISSING_NODE_SAVES)
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_save_of_a_node_the_circuit_lacks_is_said_before_and_after_the_run(
+    build: str, case_id: str, tmp_path: Path
+):
+    """``.save V(nothere)``, a node the divider lacks: neither build stores a
+    trace for it, beside ``V(b)`` or alone (recorded). The lint warns before
+    the run and the run names the entry after it, with the same reason."""
+    text = deck_text(case_id)
+    deck = INPUTS / rec.CASES.case(case_id).source
+    producer = rec.producer(build)
+    traces = [name for name, _ in first_plot_traces(rec.recorded(build, f"{case_id}.raw")) or []]
+    assert not any("nothere" in name.lower() for name in traces), traces
+    (warned,) = [
+        f
+        for f in lint_deck(text, deck, "ltspice", "LTspice", reader=producer)
+        if f["rule_id"] == "save-name-not-stored"
+    ]
+    assert warned["subject"] == "V(nothere)"
+    reason = warned["evidence"]["reason"]
+    assert "no node nothere" in reason
+    staged = tmp_path / deck.name
+    shutil.copyfile(deck, staged)
+    observed = _saves_observation(
+        rec.recorded(build, f"{case_id}.raw"), staged, producer, None, "c"
+    )
+    assert observed is not None and "evidence" in observed
+    assert observed["evidence"]["not_stored"] == [{"save": "V(nothere)", "reason": reason}]
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_xvii_saves_every_signal_for_a_save_naming_only_a_node_the_circuit_lacks(
+    build: str,
+):
+    """``raw/save_only_missing``: XVII refuses ``.save V(nothere)`` ("Invalid
+    .save command") and stores every signal; LTspice 26 stores none. So a
+    ``.meas`` of ``V(b)`` beside it is held back on LTspice 26 alone."""
+    case_id = "raw/save_only_missing"
+    traces = [name for name, _ in first_plot_traces(rec.recorded(build, f"{case_id}.raw")) or []]
+    log = _log(build, case_id)
+    text = deck_text(case_id).replace(".op", ".meas op vb find V(b)\n.op")
+    deck = INPUTS / rec.CASES.case(case_id).source
+    blocked = {
+        f["subject"]
+        for f in lint_deck(text, deck, "ltspice", "LTspice", reader=rec.producer(build))
+        if f["rule_id"] == "save-meas-coverage"
+    }
+    if rec.generation(build) == "xvii":
+        assert "Invalid .save command" in log
+        assert "V(b)" in traces
+        assert blocked == set()
+    else:
+        assert traces == []
+        assert blocked == {"vb"}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_an_m_card_whose_model_is_a_subcircuit_is_refused_before_the_run(build: str):
+    """``raw/msub_stored``: M1 names ``msub``, a ``.subckt``. Neither build
+    runs it (recorded: no raw, and each log refuses the card), so the lint
+    holds M1 back as a model the deck does not declare."""
+    case_id = "raw/msub_stored"
+    log = _log(build, case_id)
+    if rec.generation(build) == "xvii":
+        assert 'Unable to find definition of model "m1"' in log
+    else:
+        assert 'Consider using the prefix "X" instead of "M"' in log
+    deck = INPUTS / rec.CASES.case(case_id).source
+    refused = [
+        f
+        for f in lint_deck(deck_text(case_id), deck, "ltspice", "LTspice", reader=rec.producer(build))
+        if f["rule_id"] == "model-missing"
+    ]
+    assert [(f["subject"], f["severity"]) for f in refused] == [("M1", "error")]
+    assert "raw/msub_stored" in refused[0]["evidence"]["reason"]

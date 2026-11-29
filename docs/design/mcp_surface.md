@@ -947,9 +947,9 @@ The data files a deck reads are staged with it: on LTspice a source's
 `filesource` model's `file=`. A relative path is read from the deck's folder,
 as both simulators read it, for a card in an included file too on ngspice; on
 LTspice such a card in an included file is refused (`data_file_unestablished`),
-since which folder LTspice reads it from is not recorded. The file is copied
-byte for byte and the staged card names the copy by its absolute path, which
-an LTspice run reports as not recorded (`data_path_unrecorded`). A data file
+since LTspice 26 reads it from the included file's folder and LTspice XVII from
+the deck's. The file is copied byte for byte and the staged card names the copy
+by its absolute path, which both LTspice builds read, quoted or not. A data file
 named by an absolute path is read where it is: the manifest marks it `live:
 true` and an observation (`live_data_file`) reports it. A data file that does
 not exist (`data_file_missing`) or lies outside `[security] allowed_paths`
@@ -2828,7 +2828,7 @@ Suppression is per call, and `linter_version` is reported in provenance.
 |-|-|-|
 | `save-meas-coverage` | blocking | a `.meas` reads a signal the run's simulator will not store, as the build that runs it reads names (`device_names.deck_signal`). Under a `.save` list (no `.save` saves all (`all`, `*`), names a signal by a pattern, or cannot be read): a signal no `.save` stores. A voltage between two nodes, `V(a,b)`, is its two nodes in both (both builds measure it from a saved `V(a)` and `V(b)`, and `.save V(a,b)` saves both); a voltage against ground, `V(a,0)`, stands as written, since neither build measures it with only `V(a)` saved. A name inside subcircuit instances is stored only in the build's own spelling: LTspice 26 with each instance's X (`xa:xin:mid`), XVII without (`a:in:mid`), ngspice with dots (`xa.xin.mid`); with or without a `.save` list, a `.meas` of a name LTspice spells otherwise, or whose first instance names no instance in either spelling, reads nothing on either build. Names are compared in ASCII case only. Where the build's spelling is not established, the signal is reported by `save-meas-spelling-unestablished` instead |
 | `save-pattern-unrecorded` | warning | any `.save` of the deck names signals by a pattern (`V(*)`, `I(R*)`), no `.save` saves all or cannot be read, and a `.meas` reads a signal no `.save` names: which signals a pattern saves is not recorded, so the signal is reported as not checked rather than refused, whichever kind of signal the pattern names |
-| `save-name-not-stored` | warning | a `.save` name the run's simulator stores nothing for: inside subcircuit instances, LTspice's other build's spelling, a first instance that names no instance in either spelling, or on ngspice a path spelled with colons, which ngspice-42 drops without a word. The finding gives the simulator's own spelling where it is known |
+| `save-name-not-stored` | warning | a `.save` name the run's simulator stores nothing for: inside subcircuit instances, LTspice's other build's spelling, a first instance that names no instance in either spelling, on LTspice a top-level node the circuit lacks (a `.save` naming only such nodes stores no signal on LTspice 26 and every signal on XVII), or on ngspice a path spelled with colons, which ngspice-42 drops without a word. The finding gives the simulator's own spelling where it is known |
 | `save-meas-spelling-unestablished` | warning | a `.save` or `.meas` name inside subcircuit instances whose reading by the run's simulator is not established, so no rule refuses on it: a dotted path in an LTspice deck whose first segment does not name an instance with its X (one that does names nothing on either build, so `save-name-not-stored` and `save-meas-coverage` report it), a deck for an LTspice build whose spelling is not recorded or not known, or a first segment that names an instance in both spellings or one exported with a `§` |
 | `meas-subckt-node-unsaved-ltspice` | warning | LTspice, a deck with no `.save` list: a `.meas` of a node inside a subcircuit, spelled as the build stores it, which LTspice keeps only with its "Save subcircuit node voltages" setting, off by default on both builds; the measurement fails without it |
 | `meas-ngspice-batch` | warning | ngspice: the deck runs and only the top-level `.meas` is skipped, which the run reports when it is read |
@@ -2844,7 +2844,7 @@ Suppression is per call, and `linter_version` is reported in provenance.
 | `step-without-values-ltspice` | blocking | refused by LTspice 26 and XVII: a `.step` with nothing after it, or `.step param <name>` with no values. `edit_schematic` refuses to write it and `verify_circuit`'s `syntax` check reports it |
 | `byte-85-ltspice` | warning | LTspice: a byte 0x85 in an 8-bit deck or include with a card after it on the line, which LTspice 24 and later read as a line break and XVII does not; not reported when the session's LTspice is known to be XVII |
 | `node-control-byte-ltspice` | warning | LTspice: a node name in an 8-bit file containing a byte from 0x80 to 0x9F, a control character to LTspice, which LTspice 26 refuses and XVII saves under a name the server spells differently |
-| `model-missing` | blocking at staging | a missing model; the model token is read after a BJT/JFET/MOSFET area factor or `off`, and before a subckt call's `params:` |
+| `model-missing` | blocking at staging | a missing model; the model token is read after a BJT/JFET/MOSFET area factor or `off`, and before a subckt call's `params:`. On LTspice an M card's model must be a `.model`: a `.subckt` of that name does not count, since both builds refuse the card |
 | `element-arity` | blocking | fewer nodes than terminals |
 | `bsource-value-prefix` | blocking | no `V=`/`I=`, or on LTspice `R=`/`P=` |
 | `value-keyword-ltspice` | blocking | LTspice: `C=`/`L=` as the primary value |
