@@ -958,8 +958,9 @@ _WM_LBUTTONUP = 0x0202
 _MK_LBUTTON = 0x0001
 _IDOK = 1
 #: The title of the box a build puts up, when its last update check is old,
-#: to ask whether to update now, and the answer a window case gives it.
+#: the question it asks there, and the answer a window case gives it.
 _UPDATE_PROMPT = "Web Sync"
+_UPDATE_QUESTION = "Do you want to update now?"
 _IDNO = 7
 #: The dialog the waveform window's Add Trace command opens, in both builds.
 _ADD_TRACES = "Add Traces to Plot"
@@ -1188,16 +1189,26 @@ class _Waits:
         whether it was answered.
 
         Only No is ever sent: a build must not update itself or its library
-        under the recordings. A box of that title with no No button is left as
-        any other box is, for the case to stop on. The answer counts once the
+        under the recordings. The box is the prompt when it has the prompt's
+        title, asks its question and has a No button, and it is answered only
+        when it is the one box up, so that ``box`` is what it alone said. Any
+        other box is left for the case to stop on. The answer counts once the
         box has closed, and a box that stays open fails the recording.
         """
-        if box.split("\n", 1)[0] != _UPDATE_PROMPT:
+        if box.split("\n", 1)[0] != _UPDATE_PROMPT or _UPDATE_QUESTION not in box:
             return False
-        prompt = _dialog(self.top_level(), _UPDATE_PROMPT)
-        if prompt is None or not _user32().GetDlgItem(prompt, _IDNO):
+        boxes = [w for w in self.top_level() if window_class(w) == DIALOG_CLASS]
+        if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
             return False
-        post_command(prompt, _IDNO)
+        prompt = boxes[0]
+        if not _user32().GetDlgItem(prompt, _IDNO):
+            return False
+        try:
+            post_command(prompt, _IDNO)
+        except OSError as error:
+            raise RecorderError(
+                f"{self.who}: its update prompt did not take No: {error}"
+            ) from error
         while window_exists(prompt):
             if time.monotonic() >= self.deadline:
                 raise RecorderError(f"{self.who} did not close its update prompt on No")
