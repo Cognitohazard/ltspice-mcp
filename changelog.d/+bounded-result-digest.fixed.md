@@ -1,0 +1,1 @@
+Starting the server after it or the machine stopped while jobs ran no longer reads whole result files: a sample whose results were recovered then is reported as not compared, and result digests read within the configured size limit and the analysis budget.

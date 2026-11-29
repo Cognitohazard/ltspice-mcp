@@ -56,6 +56,7 @@ from ltspice_mcp.tools.receipts import RUN_EXPERIMENTS_OUTPUT_SCHEMA
 from tests._fake_netlister import install_fixed_exporter
 from tests._mismatch_fixtures import MINI_FET
 from tests.conftest import (
+    FIXTURES_DIR,
     LIVENESS_S,
     FakeSim,
     SyncApi,
@@ -66,6 +67,7 @@ from tests.conftest import (
     fake_simulator,
     job_done,
     recorded_fixture_simulator,
+    replaying_simulator,
     resolve_local_ref,
     wait_until,
 )
@@ -3815,6 +3817,43 @@ class TestMonteCarloSampleIdentity:
         (group,) = observation["evidence"]["groups"]
         assert group == {"circuit": "dut", "samples": 3}
         assert not any(o["code"] == "samples_not_compared" for o in data["observations"])
+
+    async def test_a_sample_whose_raw_exceeds_the_size_limit_is_reported_not_compared(
+        self,
+        state_with_sim: SessionState,
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """The digest reads a sample's raw within ``[simulation] max_raw_mb``:
+        a raw larger than that is not read, the sample still counts as
+        produced, and the receipt says it was not compared. The raw is a
+        recording padded past 1 MiB with the blank lines a reader skips after
+        the last plot, so without the limit it digests as the recording does."""
+        recording = FIXTURES_DIR / "ltspice_tran_rc.raw"
+        oversized = work_dir / "oversized.raw"
+        oversized.write_bytes(recording.read_bytes() + "\n".encode("utf-16-le") * 600_000)
+        assert oversized.stat().st_size > 1024 * 1024
+        replaying_simulator(monkeypatch, oversized, FIXTURES_DIR / "ltspice_tran_rc.log")
+        state_with_sim.config.max_raw_mb = 1
+        deck = _deck(work_dir / "big.cir")
+
+        data = _assert_schema(
+            await handle_run_experiments(
+                _args(
+                    deck,
+                    "mc-oversized",
+                    variations=[{"kind": "random", "runs": 2, "seed": 3, "rules": [self._RULE]}],
+                ),
+                state_with_sim,
+            )
+        )
+
+        assert data["status"] == "completed", data
+        job = state_with_sim.all_jobs[data["job_id"]]
+        assert [case.status for case in job.cases] == ["produced", "produced"]
+        assert [case.result_digest for case in job.cases] == [None, None]
+        (observation,) = [o for o in data["observations"] if o["code"] == "samples_not_compared"]
+        assert observation["evidence"] == {"count": 2}
 
     async def test_a_sample_that_never_ran_still_records_how_to_replay_it(
         self,

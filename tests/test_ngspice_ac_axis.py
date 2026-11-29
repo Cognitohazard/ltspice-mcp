@@ -29,7 +29,7 @@ from ltspice_mcp.tools.analysis import PlotWaveformInput, handle_plot_waveform
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from tests import _ltspice_recorded as rec
-from tests.conftest import FIXTURES_DIR, SyncApi
+from tests.conftest import FIXTURES_DIR, SyncApi, digest_within_limits
 
 _RERUN = FIXTURES_DIR / "ngspice_ac_rerun"
 _FREQUENCIES = [1e3 * 10 ** (k / 5) for k in range(16)]
@@ -241,11 +241,11 @@ def test_two_reruns_whose_axes_differ_only_in_a_coordinate_are_not_the_same_resu
     """The result digest sets aside only an imaginary part that cannot be a
     coordinate: ngspice 42's reruns digest alike, a changed coordinate does not."""
     for first_name, second_name in (("a_ascii.raw", "b_ascii.raw"), ("a.raw", "b.raw")):
-        first = raw_parser.result_digest(_RERUN / first_name, "ngspice")
+        first = digest_within_limits(_RERUN / first_name, "ngspice")
         assert first is not None
-        assert raw_parser.result_digest(_RERUN / second_name, "ngspice") == first
+        assert digest_within_limits(_RERUN / second_name, "ngspice") == first
         changed = _truly_complex(tmp_path, first_name)
-        assert raw_parser.result_digest(changed, "ngspice") != first
+        assert digest_within_limits(changed, "ngspice") != first
 
 
 @pytest.mark.parametrize("name", ["a.raw", "a_ascii.raw"])
