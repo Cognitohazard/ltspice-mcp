@@ -25,7 +25,7 @@ from spicelib.log.semi_dev_op_reader import opLogReader
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.encoding import decode_spice_bytes, read_spice_text
-from ltspice_mcp.lib.log_conditions import classify_channels, log_lines, rules_for
+from ltspice_mcp.lib.log_conditions import classify_channels, log_lines, rules_for, severity_word
 from ltspice_mcp.lib.log_types import LogDiagnostics as LogDiagnostics
 from ltspice_mcp.lib.log_types import MeasErrorEntry as MeasErrorEntry
 from ltspice_mcp.lib.log_types import MeasurementEntry as MeasurementEntry
@@ -185,13 +185,6 @@ _NGSPICE_NOTE_SKIP = {"compatibility modes selected"}
 # .meas result on every ngspice run. It is never a real measurement name, so it
 # is dropped before it can pollute measurement_stats / the observation surfacer.
 _NGSPICE_TITLE_PSEUDO_MEAS = "circuit"
-
-# LTspice prints a measurement's name in lower case on both builds, whatever
-# case the deck wrote (recorded: log/meas_grid_name_upper), so a line headed by
-# one of these words in capitals is a message, never a result: XVII quotes a
-# ``.param`` it cannot resolve as ``WARNING: Can't resolve .param
-# p1=(-8)**(1/3)`` (deck/pow_neg_base_cube_root), shaped like a result line.
-_LTSPICE_MESSAGE_HEADS = frozenset({"WARNING", "ERROR"})
 
 # LTspice writes one ``.step <name>=<value>[, ...]`` line per iteration of a
 # .step parametric run — useful when the .raw lacks an axis (e.g. .step param
@@ -1240,6 +1233,7 @@ _RE_MEAS_RESULT_LINE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
+
 # The heading of a stepped run's table for one measurement.
 _RE_MEAS_HEADING = re.compile(r"^Measurement:[ \t]*(?P<name>\S+)")
 # The line under a heading naming the table's columns: ``step``, then the rest
@@ -1267,7 +1261,9 @@ def _printed_on(line: str) -> tuple[str, PrintedMeasurement] | None:
     if (
         result is not None
         and result["name"].lower() != _NGSPICE_TITLE_PSEUDO_MEAS
-        and result["name"] not in _LTSPICE_MESSAGE_HEADS
+        # A diagnostic such as XVII's ``WARNING: Can't resolve .param ...``
+        # (recorded: deck/pow_neg_base_cube_root) is no measurement's result.
+        and severity_word(line) is None
     ):
         return result["name"], PrintedMeasurement(
             result[0].strip(), result["value"] or result["word"]
