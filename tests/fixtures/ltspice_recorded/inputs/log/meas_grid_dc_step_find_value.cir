@@ -1,0 +1,13 @@
+* a FIND with no point in a DC sweep, stepped, where the signal is never 0
+* The sweep drives a loop of its own; V(out) is v/2 at every point of it, its
+* start included, so the FIND reads 0.5 in step 1 and 1 in step 2 whichever
+* point it takes.
+V1 a 0 0
+R3 a 0 1k
+V2 in 0 {v}
+R1 in out 1k
+R2 out 0 1k
+.step param v list 1 2
+.dc V1 0 5 0.1
+.meas dc find_v FIND V(out)
+.end

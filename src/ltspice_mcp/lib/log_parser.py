@@ -5,6 +5,7 @@ For .raw file parsing (waveform data, statistics), see raw_parser.py.
 
 from __future__ import annotations
 
+import cmath
 import contextlib
 import io
 import logging
@@ -184,6 +185,13 @@ _NGSPICE_NOTE_SKIP = {"compatibility modes selected"}
 # .meas result on every ngspice run. It is never a real measurement name, so it
 # is dropped before it can pollute measurement_stats / the observation surfacer.
 _NGSPICE_TITLE_PSEUDO_MEAS = "circuit"
+
+# LTspice prints a measurement's name in lower case on both builds, whatever
+# case the deck wrote (recorded: log/meas_grid_name_upper), so a line headed by
+# one of these words in capitals is a message, never a result: XVII quotes a
+# ``.param`` it cannot resolve as ``WARNING: Can't resolve .param
+# p1=(-8)**(1/3)`` (deck/pow_neg_base_cube_root), shaped like a result line.
+_LTSPICE_MESSAGE_HEADS = frozenset({"WARNING", "ERROR"})
 
 # LTspice writes one ``.step <name>=<value>[, ...]`` line per iteration of a
 # .step parametric run — useful when the .raw lacks an axis (e.g. .step param
@@ -1191,10 +1199,12 @@ _RE_MEAS_FAILED = re.compile(r"Measurement\s+\"([^\"]+)\"\s+FAIL[''`]?ed", re.IG
 # A measurement's name as a log prints it: as the deck wrote it, a dot
 # included on both builds and a dash on XVII (recorded: log/meas_name_dot,
 # log/meas_name_dash; LTspice 26 refuses a dash), on a line where ``: ``
-# follows the name. spicelib's reader reads neither (docs/spicelib_bugs.md,
-# Bug 44). A name holding either is taken only there: a Fourier block's
-# ``N-Period=1`` is no measurement.
-_MEAS_NAME = r"(?:\w+|\w[\w.\-]*(?=:[ \t]))"
+# follows the name, and on a TRIG/TARG's line, where ``=`` follows it and
+# ``FROM <a> TO <b>`` ends the line (``t.bare=0.00022 FROM 1.1e-05 TO 0.00023``,
+# recorded: log/meas_grid_name_dot, log/meas_grid_name_dash). spicelib's reader
+# reads neither (docs/spicelib_bugs.md, Bug 44). A name holding either is taken
+# only there: a Fourier block's ``N-Period=1`` is no measurement.
+_MEAS_NAME = r"(?:\w+|\w[\w.\-]*(?=:[ \t]|=[^\r\n]*?[ \t]FROM[ \t]))"
 
 # AT/WHEN crossing line, e.g. ``tcross: V(out)=0.5  AT 0.000693147672285``.
 # spicelib's LTSpiceLogReader matches the AT clause with a literal single-space
@@ -1254,7 +1264,11 @@ def _printed_on(line: str) -> tuple[str, PrintedMeasurement] | None:
     table of, by its name as printed, or None. The table's columns are left
     to :func:`printed_measurements`, which has the next line."""
     result = _RE_MEAS_RESULT_LINE.match(line)
-    if result is not None and result["name"].lower() != _NGSPICE_TITLE_PSEUDO_MEAS:
+    if (
+        result is not None
+        and result["name"].lower() != _NGSPICE_TITLE_PSEUDO_MEAS
+        and result["name"] not in _LTSPICE_MESSAGE_HEADS
+    ):
         return result["name"], PrintedMeasurement(
             result[0].strip(), result["value"] or result["word"]
         )
@@ -1622,14 +1636,18 @@ def _printed_once(producer: Producer, solves: int) -> PrintedOnce:
     step: a stepped ``.op``.
 
     LTspice 26 prints one line for each measurement of a stepped ``.op``
-    (recorded: log/meas_step_op, three steps). The line holds the first
-    step's value: raw/step_op runs the same divider over the same steps, and
-    its results file holds V(out) 0.8, 1.6 and 2.4, where the log printed
-    0.800000011921. Which build wrote the log is :func:`which_ltspice`'s
-    answer. Only LTspice 26 is recorded, so the step is established for it
-    alone: for another current release (24, 25 or later), XVII, which printed
-    no such line in the recording, IV, and a log no evidence names, it is
-    not. The values of the other steps are not in the log either way."""
+    (recorded: log/meas_step_op, three steps). The line of a FIND with no
+    point holds the first step's value: raw/step_op runs the same divider
+    over the same steps, and its results file holds V(out) 0.8, 1.6 and 2.4,
+    where the log printed 0.800000011921. A FIND or DERIV with AT is
+    measured over the stepped parameter instead, on both builds
+    (log/meas_grid_op_step_find_at), so its line holds no one step's value.
+    Which build wrote the log is :func:`which_ltspice`'s
+    answer. Only LTspice 26 is recorded printing a FIND with no point here,
+    so the step is established for it alone: for another current release
+    (24, 25 or later), XVII, which printed no line for that measurement in
+    log/meas_step_op, IV, and a log no evidence names, it is not. The values
+    of the other steps are not in the log either way."""
     others = _other_steps(solves)
     found = which_ltspice(producer.program, producer.build)
     if found is not None and found.generation == "current" and found.major == 26:
@@ -1739,13 +1757,47 @@ _RE_FOURIER_NAN = re.compile(
 )
 
 
+# LTspice 26 prints a step that failed in a stepped measurement table as
+# ``failed`` alone, even when the table's header names a FROM and a TO column
+# (the recorded log/meas_grid_dc_step_value: ``     2\tfailed`` under
+# ``  step\ttrig_targ_v\tFROM\tTO``). spicelib indexes every row to the
+# header's width and fails on the whole log.
+_RE_MEAS_TABLE = re.compile(
+    r"^Measurement: [^\r\n]*\r?\n(?P<header>[ \t]*step\t[^\r\n]*)\r?\n"
+    r"(?P<rows>(?:[ \t]*\d+\t[^\r\n]*(?:\r?\n|$))*)",
+    re.MULTILINE,
+)
+_RE_TABLE_ROW = re.compile(r"^(?P<row>[ \t]*\d+\t[^\r\n]*)(?=\r?\n|\Z)", re.MULTILINE)
+
+
+def _pad_failed_table_rows(content: str) -> str:
+    """Fill a stepped table's row that is shorter than its header with
+    ``failed``, the word the row already gives for the step's value, so the
+    bounds beside it read as failed too."""
+
+    def _table(match: re.Match[str]) -> str:
+        width = len(match["header"].split("\t"))
+
+        def _row(row: re.Match[str]) -> str:
+            cells = row["row"].split("\t")
+            if len(cells) >= width or cells[-1].strip().lower() != "failed":
+                return row["row"]
+            return "\t".join(cells + ["failed"] * (width - len(cells)))
+
+        rows = _RE_TABLE_ROW.sub(_row, match["rows"])
+        return match[0][: match.start("rows") - match.start()] + rows
+
+    return _RE_MEAS_TABLE.sub(_table, content)
+
+
 def _sanitize_log_for_reader(content: str) -> str:
-    """Replace ``-nan``/``inf`` THD/PHD lines with ``0.0%`` so spicelib parses."""
+    """Replace ``-nan``/``inf`` THD/PHD lines with ``0.0%`` and fill a failed
+    step's short table row, so spicelib parses."""
 
     def _sub(match: re.Match[str]) -> str:
         return f"{match.group(1)}: 0.0%"
 
-    return _RE_FOURIER_NAN.sub(_sub, content)
+    return _pad_failed_table_rows(_RE_FOURIER_NAN.sub(_sub, content))
 
 
 def _preprocess_ngspice_log(content: str) -> str | None:
@@ -1770,8 +1822,10 @@ def make_log_reader(log_path: Path, *, scratch_dir: Path | None = None) -> LTSpi
     """Build an LTSpiceLogReader, sanitizing known crash patterns on retry.
 
     Spicelib's Fourier-block parser crashes on ``-nan``/``inf`` THD values
-    — common when the analysed signal is identically zero. We retry once
-    with a sanitized copy in a temp file before giving up.
+    — common when the analysed signal is identically zero — and its
+    stepped-table reader on a failed step's row that is shorter than the
+    table's header. We retry with a sanitized copy in a temp file before
+    giving up.
 
     Also preprocesses ngspice logs whose preamble trips up spicelib's
     start-of-file regex.
@@ -1824,6 +1878,28 @@ _REAL_ANGLE_TOLERANCE = 1e-9
 _RE_PRINTED_WITH_UNIT = re.compile(
     r"(?P<number>[-+]?(?:inf|(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?))(?:°|dB)", re.IGNORECASE
 )
+
+# LTspice XVII prints a number that is not finite as its C runtime spells
+# one: ``-1.#INF`` and ``-1.#IND``. An AC result keeps its
+# ``(<magnitude>dB,<angle>°)`` form, which spicelib then leaves as text: a
+# result of 0 is ``(-1.#INFdB,0°)``, one that is not a number
+# ``(-1.#INDdB,-1.#IND°)`` (the recorded log/meas_grid_ac_step_step_outcomes;
+# LTspice 26 prints the first as ``(-infdB,0°)``, which spicelib reads).
+_RUNTIME_NOT_FINITE = {"#INF": math.inf, "#IND": math.nan}
+_PRINTED_REAL = r"[-+]?(?:inf|1\.#(?:INF|IND)|(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)"
+_RE_PRINTED_POLAR = re.compile(
+    rf"\((?P<db>{_PRINTED_REAL})dB,(?P<angle>{_PRINTED_REAL})°?\)", re.IGNORECASE
+)
+
+
+def _printed_real(text: str) -> float:
+    """A real number as LTspice printed it, its C runtime's spellings of a
+    number that is not finite included."""
+    _, hash_, kind = text.partition("#")
+    if not hash_:
+        return float(text)
+    value = _RUNTIME_NOT_FINITE["#" + kind.upper()]
+    return -value if text.startswith("-") else value
 
 
 #: The line LTspice 26 prints at the end of an unstepped frequency response
@@ -1906,9 +1982,18 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
 
 def printed_measurement(value: str) -> float | None:
     """A measurement LTspice printed as a number with its unit, read as the
-    number (``90.6295°`` is 90.6295, ``infdB`` infinite); None for any other
-    text."""
-    match = _RE_PRINTED_WITH_UNIT.fullmatch(value.strip())
+    number (``90.6295°`` is 90.6295, ``infdB`` infinite), or as an AC result
+    spicelib left as text, read as :func:`_complex_measurement` reads one
+    (``(-1.#INFdB,0°)`` is 0, ``(-1.#INDdB,-1.#IND°)`` not a number); None
+    for any other text."""
+    text = value.strip()
+    if match := _RE_PRINTED_POLAR.fullmatch(text):
+        magnitude = 10 ** (_printed_real(match["db"]) / 20)
+        angle = _printed_real(match["angle"])
+        if not (math.isfinite(magnitude) and math.isfinite(angle)):
+            return magnitude if math.isinf(magnitude) and math.isfinite(angle) else math.nan
+        return _complex_measurement(cmath.rect(magnitude, math.radians(angle)))
+    match = _RE_PRINTED_WITH_UNIT.fullmatch(text)
     return float(match["number"]) if match else None
 
 
@@ -2037,7 +2122,18 @@ def parse_measurements(
         # mode" is a *warning*-class diagnostic; without carrying it, callers
         # (e.g. measurement_stats) report "no diagnostics" while every other
         # tool surfaces the reason.
-        return empty_measurements(extract_log_diagnostics(log_path), failed_names)
+        table = empty_measurements(extract_log_diagnostics(log_path), failed_names)
+        # A stepped run whose every measurement failed at every step prints
+        # one FAIL'ed line for each and no table (log/meas_grid_tran_step_failed),
+        # so its '.step' lines are the only count of its steps. Each failed
+        # measurement holds one null per step, so every step reads as failed
+        # instead of being out of range.
+        steps = reader.step_count or 0
+        if failed_names and steps > 1:
+            table["step_count"] = steps
+            for entry in table["measurements"].values():
+                entry["values"] = [None] * steps
+        return table
 
     # A value LTspice printed that is not a number fails its own entry, not
     # the table: a WHEN's threshold written as a parameter, an expression or a
