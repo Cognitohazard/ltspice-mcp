@@ -84,11 +84,6 @@ ANALYSES = {
 _DIRECTIVES = {f".{key}": key for key in ANALYSES}
 
 
-def _stem(cell: Cell) -> str:
-    """The recorded file of a cell, without ``.raw``: ``raw/fra.fra_1``."""
-    return cell.case if cell.item == "raw" else f"{cell.case}.{cell.item.removesuffix('.raw')}"
-
-
 def _per_build(value: Any, build: str) -> Any:
     return value.get(build) if isinstance(value, dict) else value
 
@@ -96,7 +91,7 @@ def _per_build(value: Any, build: str) -> Any:
 def _read_on(build: str, cell: Cell) -> bool:
     """Whether ``build`` wrote the cell's file: its case is recorded there and
     neither the deck nor the item was refused."""
-    return build not in cell.refused and rec.has(build, f"{_stem(cell)}.raw")
+    return build not in cell.refused and rec.has(build, f"{cell.stem}.raw")
 
 
 # The index, held to the decks ------------------------------------------------
@@ -331,7 +326,7 @@ async def _every_route(
     refuses the file answers ``REFUSED``, and the reader's error is noted in
     ``not_run``; the routes that read through the decoder (``analyze_results``
     and ``plot_waveform``) are then refused with it."""
-    stem = _stem(cell)
+    stem = cell.stem
     staged = rec.stage_run(build, stem, directory / "run")
     # Beside the run's own log, as the run left them: an .op.raw or a
     # .fra_1.raw has no log of its own name.
@@ -490,14 +485,14 @@ async def test_every_recorded_cell_reads_as_its_form_on_every_route(
     declared on its cell (``differs``)."""
     for index, cell in enumerate(GRID.cells_of(case_id)):
         if build in cell.refused:
-            if rec.has(build, f"{_stem(cell)}.raw"):
+            if rec.has(build, f"{cell.stem}.raw"):
                 # A build that stopped with an error can leave a raw it did
                 # not finish; the header reader refuses it.
                 assert rec.entry(build, cell.case)["exit_code"] != 0, (
                     cell.id,
                     "refused, yet written",
                 )
-                staged = rec.stage_run(build, _stem(cell), work_dir / f"refused{index}")
+                staged = rec.stage_run(build, cell.stem, work_dir / f"refused{index}")
                 with pytest.raises(RawHeaderError):
                     preflight_raw(staged, limits=rec.RAW_LIMITS)
             continue
@@ -505,7 +500,7 @@ async def test_every_recorded_cell_reads_as_its_form_on_every_route(
         not_run: dict[str, str] = {}
         routes = await _every_route(build, cell, state_no_sim, work_dir / f"cell{index}", not_run)
         print(f"{build}/{cell.id}: routes not run: {not_run}")
-        fields = rec.header_fields(build, _stem(cell))
+        fields = rec.header_fields(build, cell.stem)
         want = _expected(
             cell, build, int(fields["No. Variables"][0]), int(fields["No. Points"][0])
         )
@@ -550,7 +545,7 @@ def _shown(build: str, scratch: Path) -> set[str]:
         if not _read_on(build, cell):
             continue
         try:
-            descriptor = rec.decode(build, _stem(cell), scratch / f"{index}").raw.descriptor
+            descriptor = rec.decode(build, cell.stem, scratch / f"{index}").raw.descriptor
         except RawHeaderError:
             # A file the decoder refuses shows nothing (its cell declares it).
             continue
@@ -589,7 +584,7 @@ def test_every_kind_the_code_declares_is_shown_by_a_recording_or_counted(
 def test_a_kind_naming_a_recording_on_one_build_names_its_cell():
     """A kind's own list of the recordings that establish it names only
     files the grid indexes, so the grid's count covers them."""
-    indexed = {_stem(cell) for cell in GRID.cells}
+    indexed = {cell.stem for cell in GRID.cells}
     for kind in STEPPED_KINDS:
         for name in kind.recorded:
             assert name.rpartition(":")[2] in indexed, (kind.name, name)

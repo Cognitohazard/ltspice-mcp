@@ -83,6 +83,12 @@ class Cell:
     def id(self) -> str:
         return f"{self.case}:{self.item}"
 
+    @property
+    def stem(self) -> str:
+        """The recorded file of a raw item, without ``.raw``: ``raw/fra.fra_1``
+        for the item ``fra_1.raw`` of ``raw/fra``, the case id for ``raw``."""
+        return self.case if self.item == "raw" else f"{self.case}.{self.item.removesuffix('.raw')}"
+
 
 @dataclass(frozen=True)
 class Grid:
