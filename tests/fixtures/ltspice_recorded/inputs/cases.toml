@@ -1346,7 +1346,7 @@ inputs = ["log/meas_name_dot.cir", "log/meas_name_dash.cir"]
 keep = ["log"]
 
 [behaviour.log-condition-grid]
-summary = "The cells of the log-condition grid (at the end of this file) that no other recording fills: an unknown model parameter in a run with no .step; a .dc sweep whose first point, and one whose later points, need more than Newton iteration; and each fault of a deck, of a measurement and of a solve that another recording shows unstepped, in a run with a .step. A fault a build may refuse has a deck of its own, since a refusal stops the run; the faults neither build refuses (a MOSFET with no drain area, a lossy line, a resistor whose pins are one node, a node with one connection) share one. What a cell declares where no recording shows its form is a prediction, which the recording settles"
+summary = "The cells of the log-condition grid (at the end of this file) that no other recording fills: an unknown model parameter in a run with no .step; a .dc sweep whose first point, and one whose later points, need more than Newton iteration; and each fault of a deck, of a measurement and of a solve that another recording shows unstepped, in a run with a .step. A fault a build may refuse has a deck of its own, since a refusal stops the run; the faults neither build refuses (a MOSFET with no drain area, a lossy line, a resistor whose pins are one node, a node with one connection) share one. Each cell is what the recording of each build shows."
 model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:classify", "lib/log_conditions.py:rules_for", "lib/log_conditions.py:run_diagnostics", "lib/log_conditions.py:decoded_run_diagnostics", "lib/log_parser.py:classify_line"]
 inputs = [
     "log/cond_grid_dc_fallback_first.cir",
@@ -1368,10 +1368,16 @@ inputs = [
     "log/cond_grid_unknown_model_param.cir",
 ]
 keep = ["log", "raw"]
+
+[behaviour.log-line-error]
+summary = "Two faults of a deck that XVII should report as an error on a line followed by an explanation that names no unknown parameter or directive, which only the last of XVII's line-error rules takes: a model of a type LTspice does not have, and a behavioural source whose expression has an operator with no operand. Each fault has a deck of its own, since a fault may stop the run. What the cells declare is a prediction, which the recording settles."
+model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:classify", "lib/log_conditions.py:rules_for", "lib/log_conditions.py:run_diagnostics", "lib/log_conditions.py:decoded_run_diagnostics", "lib/log_parser.py:classify_line"]
+inputs = ["log/cond_grid_line_error_expression.cir", "log/cond_grid_line_error_model_type.cir"]
+keep = ["log"]
 pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.step-value-grid]
-summary = "The cells of the step-value grid (at the end of this file) that no other recording fills: a .step of each sweep (list, linear, decade, octave) over each thing a deck steps (a parameter, the temperature, a model parameter, a source), alone, two nested and three nested, with the names spelled in each case; and a negative value, zero and a value of more than six digits, in a run that keeps its step values in its log and in one that keeps them in its raw. What a cell declares where no recording shows its form is a prediction, which the recording settles"
+summary = "The cells of the step-value grid (at the end of this file) that no other recording fills: a .step of each sweep (list, linear, decade, octave) over each thing a deck steps (a parameter, the temperature, a model parameter, a source), alone, two nested and three nested, with the names spelled in each case; and a negative value, zero and a value of more than six digits, in a run that keeps its step values in its log and in one that keeps them in its raw. Each cell is what the recording of each build shows."
 model = ["lib/log_parser.py", "lib/raw_decode.py", "lib/step_values.py", "lib/recipes.py", "lib/log_parser.py:read_step_line", "lib/log_parser.py:parse_step_iterations", "lib/raw_decode.py:_step_facts", "lib/step_values.py:step_axis_key", "lib/step_values.py:same_step_value", "lib/step_values.py:steps_with", "lib/step_values.py:step_with", "lib/recipes.py:StepSelector"]
 inputs = [
     "raw/step_grid_decade_model.cir",
@@ -1404,7 +1410,6 @@ inputs = [
     "raw/step_grid_values_op.cir",
     "raw/step_grid_values_tran.cir",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.log-meas-grid]
 summary = "The cells of the printed-measurement grid (at the end of this file) that no other recording fills: each .meas form in each analysis (.tran, .ac, .dc, .noise, .op, .tf), alone and stepped, with a result and failing whole, and where there is a sweep failing in one step and with a result of 0 in one step (in one deck, so that XVII's 0 for a failed step stands beside a true 0); and names with a dot, with a dash, in upper case and reserved, printed on a line with and without a colon, in a table and as FAIL'ed. A .tf deck measures the run's own trace, transfer_function (raw/tf). A form a build may refuse in an analysis (any form but a FIND with no point or a PARAM where there is no sweep, a FIND with no point where there is one, a signal the run does not save) has a deck of its own, since a refusal stops the run. A cell's declared outcome where no recording shows the form is a prediction, which the recording settles"
@@ -1599,10 +1604,9 @@ model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_R
 inputs = ["log/timestep_collapse_mid.cir"]
 
 [behaviour.log-transient-convergence-progress]
-summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes: whether XVII repeats its Heightened Def Con line and 26 its tolerance warning, how often, and where, beside the points the run stored. Nothing reads these lines as a count yet: the recording establishes what such a count would read."
+summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes. Neither build writes a line while it fights: LTspice 26 logs only the operating point and its iteration total, and XVII its operating point and its counts (3 time points rejected of 5089), so there is no repeated Heightened Def Con line or tolerance warning for a count to read."
 model = ["lib/log_conditions.py"]
 inputs = ["log/tran_convergence_recovers.cir"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.random-seed]
 summary = "Whether .options seed=N makes mc(), gauss() and flat() repeat across runs, and change with N, against two runs with no seed."
@@ -1655,6 +1659,49 @@ evidence = "every recording: re-recording a case with --check compares the new f
 summary = "What a build does at startup with the settings file a recoverable run gives it: whether an identifier, an analytics choice and a recent update check let it run the deck without a prompt, and how old the check may be. lib/controlled_ltspice.py takes this from an audit of one LTspice 26 executable and checks the keys UUID, CaptureAnalytics and LastWebUpdateQuery."
 model = ["lib/controlled_ltspice.py"]
 unrecordable = "A recording would start each build with an old or missing update check, on which a build may start its updater, and XVII has updated itself that way on this machine; a recording must not change the build it records. It was looked at instead. The LTspice 26.1.1 recorded here (its digest is in the manifest) is not the audited executable, so recovery refuses it by digest. Its settings file holds UUID (20 digits), CaptureAnalytics and LastWebUpdateTime, and no LastWebUpdateQuery, the key the server checks, so recovery would refuse its profile too. XVII 17.0.37's file holds both LastWebUpdateQuery and LastWebUpdateTime. Every case here ran on a copy of the recording user's settings whose update time was about 40 days old, with -ini after the deck, and no build stopped on a prompt. Adopting 26.1.1 needs its startup audited as the earlier build's was: which update key it reads, in what form, and after how long it prompts or starts its updater, found by reading the executable or on a machine where its updater can do no harm."
+
+[behaviour.export-label-on-nothing]
+summary = "Whether a net label that touches no wire and no pin changes what a sheet exports."
+model = ["lib/connectivity.py", "lib/export_nets.py"]
+# label_on_nothing holds V1 and R1 and a label named loose at a point no wire
+# or pin reaches; label_on_nothing_absent is the same sheet without the label.
+inputs = ["export/label_on_nothing.asc", "export/label_on_nothing_absent.asc"]
+
+[behaviour.m-card-subckt-model-traces]
+summary = "Whether a build runs an M card whose model is a .subckt, and under which names it would store that device's currents and inner nodes; and what a build stores for a .save that names a node the circuit lacks, beside one it has or alone."
+model = ["lib/trace_names.py", "lib/device_names.py"]
+# M1's model msub is a subcircuit with an inner node n1 between Rd and Rs;
+# msub_stored saves nothing by name. save_one_missing and save_only_missing
+# save V(nothere), which their divider lacks, beside V(b) and alone.
+inputs = [
+    "raw/msub_stored.cir",
+    "raw/save_one_missing.cir",
+    "raw/save_only_missing.cir",
+]
+
+[behaviour.power-negative-base]
+summary = "What a build gives for a power with a negative base or a negated exponent, set in a .param: (-2)**2, -2**2, 2**-b with b=3, (-8)**(1/3) and (-2)**0.5."
+model = ["lib/hierarchy_expr.py", "lib/hierarchy_expr.py:_power"]
+# Each .param name is the value of one source, so the voltage of its node in
+# the .op raw is what LTspice computed. A form either build may refuse is in
+# a deck of its own.
+inputs = [
+    "deck/pow_neg_base_whole.cir",
+    "deck/pow_neg_base_negated_exponent.cir",
+    "deck/pow_neg_base_cube_root.cir",
+    "deck/pow_neg_base_square_root.cir",
+]
+
+[behaviour.a-device-open-pin-forms]
+summary = "What an export writes for an open pin of an A-device in other forms than a-device-open-pin: the build's own AND gate, a symbol of three pins, a part given Prefix A or a by an instance attribute, a pin on a wire with a loose end, two pins drawn on one point or joined by a wire, a block's own sheet, two A-devices on one sheet; and for an open pin of each other element letter."
+model = ["lib/connectivity.py", "lib/nets.py", "lib/export_nets.py"]
+# Each sheet is a [[case]] below, since each copies other symbols.
+
+[behaviour.a-device-input-on-ground]
+summary = "Whether the build's own AND gate, run from a sheet, treats an input on node 0 as not used or as logic low: input a at 1 V, the output y into 1k to ground, and input b open or on a ground flag. Nothing in the server models this yet."
+model = []
+# Each run keeps its netlist, log and raw; V(y) is 1 V when b is taken as not
+# used and 0 when it is taken as low.
 
 # ---------------------------------------------------------------- cases an input path cannot describe
 
@@ -2913,6 +2960,93 @@ id = "raw/trace_grid_noise"
 behaviour = "trace-name-grid"
 source = "raw/trace_grid_noise.cir"
 ini = { SaveSubcircuitNodeVoltages = "true", SaveSubcircuitDeviceCurrents = "true" }
+
+# The build's own AND gate (Digital\and): input a labelled a, output Q labelled
+# y, every other pin open.
+[[case]]
+id = "export/adevice_open_pin_stock_and"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_open_pin_stock_and.asc"
+
+# A CELL of three pins with Prefix A and Value AND: pin 1 labelled a, pins 2
+# and 3 open.
+[[case]]
+id = "export/adevice_open_pin_three"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_open_pin_three.asc"
+extra = ["export/a3.asy"]
+
+# A1 is the stock res and A2 the four-pin cell4, each given Prefix A by an
+# instance attribute; every pin open.
+[[case]]
+id = "export/adevice_prefix_by_attribute"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_prefix_by_attribute.asc"
+extra = ["export/cell4.asy"]
+
+# cell4 given Prefix a, in lower case, by an instance attribute; every pin open.
+[[case]]
+id = "export/adevice_prefix_lower_case"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_prefix_lower_case.asc"
+extra = ["export/cell4.asy"]
+
+# a8 with pins 1 and 7 labelled a and y, and a wire from pin 3 to a loose end.
+[[case]]
+id = "export/adevice_open_pin_loose_wire"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_open_pin_loose_wire.asc"
+extra = ["export/a8.asy"]
+
+# A1 is a8_stacked, a8 with pin 4 drawn on pin 3's point; A2 is a8 with a wire
+# straight from pin 3 to pin 4. Every other pin open.
+[[case]]
+id = "export/adevice_stacked_pins"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_stacked_pins.asc"
+extra = ["export/a8.asy", "export/a8_stacked.asy"]
+
+# X1 places adevice_block, whose own sheet holds a8 with pin 1 on port IN and
+# pin 7 on port OUT and the other pins open.
+[[case]]
+id = "export/adevice_block_top"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_block_top.asc"
+extra = ["export/adevice_block.asc", "export/adevice_block.asy", "export/a8.asy"]
+
+# Two a8 on one sheet, each with pins 1, 2 and 7 labelled and the rest open.
+[[case]]
+id = "export/adevice_two_open"
+behaviour = "a-device-open-pin-forms"
+source = "export/adevice_two_open.asc"
+extra = ["export/a8.asy"]
+
+# A stock diode, NPN, NMOS, NJF, voltage and current source, inductor, B source
+# and switch, every pin open.
+[[case]]
+id = "export/open_pin_letters"
+behaviour = "a-device-open-pin-forms"
+source = "export/open_pin_letters.asc"
+
+# The stock E, F, G and H sources with no control given, every pin open.
+[[case]]
+id = "export/open_pin_controlled"
+behaviour = "a-device-open-pin-forms"
+source = "export/open_pin_controlled.asc"
+
+[[case]]
+id = "export/adevice_and_open_input"
+behaviour = "a-device-input-on-ground"
+kind = "run"
+source = "export/adevice_and_open_input.asc"
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/adevice_and_grounded_input"
+behaviour = "a-device-input-on-ground"
+kind = "run"
+source = "export/adevice_and_grounded_input.asc"
+keep = ["net", "log", "raw"]
 
 # ---------------------------------------------------------------------- grids
 #
@@ -4430,7 +4564,7 @@ item_axis = "form"
 # differs, a route or a function that answers otherwise than the cell, with
 # the reason, pinned in the test.
 item_keys = ["states", "text", "not_established", "differs"]
-behaviours = ["log-diagnostics", "log-convergence", "undefined-element-models", "log-meas-failed", "log-timestep-collapse", "log-condition-grid"]
+behaviours = ["log-diagnostics", "log-convergence", "undefined-element-models", "log-meas-failed", "log-timestep-collapse", "log-condition-grid", "log-line-error"]
 groups = [
     ["rule"],
     ["form", "phase"],
@@ -4743,9 +4877,9 @@ cases = ["deck/element_o"]
 [grid.log-condition.cell.items]
 lossy = { form = "simulator_note", phase = "deck", states = "simulator_note", text = { ltspice26 = "lossy: using linear interpolation", ltspice17 = "lossy: using linear interpolation" }, on = { ltspice26 = { rule = "simulator_note.lt" }, ltspice17 = { rule = "simulator_note.lt" } } }
 
-# Cells waiting for their recording (behaviour log-condition-grid). Each
-# declares what its form gives on each build where a recording of the same
-# fault unstepped shows it; not_established where none does.
+# The cells of behaviour log-condition-grid: each form in a .dc sweep or a
+# stepped run, and a model card given a word for a value, as each build's
+# recording shows them.
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_unknown_model_param"]
@@ -4755,86 +4889,103 @@ bogus = { form = "unknown_model_parameter", phase = "deck", states = "unknown_mo
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_dc_fallback_first"]
 [grid.log-condition.cell.items]
-newton = { form = "operating_point_fallback", phase = "sweep_start", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point.", ltspice17 = "Direct Newton iteration failed to find .op point." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" }, ltspice17 = { rule = "operating_point_fallback.xvii" } }, not_established = "No recording shows a .dc sweep's first point needing more than Newton iteration, or what a build writes of it." }
+floating = { form = "floating_node", phase = "deck", states = "floating_node", text = { ltspice26 = "is floating and connected to current source B1", ltspice17 = "is floating and connected to current source B1" }, on = { ltspice26 = { rule = "floating_node.lt" }, ltspice17 = { rule = "floating_node.lt" } } }
+newton = { form = "operating_point_fallback", phase = "sweep_start", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point.", ltspice17 = "Direct Newton iteration failed to find .op point." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" }, ltspice17 = { rule = "operating_point_fallback.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_dc_fallback_later"]
 [grid.log-condition.cell.items]
-newton = { form = "operating_point_fallback", phase = "mid_run", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point.", ltspice17 = "Direct Newton iteration failed to find .op point." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" }, ltspice17 = { rule = "operating_point_fallback.xvii" } }, not_established = "No recording shows a later point of a .dc sweep needing more than Newton iteration, or what a build writes of it." }
+newton = { form = "operating_point_fallback", phase = "mid_run", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point." }, refused = { ltspice17 = "XVII finds the operating point by inspection and writes no Newton fallback for this deck." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" } } }
+one_connection = { form = "dangling_node", phase = "deck", states = "dangling_node", text = { ltspice17 = "Less than two connections to node A" }, refused = { ltspice26 = "LTspice 26 writes nothing of a node with one connection." }, on = { ltspice17 = { rule = "dangling_node.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_unknown_instance_param"]
 [grid.log-condition.cell.items]
-mulu0 = { form = "unknown_instance_parameter", phase = "stepped", states = "unknown_instance_parameter", text = { ltspice26 = "Unknown parameter", ltspice17 = "Error on line 5 : m1" }, on = { ltspice26 = { rule = "unknown_instance_parameter.lt26" }, ltspice17 = { rule = "unknown_instance_parameter.xvii" } }, not_established = "deck/mos_mulu0_bsim4 records the parameter unstepped; whether a build writes it once or once a step, and what else it writes of the deck, is not recorded." }
+mulu0 = { form = "unknown_instance_parameter", phase = "stepped", states = "unknown_instance_parameter", text = { ltspice26 = "Unknown parameter", ltspice17 = "Error on line 5 : m1" }, on = { ltspice26 = { rule = "unknown_instance_parameter.lt26" }, ltspice17 = { rule = "unknown_instance_parameter.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_unknown_directive"]
 [grid.log-condition.cell.items]
-frobnicate = { form = "unknown_directive", phase = "stepped", text = { ltspice26 = "Expected device instantiation or directive here", ltspice17 = "Error on line 4 : .frobnicate" }, states = { ltspice26 = "deck_error", ltspice17 = "unknown_directive" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "unknown_directive.xvii" } }, not_established = "log/err_unknown_directive records the directive unstepped." }
+frobnicate = { form = "unknown_directive", phase = "stepped", text = { ltspice26 = "Expected device instantiation or directive here", ltspice17 = "Error on line 4 : .frobnicate" }, states = { ltspice26 = "deck_error", ltspice17 = "unknown_directive" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "unknown_directive.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_missing_include"]
 [grid.log-condition.cell.items]
-include = { form = "missing_include", phase = "stepped", states = "missing_include", text = { ltspice26 = "File not found.", ltspice17 = "Could not open include file" }, on = { ltspice26 = { rule = "missing_include.lt26" }, ltspice17 = { rule = "missing_include.xvii" } }, not_established = "log/err_missing_include records the include unstepped." }
+include = { form = "missing_include", phase = "stepped", states = "missing_include", text = { ltspice26 = "File not found.", ltspice17 = "Could not open include file" }, on = { ltspice26 = { rule = "missing_include.lt26" }, ltspice17 = { rule = "missing_include.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_missing_model"]
 [grid.log-condition.cell.items]
-model = { form = "missing_model", phase = "stepped", states = "missing_model", text = { ltspice26 = "Undefined model", ltspice17 = "Unable to find definition of model" }, on = { ltspice26 = { rule = "missing_model.lt26" }, ltspice17 = { rule = "missing_model.xvii.1" } }, not_established = "log/err_unknown_model records the model unstepped." }
+model = { form = "missing_model", phase = "stepped", states = "missing_model", text = { ltspice26 = "Undefined model", ltspice17 = "Unable to find definition of model" }, on = { ltspice26 = { rule = "missing_model.lt26" }, ltspice17 = { rule = "missing_model.xvii.1" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_undefined_parameter"]
 [grid.log-condition.cell.items]
-parameter = { form = "undefined_parameter", phase = "stepped", states = "undefined_parameter", text = { ltspice26 = "No such parameter defined.", ltspice17 = "Questionable use of curly braces" }, on = { ltspice26 = { rule = "undefined_parameter.lt26" }, ltspice17 = { rule = "undefined_parameter.xvii" } }, not_established = "log/err_unknown_param records the parameter unstepped." }
-value_as_model = { states = "missing_model", text = { ltspice17 = 'Unable to find definition of model "undefined_r"' }, refused = { ltspice26 = "LTspice 26 writes the undefined parameter alone (log/err_unknown_param)." }, on = { ltspice17 = { rule = "missing_model.xvii.1" } }, not_established = "As parameter." }
+parameter = { form = "undefined_parameter", phase = "stepped", states = "undefined_parameter", text = { ltspice26 = "No such parameter defined.", ltspice17 = "Questionable use of curly braces" }, on = { ltspice26 = { rule = "undefined_parameter.lt26" }, ltspice17 = { rule = "undefined_parameter.xvii" } } }
+value_as_model = { states = "missing_model", text = { ltspice17 = 'Unable to find definition of model "undefined_r"' }, refused = { ltspice26 = "LTspice 26 writes the undefined parameter alone (log/err_unknown_param)." }, on = { ltspice17 = { rule = "missing_model.xvii.1" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_floating_node"]
 [grid.log-condition.cell.items]
-floating = { form = "floating_node", phase = "stepped", states = "floating_node", text = { ltspice26 = "is floating and connected to current source I1", ltspice17 = "is floating and connected to current source I1" }, on = { ltspice26 = { rule = "floating_node.lt" }, ltspice17 = { rule = "floating_node.lt" } }, not_established = "log/err_floating_node records the node unstepped." }
+floating = { form = "floating_node", phase = "stepped", states = "floating_node", text = { ltspice26 = "is floating and connected to current source I1", ltspice17 = "is floating and connected to current source I1" }, on = { ltspice26 = { rule = "floating_node.lt" }, ltspice17 = { rule = "floating_node.lt" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_source_loop"]
 [grid.log-condition.cell.items]
-paralleled = { form = "singular_matrix", phase = "stepped", states = "singular_matrix", text = { ltspice26 = "are paralleled making an over-defined circuit matrix", ltspice17 = "are paralleled making an over-defined circuit matrix" }, on = { ltspice26 = { rule = "singular_matrix.lt" }, ltspice17 = { rule = "singular_matrix.lt" } }, not_established = "log/err_source_loop records the loop unstepped." }
+paralleled = { form = "singular_matrix", phase = "stepped", states = "singular_matrix", text = { ltspice26 = "are paralleled making an over-defined circuit matrix", ltspice17 = "are paralleled making an over-defined circuit matrix" }, on = { ltspice26 = { rule = "singular_matrix.lt" }, ltspice17 = { rule = "singular_matrix.lt" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_deck_error"]
 [grid.log-condition.cell.items]
-too_few_fields = { form = "deck_error", phase = "stepped", text = { ltspice26 = "Expected node name here.", ltspice17 = "R2: Missing node(s)." }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } }, not_established = "log/err_bad_card records the card unstepped." }
+too_few_fields = { form = "deck_error", phase = "stepped", text = { ltspice26 = "Expected node name here.", ltspice17 = "R2: Missing node(s)." }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_warnings"]
 [grid.log-condition.cell.items]
-drain_area = { form = "device_size_warning", phase = "stepped", states = "device_size_warning", text = { ltspice26 = "Pd = 0 is less than W.", ltspice17 = "Pd = 0 is less than W." }, on = { ltspice26 = { rule = "device_size_warning.lt" }, ltspice17 = { rule = "device_size_warning.lt" } }, not_established = "deck/mos_model_variants records the warning unstepped." }
-lossy = { form = "simulator_note", phase = "stepped", states = "simulator_note", text = { ltspice26 = "lossy: using linear interpolation", ltspice17 = "lossy: using linear interpolation" }, on = { ltspice26 = { rule = "simulator_note.lt" }, ltspice17 = { rule = "simulator_note.lt" } }, not_established = "deck/element_o records the note unstepped." }
-shorted = { form = "shorted_element", phase = "stepped", states = "shorted_element", text = { ltspice17 = "R2: both pins shorted together" }, refused = { ltspice26 = "LTspice 26 writes nothing of a resistor whose pins are one node (deck/gnd_alias)." }, on = { ltspice17 = { rule = "shorted_element.xvii" } }, not_established = "deck/gnd_alias records the resistor unstepped." }
-one_connection = { form = "dangling_node", phase = "stepped", states = "dangling_node", text = { ltspice17 = "Less than two connections to node C" }, refused = { ltspice26 = "LTspice 26 writes nothing of a node with one connection (deck/global_port)." }, on = { ltspice17 = { rule = "dangling_node.xvii" } }, not_established = "deck/global_port records the node unstepped." }
+drain_area = { form = "device_size_warning", phase = "stepped", states = "device_size_warning", refused = { ltspice26 = "No build warns of this deck's BSIM4 (level 54) MOSFET; deck/mos_model_variants warns of its three BSIM3 (level 8) devices only.", ltspice17 = "As ltspice26." } }
+lossy = { form = "simulator_note", phase = "stepped", states = "simulator_note", text = { ltspice26 = "lossy: using linear interpolation", ltspice17 = "lossy: using linear interpolation" }, on = { ltspice26 = { rule = "simulator_note.lt" }, ltspice17 = { rule = "simulator_note.lt" } } }
+shorted = { form = "shorted_element", phase = "stepped", states = "shorted_element", text = { ltspice17 = "R2: both pins shorted together" }, refused = { ltspice26 = "LTspice 26 writes nothing of a resistor whose pins are one node (deck/gnd_alias)." }, on = { ltspice17 = { rule = "shorted_element.xvii" } } }
+one_connection = { form = "dangling_node", phase = "stepped", states = "dangling_node", text = { ltspice17 = "Less than two connections to node C" }, refused = { ltspice26 = "LTspice 26 writes nothing of a node with one connection (deck/global_port)." }, on = { ltspice17 = { rule = "dangling_node.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_meas_unsaved"]
 [grid.log-condition.cell.items]
-unsaved = { form = "measurement_error", phase = "stepped", text = { ltspice26 = "Voltage not found.", ltspice17 = 'Measurement "vfinal" FAIL' }, states = { ltspice26 = "measurement_error", ltspice17 = "measurement_failed" }, on = { ltspice26 = { rule = "measurement_error.lt26" }, ltspice17 = { rule = "measurement_failed.lt" } }, not_established = "deck/save_omits_meas records the measurement unstepped." }
+unsaved = { form = "measurement_error", phase = "stepped", text = { ltspice26 = "Voltage not found.", ltspice17 = 'Measurement "vfinal" FAIL' }, states = { ltspice26 = "measurement_error", ltspice17 = "measurement_failed" }, on = { ltspice26 = { rule = "measurement_error.lt26" }, ltspice17 = { rule = "measurement_failed.lt" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_meas_failed"]
 [grid.log-condition.cell.items]
-never = { form = "measurement_failed", phase = "stepped", states = "measurement_failed", text = { ltspice26 = 'Measurement "never" FAIL', ltspice17 = 'Measurement "never" FAIL' }, on = { ltspice26 = { rule = "measurement_failed.lt" }, ltspice17 = { rule = "measurement_failed.lt" } }, not_established = "log/meas_failed records the measurement unstepped; a stepped run may print it as a table." }
+never = { form = "measurement_failed", phase = "stepped", states = "measurement_failed", text = { ltspice26 = 'Measurement "never" FAIL', ltspice17 = 'Measurement "never" FAIL' }, on = { ltspice26 = { rule = "measurement_failed.lt" }, ltspice17 = { rule = "measurement_failed.lt" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_op_fallback"]
 [grid.log-condition.cell.items]
-newton = { form = "operating_point_fallback", phase = "stepped", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point.", ltspice17 = "Direct Newton iteration failed to find .op point." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" }, ltspice17 = { rule = "operating_point_fallback.xvii" } }, not_established = "log/op_stepping records the search unstepped." }
+floating = { form = "floating_node", phase = "stepped", states = "floating_node", text = { ltspice26 = "is floating and connected to current source B1", ltspice17 = "is floating and connected to current source B1" }, on = { ltspice26 = { rule = "floating_node.lt" }, ltspice17 = { rule = "floating_node.lt" } } }
+newton = { form = "operating_point_fallback", phase = "stepped", states = "operating_point_fallback", text = { ltspice26 = "Direct Newton iteration failed to find operating point.", ltspice17 = "Direct Newton iteration failed to find .op point." }, on = { ltspice26 = { rule = "operating_point_fallback.lt26" }, ltspice17 = { rule = "operating_point_fallback.xvii" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_step_timestep_collapse"]
 [grid.log-condition.cell.items]
-collapse = { form = "convergence_failed", phase = "stepped", states = "convergence_failed", text = { ltspice26 = "Time step too small", ltspice17 = "Time step too small" }, on = { ltspice26 = { rule = "convergence_failed.lt" }, ltspice17 = { rule = "convergence_failed.lt" } }, not_established = "log/timestep_collapse_mid records the collapse unstepped." }
+collapse = { form = "convergence_failed", phase = "stepped", states = "convergence_failed", text = { ltspice26 = "Time step too small", ltspice17 = "Time step too small" }, on = { ltspice26 = { rule = "convergence_failed.lt" }, ltspice17 = { rule = "convergence_failed.lt" } } }
+tolerance_relaxed = { states = "simulator_warning", text = { ltspice26 = "Simulation tolerance relaxed" }, refused = { ltspice17 = "XVII writes no such line." }, on = { ltspice26 = { rule = "simulator_warning.lt-ng" } } }
+progress = { states = "none", text = { ltspice17 = "Heightened Def Con from 5e-006" }, refused = { ltspice26 = "LTspice 26 writes no such progress." }, on = { ltspice17 = { rule = "routine.xvii.5" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_model_value_word"]
 [grid.log-condition.cell.items]
-word = { states = "deck_error", text = { ltspice26 = "cond_grid_model_value_word.cir(5):", ltspice17 = "Error on line 5 : .model dx" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows XVII's Error on line followed by a line no named rule reads, which is all that rule deck_error.xvii.1 takes; this deck is a guess at one." }
+word = { states = "undefined_parameter", text = { ltspice26 = "No such parameter defined.", ltspice17 = "Questionable use of curly braces" }, on = { ltspice26 = { rule = "undefined_parameter.lt26" }, ltspice17 = { rule = "undefined_parameter.xvii" } } }
+ignored = { states = "unknown_model_parameter", text = { ltspice17 = "Error on line 5 : .model dx" }, refused = { ltspice26 = "LTspice 26 writes the undefined parameter and then the model it makes undefined." }, on = { ltspice17 = { rule = "unknown_model_parameter.xvii" } } }
+model = { states = "missing_model", text = { ltspice26 = 'Undefined model "dx"' }, refused = { ltspice17 = "XVII ignores the word and runs the diode." }, on = { ltspice26 = { rule = "missing_model.lt26" } } }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_model_type"]
+[grid.log-condition.cell.items]
+model_type = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "mq", ltspice17 = "Error on line 4 : .model mq" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows a model of a type LTspice does not have; the recording settles the line each build writes and the rule that takes it." }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_expression"]
+[grid.log-condition.cell.items]
+expression = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "b1", ltspice17 = "Error on line 4 : b1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows an expression with an operator and no operand; the recording settles the line each build writes and the rule that takes it." }
 
 # The step a value belongs to ------------------------------------------------
 
@@ -4992,7 +5143,7 @@ at = { sweep = "list", stepped = "param", nesting = "1", kept = "log", name_case
 "Rv=1k" = { step_value = "1k", steps = [1] }
 "Rv=2k" = { step_value = "2k", steps = [2] }
 
-# Cells waiting for their recording (behaviour step-value-grid) -------------
+# The cells of behaviour step-value-grid -----------------------------------
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_decade_param"]
@@ -5033,57 +5184,57 @@ at = { nesting = "1", kept = "log" }
 cases = ["raw/step_grid_list_model"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"DM(Is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-13", steps = [2], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1] }
+"DM(Is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-13", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_linear_model"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"DM(Is)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1] }
+"DM(Is)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_decade_model"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [2], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1] }
+"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_octave_model"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1] }
+"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_list_source"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1] }
+"VIN=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_linear_source"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1] }
+"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_decade_source"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "0.1", steps = [1], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [2], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "0.1", steps = [1] }
+"VIN=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_octave_source"]
 at = { nesting = "1", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1] }
+"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested2_temp_list_param_linear"]
@@ -5098,8 +5249,8 @@ at = { nesting = "2", kept = "log" }
 cases = ["raw/step_grid_nested2_model_list_temp_linear"]
 at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
-"dm(is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "lower", axis = "dm(is)", step_value = "1e-14", steps = [1, 3], not_established = "how each build names a stepped model parameter in its .step lines" }
-"dm(is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "lower", axis = "dm(is)", step_value = "1e-13", steps = [2, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
+"dm(is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "lower", axis = "dm(is)", step_value = "1e-14", steps = [1, 3] }
+"dm(is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "lower", axis = "dm(is)", step_value = "1e-13", steps = [2, 4] }
 "Temp=0" = { sweep = "linear", stepped = "temp", value = "degree", name_case = "mixed", axis = "Temp", step_value = "0", steps = [1, 2] }
 "Temp=50" = { sweep = "linear", stepped = "temp", value = "degree", name_case = "mixed", axis = "Temp", step_value = "50", steps = [3, 4] }
 
@@ -5107,17 +5258,17 @@ at = { nesting = "2", kept = "log" }
 cases = ["raw/step_grid_nested2_source_list_model_linear"]
 at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
-"vin=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "lower", axis = "vin", step_value = "1", steps = [1, 3], not_established = "how each build names a stepped source in its .step lines" }
-"vin=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "lower", axis = "vin", step_value = "2", steps = [2, 4], not_established = "how each build names a stepped source in its .step lines" }
-"DM(IS)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "upper", axis = "DM(IS)", step_value = "1e-14", steps = [1, 2], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(IS)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "upper", axis = "DM(IS)", step_value = "2e-14", steps = [3, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
+"vin=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "lower", axis = "vin", step_value = "1", steps = [1, 3] }
+"vin=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "lower", axis = "vin", step_value = "2", steps = [2, 4] }
+"DM(IS)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "upper", axis = "DM(IS)", step_value = "1e-14", steps = [1, 2] }
+"DM(IS)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "upper", axis = "DM(IS)", step_value = "2e-14", steps = [3, 4] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested2_source_linear_param_decade"]
 at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3] }
+"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4] }
 "RV=1k" = { sweep = "decade", stepped = "param", value = "suffix", name_case = "upper", axis = "RV", step_value = "1k", steps = [1, 2] }
 "RV=10k" = { sweep = "decade", stepped = "param", value = "suffix", name_case = "upper", axis = "RV", step_value = "10k", steps = [3, 4] }
 
@@ -5127,15 +5278,15 @@ at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
 "temp=1" = { sweep = "decade", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "1", steps = [1, 3] }
 "temp=10" = { sweep = "decade", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "10", steps = [2, 4] }
-"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1, 2], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [3, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1, 2] }
+"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [3, 4] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested2_source_decade_param_octave"]
 at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
-"Vin=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "mixed", axis = "Vin", step_value = "0.1", steps = [1, 3], not_established = "how each build names a stepped source in its .step lines" }
-"Vin=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "mixed", axis = "Vin", step_value = "1", steps = [2, 4], not_established = "how each build names a stepped source in its .step lines" }
+"Vin=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "mixed", axis = "Vin", step_value = "0.1", steps = [1, 3] }
+"Vin=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "mixed", axis = "Vin", step_value = "1", steps = [2, 4] }
 "rv=1k" = { sweep = "octave", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "1k", steps = [1, 2] }
 "rv=2k" = { sweep = "octave", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "2k", steps = [3, 4] }
 
@@ -5145,15 +5296,15 @@ at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
 "temp=25" = { sweep = "octave", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "25", steps = [1, 3] }
 "temp=50" = { sweep = "octave", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "50", steps = [2, 4] }
-"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [3, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2] }
+"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [3, 4] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested2_source_octave_param_list"]
 at = { nesting = "2", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3] }
+"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4] }
 "rv=1k" = { sweep = "list", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "1k", steps = [1, 2] }
 "rv=2k" = { sweep = "list", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "2k", steps = [3, 4] }
 
@@ -5165,15 +5316,15 @@ at = { nesting = "3", kept = "log" }
 "rv=2k" = { sweep = "list", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "2k", steps = [2, 4, 6, 8] }
 "temp=-40" = { sweep = "list", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "-40", steps = [1, 2, 5, 6] }
 "temp=27" = { sweep = "list", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "27", steps = [3, 4, 7, 8] }
-"DM(Is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2, 3, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-13", steps = [5, 6, 7, 8], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2, 3, 4] }
+"DM(Is)=1e-13" = { sweep = "list", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-13", steps = [5, 6, 7, 8] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested3_list_source_linear_param_temp"]
 at = { nesting = "3", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3, 5, 7], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4, 6, 8], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3, 5, 7] }
+"VIN=2" = { sweep = "list", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4, 6, 8] }
 "rv=1k" = { sweep = "linear", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "1k", steps = [1, 2, 5, 6] }
 "rv=2k" = { sweep = "linear", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "2k", steps = [3, 4, 7, 8] }
 "temp=0" = { sweep = "linear", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "0", steps = [1, 2, 3, 4] }
@@ -5183,10 +5334,10 @@ at = { nesting = "3", kept = "log" }
 cases = ["raw/step_grid_nested3_linear_model_source_decade_param"]
 at = { nesting = "3", kept = "log" }
 [grid.step-value.cell.items]
-"DM(Is)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 3, 5, 7], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2, 4, 6, 8], not_established = "how each build names a stepped model parameter in its .step lines" }
-"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 2, 5, 6], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [3, 4, 7, 8], not_established = "how each build names a stepped source in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 3, 5, 7] }
+"DM(Is)=2e-14" = { sweep = "linear", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [2, 4, 6, 8] }
+"VIN=1" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 2, 5, 6] }
+"VIN=2" = { sweep = "linear", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [3, 4, 7, 8] }
 "rv=1k" = { sweep = "decade", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "1k", steps = [1, 2, 3, 4] }
 "rv=10k" = { sweep = "decade", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "10k", steps = [5, 6, 7, 8] }
 
@@ -5196,10 +5347,10 @@ at = { nesting = "3", kept = "log" }
 [grid.step-value.cell.items]
 "temp=1" = { sweep = "decade", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "1", steps = [1, 3, 5, 7] }
 "temp=10" = { sweep = "decade", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "10", steps = [2, 4, 6, 8] }
-"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1, 2, 5, 6], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [3, 4, 7, 8], not_established = "how each build names a stepped model parameter in its .step lines" }
-"VIN=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "0.1", steps = [1, 2, 3, 4], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [5, 6, 7, 8], not_established = "how each build names a stepped source in its .step lines" }
+"DM(Is)=1e-15" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-15", steps = [1, 2, 5, 6] }
+"DM(Is)=1e-14" = { sweep = "decade", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [3, 4, 7, 8] }
+"VIN=0.1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "0.1", steps = [1, 2, 3, 4] }
+"VIN=1" = { sweep = "decade", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [5, 6, 7, 8] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested3_octave_param_temp_model"]
@@ -5209,15 +5360,15 @@ at = { nesting = "3", kept = "log" }
 "rv=2k" = { sweep = "octave", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "2k", steps = [2, 4, 6, 8] }
 "temp=25" = { sweep = "octave", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "25", steps = [1, 2, 5, 6] }
 "temp=50" = { sweep = "octave", stepped = "temp", value = "degree", name_case = "lower", axis = "temp", step_value = "50", steps = [3, 4, 7, 8] }
-"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2, 3, 4], not_established = "how each build names a stepped model parameter in its .step lines" }
-"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [5, 6, 7, 8], not_established = "how each build names a stepped model parameter in its .step lines" }
+"DM(Is)=1e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "1e-14", steps = [1, 2, 3, 4] }
+"DM(Is)=2e-14" = { sweep = "octave", stepped = "model", value = "plain", name_case = "mixed", axis = "DM(Is)", step_value = "2e-14", steps = [5, 6, 7, 8] }
 
 [[grid.step-value.cell]]
 cases = ["raw/step_grid_nested3_octave_source_list_param_decade_param"]
 at = { nesting = "3", kept = "log" }
 [grid.step-value.cell.items]
-"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3, 5, 7], not_established = "how each build names a stepped source in its .step lines" }
-"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4, 6, 8], not_established = "how each build names a stepped source in its .step lines" }
+"VIN=1" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "1", steps = [1, 3, 5, 7] }
+"VIN=2" = { sweep = "octave", stepped = "source", value = "plain", name_case = "upper", axis = "VIN", step_value = "2", steps = [2, 4, 6, 8] }
 "c=100n" = { sweep = "list", stepped = "param", value = "suffix", name_case = "lower", axis = "c", step_value = "100n", steps = [1, 2, 5, 6] }
 "c=200n" = { sweep = "list", stepped = "param", value = "suffix", name_case = "lower", axis = "c", step_value = "200n", steps = [3, 4, 7, 8] }
 "rv=1k" = { sweep = "decade", stepped = "param", value = "suffix", name_case = "lower", axis = "rv", step_value = "1k", steps = [1, 2, 3, 4] }
