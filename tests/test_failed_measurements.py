@@ -574,8 +574,9 @@ async def test_each_null_of_a_row_is_named_once_by_why(
         nulls = {name for name, number in value["measured"].items() if number is None}
         unreadable = set(value.get("unreadable", {}))
         # A 0 that XVII printed in a step's row is held back: XVII prints 0
-        # where LTspice 26 prints a value (log/meas_grid_tran_step_step_outcomes).
+        # where LTspice 26 prints failed (log/meas_when_step_fails).
         held = set(value.get("not_established", {}))
+        assert build == "ltspice17" or not held, held
         assert failed <= nulls
         assert nulls <= failed | unreadable | held
         assert not failed & (unreadable | held)

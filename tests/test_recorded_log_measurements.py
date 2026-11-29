@@ -23,6 +23,7 @@ from ltspice_mcp.lib.spice_lex import SpiceLexError, lex_deck
 from ltspice_mcp.lib.spice_lex_views import MeasCard
 from tests import _ltspice_recorded as rec
 from tests.ltspice_recorder import FIXTURES, INPUTS
+from tests.test_recorded_ltspice_grids import MEAS_CARD_READS_TF_AS_THE_NAME
 
 
 def recorded_logs() -> list[str]:
@@ -81,8 +82,19 @@ def measured(build: str, case_id: str) -> set[str]:
         *(card for text in decks for card in lex_deck(text).cards),
         *(card for text in included for card in lex_deck(text, title=False).cards),
     ]
-    names = {card.name.lower() for card in cards if card.kind == "meas" and card.name}
+    names = {
+        _meas_name(card.name, card.body) for card in cards if card.kind == "meas" and card.name
+    }
     return names | UNASKED.get((build, case_id), frozenset())
+
+
+def _meas_name(name: str, body: str) -> str:
+    """A ``.meas`` card's name in lower case: the lexer's, or for a card of
+    the ``.tf`` analysis, which the lexer names ``tf``, the word after it."""
+    if name.lower() != "tf":
+        return name.lower()
+    assert MEAS_CARD_READS_TF_AS_THE_NAME
+    return body.split()[2].lower()
 
 
 def test_a_measurement_is_named_as_meas_card_reads_it():

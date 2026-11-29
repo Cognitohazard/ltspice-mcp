@@ -243,6 +243,7 @@ OUTSIDE_THE_GRID: dict[tuple[str, str], str] = {}
 #: after it (``log/meas_grid_tf_*``). The index reads the name after it.
 MEAS_CARD_READS_TF_AS_THE_NAME = True
 
+
 @functools.cache
 def _deck_cards(source: str) -> tuple[SpiceCard, ...]:
     return tuple(lex_deck(read_spice_text(INPUTS / source)).cards)
@@ -412,7 +413,7 @@ def test_every_recorded_log_that_prints_a_measurement_is_indexed():
 def test_meas_card_reads_the_tf_analysis_word_as_the_name():
     """Pinned: ``MeasCard`` reads ``.meas tf name FIND ...`` as a measurement
     named ``tf`` with no analysis, where LTspice prints it under the name after
-    ``tf`` (log/meas_grid_tf_find). When it learns ``tf``, this fails, and
+    ``tf`` (log/meas_grid_tf_max). When it learns ``tf``, this fails, and
     ``MEAS_CARD_READS_TF_AS_THE_NAME`` and the reading above come out."""
     card = next(c for c in _deck_cards("log/meas_grid_tf_find.cir") if c.kind == "meas")
     meas = MeasCard.from_card(card)
