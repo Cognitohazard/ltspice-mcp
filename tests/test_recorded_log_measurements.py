@@ -19,7 +19,7 @@ import pytest
 from ltspice_mcp.lib import NETLIST_SUFFIXES
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import printed_measurements, read_log_text
-from ltspice_mcp.lib.spice_lex import SpiceLexError, lex_deck
+from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError, lex_deck
 from ltspice_mcp.lib.spice_lex_views import MeasCard
 from tests import _ltspice_recorded as rec
 from tests.ltspice_recorder import FIXTURES, INPUTS
@@ -39,34 +39,32 @@ def recorded_logs() -> list[str]:
 
 LOGS = recorded_logs()
 
-#: Measurements a recorded log prints that no ``.meas`` card of its deck asks
-#: for, by build and case: LTspice 26 prints each loop margin of a stepped
-#: ``.fra`` run as a measurement table of its own (``raw/fra_step``), and of
-#: one stepped over a model, a source, a parameter or the temperature
-#: (``raw/layout_grid_fra_*``); XVII has no ``.fra``.
-_MARGINS = frozenset({"phasemargin_1", "gainmargin_1"})
-UNASKED: dict[tuple[str, str], frozenset[str]] = {
-    ("ltspice26", case_id): _MARGINS
-    for case_id in (
-        "raw/fra_step",
-        "raw/layout_grid_fra_model",
-        "raw/layout_grid_fra_source",
-        "raw/layout_grid_fra_temp",
-        "raw/layout_grid_text_fra_model",
-        "raw/layout_grid_text_fra_param",
-        "raw/layout_grid_text_fra_source",
-        "raw/layout_grid_text_fra_temp",
-    )
-}
+#: The build that prints each loop margin of a stepped ``.fra`` run as a
+#: measurement table of its own, ``PhaseMargin_<n>`` and ``GainMargin_<n>``
+#: for the analyzer ``@<n>``, which no ``.meas`` card of its deck asks for
+#: (``raw/fra_step``). XVII refuses the analyzer.
+MARGIN_TABLES_BUILD = "ltspice26"
 
 
-def measured(build: str, case_id: str) -> set[str]:
-    """The names, in lower case, of the measurements the deck behind a
-    recorded log asks for: each ``.meas`` card of its input deck, or of the
-    netlist the build wrote from its input sheet, and of the files copied
-    beside it, and the names ``UNASKED`` lists. A card's name is the one the
-    lexer gives it, which ``MeasCard`` reads too, and which it gives a card
-    ``MeasCard`` refuses as malformed (``log/meas_bad_syntax``)."""
+def margin_tables(build: str, cards: list[SpiceCard]) -> frozenset[str]:
+    """The margin tables a deck's run prints, read from its cards: on
+    ``MARGIN_TABLES_BUILD``, one phase and one gain margin for each analyzer
+    of a deck with a ``.fra`` and a ``.step`` card; none otherwise."""
+    heads = {card.body.split()[0].lower() for card in cards if card.kind == "directive"}
+    if build != MARGIN_TABLES_BUILD or not {".fra", ".step"} <= heads:
+        return frozenset()
+    analyzers = [
+        card.name[1:].lower()
+        for card in cards
+        if card.kind == "instance" and card.name and card.name.startswith("@")
+    ]
+    return frozenset(f"{kind}margin_{n}" for n in analyzers for kind in ("phase", "gain"))
+
+
+def deck_cards(build: str, case_id: str) -> list[SpiceCard]:
+    """The cards of the deck behind a recorded log: its input deck, or the
+    netlist the build wrote from its input sheet, and the files copied
+    beside it."""
     case = rec.CASES.case(case_id)
     decks = [
         rec.export_text(build, case_id)
@@ -78,14 +76,23 @@ def measured(build: str, case_id: str) -> set[str]:
         for extra in case.extra
         if PurePosixPath(extra).suffix.lower() in NETLIST_SUFFIXES | {".inc", ".lib"}
     ]
-    cards = [
+    return [
         *(card for text in decks for card in lex_deck(text).cards),
         *(card for text in included for card in lex_deck(text, title=False).cards),
     ]
+
+
+def measured(build: str, case_id: str) -> set[str]:
+    """The names, in lower case, of the measurements the deck behind a
+    recorded log asks for: each ``.meas`` card's, and the margin tables
+    ``margin_tables`` reads off it. A card's name is the one the lexer gives
+    it, which ``MeasCard`` reads too, and which it gives a card ``MeasCard``
+    refuses as malformed (``log/meas_bad_syntax``)."""
+    cards = deck_cards(build, case_id)
     names = {
         _meas_name(card.name, card.body) for card in cards if card.kind == "meas" and card.name
     }
-    return names | UNASKED.get((build, case_id), frozenset())
+    return names | margin_tables(build, cards)
 
 
 def _meas_name(name: str, body: str) -> str:
@@ -139,7 +146,7 @@ def test_every_recorded_logs_measurements_decode(name: str, tmp_path: Path):
     printed = printed_measurements(read_log_text(FIXTURES / name))
     assert entries == set(printed)
     assert entries <= measured(build, case_id)
-    assert UNASKED.get((build, case_id), frozenset()) <= entries
+    assert margin_tables(build, deck_cards(build, case_id)) <= entries
 
 
 def test_a_stepped_fra_runs_margins_read_as_the_numbers_printed(tmp_path: Path):

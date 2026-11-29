@@ -249,13 +249,12 @@ summary = "What a transient run of a sheet names the current of a part exported 
 model = ["lib/trace_names.py", "lib/device_names.py", "tools/analysis.py", "lib/trace_names.py:find_trace"]
 
 [behaviour.trace-name-grid]
-summary = "The cells of the trace-name grid (at the end of this file) that no other recording fills: a node voltage, a two-terminal current, a terminal current and a port current at the top, in a block and in a block in a block, in a transient, an AC sweep, a DC sweep and an operating point, with subcircuit voltages and currents saved; the noise contribution of a resistor at each depth; and the current of a part named with a section sign in an AC sweep, a DC sweep and a noise run. What a cell declares where no recording shows its form is a prediction, which the recording settles."
-model = ["lib/trace_names.py", "lib/device_names.py", "lib/raw_parser.py", "lib/decoded_raw.py", "lib/device_names.py:naming_for", "lib/device_names.py:trace_keys", "lib/trace_names.py:find_trace", "lib/trace_names.py:trace_quantity", "lib/raw_parser.py:node_voltages", "lib/decoded_raw.py:declared_unit"]
+summary = "The cells of the trace-name grid (at the end of this file) that no other recording fills: a node voltage, a two-terminal current, a terminal current and a port current at the top, in a block and in a block in a block, in a transient, an AC sweep, a DC sweep and an operating point, with subcircuit voltages and currents saved; the noise contribution of a resistor at each depth; the current of a part named with a section sign in an AC sweep and a DC sweep, which both builds name by the part's own name (I(Load)); and that part's noise contribution, which LTspice 26 names by its own name (v(Load)) and XVII by its name without the sign, in lower case (V(rload))."
+model = ["lib/trace_names.py", "lib/device_names.py", "lib/raw_parser.py", "lib/decoded_raw.py", "lib/device_names.py:naming_for", "lib/device_names.py:trace_keys", "lib/device_names.py:section_sign_spellings", "lib/trace_names.py:find_trace", "lib/trace_names.py:trace_quantity", "lib/raw_parser.py:node_voltages", "lib/decoded_raw.py:declared_unit"]
 # The four decks of every kind of trace, and the noise deck, run with both
 # subcircuit settings on, as cases at the end; the section-sign decks are
 # written in UTF-8, which every build reads a section sign in (deck-encoding).
 inputs = ["raw/trace_grid_section_ac.cir", "raw/trace_grid_section_dc.cir", "raw/trace_grid_section_noise.cir"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.export-instance-prefix]
 summary = "What an instance's own Prefix attribute does on export: the element letter it gives the card and how the instance name is then written, in either case of the letter, before or after InstName, on a library-style symbol, a stock symbol and a block symbol."
@@ -844,10 +843,9 @@ model = ["lib/raw_parser.py", "lib/result_observations.py", "lib/services.py", "
 inputs = ["raw/compress_1mv.cir", "raw/compress_1mv_off.cir", "raw/compress_1mv_maxstep.cir", "raw/compress_1mv_wide_maxstep.cir", "raw/compress_1v.cir"]
 
 [behaviour.raw-compression-small-step]
-summary = "What waveform compression keeps of a transient near its smallest step: an RC charge with a corner at 2 ms, compressed and with compression off, beside the count of accepted steps XVII's log prints. It settles whether the smallest step between stored points bounds the solver's smallest step from above, which the time_steps recipe reports as not established."
-model = ["lib/services.py", "lib/metrics.py"]
+summary = "What waveform compression keeps of a transient near its smallest step: an RC charge with a corner at 2 ms, compressed and with compression off, beside the count of accepted steps XVII's log prints. On XVII, compressed, the smallest step between stored points (1 ns, 12 points) lies above the solver's smallest step the uncompressed run stores (48.8 ps, 1062 points); on LTspice 26 both files hold the same 1062 points."
+model = ["lib/services.py", "lib/metrics.py", "lib/result_observations.py", "lib/services.py:stored_time_points", "lib/services.py:compression_drops_points", "lib/metrics.py:time_steps"]
 inputs = ["raw/compress_small_step.cir", "raw/compress_small_step_off.cir"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.raw-window-offset]
 summary = "A transient saved from a later start time: the Offset field and the stored time axis."
@@ -914,14 +912,17 @@ keep = ["log", "raw", "fra_1.raw"]
 
 [behaviour.raw-fra-orientation]
 summary = "What a frequency response analysis's gain_N is when the analyzer faces the other way: whether it is the negative of the loop gain, as raw/fra records for one orientation, or its reciprocal or negative reciprocal, and the crossover and phase margin LTspice prints for it."
-model = ["lib/metrics.py", "assets/guide/ltspice.md"]
+model = ["lib/metrics.py", "lib/log_parser.py", "assets/guide/ltspice.md", "lib/metrics.py:stability", "lib/metrics.py:printed_fra_margin", "lib/metrics.py:_agreeing_forms", "lib/metrics.py:_fra_margin_check", "lib/log_parser.py:printed_fra_margins"]
 # raw/fra's loop with the analyzer's two nodes swapped (@1 b a), so it injects
-# from the pole's side toward the amplifier's output. The stability recipe's
-# margin check names the form of gain_1 whose margin agrees with the printed
-# one; this recording establishes which that is.
+# from the pole's side toward the amplifier's output. LTspice 26 records gain_1
+# as the exact reciprocal of raw/fra's at every frequency: gain_N is the
+# voltage at the analyzer's first node over the one at its second, so raw/fra's
+# gain_1 is the negative of the loop gain and this one its negative reciprocal,
+# and stability on -1/gain_1 gives raw/fra's crossover and phase margin. Facing
+# this way, LTspice prints the crossover and phase margin as inf. XVII 17.0.37
+# refuses the deck, as it refuses raw/fra.
 inputs = ["raw/fra_reversed.cir"]
 keep = ["log", "raw", "fra_1.raw"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.raw-ascii]
 summary = "A raw written as text (Values:): 8-bit with CRLF line ends, header included, where every other raw has a UTF-16 header."
@@ -936,8 +937,8 @@ summary = "The raw a run leaves when it is stopped part way: a point count in th
 model = ["lib/raw_parser.py", "lib/experiment_runner.py"]
 
 [behaviour.results-layout-grid]
-summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. What a cell declares where no recording shows its form is a prediction, which the recording settles."
-model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/result_kinds.py", "lib/raw_header.py:_resolve_dialect", "lib/raw_header.py:_layout", "lib/raw_header.py:leading_parameters", "lib/raw_parser.py:_binary_layout", "lib/result_kinds.py:plot_analysis", "lib/result_kinds.py:sampled_axis", "lib/result_kinds.py:stepped_kind"]
+summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
+model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/result_kinds.py", "lib/raw_header.py:_resolve_dialect", "lib/raw_header.py:_layout", "lib/raw_header.py:leading_parameters", "lib/raw_parser.py:_binary_layout", "lib/result_kinds.py:plot_analysis", "lib/result_kinds.py:sampled_axis", "lib/result_kinds.py:stepped_kind", "lib/raw_decode.py", "lib/log_parser.py", "lib/log_parser.py:read_step_line"]
 # Each deck runs one analysis with one stepping, since a raw holds one plot.
 # The text cases run a deck of this behaviour or of raw-* with -ascii, on the
 # recording user's own settings, as raw/tran_as_text does; the fastaccess
@@ -973,7 +974,6 @@ inputs = [
     "raw/layout_grid_noise_numdgt7.cir",
     "raw/layout_grid_tf_numdgt7.cir",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 # ---------------------------------------------------------------- logs
 
@@ -5639,6 +5639,10 @@ at = { analysis = ["tran", "op", "tf", "fra"], points = ["swept", "one"] }
 reason = "A transient and a frequency response analysis always sweep, and an operating point and a transfer function are one point: only a frequency sweep and a DC sweep can be one point or many."
 
 [[grid.results-layout.exclude]]
+at = { analysis = ["ac", "op", "tf"], order = ["trace"] }
+reason = "LTspice does not store these trace by trace: -FastAccess leaves an AC sweep, an operating point and a transfer function point by point and writes no fastaccess flag, on both builds (raw/layout_grid_fastaccess_ac, raw/layout_grid_fastaccess_op, raw/layout_grid_fastaccess_tf)."
+
+[[grid.results-layout.exclude]]
 at = { analysis = ["fra"], order = ["trace"] }
 reason = "Not recordable as the recorder stands: a fastaccess case converts the run's own <case>.raw with -FastAccess, which for a frequency response analysis is its transient, not the .fra_1.raw. Recording it needs a case kind that converts another file the run wrote."
 
@@ -5845,451 +5849,794 @@ raw = { analysis = "tran", compression = "on" }
 cases = ["raw/layout_grid_tran_source"]
 at = { stepped = "source" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", compression = "on", steps = 2, not_established = "No recording shows a tran stepped over a source; the recording settles the layout, the kind and the steps declared here." }
-"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, not_established = "No recording shows the .op.raw a transient stepped over a source leaves; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tran", compression = "on", steps = 2, refused = { ltspice26 = "LTspice 26.1.1 refuses .step of a PULSE source: \"Can't sweep that.\" It writes no raw." } }
+"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, refused = { ltspice26 = "LTspice 26.1.1 refuses .step of a PULSE source: \"Can't sweep that.\" It writes no raw." }, differs = [
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: a stepped_run_op names no step" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tran_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", compression = "on", steps = 2, not_established = "No recording shows a tran stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
-"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, not_established = "No recording shows the .op.raw a transient stepped over a model parameter leaves; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tran", compression = "on", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
+"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, differs = [
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: a stepped_run_op names no step; and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_temp"]
 at = { stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 3, not_established = "No recording shows a ac stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_source"]
 at = { stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 3, not_established = "No recording shows a ac stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_model"]
 at = { stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 2, not_established = "No recording shows a ac stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_temp"]
 at = { stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 3, not_established = "No recording shows a dc stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_source"]
 at = { stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 2, not_established = "No recording shows a dc stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_model"]
 at = { stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 2, not_established = "No recording shows a dc stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_temp"]
 at = { stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 3, not_established = "No recording shows a noise stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_source"]
 at = { stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 3, not_established = "No recording shows a noise stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_model"]
 at = { stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 2, not_established = "No recording shows a noise stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_op_source"]
 at = { stepped = "source" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", steps = 3, not_established = "No recording shows a op stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "op", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_op_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", steps = 2, not_established = "No recording shows a op stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "op", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tf_temp"]
 at = { stepped = "temp" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", steps = 3, not_established = "No recording shows a tf stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tf_source"]
 at = { stepped = "source" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", steps = 3, not_established = "No recording shows a tf stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tf_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", steps = 2, not_established = "No recording shows a tf stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fra_temp"]
 at = { stepped = "temp" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", steps = 2, not_established = "No recording shows a fra stepped over the temperature; the recording settles the layout, the kind and the steps declared here.", compression = "on" }
-"fra_1.raw" = { analysis = "fra", steps = 2, not_established = "No recording shows a fra stepped over the temperature; the recording settles the layout, the kind and the steps declared here.", refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on" }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fra_source"]
 at = { stepped = "source" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", steps = 2, not_established = "No recording shows a fra stepped over a source; the recording settles the layout, the kind and the steps declared here.", compression = "on" }
-"fra_1.raw" = { analysis = "fra", steps = 2, not_established = "No recording shows a fra stepped over a source; the recording settles the layout, the kind and the steps declared here.", refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on" }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fra_model"]
 at = { stepped = "model" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", steps = 2, not_established = "No recording shows a fra stepped over a model parameter; the recording settles the layout, the kind and the steps declared here.", compression = "on" }
-"fra_1.raw" = { analysis = "fra", steps = 2, not_established = "No recording shows a fra stepped over a model parameter; the recording settles the layout, the kind and the steps declared here.", refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on", differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_one_temp"]
 at = { stepped = "temp", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 3, not_established = "No recording shows a ac at one point stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_one_source"]
 at = { stepped = "source", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 3, not_established = "No recording shows a ac at one point stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 2, not_established = "No recording shows a ac at one point stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_one_temp"]
 at = { stepped = "temp", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 3, not_established = "No recording shows a noise at one point stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_one_source"]
 at = { stepped = "source", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 3, not_established = "No recording shows a noise at one point stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", steps = 2, not_established = "No recording shows a noise at one point stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header widths", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "run row points", reason = "the run row counts the records in the file (3, the last all zero), not the 2 points the header declares" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_one"]
 at = { stepped = "no", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc at one point; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", refused = { ltspice26 = "LTspice 26.1.1 refuses a DC sweep of one point: \"This sweep spec results in only one point.\" It writes no raw." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_one_param"]
 at = { stepped = "param", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 3, not_established = "No recording shows a dc at one point stepped over a parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 3, refused = { ltspice26 = "LTspice 26.1.1 refuses a DC sweep of one point: \"This sweep spec results in only one point.\" It writes no raw.", ltspice17 = "XVII 17.0.37 stops on a stepped DC sweep of one point with Internal Error 44 (exit code 1) and leaves a raw whose header is overwritten." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_one_temp"]
 at = { stepped = "temp", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 3, not_established = "No recording shows a dc at one point stepped over the temperature; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 3, refused = { ltspice26 = "LTspice 26.1.1 refuses a DC sweep of one point: \"This sweep spec results in only one point.\" It writes no raw.", ltspice17 = "XVII 17.0.37 stops on a stepped DC sweep of one point with Internal Error 44 (exit code 1) and leaves a raw whose header is overwritten." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_one_source"]
 at = { stepped = "source", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 3, not_established = "No recording shows a dc at one point stepped over a source; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 3, refused = { ltspice26 = "LTspice 26.1.1 refuses a DC sweep of one point: \"This sweep spec results in only one point.\" It writes no raw.", ltspice17 = "XVII 17.0.37 stops on a stepped DC sweep of one point with Internal Error 44 (exit code 1) and leaves a raw whose header is overwritten." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", steps = 2, not_established = "No recording shows a dc at one point stepped over a model parameter; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc", steps = 2, refused = { ltspice26 = "LTspice 26.1.1 refuses a DC sweep of one point: \"This sweep spec results in only one point.\" It writes no raw.", ltspice17 = "XVII 17.0.37 stops on a stepped DC sweep of one point with Internal Error 44 (exit code 1) and leaves a raw whose header is overwritten." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_dc_numdgt7"]
 at = { stepped = "no", points = "swept", numdgt = "above_6" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc  under numdgt above 6; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_numdgt7"]
 at = { stepped = "no", points = "swept", numdgt = "above_6" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise  under numdgt above 6; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tf_numdgt7"]
 at = { stepped = "no", numdgt = "above_6" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf  under numdgt above 6; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_step_temp_op_raw"]
 at = { stepped = "temp" }
 [grid.results-layout.cell.items]
-"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, not_established = "No recording shows the .op.raw a transient stepped over the temperature leaves; the recording settles the layout, the kind and the steps declared here." }
+"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tran_param"]
 at = { storage = "text", stepped = "param", compression = "on" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a tran stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "tran", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tran_temp"]
 at = { storage = "text", stepped = "temp", compression = "on" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a tran stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "tran", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tran_source"]
 at = { storage = "text", stepped = "source", compression = "on" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a tran stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "tran", steps = 2, refused = { ltspice26 = "LTspice 26.1.1 refuses .step of a PULSE source: \"Can't sweep that.\" It writes no raw." } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tran_model"]
 at = { storage = "text", stepped = "model", compression = "on" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a tran stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "tran", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_ac_param"]
 at = { storage = "text", stepped = "param", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", not_established = "No recording shows a ac stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_ac_temp"]
 at = { storage = "text", stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", not_established = "No recording shows a ac stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_ac_source"]
 at = { storage = "text", stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", not_established = "No recording shows a ac stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "ac", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_ac_model"]
 at = { storage = "text", stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", not_established = "No recording shows a ac stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "ac", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_dc_no"]
 at = { storage = "text", stepped = "no", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc written as text; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_dc_param"]
 at = { storage = "text", stepped = "param", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "dc", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_dc_temp"]
 at = { storage = "text", stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "dc", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_dc_source"]
 at = { storage = "text", stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "dc", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_dc_model"]
 at = { storage = "text", stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "dc", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_noise_no"]
 at = { storage = "text", stepped = "no", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise written as text; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise", differs = [
+    { build = "ltspice17", route = "header analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_noise_param"]
 at = { storage = "text", stepped = "param", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "noise", steps = 3, differs = [
+    { build = "ltspice17", route = "header analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_noise_temp"]
 at = { storage = "text", stepped = "temp", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "noise", steps = 3, differs = [
+    { build = "ltspice17", route = "header analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_noise_source"]
 at = { storage = "text", stepped = "source", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "noise", steps = 3, differs = [
+    { build = "ltspice17", route = "header analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_noise_model"]
 at = { storage = "text", stepped = "model", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "noise", steps = 2, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+    { build = "ltspice17", route = "header analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header dialect", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header double", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header order", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header storage", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded axis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "decoded steps", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api analysis", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "api stepped kind", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII writes a text raw in the code page, and the noise plot's name holds the byte 0xBD (½ in V/Hz½); the header reader refuses it as an invalid encoding, and every reader of the file goes through the header reader" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_op_no"]
 at = { storage = "text", stepped = "no" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op written as text; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "op" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_op_param"]
 at = { storage = "text", stepped = "param" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "op", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_op_temp"]
 at = { storage = "text", stepped = "temp" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "op", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_op_source"]
 at = { storage = "text", stepped = "source" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "op", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_op_model"]
 at = { storage = "text", stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "op", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_no"]
 at = { storage = "text", stepped = "no" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf written as text; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_param"]
 at = { storage = "text", stepped = "param" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "tf", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_temp"]
 at = { storage = "text", stepped = "temp" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "tf", steps = 3 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_source"]
 at = { storage = "text", stepped = "source" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 3 }
+raw = { analysis = "tf", steps = 3, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped source (v1 voltage) leads it, which raw_header.leading_parameters does not take)" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped source (v1 voltage) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_model"]
 at = { storage = "text", stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2 }
+raw = { analysis = "tf", steps = 2, differs = [
+    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take); and the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
+    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_no"]
 at = { storage = "text", stepped = "no" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a fra written as text; the recording settles the layout, the kind and the steps declared here.", compression = "on" }
-"fra_1.raw" = { analysis = "fra", not_established = "No recording shows a fra written as text; the recording settles the layout, the kind and the steps declared here.", refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", compression = "on" }
+"fra_1.raw" = { analysis = "fra", refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_param"]
 at = { storage = "text", stepped = "param" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a fra stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, compression = "on" }
-"fra_1.raw" = { analysis = "fra", not_established = "No recording shows a fra stepped (param) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on" }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_temp"]
 at = { storage = "text", stepped = "temp" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a fra stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, compression = "on" }
-"fra_1.raw" = { analysis = "fra", not_established = "No recording shows a fra stepped (temp) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on" }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_source"]
 at = { storage = "text", stepped = "source" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a fra stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, compression = "on" }
-"fra_1.raw" = { analysis = "fra", not_established = "No recording shows a fra stepped (source) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on" }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_model"]
 at = { storage = "text", stepped = "model" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tran", not_established = "No recording shows a fra stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, compression = "on" }
-"fra_1.raw" = { analysis = "fra", not_established = "No recording shows a fra stepped (model) written as text; the recording settles the layout, the kind and the steps declared here.", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" } }
+raw = { analysis = "tran", steps = 2, compression = "on", differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
+"fra_1.raw" = { analysis = "fra", steps = 2, refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }, differs = [
+    { build = "ltspice26", route = "decoded steps", reason = "the decoder reads a run's steps off its log, and log_parser.read_step_line does not read a model parameter's step line (.step dm(is)=1e-14), so it finds none" },
+    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
+    { build = "ltspice26", route = "plot_waveform charted", reason = "plot_waveform charts nothing: the decoder found no steps in the stepped plot (see decoded steps)" },
+] }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fastaccess_ac"]
-at = { order = "trace", points = "swept" }
+# -FastAccess leaves an AC sweep point by point, with no fastaccess flag.
+at = { points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", not_established = "No recording shows a ac raw converted to Fast Access; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "ac" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fastaccess_dc"]
 at = { order = "trace", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "dc", not_established = "No recording shows a dc raw converted to Fast Access; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "dc" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fastaccess_noise"]
 at = { order = "trace", points = "swept" }
 [grid.results-layout.cell.items]
-raw = { analysis = "noise", not_established = "No recording shows a noise raw converted to Fast Access; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "noise" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fastaccess_op"]
-at = { order = "trace" }
+# -FastAccess leaves an operating point as it was, with no fastaccess flag.
 [grid.results-layout.cell.items]
-raw = { analysis = "op", not_established = "No recording shows a op raw converted to Fast Access; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "op" }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fastaccess_tf"]
-at = { order = "trace" }
+# -FastAccess leaves a transfer function as it was, with no fastaccess flag.
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", not_established = "No recording shows a tf raw converted to Fast Access; the recording settles the layout, the kind and the steps declared here." }
+raw = { analysis = "tf" }
 
 # ---------------------------------------------------------------- grid: how a trace is named
 
@@ -6549,104 +6896,104 @@ at = { analysis = "dc" }
 cases = ["raw/trace_grid_tran"]
 at = { analysis = "tran" }
 [grid.trace-name.cell.items]
-"time" = { what = "axis", depth = "top", trace = "time", not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)", not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(R1)" = { what = "current", depth = "top", trace = "I(R1)", not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)", not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" }, not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case", not_established = "No recording shows the names of every kind of trace at each depth in a tran run with subcircuit voltages and currents saved; the recording settles the names declared here." }
+"time" = { what = "axis", depth = "top", trace = "time" }
+"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)" }
+"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" } }
+"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" } }
+"I(R1)" = { what = "current", depth = "top", trace = "I(R1)" }
+"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" } }
+"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" } }
+"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)" }
+"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" } }
+"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" } }
+"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" } }
+"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" } }
+"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case" }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_ac"]
 at = { analysis = "ac" }
 [grid.trace-name.cell.items]
-"frequency" = { what = "axis", depth = "top", trace = "frequency", not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)", not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(R1)" = { what = "current", depth = "top", trace = "I(R1)", not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)", not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" }, not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case", not_established = "No recording shows the names of every kind of trace at each depth in a ac run with subcircuit voltages and currents saved; the recording settles the names declared here." }
+"frequency" = { what = "axis", depth = "top", trace = "frequency" }
+"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)" }
+"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" } }
+"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" } }
+"I(R1)" = { what = "current", depth = "top", trace = "I(R1)" }
+"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" } }
+"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" } }
+"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)" }
+"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" } }
+"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" } }
+"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" } }
+"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" } }
+"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case" }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_dc"]
 at = { analysis = "dc" }
 [grid.trace-name.cell.items]
-"V1" = { what = "axis", depth = "top", trace = { ltspice26 = "V1", ltspice17 = "v1" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)", not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(R1)" = { what = "current", depth = "top", trace = "I(R1)", not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)", not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" }, not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case", not_established = "No recording shows the names of every kind of trace at each depth in a dc run with subcircuit voltages and currents saved; the recording settles the names declared here." }
+"V1" = { what = "axis", depth = "top", trace = { ltspice26 = "V1", ltspice17 = "v1" } }
+"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)" }
+"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" } }
+"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" } }
+"I(R1)" = { what = "current", depth = "top", trace = "I(R1)" }
+"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" } }
+"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" } }
+"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)" }
+"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" } }
+"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" } }
+"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" } }
+"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" } }
+"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case" }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_op"]
 at = { analysis = "op" }
 [grid.trace-name.cell.items]
-"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)", not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(R1)" = { what = "current", depth = "top", trace = "I(R1)", not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)", not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" }, not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
-"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case", not_established = "No recording shows the names of every kind of trace at each depth in a op run with subcircuit voltages and currents saved; the recording settles the names declared here." }
+"V(top)" = { what = "node_voltage", depth = "top", trace = "V(top)" }
+"V(xa:n1)" = { what = "node_voltage", depth = "block", trace = { ltspice26 = "V(xa:n1)", ltspice17 = "V(a:n1)" } }
+"V(xa:xin:mid)" = { what = "node_voltage", depth = "nested", trace = { ltspice26 = "V(xa:xin:mid)", ltspice17 = "V(a:in:mid)" } }
+"I(R1)" = { what = "current", depth = "top", trace = "I(R1)" }
+"I(xa:Rd)" = { what = "current", depth = "block", trace = { ltspice26 = "I(xa:Rd)", ltspice17 = "I(a:Rd)" } }
+"I(xa:xin:Rin)" = { what = "current", depth = "nested", trace = { ltspice26 = "I(xa:xin:Rin)", ltspice17 = "I(a:in:Rin)" } }
+"Id(M1)" = { what = "terminal_current", depth = "top", trace = "Id(M1)" }
+"Id(xa:Mdrv)" = { what = "terminal_current", depth = "block", trace = { ltspice26 = "Id(xa:Mdrv)", ltspice17 = "Id(a:Mdrv)" } }
+"Id(xa:xin:Mtail)" = { what = "terminal_current", depth = "nested", trace = { ltspice26 = "Id(xa:xin:Mtail)", ltspice17 = "Id(a:in:Mtail)" } }
+"Ix(xa:out)" = { what = "port_current", depth = "block", trace = { ltspice26 = "Ix(xa:out)", ltspice17 = "Ix(a:OUT)" } }
+"Ix(xa:xin:p)" = { what = "port_current", depth = "nested", trace = { ltspice26 = "Ix(xa:xin:p)", ltspice17 = "Ix(a:in:P)" } }
+"v(TOP)" = { what = "node_voltage", depth = "top", trace = "V(top)", form = "mixed_case" }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_noise"]
 at = { analysis = "noise" }
 [grid.trace-name.cell.items]
-"frequency" = { what = "axis", depth = "top", trace = "frequency", not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"gain" = { what = "gain", depth = "top", trace = "gain", not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"V(onoise)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(onoise)", ltspice17 = "V(onoise)" }, not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"V(inoise)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(inoise)", ltspice17 = "V(inoise)" }, not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"V(R1)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(R1)", ltspice17 = "V(r1)" }, not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"V(xa:Rd)" = { what = "noise", depth = "block", trace = { ltspice26 = "v(xa:Rd)", ltspice17 = "V(a:rd)" }, not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
-"V(xa:xin:Rin)" = { what = "noise", depth = "nested", trace = { ltspice26 = "v(xa:xin:Rin)", ltspice17 = "V(a:in:rin)" }, not_established = "No recording shows whether a noise run names the contribution of a resistor inside a block, and how; the recording settles the names declared here." }
+"frequency" = { what = "axis", depth = "top", trace = "frequency" }
+"gain" = { what = "gain", depth = "top", trace = "gain" }
+"V(onoise)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(onoise)", ltspice17 = "V(onoise)" } }
+"V(inoise)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(inoise)", ltspice17 = "V(inoise)" } }
+"V(R1)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(R1)", ltspice17 = "V(r1)" } }
+"V(xa:Rd)" = { what = "noise", depth = "block", trace = { ltspice26 = "v(xa:Rd)", ltspice17 = "V(a:rd)" } }
+"V(xa:xin:Rin)" = { what = "noise", depth = "nested", trace = { ltspice26 = "v(xa:xin:Rin)", ltspice17 = "V(a:in:rin)" } }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_section_ac"]
 at = { analysis = "ac" }
 [grid.trace-name.cell.items]
-"I(R§Load)" = { what = "current", depth = "top", trace = "I(Load)", form = "section_sign", not_established = "No recording shows the current of a part named with a section sign in an AC run; the recording settles the names declared here." }
-"frequency" = { what = "axis", depth = "top", trace = "frequency", not_established = "No recording shows the current of a part named with a section sign in an AC run; the recording settles the names declared here." }
+"I(R§Load)" = { what = "current", depth = "top", trace = "I(Load)", form = "section_sign" }
+"frequency" = { what = "axis", depth = "top", trace = "frequency" }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_section_dc"]
 at = { analysis = "dc" }
 [grid.trace-name.cell.items]
-"I(R§Load)" = { what = "current", depth = "top", trace = "I(Load)", form = "section_sign", not_established = "No recording shows the current of a part named with a section sign in a DC sweep; the recording settles the names declared here." }
-"I1" = { what = "axis", depth = "top", trace = { ltspice26 = "I1", ltspice17 = "i1" }, not_established = "No recording shows the current of a part named with a section sign in a DC sweep; the recording settles the names declared here." }
+"I(R§Load)" = { what = "current", depth = "top", trace = "I(Load)", form = "section_sign" }
+"I1" = { what = "axis", depth = "top", trace = { ltspice26 = "I1", ltspice17 = "i1" } }
 
 [[grid.trace-name.cell]]
 cases = ["raw/trace_grid_section_noise"]
 at = { analysis = "noise" }
 [grid.trace-name.cell.items]
-"V(R§Load)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(Load)", ltspice17 = "V(load)" }, form = "section_sign", not_established = "No recording shows the noise contribution of a part named with a section sign; the recording settles the names declared here." }
+"V(R§Load)" = { what = "noise", depth = "top", trace = { ltspice26 = "v(Load)", ltspice17 = "V(rload)" }, form = "section_sign" }
 
 # ---------------------------------------------------------------- the value-number grid
 

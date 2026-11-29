@@ -30,6 +30,7 @@ from ltspice_mcp.lib.raw_header import RawLimits
 from ltspice_mcp.lib.simulator_build import Producer, reported_build
 from ltspice_mcp.lib.spice_lex import SpiceCard, cards_from_path
 from ltspice_mcp.lib.spice_lex_views import InstanceLine, read_instance
+from tests._recorded_grids import grids
 from tests._stand_in_pe import stand_in_windows_program
 from tests.ltspice_recorder import (
     FIXTURES,
@@ -110,6 +111,40 @@ def has(build: str, name: str) -> bool:
     return name in {
         output for entry in manifest(build)["cases"].values() for output in entry["outputs"]
     }
+
+
+@functools.cache
+def refused_raws(build: str) -> frozenset[str]:
+    """The raws, without ``.raw``, of the grid cells ``build`` refused: a file
+    such a build left is not evidence of how it writes the item, so a test
+    over every recorded raw leaves them out (``raw/layout_grid_dc_one_param``
+    on XVII, whose header the build overwrote)."""
+    return frozenset(
+        cell.stem
+        for table in grids().values()
+        for cell in table.cells
+        if build in cell.refused and (cell.item == "raw" or cell.item.endswith(".raw"))
+    )
+
+
+#: Stepped XVII text raws of a noise analysis whose plot name holds the byte
+#: 0xBD, which the raw header check refuses as an invalid encoding. A test
+#: over every stepped raw expects each to be refused, so a fix fails it until
+#: the raw leaves this set.
+HEADER_REFUSES_CODE_PAGE_PLOT_NAME = frozenset(
+    ("ltspice17", f"raw/layout_grid_text_noise_{axis}")
+    for axis in ("model", "param", "source", "temp")
+)
+
+#: A stepped XVII noise raw that declares 2 points and holds 3 records, which
+#: the raw header check refuses at the plot boundary.
+HEADER_REFUSES_MORE_RECORDS_THAN_POINTS = frozenset(
+    {("ltspice17", "raw/layout_grid_noise_one_model")}
+)
+
+#: Every recorded raw the header check refuses, which a test over every
+#: stepped raw expects refused.
+HEADER_REFUSED = HEADER_REFUSES_CODE_PAGE_PLOT_NAME | HEADER_REFUSES_MORE_RECORDS_THAN_POINTS
 
 
 def entry(build: str, case_id: str) -> dict[str, Any]:
