@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import StepParameter, parse_step_iterations, read_step_line
 from ltspice_mcp.lib.raw_header import RawHeaderError
@@ -68,31 +67,6 @@ def _stepped_sweeps() -> list[tuple[str, str]]:
     return runs
 
 
-_MODEL_STEPPED = {
-    "ltspice26": ("ac", "dc", "fra", "noise", "text_ac", "text_dc", "text_fra", "text_noise"),
-    "ltspice17": ("ac", "dc", "noise", "text_ac", "text_dc"),
-}
-
-#: Runs that step a model parameter, whose log prints each step as
-#: ``.step dm(is)=1e-14``: ``log_parser.read_step_line`` does not read a name
-#: with parentheses, so their steps section is refused as not completely
-#: decoded. A fix fails the test until the run leaves this set.
-MODEL_STEP_LINE_NOT_READ = frozenset(
-    {
-        *(
-            (build, f"raw/layout_grid_{analysis}_model")
-            for build, analyses in _MODEL_STEPPED.items()
-            for analysis in (*analyses, "tran", "text_tran")
-        ),
-        *(
-            (build, f"raw/step_grid_{spacing}_model")
-            for build in _MODEL_STEPPED
-            for spacing in ("decade", "linear", "list", "octave")
-        ),
-    }
-)
-
-
 @pytest.mark.parametrize(("build", "case_id"), _stepped_sweeps())
 def test_the_raws_steps_are_the_logs_step_lines(build: str, case_id: str, tmp_path: Path):
     if (build, case_id) in rec.HEADER_REFUSED:
@@ -100,10 +74,6 @@ def test_the_raws_steps_are_the_logs_step_lines(build: str, case_id: str, tmp_pa
             rec.decode(build, case_id, tmp_path)
         return
     parsed = rec.decode(build, case_id, tmp_path)
-    if (build, case_id) in MODEL_STEP_LINE_NOT_READ:
-        with pytest.raises(ResultError, match="not completely decoded"):
-            parsed.logs.value("steps")
-        return
     rows = parsed.logs.value("steps")
     assert rows == parse_step_iterations(rec.recorded(build, f"{case_id}.log"))
     if parsed.raw.descriptor.step_status == "matched":
@@ -128,7 +98,6 @@ def test_the_corpus_has_stepped_sweeps_on_both_builds():
 def test_each_run_pinned_as_unread_is_a_stepped_sweep():
     """The pins name only runs the test above reads, so they can only shrink."""
     sweeps = set(_stepped_sweeps())
-    assert sweeps >= MODEL_STEP_LINE_NOT_READ
     assert sweeps >= rec.HEADER_REFUSES_CODE_PAGE_PLOT_NAME
 
 

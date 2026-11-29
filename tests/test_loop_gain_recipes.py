@@ -383,6 +383,7 @@ _OPERATOR_TESTS = re.compile(
 _NOT_A_SIGNAL = {
     "lib/metrics.py:signal_expression": "the one reader of a signal's operators",
     "lib/export_nets.py:named_by_export": "a hierarchical net name's path",
+    "lib/log_parser.py:_printed_real": "a number as the log prints it",
     "lib/pdk_native.py:_relative_identity": "a relative file path",
     "lib/presenter.py:_segments": "a JSON pointer",
     "lib/recovery_records.py:_strict_fields": "a JSON Schema reference",
