@@ -3696,8 +3696,8 @@ cases = ["raw/layout_grid_fra_model", "raw/layout_grid_text_fra_model"]
 at = { stepped = "yes", outcome = "value", printed = "table", card = "fra" }
 refused = { ltspice17 = "XVII 17.0.37 has no .fra (raw/fra: it refuses the deck)" }
 [grid.printed-measurement.cell.items]
-PhaseMargin_1 = { not_a_number = "inf°", differs = [{ build = "ltspice26", difference = "recipes refuse a run stepped over a model parameter", routes = ["recipe, by path", "summary, by path", "recipe, by job", "summary, by job"], reason = "the step line .step dm(is)=1e-14 is read as a step of the name is, so the steps section does not decode" }] }
-GainMargin_1 = { not_a_number = "infdB", differs = [{ build = "ltspice26", difference = "recipes refuse a run stepped over a model parameter", routes = ["recipe, by path", "summary, by path", "recipe, by job", "summary, by job"], reason = "the step line .step dm(is)=1e-14 is read as a step of the name is, so the steps section does not decode" }] }
+PhaseMargin_1 = { not_a_number = "inf°" }
+GainMargin_1 = { not_a_number = "infdB" }
 
 # Cells of behaviour log-meas-grid ------------------------------------------
 

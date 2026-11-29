@@ -363,19 +363,6 @@ ROUTES = tuple(
 STEP_STATED_FOR_A_MEASUREMENT_OVER_THE_STEPPED_PARAMETER = (
     "step stated for a measurement over the stepped parameter"
 )
-#: The recipes' refusal of a run stepped over a model's parameter, whose
-#: ``.step`` lines (``.step dm(is)=1e-14``) the log's steps section does not
-#: decode: it reads the name as ``is``.
-RECIPES_REFUSE_A_RUN_STEPPED_OVER_A_MODEL_PARAMETER = (
-    "recipes refuse a run stepped over a model parameter"
-)
-
-#: What each recipe route's failure says of such a run.
-_REFUSAL = {
-    "recipe": "Step rows were not completely decoded",
-    "summary": "Step boundaries are unresolved",
-}
-
 #: How many (measurement, route) pairs answer otherwise than a recorded
 #: cell's log, per build and difference, each declared on its cell
 #: (``differs``: the build, the difference, the routes, every route when it
@@ -384,7 +371,6 @@ _REFUSAL = {
 KNOWN_DIFFERENCES: dict[str, dict[str, int]] = {
     "ltspice26": {
         STEP_STATED_FOR_A_MEASUREMENT_OVER_THE_STEPPED_PARAMETER: 32,
-        RECIPES_REFUSE_A_RUN_STEPPED_OVER_A_MODEL_PARAMETER: 16,
     },
     "ltspice17": {},
 }
@@ -620,25 +606,12 @@ async def test_every_recorded_cell_of_the_grid_reads_as_its_form_means(
     said: Said = {}
     failed: dict[str, str] = {}
     routes = await _every_route(build, case_id, state_no_sim, work_dir, fields, said, failed)
-    # A route that failed where the log printed a measurement refused the run.
-    refused = {route: error for route, error in failed.items() if expected}
-    for route in refused:
-        del routes[route]
+    # Every route answers a run whose log printed a measurement: a run stepped
+    # over a model's parameter (``.step dm(is)=1e-14``) included.
+    if expected:
+        assert not failed, failed
     for route, answers in routes.items():
         assert set(answers) == set(expected), (route, set(answers) ^ set(expected))
-    # A route that gives no answer for the run is declared on each cell it
-    # reads, with the difference that refuses it, and on no other.
-    for cell in cells:
-        if cell.item.lower() not in expected:
-            continue
-        declared = {
-            route
-            for route, difference in _differs(cell, build).items()
-            if difference == RECIPES_REFUSE_A_RUN_STEPPED_OVER_A_MODEL_PARAMETER
-        }
-        assert declared == set(refused), (cell.id, declared, refused)
-    for route, error in refused.items():
-        assert _REFUSAL[route.split(",")[0]] in error, (route, error)
     for cell in cells:
         name = cell.item.lower()
         if name not in expected:
