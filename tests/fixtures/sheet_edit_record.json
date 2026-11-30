@@ -3265,15 +3265,6 @@
    "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_character_the_sheets_encoding_lacks_is_refused_naming_it"
   ]
  },
- "a69c3e2896af5ef5": {
-  "answer": {
-   "reply": "2e594b181875c35a",
-   "sheet": null
-  },
-  "tests": [
-   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[joined_nets]"
-  ]
- },
  "a715ba8289da03cd": {
   "answer": {
    "reply": "6e21a7643d9044dc",
@@ -4001,15 +3992,6 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice17-connectivity/label_on_vertical_wire_interior]",
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/label_on_vertical_wire_interior]"
-  ]
- },
- "c7d669e3a3d64c85": {
-  "answer": {
-   "reply": "a0d068089d34a750",
-   "sheet": null
-  },
-  "tests": [
-   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[separate_nets]"
   ]
  },
  "c870b4c3c13c9964": {
