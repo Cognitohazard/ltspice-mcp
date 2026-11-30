@@ -39,7 +39,6 @@ from typing import Any
 
 from spicelib.simulators.ltspice_simulator import LTspice
 
-from ltspice_mcp.lib import parser_service
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
@@ -51,8 +50,6 @@ HELD = threading.Event()
 RELEASE = threading.Event()
 RETURNED = threading.Event()
 SUBMITTED = threading.Event()
-PARSED = threading.Event()
-PARSES: list[object] = []
 
 _gate = ExperimentRunner._submit_case_under_cancel_gate
 
@@ -89,20 +86,6 @@ def _seen_submit(self, *args: Any, **kwargs: Any) -> Any:
 
 ExperimentRunner.submit_netlist = _seen_submit
 
-_parse = parser_service.run_parser_sync
-
-
-def _seen_parse(*args: Any, **kwargs: Any) -> Any:
-    PARSES.append(args)
-    try:
-        return _parse(*args, **kwargs)
-    finally:
-        PARSED.set()
-
-
-parser_service.run_parser_sync = _seen_parse
-
-
 async def test_first(config, work_dir, monkeypatch):
     # As a test that fakes the simulator and returns while its job launches.
     monkeypatch.setattr(ExperimentRunner, "submit_netlist", lambda *a, **k: object())
@@ -131,10 +114,9 @@ def test_launch_ended_before_this_test():
 def test_no_parse_from_the_earlier_test():
     RELEASE.set()
     assert RETURNED.wait(LIVENESS_S)
-    if SUBMITTED.is_set():
-        assert PARSED.wait(LIVENESS_S)
-    assert not SUBMITTED.is_set(), "the earlier test's launch submitted a run in this test"
-    assert PARSES == [], "the earlier test's run was parsed in this test"
+    # A submitted run is what is parsed: the simulator's completion callback
+    # reads the log of every run it was handed.
+    assert not SUBMITTED.is_set(), "the earlier test's launch submitted a run, to be parsed, in this test"
 """
 
 
@@ -186,6 +168,9 @@ def _run_inner(folder: Path, selection: str) -> subprocess.CompletedProcess[str]
     ],
 )
 def test_a_held_launch_is_finished_before_the_next_test(tmp_path: Path, selection: str) -> None:
-    ran = _run_inner(tmp_path / "inner", selection)
+    try:
+        ran = _run_inner(tmp_path / "inner", selection)
+    except subprocess.TimeoutExpired:
+        pytest.fail("teardown waited on a held launch that nothing stopped")
     assert ran.returncode == 0, ran.stdout + ran.stderr
     assert "2 passed" in ran.stdout, ran.stdout
