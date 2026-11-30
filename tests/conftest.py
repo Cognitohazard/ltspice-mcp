@@ -1549,6 +1549,55 @@ def config(work_dir: Path) -> ServerConfig:
     )
 
 
+@pytest.fixture(autouse=True)
+def _settle_sessions(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Stop and settle, at teardown, every session an async test created.
+
+    A test that returns while a job it started is still running leaves the
+    job's launch thread behind. The test's event loop closes and cancels the
+    job's coroutine, but not that thread, which then submits the run to the
+    simulator and parses its log after the test's patches are undone, inside
+    whichever test runs next. So each ``SessionState`` an async test creates
+    is recorded here, and at teardown, on the test's own loop and before its
+    patches are undone (this fixture requests ``monkeypatch``), its running
+    jobs are stopped the way a server shutdown stops them and its background
+    work is awaited through ``settled()``.
+
+    A sync test has no loop to settle on, so it is left alone.
+    """
+    if "_function_scoped_runner" not in request.fixturenames:
+        yield
+        return
+    runner = request.getfixturevalue("_function_scoped_runner")
+    created: list[SessionState] = []
+    create = SessionState.create.__func__  # type: ignore[attr-defined]
+
+    def recorded(cls: type[SessionState], *args: typing.Any, **kwargs: typing.Any) -> SessionState:
+        state = create(cls, *args, **kwargs)
+        created.append(state)
+        return state
+
+    monkeypatch.setattr(SessionState, "create", classmethod(recorded))
+    yield
+
+    async def stop_and_settle() -> None:
+        loop = asyncio.get_running_loop()
+        for state in created:
+            pending = (
+                *state.background.pending(),
+                *state.job_registry.pending_writes(),
+                *state.runners.background_pending(),
+            )
+            # A session whose work runs on another loop (a SyncApi call's own
+            # loop) cannot be awaited from this one.
+            if not any(task.get_loop() is loop for task in pending):
+                continue
+            await state.job_registry.cancel_running(state.runners, state)
+            await state.settled()
+
+    runner.run(stop_and_settle())
+
+
 @pytest.fixture
 def state_no_sim(config: ServerConfig) -> SessionState:
     """SessionState with no simulators available (degraded mode)."""
