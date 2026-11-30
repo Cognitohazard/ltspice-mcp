@@ -6,6 +6,11 @@ Each case runs a small suite in its own interpreter with the suite's own
 ``monkeypatch``. A plugin's fixtures are set up before the conftest's, so
 there the test's ``monkeypatch`` is set up before the conftest's fixtures and
 undone after their teardown, as with ``scripts/nonwsl_plugin.py``.
+
+Run as a fixture, the check would there read the tree through the test's
+patches: a patched ``open`` fails it, a stand-in close is judged as the
+tree's own, and a patched ``PROCESS_LIMITS`` makes it take a tree under other
+limits for the production one and leave that tree open.
 """
 
 from __future__ import annotations
@@ -15,6 +20,11 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import LIVENESS_S
+
+# The inner run starts an interpreter that imports the server and the suite's
+# conftest and starts parser trees, which takes far longer than one wait on a
+# loaded runner.
+_INNER_RUN_TIMEOUT_S = 10 * LIVENESS_S
 
 pytest_plugins = ["pytester"]
 
@@ -42,7 +52,7 @@ def _run(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, tests: str)
     # the annotations a CI run draws for failing tests.
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     return pytester.runpytest_subprocess(
-        "-p", "early", "-p", "no:cacheprovider", "-p", "no:randomly", timeout=LIVENESS_S
+        "-p", "early", "-p", "no:cacheprovider", "-p", "no:randomly", timeout=_INNER_RUN_TIMEOUT_S
     )
 
 
@@ -72,6 +82,9 @@ def test_reads_then_forbids_the_filesystem(state_no_sim, work_dir, monkeypatch):
     monkeypatch.setattr(builtins, "open", forbidden)
     monkeypatch.setattr(io, "open", forbidden)
     monkeypatch.setattr(os, "open", forbidden)
+    # The check reads the filesystem only on Linux; it asks every tree
+    # whether it is contained on every platform.
+    monkeypatch.setattr(parser_process.ParserTree, "contained", forbidden)
 
 
 def test_the_kept_tree_was_checked_and_closes_confirmed():

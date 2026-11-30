@@ -1381,7 +1381,7 @@ def _spoiled(warm: parser_process.WarmParser) -> bool:
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_teardown(item: pytest.Item) -> Iterator[None]:
+def pytest_runtest_teardown() -> Iterator[None]:
     """Check the parser trees once every fixture of the test is torn down."""
     try:
         return (yield)
