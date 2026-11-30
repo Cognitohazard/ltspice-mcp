@@ -1358,16 +1358,71 @@ def process_running(process: psutil.Process | int | None, created: float | None 
         return psutil.pid_exists(process)
 
 
+def _production_parser() -> parser_process.WarmParser | None:
+    from ltspice_mcp.lib.parser_service import PROCESS_LIMITS
+
+    return parser_process._SHARED.get(PROCESS_LIMITS)
+
+
+def _spoiled(warm: parser_process.WarmParser) -> bool:
+    """Whether the shared tree is no longer as clean as a new one: its process
+    ended, its replies closed, it holds another process or a close of it was
+    not confirmed."""
+    tree = warm._tree
+    if warm._unconfirmed is not False:
+        return True
+    return tree is not None and (
+        tree.process.poll() is not None or tree.closed_replies or not tree.contained()
+    )
+
+
 @pytest.fixture(autouse=True)
 def _close_parser_trees() -> Iterator[None]:
-    """Close the parser tree each session keeps, once its test is done.
+    """Leave the process's shared parser tree for the next test only while it
+    is as clean as a new one, and fail a test that left any other tree.
 
-    A session keeps one between reads and closes it when it shuts down, which
-    a test's session usually never does; without this every test that parsed
-    would leave a worker running until the suite ends.
+    The server keeps one tree per process and its sessions share it, so the
+    suite does too: each test reads through the tree the last one kept. A
+    tree a test made of its own, an entry under other limits, or a shared tree
+    whose process ended or that holds more than its worker does not outlive
+    the test; closing one must be confirmed.
     """
     yield
-    parser_process.close_all()
+    production = _production_parser()
+    kept = production._tree if production is not None else None
+    left = [tree for tree in list(parser_process._LIVE_TREES) if tree is not kept]
+    confirmed = all([tree.close() for tree in left])
+    for limits, warm in list(parser_process._SHARED.items()):
+        if warm is not production:
+            confirmed = warm.close() and confirmed
+            parser_process._SHARED.pop(limits, None)
+    unconfirmed = False
+    if production is not None and _spoiled(production):
+        unconfirmed = production._unconfirmed is not False
+        production._unconfirmed = False  # Reported here, not by the next test's read.
+        confirmed = production.close() and confirmed
+    if left:
+        pytest.fail(f"the test left {len(left)} parser tree(s) besides the shared one running")
+    if unconfirmed or not confirmed:
+        pytest.fail("a parser tree's close was not confirmed")
+
+
+@pytest.fixture
+def fresh_parser() -> Iterator[None]:
+    """A new shared parser for the test, closed after it, so the test sees the
+    starts and ends of its own trees and its sessions are the parser's only
+    users (the sessions of earlier tests never released theirs)."""
+
+    def replaced() -> None:
+        from ltspice_mcp.lib.parser_service import PROCESS_LIMITS
+
+        production = parser_process._SHARED.pop(PROCESS_LIMITS, None)
+        if production is not None:
+            assert production.close(), "the shared parser tree's close was not confirmed"
+
+    replaced()
+    yield
+    replaced()
 
 
 @pytest.fixture(autouse=True)

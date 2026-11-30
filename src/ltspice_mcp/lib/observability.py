@@ -554,3 +554,16 @@ def emit_read_event(
         duration_s,
         extra={"ltspice_event": payload},
     )
+
+
+@_never_raises
+def emit_parser_event(event: Literal["parser_memory_unknown"], **extra: Any) -> None:
+    """Emit one event about the shared parser process: ``parser_memory_unknown``
+    when its worker could not report the memory it holds, so no worker is
+    kept between calls and each read starts a new one."""
+    payload: dict[str, Any] = {"ts": datetime.now(UTC).isoformat(), "event": event}
+    payload.update(extra)
+    logger.warning(
+        "%s: the parser process is not kept between calls", event,
+        extra={"ltspice_event": payload},
+    )

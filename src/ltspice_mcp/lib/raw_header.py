@@ -37,6 +37,18 @@ class RawHeaderError(ValueError):
     """The complete RAW input is malformed or unsupported."""
 
 
+class RawHeaderRefused(RawHeaderError):
+    """A header this reader refuses from its own check of the file's bytes:
+    nothing outside the check ran, so the worker that read it stays as clean as
+    a new one and its tree is kept. Raised only where the check is the reader's
+    own; a check that wraps another library's error, or a fact of the file
+    system rather than of the bytes, raises ``RawHeaderError`` itself. The
+    caller is told of it as ``RawHeaderError``, as before."""
+
+    parser_keeps = True
+    parser_type_name = "RawHeaderError"
+
+
 class RawHoldsNoPointError(RawHeaderError):
     """The results file holds no point: it is empty, or its first plot
     declares none. A simulator that stopped before its first solution writes
@@ -47,6 +59,7 @@ class RawHoldsNoPointError(RawHeaderError):
     """
 
     parser_code = "raw_holds_no_point"
+    parser_keeps = True
 
 
 class RawHoldsNoSignalError(RawHoldsNoPointError):
@@ -57,6 +70,8 @@ class RawHoldsNoSignalError(RawHoldsNoPointError):
     """
 
     parser_code = "raw_holds_no_signal"
+    # Inherits parser_keeps: like an empty plot, it is the file's answer, and
+    # the worker that read it is as clean as before.
 
 
 class RawLimitError(RawHeaderError):
@@ -71,6 +86,7 @@ class RawTooLargeError(RawLimitError):
     """
 
     parser_code = "too_large"
+    parser_keeps = True
 
     def __init__(self, numeric_bytes: int, limit: int, *, chosen: bool) -> None:
         # A whole file's count stops at the plot that crosses the limit.
@@ -94,6 +110,7 @@ class RawTooLargeToDecodeError(RawLimitError):
     """
 
     parser_code = "too_large_to_decode"
+    parser_keeps = True
 
     def __init__(self, held: int, limit: int, *, point_ordered: bool) -> None:
         if point_ordered:
@@ -335,7 +352,7 @@ class _Scanner:
                 self.check_limit("header_bytes", self.header_bytes)
                 return encoding
         self.handle.seek(start)
-        raise self.error(RawHeaderError, "invalid encoding or missing Title: at plot boundary")
+        raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
 
     def line(self, encoding: str, *, header: bool = False) -> str:
         budget = self.limits.line_bytes
@@ -358,25 +375,25 @@ class _Scanner:
             self.header_bytes += len(data)
             self.check_limit("header_bytes", self.header_bytes)
         if not data or not data.endswith("\n".encode(encoding)):
-            raise self.error(RawHeaderError, "truncated line or missing line ending")
+            raise self.error(RawHeaderRefused, "truncated line or missing line ending")
         try:
             text = data.decode(encoding, errors="strict").removesuffix("\n").removesuffix("\r")
         except UnicodeDecodeError as exc:
             raise self.error(RawHeaderError, "invalid header/text payload encoding") from exc
         if any(ord(char) < 32 and char != "\t" for char in text):
-            raise self.error(RawHeaderError, "invalid control character in header/text payload")
+            raise self.error(RawHeaderRefused, "invalid control character in header/text payload")
         return text
 
     def integer(self, text: str, name: str, maximum: int, *, positive: bool = True) -> int:
         if not _INTEGER.fullmatch(text):
-            raise self.error(RawHeaderError, f"invalid {name}: expected decimal integer")
+            raise self.error(RawHeaderRefused, f"invalid {name}: expected decimal integer")
         digits = text.lstrip("0") or "0"
         bound = str(maximum)
         if len(digits) > len(bound) or (len(digits) == len(bound) and digits > bound):
             raise self.error(RawLimitError, f"{name} limit exceeded")
         value = int(digits)
         if positive and value == 0:
-            raise self.error(RawHeaderError, f"invalid {name}: expected positive count")
+            raise self.error(RawHeaderRefused, f"invalid {name}: expected positive count")
         return value
 
     def text_payload(
@@ -413,7 +430,7 @@ class _Scanner:
                         not sep
                         or self.integer(number, "point index", points, positive=False) != point
                     ):
-                        raise self.error(RawHeaderError, "invalid text payload point index")
+                        raise self.error(RawHeaderRefused, "invalid text payload point index")
                     line = line.strip()
                 parts = line.split(",")
                 expected = 2 if width == 16 else 1
@@ -421,7 +438,7 @@ class _Scanner:
                     len(parts) != expected and not (width == 16 and len(parts) == 1)
                 ):
                     raise self.error(
-                        RawHeaderError,
+                        RawHeaderRefused,
                         f"invalid numeric text payload at point {point}, variable {index}: "
                         f"{line[:60]!r}",
                     )
@@ -443,7 +460,7 @@ class _Scanner:
         for index, (real, complex_) in enumerate(zip(real_at, complex_at, strict=True)):
             if real is not None and complex_ is not None:
                 raise self.error(
-                    RawHeaderError,
+                    RawHeaderRefused,
                     f"variable {index} ({variables[index].name}) of this complex plot is "
                     f"real at point {real} and complex at point {complex_}",
                 )
@@ -530,7 +547,7 @@ def _layout(
     flag_set = set(flags)
     if len(flags) != len(flag_set) or len(flag_set & {"real", "complex"}) != 1:
         raise scanner.error(
-            RawHeaderError,
+            RawHeaderRefused,
             "invalid Flags: require exactly one of real/complex, without duplicates",
         )
     unknown = flag_set - _FLAGS
@@ -539,7 +556,7 @@ def _layout(
             RawLayoutError, f"unsupported layout flags: {', '.join(sorted(unknown))}"
         )
     if "log" in flags and "linear" in flags:
-        raise scanner.error(RawHeaderError, "invalid Flags: log and linear conflict")
+        raise scanner.error(RawHeaderRefused, "invalid Flags: log and linear conflict")
     plot = fields["plotname"].lower()
     # Under .options numdgt above 6 LTspice also marks an AC plot double, and
     # stores it as it stores any complex plot, 16 bytes a value (recorded as
@@ -586,20 +603,20 @@ def _read_plot(
         key = key.strip()
         normalized = key.lower()
         if not sep or not key or (normalized in header and normalized not in _REPEATED_FIELDS):
-            raise scanner.error(RawHeaderError, "invalid or duplicate header field")
+            raise scanner.error(RawHeaderRefused, "invalid or duplicate header field")
         if not header and key != "Title":
-            raise scanner.error(RawHeaderError, "missing Title: at plot boundary")
+            raise scanner.error(RawHeaderRefused, "missing Title: at plot boundary")
         header[normalized] = value.strip()
         if normalized == "variables":
             if value.strip():
                 raise scanner.error(
-                    RawHeaderError, "Variables: must introduce indexed variable rows"
+                    RawHeaderRefused, "Variables: must introduce indexed variable rows"
                 )
             break
         original_fields.append((key, value.strip()))
     for required in ("title", "plotname", "flags", "no. variables", "no. points"):
         if required not in header or (required != "title" and not header[required]):
-            raise scanner.error(RawHeaderError, f"missing or empty header field {required}")
+            raise scanner.error(RawHeaderRefused, f"missing or empty header field {required}")
     count = scanner.integer(
         header["no. variables"],
         "No. Variables / variables",
@@ -627,17 +644,17 @@ def _read_plot(
     for index in range(count):
         parts = scanner.line(encoding, header=True).lstrip().split("\t")
         if len(parts) < 3 or not parts[1] or not parts[2]:
-            raise scanner.error(RawHeaderError, f"invalid variable row {index}")
+            raise scanner.error(RawHeaderRefused, f"invalid variable row {index}")
         if scanner.integer(parts[0], "variable index", count, positive=False) != index:
-            raise scanner.error(RawHeaderError, f"inconsistent variable index at row {index}")
+            raise scanner.error(RawHeaderRefused, f"inconsistent variable index at row {index}")
         if parts[1] in names:
-            raise scanner.error(RawHeaderError, f"duplicate variable name at row {index}")
+            raise scanner.error(RawHeaderRefused, f"duplicate variable name at row {index}")
         names.add(parts[1])
         variables.append(RawVariable(index, parts[1], parts[2], tuple(parts[3:])))
     marker = scanner.line(encoding, header=True).lower()
     if marker not in ("binary:", "values:"):
         raise scanner.error(
-            RawHeaderError, "variable count mismatch or missing Binary:/Values: marker"
+            RawHeaderRefused, "variable count mismatch or missing Binary:/Values: marker"
         )
     storage = marker[:-1]
     resolved, evidence = _resolve_dialect(
@@ -655,7 +672,7 @@ def _read_plot(
         end = payload_offset + numeric_bytes
         if end > scanner.size:
             raise scanner.error(
-                RawHeaderError, "truncated binary payload; declared layout exceeds input bytes"
+                RawHeaderRefused, "truncated binary payload; declared layout exceeds input bytes"
             )
         scanner.handle.seek(end)
     else:
@@ -733,7 +750,7 @@ def preflight_raw(
             if plot.storage == "values":
                 scanner.skip_text_separators(plot.encoding)
         if not plots:
-            raise RawHeaderError("RAW input contains no complete plots")
+            raise RawHeaderRefused("RAW input contains no complete plots")
         final = os.fstat(handle.fileno())
         if (initial.st_size, initial.st_mtime_ns) != (final.st_size, final.st_mtime_ns):
             raise RawHeaderError("RAW input changed during preflight; use an immutable snapshot")
