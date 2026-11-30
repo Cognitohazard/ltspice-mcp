@@ -763,6 +763,11 @@ def _is_device_tail_value(token: Token) -> bool:
 
     A number, a ``{...}`` or ngspice ``'...'`` expression, or ON/OFF — never a
     model name.
+
+    This reads a card as written, so it takes every tail a simulator reads;
+    ``component_value.read_device_value`` decides the narrower set a value
+    edit may write, and the edit refuses the rest
+    (``test_the_card_reader_peels_a_tail_the_value_edit_does_not_write``).
     """
     if token.kind == TokenKind.BRACED:
         return True
@@ -857,6 +862,10 @@ class InstanceLine:
     # set_nodes can rewrite connectivity without disturbing the value/params
     # tail. None when there are no nodes or their offsets are synthesized.
     _node_span: tuple[int, int] | None = None
+    # Body offset where the words after a device's model that come before its
+    # parameters (an area factor, OFF) end; None when it has none or their
+    # offsets are synthesized. set_device_value replaces up to here in place.
+    _tail_end: int | None = None
     _params: _Params = field(default_factory=_Params)
     # A V or I source's words after its nodes as its value and its own
     # parameters (``read_source_text``); None for every other card, and for a
@@ -897,6 +906,7 @@ class InstanceLine:
         model_token: Token | None = None
         params_marker: str | None = None
         control: str | None = None
+        tail_end: int | None = None
         nodes_tokens: list[Token]
 
         if not positional:
@@ -978,6 +988,8 @@ class InstanceLine:
                 nodes_tokens = []
             if tail:
                 value = _value_from_span(card, tail)
+                if all(t.body_offset >= 0 for t in tail):
+                    tail_end = tail[-1].body_end
 
         nodes = [t.text for t in nodes_tokens]
 
@@ -1025,6 +1037,7 @@ class InstanceLine:
             _params_marker=params_marker,
             control=control,
             _node_span=node_span,
+            _tail_end=tail_end,
             _params=kv,
         )
 
@@ -1095,10 +1108,31 @@ class InstanceLine:
 
     def set_device_value(self, model: str, tail: str) -> None:
         """Replace a device's model name and what follows it before its
-        parameters (a BJT's or diode's area factor) with ``model`` and ``tail``."""
+        parameters (a BJT's or diode's area factor) with ``model`` and ``tail``,
+        in place, so the rest of the card (its parameters, a comment) stays as
+        written."""
         self.model = model
         self.value = tail
-        self._canonical_rerender()
+        tok = self._model_token
+        if tok is None or tok.body_offset < 0:
+            self._canonical_rerender()
+            return
+        old_end = self._tail_end if self._tail_end is not None else tok.body_end
+        new_text = f"{model} {tail}"
+        try:
+            self.card.replace_span(tok.body_offset, old_end, new_text)
+        except ValueError:
+            # The span crosses a ``+`` continuation line.
+            self._canonical_rerender()
+            return
+        self._model_token = Token(
+            kind=TokenKind.BARE,
+            text=model,
+            body_offset=tok.body_offset,
+            body_length=len(model),
+        )
+        self._tail_end = tok.body_offset + len(new_text)
+        self._params.shift(old_end, self._tail_end - old_end)
 
     def set_value(self, value: float | str) -> None:
         """Replace the value token (for R/C/L/V/I)."""

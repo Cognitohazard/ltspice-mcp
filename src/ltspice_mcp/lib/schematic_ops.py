@@ -480,7 +480,7 @@ def _validate_component_value(reference: str, value: str, element: str) -> None:
     # The card value edit reads a device value with the same function but
     # writes only the forms a recording shows; LTspice netlists the sheet
     # itself, so every shape it reads is accepted here
-    # (test_the_sheet_and_the_card_read_a_device_value_with_one_rule).
+    # (test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording).
     if well_formed and element in OFF_CLASSES and read_device_value(element, toks) is not None:
         return
     # Independent-source waveform spec: ``PULSE(...)``, ``SIN(...)``,

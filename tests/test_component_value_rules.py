@@ -17,6 +17,7 @@ import pytest
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.component_value import apply_value_to_instance
 from ltspice_mcp.lib.spice_lex import emit, lex
+from ltspice_mcp.lib.spice_lex_views import InstanceLine
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
 from tests.test_run_experiments import _args, _assert_schema, _deck
@@ -190,13 +191,11 @@ class TestThroughAnAssignVariation:
         assert "single-line" in failure["message"]
 
 
-# A transistor's or diode's area factor follows its model name on the card,
-# before its keyed parameters: both builds read ``Q2 c2 b2 0 QN 2`` (three
-# nodes), ``Q1 c b 0 0 QN 2`` (four) and ``D1 d 0 DN 3`` as those devices at
-# that area (recorded: deck/device_area), and export ``Q1 ... 2N2222 2`` and
-# ``D1 ... 1N4148 3`` from a symbol whose Value2 holds the area, which LTspice
-# writes after the model and before the SpiceLine parameters
-# (export/attributes).
+# A transistor's or diode's area factor follows its model name on the card:
+# both builds read ``Q2 c2 b2 0 QN 2`` (three nodes), ``Q1 c b 0 0 QN 2``
+# (four) and ``D1 d 0 DN 3`` as those devices at that area (recorded:
+# deck/device_area), and export ``Q1 ... 2N2222 2`` and ``D1 ... 1N4148 3``
+# from a symbol whose Value2 holds the area (export/attributes).
 @pytest.mark.parametrize(
     ("card", "value", "expected"),
     [
@@ -210,16 +209,10 @@ class TestThroughAnAssignVariation:
             "Q1 c b e s 2N3904", "2N3904 2", "Q1 c b e s 2N3904 2", id="bjt-keeps-substrate-node"
         ),
         pytest.param(
-            "Q1 c b e 2N3904 temp=50",
-            "2N3904 2",
-            "Q1 c b e 2N3904 2 temp=50",
-            id="area-lands-before-kept-parameters",
-        ),
-        pytest.param(
-            "Q1 c b e 2N3904 temp=50",
-            "2N2222 2 temp=60",
-            "Q1 c b e 2N2222 2 temp=60",
-            id="area-and-parameter-in-one-value",
+            "Q1 c b e 2N3904 2 ; matched pair",
+            "2N2222 3",
+            "Q1 c b e 2N2222 3 ; matched pair",
+            id="comment-kept",
         ),
     ],
 )
@@ -245,10 +238,19 @@ def test_a_bjt_or_diode_value_may_carry_an_area_after_its_model(
             id="word-after-model",
         ),
         pytest.param(
-            "R1 a b 1k",
-            "1 k",
-            Refused(r"couldn't fold into a single value token \(got 2 positional tokens\)"),
-            id="resistor-split-value",
+            "D1 a k 1N4148",
+            "1N4148 1e999",
+            Refused(r"'1N4148 1e999' is not a model name, then an optional area factor"),
+            id="area-beyond-float-range",
+        ),
+        pytest.param(
+            "M1 d g s b NMOS",
+            "NMOS 2",
+            Refused(
+                r"is not a model name, then optional 'off' and KEY=VALUE parameters\. "
+                r"Pass the model name alone"
+            ),
+            id="mosfet-takes-no-area",
         ),
     ],
 )
@@ -259,8 +261,10 @@ def test_a_device_value_that_is_no_model_and_area_is_refused_and_the_card_kept(
 
 
 # No recording of either build shows a card with ``off``, a JFET with an area
-# factor or an area written as a braced expression, so the value edit does not
-# write one (the sheet ops, which LTspice netlists itself, accept them).
+# factor, an area written as a braced expression or an area followed by
+# parameters, so the value edit does not write one (the sheet ops, which
+# LTspice netlists itself, accept them). An area written over a card's ``off``
+# would drop it or set the two together, which no recording shows either.
 @pytest.mark.parametrize(
     ("card", "value", "expected"),
     [
@@ -294,6 +298,24 @@ def test_a_device_value_that_is_no_model_and_area_is_refused_and_the_card_kept(
             Refused(r"no recording shows how LTspice reads an area factor in braces"),
             id="braced-area",
         ),
+        pytest.param(
+            "Q1 c b e 2N3904 temp=50",
+            "2N3904 2",
+            Refused(r"no recording shows how LTspice reads an area factor followed by KEY=VALUE"),
+            id="area-before-kept-parameters",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 2 temp=60",
+            Refused(r"no recording shows how LTspice reads an area factor followed by KEY=VALUE"),
+            id="area-and-parameter-in-one-value",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904 off",
+            "2N2222 2",
+            Refused(r"an area factor together with the 'off' the Q card already has"),
+            id="area-over-existing-off",
+        ),
     ],
 )
 def test_a_device_value_no_recording_shows_is_refused_and_the_card_kept(
@@ -309,19 +331,28 @@ def test_a_model_name_alone_replaces_the_model_and_keeps_the_area_after_it():
     _check("D1 a k 1N4148 3", "1N914", "D1 a k 1N914 3")
 
 
-def test_the_sheet_and_the_card_read_a_device_value_with_one_rule():
+def test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording():
     """The sheet ops and the value edit read ``MODEL [area] [off] KEY=VALUE``
-    with the one function; the card path refuses besides the forms no
-    recording shows, which LTspice's own netlister writes for the sheet."""
+    with the one function, but LTspice netlists the sheet itself, so the sheet
+    takes ``off`` and a JFET area while the card refuses both until a
+    recording shows LTspice reading them."""
     from ltspice_mcp.lib import component_value, schematic_ops
 
-    assert not hasattr(schematic_ops, "_device_tail_ok")
     assert schematic_ops.read_device_value is component_value.read_device_value
-    # The sheet takes ``off`` and a JFET area; the card refuses both.
-    for element, value in (("Q", "2N3904 off"), ("J", "NJF 2")):
-        schematic_ops._validate_component_value("Q1", value, element)
-    _check("J1 d g s NJF", "NJF 2", Refused("no recording shows"))
-    _check("Q1 c b e 2N3904", "2N3904 off", Refused("no recording shows"))
+    schematic_ops._validate_component_value("Q1", "2N3904 off", "Q")
+    schematic_ops._validate_component_value("J1", "NJF 2", "J")
+    _check("J1 d g s NJF", "NJF 2", Refused("no recording shows how LTspice reads an area"))
+    _check("Q1 c b e 2N3904", "2N3904 off", Refused("no recording shows how LTspice reads 'off'"))
+
+
+def test_the_card_reader_peels_a_tail_the_value_edit_does_not_write():
+    """Reading a card takes every tail a simulator reads after a model
+    (``2 off`` on a JFET); the value edit writes only the recorded forms, so
+    the same tail given as a value is refused."""
+    (card,) = [c for c in lex("J1 d g s JN 2 off\n").cards if c.kind == "instance"]
+    inst = InstanceLine.from_card(card)
+    assert (inst.model, inst.value) == ("JN", "2 off")
+    _check("J1 d g s JN", "JN 2 off", Refused("no recording shows how LTspice reads 'off'"))
 
 
 class TestThroughEveryRoute:

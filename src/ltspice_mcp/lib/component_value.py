@@ -63,7 +63,12 @@ def is_spice_number(text: str) -> bool:
     Strict: a model name such as ``2N2222`` is a value to LTspice, but here it
     is the name it looks like.
     """
-    return is_scaled_number(text) and math.isfinite(parse_spice_value(text))
+    if not is_scaled_number(text):
+        return False
+    try:
+        return math.isfinite(parse_spice_value(text))
+    except ValueError:  # beyond a float's range (``1e999``)
+        return False
 
 
 @dataclass(frozen=True)
@@ -476,21 +481,29 @@ def _apply_active_device(ctx: _ApplyCtx) -> ApplyResult:
 
 def _apply_model_and_tail(ctx: _ApplyCtx, element: str) -> ApplyResult:
     """Write a model name and the area factor after it (``2N3904 2``),
-    replacing the model and whatever followed it before the parameters.
+    replacing the model and the area that followed it.
 
     The sheet ops accept every shape ``read_device_value`` reads, because
     LTspice netlists the sheet itself. On a card this writes only what a
-    recording of both builds shows LTspice reading; ``off``, a JFET's area and
-    an area in braces are refused (``test_the_sheet_and_the_card_read_a_device_value_with_one_rule``).
+    recording of both builds shows LTspice reading (deck/device_area: a model
+    and a number, nothing after it); ``off``, a JFET's area, an area in
+    braces and an area followed by parameters are refused
+    (``test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording``).
     """
     reading = read_device_value(element, ctx.user_tokens)
     if reading is None:
+        advice = (
+            "Pass one model name and at most one area factor (e.g. '2N3904 2')."
+            if element in AREA_CLASSES
+            else "Pass the model name alone, then any KEY=VALUE parameters."
+        )
         raise NetlistError(
             f"Component {ctx.ref!r}: {ctx.raw_value!r} is not "
-            f"{device_value_shape(element)}. Pass one model name and at most one "
-            "area factor (e.g. '2N3904 2'), then any KEY=VALUE parameters."
+            f"{device_value_shape(element)}. {advice}"
         )
     model = reading.model.text.strip('"')
+    inst = InstanceLine.from_card(ctx.card)
+    old_tail = (inst.value or "").split()
     unrecorded = None
     if reading.off:
         unrecorded = f"'off' on a {element} card"
@@ -498,6 +511,12 @@ def _apply_model_and_tail(ctx: _ApplyCtx, element: str) -> ApplyResult:
         unrecorded = f"an area factor in braces on a {element} card"
     elif reading.area is not None and element not in _RECORDED_AREA_CLASSES:
         unrecorded = f"an area factor on a {element} card"
+    elif reading.parameters or inst.params:
+        unrecorded = f"an area factor followed by KEY=VALUE parameters on a {element} card"
+    elif any(word.casefold() == "off" for word in old_tail):
+        unrecorded = (
+            f"an area factor together with the 'off' the {element} card already has"
+        )
     if unrecorded is not None:
         raise NetlistError(
             f"Component {ctx.ref!r}: no recording shows how LTspice reads "
@@ -505,16 +524,9 @@ def _apply_model_and_tail(ctx: _ApplyCtx, element: str) -> ApplyResult:
             f"name alone (e.g. {model!r}) or edit the card in the deck directly."
         )
     assert reading.area is not None
-    inst = InstanceLine.from_card(ctx.card)
     old_summary = " ".join(part for part in (inst.model, inst.value) if part)
     inst.set_device_value(model, reading.area.text)
-    for kv in reading.parameters:
-        assert kv.key is not None and kv.value is not None
-        inst.set_param(kv.key, kv.value)
-    new_summary = " ".join(
-        [model, reading.area.text, *(f"{kv.key}={kv.value}" for kv in reading.parameters)]
-    )
-    return ApplyResult(ctx.ref, old_summary, new_summary)
+    return ApplyResult(ctx.ref, old_summary, f"{model} {reading.area.text}")
 
 
 def _apply_subckt(ctx: _ApplyCtx) -> ApplyResult:
