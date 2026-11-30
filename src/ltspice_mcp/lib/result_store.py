@@ -126,8 +126,8 @@ def create(
     Its id is a digest of what it records: the request, the sources' digests
     and the jobs it reads, so the same request over the same files is one set
     (written again, with a fresh expiry), its artifacts keep their names, and
-    a reply built from it keeps its bytes (design principle "Repeatable
-    requests")."""
+    a reply built from it keeps its bytes (design principle "Jobs and results
+    are stored on disk and requests are repeatable")."""
     cleanup(working_dir)
     created = now()
     result_set_id = "rs_" + canonical_hash(
