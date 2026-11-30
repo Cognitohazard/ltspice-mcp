@@ -71,7 +71,10 @@ TraceQuantity = Literal["node_voltage", "current", "device_parameter", "other"]
 #: frequency response's ``gain``, a ``.tf``'s ratio ``transfer``, a stepped
 #: value ``param`` or ``temperature``: each is a ratio or a stepped value
 #: whose unit the raw does not say (``raw/noise``, ``raw/fra``, ``raw/tf``,
-#: ``raw/step_ac_one_freq``, ``raw/step_temp_op``).
+#: ``raw/step_ac_one_freq``, ``raw/step_temp_op``). A run stepped over a
+#: diode's model parameter declares the axis with the model's kind, ``d``
+#: (``raw/layout_grid_op_model``, ``raw/layout_grid_tf_model``): a stepped
+#: value like ``param``, whose unit the raw does not say.
 DECLARED_TYPES: dict[str, tuple[TraceQuantity, str | None]] = {
     "voltage": ("node_voltage", "V"),
     "current": ("current", "A"),
@@ -88,6 +91,7 @@ DECLARED_TYPES: dict[str, tuple[TraceQuantity, str | None]] = {
     "gain": ("other", None),
     "transfer": ("other", None),
     "param": ("other", None),
+    "d": ("other", None),
     "temperature": ("other", None),
 }
 
