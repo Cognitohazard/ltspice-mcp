@@ -86,6 +86,7 @@ from ltspice_mcp.lib.projection import (
     project_row,
     resolve_field_paths,
 )
+from ltspice_mcp.lib.raw_header import RawPlotHeader
 from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     may_hold_compressed_transient,
@@ -1223,6 +1224,7 @@ def _raw_observations(
     """
     coarse: list[tuple[str, dict[str, float]]] = []
     dropped: list[str] = []
+    eight_bit: list[tuple[str, RawPlotHeader]] = []
     observations = []
     for run in runs:
         artifacts = captures.get(_capture_key(run.source))
@@ -1230,12 +1232,15 @@ def _raw_observations(
             continue
         with contextlib.suppress(ResultError):
             raw = services.select_raw(artifacts, run.source.plot_index)
-            if (names := eight_bit_names_observation(raw.header, run.label)) is not None:
-                observations.append(Observation.of(names))
+            eight_bit.append((run.label, raw.header))
             if (found := services.coarse_waveform(run.source, raw)) is not None:
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
                 dropped.append(run.label)
+    if (
+        names := eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    ) is not None:
+        observations.append(Observation.of(names))
     if coarse:
         observations.append(
             Observation.of(coarse_waveform_observation(coarse, run_cap=_SOLVE_FAILURE_RUN_CAP))

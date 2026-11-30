@@ -343,10 +343,10 @@ def _undecodable(encoding: str, header: bool, exc: UnicodeDecodeError) -> str:
         )
     if header:
         return (
-            f"invalid header/text payload encoding: the header follows a UTF-8 "
-            f"byte-order mark but is not UTF-8 ({exc.reason}), as a deck with that "
-            "mark is not either; save the deck as UTF-8, or without the mark, and "
-            "run it again"
+            f"invalid header/text payload encoding: the file starts with a UTF-8 "
+            f"byte-order mark but its header is not UTF-8 ({exc.reason}); no "
+            "supported simulator writes such a file, so it was damaged or edited "
+            "after the run; run the simulation again to write it afresh"
         )
     return (
         f"invalid header/text payload encoding: a Values: payload line holds a "

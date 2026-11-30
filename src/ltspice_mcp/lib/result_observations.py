@@ -538,23 +538,39 @@ _XVII_MEAS = (
 )
 
 
-def eight_bit_names_observation(header: RawPlotHeader, label: str) -> Observation | None:
-    """The observation for a plot whose header was read as 8-bit text
-    (``raw_header.header_text_codec``) and whose variable names hold a byte
-    above 0x7F, which a name shown here reads as Windows-1252; None for any
-    other plot. A title alone that needed it says nothing, as a deck of the
-    same bytes says nothing (``encoding.eight_bit_reading_note``)."""
-    names = [v.name for v in header.variables if not v.name.isascii()]
-    note = eight_bit_reading_note(
-        "".join(names).encode(), header.text_codec, of="results file's header"
-    )
-    if note is None:
+def eight_bit_names_observation(
+    plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
+) -> Observation | None:
+    """The observation for the plots, each with its run's label, whose header
+    was read as 8-bit text (``raw_header.header_text_codec``) and whose
+    variable names hold a byte above 0x7F, which a name shown here reads as
+    Windows-1252: the first such run's names, up to ``run_cap`` of them, and
+    up to ``run_cap`` labels. None when no plot is one. A title alone that
+    needed the 8-bit reading says nothing, as a deck of the same bytes says
+    nothing (``encoding.eight_bit_reading_note``)."""
+    found: list[tuple[str, list[str], str]] = []
+    for label, header in plots:
+        names = [v.name for v in header.variables if not v.name.isascii()]
+        note = eight_bit_reading_note(
+            "".join(names).encode(), header.text_codec, of="results file's header"
+        )
+        if note is not None:
+            found.append((label, names, note))
+    if not found:
         return None
+    label, names, note = found[0]
+    labels = [run for run, _, _ in found]
     return Observation(
         code="eight_bit_names",
         kind="provenance",
         detail=note,
-        evidence={"run": label, "names": names},
+        evidence={
+            "run": label,
+            "names": names[:run_cap],
+            "name_count": len(names),
+            "runs": labels[:run_cap],
+            "run_count": len(labels),
+        },
     )
 
 

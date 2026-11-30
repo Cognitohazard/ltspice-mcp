@@ -612,7 +612,7 @@ def read_observations(
     found = None if source.window is not None else coarse_waveform(source, raw)
     case_id = (source.identity or {}).get("case_id")
     label = str(case_id) if case_id else (source.raw.name if source.raw else "this run")
-    if (names := eight_bit_names_observation(raw.header, label)) is not None:
+    if (names := eight_bit_names_observation([(label, raw.header)], run_cap=1)) is not None:
         observations.append(dict(names))
     if found is not None:
         observations.append(dict(coarse_waveform_observation([(label, found)], run_cap=1)))

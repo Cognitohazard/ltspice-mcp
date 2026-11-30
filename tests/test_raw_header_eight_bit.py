@@ -211,6 +211,18 @@ def test_every_header_reader_gives_the_text_a_deck_of_the_same_bytes_gives(
     assert raw_writer_command(raw) is None  # ngspice 43 names no Command
 
 
+_RECORDED = Path(__file__).parent / "fixtures" / "ltspice_recorded"
+
+
+def test_a_recorded_plot_name_written_in_windows_1252_reads_as_written():
+    """LTspice XVII writes the noise plot's name with a Windows-1252 byte
+    (``Hz\\xbd``); it reads as the supported plot that name spells."""
+    raw = _RECORDED / "ltspice17" / "raw" / "layout_grid_text_noise_no.raw"
+    [plot] = preflight_raw(raw, limits=_LIMITS, dialect="ltspice").plots
+    assert plot.plot_name == "Noise Spectral Density - (V/Hz½ or A/Hz½)"
+    assert first_plot_names(raw, limits=_LIMITS, dialect="ltspice")[0] == "* rc noise"
+
+
 # --------------------------------------------------------------------------
 # What a reply says of the 8-bit reading
 # --------------------------------------------------------------------------
@@ -267,7 +279,32 @@ async def test_a_title_read_as_8_bit_text_is_not_said_as_a_decks_is_not(
         sources=_source(raw),
         recipes=[{"key": "s", "metric": "summary"}],
     )
+    assert "error" not in reply["results"]["s"], reply
+    assert reply["results"]["s"].get("values"), reply
     assert "eight_bit_names" not in _codes(reply), reply
+
+
+@pytest.mark.asyncio
+async def test_runs_whose_names_were_read_as_8_bit_text_are_said_once(
+    state_no_sim: SessionState, work_dir: Path
+):
+    sources = []
+    for index in range(3):
+        folder = work_dir / f"r{index}"
+        folder.mkdir()
+        sources.append(
+            {"path": str(_stage_dc(folder, name=_NAME)), "label": f"r{index}", "dialect": "ngspice"}
+        )
+    reply = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=sources,
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    observed = [o for o in reply.get("observations", []) if o["code"] == "eight_bit_names"]
+    assert len(observed) == 1, reply
+    assert observed[0]["evidence"]["runs"] == ["r0", "r1", "r2"]
+    assert observed[0]["evidence"]["run_count"] == 3
 
 
 # --------------------------------------------------------------------------
@@ -303,7 +340,7 @@ def test_a_header_behind_a_utf8_mark_that_is_not_utf8_names_the_fix(tmp_path: Pa
     data = b"\xef\xbb\xbf" + _with_title((_RUNS / "dc_current_only.raw").read_bytes())
     message = str(_refusal(tmp_path, data))
     assert "not UTF-8" in message
-    assert "save the deck as UTF-8, or without the mark" in message
+    assert "run the simulation again" in message
 
 
 # --------------------------------------------------------------------------

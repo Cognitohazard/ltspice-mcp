@@ -1759,7 +1759,10 @@ def _read_plot_header(
 def _header_text(text: str, width: int) -> str:
     """A plot header held as ``_RAW_CODECS[width]`` reads it, as the full
     reader reads it (``raw_header.header_text_codec``): an 8-bit header as a
-    deck of the same bytes reads, judged by its complete lines."""
+    deck of the same bytes reads, judged by its complete lines. A caller
+    that holds only the start of a longer header judges that start, where the
+    full reader judges the whole header, so the two can differ only in a
+    header whose first non-UTF-8 byte lies past the text held here."""
     if width == 2:
         return text
     data = text.encode("latin-1")
