@@ -64,6 +64,10 @@ COVERAGE: dict[str, str] = {
         "under 'unclassified'"
     ),
     "log_unread": "the run's log could not be read, so nothing it said is reported",
+    "log_of_another_run": (
+        "the log beside the results names another run than they do, so nothing "
+        "it said is reported"
+    ),
     "not_classified": (
         "the run was recorded before the server classified simulator logs, or its "
         "log was not read when it finished"
@@ -923,9 +927,13 @@ def decoded_run_diagnostics(
     logs: Any, producer: Producer, *, unread: bool = False
 ) -> RunDiagnostics:
     """:func:`run_diagnostics` over a ``DecodedLog``: the conditions of its
-    ``diagnostics`` section, or ``log_unread`` when that section was not read."""
+    ``diagnostics`` section, ``log_of_another_run`` when the log names another
+    run than the raw beside it, or ``log_unread`` when that section was not
+    read."""
     if logs is None or unread:
         return {"coverage": "log_unread"}
+    if logs.pairing.status == "other_run":
+        return {"coverage": "log_of_another_run"}
     section = logs.section("diagnostics")
     if section["status"] != "parsed":
         return {"coverage": "log_unread"}

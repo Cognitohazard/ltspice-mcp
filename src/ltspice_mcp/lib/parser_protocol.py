@@ -53,7 +53,7 @@ class _Plot(_Record):
     plot_index: int = Field(ge=0)
     decoder_has_axis: bool
     data_convention: Literal["stored"]
-    step_status: Literal["unstepped", "matched", "unresolved", "mismatch"]
+    step_status: Literal["unstepped", "matched", "unresolved", "mismatch", "log_of_other_run"]
     step_ranges: list[_Range] | None
     # The variables holding each step's parameter values, when the plot stores
     # them itself (a stepped LTspice .op: one point a step, parameters first).
@@ -78,7 +78,7 @@ class _StepLog(_Record):
     size_bytes: int | None = Field(ge=0)
     sha256: str | None
     encoding: str | None
-    status: Literal["absent", "parsed", "unsupported"]
+    status: Literal["absent", "parsed", "unsupported", "other_run"]
     rows: list[_LogRow]
 
 
@@ -127,6 +127,7 @@ def read_parsed_artifacts(
         producing_dialect=request["producing_dialect"],
         limits=request["limits"],
         chosen=request.get("chosen"),
+        check_log_pairing=request["check_log_pairing"],
     )
     if key != reply.cache_key:
         raise ValueError("Parser capture identity disagrees with its result")
@@ -178,8 +179,8 @@ def _validate_step_log(log: _StepLog) -> None:
         or not is_sha256(log.sha256)
     ):
         raise ValueError("Present step logs require size, digest and encoding")
-    if log.status == "unsupported" and log.rows:
-        raise ValueError("Step metadata cannot come from an unsupported log")
+    if log.status in {"unsupported", "other_run"} and log.rows:
+        raise ValueError("Step metadata cannot come from an unsupported or another run's log")
     previous_line = 0
     for index, row in enumerate(log.rows):
         if row.ordinal != index or row.line_number <= previous_line:
@@ -208,8 +209,12 @@ def _step_values(
         ):
             raise ValueError("Stored step parameters need one unbound point per step")
         return list(range(points)), None
+    if (plot.step_status == "log_of_other_run") != (
+        plot.step_status != "unstepped" and log.status == "other_run"
+    ):
+        raise ValueError("Only a stepped plot beside another run's log has that status")
     if plot.step_ranges is None:
-        if plot.step_status not in {"unresolved", "mismatch"}:
+        if plot.step_status not in {"unresolved", "mismatch", "log_of_other_run"}:
             raise ValueError("Resolved steps require complete ranges")
         return None, None
     offset = 0
@@ -276,6 +281,12 @@ def _materialize_raw(
 ) -> DecodedRaw:
     """Admit every plot and file before constructing resident numeric views."""
     _validate_step_log(reply.step_log)
+    pairing = logs.pairing if logs is not None else None
+    if (reply.step_log.status == "other_run") != (
+        pairing is not None and pairing.status == "other_run"
+    ):
+        raise ValueError("The step log and the decoded log disagree on whose log it is")
+    other_run = pairing.other_run if pairing is not None else None
     header = _HEADER.validate_json(json.dumps(reply.header), strict=True, extra="forbid")
     if not 0 < len(header.plots) <= limits.plots or len(reply.plots) != len(header.plots):
         raise ValueError("Parser plot inventory exceeds its bound or disagrees")
@@ -382,6 +393,7 @@ def _materialize_raw(
                 steps=steps,
                 step_offsets=ranges,
                 step_status=reply.plots[index].step_status,
+                other_run=other_run,
             )
         )
     return DecodedRaw(plots, logs=logs)

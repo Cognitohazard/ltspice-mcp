@@ -2905,7 +2905,10 @@ async def _log_results_page(
     }
     if query.view == "measurements" and facts is not None:
         data.update({key: value for key, value in facts.items() if key != "measurements"})
-    return {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)}
+    return _with_observations(
+        {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)},
+        [*source.observations, *services.pairing_observations(source, logs, reads_log=True)],
+    )
 
 
 def _with_observations(
@@ -2943,9 +2946,7 @@ async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -
             run, plot_index=query.plot_index or 0, dialect=query.dialect
         )
     if log_view:
-        return _with_observations(
-            await _log_results_page(query, source, state, view), source.observations
-        )
+        return await _log_results_page(query, source, state, view)
     raw = await services.load_raw(source, state)
     descriptor = raw.descriptor
     prefix = _check_prefix(query.prefix)

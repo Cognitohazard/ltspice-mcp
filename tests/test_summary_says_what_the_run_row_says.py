@@ -12,6 +12,7 @@ is in neither list (it is in ``diagnostics``). Each case runs through
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import re
 import shutil
@@ -32,6 +33,15 @@ from tests.conftest import (
     replaying_simulator,
 )
 from tests.ltspice_recorder import INPUTS
+
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """Each log is staged beside the raw of another recording
+    (``raw/tran_uncompressed``), so it names another run than the raw does,
+    and the pairing check (covered in ``tests/test_log_pairing.py``) is off
+    here."""
+    return dataclasses.replace(config, check_log_pairing=False)
 
 
 def _observations(data: Any) -> list[dict[str, Any]]:

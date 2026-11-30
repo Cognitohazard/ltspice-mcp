@@ -166,7 +166,6 @@ from ltspice_mcp.lib.signal_analysis import (
     window_and_clean,
     window_span,
 )
-from ltspice_mcp.lib.simulator_build import reported_build
 from ltspice_mcp.lib.trace_names import (
     ambiguous_candidates,
     find_trace,  # noqa: TID251 - an op-point value's name, read against the .log's names
@@ -389,6 +388,9 @@ async def read_log_warnings(
     """
     if logs is None:
         logs = await services.load_logs(source, state)
+    if logs.pairing.status == "other_run":
+        # Another run's log says nothing of this one (log_of_another_run).
+        return [], []
     diags = logs.value("diagnostics")
     unrecognized = [
         w
@@ -1103,7 +1105,7 @@ async def summary(
                 if descriptor is not None and descriptor.dialect_evidence
                 else None
             ),
-            reported=await asyncio.to_thread(reported_build, source.log, source.raw),
+            reported=await asyncio.to_thread(services.source_reported_build, source, logs),
         )
     said = reply_fields(decoded_run_diagnostics(logs, producer))
     cards = await asyncio.to_thread(measurement_cards, source.netlist)
@@ -2853,7 +2855,8 @@ async def operating_point(
     raw_dialect = raw.dialect
     logs = await _logs_for_raw(source, state, raw)
     from_raw = set(op_data["device_op_points"])
-    if raw_dialect != "ngspice":
+    # Another run's log holds another run's table (log_of_another_run).
+    if raw_dialect != "ngspice" and logs.pairing.status != "other_run":
         log_op_points = logs.value("device_op")
         if log_op_points:
             di = op_data["device_op_points"]
@@ -2938,6 +2941,7 @@ async def operating_point(
             family=raw_dialect,
             devices=has_active_device(op_data.get("currents", {})),
             analysis="op" if is_operating_point(raw) else "dc" if is_dc else None,
+            logs=logs,
         )
         if not op_data.get("device_op_points")
         else None

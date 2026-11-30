@@ -129,14 +129,18 @@ def _values(reply: dict[str, Any], names: dict[str, float], cases: int) -> dict[
 async def test_twelve_recipes_parse_each_case_once(
     case: tuple[str, dict[str, float]],
     with_raw: bool,
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
     parses: list[dict[str, Any]],
 ):
+    # Each log is rewritten to name a deck of its own, so the raw beside it
+    # names another run: the pairing check is off (``unpaired_state_no_sim``).
     case_id, names = case
     sources = _sources(work_dir, case_id, _CASES, with_raw=with_raw)
     values = _values(
-        await dispatched(state_no_sim, "analyze_results", sources=sources, **_recipes(names)),
+        await dispatched(
+            unpaired_state_no_sim, "analyze_results", sources=sources, **_recipes(names)
+        ),
         names,
         _CASES,
     )

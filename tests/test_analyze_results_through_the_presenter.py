@@ -316,7 +316,7 @@ async def test_a_reply_under_a_budget_keeps_the_outliers_asked_for(
 
 @pytest.mark.asyncio
 async def test_a_summarys_default_row_keeps_the_measurements_its_log_printed_failed(
-    state_no_sim: SessionState, work_dir: Path
+    unpaired_state_no_sim: SessionState, work_dir: Path
 ):
     """A field of a row's value that states a fact survives the lean row."""
     raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
@@ -327,13 +327,13 @@ async def test_a_summarys_default_row_keeps_the_measurements_its_log_printed_fai
         "sources": [{"path": str(raw), "label": "dut"}],
         "recipes": [{"key": "s", "metric": "summary"}],
     }
-    (whole,) = (await _analyze(state_no_sim, {**request, "include": {"fields": ["value"]}}))[
+    (whole,) = (await _analyze(unpaired_state_no_sim, {**request, "include": {"fields": ["value"]}}))[
         "results"
     ]["s"]["values"]
     assert whole["value"]["failed_measurements"] == ["never", "depends"]
     # The default row and a projection that names another field keep it.
     for include in ({}, {"fields": ["value.sim_type"]}):
-        (row,) = (await _analyze(state_no_sim, {**request, "include": include}))["results"]["s"][
+        (row,) = (await _analyze(unpaired_state_no_sim, {**request, "include": include}))["results"]["s"][
             "values"
         ]
         assert row["value"].get("failed_measurements") == ["never", "depends"], include

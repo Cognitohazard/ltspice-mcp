@@ -45,6 +45,7 @@ def request_for(raw):
         },
         "chosen": None,
         "existing_cache_keys": [],
+        "check_log_pairing": True,
     }
 
 

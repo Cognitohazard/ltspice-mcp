@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import ctypes
+import dataclasses
 import functools
 import importlib.abc
 import inspect
@@ -1560,6 +1561,25 @@ def state_with_sim(config: ServerConfig) -> SessionState:
     """SessionState with a (fake) default simulator, so handlers that guard on
     simulator availability (e.g. cancel_job's require_simulator) get past it."""
     return SessionState.create(config, available={"fake": FakeSim})
+
+
+@pytest.fixture
+def unpaired_state_no_sim(config: ServerConfig) -> SessionState:
+    """``state_no_sim`` with the log pairing check off, for a test that stages
+    one recording's log beside another recording's raw on purpose: that log
+    names another run than the raw does (``tests/test_log_pairing.py``)."""
+    return SessionState.create(
+        dataclasses.replace(config, check_log_pairing=False), available={}
+    )
+
+
+@pytest.fixture
+def unpaired_state_with_sim(config: ServerConfig) -> SessionState:
+    """``state_with_sim`` with the log pairing check off, as
+    ``unpaired_state_no_sim``."""
+    return SessionState.create(
+        dataclasses.replace(config, check_log_pairing=False), available={"fake": FakeSim}
+    )
 
 
 @pytest.fixture(scope="session")

@@ -954,7 +954,8 @@ DIAGNOSTICS_COVERAGE_SCHEMA: dict[str, Any] = {
 # classification); ``value``/``reconciliation``/``coverage`` items omit it. A
 # read by job repeats a run's own observations
 # (``result_observations.READ_BY_JOB``), so ``execution`` is one kind it holds:
-# ``raw_names_disagree`` is the run's.
+# ``raw_names_disagree`` is the run's. ``provenance`` says whose log a fact
+# came from (``log_of_another_run``).
 OBSERVATIONS_SCHEMA: dict[str, Any] = {
     "type": "array",
     CUT: NEVER,
@@ -964,7 +965,14 @@ OBSERVATIONS_SCHEMA: dict[str, Any] = {
             "code": {"type": "string"},
             "kind": {
                 "type": "string",
-                "enum": ["relay", "reconciliation", "value", "coverage", "execution"],
+                "enum": [
+                    "relay",
+                    "reconciliation",
+                    "value",
+                    "coverage",
+                    "execution",
+                    "provenance",
+                ],
             },
             "detail": {"type": "string"},
             "severity": {"type": "string"},

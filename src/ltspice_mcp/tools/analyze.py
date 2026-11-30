@@ -113,6 +113,7 @@ from ltspice_mcp.lib.result_observations import (
     coarse_waveform_observation,
     compressed_xvii_observation,
     deck_observation_inputs,
+    log_pairing_observation,
     measurements_failed_in_every_run,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
@@ -1305,14 +1306,11 @@ def _relay_solve_failures(
             if logs is None:
                 unread.append(run.label)
                 continue
-            section = logs.section("diagnostics")
-            if section["status"] == "error":
-                raise ResultError(section["error"]["message"])
-            diagnostics = section["value"]
+            lines = _solve_failures_to_relay(logs)
         except ResultError:
             unread.append(run.label)
             continue
-        for line in services.solve_failure_lines(diagnostics):
+        for line in lines:
             grouped.setdefault(diagnostic_collapse_key(line), (line, []))[1].append(run.label)
 
     relayed: list[Observation] = [
@@ -1460,6 +1458,17 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
             manifest = _manifest_for(run, artifacts)
             manifests.append(manifest)
             captured_logs[run.manifest_id] = artifacts.logs
+            # A log of another run is said here; a pairing not checked is said
+            # by what takes something from the log: a relayed solve failure
+            # here, a recipe's rows in ``_evaluate_unit``.
+            paired = log_pairing_observation(
+                artifacts.logs.pairing,
+                run.source.log,
+                reads_log=_relays_solve_failures(artifacts.logs),
+                trusted=run.source.trusted_job_artifact,
+            )
+            if paired is not None and Observation.of(paired) not in observations:
+                observations.append(Observation.of(paired))
             runs[index] = replace(
                 run,
                 source=replace(
@@ -1522,6 +1531,55 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
         source_jobs=source_jobs,
         ttl_hours=state.config.result_set_ttl_hours,
     )
+
+
+def _solve_failures_to_relay(logs: DecodedLog) -> list[str]:
+    """The solve-failure lines ``_relay_solve_failures`` relays from this log:
+    none from another run's log, which ``log_of_another_run`` names instead.
+    Raises ``ResultError`` when the log's diagnostics could not be read."""
+    if logs.pairing.status == "other_run":
+        return []
+    section = logs.section("diagnostics")
+    if section["status"] == "error":
+        raise ResultError(section["error"]["message"])
+    return services.solve_failure_lines(section["value"])
+
+
+def _relays_solve_failures(logs: DecodedLog) -> bool:
+    """Whether ``_relay_solve_failures`` relays a line of this log."""
+    try:
+        return bool(_solve_failures_to_relay(logs))
+    except ResultError:
+        return False
+
+
+async def _log_pairing_of_rows(
+    runs: list[_ResolvedRun],
+    records: list[Record],
+    captures: Mapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> list[Observation]:
+    """Whether the log of each run a recipe gave rows for is that run's: a
+    row takes the run's log warnings, and its steps' values, from the log. A
+    run the recipe gave no row for says nothing of a log it did not use."""
+    with_rows = {record.manifest_id for record in records}
+    observations: list[Observation] = []
+    for run in runs:
+        if run.manifest_id not in with_rows:
+            continue
+        artifacts = captures.get(_capture_key(run.source))
+        if artifacts is not None:
+            logs = artifacts.logs
+        else:
+            try:
+                logs = await services.load_logs(run.source, state)
+            except (LTSpiceMCPError, OSError):
+                continue
+        for found in services.pairing_observations(run.source, logs, reads_log=True):
+            observation = Observation.of(found)
+            if observation not in observations:
+                observations.append(observation)
+    return observations
 
 
 async def _initial_capture(
@@ -1631,9 +1689,12 @@ class StepSelection(NamedTuple):
             "all_steps": self.all_steps,
         }
 
-    def plan(self, count: int, step_values: Sequence[Mapping[str, Any]]) -> StepPlan:
+    def plan(
+        self, count: int, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
+    ) -> StepPlan:
         """The steps this choice reads of a run of ``count`` steps, each with
-        its stepped values: every step, the one ``step`` picks, or the first."""
+        its stepped values: every step, the one ``step`` picks, or the first.
+        ``unvalued`` is why the steps carry no values (``StepSelector.pick``)."""
         if self.all_steps:
             return [
                 (index, dict(step_values[index]) if index < len(step_values) else {})
@@ -1641,7 +1702,7 @@ class StepSelection(NamedTuple):
             ]
         if self.step is None:
             return [(0, dict(step_values[0]) if step_values else {})]
-        index = self.step.pick(step_values)
+        index = self.step.pick(step_values, unvalued=unvalued)
         return [(index, dict(step_values[index]))]
 
 
@@ -1686,7 +1747,11 @@ async def _build_step_plan(
     raw = await services.load_raw(source, state)
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
     count = get_step_count(raw)
-    return _RawStepPlan(steps.plan(count, step_values), raw.descriptor, count)
+    return _RawStepPlan(
+        steps.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        raw.descriptor,
+        count,
+    )
 
 
 async def _measurement_step_plan(
@@ -1780,7 +1845,7 @@ def _log_precision_observations(records: list[Record]) -> list[Observation]:
 #: ``coverage`` (a check that did not run, or a part not read) and a ``value``
 #: (a fact about the data the number was read from: constant over the window,
 #: not finite, corners merged at this sweep density).
-_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value"})
+_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value", "provenance"})
 
 #: The kinds that stay in the row's value, and why: what a reply leaves out
 #: with the value does not change what its numbers mean.
@@ -4203,6 +4268,7 @@ async def _evaluate_unit(
         captures,
     )
     failures.extend(item_failures)
+    observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
     observations.extend(_log_precision_observations(records))

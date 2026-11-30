@@ -552,6 +552,8 @@ FROZEN_ERROR_CODES = (
     "live_include",
     "load_time_exhausted",
     "log_error",
+    "log_of_another_run",
+    "log_pairing_not_checked",
     "log_unread",
     "logopinfo_withheld",
     "max_points_not_applied",

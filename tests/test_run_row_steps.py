@@ -148,19 +148,19 @@ class TestTheRowSaysHowItsCaseIsStepped:
             assert "steps" not in row, (route, row)
 
     async def test_a_case_whose_raw_and_log_disagree_says_so_with_the_reason(
-        self, state_with_sim: SessionState, work_dir: Path, monkeypatch
+        self, unpaired_state_with_sim: SessionState, work_dir: Path, monkeypatch
     ):
         """A stepped raw beside a log with no .step line: the record says the
         number of steps was not established and why, and no row gives a number."""
         raw, _ = _recorded("ltspice26", "step_tran")
         unstepped_log = Path(__file__).parent / "fixtures" / "ltspice_tran_rc.log"
-        receipt = await _ran(state_with_sim, monkeypatch, work_dir, raw, unstepped_log, "disagree")
-        job = state_with_sim.all_jobs[receipt["job_id"]]
+        receipt = await _ran(unpaired_state_with_sim, monkeypatch, work_dir, raw, unstepped_log, "disagree")
+        job = unpaired_state_with_sim.all_jobs[receipt["job_id"]]
         (case,) = job.cases
         assert case.steps is not None
         assert case.steps.count is None
         assert case.steps.not_established
-        for route, rows in (await _every_route(state_with_sim, receipt)).items():
+        for route, rows in (await _every_route(unpaired_state_with_sim, receipt)).items():
             assert len(rows) == 1, (route, rows)
             (row,) = rows
             assert set(row["steps"]) == {"not_established"}, (route, row)

@@ -731,7 +731,7 @@ async def test_a_device_named_as_xviis_table_splits_it_selects_its_currents_and_
 
 @pytest.mark.asyncio
 async def test_an_instance_the_result_writes_outranks_a_tables_split_spelling(
-    state_no_sim: SessionState, work_dir: Path
+    unpaired_state_no_sim: SessionState, work_dir: Path
 ):
     """An XVII deck with a card ``Xtail`` (written ``tail``) beside the
     device Mtail the recorded table names ``m:a:in:tail``: ``tail`` is the
@@ -745,12 +745,12 @@ async def test_an_instance_the_result_writes_outranks_a_tables_split_spelling(
         rec.recorded("ltspice17", "log/subckt_names_off_saved.log").read_bytes()
     )
     for device, wanted in (("tail", {"Ix(tail:A)", "I(tail:R1)"}),):
-        reply = await _bias(state_no_sim, raw, device=device)
+        reply = await _bias(unpaired_state_no_sim, raw, device=device)
         assert not reply.get("failures"), (device, reply)
         (value,) = [entry["value"] for entry in reply["results"]["k"]["values"]]
         assert set(value["currents"]) == wanted, (device, value)
         assert not value["device_op_points"], (device, value)
-    reply = await _bias(state_no_sim, raw, device="mtail")
+    reply = await _bias(unpaired_state_no_sim, raw, device="mtail")
     assert not reply.get("failures"), reply
     (value,) = [entry["value"] for entry in reply["results"]["k"]["values"]]
     assert not value["currents"] and value["device_op_points"], value

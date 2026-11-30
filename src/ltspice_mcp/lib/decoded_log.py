@@ -17,7 +17,9 @@ from typing import Any, Generic, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from ltspice_mcp.errors import ResultError
+from ltspice_mcp.lib.log_pairing import NO_RAW, LogPairing
 from ltspice_mcp.lib.log_types import (
+    LOG_OF_ANOTHER_RUN,
     LOG_SECTIONS,
     LogDiagnostics,
     LogSectionName,
@@ -86,6 +88,22 @@ class _FraMargin(_Record):
     phase_margin_digit_deg: float
 
 
+class _Pairing(_Record):
+    status: Literal["agrees", "other_run", "not_checked"]
+    reason: (
+        Literal[
+            "check_off",
+            "simulator_not_covered",
+            "simulator_unknown",
+            "raw_names_no_run",
+            "log_names_no_run",
+        ]
+        | None
+    ) = None
+    raw_names: str | None = None
+    log_names: str | None = None
+
+
 class _Manifest(_Record):
     version: int = Field(ge=1, le=1)
     capture_facts: CapturedInputs
@@ -100,6 +118,9 @@ class _Manifest(_Record):
     native_tables: _Section[list[NativeTableBlock]]
     fra_margins: _Section[list[_FraMargin]]
     error_context: _Section[str]
+    #: Whether the log is the log of the raw read beside it
+    #: (``log_pairing.pair_log``); absent when the log was read alone.
+    log_pairing: _Pairing | None = None
 
 
 def _check_json(value: Any, active: set[int]) -> None:
@@ -361,6 +382,15 @@ class DecodedLog:
         ):
             raise ValueError("Log scan must cover all captured log/console bytes completely")
         facts = validated.model_dump(mode="json")
+        pairing = facts.pop("log_pairing")
+        if pairing is not None:
+            if (pairing["reason"] is None) == (pairing["status"] == "not_checked") or (
+                pairing["log_names"] is None
+            ) == (pairing["status"] == "other_run"):
+                raise ValueError("Log pairing fields contradict its status")
+            if "log" in captured.absent:
+                raise ValueError("Only a captured log can be paired with a raw")
+            facts["log_pairing"] = {k: v for k, v in pairing.items() if v is not None}
         _check_sections(facts, captured)
         object.__setattr__(self, "_facts", facts)
         object.__setattr__(self, "_captured", captured)
@@ -392,11 +422,24 @@ class DecodedLog:
             raise ValueError(f"Unknown log section: {name}")
         return copy.deepcopy(self._facts[name])
 
+    @property
+    def pairing(self) -> LogPairing:
+        """Whether this log is the log of the raw read beside it
+        (``log_pairing.pair_log``, decided in the parser worker); ``no_raw``
+        when it was read alone."""
+        record = self._facts.get("log_pairing")
+        return NO_RAW if record is None else LogPairing(**record)
+
     def value(self, name: LogSectionName) -> Any:
-        """Return detached parsed/absent facts, raising on a section decode error."""
+        """Return detached parsed/absent facts, raising on a section decode error.
+        A log of another run refuses every section with its own message, which
+        names both runs and the fix."""
         section = self.section(name)
         if section["status"] == "error":
-            raise ResultError(f"Log section {name!r} failed: {section['error']['message']}")
+            error = section["error"]
+            if error["type"] == LOG_OF_ANOTHER_RUN:
+                raise ResultError(error["message"])
+            raise ResultError(f"Log section {name!r} failed: {error['message']}")
         return section["value"]
 
     def as_dict(self) -> dict[str, Any]:

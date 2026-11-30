@@ -520,6 +520,14 @@ _SETTINGS: tuple[_Setting, ...] = (
         from_env=_env_bool("LTSPICE_MCP_OPEN_PLOT"),
     ),
     _Setting(
+        field="check_log_pairing",
+        section="analysis",
+        key="check_log_pairing",
+        from_toml=_toml_bool("analysis.check_log_pairing"),
+        env="LTSPICE_MCP_CHECK_LOG_PAIRING",
+        from_env=_env_bool("LTSPICE_MCP_CHECK_LOG_PAIRING"),
+    ),
+    _Setting(
         field="attach_plot",
         section="analysis",
         key="attach_plot",
@@ -748,6 +756,12 @@ class ServerConfig:
     window when the client cannot show it in-chat. A call's own ``open`` wins.
     Set false in a terminal session that should only get the file path.
     ``[analysis] open_plot``."""
+
+    check_log_pairing: bool = True
+    """Whether a results file read by path is checked against the log of its
+    name: when the two name different runs, nothing is read from the log and
+    the reply says so. Set false to read such a log as before.
+    ``[analysis] check_log_pairing``."""
 
     attach_plot: bool = False
     """Whether ``plot_waveform`` attaches a static PNG of the chart for a vision
@@ -1097,6 +1111,8 @@ def generate_default_config(path: Path) -> None:
         comment("Open plot_waveform's chart in a local browser window (a call's open wins)")
     )
     _shown_default(analysis, "open_plot")
+    analysis.add(comment("Read nothing from a log that names another run than the raw beside it"))
+    _shown_default(analysis, "check_log_pairing")
     analysis.add(comment("Attach a PNG of plot_waveform's chart for a vision model (needs the"))
     analysis.add(comment("raster extra; a call's attach_plot wins)"))
     _shown_default(analysis, "attach_plot")

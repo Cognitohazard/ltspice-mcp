@@ -86,6 +86,9 @@ _ALLOWED: dict[str, str] = {
     "errors.py:compact_validation_error": (
         "a refusal's sample of validation errors, ending in 'and N more'"
     ),
+    "lib/log_pairing.py:shown_name": (
+        "cuts one run name, a string and not a list, and its mark says the name's full length"
+    ),
     "lib/step_values.py:listed": (
         "a refusal's sample of steps, step values or axes, ending in '(N in all)'"
     ),

@@ -206,6 +206,7 @@ def load_artifacts_sync(
             "metadata_bytes": METADATA_BYTES,
         },
         "chosen": chosen,
+        "check_log_pairing": state.config.check_log_pairing,
     }
     try:
         _check_active(deadline, cancel)
