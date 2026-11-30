@@ -74,6 +74,7 @@ from ltspice_mcp.lib.result_observations import (
     compressed_xvii_observation,
     deck_ngspice_interp,
     deck_tran_max_step,
+    eight_bit_names_observation,
     log_pairing_observation,
 )
 from ltspice_mcp.lib.simulator import dialect_for_simulator_name
@@ -588,8 +589,9 @@ def read_observations(
     source's own (a stopped case's ``partial_raw``), whether the log beside
     it is its run's (``result_observations.log_pairing_observation``),
     whether waveform compression left a transient coarse
-    (:func:`coarse_waveform`), and which signals and window a selective read
-    kept. Blocking: it may read the deck.
+    (:func:`coarse_waveform`), whether a name it shows was read as 8-bit text
+    (``result_observations.eight_bit_names_observation``), and which signals
+    and window a selective read kept. Blocking: it may read the deck.
 
     A stepped plot takes its steps' values from the log, so its read takes
     something from the log; a caller whose reply reads the log for more
@@ -610,6 +612,8 @@ def read_observations(
     found = None if source.window is not None else coarse_waveform(source, raw)
     case_id = (source.identity or {}).get("case_id")
     label = str(case_id) if case_id else (source.raw.name if source.raw else "this run")
+    if (names := eight_bit_names_observation([(label, raw.header)], run_cap=1)) is not None:
+        observations.append(dict(names))
     if found is not None:
         observations.append(dict(coarse_waveform_observation([(label, found)], run_cap=1)))
     elif compression_drops_points(source, raw):

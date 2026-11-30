@@ -230,6 +230,18 @@ def decode_spice_bytes_strictly(raw: bytes) -> tuple[str, str]:
     return _decode(raw, "strict")
 
 
+def eight_bit_codec(raw: bytes, otherwise: str) -> str:
+    """``WHOLE_BYTE_CP1252`` where a deck holding ``raw`` reads as 8-bit text
+    (``decode_spice_bytes_with_encoding`` names ``cp1252``), else ``otherwise``.
+
+    A reader that opens text by codec name, such as a results file's header
+    (``raw_header``, ``raw_parser``), asks this so it reads the bytes as a
+    deck of the same bytes reads them.
+    """
+    _, codec = decode_spice_bytes_with_encoding(raw)
+    return WHOLE_BYTE_CP1252 if codec == "cp1252" else otherwise
+
+
 def sheet_codec(raw: bytes) -> str | None:
     """The codec a reader that opens a sheet by codec name opens ``raw`` with,
     so it reads the text ``decode_spice_bytes_strictly`` does; None where the
@@ -260,10 +272,14 @@ def sheet_codec(raw: bytes) -> str | None:
 #: the sheet, the deck, or a file the deck includes. Each names itself in the
 #: statement of an 8-bit reading, in this order.
 CircuitPart = Literal["sheet", "deck", "include"]
+#: The text an 8-bit reading is stated of: a part of the circuit, or the names
+#: a results file's header gives (``result_observations.eight_bit_names_observation``).
+ReadText = Literal["sheet", "deck", "include", "results file's header"]
 _PART_PHRASES: dict[str, str] = {
     "sheet": "the sheet",
     "deck": "the deck",
     "include": "a file the deck includes",
+    "results file's header": "the results file's header",
 }
 
 #: The parts of the circuit the current tool call read as 8-bit text with
@@ -274,19 +290,20 @@ _EIGHT_BIT_READS: ContextVar[dict[str | None, set[str]] | None] = ContextVar(
 )
 
 
-def eight_bit_reading_note(raw: bytes, codec: str, *, part: CircuitPart = "sheet") -> str | None:
-    """What a reply says of a circuit file read as 8-bit text with bytes above 0x7F, or None.
+def eight_bit_reading_note(raw: bytes, codec: str, *, of: ReadText = "sheet") -> str | None:
+    """What a reply says of text read as 8-bit with bytes above 0x7F, or None.
 
     The one test of such a reading. ``codec`` is the name the decoder gave
     (``cp1252``) or the one the schematic editor opens a sheet with
     (``WHOLE_BYTE_CP1252``). Such a file names no code page, and these bytes
     read as Windows-1252 here. Where they were written in another code page,
-    the characters shown are not the ones written, though an edit keeps their
-    bytes.
+    the characters shown are not the ones written, though an edit of a sheet
+    keeps their bytes. ``of`` names the text read: a part of the circuit
+    (``CircuitPart``) or a results file's header.
     """
     if codec not in (WHOLE_BYTE_CP1252, "cp1252") or raw.isascii():
         return None
-    return _eight_bit_statement({part})
+    return _eight_bit_statement({of})
 
 
 def _eight_bit_statement(parts: set[str]) -> str:
@@ -346,7 +363,7 @@ def note_reading(
 ) -> str | None:
     """:func:`eight_bit_reading_note` of a circuit file, recorded for the
     reply of the call reading it (:func:`recording_eight_bit_reads`)."""
-    note = eight_bit_reading_note(raw, codec, part=part)
+    note = eight_bit_reading_note(raw, codec, of=part)
     reads = _EIGHT_BIT_READS.get()
     if note is not None and reads is not None:
         # Only the deck: a model file staged beside an export is not the sheet.

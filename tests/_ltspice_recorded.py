@@ -127,15 +127,6 @@ def refused_raws(build: str) -> frozenset[str]:
     )
 
 
-#: Stepped XVII text raws of a noise analysis whose plot name holds the byte
-#: 0xBD, which the raw header check refuses as an invalid encoding. A test
-#: over every stepped raw expects each to be refused, so a fix fails it until
-#: the raw leaves this set.
-HEADER_REFUSES_CODE_PAGE_PLOT_NAME = frozenset(
-    ("ltspice17", f"raw/layout_grid_text_noise_{axis}")
-    for axis in ("model", "param", "source", "temp")
-)
-
 #: A stepped XVII noise raw that declares 2 points and holds 3 records, which
 #: the raw header check refuses at the plot boundary.
 HEADER_REFUSES_MORE_RECORDS_THAN_POINTS = frozenset(
@@ -144,7 +135,7 @@ HEADER_REFUSES_MORE_RECORDS_THAN_POINTS = frozenset(
 
 #: Every recorded raw the header check refuses, which a test over every
 #: stepped raw expects refused.
-HEADER_REFUSED = HEADER_REFUSES_CODE_PAGE_PLOT_NAME | HEADER_REFUSES_MORE_RECORDS_THAN_POINTS
+HEADER_REFUSED = HEADER_REFUSES_MORE_RECORDS_THAN_POINTS
 
 
 def entry(build: str, case_id: str) -> dict[str, Any]:

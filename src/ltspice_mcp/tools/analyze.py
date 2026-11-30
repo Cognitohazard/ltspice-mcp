@@ -86,6 +86,7 @@ from ltspice_mcp.lib.projection import (
     project_row,
     resolve_field_paths,
 )
+from ltspice_mcp.lib.raw_header import RawPlotHeader
 from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     may_hold_compressed_transient,
@@ -113,6 +114,7 @@ from ltspice_mcp.lib.result_observations import (
     coarse_waveform_observation,
     compressed_xvii_observation,
     deck_observation_inputs,
+    eight_bit_names_observation,
     log_pairing_observation,
     measurements_failed_in_every_run,
 )
@@ -1204,34 +1206,40 @@ async def _may_be_coarse(source: services.AnalysisSource) -> bool:
     return source.plot_index != 0 or await asyncio.to_thread(may_hold_compressed_transient, raw)
 
 
-def _coarse_waveform_observations(
+def _raw_observations(
     runs: list[_ResolvedRun],
     captures: Mapping[_CaptureKey, ParsedArtifacts],
     *,
     samples: bool = True,
 ) -> list[Observation]:
     """The transient runs a unit read that waveform compression left coarse,
-    and the LTspice XVII ones it saved compressed that are not coarse
-    (``services.compression_drops_points``).
+    the LTspice XVII ones it saved compressed that are not coarse
+    (``services.compression_drops_points``), and the runs whose names were
+    read as 8-bit text (``eight_bit_names_observation``).
 
-    Every value read from such a run is interpolated across its gaps. Only a
+    Every value read from a coarse run is interpolated across its gaps. Only a
     run whose samples were read has them to look at; the evidence is the first
     such run's. A unit that read only the log (the measurements recipe) took
     no samples, so it is told only of a coarse run.
     """
     coarse: list[tuple[str, dict[str, float]]] = []
     dropped: list[str] = []
+    eight_bit: list[tuple[str, RawPlotHeader]] = []
+    observations = []
     for run in runs:
         artifacts = captures.get(_capture_key(run.source))
         if artifacts is None or artifacts.raw is None:
             continue
         with contextlib.suppress(ResultError):
             raw = services.select_raw(artifacts, run.source.plot_index)
+            eight_bit.append((run.label, raw.header))
             if (found := services.coarse_waveform(run.source, raw)) is not None:
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
                 dropped.append(run.label)
-    observations = []
+    names = eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    if names is not None:
+        observations.append(Observation.of(names))
     if coarse:
         observations.append(
             Observation.of(coarse_waveform_observation(coarse, run_cap=_SOLVE_FAILURE_RUN_CAP))
@@ -4275,7 +4283,7 @@ async def _evaluate_unit(
     observations.extend(
         await asyncio.to_thread(
             functools.partial(
-                _coarse_waveform_observations,
+                _raw_observations,
                 samples=not isinstance(recipe, MeasurementsRecipe),
             ),
             eligible_runs,

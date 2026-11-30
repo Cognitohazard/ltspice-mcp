@@ -44,7 +44,7 @@ def statement(raw: bytes, part: str) -> str:
     note = (
         eight_bit_reading_note(raw, WHOLE_BYTE_CP1252)
         if part == "sheet"
-        else eight_bit_reading_note(raw, "cp1252", part="deck")
+        else eight_bit_reading_note(raw, "cp1252", of="deck")
     )
     assert note is not None
     return note
