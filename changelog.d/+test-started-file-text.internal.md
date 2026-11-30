@@ -1,0 +1,1 @@
+The parser tests wait for the text of the file a worker writes when it starts, not for the file to exist, so a test can no longer read the file empty; the suite check that refuses a wait on a file's existence now also sees a path built by a call.

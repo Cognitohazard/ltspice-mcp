@@ -23,6 +23,7 @@ from types import ModuleType
 
 import psutil
 import pytest
+import pytest_asyncio
 from spicelib import AscEditor
 
 from ltspice_mcp.api import RawResult, _detach
@@ -83,6 +84,8 @@ def digest_within_limits(path: Path, dialect: str | None = None) -> str | None:
     return result_digest(
         path, dialect, limits=raw_limits(4096), deadline=time.monotonic() + LIVENESS_S
     )
+
+
 _FIXTURE_SYMBOLS = SUITE_LIBRARY_DIR
 _FIXTURE_DRAFT = FIXTURES_DIR / "Draft1.asc"
 
@@ -1548,6 +1551,67 @@ def config(work_dir: Path) -> ServerConfig:
         write_config=False,
         symbol_paths=[_FIXTURE_SYMBOLS],
     )
+
+
+@pytest.fixture(autouse=True)
+def _settle_sessions(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Stop and settle, at teardown, every session an async test created.
+
+    A test that returns while a job it started is still running leaves the
+    job's launch thread behind. The test's event loop closes and cancels the
+    job's coroutine, but not that thread, which then submits the run to the
+    simulator and parses its log after the test's ``monkeypatch`` patches are
+    undone, inside whichever test runs next. So each ``SessionState`` an async
+    test creates is recorded here, and at teardown, on the test's own loop and
+    before its ``monkeypatch`` patches are undone (this fixture requests
+    ``monkeypatch``), its running jobs are stopped the way a server shutdown
+    stops them and its work is awaited through ``settled()``.
+
+    A sync test has no loop to settle on, and a test on a module-scoped loop
+    shares its sessions with the other tests of the module, so both are left
+    alone, as is a session with work on another loop (a ``SyncApi`` call's
+    own), which cannot be awaited from this one.
+    """
+    if not pytest_asyncio.is_async_test(request.node):
+        yield
+        return
+    if "_function_scoped_runner" not in request.fixturenames:
+        if not any(name.endswith("_scoped_runner") for name in request.fixturenames):
+            pytest.fail(
+                "no pytest-asyncio runner found for an async test; its sessions would not be settled"
+            )
+        yield
+        return
+    runner = request.getfixturevalue("_function_scoped_runner")
+    created: list[SessionState] = []
+    create = SessionState.create.__func__  # type: ignore[attr-defined]
+
+    def recorded(cls: type[SessionState], *args: typing.Any, **kwargs: typing.Any) -> SessionState:
+        state = create(cls, *args, **kwargs)
+        created.append(state)
+        return state
+
+    monkeypatch.setattr(SessionState, "create", classmethod(recorded))
+    yield
+
+    async def stop_and_settle() -> None:
+        loop = asyncio.get_running_loop()
+        for state in created:
+            pending = state.pending()
+            if not pending or any(task.get_loop() is not loop for task in pending):
+                continue
+            try:
+                async with asyncio.timeout(LIVENESS_S):
+                    await state.job_registry.cancel_running(state.runners, state)
+                    await state.settled()
+            except TimeoutError:
+                pytest.fail(
+                    f"the work of the session in {state.working_dir} did not settle at teardown"
+                )
+
+    runner.run(stop_and_settle())
 
 
 @pytest.fixture
