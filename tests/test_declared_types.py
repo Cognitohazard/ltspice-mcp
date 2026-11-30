@@ -208,7 +208,7 @@ def test_an_ngspice_transient_holds_no_port_current_and_only_known_types(tmp_pat
 #: The scopes outside the table that name two or more declared types in one
 #: collection, each with the other question it answers.
 _NOT_A_TABLE = {
-    ("lib/raw_header.py", "leading_parameters"): "which variables hold a step's stepped values",
+    ("lib/raw_header.py", "<module>"): "which declared types are a stepped value",
     ("lib/result_kinds.py", "plot_analysis"): "which analysis a plot's axis says it is",
     ("lib/result_kinds.py", "sampled_axis"): "whether a plot has a sampled axis",
     ("lib/spice_validator.py", "<module>"): "the words a deck's analysis card sweeps",

@@ -983,3 +983,20 @@ async def test_the_replaying_stand_in_leaves_the_log_read_to_the_runner(
     assert _row_diagnostics(row) == EXPECTED["ltspice26"]
     (read,) = [source for source in reads if source.log == Path(row["log"])]
     assert read.raw is None
+
+
+def test_a_form_feed_is_no_line_break_in_the_console_capture(tmp_path: Path):
+    """The lines folded in from a run's console capture (``.exe.log``) break
+    where the log's own lines do, so a card LTspice read through a form feed
+    is one line whichever file it came from."""
+    text = read_spice_text(rec.FIXTURES / "ltspice26" / "deck" / "card_grid_form_feed.log")
+    in_log = tmp_path / "in_log.log"
+    in_log.write_text(text, encoding="utf-8")
+    in_capture = tmp_path / "in_capture.log"
+    in_capture.write_text("", encoding="utf-8")
+    in_capture.with_suffix(".exe.log").write_text(text, encoding="utf-8")
+    from_log = extract_log_diagnostics(in_log)
+    from_capture = extract_log_diagnostics(in_capture)
+    assert from_log["errors"]
+    assert from_capture["errors"] == from_log["errors"]
+    assert from_capture["warnings"] == from_log["warnings"]

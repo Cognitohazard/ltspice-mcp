@@ -198,12 +198,21 @@ class RawPlotHeader:
         return self.variables[0].declared_type if self.variables else ""
 
 
+#: The declared types of a stepped value: LTspice declares a stepped parameter
+#: ``param``, a stepped temperature ``temperature``, and the axis of a run
+#: stepped over a diode's model parameter with the model's kind, ``d``
+#: (recorded: ``raw/step_ac_one_freq``, ``raw/step_temp_op``,
+#: ``raw/layout_grid_op_model``). ``trace_names.DECLARED_TYPES`` reads a trace
+#: of each as a stepped value with no unit.
+STEPPED_VALUE_TYPES = ("param", "temperature", "d")
+
+
 def leading_parameters(plot: RawPlotHeader) -> list[int]:
     """The variables a stepped plot opens with that hold the stepped parameters
-    (LTspice declares them ``param``, and a stepped temperature ``temperature``)."""
+    (those of a type in :data:`STEPPED_VALUE_TYPES`)."""
     leading: list[int] = []
     for variable in plot.variables:
-        if variable.declared_type.casefold() not in ("param", "temperature"):
+        if variable.declared_type.casefold() not in STEPPED_VALUE_TYPES:
             break
         leading.append(variable.index)
     return leading

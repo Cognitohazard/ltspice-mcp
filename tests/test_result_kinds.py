@@ -79,24 +79,15 @@ def test_a_recording_decodes_as_the_kind_that_names_it(
 
 _STEPPED_OPS = ("op", "text_op", "tf", "text_tf", "ac_one", "noise_one")
 
-#: Stepped raws whose first variable holds a stepped source or model
-#: parameter, which ``raw_header.leading_parameters`` does not take for a step
-#: variable (it takes one LTspice declares ``param`` or ``temperature``), so
-#: they decode with no kind. A fix fails the test until the raw leaves this set.
-LEADING_SOURCE_OR_MODEL_STEP_HAS_NO_KIND = frozenset(
-    {
-        *(
-            ("ltspice26", f"raw/layout_grid_{analysis}_{axis}")
-            for analysis in _STEPPED_OPS
-            for axis in ("model", "source")
-        ),
-        *(
-            ("ltspice17", f"raw/layout_grid_{analysis}_{axis}")
-            for analysis in _STEPPED_OPS
-            for axis in ("model", "source")
-            if (analysis, axis) != ("noise_one", "model")
-        ),
-    }
+#: Stepped raws whose first variable holds a stepped source's value, which
+#: LTspice declares with the source's quantity (``voltage``) and
+#: ``raw_header.leading_parameters`` does not take for a step variable (it takes
+#: one of a type in ``raw_header.STEPPED_VALUE_TYPES``), so they decode with no
+#: kind. A fix fails the test until the raw leaves this set.
+LEADING_SOURCE_STEP_HAS_NO_KIND = frozenset(
+    ("ltspice" + build, f"raw/layout_grid_{analysis}_source")
+    for build in ("26", "17")
+    for analysis in _STEPPED_OPS
 )
 
 
@@ -107,7 +98,7 @@ def test_every_stepped_recording_is_of_a_kind(build: str, stem: str, tmp_path: P
             rec.decode(build, stem, tmp_path)
         return
     kind = rec.decode(build, stem, tmp_path).raw.descriptor.stepped_kind
-    if (build, stem) in LEADING_SOURCE_OR_MODEL_STEP_HAS_NO_KIND:
+    if (build, stem) in LEADING_SOURCE_STEP_HAS_NO_KIND:
         assert kind is None
     else:
         assert kind is not None
@@ -116,7 +107,7 @@ def test_every_stepped_recording_is_of_a_kind(build: str, stem: str, tmp_path: P
 def test_each_raw_pinned_without_a_kind_is_a_stepped_recording():
     """The pins name only raws the test above runs, so they can only shrink."""
     stepped = set(_stepped_raws())
-    assert stepped >= LEADING_SOURCE_OR_MODEL_STEP_HAS_NO_KIND
+    assert stepped >= LEADING_SOURCE_STEP_HAS_NO_KIND
     assert stepped >= rec.HEADER_REFUSED
 
 

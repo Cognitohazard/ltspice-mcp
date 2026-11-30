@@ -5879,14 +5879,7 @@ cases = ["raw/layout_grid_tran_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
 raw = { analysis = "tran", compression = "on", steps = 2 }
-"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 }, differs = [
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: a stepped_run_op names no step" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind takes the one point for a stepped_run_op, which nothing marks as a step" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-] }
+"op.raw" = { analysis = "op", file = "op_beside", kind = { ltspice26 = "stepped_run_op", ltspice17 = "stepped_op" }, steps = { ltspice26 = 0, ltspice17 = 1 } }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_ac_temp"]
@@ -5965,20 +5958,7 @@ raw = { analysis = "op", steps = 3, differs = [
 cases = ["raw/layout_grid_op_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-] }
+raw = { analysis = "op", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_tf_temp"]
@@ -6009,20 +5989,7 @@ raw = { analysis = "tf", steps = 3, differs = [
 cases = ["raw/layout_grid_tf_model"]
 at = { stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
-] }
+raw = { analysis = "tf", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_fra_temp"]
@@ -6077,20 +6044,7 @@ raw = { analysis = "ac", steps = 3, differs = [
 cases = ["raw/layout_grid_ac_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
-raw = { analysis = "ac", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-] }
+raw = { analysis = "ac", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_noise_one_temp"]
@@ -6122,12 +6076,6 @@ cases = ["raw/layout_grid_noise_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
 raw = { analysis = "noise", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
     { build = "ltspice17", route = "header analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
     { build = "ltspice17", route = "header dialect", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
     { build = "ltspice17", route = "header double", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
@@ -6443,20 +6391,7 @@ raw = { analysis = "op", steps = 3, differs = [
 cases = ["raw/layout_grid_text_op_model"]
 at = { storage = "text", stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "op", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "analyze_results refuses the plot: the decoder found no steps in it (see decoded steps)" },
-] }
+raw = { analysis = "op", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_tf_no"]
@@ -6499,20 +6434,7 @@ raw = { analysis = "tf", steps = 3, differs = [
 cases = ["raw/layout_grid_text_tf_model"]
 at = { storage = "text", stepped = "model" }
 [grid.results-layout.cell.items]
-raw = { analysis = "tf", steps = 2, differs = [
-    { build = "ltspice26", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice26", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice26", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
-    { build = "ltspice17", route = "header stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "decoded steps", reason = "the decoder splits no steps: the plot has no stepped kind (the stepped model parameter (is d) leads it, which raw_header.leading_parameters does not take)" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "api stepped kind", reason = "the stepped model parameter (is d) leads the plot, and raw_header.leading_parameters takes a leading variable only of type param or temperature, so stepped_kind finds no kind" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "inspect's table view refuses the plot (Step boundaries are unresolved): the decoder found no steps (see decoded steps)" },
-] }
+raw = { analysis = "tf", steps = 2 }
 
 [[grid.results-layout.cell]]
 cases = ["raw/layout_grid_text_fra_no"]

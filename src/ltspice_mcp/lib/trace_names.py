@@ -36,7 +36,7 @@ from ltspice_mcp.lib.device_names import (
     trace_keys,  # noqa: TID251 - names read literally, then told apart by an X
     writes_xvii_command,
 )
-from ltspice_mcp.lib.raw_header import RawPlotHeader, leading_parameters
+from ltspice_mcp.lib.raw_header import STEPPED_VALUE_TYPES, RawPlotHeader, leading_parameters
 from ltspice_mcp.lib.result_kinds import header_analysis, step_variables
 
 #: A node-pair voltage ``V(a,b)``. SPICE syntax names it, but no simulator
@@ -90,9 +90,7 @@ DECLARED_TYPES: dict[str, tuple[TraceQuantity, str | None]] = {
     "current-density": ("other", "A/√Hz"),
     "gain": ("other", None),
     "transfer": ("other", None),
-    "param": ("other", None),
-    "d": ("other", None),
-    "temperature": ("other", None),
+    **{stepped: ("other", None) for stepped in STEPPED_VALUE_TYPES},
 }
 
 

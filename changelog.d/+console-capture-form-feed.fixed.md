@@ -1,0 +1,1 @@
+A line of LTspice's console capture (`.exe.log`) that holds a form feed is now read as the same line in the run's `.log` is: the capture was split into lines at the form feed, so its errors and warnings could differ from the log's.

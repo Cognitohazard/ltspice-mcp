@@ -896,8 +896,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
         # diagnostic to both streams; avoid double-reporting), separated by a
         # blank line so the parse-error block lookahead below can't stitch a
         # caret/source block across the two-file boundary.
-        seen = set(content.splitlines())
-        extra = [ln for ln in exe_content.splitlines() if ln not in seen]
+        seen = set(log_lines(content))
+        extra = [ln for ln in log_lines(exe_content) if ln not in seen]
         if extra:
             content = content + "\n\n" + "\n".join(extra)
 

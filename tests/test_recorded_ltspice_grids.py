@@ -48,9 +48,9 @@ GRIDS = grids()
 #: card is not recorded.
 #:
 #: log-condition: of the rules, simulator_error has no line on LTspice 26,
-#: and simulator_warning and deck_error.xvii.1 none on XVII: no recording
-#: shows a build write a line that only they take, so they claim the build on
-#: no evidence. The deck written for the last (log/cond_grid_model_value_word)
+#: and deck_error.xvii.1 none on XVII: no recording shows a build write a
+#: line that only they take, so they claim the build on no evidence. The deck
+#: written for the last (log/cond_grid_model_value_word)
 #: gives XVII an unrecognized model parameter instead; two decks of behaviour
 #: log-line-error wait for a recording run to give it the line.
 #:
@@ -93,7 +93,7 @@ UNRECORDED: dict[str, dict[str, int]] = {
     "value-number": {"ltspice26": 0, "ltspice17": 0},
     "expression-value": {"ltspice26": 0, "ltspice17": 0},
     "printed-measurement": {"ltspice26": 15, "ltspice17": 112},
-    "log-condition": {"ltspice26": 1, "ltspice17": 2},
+    "log-condition": {"ltspice26": 1, "ltspice17": 1},
     "step-value": {"ltspice26": 0, "ltspice17": 0},
     "results-layout": {"ltspice26": 0, "ltspice17": 2},
     "trace-name": {"ltspice26": 0, "ltspice17": 0},
