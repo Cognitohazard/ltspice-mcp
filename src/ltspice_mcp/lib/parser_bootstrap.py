@@ -122,7 +122,9 @@ def _error(
     if directory is None:
         return
     # Serialize after truncating, then shrink further for JSON escaping overhead.
-    message = f"{type(error).__name__}: {error}"[:limit]
+    # A refusal kept under its own class still names the class it was told as.
+    name = getattr(type(error), "parser_type_name", None)
+    message = f"{name if isinstance(name, str) else type(error).__name__}: {error}"[:limit]
     # An error the caller is told about as it is (a read too large, a signal
     # not in the result) names its own code, and its message is its own words.
     named = getattr(type(error), "parser_code", None)

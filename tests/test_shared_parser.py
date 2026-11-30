@@ -22,7 +22,12 @@ import numpy as np
 import psutil
 import pytest
 
-from ltspice_mcp.errors import PathSecurityError, ResultError, ResultHoldsNoPointError
+from ltspice_mcp.errors import (
+    PathSecurityError,
+    ResultError,
+    ResultHoldsNoPointError,
+    error_hint,
+)
 from ltspice_mcp.lib import parser_process, parser_service, services
 from ltspice_mcp.lib.parser_process import (
     JsonValue,
@@ -280,7 +285,9 @@ def test_an_idle_worker_that_died_is_replaced_for_the_next_read(
 ):
     """The tree's worker is killed between reads: the next read is served by a
     new worker, with no error."""
-    services.load_raw_sync(source(write_raw(work_dir / "one.raw", 1.0), state_no_sim), state_no_sim)
+    services.load_raw_sync(
+        source(write_raw(work_dir / "one.raw", 1.0), state_no_sim), state_no_sim
+    )
     pid = _worker_pid(state_no_sim)
     assert pid is not None
     tree = state_no_sim.results._warm._tree
@@ -506,6 +513,109 @@ def test_a_refusal_the_worker_classified_keeps_its_worker(
     assert _worker_pid(state_no_sim) == pid
 
 
+def _kept_refusal(kind: str, work_dir: Path, state: SessionState) -> Any:
+    """A read the worker refuses from its own check, before it opens a source
+    (a job's RAW that is gone) or from the bytes of a header it reads (a line
+    cut short)."""
+    if kind == "missing_raw":
+        # A job's own artifact is not asked for in the parent, so the worker is.
+        return replace(source(work_dir / "gone.raw", state), trusted_job_artifact=True)
+    path = work_dir / "cut.raw"
+    path.write_bytes(b"Title: cut short\nDate: recorded")
+    return source(path, state)
+
+
+# What the caller is told, taken from the reads before these refusals kept the
+# worker: the same class, words, code and hint.
+_TOLD = {
+    "missing_raw": "FileNotFoundError: Requested RAW file is unavailable",
+    "bad_header": "RawHeaderError: RAW plot 0, byte 31: truncated line or missing line ending",
+}
+
+
+@pytest.mark.parametrize("kind", ["missing_raw", "bad_header"])
+def test_a_kept_refusal_tells_the_caller_what_it_told_before(state_no_sim, work_dir, kind):
+    refused = _kept_refusal(kind, work_dir, state_no_sim)
+    with pytest.raises(ResultError) as raised:
+        services.load_raw_sync(refused, state_no_sim)
+    assert type(raised.value) is ResultError
+    assert str(raised.value) == f"Failed to parse result file {refused.raw}: {_TOLD[kind]}"
+    assert raised.value.code == "result_unreadable"
+    assert error_hint(raised.value) == error_hint(ResultError("any"))
+    assert isinstance(raised.value.__cause__, ParserProcessError)
+    assert raised.value.__cause__.code == "worker_error"
+
+
+def _good_reads(state: SessionState, work_dir: Path) -> list[Any]:
+    a = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+    b = write_raw(work_dir / "b.raw", 5.0)
+    return [services.load_raw_sync(source(path, state), state) for path in (a, b)]
+
+
+@pytest.mark.parametrize("kind", ["missing_raw", "bad_header"])
+def test_a_kept_refusal_leaves_its_worker_as_a_new_one(
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser, kind
+):
+    """Hard case 10: a refused read, then good reads on the same worker, which
+    equal a new worker's reads array for array; on Linux the worker holds the
+    same files before and after the refusal."""
+    first = _good_reads(state_no_sim, work_dir)
+    pid = _worker_pid(state_no_sim)
+    assert pid is not None
+    before = _fds(pid) if sys.platform == "linux" else None
+    with pytest.raises(ResultError):
+        services.load_raw_sync(_kept_refusal(kind, work_dir, state_no_sim), state_no_sim)
+    assert _worker_pid(state_no_sim) == pid
+    if before is not None:
+        assert _fds(pid) == before
+    for path in work_dir.glob("*.raw"):
+        os.utime(path)  # Read again by the worker, not from the stamp index.
+    kept = _good_reads(state_no_sim, work_dir)
+    assert _worker_pid(state_no_sim) == pid
+    assert state_no_sim.results._warm.close()
+    fresh = _session(config, tmp_path_factory, "fresh")
+    new = _good_reads(fresh, fresh.config.working_dir)
+    assert _worker_pid(fresh) not in (None, pid)
+    for read in (first, kept):
+        for one, other in zip(read, new, strict=True):
+            assert one.get_trace_names() == other.get_trace_names()
+            assert one.raw_params == other.raw_params
+            for name in one.get_trace_names():
+                np.testing.assert_array_equal(one.get_wave(name), other.get_wave(name))
+
+
+@pytest.mark.parametrize("kind", ["missing_raw", "bad_header"])
+@pytest.mark.parametrize("check", ["calls", "contained", "held"])
+def test_a_kept_refusal_is_held_to_the_checks_a_read_is(
+    state_no_sim, work_dir, monkeypatch, fresh_parser, kind, check
+):
+    """After a kept refusal the tree is retired as after a read: at its call
+    budget, when another process runs in it, or once it has grown."""
+    services.load_raw_sync(source(write_raw(work_dir / "good.raw"), state_no_sim), state_no_sim)
+    tree = state_no_sim.results._warm._tree
+    assert tree is not None
+    pid = tree.worker_pid
+    if check == "calls":
+        monkeypatch.setattr(parser_process, "WARM_CALLS", tree.calls + 1)
+    elif check == "contained":
+        monkeypatch.setattr(parser_process.ParserTree, "contained", lambda tree: False)
+    else:
+        assert tree.baseline is not None
+        monkeypatch.setattr(
+            tree, "baseline", tree.baseline - parser_service.PROCESS_LIMITS.memory_bytes
+        )
+    with pytest.raises(ResultError):
+        services.load_raw_sync(_kept_refusal(kind, work_dir, state_no_sim), state_no_sim)
+    if check != "calls":  # The budget is held as the next call starts.
+        monkeypatch.undo()
+    after = services.load_raw_sync(
+        source(write_raw(work_dir / "after.raw", 7.0), state_no_sim), state_no_sim
+    )
+    assert after.get_wave("v(out)")[0] == 7
+    assert _worker_pid(state_no_sim) not in (None, pid)
+    assert not process_running(pid)
+
+
 def test_a_request_the_worker_refuses_keeps_its_worker(tmp_path):
     if parser_refusal.REFUSAL is not None:
         pytest.skip(parser_refusal.REASON)
@@ -547,12 +657,15 @@ def test_a_call_that_ends_any_other_way_ends_its_worker(warm, parser_deadline_pa
     if ending in ("memory", "error", "unreadable", "unclassified"):
         with pytest.raises(ParserProcessError) as failed:
             warm.call({"mode": ending})
-        assert failed.value.code == {
-            "memory": "memory_limit",
-            "error": "worker_error",
-            "unreadable": "invalid_result",
-            "unclassified": "invalid_result",
-        }[ending]
+        assert (
+            failed.value.code
+            == {
+                "memory": "memory_limit",
+                "error": "worker_error",
+                "unreadable": "invalid_result",
+                "unclassified": "invalid_result",
+            }[ending]
+        )
     else:
         cancel = threading.Event()
         directory = warm.directory()
@@ -618,9 +731,7 @@ def test_a_session_shutting_down_leaves_the_tree_to_the_others(
 ):
     other = _session(config, tmp_path_factory, "other")
     services.load_raw_sync(source(write_raw(work_dir / "a.raw"), state_no_sim), state_no_sim)
-    services.load_raw_sync(
-        source(write_raw(other.config.working_dir / "b.raw"), other), other
-    )
+    services.load_raw_sync(source(write_raw(other.config.working_dir / "b.raw"), other), other)
     pid = _worker_pid(state_no_sim)
     assert pid is not None
     assert state_no_sim.results.close_parser()

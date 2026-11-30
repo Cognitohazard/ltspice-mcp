@@ -24,6 +24,7 @@ from ltspice_mcp.lib.parser_capture import (
     SourceFiles,
     capture_inputs,
     parser_cache_key,
+    unavailable_inputs,
 )
 from ltspice_mcp.lib.raw_header import (
     RawHeader,
@@ -41,6 +42,16 @@ class InputRefused(ValueError):
     worker stays as clean as a new one, so its tree is kept."""
 
     parser_keeps = True
+
+
+class RawUnavailable(FileNotFoundError):
+    """The requested RAW file is missing, found before the worker opens any
+    source, so the worker stays as clean as a new one and its tree is kept.
+    The capture asks again, for a file that goes after this check; that
+    refusal ends the worker. The caller is told of it as before."""
+
+    parser_keeps = True
+    parser_type_name = "FileNotFoundError"
 
 
 def _positive(value: Any, name: str) -> int:
@@ -166,6 +177,8 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         or any(not is_sha256(key) for key in keys)
     ):
         raise InputRefused("Parser cache keys must be bounded content identities")
+    if require_raw and sources.raw is not None and not sources.raw.exists():
+        raise RawUnavailable(unavailable_inputs({"raw": False}, require_raw=True))
     captured = capture_inputs(
         sources,
         directory,

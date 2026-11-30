@@ -725,9 +725,10 @@ class WarmParser:
     other end of a call, excess diagnostics or another process end the tree.
     A call that failed in the worker has its files read only after that end
     is confirmed, exactly as for a tree of its own; a reply its files do not
-    bear out is reported as read, and the tree is then ended. A tree that has served ``WARM_CALLS`` calls,
-    reached half of ``WARM_LIFETIME_S``, waited ``WARM_IDLE_S`` or grown more
-    than an eighth of its memory limit past its first reply is closed. One
+    bear out is reported as read, and the tree is then ended. A tree that has
+    served ``WARM_CALLS`` calls, reached half of ``WARM_LIFETIME_S``, waited
+    ``WARM_IDLE_S`` or grown more than an eighth of its memory limit past its
+    first reply is closed. One
     found dead before a request is sent is closed and replaced; a death after
     the request is written fails that call. Once any close of its trees cannot
     be confirmed, every later call of every session is refused with
@@ -980,7 +981,9 @@ _KEPT_REFUSALS = frozenset(
         "window_refused",
         "raw_holds_no_point",
         "raw_holds_no_signal",
-        "worker_error",  # A malformed request (the worker's InputRefused).
+        # A malformed request, a missing RAW or a header the reader refuses
+        # (InputRefused, RawUnavailable, RawHeaderRefused).
+        "worker_error",
     }
 )
 """The codes a worker's ``refused`` reply may carry and keep its tree."""
