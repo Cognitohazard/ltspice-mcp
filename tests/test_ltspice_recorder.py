@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import codecs
 import json
+import os
 import re
 import struct
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,7 @@ from ltspice_mcp.lib import pe_menu
 from tests import ltspice_recorder as recorder
 from tests._ltspice_recorded import installed_counterpart
 from tests._recorded_grids import grids, named_code_exists
+from tests.conftest import LIVENESS_S
 from tests.ltspice_recorder import (
     BEHAVIOUR_KEYS,
     FIXTURES,
@@ -897,3 +900,191 @@ class TestPlotCases:
             (32855, "Add trace\tCtrl+A"),
             (32914, "Save Plot Settings As..."),
         ]
+
+
+# --------------------------------------------------------------------------
+# A build's update prompt, met at the start of a window case
+# --------------------------------------------------------------------------
+
+#: A program that stands in for a build at the start of a window case: it puts
+#: up a message box titled by its first argument, with the buttons its second
+#: names (as MessageBoxW takes them) and the text its third gives, writes the
+#: button pressed to its report and exits with it. With no title it puts up
+#: nothing and exits 0.
+_PROMPTING_BUILD = r"""
+import ctypes, sys
+title, buttons, text, report = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+answer = ctypes.WinDLL("user32").MessageBoxW(None, text, title, buttons) if title else 0
+with open(report, "w", encoding="utf-8") as out:
+    out.write(str(answer))
+sys.exit(answer)
+"""
+_MB_OK, _MB_YESNO = 0, 4
+_IDNO = 7
+_QUESTION = (
+    "The last time your installation was updated was 48 days ago.\n   Do you want to update now?"
+)
+_PROMPT_TEXT = f"Web Sync\n{_QUESTION}"
+
+
+def _no_desktop_here() -> str | None:
+    """Why no window case can be driven here, or None when one can."""
+    if sys.platform != "win32":
+        return "a window case drives LTspice's window, which needs Windows"
+    from ltspice_mcp.lib.hidden_desktop import HiddenDesktop
+
+    with HiddenDesktop(f"ltspice-mcp-recorder-probe-{os.getpid()}") as made:
+        if not made.available:
+            return "Windows refuses this session a desktop of its own (it is not interactive)"
+    return None
+
+
+def _case_file(tmp_path: Path) -> recorder.Case:
+    (tmp_path / "inputs").mkdir()
+    inputs = _inputs(
+        tmp_path / "inputs",
+        "sheets/x.asc",
+        '[[case]]\nid = "sheets/x"\nbehaviour = "b"\nkind = "save"\nsource = "sheets/x.asc"\n',
+    )
+    return load_cases(inputs).case("sheets/x")
+
+
+@pytest.mark.parametrize("drive", ["drive_save", "drive_draw", "drive_plot"])
+class TestUpdatePromptInAWindowCase:
+    """A build whose last update check is old asks, in a box titled Web Sync,
+    whether to update now. A window case answers No and goes on; it never
+    answers Yes, since a build must not update itself or its library under
+    the recordings, and it answers no other box.
+
+    A real program stands in for the build, on a desktop of its own, and puts
+    up a real box; the case's own driver meets it."""
+
+    @pytest.fixture
+    def build_starting(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """A function of a driver's name and a box's title and buttons that
+        starts the stand-in, runs the driver on it, and returns how the case
+        ended and the button the box was answered with."""
+        reason = _no_desktop_here()
+        if reason is not None:
+            pytest.skip(reason)
+        from ltspice_mcp.lib.hidden_desktop import HiddenDesktop
+        from ltspice_mcp.lib.windows_job import python_launch
+
+        # The drivers read their commands from the build's menus first.
+        menus = [
+            pe_menu.menu_items(
+                b"\0\0\0\0"
+                + _menu_item(0, "&Save\tCtrl+S", 221)
+                + _menu_item(0, "Label &Net\tF4", 222)
+                + _menu_item(0, "Zoom to &Fit", 223)
+                + _menu_item(0x80, "Write image to .emf file", 224)
+            ),
+            pe_menu.menu_items(
+                b"\0\0\0\0"
+                + _menu_item(0, "&Save Plot Settings\tCtrl+S", 111)
+                + _menu_item(0x80, "Add trace\tCtrl+A", 112)
+            ),
+        ]
+        monkeypatch.setattr(pe_menu, "menus", lambda _executable: menus)
+        recorder.schematic_commands.cache_clear()
+        recorder.waveform_commands.cache_clear()
+        script = tmp_path / "prompting_build.py"
+        script.write_text(_PROMPTING_BUILD, encoding="utf-8")
+        report = tmp_path / "answer.txt"
+        work = tmp_path / "work"
+        work.mkdir()
+        python, launch_env = python_launch()
+        exe = tmp_path / "LTspice.exe"
+        exe.write_bytes(b"")
+        build = recorder.Build(exe, "ltspice26", "current", None)
+        case = _case_file(tmp_path)
+
+        def run(
+            drive: str, title: str, buttons: int, text: str = _QUESTION
+        ) -> tuple[recorder._Ended, str | None]:
+            with HiddenDesktop(f"ltspice-mcp-recorder-test-{os.getpid()}") as desktop:
+                command = [python, str(script), title, str(buttons), text, str(report)]
+                with desktop.start(command, env=launch_env) as process:
+                    try:
+                        ended = getattr(recorder, drive)(
+                            process, desktop, build, case, work, LIVENESS_S
+                        )
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait()
+            answer = report.read_text(encoding="utf-8") if report.is_file() else None
+            return ended, answer
+
+        yield run
+        recorder.schematic_commands.cache_clear()
+        recorder.waveform_commands.cache_clear()
+
+    def test_the_prompt_is_answered_no_and_the_case_waits_on(self, build_starting, drive: str):
+        """Answered, the case does not stop on the box: it waits on, here
+        until the stand-in exits, which ends the case as an exit."""
+        ended, answer = build_starting(drive, "Web Sync", _MB_YESNO)
+        assert answer == str(_IDNO)
+        assert ended == recorder._Ended(stopped=False, exit_code=_IDNO, dismissed=(_PROMPT_TEXT,))
+
+    def test_with_no_prompt_nothing_is_answered(self, build_starting, drive: str):
+        ended, answer = build_starting(drive, "", _MB_YESNO)
+        assert answer == "0"
+        assert ended == recorder._Ended(stopped=False, exit_code=0)
+
+    def test_a_prompt_with_no_no_button_stops_the_case(self, build_starting, drive: str):
+        """Only No is ever sent: a Web Sync box that cannot be answered No is
+        a box the build waits on, as any other is."""
+        ended, answer = build_starting(drive, "Web Sync", _MB_OK)
+        assert answer is None
+        assert ended.stopped and ended.dialog == _PROMPT_TEXT and not ended.dismissed
+
+    def test_a_box_of_that_title_asking_something_else_is_not_answered(
+        self, build_starting, drive: str
+    ):
+        ended, answer = build_starting(drive, "Web Sync", _MB_YESNO, "Download the new models?")
+        assert answer is None
+        assert ended.stopped and ended.dialog == "Web Sync\nDownload the new models?"
+        assert not ended.dismissed
+
+    def test_another_box_is_not_answered(self, build_starting, drive: str):
+        ended, answer = build_starting(drive, "LTspice", _MB_YESNO)
+        assert answer is None
+        assert ended.stopped and ended.dialog is not None
+        assert ended.dialog.startswith("LTspice\n") and not ended.dismissed
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the recorder records only on Windows")
+def test_the_output_names_each_prompt_answered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Each answer is told, with the case and what the box said, so a
+    recording made past a prompt says so; the manifest entry is the case's own.
+    The case's run is stood in for: what is under test is the telling."""
+    appdata = tmp_path / "appdata"
+    appdata.mkdir()
+    (appdata / "LTspice.ini").write_bytes(b"[Options]\r\nUUID=1\r\n")
+    monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    exe = tmp_path / "LTspice.exe"
+    exe.write_bytes(b"MZ")
+    build = recorder.Build(exe, "ltspice26", "current", None)
+    case = _case_file(tmp_path)
+    entry = {"behaviour": "b", "kind": "save", "outputs": {}, "reported_build": None}
+
+    def answered_once(*_args: object, **_kwargs: object) -> recorder.CaseResult:
+        return recorder.CaseResult(entry=dict(entry), files={}, dismissed=(_PROMPT_TEXT,))
+
+    monkeypatch.setattr(recorder, "run_case", answered_once)
+    told: list[str] = []
+    manifest = recorder.record_build(
+        build,
+        tmp_path / "out",
+        inputs=tmp_path / "inputs",
+        work_root=tmp_path / "w",
+        notice=told.append,
+    )
+    assert told == [
+        f"ltspice26: {case.case_id}: answered No to the build's update prompt (Web Sync; "
+        "The last time your installation was updated was 48 days ago.; "
+        "Do you want to update now?)"
+    ]
+    assert manifest["cases"][case.case_id] == entry

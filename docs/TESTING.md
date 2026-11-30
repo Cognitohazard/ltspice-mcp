@@ -531,6 +531,13 @@ The recorder keeps a recording reproducible and free of personal data:
   integration tier uses the same launch code, and
   `test_ltspice_integration.py::TestWindowStaysOffTheDesktop` checks that no
   LTspice window appears on the desktop the tests run on.
+- **No update.** A build whose last update check is old asks in a box titled
+  "Web Sync" whether to update now. Both builds asked it in every window case
+  with a check 48 days old. The committed recordings were made with one about
+  40 days old and stopped on no such box, and no batch run has shown it. A
+  window case answers the box No, never Yes, so that a build does not update
+  itself or its library under the recordings, and the recorder prints each
+  case it answered one in. The manifest does not record it.
 
 Command-line details:
 
