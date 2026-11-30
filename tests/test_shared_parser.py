@@ -83,6 +83,9 @@ def parse_request(request, work_dir):
         raise ValueError("broken")
     if mode == "refuse":
         raise Refused("refused before reading")
+    if mode == "unreadable":
+        parser_file_in(work_dir, "result.json").write_text("not json", encoding="utf-8")
+        return
     _ok(work_dir)
 """
 
@@ -277,7 +280,7 @@ def test_an_idle_worker_that_died_is_replaced_for_the_next_read(
     tree = state_no_sim.results._warm._tree
     psutil.Process(pid).kill()
     wait_until(
-        lambda: tree.process.poll() is not None or getattr(tree, "closed_replies", False),
+        lambda: tree.process.poll() is not None or tree.closed_replies,
         what="the tree to see its worker gone",
     )
     raw = services.load_raw_sync(
@@ -301,7 +304,9 @@ def test_a_worker_that_dies_after_the_request_is_written_fails_that_call(warm):
 # Sessions and threads sharing the tree.
 
 
-def test_two_threads_of_one_session_read_one_file_on_one_worker(state_no_sim, work_dir):
+def test_two_threads_of_one_session_read_one_file_on_one_worker(
+    state_no_sim, work_dir, fresh_parser
+):
     path = write_raw(work_dir / "shared.raw", 3.0)
     selected = source(path, state_no_sim)
     services.load_raw_sync(source(write_raw(work_dir / "warmup.raw"), state_no_sim), state_no_sim)
@@ -341,6 +346,7 @@ def test_a_waiting_call_gives_up_at_its_own_deadline_or_cancel(warm):
     """The call in flight keeps its worker; the ones waiting for it end on
     their own deadline or cancel, as calls that were never sent."""
     first, gate, pid = _gated(warm)
+    # timing: the waiting call's own short deadline is the value under test
     late = _Reader("reader-b", lambda: warm.call({}, deadline=time.monotonic() + 0.5))
     cancel = threading.Event()
     cancelled = _Reader("reader-c", lambda: warm.call({}, cancel=cancel))
@@ -365,7 +371,7 @@ def test_a_waiting_call_gives_up_at_its_own_deadline_or_cancel(warm):
 
 
 def test_a_session_reads_only_what_its_own_sandbox_admits(
-    state_no_sim, config, tmp_path_factory, work_dir
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser
 ):
     other = _session(config, tmp_path_factory, "other")
     path = write_raw(work_dir / "mine.raw", 4.0)
@@ -382,7 +388,7 @@ def test_a_session_reads_only_what_its_own_sandbox_admits(
 
 
 def test_a_file_changed_between_reads_is_read_again_by_the_kept_worker(
-    state_no_sim, work_dir, unsettled_stamps
+    state_no_sim, work_dir, unsettled_stamps, fresh_parser
 ):
     path = write_raw(work_dir / "changed.raw", 1.0)
     selected = source(path, state_no_sim)
@@ -399,7 +405,7 @@ def _fds(pid: int) -> set[str]:
 
 
 def test_reads_through_a_kept_worker_equal_reads_through_a_new_one(
-    state_no_sim, config, tmp_path_factory, work_dir
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser
 ):
     """A, B and A again, read by two sessions through one worker, match what a
     new worker reads; on Linux the worker holds no more files after them."""
@@ -527,13 +533,17 @@ def test_a_fixture_refusal_keeps_its_worker(warm):
     assert warm.call({}).worker_pid == pid
 
 
-@pytest.mark.parametrize("ending", ["memory", "error", "deadline", "cancel"])
+@pytest.mark.parametrize("ending", ["memory", "error", "unreadable", "deadline", "cancel"])
 def test_a_call_that_ends_any_other_way_ends_its_worker(warm, parser_deadline_passed, ending):
     pid = warm.call({}).worker_pid
-    if ending in ("memory", "error"):
+    if ending in ("memory", "error", "unreadable"):
         with pytest.raises(ParserProcessError) as failed:
             warm.call({"mode": ending})
-        assert failed.value.code == ("memory_limit" if ending == "memory" else "worker_error")
+        assert failed.value.code == {
+            "memory": "memory_limit",
+            "error": "worker_error",
+            "unreadable": "invalid_result",
+        }[ending]
     else:
         cancel = threading.Event()
         directory = warm.directory()
@@ -643,10 +653,15 @@ def test_a_removed_folder_does_not_stop_the_shared_tree(
     assert raw.get_wave("v(out)")[0] == 9
     assert _worker_pid(other) == pid
     folder = parser_process._FOLDER[0]
-    shutil.rmtree(folder)
     warm = other.results._warm
     assert warm is not None
-    assert warm.close()
+    if os.name == "nt":
+        # Windows keeps a running process's current folder: close the tree first.
+        assert warm.close()
+        shutil.rmtree(folder)
+    else:
+        shutil.rmtree(folder)
+        assert warm.close()
     again = services.load_raw_sync(
         source(write_raw(work_dir / "c.raw", 10.0), state_no_sim), state_no_sim
     )
@@ -663,18 +678,30 @@ def test_a_stray_process_ends_the_tree(warm):
     assert warm.call({}).worker_pid not in (None, pid)
 
 
-def test_an_unconfirmed_close_refuses_every_later_call(warm, monkeypatch):
+@pytest.mark.parametrize("closing", ["failed_call", "retired"])
+def test_an_unconfirmed_close_refuses_every_later_call(warm, monkeypatch, closing):
+    """Whether the tree ended with a failed call or was retired, a close that
+    is not confirmed refuses every later call, plain ones included."""
     close = parser_process.ParserTree.close
 
     def unconfirmed(tree):
         assert close(tree)
         return False
 
+    pid = warm.call({}).worker_pid
     monkeypatch.setattr(parser_process.ParserTree, "close", unconfirmed)
-    warm.call({})
-    for _ in range(2):
+    if closing == "failed_call":
         with pytest.raises(ParserProcessError) as failed:
-            warm.call({"mode": "stray"})
+            warm.call({"mode": "error"})
         assert (failed.value.code, failed.value.reaped) == ("cleanup_failed", False)
+    else:
+        assert not warm.parser.close()
+    assert not process_running(pid)
+    for _ in range(2):
+        with pytest.raises(ParserProcessError) as refused:
+            warm.call({})
+        assert (refused.value.code, refused.value.reaped) == ("cleanup_failed", False)
+        assert refused.value.worker_pid == pid
+        assert warm.pid is None
     monkeypatch.undo()
     warm.parser._unconfirmed = False

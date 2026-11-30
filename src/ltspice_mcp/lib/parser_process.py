@@ -728,9 +728,9 @@ class WarmParser:
     reached half of ``WARM_LIFETIME_S``, waited ``WARM_IDLE_S`` or grown more
     than an eighth of its memory limit past its first reply is closed. One
     found dead before a request is sent is closed and replaced; a death after
-    the request is written fails that call. A close that cannot be confirmed is
-    reported by the next call, which is how a session's admission learns to
-    stay closed.
+    the request is written fails that call. Once any close of its trees cannot
+    be confirmed, every later call of every session is refused with
+    ``cleanup_failed``, so each session's admission stays closed.
 
     The server's sessions share one per process (``shared_parser``); each
     session's path checks, content cache and admission stay its own.
@@ -769,8 +769,7 @@ class WarmParser:
         """
         with self._lock:
             self._users = max(0, self._users - 1)
-            last = self._users == 0
-        return self.close() if last else self._unconfirmed is False
+        return self._close(unused_only=True)
 
     def call(
         self,
@@ -856,6 +855,9 @@ class WarmParser:
             and tree.contained()
         )
         if kept:
+            # Kept only for a result read whole or a refusal the worker
+            # classified; a reply its files do not bear out ends the tree.
+            keep = False
             try:
                 if status == "refused" and not parser_file_in(directory, "error.json").exists():
                     raise ParserProcessError(
@@ -864,14 +866,20 @@ class WarmParser:
                         reaped=True,
                         worker_pid=tree.worker_pid,
                     )
-                return _call_result(directory, self.limits, tree.worker_pid, replied=True)
+                reply = _call_result(directory, self.limits, tree.worker_pid, replied=True)
+                keep = status == "done"
+                return reply
+            except ParserProcessError as exc:
+                keep = status == "refused" and exc.code in _KEPT_REFUSALS
+                raise
             finally:
-                if not self._clean(tree):
+                if not (keep and self._clean(tree)):
                     self._retire()
         with self._lock:
             self._tree = None
         reaped = tree.close()
         if not reaped:
+            self._unconfirmed = tree.worker_pid
             raise ParserProcessError(
                 "cleanup_failed",
                 "Parser tree cleanup was not confirmed",
@@ -898,13 +906,32 @@ class WarmParser:
     def close(self) -> bool:
         """Close the kept tree once no call is in flight; True once it is
         confirmed gone."""
+        return self._close(unused_only=False)
+
+    def _close(self, *, unused_only: bool) -> bool:
         with self._lock:
             while self._busy:
                 self._lock.wait()
+            # A session that came while the last one left keeps the tree.
+            if unused_only and self._users > 0:
+                return self._unconfirmed is False
             self._closed = True
-            self._retire()
+            self._retire_busy()
             self._lock.notify_all()
             return self._unconfirmed is False
+
+    def _retire_busy(self) -> None:
+        """Retire the tree with the lock held on entry and exit but released
+        while the tree closes, marked busy so a caller keeps checking its own
+        deadline and cancel instead of blocking on the lock."""
+        self._busy = True
+        self._lock.release()
+        try:
+            self._retire()
+        finally:
+            self._lock.acquire()
+            self._busy = False
+            self._lock.notify_all()
 
     def _retire(self) -> None:
         with self._lock:
@@ -936,10 +963,23 @@ class WarmParser:
                 if idle > 0:
                     self._lock.wait(idle)
                     continue
-                self._retire()
+                self._retire_busy()
             # Still under the lock, so the next tree's _watch() starts a watcher.
             self._watcher = None
 
+
+_KEPT_REFUSALS = frozenset(
+    {
+        "too_large",
+        "too_large_to_decode",
+        "signals_not_found",
+        "window_refused",
+        "raw_holds_no_point",
+        "raw_holds_no_signal",
+        "worker_error",  # A malformed request (the worker's InputRefused).
+    }
+)
+"""The codes a worker's ``refused`` reply may carry and keep its tree."""
 
 _LIVE_TREES: weakref.WeakSet[ParserTree] = weakref.WeakSet()
 _WARM_PARSERS: weakref.WeakSet[WarmParser] = weakref.WeakSet()

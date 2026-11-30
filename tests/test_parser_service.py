@@ -47,8 +47,13 @@ def source(path, state, **kwargs):
 def lose_cleanup_receipts(monkeypatch):
     """Every parser tree finds a stray process after its reply, so it is closed;
     the close really reaps the tree but reports itself unconfirmed, as when the
-    cleanup receipt is lost. Returns the trees closed, by supervisor pid."""
+    cleanup receipt is lost. Returns the trees closed, by supervisor pid.
+
+    An unconfirmed close refuses every later call of the shared parser; that
+    refusal is undone with the patches, so it ends with the test."""
     closed = []
+    shared = parser_process.shared_parser(parser_service.PROCESS_LIMITS)
+    monkeypatch.setattr(shared, "_unconfirmed", shared._unconfirmed)
     close = parser_process.ParserTree.close
 
     def unconfirmed(tree):

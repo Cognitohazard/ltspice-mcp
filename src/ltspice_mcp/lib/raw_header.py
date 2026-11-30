@@ -58,6 +58,8 @@ class RawHoldsNoSignalError(RawHoldsNoPointError):
     """
 
     parser_code = "raw_holds_no_signal"
+    # Inherits parser_keeps: like an empty plot, it is the file's answer, and
+    # the worker that read it is as clean as before.
 
 
 class RawLimitError(RawHeaderError):
