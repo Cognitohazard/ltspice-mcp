@@ -431,6 +431,7 @@ def test_every_results_file_in_the_main_recordings_was_put_to_the_reader(reader:
             name: digest for name, digest in names.items() if (written_by, name) not in unasked
         }
         for written_by, names in held_now.items()
+        if any((written_by, name) not in unasked for name in names)
     }
 
 
