@@ -27,6 +27,15 @@ EXISTING_CACHE_KEYS = 32
 ``cached`` instead of decoding again."""
 
 
+class InputsUnavailable(FileNotFoundError):
+    """A required input is missing, found before any source is opened, so the
+    worker stays as clean as a new one and its tree is kept. The caller is
+    told of it as ``FileNotFoundError``, as before."""
+
+    parser_keeps = True
+    parser_type_name = "FileNotFoundError"
+
+
 class CaptureError(ValueError):
     """The requested files could not form a complete, bounded snapshot."""
 
@@ -177,7 +186,7 @@ def capture_inputs(
         require_raw=require_raw,
     )
     if unavailable is not None:
-        raise FileNotFoundError(unavailable)
+        raise InputsUnavailable(unavailable)
     if sum(info.st_size for info in initial.values() if info is not None) > input_bytes:
         raise CaptureError("Parser input byte limit exceeded")
     if sum(info.st_size for role, info in initial.items() if role != "raw" and info) > log_bytes:

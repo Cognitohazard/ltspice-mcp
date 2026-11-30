@@ -982,7 +982,7 @@ _KEPT_REFUSALS = frozenset(
         "raw_holds_no_point",
         "raw_holds_no_signal",
         # A malformed request, a missing RAW or a header the reader refuses
-        # (InputRefused, RawUnavailable, RawHeaderRefused).
+        # (InputRefused, InputsUnavailable, RawHeaderRefused).
         "worker_error",
     }
 )

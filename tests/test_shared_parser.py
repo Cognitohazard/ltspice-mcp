@@ -546,6 +546,33 @@ def test_a_kept_refusal_tells_the_caller_what_it_told_before(state_no_sim, work_
     assert raised.value.__cause__.code == "worker_error"
 
 
+def test_a_raw_under_a_file_is_told_as_the_platform_reports_it(
+    state_no_sim, work_dir, fresh_parser
+):
+    """A RAW named under a file is told as its own stat reports it. Where that is
+    not a missing file (POSIX says "not a directory") the tree ends, as before;
+    only a missing input is kept."""
+    services.load_raw_sync(source(write_raw(work_dir / "good.raw"), state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    (work_dir / "notes.txt").write_text("not a folder")
+    raw = work_dir / "notes.txt" / "x.raw"
+    try:
+        raw.stat()
+    except OSError as error:
+        stat_error = error
+    else:
+        pytest.fail("a path under a file has no stat")
+    missing = isinstance(stat_error, FileNotFoundError)
+    told = _TOLD["missing_raw"] if missing else f"{type(stat_error).__name__}: {stat_error}"
+    refused = replace(source(raw, state_no_sim), trusted_job_artifact=True)
+    with pytest.raises(ResultError) as raised:
+        services.load_raw_sync(refused, state_no_sim)
+    assert str(raised.value) == f"Failed to parse result file {raw}: {told}"
+    assert isinstance(raised.value.__cause__, ParserProcessError)
+    assert raised.value.__cause__.code == "worker_error"
+    assert (_worker_pid(state_no_sim) == pid) is missing
+
+
 def _good_reads(state: SessionState, work_dir: Path) -> list[Any]:
     a = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
     b = write_raw(work_dir / "b.raw", 5.0)
@@ -556,7 +583,7 @@ def _good_reads(state: SessionState, work_dir: Path) -> list[Any]:
 def test_a_kept_refusal_leaves_its_worker_as_a_new_one(
     state_no_sim, config, tmp_path_factory, work_dir, fresh_parser, kind
 ):
-    """Hard case 10: a refused read, then good reads on the same worker, which
+    """A refused read, then good reads on the same worker, which
     equal a new worker's reads array for array; on Linux the worker holds the
     same files before and after the refusal."""
     first = _good_reads(state_no_sim, work_dir)
@@ -614,6 +641,29 @@ def test_a_kept_refusal_is_held_to_the_checks_a_read_is(
     assert after.get_wave("v(out)")[0] == 7
     assert _worker_pid(state_no_sim) not in (None, pid)
     assert not process_running(pid)
+
+
+def _kept_classes() -> list[type[BaseException]]:
+    # The worker loads its decoders only for a read; load them all here.
+    import ltspice_mcp.lib.parser_worker
+    import ltspice_mcp.lib.raw_decode
+    import ltspice_mcp.lib.trace_names  # noqa: F401
+
+    found, todo = [], [BaseException]
+    while todo:
+        cls = todo.pop()
+        todo.extend(cls.__subclasses__())
+        if cls.__module__.startswith("ltspice_mcp.") and getattr(cls, "parser_keeps", 0) is True:
+            found.append(cls)
+    return found
+
+
+def test_every_refusal_the_worker_keeps_is_a_code_its_tree_is_kept_for():
+    """A class marked ``parser_keeps`` whose code the parent does not keep would
+    retire the tree on every such refusal; a kept code no class raises keeps
+    nothing."""
+    codes = {getattr(cls, "parser_code", "worker_error") for cls in _kept_classes()}
+    assert codes == parser_process._KEPT_REFUSALS
 
 
 def test_a_request_the_worker_refuses_keeps_its_worker(tmp_path):
