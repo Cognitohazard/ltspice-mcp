@@ -188,3 +188,297 @@ class TestThroughAnAssignVariation:
         (failure,) = data["failures"]
         assert failure["code"] == "submission_failed"
         assert "single-line" in failure["message"]
+
+
+# A transistor's or diode's area factor follows its model name on the card,
+# before its keyed parameters: both builds read ``Q2 c2 b2 0 QN 2`` (three
+# nodes), ``Q1 c b 0 0 QN 2`` (four) and ``D1 d 0 DN 3`` as those devices at
+# that area (recorded: deck/device_area), and export ``Q1 ... 2N2222 2`` and
+# ``D1 ... 1N4148 3`` from a symbol whose Value2 holds the area, which LTspice
+# writes after the model and before the SpiceLine parameters
+# (export/attributes).
+@pytest.mark.parametrize(
+    ("card", "value", "expected"),
+    [
+        pytest.param("Q1 c b e 2N3904", "2N3904 2", "Q1 c b e 2N3904 2", id="bjt-adds-area"),
+        pytest.param(
+            "Q1 c b e 2N3904 2", "2N2222 3", "Q1 c b e 2N2222 3", id="bjt-replaces-model-and-area"
+        ),
+        pytest.param("D1 a k 1N4148", "1N4148 3", "D1 a k 1N4148 3", id="diode-adds-area"),
+        pytest.param("D1 a k 1N4148 3", "1N4148 2", "D1 a k 1N4148 2", id="diode-replaces-area"),
+        pytest.param(
+            "Q1 c b e s 2N3904", "2N3904 2", "Q1 c b e s 2N3904 2", id="bjt-keeps-substrate-node"
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904 temp=50",
+            "2N3904 2",
+            "Q1 c b e 2N3904 2 temp=50",
+            id="area-lands-before-kept-parameters",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904 temp=50",
+            "2N2222 2 temp=60",
+            "Q1 c b e 2N2222 2 temp=60",
+            id="area-and-parameter-in-one-value",
+        ),
+    ],
+)
+def test_a_bjt_or_diode_value_may_carry_an_area_after_its_model(
+    card: str, value: str, expected: str
+):
+    _check(card, value, expected)
+
+
+@pytest.mark.parametrize(
+    ("card", "value", "expected"),
+    [
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 2 3",
+            Refused(r"'2N3904 2 3' is not a model name, then an optional area factor"),
+            id="two-areas",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 foo",
+            Refused(r"'2N3904 foo' is not a model name, then an optional area factor"),
+            id="word-after-model",
+        ),
+        pytest.param(
+            "R1 a b 1k",
+            "1 k",
+            Refused(r"couldn't fold into a single value token \(got 2 positional tokens\)"),
+            id="resistor-split-value",
+        ),
+    ],
+)
+def test_a_device_value_that_is_no_model_and_area_is_refused_and_the_card_kept(
+    card: str, value: str, expected: str
+):
+    _check(card, value, expected)
+
+
+# No recording of either build shows a card with ``off``, a JFET with an area
+# factor or an area written as a braced expression, so the value edit does not
+# write one (the sheet ops, which LTspice netlists itself, accept them).
+@pytest.mark.parametrize(
+    ("card", "value", "expected"),
+    [
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 off",
+            Refused(r"no recording shows how LTspice reads 'off' on a Q card"),
+            id="bjt-off",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 2 off",
+            Refused(r"no recording shows how LTspice reads 'off' on a Q card"),
+            id="bjt-area-and-off",
+        ),
+        pytest.param(
+            "M1 d g s b NMOS",
+            "NMOS off",
+            Refused(r"no recording shows how LTspice reads 'off' on a M card"),
+            id="mosfet-off",
+        ),
+        pytest.param(
+            "J1 d g s NJF",
+            "NJF 2",
+            Refused(r"no recording shows how LTspice reads an area factor on a J card"),
+            id="jfet-area",
+        ),
+        pytest.param(
+            "Q1 c b e 2N3904",
+            "2N3904 {a}",
+            Refused(r"no recording shows how LTspice reads an area factor in braces"),
+            id="braced-area",
+        ),
+    ],
+)
+def test_a_device_value_no_recording_shows_is_refused_and_the_card_kept(
+    card: str, value: str, expected: str
+):
+    _check(card, value, expected)
+
+
+def test_a_model_name_alone_replaces_the_model_and_keeps_the_area_after_it():
+    """Guard: a value of one model name edits the model slot only, so an area
+    factor already on the card stays after it."""
+    _check("Q1 c b e 2N3904 2", "2N2222", "Q1 c b e 2N2222 2")
+    _check("D1 a k 1N4148 3", "1N914", "D1 a k 1N914 3")
+
+
+def test_the_sheet_and_the_card_read_a_device_value_with_one_rule():
+    """The sheet ops and the value edit read ``MODEL [area] [off] KEY=VALUE``
+    with the one function; the card path refuses besides the forms no
+    recording shows, which LTspice's own netlister writes for the sheet."""
+    from ltspice_mcp.lib import component_value, schematic_ops
+
+    assert not hasattr(schematic_ops, "_device_tail_ok")
+    assert schematic_ops.read_device_value is component_value.read_device_value
+    # The sheet takes ``off`` and a JFET area; the card refuses both.
+    for element, value in (("Q", "2N3904 off"), ("J", "NJF 2")):
+        schematic_ops._validate_component_value("Q1", value, element)
+    _check("J1 d g s NJF", "NJF 2", Refused("no recording shows"))
+    _check("Q1 c b e 2N3904", "2N3904 off", Refused("no recording shows"))
+
+
+class TestThroughEveryRoute:
+    """A model and area factor reach the card through each caller of the
+    value edit: an assign variation, a nested instance edit and the Python
+    API, each staging the card the value edit writes."""
+
+    _DECK = (
+        "* area\nV1 c 0 5\nR1 c b 100k\nQ1 c b 0 QN\nD1 c 0 DN\n"
+        ".model QN NPN\n.model DN D\n.op\n.end\n"
+    )
+
+    def test_an_assign_variation_stages_the_model_and_area(self, tmp_path: Path):
+        from ltspice_mcp.lib.variations import (
+            AssignVariation,
+            CircuitDeck,
+            expand_variations,
+            materialize_variants,
+        )
+
+        circuit = CircuitDeck("dut", tmp_path / "dut.cir", self._DECK, ())
+        variants = materialize_variants(
+            circuit,
+            expand_variations(
+                [circuit],
+                [AssignVariation(kind="assign", assign={"Q1": ["QN 2"], "D1": ["DN 3"]})],
+            ),
+            tmp_path / "staged",
+        )
+        (variant,) = variants
+        assert "\nQ1 c b 0 QN 2\n" in variant.text
+        assert "\nD1 c 0 DN 3\n" in variant.text
+
+    def test_a_nested_instance_edit_stages_the_model_and_area(self, tmp_path: Path):
+        from tests.test_nested_targeting import materialize, target_circuit
+
+        circuit = target_circuit(tmp_path, device="Q0 p g 0 QN", model=".model QN NPN")
+        (case,) = materialize(
+            circuit,
+            tmp_path,
+            [
+                {
+                    "kind": "assign",
+                    "instances": [
+                        {"instance": ["XA", "Xleaf", "Q0"], "attribute": "value", "values": ["QN 4"]}
+                    ],
+                }
+            ],
+        )
+        assert "Q0 p g 0 QN 4\n" in case.text
+        # The other instance of the leaf keeps the card as it was.
+        assert "Q0 p g 0 QN\n" in case.text
+
+    def test_a_nested_instance_edit_refuses_two_areas(self, tmp_path: Path):
+        from tests.test_nested_targeting import materialize, target_circuit
+
+        circuit = target_circuit(tmp_path, device="Q0 p g 0 QN", model=".model QN NPN")
+        with pytest.raises(NetlistError, match=r"is not a model name, then an optional area"):
+            materialize(
+                circuit,
+                tmp_path,
+                [
+                    {
+                        "kind": "assign",
+                        "instances": [
+                            {
+                                "instance": ["XA", "Xleaf", "Q0"],
+                                "attribute": "value",
+                                "values": ["QN 4 5"],
+                            }
+                        ],
+                    }
+                ],
+            )
+
+    async def test_run_experiments_submits_the_model_and_area(
+        self,
+        state_with_sim: SessionState,
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        from ltspice_mcp.lib.experiment_runner import ExperimentRunner
+        from tests.conftest import fake_simulator
+
+        fake_simulator(monkeypatch, [])
+        submit = ExperimentRunner.submit_netlist
+        staged: list[str] = []
+
+        def reading(self, netlist: Path, *args, **kwargs):
+            staged.append(Path(netlist).read_text())
+            return submit(self, netlist, *args, **kwargs)
+
+        monkeypatch.setattr(ExperimentRunner, "submit_netlist", reading)
+        deck = _deck(work_dir / "area.cir", self._DECK)
+        data = _assert_schema(
+            await handle_run_experiments(
+                _args(
+                    deck, "area", variations=[{"kind": "assign", "assign": {"Q1": ["QN 2"]}}]
+                ),
+                state_with_sim,
+            )
+        )
+        assert data["completeness"]["submitted"] == 1
+        (text,) = staged
+        assert "\nQ1 c b 0 QN 2\n" in text
+
+    async def test_run_experiments_refuses_an_unrecorded_form_before_submission(
+        self, state_with_sim: SessionState, work_dir: Path
+    ):
+        deck = _deck(work_dir / "off.cir", self._DECK)
+        data = _assert_schema(
+            await handle_run_experiments(
+                _args(
+                    deck, "area-off", variations=[{"kind": "assign", "assign": {"Q1": ["QN off"]}}]
+                ),
+                state_with_sim,
+            )
+        )
+        assert data["completeness"]["submitted"] == 0
+        (failure,) = data["failures"]
+        assert failure["code"] == "submission_failed"
+        assert "no recording shows how LTspice reads 'off'" in failure["message"]
+
+    def test_the_python_api_refuses_two_areas_before_submission(
+        self, state_with_sim: SessionState, work_dir: Path
+    ):
+        from tests.conftest import SyncApi
+
+        deck = _deck(work_dir / "two.cir", self._DECK)
+        reply = SyncApi(state_with_sim).run_experiments(
+            request_id="area-api",
+            circuits=[{"path": str(deck), "id": "dut"}],
+            variations=[{"kind": "assign", "assign": {"Q1": ["QN 2 3"]}}],
+            wait=False,
+        )
+        assert reply["completeness"]["submitted"] == 0
+        (failure,) = reply["failures"]
+        assert failure["code"] == "submission_failed"
+        assert "'QN 2 3' is not a model name, then an optional area factor" in failure["message"]
+
+
+@pytest.mark.parametrize(
+    ("value", "missing"),
+    [pytest.param("QN 2", [], id="declared-model"), pytest.param("QX 2", ["Q1"], id="undeclared")],
+)
+def test_model_missing_reads_the_model_before_the_area_on_an_edited_card(
+    tmp_path: Path, value: str, missing: list[str]
+):
+    """The lint rule reads the model name, not the area factor after it, on
+    the card the value edit writes."""
+    from ltspice_mcp.lib.lint_rules import lint_deck
+
+    cards = lex("* t\nV1 c 0 5\nR1 c b 100k\nQ1 c b 0 QN\n.model QN NPN\n.op\n.end\n").cards
+    (card,) = [c for c in cards if c.kind == "instance" and c.name == "Q1"]
+    apply_value_to_instance(card, value)
+    findings = lint_deck(emit(cards), tmp_path / "deck.cir", None, "LTspice")
+    assert [f["subject"] for f in findings if f["rule_id"] == "model-missing"] == missing
+    if missing:
+        (finding,) = [f for f in findings if f["rule_id"] == "model-missing"]
+        assert finding["evidence"]["model"] == "QX"

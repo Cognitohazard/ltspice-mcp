@@ -3365,6 +3365,18 @@ or before it, else its symbol's. Setting or clearing a `Prefix` with
 held to the new class, and an op that would leave a `Value` the new class
 splits is refused the same way.
 
+The card an `assign` variation or a value edit of an instance inside a
+subcircuit writes reads a transistor's or diode's value with the same rule
+(`component_value.read_device_value`). A model name alone replaces the model
+and keeps what follows it. A BJT's or diode's model with an area factor
+(`2N2222 2`) replaces the model and the area after it, keeps a fourth BJT
+node, and puts the area before the card's `KEY=VALUE` parameters, where both
+builds read it and where LTspice's export puts a symbol's area. A value that
+is not that shape, such as `2N3904 2 3` or `2N3904 foo`, is refused before
+anything is written. So is `off`, a JFET's area factor and an area in braces:
+no recording shows how LTspice reads those on a card, so the refusal says to
+pass the model name alone or edit the card in the deck.
+
 ### A.4 Inspect queries
 
 §3.6 lists every query kind.

@@ -1093,6 +1093,13 @@ class InstanceLine:
         self.model = name
         self._update_slot_in_place(name)
 
+    def set_device_value(self, model: str, tail: str) -> None:
+        """Replace a device's model name and what follows it before its
+        parameters (a BJT's or diode's area factor) with ``model`` and ``tail``."""
+        self.model = model
+        self.value = tail
+        self._canonical_rerender()
+
     def set_value(self, value: float | str) -> None:
         """Replace the value token (for R/C/L/V/I)."""
         new = _format_value(value)
