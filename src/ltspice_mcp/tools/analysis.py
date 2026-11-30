@@ -1651,6 +1651,7 @@ async def _show_without_chart(
     source: services.AnalysisSource,
     raw: DecodedRaw,
     placing: _JobRun | None,
+    ran: tuple[ExperimentJob, ExperimentCase, services.RunContext] | None,
 ):
     """Open a plot with no sampled axis in LTspice, with no chart of it here.
 
@@ -1680,7 +1681,10 @@ async def _show_without_chart(
             ),
         }
     )
+    if ran is not None:
+        observations.extend(_first_run_read(ran, args))
     data: dict[str, Any] = {
+        **_run_shown(ran),
         "analysis_type": raw.descriptor.analysis,
         "plot_index": raw.plot_index,
         "descriptor": asdict(raw.descriptor),
@@ -1821,8 +1825,8 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
     description=(
         "Render an interactive chart (zoom/pan/hover) of one or more signals for "
         "a person to look at. The chart type follows the run (transient, DC sweep, "
-        "AC Bode, noise), a .step or Monte Carlo run overlays every step, and each "
-        "unit gets its own panel; runs draws several cases of a job in one chart.\n\n"
+        "AC Bode, noise), a .step run overlays every step, and each unit gets its "
+        "own panel; runs draws several cases of a job in one chart.\n\n"
         "Writes a self-contained HTML file and returns its path — into "
         "``out_dir`` if given, else the server's store. On a host that "
         "supports MCP Apps the chart is also "
@@ -1945,6 +1949,14 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                     },
                     "required": ["signal", "case_ids"],
                 },
+            },
+            "run_index": {
+                "type": "integer",
+                "description": "With job_id, when one run is shown: its 0-based run index.",
+            },
+            "case_id": {
+                "type": "string",
+                "description": "With job_id, when one run is shown: its case id.",
             },
             "signals": {"type": "array", "items": {"type": "string"}, CUT: ITEMS},
             "n_steps": {"type": "integer"},
@@ -2158,7 +2170,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 "reads its values, and in_ltspice=true opens it in LTspice without a chart.",
                 show_hint=False,
             )
-        return await _show_without_chart(args, state, source, raw, placing)
+        return await _show_without_chart(args, state, source, raw, placing, ran)
     # Refuse unsupported coordinates before building a plot.
     guarded_axis(raw, 0)
 
@@ -2217,9 +2229,14 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 raw_path, analysis_type, args.job_id, run_index, plot_index=raw.plot_index
             ),
             name=raw_path.stem,
-            title=f"{raw_path.stem} — {analysis_type}",
+            title=(
+                f"{raw_path.stem} — {analysis_type}"
+                if ran is None
+                else f"{ran[0].job_id} — {analysis_type}: {ran[1].case_id}"
+            ),
             read=[(source, raw)],
             head={
+                **_run_shown(ran),
                 "analysis_type": analysis_type,
                 "plot_index": raw.plot_index,
                 "descriptor": asdict(raw.descriptor),
@@ -2228,7 +2245,11 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 "steps_plotted": len(steps_to_plot),
             },
             # A chart by path has no record to compare.
-            notes=[] if ran is None else _steps_not_as_recorded([(ran[1], raw)], args),
+            notes=(
+                []
+                if ran is None
+                else _steps_not_as_recorded([(ran[1], raw)], args) + _first_run_read(ran, args)
+            ),
             show=show if args.in_ltspice else None,
             rest=lambda: _rest_of_summary(
                 args, analysis_type, n_steps=n_steps, run_index=run_index
@@ -2398,6 +2419,44 @@ def _units_across(
         if unit is None:
             unverified.append(sig.name)
     return units, unverified
+
+
+def _run_shown(
+    ran: tuple[ExperimentJob, ExperimentCase, services.RunContext] | None,
+) -> dict[str, Any]:
+    """The run of a job a reply shows. A plot by path belongs to no job, so
+    it names no run."""
+    if ran is None:
+        return {}
+    return {"run_index": ran[1].run_index, "case_id": ran[1].case_id}
+
+
+def _first_run_read(
+    ran: tuple[ExperimentJob, ExperimentCase, services.RunContext], args: PlotWaveformInput
+) -> list[dict[str, Any]]:
+    """Says the reply shows one run of several when the caller named none,
+    so a reader of the reply does not take one case's plot for the job's
+    result. A named run, or a job of one run, has nothing to add."""
+    job, case, _ = ran
+    named = args.runs is not None or args.case_id is not None
+    if named or "run_index" in args.model_fields_set or len(job.cases) < 2:
+        return []
+    return [
+        {
+            "code": "first_run_read",
+            "kind": "coverage",
+            "detail": (
+                f"The request named no run, so this shows run {case.run_index} "
+                f"({case.case_id}) of the job's {len(job.cases)} runs. Name another with "
+                "run_index or case_id, or draw several in one chart with runs."
+            ),
+            "evidence": {
+                "run_index": case.run_index,
+                "case_id": case.case_id,
+                "run_count": len(job.cases),
+            },
+        }
+    ]
 
 
 def _steps_not_as_recorded(
