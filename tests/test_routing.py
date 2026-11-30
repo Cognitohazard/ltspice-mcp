@@ -20,7 +20,10 @@ Point = tuple[int, int]
 def resistor(ref: str, x: int, y: int) -> Part:
     """An upright two-pin part: pins 48 above and below its origin, 32 wide."""
     return Part(
-        ref, box=BBox(x - 16, y - 48, x + 16, y + 48), pins=(("1", x, y - 48), ("2", x, y + 48))
+        ref,
+        box=BBox(x - 16, y - 48, x + 16, y + 48),
+        pins=(("1", x, y - 48), ("2", x, y + 48)),
+        element=ref[0],
     )
 
 
@@ -31,7 +34,7 @@ def sheet(
 ) -> tuple[SheetView, NamedNets]:
     view = SheetView(parts=parts, wires=wires, labels=labels)
     nets = named_nets(
-        [(part.ref, [(name, (x, y)) for name, x, y in part.pins]) for part in parts],
+        [(part.ref, [(name, (x, y)) for name, x, y in part.pins], part.ref[0]) for part in parts],
         [((x, y), text) for x, y, text in labels],
         [((x1, y1), (x2, y2)) for x1, y1, x2, y2 in wires],
     )

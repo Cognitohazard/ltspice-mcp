@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from typing import Any
@@ -23,7 +23,7 @@ from ltspice_mcp.api._session import acquire_session_lease, release_session_leas
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.engine import bootstrap_server_engine
 from ltspice_mcp.errors import LTSpiceMCPError, PathSecurityError
-from ltspice_mcp.lib import CIRCUIT_EXTENSIONS, progress
+from ltspice_mcp.lib import CIRCUIT_EXTENSIONS, presenter, progress, response_budget
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.observability import (
     capturing_request,
@@ -462,9 +462,22 @@ async def _answer_tool_call(
     await _notice_circuit(arguments, state)
 
     # A wait that holds the call open reports its progress (``lib/progress``).
-    with progress.reporting_to(ctx.session.report_progress):
-        answer = await _invoke(registered, name, arguments, state)
-    return _with_serialized_text(_with_guide_reminder(answer, state))
+    # The reminder is in the reply the presenter measures, so a first reply
+    # fits its target with it (``presenter.closing_note``).
+    note = _claim_reminder(state)
+    try:
+        with (
+            progress.reporting_to(ctx.session.report_progress),
+            presenter.closing_note(note),
+        ):
+            answer = await _invoke(registered, name, arguments, state)
+    except BaseException:
+        # A call that ends with no reply (cancelled by its client) gives the
+        # reminder it claimed back, for the session's next reply to carry.
+        if note() is not None:
+            state.guide_reminded = False
+        raise
+    return _with_serialized_text(_with_guide_reminder(answer, note()))
 
 
 def _with_serialized_text(result: types.CallToolResult) -> types.CallToolResult:
@@ -494,33 +507,43 @@ def _with_serialized_text(result: types.CallToolResult) -> types.CallToolResult:
     return result.model_copy(update={"content": [*others, serialized]})
 
 
-def _with_guide_reminder(
-    result: types.CallToolResult, state: SessionState
-) -> types.CallToolResult:
-    """Add the read-the-guide reminder to the first reply of a session that has
-    not read the guide, once.
+def _claim_reminder(state: SessionState) -> Callable[[], str | None]:
+    """The read-the-guide reminder this call owes, as a note read when its
+    reply is written.
 
-    The reminder goes in ``structuredContent["hint"]``, which the text block
-    then carries serialized; a reply with no ``structuredContent`` gets it as
-    a text block of its own. The result is copied, never edited in place: a
-    replayed receipt's payload can be shared.
+    The first call of a session that has not read the guide claims it here,
+    on the loop before its handler runs, so of several first calls running
+    at once only one carries it. A claimed reminder is dropped if the call
+    itself reads the guide.
     """
     if state.guide_read or state.guide_reminded:
-        return result
+        return lambda: None
     state.guide_reminded = True
+    return lambda: None if state.guide_read else GUIDE_REMINDER
+
+
+def _with_guide_reminder(
+    result: types.CallToolResult, reminder: str | None
+) -> types.CallToolResult:
+    """Give a reply the read-the-guide reminder its call claimed.
+
+    A reply the presenter built holds it already, measured against its target
+    (``presenter.closing_note``), and ``append_hint`` does not repeat it. Any
+    other reply, an error among them, has no target and gets it here: in
+    ``structuredContent["hint"]``, which the text block then carries
+    serialized, or, with no ``structuredContent``, as a text block of its own.
+    The result is copied, never edited in place: a replayed receipt's payload
+    can be shared.
+    """
+    if reminder is None:
+        return result
     structured = result.structured_content
     if structured is None:
-        reminder = types.TextContent(type="text", text=GUIDE_REMINDER)
-        return result.model_copy(update={"content": [*result.content, reminder]})
-    hint = structured.get("hint")
-    return result.model_copy(
-        update={
-            "structured_content": {
-                **structured,
-                "hint": f"{hint} {GUIDE_REMINDER}" if hint else GUIDE_REMINDER,
-            }
-        }
-    )
+        block = types.TextContent(type="text", text=reminder)
+        return result.model_copy(update={"content": [*result.content, block]})
+    noted = dict(structured)
+    response_budget.append_hint(noted, reminder)
+    return result.model_copy(update={"structured_content": noted})
 
 
 async def _invoke(

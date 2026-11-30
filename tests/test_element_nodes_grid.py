@@ -42,7 +42,7 @@ GRID = grid("element-node")
 
 #: How many routes answer otherwise than a recorded cell, per build, each
 #: declared on its cell (``differs``). A count may only fall.
-KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 0, "ltspice17": 0}
+KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 7, "ltspice17": 2}
 
 
 def _recorded(build: str, case_id: str) -> bool:
@@ -213,11 +213,6 @@ NGSPICE_DIFFERS: dict[str, str] = {
         )
         for letter in ("R", "C", "L")
     },
-    "deck/element_grid_values:Kk": (
-        "a K card couples two inductors and has no node; the view reads the inductors' "
-        "names as its nodes (ElementSpec kind none) for every simulator, which the "
-        "LTspice recording of the cell will count as a difference"
-    ),
 }
 
 

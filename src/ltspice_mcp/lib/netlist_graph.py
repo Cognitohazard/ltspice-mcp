@@ -86,10 +86,10 @@ verdict is unaffected.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from ltspice_mcp.errors import UnreadableCardError
 from ltspice_mcp.lib.asc_document import is_asc
@@ -109,6 +109,7 @@ from ltspice_mcp.lib.format import (
     parse_spice_value,
     same_value,
 )
+from ltspice_mcp.lib.hierarchy_expr import evaluate
 from ltspice_mcp.lib.spice_lex import (
     Definition,
     SpiceCard,
@@ -122,7 +123,13 @@ from ltspice_mcp.lib.spice_lex import (
     unreadable_cards,
 )
 from ltspice_mcp.lib.spice_lex_ops import without_added_x, without_section_sign
-from ltspice_mcp.lib.spice_lex_views import InstanceLine, SubcktCard, global_names
+from ltspice_mcp.lib.spice_lex_views import (
+    InstanceLine,
+    RepeatedReference,
+    SubcktCard,
+    global_names,
+    repeated_references,
+)
 from ltspice_mcp.lib.stored_values import (
     OtherReading,
     StoredDeck,
@@ -211,7 +218,9 @@ class Component:
     """One element instance, projected out of a lexed card.
 
     ``ref`` has the LTspice ``§`` marker stripped but otherwise preserves source
-    spelling; matching is case-insensitive (:func:`canon_ref`). ``nodes`` are
+    spelling; ``written`` is the reference as the card writes it, ``§``
+    included, which is what pairs parts across two decks (:func:`pair_parts`)
+    and names them in a comparison. ``nodes`` are
     canonicalized net names (ground folded to ``0``, lowercased; in a
     subcircuit body, a port named like ground keeps its name). ``type_letter``
     is the uppercased element prefix. ``model`` is the model / subcircuit name
@@ -227,6 +236,7 @@ class Component:
     model: str | None
     value: str | None
     params: tuple[tuple[str, str], ...]
+    written: str
     line: int = 0
 
 
@@ -352,15 +362,21 @@ class NetlistGraph:
     #: Each value of the files read that a recorded LTspice build reads as
     #: another number than the graph holds (``stored_values``).
     readings: tuple[OtherReading, ...] = ()
+    #: Each reference more than one instance card of one scope carries
+    #: (``spice_lex_views.repeated_references``), in the deck's own text (file
+    #: None) or in a subcircuit body of a file it includes (that file).
+    repeated_references: tuple[tuple[str | None, RepeatedReference], ...] = ()
 
 
 @dataclass(frozen=True)
 class FlatComponent:
     """A leaf component after hierarchy flattening.
 
-    ``ref`` is the hierarchical device path (``X1.M2``); ``nodes`` are the
-    flattened net names (internal subcircuit nets carry a unique
-    ``<instance-path>/<net>`` name so distinct instances never collide).
+    ``ref`` is the hierarchical device path (``X1.M2``), and ``written`` the
+    same path as the cards write it (``Component.written``); ``nodes`` are the
+    flattened net names (an internal subcircuit net is named after its
+    instance's path as written, :func:`inner_net_prefix`, so distinct
+    instances never collide).
     """
 
     ref: str
@@ -369,6 +385,7 @@ class FlatComponent:
     model: str | None
     value: str | None
     params: tuple[tuple[str, str], ...]
+    written: str
 
 
 @dataclass(frozen=True)
@@ -382,6 +399,8 @@ class FlatCall:
     ref: str
     definition: str
     params: tuple[tuple[str, str], ...]
+    #: ``ref`` as the cards write it (``Component.written``).
+    written: str
 
 
 @dataclass(frozen=True)
@@ -411,6 +430,17 @@ class ComponentDelta:
     ref: str
     type_letter: str
     detail: str
+
+
+@dataclass(frozen=True)
+class AmbiguousParts:
+    """Parts that pair only by their name without LTspice's ``§``, where that
+    name stands for more than one part on a side (``R§Load`` and ``RL§oad``
+    against ``RLoad``): which is which is not known, so none of them is
+    compared, and the two decks are not called equivalent."""
+
+    reference_refs: list[str]
+    candidate_refs: list[str]
 
 
 @dataclass(frozen=True)
@@ -529,7 +559,8 @@ class GraphComparison:
     """The structured result of :func:`compare_graphs`.
 
     ``equivalent`` is the single-glance verdict: structurally isomorphic *and*
-    no component, value, parameter, anchor, or arity difference.
+    no component, value, parameter, anchor, or arity difference, and no
+    reference on more than one card of one scope.
     ``structurally_equivalent`` is the wiring-only verdict (the 1-WL histogram
     check, ground pinned, anchor labels ignored) — it can be True while
     ``equivalent`` is False when only values or anchor placement differ.
@@ -546,6 +577,7 @@ class GraphComparison:
     removed: list[ComponentDelta] = field(default_factory=list)
     # Fact-level, like the subckt facts below: a pairing, not a difference.
     renamed: list[RenamedInstance] = field(default_factory=list)
+    ambiguous: list[AmbiguousParts] = field(default_factory=list)
     retyped: list[RetypeDiff] = field(default_factory=list)
     value_mismatches: list[ValueDiff] = field(default_factory=list)
     param_mismatches: list[ParamDiff] = field(default_factory=list)
@@ -558,6 +590,13 @@ class GraphComparison:
     unresolved_subckts: list[UnresolvedSubckt] = field(default_factory=list)
     duplicate_subckts: list[DuplicateSubckt] = field(default_factory=list)
     duplicate_params: list[DuplicateParam] = field(default_factory=list)
+    #: Each reference more than one card of one scope carries, with its side
+    #: and, when an included file holds it, that file
+    #: (``NetlistGraph.repeated_references``). Which card stands for which on
+    #: the other side is not known, so ``equivalent`` is not claimed.
+    repeated_references: list[tuple[str, str | None, RepeatedReference]] = field(
+        default_factory=list
+    )
     #: The subcircuit instances both sides expanded, paired (``paired_calls``):
     #: which definition stands for which, for the directive comparison to read.
     #: Not part of the reply.
@@ -571,6 +610,7 @@ class GraphComparison:
             "added": [vars(d) for d in self.added],
             "removed": [vars(d) for d in self.removed],
             "renamed": [vars(d) for d in self.renamed],
+            "ambiguous": [vars(d) for d in self.ambiguous],
             "retyped": [vars(d) for d in self.retyped],
             "value_mismatches": [vars(d) for d in self.value_mismatches],
             "param_mismatches": [vars(d) for d in self.param_mismatches],
@@ -606,6 +646,10 @@ class GraphComparison:
                 }
                 for d in self.duplicate_params
             ],
+            "repeated_references": [
+                {**repeat.as_dict(), "side": side, **({"file": file} if file else {})}
+                for side, file, repeat in self.repeated_references
+            ],
         }
 
 
@@ -626,9 +670,27 @@ def canon_net(name: str, reader: SemanticProfile, ports: Sequence[str] = ()) -> 
 
 
 def canon_ref(ref: str) -> str:
-    """Canonicalize a reference for matching: drop the ``§`` marker
-    (``without_section_sign``), folded (``device_names.fold_name``)."""
+    """A reference without the ``§`` marker (``without_section_sign``),
+    folded (``device_names.fold_name``): the name an LTspice export and its
+    ngspice copy share. Two parts of one deck can share it, so pairing parts
+    asks :func:`pair_parts`."""
     return fold_name(without_section_sign(ref).strip())
+
+
+def part_key(ref: str) -> str:
+    """A reference as written, folded (``device_names.fold_name``): the key a
+    part has within its deck, where ``RLoad`` and ``R§Load`` are two parts.
+    :func:`pair_parts` takes maps keyed by it."""
+    return fold_name(ref.strip())
+
+
+def inner_net_prefix(written: str) -> str:
+    """What flattening puts before the name of a net inside the subcircuit
+    instance whose path the cards write as ``written`` (``X1.X§A``): the path
+    as :func:`part_key` keys a part, and ``/``. So ``XA`` and ``X§A``, two
+    instances of one deck, have nets of their own, as they are two parts to
+    :func:`pair_parts`."""
+    return f"{part_key(written)}/"
 
 
 def _normalize_value_text(text: str) -> str:
@@ -657,9 +719,37 @@ def values_equal(a: str | None, b: str | None, rtol: float) -> bool:
     )
 
 
+def _no_names(name: str) -> float:
+    raise ValueError(f"{name} names a parameter")
+
+
+def _token_number(token: str) -> float:
+    """The number a value token names: a bare value as ``parse_spice_value``
+    reads it, a braced constant (``{1k}``) as the expression reader computes
+    it for LTspice, the primary simulator. A compare does not know which
+    simulator runs the deck, so a braced constant that native ngspice is known
+    to compute differently is no number here (``{-2**2}`` is 4 on LTspice and
+    -4 on ngspice, so it is compared as text); one ngspice has no recorded
+    reading of (``{1r5}``) keeps LTspice's number. Raises ValueError for
+    anything else, a parameter included."""
+    if not (token.startswith("{") and token.endswith("}")):
+        return parse_spice_value(token)
+    try:
+        ltspice = evaluate(token, _no_names, simulator="ltspice", ngbehavior=None, element_value=True)
+    except (SyntaxError, ArithmeticError, RecursionError) as exc:
+        raise ValueError(f"{token} is no constant: {exc}") from exc
+    try:
+        ngspice = evaluate(token, _no_names, simulator="ngspice", ngbehavior="", element_value=True)
+    except (ValueError, SyntaxError, ArithmeticError, RecursionError):
+        return ltspice
+    if not same_value(ltspice, ngspice, 0.0):
+        raise ValueError(f"LTspice and ngspice compute {token} differently")
+    return ltspice
+
+
 def _tokens_equal(a: str, b: str, rtol: float) -> bool:
     try:
-        va, vb = parse_spice_value(a), parse_spice_value(b)
+        va, vb = _token_number(a), _token_number(b)
     except ValueError:
         return a.lower() == b.lower()
     return same_value(va, vb, rtol)
@@ -817,6 +907,10 @@ def parse_netlist_graph(
         directives=directives,
         definition_includes=tuple(card for card in registry.definitions_only if id(card) in held),
         readings=tuple(registry.readings),
+        repeated_references=(
+            *((None, repeat) for repeat in repeated_references(cards)),
+            *registry.repeats,
+        ),
     )
 
 
@@ -846,6 +940,9 @@ class _SubcktRegistry:
     files: dict[tuple[Path, str | None], bool] = field(default_factory=dict)
     #: The readings of the values of every file read (``stored_values``).
     readings: list[OtherReading] = field(default_factory=list)
+    #: Each reference repeated in a subcircuit body of an included file, with
+    #: that file (``spice_lex_views.repeated_references``).
+    repeats: list[tuple[str, RepeatedReference]] = field(default_factory=list)
 
     def register(self, definition: SubcktDef, source: str, scope: tuple[str, ...]) -> None:
         self.candidates.append((definition, source, scope))
@@ -1018,6 +1115,16 @@ def _collect_subckts(
                 encoding,
                 file=origin,
             )
+        )
+    if source != _DECK_SOURCE:
+        # The deck's own repeats are read from its cards (``parse_netlist_graph``);
+        # an included file's top-level instances are no part of the graph.
+        registry.repeats.extend(
+            (source, repeat)
+            for repeat in repeated_references(
+                [card for card, at in zip(cards, sections, strict=True) if read.reads(at)]
+            )
+            if repeat.scope
         )
     section = reference.section if reference is not None else None
     wanted = section.casefold() if section is not None else None
@@ -1200,6 +1307,7 @@ def _component_from_card(
         ),
         params=tuple(line.param_pairs()),
         line=getattr(card, "line_start", 0),
+        written=line.ref,
     )
 
 
@@ -1213,8 +1321,9 @@ def flatten_graph(graph: NetlistGraph) -> FlatNetlist:
 
     Nested instances are expanded recursively. Each subcircuit's internal nets
     (those that are neither ports nor ground) get a unique flattened name keyed
-    on the instance path, so two instances of one subcircuit never share
-    internal nets. Leaf device refs become hierarchical paths (``X1.M2``).
+    on the instance path as written (:func:`inner_net_prefix`), so two
+    instances of one subcircuit never share internal nets, ``XA`` and ``X§A``
+    among them. Leaf device refs become hierarchical paths (``X1.M2``).
 
     An ``X`` instance whose subcircuit is undefined — inline and after every
     include has been followed — is emitted as a leaf black box (its instance
@@ -1242,6 +1351,7 @@ def _flatten(
             comp,
             graph.subckts,
             path=(),
+            written=(),
             net_map=None,
             global_nets=graph.global_nets,
             reader=graph.reader,
@@ -1266,6 +1376,7 @@ def _expand(
     subckts: dict[str, SubcktDef],
     *,
     path: tuple[str, ...],
+    written: tuple[str, ...],
     net_map: dict[str, str] | None,
     global_nets: frozenset[str],
     reader: SemanticProfile,
@@ -1280,7 +1391,8 @@ def _expand(
     ``net_map`` translates a net name as written inside the current subcircuit
     body to its flattened name; ``None`` at the top level means identity. ``path``
     is the chain of enclosing instance refs (for hierarchical naming and unique
-    internal-net keys). ``unresolved`` collects the names of subcircuits an ``X``
+    internal-net keys), and ``written`` the same chain as the cards write it.
+    ``unresolved`` collects the names of subcircuits an ``X``
     asked for but nothing defined.
 
     With ``arity`` None a port-arity mismatch raises :class:`PortArityMismatch`;
@@ -1311,7 +1423,7 @@ def _expand(
                     ),
                     line=comp.line,
                 )
-            ref = path_text((*path, comp.ref))
+            ref = path_text((*written, comp.written))
             arity.append(
                 ArityError(
                     ref=ref,
@@ -1340,6 +1452,7 @@ def _expand(
                 model=comp.model,
                 value=comp.value,
                 params=comp.params,
+                written=path_text((*written, comp.written)),
             )
         )
         return
@@ -1347,13 +1460,24 @@ def _expand(
     assert model_key is not None
     sub = subckts[model_key]
     child_path = (*path, comp.ref)
-    calls.append(FlatCall(path_text(child_path), model_key, _passed(sub, comp.params)))
-    child_map = _build_child_net_map(sub, flat_nodes, path_text(child_path), global_nets, reader)
+    child_written = (*written, comp.written)
+    calls.append(
+        FlatCall(
+            path_text(child_path),
+            model_key,
+            _passed(sub, comp.params),
+            written=path_text(child_written),
+        )
+    )
+    child_map = _build_child_net_map(
+        sub, flat_nodes, inner_net_prefix(path_text(child_written)), global_nets, reader
+    )
     for child in sub.components:
         _expand(
             child,
             subckts,
             path=child_path,
+            written=child_written,
             net_map=child_map,
             global_nets=global_nets,
             reader=reader,
@@ -1377,10 +1501,10 @@ def _build_child_net_map(
 
     Ground stays ``0`` and a ``.global`` name stays itself; a port maps to the
     caller's already-flattened connection net; everything else is an internal
-    net, given a unique ``<prefix>/<net>`` name (prefix lowercased to stay
-    consistent with canonical net names).
+    net, named ``<prefix><net>`` with the instance's ``prefix``
+    (:func:`inner_net_prefix`).
     """
-    key = f"{fold_name(prefix)}/"
+    key = prefix
     bound = {fold_name(port): bound_ports[i] for i, port in enumerate(sub.ports)}
     net_map: dict[str, str] = {}
     for child in sub.components:
@@ -1443,29 +1567,41 @@ def compare_graphs(
     ref_flat = ref.flat
     cand_flat = cand.flat
 
+    calls = paired_calls(ref_flat, cand_flat)
     anchor_set = {canon_net(a, ref.graph.reader) for a in (anchors or ())}
     anchor_set.add(_GROUND)
+    anchor_nets = _anchor_nets(anchor_set, calls)
 
     # --- structural (wiring) verdict + anchor placement, via 1-WL colors ------
     colors = _wl_refine(ref_flat, cand_flat)
     result.structurally_equivalent = _histograms_match(ref_flat, cand_flat, colors)
-    result.anchor_violations.extend(_check_anchors(ref_flat, cand_flat, colors, anchor_set))
+    result.anchor_violations.extend(_check_anchors(ref_flat, cand_flat, colors, anchor_nets))
 
     # --- per-component diffs, by reference-name matching ----------------------
-    ref_by_ref = {canon_ref(c.ref): c for c in ref_flat.components}
-    cand_by_ref = {canon_ref(c.ref): c for c in cand_flat.components}
-    cand_by_ref, paired = rekey_across_added_x(ref_by_ref, cand_by_ref)
-    result.renamed = _renamed_instances(ref_by_ref, cand_by_ref, paired)
+    for side, outcome in (("reference", ref), ("candidate", cand)):
+        result.repeated_references.extend(
+            (side, file, r) for file, r in outcome.graph.repeated_references
+        )
+    pairing = pair_parts(
+        {part_key(c.written): c for c in ref_flat.components},
+        {part_key(c.written): c for c in cand_flat.components},
+    )
+    ref_by_ref, cand_by_ref = pairing.reference, pairing.candidate
+    result.renamed = _renamed_instances(ref_by_ref, cand_by_ref, pairing.across_x)
+    result.ambiguous = [
+        AmbiguousParts([c.written for c in refs], [c.written for c in cands])
+        for refs, cands in pairing.ambiguous
+    ]
 
     for key, rc in ref_by_ref.items():
         if key not in cand_by_ref:
             result.removed.append(
-                ComponentDelta(ref=rc.ref, type_letter=rc.type_letter, detail=_describe(rc))
+                ComponentDelta(ref=rc.written, type_letter=rc.type_letter, detail=_describe(rc))
             )
     for key, cc in cand_by_ref.items():
         if key not in ref_by_ref:
             result.added.append(
-                ComponentDelta(ref=cc.ref, type_letter=cc.type_letter, detail=_describe(cc))
+                ComponentDelta(ref=cc.written, type_letter=cc.type_letter, detail=_describe(cc))
             )
 
     for key in ref_by_ref.keys() & cand_by_ref.keys():
@@ -1473,13 +1609,13 @@ def compare_graphs(
         _diff_matched_pair(rc, cc, rtol, result)
     # A subcircuit instance is no leaf, but its own parameters set what its
     # body's values read, so an instance both sides have compares them too.
-    result.calls = paired_calls(ref_flat, cand_flat)
+    result.calls = calls
     for ref_call, cand_call in result.calls:
-        _diff_params(ref_call.ref, ref_call.params, cand_call.params, rtol, result)
+        _diff_params(ref_call.written, ref_call.params, cand_call.params, rtol, result)
 
     # --- named node-partition mismatches, via reference-keyed propagation -----
     result.node_partition_mismatches.extend(
-        _propagate_partition(ref_by_ref, cand_by_ref, anchor_set)
+        _propagate_partition(ref_by_ref, cand_by_ref, anchor_nets)
     )
 
     # --- fact-level context: black boxes and duplicate definitions ------------
@@ -1493,19 +1629,21 @@ def compare_graphs(
             for key, values in copies_by_name(comp.params).items():
                 if len(values) > 1:
                     result.duplicate_params.append(
-                        DuplicateParam(comp.ref, subckt, side, key, tuple(values))
+                        DuplicateParam(comp.written, subckt, side, key, tuple(values))
                     )
 
     result.equivalent = (
         result.structurally_equivalent
         and not result.added
         and not result.removed
+        and not result.ambiguous
         and not result.retyped
         and not result.value_mismatches
         and not result.param_mismatches
         and not result.node_partition_mismatches
         and not result.anchor_violations
         and not result.arity_errors
+        and not result.repeated_references
     )
     return result
 
@@ -1513,37 +1651,77 @@ def compare_graphs(
 _V = TypeVar("_V")
 
 
-def rekey_across_added_x(
-    reference: Mapping[str, object], candidate: Mapping[str, _V]
-) -> tuple[dict[str, _V], list[str]]:
-    """``candidate`` with each key that matches a reference key only across
-    LTspice's added ``X`` re-keyed to that reference key, and those keys.
+@dataclass
+class PartPairing(Generic[_V]):
+    """Which parts of two decks are one part (:func:`pair_parts`).
 
-    LTspice exports a subcircuit symbol's instance with an ``X`` before its
-    name whatever the name is: ``Xe`` is ``X§Xe`` from LTspice 24 on and ``XXe``
-    from XVII, where a netlist written by hand names it ``Xe``. Keys are
-    :func:`canon_ref` keys, hierarchical ones included. Only keys left unmatched
-    by name on both sides are paired, and only one to one, so a netlist that
-    really holds both ``Xe`` and ``XXe`` is compared by name. The re-keyed
-    reference keys come back sorted.
+    ``candidate`` is keyed by the reference key of the part it pairs with.
+    ``across_x`` are the reference keys paired only across LTspice's added
+    ``X`` (a rename). ``ambiguous`` holds the parts left out of both maps,
+    per side, because a name without the ``§`` stands for more than one of
+    them on a side.
     """
 
-    def unmatched(keys: Iterable[str], others: Mapping[str, object]) -> dict[str, list[str]]:
+    reference: dict[str, _V]
+    candidate: dict[str, _V]
+    across_x: list[str]
+    ambiguous: list[tuple[list[_V], list[_V]]]
+
+
+def pair_parts(reference: Mapping[str, _V], candidate: Mapping[str, _V]) -> PartPairing[_V]:
+    """Which parts of two decks are one part, from maps keyed by
+    :func:`part_key`, hierarchical keys (``x1.r§load``) included.
+
+    LTspice exports a part named ``Load`` drawn with a resistor symbol as
+    ``R§Load``, and an ngspice copy of that deck names it ``RLoad``
+    (recorded: ``deck/section_sign_utf8``); a subcircuit symbol's instance
+    ``Xe`` is exported as ``XXe`` or ``X§Xe``, where a netlist written by
+    hand names it ``Xe``. So a part pairs by its key first. A part left
+    unpaired then pairs by its name without the ``§`` (:func:`canon_ref`),
+    one to one; where that name stands for more than one unpaired part on a
+    side, none of them pairs and they are returned as ambiguous. A part
+    still unpaired pairs across the added ``X`` (``without_added_x``), one
+    to one, so a netlist that really holds both ``Xe`` and ``XXe`` is
+    compared by name.
+
+    A variation target answers this differently: ``RLoad`` in a deck that
+    holds ``RLoad`` and ``R§Load`` names both and is refused
+    (``variations._DeckTargets.component_sites``), because an ngspice run
+    reads a copy in which both parts are ``RLoad``. Pinned by
+    ``test_a_target_two_parts_answer_to_is_refused_where_a_comparison_pairs_by_exact_name``.
+    """
+    ref = dict(reference)
+    cand = dict(candidate)
+
+    def unmatched(
+        side: Mapping[str, _V], other: Mapping[str, _V], fold: Callable[[str], str]
+    ) -> dict[str, list[str]]:
         grouped: dict[str, list[str]] = {}
-        for key in keys:
-            if key not in others:
-                grouped.setdefault(without_added_x(key), []).append(key)
+        for key in side:
+            if key not in other:
+                grouped.setdefault(fold(key), []).append(key)
         return grouped
 
-    by_reference = unmatched(reference, candidate)
-    rekeyed = dict(candidate)
+    ambiguous: list[tuple[list[_V], list[_V]]] = []
+    by_reference = unmatched(ref, cand, canon_ref)
+    for name, cand_keys in unmatched(cand, ref, canon_ref).items():
+        ref_keys = by_reference.get(name, [])
+        if len(ref_keys) == 1 and len(cand_keys) == 1:
+            cand[ref_keys[0]] = cand.pop(cand_keys[0])
+        elif ref_keys:
+            ambiguous.append(([ref.pop(k) for k in ref_keys], [cand.pop(k) for k in cand_keys]))
+
+    def across_x(key: str) -> str:
+        return without_added_x(canon_ref(key))
+
+    by_reference = unmatched(ref, cand, across_x)
     paired: list[str] = []
-    for stripped, cand_keys in unmatched(candidate, reference).items():
-        ref_keys = by_reference.get(stripped, [])
-        if len(cand_keys) == 1 and len(ref_keys) == 1:
-            rekeyed[ref_keys[0]] = rekeyed.pop(cand_keys[0])
+    for name, cand_keys in unmatched(cand, ref, across_x).items():
+        ref_keys = by_reference.get(name, [])
+        if len(ref_keys) == 1 and len(cand_keys) == 1:
+            cand[ref_keys[0]] = cand.pop(cand_keys[0])
             paired.append(ref_keys[0])
-    return rekeyed, sorted(paired)
+    return PartPairing(ref, cand, sorted(paired), ambiguous)
 
 
 def _cards_in_use(graph: NetlistGraph) -> list[tuple[str | None, Component]]:
@@ -1569,7 +1747,7 @@ def _renamed_instances(
     renamed: dict[tuple[str, str], RenamedInstance] = {}
     for key in paired:
         segments = zip(
-            ref_by_ref[key].ref.split("."), cand_by_ref[key].ref.split("."), strict=False
+            ref_by_ref[key].written.split("."), cand_by_ref[key].written.split("."), strict=False
         )
         for ref_seg, cand_seg in segments:
             if canon_ref(ref_seg) != canon_ref(cand_seg):
@@ -1684,7 +1862,7 @@ def _diff_matched_pair(
     """Populate retype / arity / value / param diffs for one matched pair."""
     if len(rc.nodes) != len(cc.nodes):
         detail = (
-            f"{rc.ref} has {len(rc.nodes)} terminal(s) in the reference "
+            f"{rc.written} has {len(rc.nodes)} terminal(s) in the reference "
             f"({', '.join(rc.nodes)}) and {len(cc.nodes)} in the candidate "
             f"({', '.join(cc.nodes)})."
         )
@@ -1692,7 +1870,7 @@ def _diff_matched_pair(
             detail += _THREE_NODE_MOSFET
         result.arity_errors.append(
             ArityError(
-                ref=rc.ref,
+                ref=rc.written,
                 reference_arity=len(rc.nodes),
                 candidate_arity=len(cc.nodes),
                 detail=detail,
@@ -1701,16 +1879,16 @@ def _diff_matched_pair(
     if _type_signature(rc).lower() != _type_signature(cc).lower():
         result.retyped.append(
             RetypeDiff(
-                ref=rc.ref,
+                ref=rc.written,
                 reference_type=_type_signature(rc),
                 candidate_type=_type_signature(cc),
             )
         )
     if not values_equal(rc.value, cc.value, rtol):
         result.value_mismatches.append(
-            ValueDiff(ref=rc.ref, reference_value=rc.value, candidate_value=cc.value)
+            ValueDiff(ref=rc.written, reference_value=rc.value, candidate_value=cc.value)
         )
-    _diff_params(rc.ref, rc.params, cc.params, rtol, result)
+    _diff_params(rc.written, rc.params, cc.params, rtol, result)
 
 
 def _passed(
@@ -1750,11 +1928,14 @@ def paired_calls(
     reference: FlatNetlist, candidate: FlatNetlist
 ) -> list[tuple[FlatCall, FlatCall]]:
     """The subcircuit instances both sides expand, paired by path as the
-    leaves are (``canon_ref``, across the ``X`` LTspice adds), in path order:
+    leaves are (:func:`pair_parts`), in path order:
     what tells which definition on one side stands for which on the other,
     whatever each is named."""
-    ref = {canon_ref(call.ref): call for call in reference.calls}
-    cand, _ = rekey_across_added_x(ref, {canon_ref(call.ref): call for call in candidate.calls})
+    pairing = pair_parts(
+        {part_key(call.written): call for call in reference.calls},
+        {part_key(call.written): call for call in candidate.calls},
+    )
+    ref, cand = pairing.reference, pairing.candidate
     return [(ref[key], cand[key]) for key in sorted(ref.keys() & cand.keys())]
 
 
@@ -1807,7 +1988,7 @@ def _wl_refine(ref: FlatNetlist, cand: FlatNetlist) -> dict[tuple[str, str], int
             pins.setdefault(nid, [])
             init[nid] = ("gnd",) if net == _GROUND else ("net",)
         for comp in flat.components:
-            cid = (comp_side, canon_ref(comp.ref))
+            cid = (comp_side, part_key(comp.written))
             pins.setdefault(cid, [])
             init[cid] = ("comp", str(len(comp.nodes)))
             for idx, net in enumerate(comp.nodes):
@@ -1844,8 +2025,8 @@ def _histograms_match(
     ref: FlatNetlist, cand: FlatNetlist, colors: dict[tuple[str, str], int]
 ) -> bool:
     """1-WL necessary condition: component and net color multisets must match."""
-    ref_comp = Counter(colors[("rc", canon_ref(c.ref))] for c in ref.components)
-    cand_comp = Counter(colors[("cc", canon_ref(c.ref))] for c in cand.components)
+    ref_comp = Counter(colors[("rc", part_key(c.written))] for c in ref.components)
+    cand_comp = Counter(colors[("cc", part_key(c.written))] for c in cand.components)
     if ref_comp != cand_comp:
         return False
     ref_net = Counter(colors[("rn", n)] for n in ref.nets)
@@ -1853,24 +2034,56 @@ def _histograms_match(
     return ref_net == cand_net
 
 
+def _anchor_nets(
+    anchors: set[str], calls: list[tuple[FlatCall, FlatCall]]
+) -> list[tuple[str, str, str]]:
+    """Each anchor with the net it names on each side, ``(anchor, reference
+    net, candidate net)``.
+
+    A net inside an instance is named after the instance's path as each side
+    writes it (:func:`inner_net_prefix`), so an anchor inside an instance names,
+    on the other side, the net of the instance it pairs with (``calls``,
+    :func:`paired_calls`): ``xa/mid`` in a deck that writes ``X§A`` is
+    ``x§a/mid``. An instance that pairs with none leaves the anchor as written,
+    so it is reported on the one side it names a net of."""
+    to_cand = {inner_net_prefix(r.written): inner_net_prefix(c.written) for r, c in calls}
+    to_ref = {inner_net_prefix(c.written): inner_net_prefix(r.written) for r, c in calls}
+
+    def inside(anchor: str, prefixes: dict[str, str]) -> str | None:
+        head, sep, rest = anchor.partition("/")
+        other = prefixes.get(head + sep) if sep else None
+        return None if other is None else other + rest
+
+    nets: list[tuple[str, str, str]] = []
+    for anchor in sorted(anchors):
+        if (cand := inside(anchor, to_cand)) is not None:
+            nets.append((anchor, anchor, cand))
+        elif (ref := inside(anchor, to_ref)) is not None:
+            nets.append((anchor, ref, anchor))
+        else:
+            nets.append((anchor, anchor, anchor))
+    return nets
+
+
 def _check_anchors(
     ref: FlatNetlist,
     cand: FlatNetlist,
     colors: dict[tuple[str, str], int],
-    anchors: set[str],
+    anchors: list[tuple[str, str, str]],
 ) -> list[AnchorViolation]:
-    """Each anchor must sit on structurally corresponding nets on both sides.
+    """Each anchor must sit on structurally corresponding nets on both sides
+    (``anchors``, :func:`_anchor_nets`).
 
     Uses the wiring-pass colors: if the two graphs are isomorphic, corresponding
     positions share a color, so an anchor whose reference and candidate nets have
     different colors has been moved to a non-corresponding position.
     """
     violations: list[AnchorViolation] = []
-    for anchor in sorted(anchors):
-        in_ref = anchor in ref.nets
-        in_cand = anchor in cand.nets
+    for anchor, ref_net, cand_net in anchors:
+        in_ref = ref_net in ref.nets
+        in_cand = cand_net in cand.nets
         if in_ref and in_cand:
-            if colors[("rn", anchor)] != colors[("cn", anchor)]:
+            if colors[("rn", ref_net)] != colors[("cn", cand_net)]:
                 violations.append(
                     AnchorViolation(
                         anchor=anchor,
@@ -1896,11 +2109,12 @@ def _check_anchors(
 def _propagate_partition(
     ref_by_ref: dict[str, FlatComponent],
     cand_by_ref: dict[str, FlatComponent],
-    anchors: set[str],
+    anchors: list[tuple[str, str, str]],
 ) -> list[NodePartitionDiff]:
     """Derive a reference-net -> candidate-net bijection from matched components.
 
-    Anchors (and ground) seed the mapping by name; every matched component then
+    Anchors (and ground) seed the mapping, each with the net it names on
+    each side (:func:`_anchor_nets`); every matched component then
     forces its terminals' nets to correspond. The mapping must stay bijective, so
     two failure modes are recorded — both naming every net on the collision:
 
@@ -1940,9 +2154,9 @@ def _propagate_partition(
         fwd[rnet] = cnet
         bwd[cnet] = rnet
 
-    for anchor in anchors:
-        fwd.setdefault(anchor, anchor)
-        bwd.setdefault(anchor, anchor)
+    for _anchor, ref_net, cand_net in anchors:
+        fwd.setdefault(ref_net, cand_net)
+        bwd.setdefault(cand_net, ref_net)
 
     shared = ref_by_ref.keys() & cand_by_ref.keys()
     # Ordered devices give direct pin-to-pin constraints; symmetric passives are
@@ -1961,7 +2175,7 @@ def _propagate_partition(
 
     for rc, cc in ordered:
         for idx, (rnet, cnet) in enumerate(zip(rc.nodes, cc.nodes, strict=True)):
-            equate(rnet, cnet, rc.ref, idx)
+            equate(rnet, cnet, rc.written, idx)
 
     # Fixpoint over symmetric passives. A resistor's two terminals are
     # interchangeable, so the orientation is fixed by whichever terminal is
@@ -1987,7 +2201,7 @@ def _propagate_partition(
                 if fwd.get(rnet) == cnet and bwd.get(cnet) == rnet:
                     continue  # already established, no work
                 fresh = rnet not in fwd and cnet not in bwd
-                equate(rnet, cnet, rc.ref, idx)
+                equate(rnet, cnet, rc.written, idx)
                 if fresh and fwd.get(rnet) == cnet:
                     changed = True
 

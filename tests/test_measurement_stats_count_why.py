@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import dataclasses
 import json
 import re
 import shutil
@@ -40,6 +41,7 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.api import compute_measurement_stats, no_number_reasons, result_numbers
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.log_parser import printed_measurements, read_log_text
 from ltspice_mcp.lib.log_types import FAILED, NO_NUMBER_REASONS
 from ltspice_mcp.lib.signal_analysis import NO_REASON_GIVEN
@@ -51,10 +53,21 @@ from tests._recorded_grids import grid
 from tests.conftest import FIXTURES_DIR, LIVENESS_S, SyncApi, dispatched, replaying_simulator
 from tests.ltspice_recorder import INPUTS
 
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """The log is staged beside the raw of another recording. The log then names another
+    run than the raw beside it, so the pairing check (covered in
+    ``tests/test_log_pairing.py``) is off here."""
+    return dataclasses.replace(config, check_log_pairing=False)
+
+
 GRID = grid("printed-measurement")
 
 _FAIL_LINE = re.compile(r"""^Measurement "([^"]+)" FAIL'ed""", re.M)
-_TABLE = re.compile(r"^Measurement: (\S+)\r?\n(.*?)(?=\r?\n\s*\r?\n|\r?\nMeasurement:|\Z)", re.M | re.S)
+_TABLE = re.compile(
+    r"^Measurement: (\S+)\r?\n(.*?)(?=\r?\n\s*\r?\n|\r?\nMeasurement:|\Z)", re.M | re.S
+)
 _ROW = re.compile(r"^\s*(\d+)\t([^\t\r\n]*)", re.M)
 
 #: The statistics' counts of the steps with no number.
@@ -181,7 +194,7 @@ def _meas_step_expected(build: str) -> Counts:
     cell = _grid_item("log/meas_step", "s_when")
     at = cell.at(build)
     assert at["outcome"] == "step_fails"
-    (step,) = cell.extra["steps"]
+    (step,) = cell.extra_on("steps", build)
     cells = _table_cells(read_log_text(rec.recorded(build, "log/meas_step.log")))["s_when"]
     total = len(cells)
     if rec.generation(build) == "xvii":
@@ -349,9 +362,7 @@ async def test_a_value_printed_as_not_finite_is_counted_as_unreadable(
     assert not_finite == len(cells) > 0
     value = await _stats_by_path(state_no_sim, log)
     assert value is not None
-    assert _counts(value["stats"]["gainmargin_1"]) == _expect(
-        len(cells), 0, unreadable=not_finite
-    )
+    assert _counts(value["stats"]["gainmargin_1"]) == _expect(len(cells), 0, unreadable=not_finite)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -563,7 +574,6 @@ async def test_an_ngspice_run_with_a_failed_measurement_counts_no_null_as_a_fail
     a row (in batch mode ngspice measures nothing, and the log decoder reads
     no ngspice measurement line), so there this checks the refusal alone; a
     build that prints measurements the decoder reads is checked in full."""
-    from ltspice_mcp.config import ServerConfig
     from ltspice_mcp.lib.simulator import detect_simulators
     from tests.conftest import terminal_experiment
 
@@ -573,10 +583,7 @@ async def test_an_ngspice_run_with_a_failed_measurement_counts_no_null_as_a_fail
     state = SessionState.create(config, detect_simulators(config))
     measures = "WHEN v(out)=5\n", "MAX v(out)\n"
     if control:
-        cards = (
-            ".control\nrun\n"
-            f"meas tran never {measures[0]}meas tran vmax {measures[1]}.endc\n"
-        )
+        cards = f".control\nrun\nmeas tran never {measures[0]}meas tran vmax {measures[1]}.endc\n"
     else:
         cards = f".meas tran never {measures[0]}.meas tran vmax {measures[1]}"
     (work_dir / "m.cir").write_text(

@@ -55,7 +55,11 @@ from ltspice_mcp.lib.simulator import (
     run_ngbehavior,
     simulator_family,
 )
-from ltspice_mcp.lib.simulator_build import executable_path, reported_build, which_ltspice
+from ltspice_mcp.lib.simulator_build import (
+    executable_path,
+    reported_build,  # noqa: TID251 - a job's own run, so its log is its own
+    which_ltspice,
+)
 from ltspice_mcp.lib.spice_lex import (
     SpiceCard,
     SpiceLexError,

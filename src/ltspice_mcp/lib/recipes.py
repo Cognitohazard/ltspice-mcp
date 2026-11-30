@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from ltspice_mcp.errors import ResultError
+from ltspice_mcp.lib.continuation import Unfilled, inspect_call
 from ltspice_mcp.lib.format import format_spice_value
 from ltspice_mcp.lib.models import StrictModel
 from ltspice_mcp.lib.signal_analysis import THD_HARMONICS_CAP
@@ -167,10 +168,12 @@ TRANSIENT_FIELDS_BY_MODE: dict[str, frozenset[str]] = {
 # surface can call and which reads these same models; the Python API's
 # catalogue; and the guide. The helper owning it makes the pointer structural,
 # not a per-call-site convention.
-DORMANT_POINTER = (
-    " Full arguments: inspect(kind='reference', query='{metric}'), "
-    "api.reference('analyze_results'), or guide section 'tools'."
-)
+def dormant_pointer(metric: str | Unfilled) -> str:
+    """The pointer for ``metric``'s full arguments."""
+    return (
+        f" Full arguments: {inspect_call('reference', query=metric)}, "
+        "api.reference('analyze_results'), or guide section 'tools'."
+    )
 
 
 def _dormant_wire_stub() -> ConfigDict:
@@ -203,7 +206,7 @@ def _dormant_wire_stub() -> ConfigDict:
         schema.update(
             {
                 "type": "object",
-                "description": summary + DORMANT_POINTER.format(metric=metric["const"]),
+                "description": summary + dormant_pointer(metric["const"]),
                 "properties": {"metric": metric},
                 "required": ["metric"],
             }
@@ -225,7 +228,7 @@ class StepSelector(StrictModel):
     axis: str
     value: float | str
 
-    def pick(self, step_values: Sequence[Mapping[str, Any]]) -> int:
+    def pick(self, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None) -> int:
         """The index of the first step whose ``axis`` value is ``value``.
 
         A string is read as SPICE reads a value (``'2k'`` is 2000), as every
@@ -235,7 +238,15 @@ class StepSelector(StrictModel):
         1k, 2k and 4k selects none. One that is not a number
         selects a step whose value is the same text. A value no step has is
         refused with the values the run has, as is an axis it does not step.
+        ``unvalued`` is why the run's steps carry no values
+        (``services.steps_unvalued``): a step is then refused by any value.
         """
+        if unvalued is not None:
+            raise ResultError(
+                f"No step can be named by {self.axis} = {self._as_read()}: {unvalued} "
+                "Put this run's log beside the raw, under the raw's name, or read "
+                "every step (all_steps)."
+            )
         stepped = [
             values[key]
             for values in step_values

@@ -34,7 +34,6 @@ validate the extension and raise NetlistError for a non-.asc file.
 import asyncio
 import heapq
 import importlib
-import math
 import re
 import traceback
 from collections import Counter, defaultdict
@@ -87,7 +86,13 @@ except (ImportError, AttributeError):  # spicelib < 1.6 (the currently pinned ra
 
 from ltspice_mcp.errors import NetlistError, SymbolResolutionError
 from ltspice_mcp.lib.asc_document import Rotation, is_asc, parse_asc, window_read_past
-from ltspice_mcp.lib.component_value import POSITIONAL_KINDS, edited_source
+from ltspice_mcp.lib.component_value import (
+    OFF_CLASSES,
+    POSITIONAL_KINDS,
+    device_value_shape,
+    edited_source,
+    read_device_value,
+)
 from ltspice_mcp.lib.connectivity import (
     NamedNets,
     build_on_wire_predicate,
@@ -98,9 +103,14 @@ from ltspice_mcp.lib.connectivity import (
     named_nets,
     point_on_segment,
 )
-from ltspice_mcp.lib.encoding import read_spice_text, refused_sheet_mark, refused_sheet_mark_note
+from ltspice_mcp.lib.continuation import Unfilled, inspect_call
+from ltspice_mcp.lib.encoding import (
+    read_spice_text,
+    refused_sheet_mark,
+    refused_sheet_mark_note,
+    sheet_codec,
+)
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
-from ltspice_mcp.lib.format import is_scaled_number, parse_spice_value
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.models import StrictModel
 from ltspice_mcp.lib.nets import LabelAt, Member, Nets, PinAt, Segment, net_change
@@ -152,7 +162,7 @@ from ltspice_mcp.lib.spice_validator import (
     validate_directive,
 )
 from ltspice_mcp.lib.symbol_geometry import SymbolInfo, compute_placed_geometry, usable_symbol_info
-from ltspice_mcp.lib.symbol_library import SymbolLibrary, SymbolResolver
+from ltspice_mcp.lib.symbol_library import AmbiguousName, SymbolLibrary, SymbolResolver
 from ltspice_mcp.state import SessionState
 
 
@@ -328,6 +338,9 @@ def create_component(
 # Per-file locks to prevent concurrent edits to the same circuit file.
 # Bounded to avoid unbounded growth; only evicts *unheld* locks.
 _MAX_EDIT_LOCKS = 64
+
+#: The call that lists a net's wires, labels and pins, for refusals that point at it.
+_NET_CALL = inspect_call("net", path=Unfilled("sheet"), at=[Unfilled("x"), Unfilled("y")])
 _edit_locks: dict[Path, asyncio.Lock] = {}
 
 
@@ -395,48 +408,6 @@ def _parse_rotation(rotation: str) -> ERotation:
 # the nodes from the symbol's pins, so nothing in the value can be read as a
 # node. A behavioural source's expression is the same case, taken first.
 _SPEC_VALUE_CLASSES = frozenset("VI")
-
-# Element classes whose model name may be followed by an area factor and
-# ``off``: ``Q1 c b e 2N3904 2 off``, ``J1 d g s NJF 2``, ``D1 a k 1N4148 2``.
-# A MOSFET takes ``off`` but no positional area.
-_AREA_CLASSES = frozenset("QJD")
-_OFF_CLASSES = frozenset("QJDM")
-
-
-def _is_spice_number(text: str) -> bool:
-    """Whether ``text`` is one finite SPICE number (``2``, ``0.5``, ``10u``).
-
-    Strict: a model name such as ``2N2222`` is a value to LTspice, but here it
-    is the name it looks like.
-    """
-    return is_scaled_number(text) and math.isfinite(parse_spice_value(text))
-
-
-def _device_tail_ok(element: str, tokens: list) -> bool:
-    """Whether ``tokens`` read as ``MODEL [area] [off] [KEY=VALUE ...]`` for ``element``,
-    one of the classes in ``_OFF_CLASSES``.
-
-    The model name comes first; after it come at most one area factor (a number
-    or a braced expression, for the classes that take one), at most one
-    ``off``, and any ``KEY=VALUE`` instance parameters.
-    """
-    if not tokens or tokens[0].kind not in (TokenKind.BARE, TokenKind.QUOTED):
-        return False
-    area = off = 0
-    for tok in tokens[1:]:
-        if tok.kind == TokenKind.KEY_VALUE:
-            continue
-        if tok.kind == TokenKind.BARE and tok.text.lower() == "off":
-            off += 1
-        elif element in _AREA_CLASSES and (
-            tok.kind == TokenKind.BRACED
-            or (tok.kind == TokenKind.BARE and _is_spice_number(tok.text))
-        ):
-            area += 1
-        else:
-            return False
-    return area <= 1 and off <= 1
-
 
 def _head_then_parameters(tokens: Sequence[Token]) -> bool:
     """Whether ``tokens`` read as ``[MODEL] KEY=VALUE ...``: at most one token,
@@ -506,7 +477,11 @@ def _validate_component_value(reference: str, value: str, element: str) -> None:
     )
     if well_formed and element in _SPEC_VALUE_CLASSES:
         return
-    if well_formed and element in _OFF_CLASSES and _device_tail_ok(element, toks):
+    # The card value edit reads a device value with the same function but
+    # writes only the forms a recording shows; LTspice netlists the sheet
+    # itself, so every shape it reads is accepted here
+    # (test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording).
+    if well_formed and element in OFF_CLASSES and read_device_value(element, toks) is not None:
         return
     # Independent-source waveform spec: ``PULSE(...)``, ``SIN(...)``,
     # ``EXP(...)``, ``PWL(...)``, ``SFFM(...)``, ``TABLE(...)``, ``AM(...)``,
@@ -529,12 +504,7 @@ def _validate_component_value(reference: str, value: str, element: str) -> None:
     # writes: a braced parameter value with spaces in it is one token.
     if well_formed and _head_then_parameters(toks):
         return
-    if element in _AREA_CLASSES:
-        shape = "a model name, then an optional area factor and 'off' (e.g. '2N3904 2 off')"
-    elif element == "M":
-        shape = "a model name, then optional 'off' and KEY=VALUE parameters"
-    else:
-        shape = "a single token"
+    shape = device_value_shape(element)
     raise NetlistError(
         f"Component '{reference}' value {value!r} contains whitespace where a "
         f"{element}-class value is {shape}; LTspice would read the extra token "
@@ -904,7 +874,11 @@ def sheet_nets(
     op would leave it before the op changes it.
     """
     parts = [
-        (entry["ref"], [(pin["name"], (pin["x"], pin["y"])) for pin in entry["pins"]])
+        (
+            entry["ref"],
+            [(pin["name"], (pin["x"], pin["y"])) for pin in entry["pins"]],
+            element_class(editor, entry["ref"]),
+        )
         for entry in (collect_component_geometry(editor) if geometry is None else geometry)
         if entry["ref"] != without
     ]
@@ -1059,15 +1033,16 @@ def _unreadable_record(path: Path, exc: NotImplementedError) -> NetlistError:
 
 
 def _unrecognised_sheet(path: Path, exc: EncodingDetectError) -> NetlistError:
-    """The refusal for a sheet spicelib finds no codec for.
+    """The refusal for a sheet the schematic editor finds no codec for
+    (``encoding.sheet_codec``): one behind a UTF-8 byte order mark, or whose
+    text does not start with its ``Version`` line.
 
-    spicelib looks for the ``Version`` line in each codec it tries, and none of
-    them reads past a UTF-8 byte order mark, so such a sheet is refused as if
-    it had no ``Version`` line (docs/spicelib_bugs.md, Bug 27). Both LTspice
-    builds refuse it too, recorded as ``export/micro_utf8_bom``.
+    spicelib refused a sheet behind a UTF-8 mark as if it had no ``Version``
+    line (docs/spicelib_bugs.md, Bug 27). Both LTspice builds refuse it too,
+    recorded as ``export/micro_utf8_bom``.
     """
-    names = _refusing_read(exc, AscEditor.__init__.__code__)
-    sheet = Path(names["self"].asc_file_path) if names else path
+    names = _refusing_read(exc, _AscEditor.__init__.__code__)
+    sheet = Path(names["asc_file"]) if names else path
     try:
         with open(sheet, "rb") as stream:
             mark = refused_sheet_mark(stream.read(4))
@@ -1135,8 +1110,18 @@ class _PlacedSymbol(AsyReader):
     """A part's symbol as the editor read it, with the name the sheet gives it."""
 
     def __init__(self, path: Path, placed_as: str) -> None:
+        # Read in the codec ``lib/encoding.py`` decides, as a sheet is
+        # (docs/spicelib_bugs.md, Bug 46).
+        codec = sheet_codec(path.read_bytes())
+        if codec is None:
+            raise NetlistError(
+                f"Cannot read the symbol {path}: it does not start with a Version line "
+                "in any encoding the schematic editor reads. Save it as UTF-8 or "
+                "8-bit text with no byte order mark.",
+                show_hint=False,
+            )
         try:
-            super().__init__(path)
+            super().__init__(path, codec)
         except ValueError as exc:
             short = _short_window_in(path)
             if short is None:
@@ -1182,6 +1167,15 @@ class _AscEditor(AscEditor):
         self, asc_file: str | Path, encoding: str = "autodetect", *, symbols: SymbolResolver
     ) -> None:
         self._symbols = symbols
+        if encoding == "autodetect":
+            # The codec ``lib/encoding.py`` reads the sheet's bytes with, not
+            # spicelib's guess, which reads an 8-bit sheet holding byte 0x8D
+            # as cp1250 and one holding 0x81 as Shift-JIS or not at all
+            # (docs/spicelib_bugs.md, Bug 46).
+            codec = sheet_codec(Path(asc_file).read_bytes())
+            if codec is None:
+                raise EncodingDetectError(f"No Version line read in {asc_file}")
+            encoding = codec
         super().__init__(asc_file, encoding)
 
     def _get_symbol(self, symbol: str) -> AsyReader:
@@ -1321,6 +1315,9 @@ def make_editor(path: Path, symbols: SymbolResolver | None = None) -> Editor:
             raise _short_window_refusal(path, e) from e
         _refuse_lost_records(path, editor)
         return editor
+    except AmbiguousName as e:
+        # Every file the name could mean is there, so no library is missing.
+        raise SymbolResolutionError(f"Cannot open .asc schematic: {e}") from e
     except FileNotFoundError as e:
         if not path.is_file():
             raise NetlistError(f"File not found: {path}") from e
@@ -1854,6 +1851,7 @@ def _apply_move(editor: AscEditor, op: "OpMove") -> dict[str, object]:
                     (pin["name"], shifted((pin["x"], pin["y"]), entry["ref"] in moved_parts))
                     for pin in entry["pins"]
                 ],
+                element_class(editor, entry["ref"]),
             )
             for entry in geometry.values()
         ],
@@ -2165,8 +2163,9 @@ def _pins_on_crossings(
     others = [entry for entry in collect_component_geometry(editor) if entry["ref"] != reference]
     nets = sheet_nets(editor, geometry=others)
     after = sheet_nets(editor, geometry=[*others, {"ref": reference, "pins": list(pins)}])
+    landing = {(one.part, one.order): one for one in after.pins}
     for order, pin, through in on_wires:
-        landed = PinAt((pin["x"], pin["y"]), len(others), order, reference, pin["name"])
+        landed = landing[len(others), order]
         # Each net it lands on is known by the names that net carries itself
         # (NamedNets.own_names), as for a label.
         joined = sorted(
@@ -2590,6 +2589,7 @@ def _plan_connect_route(
             Part(
                 ref=part["ref"],
                 pins=tuple((pin["name"], pin["x"], pin["y"]) for pin in part["pins"]),
+                element=element_class(editor, part["ref"]),
             )
             for part in component_geo
         ),
@@ -3715,7 +3715,7 @@ def _no_wire_text(editor: AscEditor, ends: set[tuple[int, int]]) -> str:
     if not there:
         return (
             f"No wire to remove: no wire has an end at {named}. To see the wires of a "
-            "net with their ends, call inspect(kind=\"net\", at=[x, y]) on a point of it."
+            f"net with their ends, call {_NET_CALL} on a point of it."
         )
     return (
         f"No wire to remove: the wires with an end at {named} are {_listed(there)}. "
@@ -3737,8 +3737,7 @@ def _no_label_text(editor: AscEditor, point: tuple[int, int]) -> str:
     there = [*(f"pin {name}" for name in pins), *(f"wire {wire}" for wire in wires)]
     at = f"({point[0]},{point[1]})"
     fix = (
-        "To see the labels of a net with their points, call "
-        "inspect(kind=\"net\", at=[x, y]) on a point of it."
+        f"To see the labels of a net with their points, call {_NET_CALL} on a point of it."
     )
     if not there:
         return f"No net label at {at}, and nothing else is there. {fix}"

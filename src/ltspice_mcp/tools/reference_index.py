@@ -144,7 +144,8 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         ".meas reads as 'measured' {name: value}, with 'at' points, and a null named "
         "under 'failed_measurements' (LTspice printed it failed) or 'unreadable' "
         "(what it printed, quoted); a stepped run gives per-name stats, optionally with a "
-        "histogram over a Monte Carlo spread."
+        "histogram over a Monte Carlo spread. A log that names another run than the "
+        "raw is not read."
     ),
     ("analyze_results", "value"): (
         "One trace, or a node-pair voltage V(a,b), read at the sample nearest 'at' "
@@ -259,8 +260,8 @@ _SUMMARIES: dict[tuple[str, str], str] = {
     ),
     ("verify_circuit", "layout"): (
         "Schematic only: geometric facts — overlapping bodies, wires crossing a "
-        "symbol body, floating pins, dangling wire ends, dangling labels, a wire "
-        "drawn twice."
+        "symbol body, floating pins, open A-device pins, dangling wire ends, "
+        "dangling labels, a wire drawn twice."
     ),
     ("verify_circuit", "quality"): (
         "Hygiene facts: on a sheet, nets joined only by label stubs, text "
@@ -512,7 +513,12 @@ _SYNONYMS: dict[tuple[str, str], tuple[str, ...]] = {
     ("verify_circuit", "syntax"): ("lint", "does this deck parse", "arity"),
     ("verify_circuit", "symbols"): ("missing symbol", "unresolved part"),
     ("verify_circuit", "export"): ("netlist a schematic", "asc to net"),
-    ("verify_circuit", "layout"): ("overlap", "floating pin", "dangling wire"),
+    ("verify_circuit", "layout"): (
+        "overlap",
+        "floating pin",
+        "open A-device pins",
+        "dangling wire",
+    ),
     ("verify_circuit", "quality"): ("label island", "no dc path to ground"),
     ("verify_circuit", "compare"): ("diff", "equivalence", "is it the same circuit"),
 }
@@ -580,7 +586,7 @@ def _sources() -> tuple[_Source, ...]:
             tool="run_experiments",
             family="random rule",
             call=(
-                'run_experiments(variations=[{{"kind": "random", "runs": 100, '
+                'run_experiments(circuits=[...], variations=[{{"kind": "random", "runs": 100, '
                 '"rules": [{{"rule": "{name}", ...}}]}}])'
             ),
             branches=_union_branches(RandomRule, "rule"),

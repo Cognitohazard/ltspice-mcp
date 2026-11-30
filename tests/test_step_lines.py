@@ -15,6 +15,7 @@ import pytest
 
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import StepParameter, parse_step_iterations, read_step_line
+from ltspice_mcp.lib.raw_header import RawHeaderError
 from tests import _ltspice_recorded as rec
 from tests._source_scan import PACKAGE, parsed
 
@@ -28,6 +29,9 @@ from tests._source_scan import PACKAGE, parsed
         (".step temp=-40°", [("temp", "-40°", -40.0)], True),
         (".step temp=-40°C", [("temp", "-40°C", -40.0)], True),
         ("  .STEP r=5k  ", [("r", "5k", None)], True),
+        # A stepped model parameter is named with its model, on both builds.
+        (".step dm(is)=1e-14", [("dm(is)", "1e-14", 1e-14)], True),
+        (".step dm(is)=1e-014, r=1k", [("dm(is)", "1e-014", 1e-14), ("r", "1k", None)], True),
         (".step x=1 and more", [("x", "1", 1.0)], False),
         ("step r=1", None, None),
         ("Measurement: x", None, None),
@@ -48,11 +52,15 @@ def test_a_step_line_reads_as_its_parameters(
 
 
 def _stepped_sweeps() -> list[tuple[str, str]]:
+    """Every recorded run with a raw whose log has a step line, less those of
+    a grid cell the build refused (``rec.refused_raws``)."""
     runs = []
     for build in rec.BUILDS:
         for case_id, entry in sorted(rec.manifest(build)["cases"].items()):
             log = rec.recorded(build, f"{case_id}.log")
             if not rec.has(build, f"{case_id}.raw") or entry["stopped"] or not log.is_file():
+                continue
+            if case_id in rec.refused_raws(build):
                 continue
             if any(read_step_line(line) for line in read_spice_text(log).splitlines()):
                 runs.append((build, case_id))
@@ -61,11 +69,26 @@ def _stepped_sweeps() -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize(("build", "case_id"), _stepped_sweeps())
 def test_the_raws_steps_are_the_logs_step_lines(build: str, case_id: str, tmp_path: Path):
+    if (build, case_id) in rec.HEADER_REFUSED:
+        with pytest.raises(RawHeaderError):
+            rec.decode(build, case_id, tmp_path)
+        return
     parsed = rec.decode(build, case_id, tmp_path)
     rows = parsed.logs.value("steps")
     assert rows == parse_step_iterations(rec.recorded(build, f"{case_id}.log"))
     if parsed.raw.descriptor.step_status == "matched":
         assert [dict(step.parameters) for step in parsed.raw.descriptor.steps] == rows
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_run_stepped_over_a_model_parameter_has_its_steps_by_the_models_name(
+    build: str, tmp_path: Path
+):
+    parsed = rec.decode(build, "raw/step_grid_list_model", tmp_path)
+    assert parsed.raw.descriptor.step_status == "matched"
+    steps = [dict(step.parameters) for step in parsed.raw.descriptor.steps]
+    assert [list(step) for step in steps] == [["dm(is)"], ["dm(is)"]]
+    assert [step["dm(is)"] for step in steps] == pytest.approx([1e-14, 1e-13])
 
 
 def test_the_corpus_has_stepped_sweeps_on_both_builds():

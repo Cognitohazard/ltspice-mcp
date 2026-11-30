@@ -30,7 +30,16 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from ltspice_mcp.lib.redirect import same_location
+
+if TYPE_CHECKING:
+    from _typeshed import ReadableBuffer
 
 # Order matters: UTF-32 BOMs start with the same two bytes as UTF-16,
 # so check the longer ones first.
@@ -102,11 +111,59 @@ _WINDOWS_1252 = "".join(
     for byte in range(256)
 )
 _WINDOWS_1252_BYTES = codecs.charmap_build(_WINDOWS_1252)
+_WINDOWS_1252_CHARS = {byte: ord(char) for byte, char in enumerate(_WINDOWS_1252)}
 #: The same table as the characters that differ from Latin-1, which is how a
 #: byte string is turned into text without a codec of its own.
 _WINDOWS_1252_OVER_LATIN_1 = {
     byte: char for byte, char in enumerate(_WINDOWS_1252) if char != chr(byte)
 }
+
+
+#: The name the table above is registered under as a Python codec, so a reader
+#: that opens a file by codec name (spicelib's schematic editor) reads and
+#: writes 8-bit text byte for byte as the decoders here do. The standard
+#: ``cp1252`` codec refuses the five undefined bytes.
+WHOLE_BYTE_CP1252 = "ltspice_mcp_cp1252"
+
+
+def _whole_byte_cp1252(name: str) -> codecs.CodecInfo | None:
+    if name != WHOLE_BYTE_CP1252:
+        return None
+
+    def encode(text: str, errors: str = "strict") -> tuple[bytes, int]:
+        return codecs.charmap_encode(text, errors, _WINDOWS_1252_BYTES)
+
+    def decode(data: ReadableBuffer, errors: str = "strict") -> tuple[str, int]:
+        return codecs.charmap_decode(data, errors, _WINDOWS_1252_CHARS)
+
+    class IncrementalEncoder(codecs.IncrementalEncoder):
+        def encode(self, input: str, final: bool = False) -> bytes:
+            return encode(input, self.errors)[0]
+
+    class IncrementalDecoder(codecs.IncrementalDecoder):
+        def decode(self, input: ReadableBuffer, final: bool = False) -> str:
+            return decode(input, self.errors)[0]
+
+    class StreamWriter(codecs.StreamWriter):
+        def encode(self, input: str, errors: str = "strict") -> tuple[bytes, int]:
+            return encode(input, errors)
+
+    class StreamReader(codecs.StreamReader):
+        def decode(self, input: ReadableBuffer, errors: str = "strict") -> tuple[str, int]:
+            return decode(input, errors)
+
+    return codecs.CodecInfo(
+        name=WHOLE_BYTE_CP1252,
+        encode=encode,
+        decode=decode,
+        incrementalencoder=IncrementalEncoder,
+        incrementaldecoder=IncrementalDecoder,
+        streamwriter=StreamWriter,
+        streamreader=StreamReader,
+    )
+
+
+codecs.register(_whole_byte_cp1252)
 
 
 _LATIN_1_OVER_WINDOWS_1252 = {ord(char): byte for byte, char in _WINDOWS_1252_OVER_LATIN_1.items()}
@@ -171,6 +228,199 @@ def decode_spice_bytes_strictly(raw: bytes) -> tuple[str, str]:
     8-bit file is refused: every byte of one has a character.
     """
     return _decode(raw, "strict")
+
+
+def eight_bit_codec(raw: bytes, otherwise: str) -> str:
+    """``WHOLE_BYTE_CP1252`` where a deck holding ``raw`` reads as 8-bit text
+    (``decode_spice_bytes_with_encoding`` names ``cp1252``), else ``otherwise``.
+
+    A reader that opens text by codec name, such as a results file's header
+    (``raw_header``, ``raw_parser``), asks this so it reads the bytes as a
+    deck of the same bytes reads them.
+    """
+    _, codec = decode_spice_bytes_with_encoding(raw)
+    return WHOLE_BYTE_CP1252 if codec == "cp1252" else otherwise
+
+
+def sheet_codec(raw: bytes) -> str | None:
+    """The codec a reader that opens a sheet by codec name opens ``raw`` with,
+    so it reads the text ``decode_spice_bytes_strictly`` does; None where the
+    schematic editor does not read the sheet.
+
+    A UTF-16 sheet behind a mark is opened as ``utf-16``, which reads past the
+    mark, and an 8-bit sheet with the whole-byte table (``WHOLE_BYTE_CP1252``).
+    The editor reads no sheet behind a UTF-8 or UTF-32 mark, which neither
+    LTspice build reads either, and none whose text does not start with its
+    ``Version`` line.
+    """
+    try:
+        text, encoding = decode_spice_bytes_strictly(raw)
+    except UnicodeError:
+        return None
+    if not text[:8].upper().startswith("VERSION "):
+        return None
+    if encoding == "cp1252":
+        return WHOLE_BYTE_CP1252
+    if encoding in ("utf-16-le", "utf-16-be") and bom_of(raw):
+        return "utf-16"
+    if encoding in ("utf-8-sig", "utf-32-le", "utf-32-be"):
+        return None
+    return encoding
+
+
+#: What a circuit file read by a call is to the deck or sheet it answers for:
+#: the sheet, the deck, or a file the deck includes. Each names itself in the
+#: statement of an 8-bit reading, in this order.
+CircuitPart = Literal["sheet", "deck", "include"]
+#: The text an 8-bit reading is stated of: a part of the circuit, or the names
+#: a results file's header gives (``result_observations.eight_bit_names_observation``).
+ReadText = Literal["sheet", "deck", "include", "results file's header"]
+_PART_PHRASES: dict[str, str] = {
+    "sheet": "the sheet",
+    "deck": "the deck",
+    "include": "a file the deck includes",
+    "results file's header": "the results file's header",
+}
+
+#: The parts of the circuit the current tool call read as 8-bit text with
+#: bytes above 0x7F, by the path each was read from (None for bytes with no
+#: file); None outside a call that records them (``recording_eight_bit_reads``).
+_EIGHT_BIT_READS: ContextVar[dict[str | None, set[str]] | None] = ContextVar(
+    "_EIGHT_BIT_READS", default=None
+)
+
+
+def eight_bit_reading_note(raw: bytes, codec: str, *, of: ReadText = "sheet") -> str | None:
+    """What a reply says of text read as 8-bit with bytes above 0x7F, or None.
+
+    The one test of such a reading. ``codec`` is the name the decoder gave
+    (``cp1252``) or the one the schematic editor opens a sheet with
+    (``WHOLE_BYTE_CP1252``). Such a file names no code page, and these bytes
+    read as Windows-1252 here. Where they were written in another code page,
+    the characters shown are not the ones written, though an edit of a sheet
+    keeps their bytes. ``of`` names the text read: a part of the circuit
+    (``CircuitPart``) or a results file's header.
+    """
+    if codec not in (WHOLE_BYTE_CP1252, "cp1252") or raw.isascii():
+        return None
+    return _eight_bit_statement({of})
+
+
+def _eight_bit_statement(parts: set[str]) -> str:
+    """The one statement of an 8-bit reading of ``parts``."""
+    if parts == {"sheet"}:
+        return (
+            "The sheet is 8-bit text with bytes above 0x7F and names no code page; "
+            "they are shown as Windows-1252 reads them. Text written in another code "
+            "page (Japanese, Chinese) reads differently here, and an edit keeps its bytes."
+        )
+    phrases = [phrase for part, phrase in _PART_PHRASES.items() if part in parts]
+    subject = phrases[0] if len(phrases) == 1 else f"{', '.join(phrases[:-1])} and {phrases[-1]}"
+    one = len(phrases) == 1
+    return (
+        f"{subject[0].upper()}{subject[1:]} {'is' if one else 'are'} 8-bit text with bytes "
+        f"above 0x7F and {'names' if one else 'name'} no code page; they are shown as "
+        "Windows-1252 reads them. Text written in another code page (Japanese, Chinese) "
+        "reads differently here."
+    )
+
+
+#: The decks the current call exported from a sheet (:func:`exported_from_sheet`).
+_SHEET_EXPORTS: ContextVar[list[Path] | None] = ContextVar("_SHEET_EXPORTS", default=None)
+
+
+@contextmanager
+def recording_eight_bit_reads() -> Iterator[bool]:
+    """Record, for the reply of the call inside, each circuit file it reads as
+    8-bit text with bytes above 0x7F (:func:`note_reading`).
+
+    Yields True where this opened the record, False inside a record already
+    open: the call that opened it states the reading, once.
+    """
+    if _EIGHT_BIT_READS.get() is not None:
+        yield False
+        return
+    token = _EIGHT_BIT_READS.set({})
+    exports = _SHEET_EXPORTS.set([])
+    try:
+        yield True
+    finally:
+        _SHEET_EXPORTS.reset(exports)
+        _EIGHT_BIT_READS.reset(token)
+
+
+def exported_from_sheet(path: str | Path) -> None:
+    """Note that the deck at ``path`` is a sheet the current call exported or
+    copied as a deck: a read of it is stated as a read of the sheet, since
+    its text is the sheet's. Called by each writer of such a deck."""
+    exports = _SHEET_EXPORTS.get()
+    if exports is not None:
+        exports.append(Path(path).absolute())
+
+
+def note_reading(
+    raw: bytes, codec: str, part: CircuitPart, path: str | Path | None = None
+) -> str | None:
+    """:func:`eight_bit_reading_note` of a circuit file, recorded for the
+    reply of the call reading it (:func:`recording_eight_bit_reads`)."""
+    note = eight_bit_reading_note(raw, codec, of=part)
+    reads = _EIGHT_BIT_READS.get()
+    if note is not None and reads is not None:
+        # Only the deck: a model file staged beside an export is not the sheet.
+        if part == "deck" and path is not None and _is_sheet_export(Path(path).absolute()):
+            part = "sheet"
+        reads.setdefault(None if path is None else str(path), set()).add(part)
+    return note
+
+
+def _is_sheet_export(path: Path) -> bool:
+    return any(same_location(path, export) for export in _SHEET_EXPORTS.get() or ())
+
+
+def eight_bit_statement() -> str | None:
+    """The statement of every 8-bit reading the current call recorded, or None."""
+    reads = _EIGHT_BIT_READS.get()
+    if not reads:
+        return None
+    return _eight_bit_statement(set().union(*reads.values()))
+
+
+def unmatched_name_note(path: str | Path, part: CircuitPart) -> str | None:
+    """What a refusal of a name not found in the file at ``path`` adds where
+    the current call read that file as 8-bit text with bytes above 0x7F, or None.
+
+    The name may be the one the file holds, written in another code page, so
+    the refusal says how the file was read rather than that the name is missing.
+    """
+    if not read_as_eight_bit(path):
+        return None
+    phrase = _PART_PHRASES[part]
+    return (
+        f"{phrase[0].upper()}{phrase[1:]} is read as Windows-1252 text (see observations), "
+        "so a name written in another code page is spelled otherwise here."
+    )
+
+
+def read_as_eight_bit(path: str | Path) -> bool:
+    """Whether the current call read the file at ``path`` as 8-bit text with
+    bytes above 0x7F, as :func:`note_reading` recorded it."""
+    reads = _EIGHT_BIT_READS.get()
+    return reads is not None and str(path) in reads
+
+
+def decode_circuit_bytes(
+    raw: bytes, part: CircuitPart, path: str | Path | None = None
+) -> tuple[str, str]:
+    """:func:`decode_spice_bytes_with_encoding` of a sheet, deck or included
+    file whose text a reply may show, with its reading noted (:func:`note_reading`)."""
+    text, encoding = decode_spice_bytes_with_encoding(raw)
+    note_reading(raw, encoding, part, path)
+    return text, encoding
+
+
+def read_circuit_text(path: Path, part: CircuitPart = "deck") -> tuple[str, str]:
+    """:func:`decode_circuit_bytes` of the file at ``path``."""
+    return decode_circuit_bytes(path.read_bytes(), part, path)
 
 
 #: The codecs a rewritten deck keeps. Each is ASCII-compatible, so every

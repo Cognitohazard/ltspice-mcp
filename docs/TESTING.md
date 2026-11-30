@@ -49,7 +49,7 @@ below describes; the script does not do that.
 
 | configuration | reason |
 |-|-|
-| Linux, serially | CI runs one xdist worker per core; a serial run puts every test in one process, so state a test leaves behind reaches every later test |
+| Linux, serially | CI runs one xdist worker per logical core; a serial run puts every test in one process, so state a test leaves behind reaches every later test |
 | Linux with WSL detection forced off (`scripts/nonwsl_plugin.py`) | Linux CI is not WSL; on a WSL2 machine the non-WSL branches otherwise never run |
 | Ubuntu container, non-root, `--init` | a fresh machine with ngspice and libcairo2. `--init` is needed because a container whose PID 1 is `bash` never reaps a killed child, and `os.kill(pid, 0)` succeeds on a zombie |
 | Windows native, Python 3.12 and 3.13, checkout with line-ending conversion on | the primary platform; both supported interpreters (3.13 changed how `Path.resolve` handles a NUL byte); and the files as a checkout with `core.autocrlf=true` writes them |
@@ -119,8 +119,8 @@ only on macOS and skip elsewhere.
 Every CI tier but docs (*CI tiers* below), so every landing that changes code
 and every release, runs the suite on a native Windows runner
 (`check-windows` in `.github/workflows/checks.yml`): Python 3.12, one xdist
-worker per core, no coverage gate, and the official Windows build of ngspice,
-the one users install, pinned by version and SHA-256, unpacked to
+worker per logical core, no coverage gate, and the official Windows build of
+ngspice, the one users install, pinned by version and SHA-256, unpacked to
 `C:\Spice64` as its install notes say. Its console program,
 `ngspice_con.exe`, is put on PATH as `ngspice.exe`, as above. That build's
 `spinit` loads the code models and sets `filetype=ascii`, so on Windows ngspice
@@ -133,8 +133,8 @@ The release gate in `publish.yml`, and a pull request that changes the
 parser's containment (*CI tiers* below), also run the suite on native macOS
 runners, on Apple silicon and on Intel (`check-macos (arm64)` and
 `check-macos (intel)`, in `.github/workflows/checks.yml`): Python 3.12, ngspice
-and Cairo from Homebrew, one xdist worker per core, and no coverage gate. On a
-host whose parser refuses (another platform, or macOS as root),
+and Cairo from Homebrew, one xdist worker per logical core, and no coverage
+gate. On a host whose parser refuses (another platform, or macOS as root),
 `tests/parser_refusal.py` reports a test that fails because of that refusal as
 skipped, with the refusal as its reason. It records each refusal the
 supervisor's check raises while a test runs, and reports a test that fails
@@ -920,18 +920,24 @@ gets a different answer; its docstring describes how a call is keyed. A call
 is keyed on the arguments it gives, so an input field added with a default
 changes no key. A run of the whole suite fails, naming the entry and its
 tests, when no call matches an entry although a test that made it passed, or
-although none of its tests exists any more. A run of part of the suite (`-k`,
-a file, a stop after a failure) only reports such entries. To re-record it,
+although none of its tests exists any more. It fails too, naming the test,
+when a call of an unmarked test has no entry. A run of part of the suite
+(`-k`, a file, a stop after a failure) only reports such entries and calls.
+A file a test writes beside its sheet is keyed by its text, read as the
+server reads a deck, so a file written in the platform's codec and line
+breaks keys the same on every platform. To re-record it,
 run the whole suite with
 `LTSPICE_MCP_RECORD_SHEET_EDITS=1` with no LTspice library installed or
 visible. A recording of part of the suite writes nothing, and so does a run
 that finds a symbol in an LTspice library, because CI has no library and
 would make different keys. Mark a test whose `edit_schematic` replies differ
 on Windows and Linux with `@pytest.mark.edit_reply_per_platform(reason)`. Its
-calls are then compared only with a recording made on the same platform. A
-recording keeps only its own platform's entries for them, so one made on
-Windows replaces the Linux entries, and the Linux CI jobs then compare none
-of those calls.
+calls are then compared only with a recording made on the same platform
+(`windows`, `wsl` or `posix`). A recording rewrites the entries of its own
+platform and those of no platform, and keeps another platform's entries byte
+for byte, removing one only when none of the tests it names is collected any
+more. A marked call with no entry for this platform fails nothing; the run's
+summary names its test, so a recording on that platform can add it.
 
 ### The schematic build benchmark
 

@@ -143,6 +143,7 @@ from ltspice_mcp.lib import (
     NETLIST_SUFFIXES,
     capabilities,
     guide,
+    presenter,
     response_budget,
     services,
     simulator_docs,
@@ -155,17 +156,21 @@ from ltspice_mcp.lib.cache import file_stamp
 from ltspice_mcp.lib.connectivity import (
     GROUND,
     fold_case,
+    is_ground,
     name_key,
     name_keys,
     named_labels,
 )
-from ltspice_mcp.lib.continuation import call_to_continue
+from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
 from ltspice_mcp.lib.cursor_codec import canonical_hash
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
-from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.device_names import fold_name
+from ltspice_mcp.lib.encoding import read_circuit_text, unmatched_name_note
+from ltspice_mcp.lib.export_nets import exported_name
 from ltspice_mcp.lib.format import cap_note
 from ltspice_mcp.lib.hierarchy import (
+    HIERARCHY_CALL,
     SUPPORTED_FAMILIES,
     SemanticProfile,
     established_modes,
@@ -189,8 +194,14 @@ from ltspice_mcp.lib.ltspice_window import (
 )
 from ltspice_mcp.lib.model_fields import literal_values, model_union
 from ltspice_mcp.lib.montecarlo import matches_prefix
+from ltspice_mcp.lib.nets import Nets, OpenNode
 from ltspice_mcp.lib.ngspice_compat import mode_as_given
-from ltspice_mcp.lib.pin_legend import PageCursorError, paginate_pair, paginate_view
+from ltspice_mcp.lib.pin_legend import (
+    PageCursorError,
+    open_node_fields,
+    paginate_pair,
+    paginate_view,
+)
 from ltspice_mcp.lib.raster import RasterSupport, raster_support
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.routing import segment_json, wires_through
@@ -230,8 +241,7 @@ from ltspice_mcp.lib.spice_lex_views import (
     InstanceLine,
     SubcktCard,
     global_names,
-    instances_by_ref,
-    instances_by_scope,
+    repeated_references,
 )
 from ltspice_mcp.lib.symbol_geometry import compute_placed_geometry, symbol_info_of
 from ltspice_mcp.lib.symbol_library import SymbolResolver
@@ -241,6 +251,7 @@ from ltspice_mcp.tools._base import (
     LTSPICE_DIFFERENCE_ENTRIES,
     LTSPICE_WINDOW_PROPERTIES,
     PRINTED_ONCE_SCHEMA,
+    REPEATED_REFERENCE_SCHEMA,
     RO_ANNOTATIONS,
     UNREADABLE_SCHEMA,
     WARNINGS_SCHEMA,
@@ -326,6 +337,19 @@ async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
                         "pin": {"type": "string"},
                         "x": {"type": "integer"},
                         "y": {"type": "integer"},
+                        "open_node": {
+                            "type": "string",
+                            "description": (
+                                "The node LTspice writes for this pin, which has nothing on "
+                                "it: a name such as 0, or NC_nn where the exporter numbers it."
+                            ),
+                        },
+                        "open_node_unknown": {
+                            "type": "string",
+                            "description": (
+                                "Why the node LTspice writes for this open pin is not known."
+                            ),
+                        },
                     },
                 },
             },
@@ -356,6 +380,7 @@ async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
                 },
             },
             "warnings": WARNINGS_SCHEMA,
+            "hint": HINT_SCHEMA,
         },
     }
 )
@@ -390,6 +415,24 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         if first is None:
             # The net query's refusal of a name on no net, as a netlist's is
             # (_deck_node): the file is sound, the name names nothing in it.
+            # On a sheet read as Windows-1252 the name may be on it, spelled
+            # otherwise, so the refusal gives the labels as read instead of
+            # asking for the label to be added.
+            eight_bit = unmatched_name_note(asc_path, "sheet")
+            if eight_bit is not None:
+                labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
+                shown = ", ".join(labels[:_NODES_LISTED])
+                raise _QueryError(
+                    "not_found",
+                    f"Net label '{net_name}' not found in schematic. {eight_bit}"
+                    + (f" Its labels as read are {shown}" if labels else "")
+                    + (
+                        f" and {len(labels) - _NODES_LISTED} more."
+                        if len(labels) > _NODES_LISTED
+                        else "."
+                    )
+                    + " Trace a component pin or coordinate to reach the net.",
+                )
             raise _QueryError(
                 "not_found",
                 f"Net label '{net_name}' not found in schematic. Add it with the "
@@ -416,7 +459,7 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         x, y = args.x, args.y
         net = _net_at(sheet, (x, y))
     else:
-        raise NetlistError("inspect(kind='net') needs either 'pin' or both 'x' and 'y'.")
+        raise NetlistError("A net query needs either 'pin' or both 'x' and 'y'.")
 
     root = nets.folded(net)
     coords = sheet.net_points.get(root, ())
@@ -436,7 +479,13 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
     labels = sheet.named_nets.texts(root)
     pins = sorted(
         (
-            {"reference": pin.reference, "pin": pin.name, "x": pin.point[0], "y": pin.point[1]}
+            {
+                "reference": pin.reference,
+                "pin": pin.name,
+                "x": pin.point[0],
+                "y": pin.point[1],
+                **open_node_fields(nets.open_node(pin)),
+            }
             for pin in nets.pins_on(net)
         ),
         key=lambda p: (p["reference"], p["pin"]),
@@ -473,8 +522,55 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         data["snapped_to_wire"] = segment_json(snapped)
     if warnings:
         data["warnings"] = warnings
+    hints = [
+        f"{pin.qualified_name} has nothing on it on the sheet; LTspice writes it as node "
+        "0, exactly as it writes a pin on ground, so it simulates as a pin on ground."
+        for pin in nets.pins_on(net)
+        if _written_as_ground(nets.open_node(pin))
+    ]
+    if any(is_ground(label) for label in labels):
+        hints += _also_written_as_ground(nets)
+    if hints:
+        data["hint"] = " ".join(hints)
 
     return format_response(data)
+
+
+def _written_as_ground(node: OpenNode | None) -> bool:
+    return node is not None and node.fixed is not None and is_ground(node.fixed)
+
+
+#: How many of the pins LTspice writes as node 0 a trace of ground names.
+_GROUND_PINS_NAMED = 10
+
+
+def _also_written_as_ground(nets: Nets) -> list[str]:
+    """The hint of a trace of ground: the pins with nothing on them that
+    LTspice writes as node 0 too, which the sheet's wiring does not join."""
+    pins = sorted(
+        (pin for pin in nets.pins if _written_as_ground(nets.open_node(pin))),
+        key=lambda pin: (pin.reference, pin.order),
+    )
+    if not pins:
+        return []
+    named = ", ".join(pin.qualified_name for pin in pins[:_GROUND_PINS_NAMED])
+    if len(pins) > _GROUND_PINS_NAMED:
+        named += "; " + cap_note(
+            _GROUND_PINS_NAMED,
+            len(pins),
+            "pins",
+            'verify_circuit(path=..., checks=["layout"]) lists every one in its '
+            "a_device_open_pins findings",
+        )
+    counted = (
+        "1 A-device pin with nothing on it"
+        if len(pins) == 1
+        else f"{len(pins)} A-device pins with nothing on them"
+    )
+    return [
+        f"LTspice also writes node 0 for {counted} ({named}), exactly as it writes a pin "
+        "on ground; the sheet draws no connection to " + ("it." if len(pins) == 1 else "them.")
+    ]
 
 
 def _net_at(sheet: Sheet, point: tuple[int, int]) -> int:
@@ -495,7 +591,8 @@ def _net_at(sheet: Sheet, point: tuple[int, int]) -> int:
     if not found:
         raise NetlistError(
             f"Nothing found at ({x},{y}): no component pin, net label or wire "
-            "touches it. Use inspect(kind='components') to inspect the layout."
+            "touches it. Use inspect(queries=[{'kind': 'components', 'path': ...}]) to "
+            "inspect the layout."
         )
     here = nets.pins_at(point)
     if len({nets.folded(nets.of_pin(pin)) for pin in here}) > 1:
@@ -725,7 +822,12 @@ class ComponentsQuery(StrictModel):
 
     kind: Literal["components"]
     path: str = Field(min_length=1, description=_CIRCUIT_PATH_DESCRIPTION)
-    prefix: str | None = Field(default=None, description=_PREFIX_DESCRIPTION)
+    prefix: str | None = Field(
+        default=None,
+        description=_PREFIX_DESCRIPTION
+        + " On a .asc, a part's reference here is its netlist name, which starts"
+        " with its element letter.",
+    )
     detail: Literal["list", "full"] = Field(
         default="list",
         description=(
@@ -1525,7 +1627,7 @@ _NODES_LISTED = 8
 
 def _netlist_node_from_at(
     at: str | list[int],
-    nodes_of: dict[str, list[str]],
+    nodes_of: Sequence[tuple[SpiceCard, list[str]]],
     *,
     cards: Sequence[SpiceCard],
     unread: int,
@@ -1539,7 +1641,9 @@ def _netlist_node_from_at(
     of the deck's cards is refused, unless a node is called that.
 
     ``nodes_of`` holds the nodes of each of the deck's own cards that read
-    (``unread`` did not), and ``cards`` all of the deck's cards. A name none of
+    (``unread`` did not), in deck order, and ``cards`` all of the deck's cards.
+    ``REF.<terminal>`` for a reference more than one card carries is refused
+    with their lines, never answered from one of them. A name none of
     them is on is refused, as a sheet refuses a name none of its labels
     carries (:func:`handle_trace_net`): answered, it would be an empty net,
     which reads as a node with nothing on it. Ground is always a node.
@@ -1551,12 +1655,31 @@ def _netlist_node_from_at(
             "(at='net:NAME' or at='REF.<terminal>')",
         )
     spellings = _node_spellings(nodes_of)
+    repeats = {
+        fold_name(repeat.reference): repeat
+        for repeat in repeated_references(cards)
+        if not repeat.scope
+    }
+
+    def card_nodes(ref: str) -> list[str] | None:
+        key = fold_name(ref)
+        repeat = repeats.get(key)
+        if repeat is not None:
+            lines = ", ".join(str(line) for line in repeat.lines)
+            raise _QueryError(
+                "invalid_at",
+                f"'{ref}' is the reference of {len(repeat.lines)} cards of this netlist "
+                f"(lines {lines}), so a terminal of it names no one node: give each card "
+                f"its own reference, or use at='net:NAME'",
+            )
+        return next((nodes for card, nodes in nodes_of if fold_name(card.name or "") == key), None)
+
     if at.startswith("net:"):
         return _deck_node(at[4:], spellings, cards=cards, unread=unread, reader=reader)
     if "." in at:
         ref, _, term = at.rpartition(".")
         if term.isdigit():
-            nodes = nodes_of.get(ref.lower())
+            nodes = card_nodes(ref)
             if nodes is None:
                 raise _QueryError("not_found", f"component '{ref}' not found in netlist")
             index = int(term)
@@ -1566,7 +1689,7 @@ def _netlist_node_from_at(
                     f"terminal {index} out of range for '{ref}' ({len(nodes)} terminals)",
                 )
             return nodes[index - 1]
-        nodes = nodes_of.get(ref.lower())
+        nodes = card_nodes(ref)
         if nodes is not None and name_key(at) not in spellings:
             raise _QueryError(
                 "invalid_at",
@@ -1578,11 +1701,11 @@ def _netlist_node_from_at(
     return _deck_node(at, spellings, cards=cards, unread=unread, reader=reader)
 
 
-def _node_spellings(nodes_of: dict[str, list[str]]) -> dict[str, str]:
+def _node_spellings(nodes_of: Sequence[tuple[SpiceCard, list[str]]]) -> dict[str, str]:
     """The nodes of the deck's own cards by name key, each as the deck first
     spells it, in the order the cards give them."""
     spellings: dict[str, str] = {}
-    for card_nodes in nodes_of.values():
+    for _card, card_nodes in nodes_of:
         for node in card_nodes:
             spellings.setdefault(name_key(node), node)
     return spellings
@@ -1627,12 +1750,12 @@ def _deck_node(
             " It is a .global net, one node across the deck, but the net query lists "
             "only the deck's own cards"
             + (f", and only .subckt {', '.join(inside)} uses it" if inside else "")
-            + ". inspect(kind='hierarchy') lists the nodes of each subcircuit instance."
+            + f". {HIERARCHY_CALL} lists the nodes of each subcircuit instance."
         )
     elif inside:
         message += (
             f" It is a node inside .subckt {', '.join(inside)}, which the net query "
-            "does not read: it lists the deck's own cards. inspect(kind='hierarchy') "
+            f"does not read: it lists the deck's own cards. {HIERARCHY_CALL} "
             "lists the nodes of each subcircuit instance."
         )
     included = sum(1 for card in cards if not card.scope and directive_head(card) in INCLUDE_HEADS)
@@ -1652,7 +1775,7 @@ def _deck_node(
     if close:
         message += f" Did you mean '{written[close[0]]}'?"
     known = list(spellings.values())
-    route = "inspect(kind='components', detail='full') lists each card's nodes"
+    route = "inspect(queries=[{'kind': 'components', 'path': ..., 'detail': 'full'}]) lists each card's nodes"
     if len(known) > _NODES_LISTED:
         shown = ", ".join(known[:_NODES_LISTED])
         message += (
@@ -1763,18 +1886,19 @@ def _net_netlist_payload(
     without case (the ``node-name-case`` recording) and with ``gnd`` as node 0.
     """
     lexed = lex_deck(text)
-    by_ref = instances_by_ref(lexed.cards, scope=())
-    parsed: dict[str, InstanceLine] = {}
-    nodes_of: dict[str, list[str]] = {}
+    parsed: list[InstanceLine] = []
+    nodes_of: list[tuple[SpiceCard, list[str]]] = []
     unparseable = 0
-    for ref_lower, card in by_ref.items():
+    for card in lexed.cards:
+        if card.kind != "instance" or not card.name or card.scope:
+            continue
         try:
             line = InstanceLine.from_card(card)
         except Exception:
             unparseable += 1
             continue
-        parsed[ref_lower] = line
-        nodes_of[ref_lower] = line.nodes
+        parsed.append(line)
+        nodes_of.append((card, line.nodes))
 
     node = _netlist_node_from_at(
         at, nodes_of, cards=lexed.cards, unread=unparseable, reader=reader
@@ -1782,16 +1906,20 @@ def _net_netlist_payload(
     node_key = name_key(node)
     members: list[dict[str, Any]] = []
     spellings = {node}
-    for line in parsed.values():
+    for line in parsed:
         for i, n in enumerate(line.nodes, start=1):
             if name_key(n) == node_key:
                 members.append({"reference": line.ref, "terminal": i})
                 spellings.add(n)
+    # A stable sort: the members of one repeated reference stay in deck order.
     members.sort(key=lambda m: (m["reference"], m["terminal"]))
     payload: dict[str, Any] = {
         "node": node,
         "members": members,
         "unparseable_cards": unparseable,
+        "repeated_references": [
+            repeat.as_dict() for repeat in repeated_references(lexed.cards) if not repeat.scope
+        ],
     }
     warnings = _lex_warnings(lexed)
     if node_key == GROUND and any(fold_case(spelling) == "gnd" for spelling in spellings):
@@ -1807,7 +1935,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
 
     if _route_circuit_kind(path, "net") == "netlist":
         try:
-            text = await asyncio.to_thread(read_spice_text, path)
+            text, _ = await asyncio.to_thread(read_circuit_text, path)
         except OSError as exc:
             raise _QueryError("read_error", str(exc)) from exc
         try:
@@ -1815,6 +1943,13 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
             payload = await asyncio.to_thread(_net_netlist_payload, text, q.at, reader)
         except SpiceLexError as exc:
             raise _QueryError("parse_error", str(exc)) from exc
+        except _QueryError as exc:
+            # A node the deck read as Windows-1252 may be spelled otherwise
+            # here; the refusal lists its nodes as read (_deck_node).
+            eight_bit = unmatched_name_note(path, "deck")
+            if exc.code != "not_found" or eight_bit is None:
+                raise
+            raise _QueryError("not_found", f"{exc.message} {eight_bit}") from exc
         members = payload.pop("members")
         page = _paginate(members, "net", identity, q.cursor, [path], view)
         return {
@@ -1825,6 +1960,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
                 "total_members": page["total"],
                 "returned": page["returned"],
                 "unparseable_cards": payload["unparseable_cards"],
+                "repeated_references": payload["repeated_references"],
                 # Every page carries them, as for components: they are about
                 # the read every page comes from.
                 **({"warnings": payload["warnings"]} if "warnings" in payload else {}),
@@ -1873,6 +2009,8 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
             f"{call_to_continue('inspect', {'queries': [again]})} "
             "(one cursor advances pins and coordinates independently)."
         )
+    if tdata.get("hint"):
+        data["hint"] = " ".join(filter(None, (tdata["hint"], data.get("hint"))))
     if tdata.get("warnings"):
         data["warnings"] = tdata["warnings"]
     return {
@@ -1925,8 +2063,12 @@ def _check_prefix(prefix: str | None) -> str | None:
 
 def _components_netlist_payload(
     text: str, prefix: str | None, detail: str
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """The component rows, plus the lexer's notes about how the deck read.
+) -> tuple[list[dict[str, Any]], list[str], list[dict[str, object]]]:
+    """The component rows, the lexer's notes about how the deck read, and the
+    references more than one card of a scope carries (``repeated_references``).
+
+    There is one row per card, so a repeated reference is listed once for each
+    card that carries it, in deck order.
 
     ``prefix`` is the upper-cased prefix :func:`_check_prefix` returns. The
     rows are the cards the simulator reads (``spice_lex.lex_deck``), as the
@@ -1934,7 +2076,7 @@ def _components_netlist_payload(
     The components are the top level's cards; a card of a ``.subckt`` body is
     listed after them, under the body it belongs to (``subcircuit``, the
     enclosing names outermost first), and a reference is one card only inside
-    its scope (``instances_by_scope``). A name defined more than once in one
+    its scope. A name defined more than once in one
     scope gives each body one scope, so which card a reference names there is
     not known: those bodies' cards are left out, and a warning names them.
     """
@@ -1945,7 +2087,7 @@ def _components_netlist_payload(
     definitions = subckt_definitions(cards, AS_WRITTEN)
     read = (c for i, c in enumerate(cards) if i not in definitions.aside)
     rows: list[dict[str, Any]] = []
-    for card in (c for refs in instances_by_scope(read).values() for c in refs.values()):
+    for card in (c for c in read if c.kind == "instance"):
         ref = card.name
         if not ref or (prefix is not None and not matches_prefix(ref, prefix)):
             continue
@@ -1966,6 +2108,7 @@ def _components_netlist_payload(
                 if repeated := line.repeated_params():
                     entry["repeated_params"] = repeated
         rows.append(entry)
+    # A stable sort: the cards of one repeated reference stay in deck order.
     rows.sort(key=lambda r: (r.get("subcircuit", []), r["reference"]))
     unlisted = [
         f"subcircuit {'/'.join((*cards[answer.members[0]].scope, answer.name))} is defined "
@@ -1974,7 +2117,12 @@ def _components_netlist_payload(
         f"delete all but one definition of {answer.name}."
         for answer in definitions.unsettled.values()
     ]
-    return rows, _lex_warnings(lexed) + unlisted
+    repeats = [
+        repeat.as_dict()
+        for repeat in repeated_references(cards)
+        if prefix is None or matches_prefix(repeat.reference, prefix)
+    ]
+    return rows, _lex_warnings(lexed) + unlisted, repeats
 
 
 def _component_row(part: SheetPart, detail: str) -> dict[str, Any]:
@@ -1991,6 +2139,10 @@ def _component_row(part: SheetPart, detail: str) -> dict[str, Any]:
     }
     if attributes:
         row["attributes"] = attributes
+    # A part with no usable symbol has no pins, and says why at every detail,
+    # so it is never shown pinless without a word.
+    if part.problem:
+        row["symbol_problem"] = part.problem
     if detail == "full":
         row["symbol"] = part.symbol_name
         row["position"] = {"x": part.at[0], "y": part.at[1]}
@@ -2011,13 +2163,25 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
     identity = {"path": str(path), "prefix": prefix, "detail": detail}
     digest: str | None = None
     lex_notes: list[str] = []
+    letter_unknown: list[str] = []
+    repeats: list[dict[str, object]] = []
 
     if _route_circuit_kind(path, "components") == "asc":
         sheet, digest = await _sheet_of_file(path, state)
         # By reference; two parts of one reference both listed, in file order.
         parts = sorted(sheet.parts, key=lambda part: part.reference)
         if prefix is not None:
-            parts = [part for part in parts if matches_prefix(part.reference, prefix)]
+            # A part matches by the name its exported card carries, whose
+            # first letter is its element letter (``Load`` on a resistor
+            # symbol is ``RLoad``), as a netlist's card does; a part whose
+            # letter is not known is named apart instead.
+            letter_unknown = [part.reference for part in parts if not part.element_known]
+            parts = [
+                part
+                for part in parts
+                if part.element_known
+                and matches_prefix(exported_name(part.reference, part.element), prefix)
+            ]
         page = _paginate(parts, "components", identity, q.cursor, [path], view)
         rows = [_component_row(part, detail) for part in page["items"]]
         lex_notes = sheet.unread_notes(
@@ -2025,11 +2189,11 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
         )
     else:
         try:
-            text = await asyncio.to_thread(read_spice_text, path)
+            text, _ = await asyncio.to_thread(read_circuit_text, path)
         except OSError as exc:
             raise _QueryError("read_error", str(exc)) from exc
         try:
-            all_rows, lex_notes = await asyncio.to_thread(
+            all_rows, lex_notes, repeats = await asyncio.to_thread(
                 _components_netlist_payload, text, prefix, detail
             )
         except SpiceLexError as exc:
@@ -2046,6 +2210,10 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
     }
     if digest is not None:
         data["sha256"] = digest
+    if letter_unknown:
+        data["letter_unknown"] = letter_unknown
+    # Every page carries them, as it carries the warnings below.
+    data["repeated_references"] = repeats
     if lex_notes:
         # Every page of this deck carries them: they describe the read the rows
         # came out of, and a caller who pages past the first one is reading the
@@ -2160,8 +2328,9 @@ async def _do_model(q: ModelQuery, state: SessionState, view: _View) -> dict[str
 # ---------------------------------------------------------------------------
 
 _REFERENCE_CONTENTS_HINT = (
-    "Ask again with a 'query' in plain words — inspect(kind='reference', "
-    "query='phase margin') — for a branch's fields, types, defaults and units."
+    "Ask again with a 'query' in plain words — "
+    f"{inspect_call('reference', query='phase margin')} — for a branch's fields, types, "
+    "defaults and units."
 )
 
 
@@ -2202,8 +2371,8 @@ def _do_reference(q: ReferenceQuery, view: _View, served: frozenset[str]) -> dic
     }
     if not matches:
         data["hint"] = (
-            f"Nothing matched {q.query!r}. Call inspect(kind='reference') with no "
-            "query for the whole vocabulary, or read the guide: inspect(kind='guide')."
+            f"Nothing matched {q.query!r}. Call {inspect_call('reference')} "
+            f"for the whole vocabulary, or read the guide: {inspect_call('guide')}."
         )
     elif total > len(matches):
         # Name the lever that is actually free. Under a response budget the
@@ -2337,7 +2506,7 @@ def _windows_error(exc: BridgeError) -> _QueryError:
     if isinstance(exc, WindowsUnavailable):
         return _QueryError(
             "open_windows_unavailable",
-            f"{exc}. inspect(kind='capabilities') reports this under open_window_sync.",
+            f"{exc}. {capabilities.CAPABILITIES_CALL} reports this under open_window_sync.",
         )
     return _QueryError(
         "open_windows_unreachable", f"LTspice could not be asked what it has open: {exc}."
@@ -2437,7 +2606,7 @@ async def _window_difference_page(
         else:
             message = (
                 f"No LTspice window has {target.name} open; "
-                "inspect(kind='open_in_ltspice') without a path lists what is open."
+                "inspect(queries=[{'kind': 'open_in_ltspice'}]) lists what is open."
             )
         raise _QueryError("sheet_not_open", message)
     if len(chosen) > 1:
@@ -2522,7 +2691,7 @@ def _hierarchy_simulator(selector: str, state: SessionState) -> type | None:
     simulator = state.named_simulators.get(selector) or state.available_simulators.get(selector)
     if simulator is None and ":" in selector:
         raise NetlistError(
-            f"no executable is named {selector!r}; inspect(kind='capabilities') lists them"
+            f"no executable is named {selector!r}; {capabilities.CAPABILITIES_CALL} lists them"
         )
     return simulator
 
@@ -2761,7 +2930,10 @@ async def _log_results_page(
     }
     if query.view == "measurements" and facts is not None:
         data.update({key: value for key, value in facts.items() if key != "measurements"})
-    return {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)}
+    return _with_observations(
+        {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)},
+        [*source.observations, *services.pairing_observations(source, logs, reads_log=True)],
+    )
 
 
 def _with_observations(
@@ -2799,9 +2971,7 @@ async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -
             run, plot_index=query.plot_index or 0, dialect=query.dialect
         )
     if log_view:
-        return _with_observations(
-            await _log_results_page(query, source, state, view), source.observations
-        )
+        return await _log_results_page(query, source, state, view)
     raw = await services.load_raw(source, state)
     descriptor = raw.descriptor
     prefix = _check_prefix(query.prefix)
@@ -3191,6 +3361,17 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                             **_OPEN_DESIGNS_DATA_PROPERTIES,
                             **_MEASUREMENTS_DATA_PROPERTIES,
                             "values_read_otherwise": stored_values.SUMMARIES_SCHEMA,
+                            "letter_unknown": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                CUT: NEVER,
+                                "description": (
+                                    "components with a prefix on a .asc: the parts whose "
+                                    "element letter is not known, since neither the part nor "
+                                    "a symbol found for it gives a Prefix. The prefix could "
+                                    "not be applied to them, so they are not listed."
+                                ),
+                            },
                             "plot_index": {"type": "integer", "minimum": 0},
                             "snapshot_id": {"type": "string"},
                             "dialect": {"type": "string"},
@@ -3222,6 +3403,16 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                                     "What the results read say of themselves: partial_raw "
                                     "for a stopped case's kept raw."
                                 ),
+                            },
+                            "repeated_references": {
+                                "type": "array",
+                                CUT: ITEMS,
+                                "description": (
+                                    "A netlist's references that more than one card of "
+                                    "one scope carries, each with the first line of every "
+                                    "such card and, inside a body, its subcircuit."
+                                ),
+                                "items": REPEATED_REFERENCE_SCHEMA,
                             },
                             "section": {
                                 "anyOf": [
@@ -3506,19 +3697,21 @@ async def _negotiate_inspect(
         _degrade_inspect(rendered, rung)
 
     async def render(rung: response_budget.Rung) -> dict[str, Any]:
+        # Each envelope the ladder measures closes with the server's closing
+        # note, so the budget holds the reply as it is sent.
         if not rung.shrink:
             await build(_View(lean=rung.answer_channel), rung)
-            return rendered
+            return presenter.with_closing_note(rendered)
         view = shrunk(rung, rung.measured, _PAGE_SIZE, _COORD_PAGE_SIZE)
         await build(view, rung)
-        measured = response_budget.estimate_tokens(rendered)
+        measured = response_budget.estimate_tokens(presenter.with_closing_note(rendered))
         if measured > rung.body_budget:
             # A cut adds what the uncut envelope never showed — a cursor for
             # every query it cut — so the estimate is taken once more from this
             # envelope, which carries them. Once, not a search: each limit
             # re-asks every query in the batch.
             await build(shrunk(rung, measured, view.limit, view.coord_limit), rung)
-        return rendered
+        return presenter.with_closing_note(rendered)
 
     assert budget.tokens is not None  # the undegraded path never reaches here
     result = await response_budget.negotiate(budget.tokens, render, max_rung=budget.max_rung)

@@ -1090,6 +1090,7 @@ async def test_a_reply_lists_every_rule_that_ran_with_what_it_found(asc_state):
         "unjoined_crossing": 0,
         "diagonal_wire": 0,
         "floating_pin": 6,
+        "a_device_open_pins": 0,
         "dangling_wire_end": 2,
         "dangling_label": 0,
         "duplicate_wire": 0,
@@ -1198,7 +1199,7 @@ async def test_a_fact_of_the_finished_sheet_is_said_once(asc_state):
 
     assert data["commit_state"] == "committed", data.get("error") or data.get("failures")
     assert [w for w in data["warnings"] if not w.startswith("Floating pin")] == [
-        "Dangling label 'loose' at (900,900)",
+        "Dangling label 'loose' at (900,900), which LTspice leaves out of the netlist",
         _OVERLAP,
         _THROUGH_R4,
     ]

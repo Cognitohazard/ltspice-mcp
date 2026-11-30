@@ -30,6 +30,7 @@ from ltspice_mcp.lib.raw_header import RawLimits
 from ltspice_mcp.lib.simulator_build import Producer, reported_build
 from ltspice_mcp.lib.spice_lex import SpiceCard, cards_from_path
 from ltspice_mcp.lib.spice_lex_views import InstanceLine, read_instance
+from tests._recorded_grids import grids
 from tests._stand_in_pe import stand_in_windows_program
 from tests.ltspice_recorder import (
     FIXTURES,
@@ -112,6 +113,31 @@ def has(build: str, name: str) -> bool:
     }
 
 
+@functools.cache
+def refused_raws(build: str) -> frozenset[str]:
+    """The raws, without ``.raw``, of the grid cells ``build`` refused: a file
+    such a build left is not evidence of how it writes the item, so a test
+    over every recorded raw leaves them out (``raw/layout_grid_dc_one_param``
+    on XVII, whose header the build overwrote)."""
+    return frozenset(
+        cell.stem
+        for table in grids().values()
+        for cell in table.cells
+        if build in cell.refused and (cell.item == "raw" or cell.item.endswith(".raw"))
+    )
+
+
+#: A stepped XVII noise raw that declares 2 points and holds 3 records, which
+#: the raw header check refuses at the plot boundary.
+HEADER_REFUSES_MORE_RECORDS_THAN_POINTS = frozenset(
+    {("ltspice17", "raw/layout_grid_noise_one_model")}
+)
+
+#: Every recorded raw the header check refuses, which a test over every
+#: stepped raw expects refused.
+HEADER_REFUSED = HEADER_REFUSES_MORE_RECORDS_THAN_POINTS
+
+
 def entry(build: str, case_id: str) -> dict[str, Any]:
     return manifest(build)["cases"][case_id]
 
@@ -181,6 +207,7 @@ def parser_request(
         },
         "chosen": None,
         "existing_cache_keys": [],
+        "check_log_pairing": True,
     }
 
 
@@ -195,8 +222,11 @@ class DecodedRun:
 def _decode(build: str, case_id: str, scratch: Path, *, raw: bool) -> ParsedArtifacts:
     raw_path = recorded(build, f"{case_id}.raw") if raw else None
     # Another raw a run wrote beside its own (``raw/fra.fra_1``) is read with
-    # the run's log, as the server reads a case's other raw.
-    log_path = recorded(build, f"{case_id.partition('.')[0]}.log")
+    # the run's log, as the server reads a case's other raw. A case whose own
+    # name holds a dot (``beside/two.dots``) has its log under that whole name.
+    log_path = recorded(build, f"{case_id}.log")
+    if not log_path.is_file():
+        log_path = recorded(build, f"{case_id.partition('.')[0]}.log")
     return _decode_paths(
         raw_path,
         log_path if log_path.is_file() else None,

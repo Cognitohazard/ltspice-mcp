@@ -54,7 +54,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
+from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
@@ -86,6 +86,7 @@ from ltspice_mcp.lib.projection import (
     project_row,
     resolve_field_paths,
 )
+from ltspice_mcp.lib.raw_header import RawPlotHeader
 from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     may_hold_compressed_transient,
@@ -113,6 +114,8 @@ from ltspice_mcp.lib.result_observations import (
     coarse_waveform_observation,
     compressed_xvii_observation,
     deck_observation_inputs,
+    eight_bit_names_observation,
+    log_pairing_observation,
     measurements_failed_in_every_run,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
@@ -827,11 +830,10 @@ def _pick(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
 
 #: The fields of a row's value that state a fact a row left out is named by
 #: (``rows_not_shown``): why a step has no number, read from the one list of
-#: those reasons (``log_types.NO_NUMBER_REASONS``), and this tool's own kinds,
-#: a value that is not a finite number and one printed once for several steps.
+#: those reasons (``log_types.NO_NUMBER_REASONS``), and this tool's own kind,
+#: a value printed once for several steps.
 _ROW_FACT_KINDS: tuple[str, ...] = (
     *(reason.field for reason in NO_NUMBER_REASONS),
-    "not_finite",
     "printed_once",
 )
 
@@ -1204,34 +1206,40 @@ async def _may_be_coarse(source: services.AnalysisSource) -> bool:
     return source.plot_index != 0 or await asyncio.to_thread(may_hold_compressed_transient, raw)
 
 
-def _coarse_waveform_observations(
+def _raw_observations(
     runs: list[_ResolvedRun],
     captures: Mapping[_CaptureKey, ParsedArtifacts],
     *,
     samples: bool = True,
 ) -> list[Observation]:
     """The transient runs a unit read that waveform compression left coarse,
-    and the LTspice XVII ones it saved compressed that are not coarse
-    (``services.compression_drops_points``).
+    the LTspice XVII ones it saved compressed that are not coarse
+    (``services.compression_drops_points``), and the runs whose names were
+    read as 8-bit text (``eight_bit_names_observation``).
 
-    Every value read from such a run is interpolated across its gaps. Only a
+    Every value read from a coarse run is interpolated across its gaps. Only a
     run whose samples were read has them to look at; the evidence is the first
     such run's. A unit that read only the log (the measurements recipe) took
     no samples, so it is told only of a coarse run.
     """
     coarse: list[tuple[str, dict[str, float]]] = []
     dropped: list[str] = []
+    eight_bit: list[tuple[str, RawPlotHeader]] = []
+    observations = []
     for run in runs:
         artifacts = captures.get(_capture_key(run.source))
         if artifacts is None or artifacts.raw is None:
             continue
         with contextlib.suppress(ResultError):
             raw = services.select_raw(artifacts, run.source.plot_index)
+            eight_bit.append((run.label, raw.header))
             if (found := services.coarse_waveform(run.source, raw)) is not None:
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
                 dropped.append(run.label)
-    observations = []
+    names = eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    if names is not None:
+        observations.append(Observation.of(names))
     if coarse:
         observations.append(
             Observation.of(coarse_waveform_observation(coarse, run_cap=_SOLVE_FAILURE_RUN_CAP))
@@ -1306,14 +1314,11 @@ def _relay_solve_failures(
             if logs is None:
                 unread.append(run.label)
                 continue
-            section = logs.section("diagnostics")
-            if section["status"] == "error":
-                raise ResultError(section["error"]["message"])
-            diagnostics = section["value"]
+            lines = _solve_failures_to_relay(logs)
         except ResultError:
             unread.append(run.label)
             continue
-        for line in services.solve_failure_lines(diagnostics):
+        for line in lines:
             grouped.setdefault(diagnostic_collapse_key(line), (line, []))[1].append(run.label)
 
     relayed: list[Observation] = [
@@ -1461,6 +1466,17 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
             manifest = _manifest_for(run, artifacts)
             manifests.append(manifest)
             captured_logs[run.manifest_id] = artifacts.logs
+            # A log of another run is said here; a pairing not checked is said
+            # by what takes something from the log: a relayed solve failure
+            # here, a recipe's rows in ``_evaluate_unit``.
+            paired = log_pairing_observation(
+                artifacts.logs.pairing,
+                run.source.log,
+                reads_log=_relays_solve_failures(artifacts.logs),
+                trusted=run.source.trusted_job_artifact,
+            )
+            if paired is not None and Observation.of(paired) not in observations:
+                observations.append(Observation.of(paired))
             runs[index] = replace(
                 run,
                 source=replace(
@@ -1523,6 +1539,55 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
         source_jobs=source_jobs,
         ttl_hours=state.config.result_set_ttl_hours,
     )
+
+
+def _solve_failures_to_relay(logs: DecodedLog) -> list[str]:
+    """The solve-failure lines ``_relay_solve_failures`` relays from this log:
+    none from another run's log, which ``log_of_another_run`` names instead.
+    Raises ``ResultError`` when the log's diagnostics could not be read."""
+    if logs.pairing.status == "other_run":
+        return []
+    section = logs.section("diagnostics")
+    if section["status"] == "error":
+        raise ResultError(section["error"]["message"])
+    return services.solve_failure_lines(section["value"])
+
+
+def _relays_solve_failures(logs: DecodedLog) -> bool:
+    """Whether ``_relay_solve_failures`` relays a line of this log."""
+    try:
+        return bool(_solve_failures_to_relay(logs))
+    except ResultError:
+        return False
+
+
+async def _log_pairing_of_rows(
+    runs: list[_ResolvedRun],
+    records: list[Record],
+    captures: Mapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> list[Observation]:
+    """Whether the log of each run a recipe gave rows for is that run's: a
+    row takes the run's log warnings, and its steps' values, from the log. A
+    run the recipe gave no row for says nothing of a log it did not use."""
+    with_rows = {record.manifest_id for record in records}
+    observations: list[Observation] = []
+    for run in runs:
+        if run.manifest_id not in with_rows:
+            continue
+        artifacts = captures.get(_capture_key(run.source))
+        if artifacts is not None:
+            logs = artifacts.logs
+        else:
+            try:
+                logs = await services.load_logs(run.source, state)
+            except (LTSpiceMCPError, OSError):
+                continue
+        for found in services.pairing_observations(run.source, logs, reads_log=True):
+            observation = Observation.of(found)
+            if observation not in observations:
+                observations.append(observation)
+    return observations
 
 
 async def _initial_capture(
@@ -1632,9 +1697,12 @@ class StepSelection(NamedTuple):
             "all_steps": self.all_steps,
         }
 
-    def plan(self, count: int, step_values: Sequence[Mapping[str, Any]]) -> StepPlan:
+    def plan(
+        self, count: int, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
+    ) -> StepPlan:
         """The steps this choice reads of a run of ``count`` steps, each with
-        its stepped values: every step, the one ``step`` picks, or the first."""
+        its stepped values: every step, the one ``step`` picks, or the first.
+        ``unvalued`` is why the steps carry no values (``StepSelector.pick``)."""
         if self.all_steps:
             return [
                 (index, dict(step_values[index]) if index < len(step_values) else {})
@@ -1642,7 +1710,7 @@ class StepSelection(NamedTuple):
             ]
         if self.step is None:
             return [(0, dict(step_values[0]) if step_values else {})]
-        index = self.step.pick(step_values)
+        index = self.step.pick(step_values, unvalued=unvalued)
         return [(index, dict(step_values[index]))]
 
 
@@ -1654,6 +1722,8 @@ StepPlan = list[tuple[int, dict[str, Any]]]
 class _RawStepPlan:
     steps: StepPlan
     descriptor: PlotDescriptor
+    #: How many steps the results file holds.
+    count: int
 
 
 async def _step_plan(
@@ -1684,7 +1754,12 @@ async def _build_step_plan(
 ) -> _RawStepPlan:
     raw = await services.load_raw(source, state)
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
-    return _RawStepPlan(steps.plan(get_step_count(raw), step_values), raw.descriptor)
+    count = get_step_count(raw)
+    return _RawStepPlan(
+        steps.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        raw.descriptor,
+        count,
+    )
 
 
 async def _measurement_step_plan(
@@ -1778,7 +1853,7 @@ def _log_precision_observations(records: list[Record]) -> list[Observation]:
 #: ``coverage`` (a check that did not run, or a part not read) and a ``value``
 #: (a fact about the data the number was read from: constant over the window,
 #: not finite, corners merged at this sweep density).
-_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value"})
+_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value", "provenance"})
 
 #: The kinds that stay in the row's value, and why: what a reply leaves out
 #: with the value does not change what its numbers mean.
@@ -4201,13 +4276,14 @@ async def _evaluate_unit(
         captures,
     )
     failures.extend(item_failures)
+    observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
     observations.extend(_log_precision_observations(records))
     observations.extend(
         await asyncio.to_thread(
             functools.partial(
-                _coarse_waveform_observations,
+                _raw_observations,
                 samples=not isinstance(recipe, MeasurementsRecipe),
             ),
             eligible_runs,
@@ -4457,6 +4533,10 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     ]
     if not_rechecked:
         observations.append(_not_rechecked(runs, not_rechecked))
+    if steps.step is None and not steps.all_steps:
+        first_only = _first_step_read(runs, step_plans)
+        if first_only is not None:
+            observations.append(first_only)
     if postcheck:
         failed_ids = set(postcheck)
         await asyncio.to_thread(
@@ -4544,6 +4624,34 @@ def _not_rechecked(runs: Sequence[_ResolvedRun], manifest_ids: Sequence[str]) ->
             "rows are as read, not confirmed unchanged since. Ask again for those sources, "
             "or with a larger analysis_budget_s, to check them."
         ),
+    )
+
+
+def _first_step_read(
+    runs: Sequence[_ResolvedRun],
+    step_plans: Mapping[tuple[_CaptureKey, int], _RawStepPlan],
+) -> Observation | None:
+    """The observation that a call naming no step read only the first step
+    of each stepped results file, with how many steps each holds; ``None``
+    when no recipe read a file of more than one step. A row's
+    ``step_index`` says which step it is; only this says there are others."""
+    counts: dict[str, int] = {}
+    for run in runs:
+        plan = step_plans.get((_capture_key(run.source), run.source.plot_index))
+        if plan is not None and plan.count > 1:
+            counts.setdefault(run.label, plan.count)
+    if not counts:
+        return None
+    named = ", ".join(f"{label} {count}" for label, count in counts.items())
+    return Observation(
+        code="first_step_read",
+        kind="coverage",
+        detail=(
+            f"The request named no step, so each recipe that read a waveform read only "
+            f"step 0 of a stepped run (steps per source: {named}); measurements read "
+            "every step. Name one with step, or set all_steps, to read the others."
+        ),
+        evidence={"step_index": 0, "step_counts": counts},
     )
 
 
@@ -4787,7 +4895,7 @@ _REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", 
         "(propagation delay), periodic (duty cycle), transient_response (overshoot, settling, "
         "load step), time_steps (smallest time step, where), operating_point (bias point, gm/gds/vth), measurements "
         "(.meas), value (one trace at one axis point), summary, waveform "
-        "(samples, CSV), plot (chart). inspect(kind='reference', query=...) "
+        f"(samples, CSV), plot (chart). {inspect_call('reference', query=Unfilled('words'))} "
         "searches these by plain words and returns a recipe's fields. A signal is "
         "one trace or V(a,b), not an expression; other trace math is numpy "
         "(guide section 'signals')."

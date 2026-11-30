@@ -23,8 +23,10 @@ import json
 import math
 import os
 import queue
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import weakref
@@ -32,6 +34,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TypeAlias
 
+from ltspice_mcp.lib.observability import emit_parser_event
 from ltspice_mcp.lib.parser_bootstrap import DARWIN_ALLOCATOR, require_containment_platform
 from ltspice_mcp.lib.store import parser_file_in
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
@@ -241,6 +244,12 @@ def _admit_call(deadline: float, cancel: threading.Event | None) -> threading.Ev
     return cancel
 
 
+def _figure(message: dict[str, object], name: str) -> bool:
+    """Whether a reply's memory figure, if it has one, is a bounded count."""
+    value = message.get(name)
+    return value is None or (type(value) is int and 0 <= value < 2**63)
+
+
 class _CallFailed(Exception):
     """A call that ended without the worker's reply; ``gone`` means it exited."""
 
@@ -278,6 +287,10 @@ class ParserTree:
         self.calls = 0
         self.started = time.monotonic()
         self.worker_pid: int | None = None
+        self.held: int | None = None
+        """The worker's memory after its last reply, as it reports it."""
+        self.baseline: int | None = None
+        """The worker's memory after its first reply, as it reports it."""
         self.job: WindowsJob | None = None
         self._replies: queue.Queue[object] = queue.Queue()
         self._stdout_closed = threading.Event()
@@ -420,6 +433,11 @@ class ParserTree:
                 self._stderr_target = None
 
     @property
+    def closed_replies(self) -> bool:
+        """Whether the tree's reply stream has closed: it can serve no call."""
+        return self._stdout_closed.is_set()
+
+    @property
     def stderr_overflowed(self) -> bool:
         return self._stderr_overflow.is_set()
 
@@ -431,7 +449,8 @@ class ParserTree:
         deadline: float,
         cancel: threading.Event,
     ) -> str:
-        """Send one request and wait for its reply: ``done`` or ``error``.
+        """Send one request and wait for its reply: ``done``, ``refused`` (a
+        refusal the worker classified, after which it serves on) or ``error``.
 
         Raises ``_CallFailed`` when the call ends any other way, with ``gone``
         when the worker exited without replying.
@@ -463,8 +482,9 @@ class ParserTree:
                 if (
                     not isinstance(message, dict)
                     or message.get("version") != 1
-                    or message.get("status") not in {"done", "error"}
+                    or message.get("status") not in {"done", "error", "refused"}
                     or type(message.get("pid")) is not int
+                    or not all(_figure(message, name) for name in ("held", "baseline"))
                 ):
                     raise _CallFailed("supervisor_error", "Parser reply is invalid")
                 if message["status"] == "error" and message.get("code") == "ownership_failed":
@@ -477,6 +497,9 @@ class ParserTree:
                     )
                 self.worker_pid = message["pid"]
                 self.calls += 1
+                self.held = message.get("held")  # type: ignore[assignment]
+                if self.calls == 1:
+                    self.baseline = message.get("baseline")  # type: ignore[assignment]
                 return str(message["status"])
         finally:
             if self.control is None:
@@ -590,6 +613,7 @@ def _call_result(
                 "signals_not_found",
                 "window_refused",
                 "raw_holds_no_point",
+                "raw_holds_no_signal",
                 "ownership_failed",
             }:
                 raise ValueError("Invalid parser error code")
@@ -693,30 +717,63 @@ def run_parser_sync(
 
 
 class WarmParser:
-    """A session's parser tree, kept between calls instead of started for each.
+    """A parser tree kept between calls instead of started for each.
 
-    Calls run one at a time. After each reply the tree must hold only its
-    worker; any other process, a failed call or excess diagnostics end the
-    tree, and its call's results are then read only after that is confirmed,
-    exactly as for a tree of its own. A tree that has served ``WARM_CALLS``
-    calls, reached half of ``WARM_LIFETIME_S`` or waited ``WARM_IDLE_S`` is
-    closed. A close that cannot be confirmed is reported by the next call,
-    which is how the session's admission learns to stay closed.
+    Calls run one at a time; a caller waits for the one in flight no longer
+    than its own deadline or cancel allow. A tree is kept only while it is as
+    clean as a new one: its last call ended ``done``, or in a refusal the
+    worker classified, and the worker is again the tree's only process. Any
+    other end of a call, excess diagnostics or another process end the tree.
+    A call that failed in the worker has its files read only after that end
+    is confirmed, exactly as for a tree of its own; a reply its files do not
+    bear out is reported as read, and the tree is then ended. A tree that has
+    served ``WARM_CALLS`` calls, reached half of ``WARM_LIFETIME_S``, waited
+    ``WARM_IDLE_S`` or grown more than an eighth of its memory limit past its
+    first reply is closed. One
+    found dead before a request is sent is closed and replaced; a death after
+    the request is written fails that call. Once any close of its trees cannot
+    be confirmed, every later call of every session is refused with
+    ``cleanup_failed``, so each session's admission stays closed.
+
+    The server's sessions share one per process (``shared_parser``); each
+    session's path checks, content cache and admission stay its own.
     """
 
     def __init__(
-        self, limits: ParserProcessLimits, cwd: Path, *, _worker_module: str = _WORKER_MODULE
+        self,
+        limits: ParserProcessLimits,
+        cwd: Path | None,
+        *,
+        _worker_module: str = _WORKER_MODULE,
     ) -> None:
         self.limits = limits
         self.cwd = cwd
+        """Where the tree runs; None for this process's own parser folder."""
         self._module = _worker_module
         self._lock = threading.Condition()
+        self._busy = False
+        self._users = 0
         self._tree: ParserTree | None = None
         self._last_used = 0.0
         self._unconfirmed: int | bool | None = False
         self._closed = False
         self._watcher: threading.Thread | None = None
+        self._memory_unknown_told = False
         _WARM_PARSERS.add(self)
+
+    def use(self) -> None:
+        """Count one more session that calls this parser."""
+        with self._lock:
+            self._users += 1
+
+    def release(self) -> bool:
+        """A session is done with this parser; the last one closes its tree.
+
+        True once no tree is left that could not be confirmed gone.
+        """
+        with self._lock:
+            self._users = max(0, self._users - 1)
+        return self._close(unused_only=True)
 
     def call(
         self,
@@ -739,67 +796,163 @@ class WarmParser:
                 "supervisor_error", str(exc)[: self.limits.error_bytes], reaped=True
             ) from exc
         with self._lock:
-            self._raise_unconfirmed()
+            while self._busy:
+                if cancel.is_set():
+                    raise ParserProcessError(
+                        "cancelled", "Parser call was cancelled while it waited", reaped=True
+                    )
+                remaining = deadline - _deadline_clock()
+                if remaining <= 0:
+                    raise ParserProcessError(
+                        "deadline", "Parser call exceeded its deadline while it waited", reaped=True
+                    )
+                self._lock.wait(min(remaining, _CANCEL_CHECK_S))
+            self._busy = True
+        try:
+            return self._serve(packet, directory, deadline=deadline, cancel=cancel)
+        finally:
+            with self._lock:
+                self._busy = False
+                self._last_used = time.monotonic()
+                self._lock.notify_all()
+
+    def _serve(
+        self, packet: bytes, directory: Path, *, deadline: float, cancel: threading.Event
+    ) -> ParserReply:
+        self._raise_unconfirmed()
+        with self._lock:
             self._closed = False  # A call after close() keeps a tree again.
-            tree = self._tree
-            if tree is not None and (
-                tree.calls >= WARM_CALLS or time.monotonic() - tree.started >= WARM_LIFETIME_S / 2
-            ):
-                self._retire()
-                self._raise_unconfirmed()
-                tree = None
-            if tree is None:
-                tree = ParserTree(
-                    limits=self.limits,
-                    cwd=self.cwd,
-                    control=None,
-                    lifetime_deadline=time.monotonic() + WARM_LIFETIME_S,
-                    module=self._module,
-                )
+        tree = self._tree
+        if tree is not None and (
+            tree.calls >= WARM_CALLS
+            or time.monotonic() - tree.started >= WARM_LIFETIME_S / 2
+            # Found dead before anything is sent: replaced, not a failed call.
+            or tree.process.poll() is not None
+            or tree.closed_replies
+        ):
+            self._retire()
+            self._raise_unconfirmed()
+            tree = None
+        if tree is None:
+            tree = ParserTree(
+                limits=self.limits,
+                cwd=self.cwd if self.cwd is not None else _process_folder(),
+                control=None,
+                lifetime_deadline=time.monotonic() + WARM_LIFETIME_S,
+                module=self._module,
+            )
+            with self._lock:
                 self._tree = tree
                 self._watch()
-            failure: _CallFailed | None = None
-            status = None
+        failure: _CallFailed | None = None
+        status = None
+        try:
+            status = tree.call(packet, directory, deadline=deadline, cancel=cancel)
+        except _CallFailed as exc:
+            failure = exc
+        except Exception as exc:
+            failure = _CallFailed("supervisor_error", str(exc)[: self.limits.error_bytes])
+        kept = (
+            failure is None
+            and status in ("done", "refused")
+            and not tree.stderr_overflowed
+            and tree.contained()
+        )
+        if kept:
+            # Kept only for a result read whole or a refusal the worker
+            # classified; a reply its files do not bear out ends the tree.
+            keep = False
             try:
-                status = tree.call(packet, directory, deadline=deadline, cancel=cancel)
-            except _CallFailed as exc:
-                failure = exc
-            except Exception as exc:
-                failure = _CallFailed("supervisor_error", str(exc)[: self.limits.error_bytes])
-            self._last_used = time.monotonic()
-            healthy = failure is None and status == "done" and not tree.stderr_overflowed
-            if healthy and tree.contained():
-                self._lock.notify_all()
-                return _call_result(directory, self.limits, tree.worker_pid, replied=True)
+                if status == "refused" and not parser_file_in(directory, "error.json").exists():
+                    raise ParserProcessError(
+                        "invalid_result",
+                        "Parser refused a request without saying why",
+                        reaped=True,
+                        worker_pid=tree.worker_pid,
+                    )
+                reply = _call_result(directory, self.limits, tree.worker_pid, replied=True)
+                keep = status == "done"
+                return reply
+            except ParserProcessError as exc:
+                keep = status == "refused" and exc.code in _KEPT_REFUSALS
+                raise
+            finally:
+                if keep and (tree.held is None or tree.baseline is None):
+                    self._tell_memory_unknown(tree)
+                if not (keep and self._clean(tree)):
+                    self._retire()
+        with self._lock:
             self._tree = None
-            reaped = tree.close()
-            if not reaped:
-                raise ParserProcessError(
-                    "cleanup_failed",
-                    "Parser tree cleanup was not confirmed",
-                    reaped=False,
-                    worker_pid=tree.worker_pid,
-                )
-            if failure is None and tree.stderr_overflowed:
-                failure = _CallFailed("error_limit", "Parser diagnostics exceed their byte limit")
-            if failure is not None and failure.code != "gone":
-                raise ParserProcessError(
-                    failure.code, str(failure), reaped=True, worker_pid=tree.worker_pid
-                )
-            return _call_result(
-                directory, self.limits, tree.worker_pid, replied=status is not None
+        reaped = tree.close()
+        if not reaped:
+            self._unconfirmed = tree.worker_pid
+            raise ParserProcessError(
+                "cleanup_failed",
+                "Parser tree cleanup was not confirmed",
+                reaped=False,
+                worker_pid=tree.worker_pid,
             )
+        if failure is None and tree.stderr_overflowed:
+            failure = _CallFailed("error_limit", "Parser diagnostics exceed their byte limit")
+        if failure is not None and failure.code != "gone":
+            raise ParserProcessError(
+                failure.code, str(failure), reaped=True, worker_pid=tree.worker_pid
+            )
+        return _call_result(directory, self.limits, tree.worker_pid, replied=status is not None)
+
+    def _clean(self, tree: ParserTree) -> bool:
+        """Whether the worker holds no more memory than a new one would: within
+        an eighth of its limit of what it held after its first reply."""
+        return (
+            tree.held is not None
+            and tree.baseline is not None
+            and tree.held - tree.baseline <= self.limits.memory_bytes // 8
+        )
+
+    def _tell_memory_unknown(self, tree: ParserTree) -> None:
+        """Say once that a worker could not report what it holds, so no tree
+        is kept: one that cannot be shown clean is retired after each call."""
+        with self._lock:
+            told, self._memory_unknown_told = self._memory_unknown_told, True
+        if not told:
+            emit_parser_event("parser_memory_unknown", worker_pid=tree.worker_pid)
 
     def close(self) -> bool:
-        """Close the kept tree, if any; True once it is confirmed gone."""
+        """Close the kept tree once no call is in flight; True once it is
+        confirmed gone."""
+        return self._close(unused_only=False)
+
+    def _close(self, *, unused_only: bool) -> bool:
         with self._lock:
+            while True:
+                # A session still using the tree, or one that came while the
+                # last one left, keeps it; such a release need not wait.
+                if unused_only and self._users > 0:
+                    return self._unconfirmed is False
+                if not self._busy:
+                    break
+                self._lock.wait()
             self._closed = True
-            self._retire()
+            self._retire_busy()
             self._lock.notify_all()
             return self._unconfirmed is False
 
+    def _retire_busy(self) -> None:
+        """Retire the tree with the lock held on entry and exit but released
+        while the tree closes, marked busy so a caller keeps checking its own
+        deadline and cancel instead of blocking on the lock."""
+        self._busy = True
+        self._lock.release()
+        try:
+            self._retire()
+        finally:
+            self._lock.acquire()
+            self._busy = False
+            self._lock.notify_all()
+
     def _retire(self) -> None:
-        tree, self._tree = self._tree, None
+        with self._lock:
+            tree, self._tree = self._tree, None
         if tree is not None and not tree.close():
             self._unconfirmed = tree.worker_pid
 
@@ -820,29 +973,69 @@ class WarmParser:
     def _close_when_idle(self) -> None:
         with self._lock:
             while not self._closed:
-                if self._tree is None:
+                if self._tree is None or self._busy:
                     self._lock.wait()
                     continue
                 idle = self._last_used + WARM_IDLE_S - time.monotonic()
                 if idle > 0:
                     self._lock.wait(idle)
                     continue
-                self._retire()
+                self._retire_busy()
             # Still under the lock, so the next tree's _watch() starts a watcher.
             self._watcher = None
 
 
+_KEPT_REFUSALS = frozenset(
+    {
+        "too_large",
+        "too_large_to_decode",
+        "signals_not_found",
+        "window_refused",
+        "raw_holds_no_point",
+        "raw_holds_no_signal",
+        # A malformed request, a missing RAW or a header the reader refuses
+        # (InputRefused, InputsUnavailable, RawHeaderRefused).
+        "worker_error",
+    }
+)
+"""The codes a worker's ``refused`` reply may carry and keep its tree."""
+
 _LIVE_TREES: weakref.WeakSet[ParserTree] = weakref.WeakSet()
 _WARM_PARSERS: weakref.WeakSet[WarmParser] = weakref.WeakSet()
+_SHARED: dict[ParserProcessLimits, WarmParser] = {}
+_SHARED_LOCK = threading.Lock()
+_FOLDER: list[Path] = []
+"""This process's own parser folder, where every shared tree runs, once made."""
+
+
+def _process_folder() -> Path:
+    with _SHARED_LOCK:
+        if not _FOLDER or not _FOLDER[0].is_dir():
+            _FOLDER[:] = [Path(tempfile.mkdtemp(prefix="ltspice-mcp-parser-"))]
+        return _FOLDER[0]
+
+
+def shared_parser(limits: ParserProcessLimits) -> WarmParser:
+    """The one kept parser for ``limits`` that this process's sessions share."""
+    with _SHARED_LOCK:
+        warm = _SHARED.get(limits)
+        if warm is None:
+            warm = _SHARED[limits] = WarmParser(limits, None)
+        return warm
 
 
 def close_all() -> bool:
-    """Close every parser tree this process still holds; True if all confirmed."""
+    """Close every parser tree this process still holds, and its parser
+    folder; True if every tree's close was confirmed."""
     confirmed = True
     for warm in list(_WARM_PARSERS):
         confirmed = warm.close() and confirmed
     for tree in list(_LIVE_TREES):
         confirmed = tree.close() and confirmed
+    with _SHARED_LOCK:
+        folders, _FOLDER[:] = list(_FOLDER), []
+    for folder in folders:
+        shutil.rmtree(folder, ignore_errors=True)
     return confirmed
 
 

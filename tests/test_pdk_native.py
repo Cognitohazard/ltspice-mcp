@@ -481,7 +481,10 @@ def test_final_protected_model_cannot_differ_from_captured_original(inputs):
         native.validate_sample(request(), replace(inputs, active_cards=active))
 
 
-@pytest.mark.parametrize("directive", [".param variation=2", ".option ng_nomodcheck"])
+@pytest.mark.parametrize(
+    "directive",
+    [".param variation=2", ".option ng_nomodcheck", ".opt ng_nomodcheck", ".OPT ng_nomodcheck"],
+)
 def test_bench_cannot_override_profile_owned_parameters_or_startup_flags(inputs, directive):
     changed = with_root(inputs, '* bench\n.lib "models.lib" tt\n' + directive + "\n.op\n.end\n")
     with pytest.raises(native.NativeRequestError):

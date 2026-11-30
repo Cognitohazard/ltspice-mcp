@@ -163,12 +163,27 @@ never as a step of zero. The file holds the points the simulator stored, not
 every step its solver tried: ngspice stores no step it rejected. `stored` says
 which points those are: `accepted` (every accepted point: ngspice without
 `.options interp`, LTspice XVII with compression off), `reduced` (LTspice XVII
-compresses a transient by default and keeps fewer; `.options plotwinsize=0`
-turns that off), `print_step` (ngspice under `.options interp`) or
+compresses a transient by default and keeps fewer, so its `min_step` is an
+upper limit on the solver's smallest step and can lie far above it, as in the
+recorded runs; `.options plotwinsize=0` turns that off), `print_step` (ngspice under `.options interp`) or
 `not_checked` (LTspice 26, which logs no count of accepted steps, any other
 simulator, or a run saved from a `.tran` start time). Every answer but
 `accepted` comes with a `time_steps_coverage` observation saying what that
 leaves out.
+
+## A log beside a results file
+
+A `.raw` read by path takes its measurements, step values, conditions and
+build from the `.log` of its name. The server reads it only when both files
+name one run: the raw's title and the log's `Circuit:` line (LTspice 26 writes
+the deck's path, LTspice XVII and ngspice the deck's first line). When they
+differ, the reply says so in a `log_of_another_run` observation and takes
+nothing from that log; re-run the deck, or pass the raw with its own log, to
+get them back. A pair the server could not check gives
+`log_pairing_not_checked` with the reason. The check misses three cases: two
+LTspice XVII decks with the same first line agree, titles that differ only in
+characters outside printable ASCII agree, and the same deck run again with
+other step values agrees. `[analysis] check_log_pairing = false` turns it off.
 
 ## Reading a deck with `.step`
 

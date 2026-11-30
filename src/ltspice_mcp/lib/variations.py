@@ -292,7 +292,7 @@ class MismatchRule(VariationModel):
     prefix: str = Field(
         default="M",
         description=(
-            "Device prefix, case-insensitive, matched on leading characters — "
+            "Name prefix, case-insensitive, matched on leading characters — "
             "'M1' also claims M10, 'X' reaches subckt-wrapped FETs, and bare "
             "'M' perturbs every MOSFET."
         ),
@@ -555,7 +555,14 @@ class _DeckTargets:
         another name of an instance exported as ``R§Load`` (``RLoad``, as an
         ngspice copy names it, or ``Load``, as LTspice's results do), so one
         target names the part on either simulator. A name that is one part's
-        reference and another's other name returns both, and is refused."""
+        reference and another's other name returns both, and is refused.
+
+        This differs from ``netlist_graph.pair_parts``, which pairs a part of
+        one deck with the part of another that bears its exact name first: a
+        target is applied to the deck the run reads, and an ngspice run reads
+        a copy without the ``§`` (``strip_instance_section_signs``), in which
+        ``RLoad`` and ``R§Load`` are both ``RLoad``. Pinned by
+        ``test_a_target_two_parts_answer_to_is_refused_where_a_comparison_pairs_by_exact_name``."""
         return [*self.components.get(folded, []), *self.aliases.get(folded, [])]
 
 
@@ -2256,6 +2263,17 @@ def _apply_component_rule(
         if card.kind != "instance" or not card.name or card.name.casefold() not in refs:
             continue
         view = _instance_view(card, card.name, "Random component target", file.path.name)
+        if view.ref[:1].upper() == "K":
+            # A coupling value is not a component tolerance: a draw around a
+            # value near 1 can leave the range a K card accepts, and a
+            # structured edit refuses K for the same reason
+            # (component_value.apply_value_to_instance).
+            raise VariationError(
+                "random_nominal_unavailable",
+                f"Random component target {view.ref!r} is a mutual-inductance coupling, "
+                "which has no plain numeric nominal to draw around; vary a .param the "
+                "coupling reads instead",
+            )
         nominal = parse_value(view.value or "")
         if nominal is None:
             raise VariationError(

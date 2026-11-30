@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Iterator
+from collections.abc import Hashable, Iterator
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -58,7 +58,11 @@ from tests.ltspice_recorder import INPUTS
 from tests.test_verify_circuit import _run as run_verify_circuit
 
 ORIENTATION = rec.cases_of("symbol-orientation") + rec.cases_of("stock-symbol-orientation")
-CONNECTIVITY = rec.cases_of("wire-connectivity") + rec.cases_of("net-naming")
+CONNECTIVITY = (
+    rec.cases_of("wire-connectivity")
+    + rec.cases_of("net-naming")
+    + rec.cases_of("export-label-on-nothing")
+)
 SAME_INSTANCE = rec.cases_of("same-instance-wire")
 SHARED_POINT = rec.cases_of("pins-of-one-part-on-one-point")
 SHARED_REFERENCE = rec.cases_of("shared-reference")
@@ -210,12 +214,20 @@ def editor_nets(editor: AscEditor) -> tuple[NamedNets, dict[tuple[str, int], dic
 
 
 def modelled_groups(sheet: Path) -> set[frozenset[str]]:
-    """The pins the editor's sheet's nets put on each node."""
+    """The pins the editor's sheet's nets put on each node: a pin with nothing
+    on it on the node LTspice writes for it (``Nets.open_node``), which for a
+    name is the net carrying that name, or that name alone."""
     nets, rows = editor_nets(_editor(sheet))
-    nodes: dict[int, set[str]] = {}
+    nodes: dict[Hashable, set[str]] = {}
     for pin in nets.pins:
         order = rows[pin.reference, pin.order]["order"]
-        nodes.setdefault(nets.of_pin(pin), set()).add(f"{canon_ref(pin.reference)}.{order}")
+        node = nets.nets.open_node(pin)
+        assert node is None or node.unknown is None, (pin.reference, order, node)
+        net: Hashable = nets.of_pin(pin)
+        if node is not None and node.fixed is not None:
+            named = nets.net_named(node.fixed)
+            net = named if named is not None else ("name", nets.nets.name_key(node.fixed))
+        nodes.setdefault(net, set()).add(f"{canon_ref(pin.reference)}.{order}")
     return {frozenset(pins) for pins in nodes.values()}
 
 
@@ -718,16 +730,16 @@ def netlisted_groups(sheet: Path) -> set[frozenset[str]]:
     """The pins on each net of the sheet's signature, as ``REF.order`` sets."""
     editor = _editor(sheet)
     pins = [
-        ((pin["x"], pin["y"]), (canon_ref(row["ref"]), str(pin["order"])))
+        ((pin["x"], pin["y"]), (canon_ref(row["ref"]), str(pin["order"])), element)
         for row in collect_component_geometry(editor)
+        for element in [element_class(editor, row["ref"])]
         for pin in row["pins"]
     ]
     labels = [((int(lbl.coord.X), int(lbl.coord.Y)), lbl.text) for lbl in editor.labels]
     wires = [((x1, y1), (x2, y2)) for x1, y1, x2, y2 in wire_segments_of(editor)]
-    return {
-        frozenset(f"{ref}.{order}" for ref, order in on_net)
-        for on_net, _names in signature(pins, labels, wires)
-    }
+    drawn = signature(pins, labels, wires)
+    assert drawn.uncompared == frozenset(), drawn.uncompared
+    return {frozenset(f"{ref}.{order}" for ref, order in on_net) for on_net, _names in drawn.groups}
 
 
 @pytest.mark.parametrize(
@@ -1903,10 +1915,11 @@ class TestExportedNames:
         export = rec.export_text(build, "export/instance_names")
         result = compare_graphs(self.WRITTEN, export, reader=LTSPICE_READER)
         assert (result.added, result.removed) == ([], [])
-        # References are compared without the marker, as LTspice 26 names them.
+        # Each is reported as its deck writes it, LTspice 26's marker included.
+        marker = "X" if rec.generation(build) == "xvii" else "X§"
         assert [(r.reference_ref, r.candidate_ref) for r in result.renamed] == [
-            ("X2", "XX2"),
-            ("x3", "Xx3"),
+            ("X2", f"{marker}X2"),
+            ("x3", f"{marker}x3"),
         ]
         assert result.equivalent
 
@@ -2704,10 +2717,9 @@ def test_a_block_sheets_directives_go_inside_its_subcircuit(build: str):
     assert set(scoped.values()) == {("hier_directives",)}, scoped
 
 
-#: An A-device's pins that touch nothing: both builds export each as node 0,
-#: with the pin on the ground flag. The server's nets leave each on a net of
-#: its own.
-OPEN_A_DEVICE_PINS_GROUNDED_BY_LTSPICE_ONLY = frozenset({"a1.3", "a1.4", "a1.5", "a1.6", "a1.8"})
+#: The A-device pins LTspice writes as node 0: pins 3, 4, 6, 8 have nothing
+#: on them; pin 5 is on a ground flag.
+A_DEVICE_PINS_LTSPICE_WRITES_AS_NODE_0 = frozenset({"a1.3", "a1.4", "a1.5", "a1.6", "a1.8"})
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -2715,9 +2727,172 @@ def test_an_a_device_pin_on_nothing_is_exported_as_ground(build: str, tmp_path: 
     case_id = "export/adevice_open_pin"
     assert exported_bodies(build, case_id)[0] == "A1 a b 0 0 0 0 y 0 AND"
     exported = exported_groups(build, case_id)
-    assert OPEN_A_DEVICE_PINS_GROUNDED_BY_LTSPICE_ONLY in exported
-    modelled = modelled_groups(rec.stage_sheet(build, case_id, tmp_path))
-    assert OPEN_A_DEVICE_PINS_GROUNDED_BY_LTSPICE_ONLY not in modelled
-    assert {pin for group in modelled if len(group) == 1 for pin in group} >= (
-        OPEN_A_DEVICE_PINS_GROUNDED_BY_LTSPICE_ONLY
-    )
+    assert A_DEVICE_PINS_LTSPICE_WRITES_AS_NODE_0 in exported
+    assert modelled_groups(rec.stage_sheet(build, case_id, tmp_path)) == exported
+
+
+#: The recorded sheets with an A-device pin that nothing is on whose symbols
+#: are all beside the sheet. ``tests/test_a_device_open_pins.py`` covers the
+#: rest: the stock AND gate
+#: (``test_the_stock_and_gate_groups_as_ltspice_exported_it``), the other
+#: letters (``test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them``
+#: below, over the parts whose symbols were recorded) and the
+#: block, whose pins are compared with its subcircuit body
+#: (``test_the_open_pins_of_an_a_device_inside_a_block_are_the_subcircuits``).
+A_DEVICE_OPEN = [
+    case_id
+    for case_id in rec.cases_of("a-device-open-pin") + rec.cases_of("a-device-open-pin-forms")
+    if case_id
+    not in {
+        "export/adevice_open_pin_stock_and",
+        "export/adevice_block_top",
+        "export/open_pin_letters",
+        "export/open_pin_controlled",
+    }
+]
+
+
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(A_DEVICE_OPEN)))
+def test_a_pin_with_nothing_on_it_is_on_the_node_ltspice_writes_for_it(
+    build: str, case_id: str, tmp_path: Path
+):
+    """The partition and the signature both put each open pin on the node the
+    export writes for it: node 0 for an A-device, a node of its own for any
+    other part."""
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    exported = exported_groups(build, case_id)
+    assert netlisted_groups(sheet) == exported
+    assert modelled_groups(sheet) == exported
+
+
+@pytest.mark.parametrize("case_id", ["export/open_pin_letters", "export/open_pin_controlled"])
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them(
+    build: str, case_id: str, tmp_path: Path
+):
+    """Each open pin of a D, Q, M, J, V, I, L, B, S, E, F, G or H is a node of
+    its own in the export and in the signature. Q1's card and M1's each have a
+    fourth node that their symbols draw no pin for, Q1's substrate on node 0
+    and M1's body on a node of its own, so the comparison reads the three pins
+    each draws and those two nodes alone are left out.
+
+    The recordings hold no pins for the stock ``sw``, ``f`` and ``h``, so the
+    staged copy leaves those parts out and the comparison reads the rest."""
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    blocks = re.split(r"(?m)^(?=SYMBOL )", sheet.read_text(encoding="utf-8"))
+    kept = [
+        block
+        for block in blocks
+        if not block.startswith("SYMBOL ") or (tmp_path / f"{block.split()[1]}.asy").exists()
+    ]
+    sheet.write_text("".join(kept), encoding="utf-8", newline="\n")
+    unresolved = {"s1"} if case_id.endswith("letters") else {"f1", "h1"}
+    assert len(blocks) - len(kept) == len(unresolved)
+    drawn = netlisted_groups(sheet)
+    exported = {
+        group
+        for group in exported_groups(build, case_id)
+        if not {pin.split(".")[0] for pin in group} & unresolved
+    }
+    pins = set().union(*drawn)
+    resolved = set(rec.export_instances(build, case_id)) - unresolved
+    assert {pin.split(".")[0] for pin in pins} == resolved
+    assert drawn == {group & pins for group in exported} - {frozenset()}
+    left_out = {pin for group in exported for pin in group} - pins
+    assert left_out == ({"q1.4", "m1.4"} if case_id.endswith("letters") else set())
+    assert modelled_groups(sheet) == drawn
+
+
+@pytest.mark.parametrize(
+    ("case_id", "open_pins"),
+    [
+        ("export/adevice_open_pin", {"A1": ("3", "4", "6", "8")}),
+        ("export/adevice_open_pin_three", {"A1": ("2", "3")}),
+        ("export/adevice_open_pin_loose_wire", {"A1": ("2", "4", "5", "6", "8")}),
+        ("export/adevice_two_open", {"A1": ("3", "4", "5", "6", "8"), "A2": ("3", "4", "5", "6", "8")}),
+        ("export/adevice_prefix_by_attribute", {"A1": ("A", "B"), "A2": ("a", "b", "c", "d")}),
+        ("export/adevice_prefix_lower_case", {"a1": ("a", "b", "c", "d")}),
+        (
+            "export/adevice_stacked_pins",
+            {"A1": tuple("12345678"), "A2": tuple("12345678")},
+        ),
+    ],
+)
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_both_tools_name_the_a_device_pins_ltspice_writes_as_node_0(
+    build: str, case_id: str, open_pins: dict[str, tuple[str, ...]], tmp_path: Path
+):
+    """Each A-device with open pins gets one finding that names them in
+    SpiceOrder, and none of them is called floating: the export writes each
+    as node 0, the node of a pin on ground."""
+    exported = rec.export_instances(build, case_id)
+    for reference, names in open_pins.items():
+        card = exported_card(build, case_id, reference)
+        assert card.nodes.count("0") >= len(names), (reference, card.nodes)
+    assert set(exported) == {canon_ref(reference) for reference in open_pins}
+
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    from_the_editor = sheet_findings(_editor(sheet))
+    scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
+    from_the_checker = findings(sheet_view(scene), ["floating_pin", "a_device_open_pins"])
+    for found in (from_the_editor, from_the_checker):
+        assert [one for one in found if one.rule == "floating_pin"] == []
+        assert {
+            one.refs[0]: one.facts["pins"] for one in found if one.rule == "a_device_open_pins"
+        } == open_pins
+        assert {
+            one.facts["node"] for one in found if one.rule == "a_device_open_pins"
+        } == {"0"}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_label_on_nothing_is_left_out_of_the_netlist_and_the_finding_says_so(
+    build: str, tmp_path: Path
+):
+    """``export/label_on_nothing``: a label named loose on no wire and no pin.
+    Both builds export the sheet as they export it without the label
+    (``export/label_on_nothing_absent``), with no node loose; both readers of
+    the sheet's findings say so."""
+    case_id = "export/label_on_nothing"
+    with_label = [card.body for card in rec.export_cards(build, case_id)]
+    without = [card.body for card in rec.export_cards(build, f"{case_id}_absent")]
+    assert with_label == without
+    assert not any("loose" in body.lower() for body in with_label)
+
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
+    said = {
+        "edit": [f.detail for f in sheet_findings(_editor(sheet)) if f.rule == "dangling_label"],
+        "verify": [f.detail for f in findings(sheet_view(scene), ["dangling_label"])],
+    }
+    for sentences in said.values():
+        (sentence,) = sentences
+        assert "'loose'" in sentence
+        assert sentence.endswith("which LTspice leaves out of the netlist")
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize("case_id", ["export/load_name_op", "export/instance_prefix"])
+async def test_a_prefix_lists_the_parts_whose_exported_card_has_that_letter(
+    build: str, case_id: str, state_no_sim: SessionState, work_dir: Path
+):
+    """``inspect``'s ``prefix`` on a sheet lists the same parts per element
+    letter as the export LTspice wrote of it: ``Load`` on a resistor is an R
+    (``R§Load``), a resistor with its own Prefix X is an X (``X§R2``) and a
+    block with its own Prefix R is an R (``R§U1``)."""
+    sheet = rec.stage_sheet(build, case_id, work_dir)
+    exported = list(rec.export_instances(build, case_id))
+    for letter in sorted({name[0] for name in exported}):
+        data = await inspect_one(
+            state_no_sim, {"kind": "components", "path": str(sheet), "prefix": letter}
+        )
+        listed = [row["reference"].casefold() for row in data.get("components", [])]
+        assert "letter_unknown" not in data
+        cards = sorted(
+            name
+            for reference in listed
+            for name in exported
+            if name[0] == letter and name in (reference, letter + reference)
+        )
+        assert cards == sorted(name for name in exported if name[0] == letter), letter
+        assert len(listed) == len(cards), letter

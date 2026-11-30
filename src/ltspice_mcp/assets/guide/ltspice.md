@@ -10,7 +10,7 @@ description: >
 
 This section covers decks. For the LTspice program itself (a keyboard
 shortcut, a menu, the waveform viewer, the `.asc` file format), LTspice 26.1
-and later installs its own reference, which `inspect(kind="simulator_docs")`
+and later installs its own reference, which `inspect(queries=[{"kind": "simulator_docs"}])`
 lists and reads. Prefer it to memory for anything about using the LTspice
 window.
 
@@ -216,7 +216,10 @@ C1 out 0 {C}
   the path, quoted or not: `.lib my models/amp.lib` reads `my models/amp.lib`.
   LTspice has no library sections, so `.lib file section` makes it look for a
   file named `file section`, and `run_experiments` refuses that deck (lint
-  `lib-section-ltspice`).
+  `lib-section-ltspice`). It refuses too a `.lib` of a file that declares
+  sections (`.lib tt` ... `.endl tt`): LTspice reads the file's own `.lib tt`
+  as a file named `tt`, finds none and runs nothing. Include a file that
+  holds only the section's cards.
 - Model aliasing: `.model 3904 ako: 2N3904` — inherit and override parameters.
 
 
@@ -281,19 +284,21 @@ C1 out 0 {C}
   beside `other_raws.op`, the transient's operating point. `other_raw: "fra_1"`
   reads it by job and case in `analyze_results` (on a job source),
   `run_experiments`' attached `analyze` block, `plot_waveform`,
-  `inspect(kind="results")` and `api.load_raw`; its path reads it too. A
+  `inspect(queries=[{"kind": "results", "job_id": ...}])` and `api.load_raw`; its path reads it too. A
   stepped FRA run's results file holds each step's sweep in turn, and the
-  server reads it one step at a time, as it reads a stepped `.ac`. Which
-  way the analyzer faces decides whether `gain_N` is the loop gain the
-  `stability` recipe takes, its negative, its reciprocal or its negative
-  reciprocal, and that is not established from the results; with the
-  analyzer facing as in the one recorded run, `stability` on `-gain_1` gives
-  the crossover and phase margin LTspice prints at the end of the log.
-  `stability` on these results compares its margin with that printed one: an
-  observation `fra_margin_differs` gives both and names the form whose margin
-  agrees, and `fra_margin_not_checked` says the log held none to compare.
-  Read that observation before trusting the margin. LTspice XVII 17.0 has no
-  FRA and refuses the analyzer.
+  server reads it one step at a time, as it reads a stepped `.ac`.
+  `gain_N` is the voltage at the analyzer's first node over the voltage at
+  its second, so swapping the two nodes turns it into its reciprocal. Placed
+  as `@1 a b` with `a` the output that drives the loop and `b` the rest of
+  the loop, `gain_1` is the negative of the loop gain the `stability` recipe
+  takes: read `stability` on `-gain_1`, which gives the crossover and phase
+  margin LTspice prints at the end of the log. Facing the other way
+  (`@1 b a`), the loop gain is `-1/gain_1`, and LTspice prints the crossover
+  and phase margin as `inf`. `stability` on these results compares its
+  margin with the printed one: an observation `fra_margin_differs` gives both
+  and names the form whose margin agrees, and `fra_margin_not_checked` says
+  the log held no finite one to compare. Read that observation before
+  trusting the margin. LTspice XVII 17.0 has no FRA and refuses the analyzer.
 
 ### `startup`, text of several lines, A-devices and multipliers
 
@@ -309,7 +314,13 @@ C1 out 0 {C}
 - **A-devices** (mixed-signal primitives such as `SRflop`, `Counter`, `OTA`)
   are LTspice's own, netlisted with prefix `A`. An A-device's description and
   the parameters it takes are attributes of its symbol, which
-  `inspect(kind="symbol")` lists.
+  `inspect(queries=[{"kind": "symbol", "name": ...}])` lists.
+- A pin of an A-device with nothing on it is exported as node 0, exactly as a
+  pin on ground, so the two simulate alike. What node 0 does depends on the
+  terminal. On LTspice's own AND gate, with input 1 at 1 V and input 2 on node
+  0, the output stays high (V(y) = 0.999 V into 1k), so that input does not
+  pull the output low; and the eighth terminal on node 0 carries the output
+  current to ground.
 - **`*!LTspice: <directive>`** is read as a directive, not a comment, despite
   the `*`.
 - **Area multipliers**: an undocumented `m=<value>` works on R, Q and J as well

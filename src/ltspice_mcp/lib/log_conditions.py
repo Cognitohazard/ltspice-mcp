@@ -64,6 +64,10 @@ COVERAGE: dict[str, str] = {
         "under 'unclassified'"
     ),
     "log_unread": "the run's log could not be read, so nothing it said is reported",
+    "log_of_another_run": (
+        "the log beside the results names another run than they do, so nothing "
+        "it said is reported"
+    ),
     "not_classified": (
         "the run was recorded before the server classified simulator logs, or its "
         "log was not read when it finished"
@@ -182,9 +186,15 @@ _FILE_LINE = r"^.+\(\d+\):\s+"
 #: LTspice XVII's ``Error on line <n> : <card>``, which the next line explains.
 _LINE_ERROR = _re(r"^Error on line \d+ : ")
 
+#: A real number as LTspice prints one: ``inf`` for an infinite one (LTspice
+#: 26, recorded: raw/fra_step), and LTspice XVII's C runtime spellings
+#: ``-1.#INF`` and ``-1.#IND`` of one that is not finite (recorded:
+#: log/meas_grid_ac_step_step_outcomes). The log parser reads a printed
+#: measurement with the same form.
+PRINTED_REAL = r"[-+]?(?:inf|1\.#(?:INF|IND)|(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)"
 # A number as LTspice and ngspice print it in a table row: with a unit tail
-# (dB, a degree sign, a percent sign), or the word a failed or infinite one is.
-_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:dB|°|%)?|[-+]?inf(?:dB)?|failed"
+# (dB, a degree sign, a percent sign), or the word a failed one is.
+_NUMBER = rf"(?:{PRINTED_REAL})(?:dB|°|%)?|failed"
 _FLOAT = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?"
 _ROW = _re(rf"^\(?(?:{_NUMBER})\)?(?:[\s,]+\(?(?:{_NUMBER})\)?)*,?$")
 _KEYED_NUMBERS = _re(rf"^[A-Za-z]\w*:?(?:\s+(?:{_NUMBER}))+$")
@@ -258,7 +268,9 @@ _RULES: tuple[_Rule, ...] = (
         "unknown_model_parameter",
         _LINE_ERROR,
         _ONLY_17,
-        _next(_re(r'^\* Unrecognized parameter ".*" -- ignored$')),
+        # XVII writes one such line for each parameter of the card it ignores
+        # (recorded: deck/decl_grid_model).
+        _while(_re(r'^\s*\* Unrecognized parameter ".*" -- ignored\s*$')),
         needs_follow=True,
     ),
     _Rule(
@@ -437,7 +449,18 @@ _RULES: tuple[_Rule, ...] = (
         _ONLY_26,
     ),
     _Rule("deck_error", _LINE_ERROR, _ONLY_17),
-    _Rule("deck_error", _re(r"^Invalid \.save command\."), _ONLY_17),
+    # A card XVII ignores or completes: a .save it cannot read, a .ends that
+    # closes no subcircuit, and a source with no value, which it runs at 0 V
+    # as LTspice 26 does under the rule above (recorded: deck/card_grid_ends_orphan,
+    # deck/card_grid_end_in_subckt, deck/element_grid_nothing_v).
+    _Rule(
+        "deck_error",
+        _re(
+            r'^(?:Invalid \.save command\.|Stray "\.ends" card: )'
+            r"|^\S+: Missing value, assumed 0V @ DC$"
+        ),
+        _ONLY_17,
+    ),
     # ngspice's preamble names the compatibility mode in the form of a note.
     _Rule(
         None,
@@ -558,6 +581,17 @@ _RULES: tuple[_Rule, ...] = (
 )
 
 _SEVERITY = re.compile(r"^(Fatal Error|Error|ERROR|Warning|WARNING|Note)\b")
+
+
+def severity_word(line: str) -> str | None:
+    """The severity word a simulator's own diagnostic line starts with, in the
+    case it prints it (``WARNING``, ``Error``, ``Fatal Error``...), or None for
+    a line that starts with none. The match is case-sensitive: both LTspice
+    builds print a measurement's name in lower case on its result line
+    (recorded: log/meas_grid_name_upper, where T_UP prints as t_up), so a
+    measurement named ``error`` is no diagnostic."""
+    m = _SEVERITY.match(line.strip())
+    return None if m is None else m[1]
 
 #: How strong each word ``_SEVERITY`` reads is, for a condition written with
 #: more than one: its severity is the strongest.
@@ -694,13 +728,24 @@ CLASSIFIERS: tuple[str, ...] = tuple(_CLASSIFIERS)
 _PROGRESS_THEN_ERROR = re.compile(r"^(\s*Heightened Def Con from \S+ \+*)(Fatal Error:.*)$")
 
 
+#: A line break in a log. A form feed, and the other separators
+#: ``str.splitlines`` breaks at, are no line break: LTspice 26 writes a card
+#: that holds a form feed on one line, with its caret under it (recorded:
+#: deck/card_grid_form_feed).
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
 def log_lines(text: str) -> list[str]:
     """The lines of a simulator's log, as every reader of its conditions reads
-    them: ``text`` split at its line breaks, and a line on which LTspice XVII
-    wrote an error straight after its progress split where the error starts,
-    so the error is read as the line it would have been."""
+    them: ``text`` split at its line breaks (:data:`_LINE_BREAK`, with no empty
+    line after a final break), and a line on which LTspice XVII wrote an error
+    straight after its progress split where the error starts, so the error is
+    read as the line it would have been."""
+    parts = _LINE_BREAK.split(text)
+    if parts[-1] == "":
+        parts.pop()
     lines: list[str] = []
-    for line in text.splitlines():
+    for line in parts:
         glued = _PROGRESS_THEN_ERROR.match(line)
         if glued is None:
             lines.append(line)
@@ -766,7 +811,7 @@ def classify(channels: Mapping[Channel, str], rules_name: str) -> list[LogCondit
     channel: Channel
     for channel in ("log", "console"):
         for code, block in _occurrences(channels.get(channel) or "", rules):
-            words = [m[1] for line in block if (m := _SEVERITY.match(line.strip())) is not None]
+            words = [word for line in block if (word := severity_word(line)) is not None]
             strongest = max(words, key=_SEVERITY_RANK.__getitem__, default=None)
             text = _held("\n".join(block))
             entry = entries.get((code, channel))
@@ -882,9 +927,13 @@ def decoded_run_diagnostics(
     logs: Any, producer: Producer, *, unread: bool = False
 ) -> RunDiagnostics:
     """:func:`run_diagnostics` over a ``DecodedLog``: the conditions of its
-    ``diagnostics`` section, or ``log_unread`` when that section was not read."""
+    ``diagnostics`` section, ``log_of_another_run`` when the log names another
+    run than the raw beside it, or ``log_unread`` when that section was not
+    read."""
     if logs is None or unread:
         return {"coverage": "log_unread"}
+    if logs.pairing.status == "other_run":
+        return {"coverage": "log_of_another_run"}
     section = logs.section("diagnostics")
     if section["status"] != "parsed":
         return {"coverage": "log_unread"}

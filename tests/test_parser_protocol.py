@@ -219,6 +219,7 @@ def test_nested_raw_cannot_override_shared_artifact_envelope(
         dialect=None,
         producing_dialect=None,
         limits=request["limits"],
+        check_log_pairing=True,
     )
     raw = {
         key: value

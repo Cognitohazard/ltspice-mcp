@@ -482,7 +482,8 @@ ALONE = (
     "because LTspice opened the sheet before it had results and has unsaved changes "
     "to it. Ask the user whether to keep those changes, then call "
     "edit_schematic(path=<this sheet>, ops=[], expected_sha256=<the sha256 that "
-    "inspect(kind='open_in_ltspice') with path set to this sheet gives>, "
+    "inspect(queries=[{'kind': 'open_in_ltspice', 'path': ...}]) with path set to this "
+    "sheet gives>, "
     "open_window='save'|'discard'). After 'discard', showing this run "
     "again ties the plot; after 'save', the sheet holds their changes, so run it "
     "again and show that run."
@@ -1252,6 +1253,28 @@ async def test_a_sheets_stepped_operating_point_is_opened_from_the_sheet_without
     (no_chart,) = [o for o in data["observations"] if o["code"] == "no_chart"]
     assert "one point a step, the stepped v first" in no_chart["detail"]
     assert "not recorded" in no_chart["detail"]
+
+
+async def test_a_job_of_several_runs_shown_without_a_chart_names_the_run_it_opened(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path
+):
+    """A plot with no axis is opened in LTspice without a chart, and its reply
+    names the run of the job it opened as a chart's reply does: with no run
+    named, the first, and that the job has others."""
+    raw = rec.stage_run(rec.BUILDS[0], "raw/step_op", work_dir / "runs" / "stepped")
+    make_experiment_job(state_no_sim, job_id="stepped", raw=raw, count=3)
+    one_window(state_no_sim, tmp_path / "world.json")
+
+    data = await plot(state_no_sim, job_id="stepped", in_ltspice=True)
+
+    assert (data["run_index"], data["case_id"]) == (0, "case-0000")
+    (first,) = [o for o in data["observations"] if o["code"] == "first_run_read"]
+    assert first["evidence"] == {"run_index": 0, "case_id": "case-0000", "run_count": 3}
+
+    named = await plot(state_no_sim, job_id="stepped", in_ltspice=True, run_index=2)
+
+    assert (named["run_index"], named["case_id"]) == (2, "case-0002")
+    assert "first_run_read" not in [o["code"] for o in named["observations"]]
 
 
 async def test_no_plot_settings_are_written_for_a_plot_with_no_axis(

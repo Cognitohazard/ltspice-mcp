@@ -69,20 +69,21 @@ from ltspice_mcp.lib.deck_staging import (
 )
 from ltspice_mcp.lib.device_names import (
     DevicePath,
-    path_text,
     spelled_name,
     split_path,
     trace_keys,  # noqa: TID251 - a deck's own .save names and cards, one reading each
 )
-from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.encoding import eight_bit_reading_note, read_spice_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.log_conditions import said_lines
+from ltspice_mcp.lib.log_pairing import NOT_CHECKED_BECAUSE, LogPairing
 from ltspice_mcp.lib.log_types import (
     MEASUREMENTS_UNREAD,
     given_no_value,
     measurement_named,
     run_measurement_facts,
 )
+from ltspice_mcp.lib.netlist_graph import inner_net_prefix
 from ltspice_mcp.lib.ngspice_driver import interp_option, read_option_cards
 from ltspice_mcp.lib.spice_lex import (
     EditCards,
@@ -101,6 +102,7 @@ if TYPE_CHECKING:
     from ltspice_mcp.lib.device_names import Naming
     from ltspice_mcp.lib.lint_rules import SaveList
     from ltspice_mcp.lib.netlist_graph import FlatNetlist
+    from ltspice_mcp.lib.raw_header import RawPlotHeader
     from ltspice_mcp.lib.result_kinds import Analysis
 
 # Salience threshold for lifting a node value into view. The gmin/floating-node
@@ -536,6 +538,42 @@ _XVII_MEAS = (
 )
 
 
+def eight_bit_names_observation(
+    plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
+) -> Observation | None:
+    """The observation for the plots, each with its run's label, whose header
+    was read as 8-bit text (``raw_header.header_text_codec``) and whose
+    variable names hold a byte above 0x7F, which a name shown here reads as
+    Windows-1252: the first such run's names, up to ``run_cap`` of them, and
+    up to ``run_cap`` labels. None when no plot is one. A title alone that
+    needed the 8-bit reading says nothing, as a deck of the same bytes says
+    nothing (``encoding.eight_bit_reading_note``)."""
+    found: list[tuple[str, list[str], str]] = []
+    for label, header in plots:
+        names = [v.name for v in header.variables if not v.name.isascii()]
+        note = eight_bit_reading_note(
+            "".join(names).encode(), header.text_codec, of="results file's header"
+        )
+        if note is not None:
+            found.append((label, names, note))
+    if not found:
+        return None
+    label, names, note = found[0]
+    labels = [run for run, _, _ in found]
+    return Observation(
+        code="eight_bit_names",
+        kind="provenance",
+        detail=note,
+        evidence={
+            "run": label,
+            "names": names[:run_cap],
+            "name_count": len(names),
+            "runs": labels[:run_cap],
+            "run_count": len(labels),
+        },
+    )
+
+
 def compressed_xvii_observation(labels: Sequence[str], *, run_cap: int) -> Observation:
     """The observation for LTspice XVII transient runs, each by its label,
     whose samples a read took from a raw saved with waveform compression on
@@ -726,7 +764,6 @@ NOT_READ_BY_JOB: Mapping[str, str] = {
     "value_read_otherwise": "how another build reads the source, not what its run wrote",
     "live_include": "which input the run read live, not what its run wrote",
     "live_data_file": "which input the run read live, not what its run wrote",
-    "data_path_unrecorded": "how the staged deck names a data file, not what its run wrote",
     "source_unavailable_after_staging": "the source after staging; the staged copy ran",
     "source_modified_after_staging": "the source after staging; the staged copy ran",
 }
@@ -873,16 +910,21 @@ def subcircuit_nodes_not_saved(
     recording, on LTspice 26 and XVII). Whether a deck can turn the setting
     on, or a ``.save`` with a wildcard saves one instance's nodes, is not
     recorded, and the detail claims neither."""
-    calls = [split_path(call.ref) for call in flat.calls]
     inner: list[tuple[DevicePath, str]] = []
-    for path in calls:
-        prefix = f"{path_text(path)}/"
-        inner.extend(
-            (path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)
-        )
+    holding: set[str] = set()
+    for call in flat.calls:
+        # The nets by the prefix flattening gives them, and the instances
+        # counted so (``XA`` and ``X§A`` are two); each instance by its path
+        # as a raw names it, without the ``§`` (``device_names``).
+        prefix = inner_net_prefix(call.written)
+        path = split_path(call.ref)
+        nets = [(path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)]
+        if nets:
+            holding.add(prefix)
+        inner.extend(nets)
     if not inner:
         return None
-    instances = set(calls)
+    instances = {split_path(call.ref) for call in flat.calls}
     for name, declared in traces:
         if not is_node_voltage(name, declared or None):
             continue
@@ -916,7 +958,7 @@ def subcircuit_nodes_not_saved(
         evidence={
             "circuit": circuit,
             "example": example,
-            "instances": len({path for path, _ in inner}),
+            "instances": len(holding),
             "inner_nets": len(inner),
             "saves": saves,
         },
@@ -1330,9 +1372,10 @@ def surface_observations(
         requested.get("meas")
         if requested is not None
         # A summary of a raw by path has no deck to say what it requests: it
-        # still says a simulator's measurements are not read. A log that was
-        # not read is said by the summary's diagnostics_coverage.
-        else measurements_unread == "simulator_unsupported"
+        # still says a simulator's measurements are not read, and that a log
+        # of another run was not read. A log that was not read is said by the
+        # summary's diagnostics_coverage.
+        else measurements_unread in ("simulator_unsupported", "log_of_another_run")
     ):
         asked = None if requested is None else requested["meas"]
         obs.append(measurements_not_read_observation(measurements_unread, asked))
@@ -1359,3 +1402,42 @@ def surface_observations(
             )
         )
     return obs
+
+
+def log_pairing_observation(
+    pairing: LogPairing, log: Path | None, *, reads_log: bool, trusted: bool
+) -> Observation | None:
+    """What a read says of whether ``log``, read beside a raw, is that raw's
+    run's (``DecodedLog.pairing``, decided by ``log_pairing.pair_log``).
+
+    A log of another run is said wherever it lies, a job's included
+    (``log_of_another_run``): nothing was read from it. A pairing that was not
+    checked is said only by a read that takes something from the log
+    (``reads_log``), and never of a job's own files (``trusted``), whose log is
+    its run's by how they were written. The one wording of both."""
+    name = log.name if log is not None else "the log"
+    if pairing.other_run is not None:
+        raw_names, log_names = pairing.other_run
+        return {
+            "code": "log_of_another_run",
+            "kind": "provenance",
+            "detail": (
+                f"{name} is another run's log: the raw names {raw_names!r}, the log "
+                f"{log_names!r}. Nothing was read from it, so no measurement, step "
+                "value, condition, error or build is given from it: put this run's "
+                "log beside the raw, under the raw's name."
+            ),
+            "evidence": {"log": name, "raw_names": raw_names, "log_names": log_names},
+        }
+    if pairing.status != "not_checked" or not reads_log or trusted:
+        return None
+    reason = pairing.reason or "raw_names_no_run"
+    return {
+        "code": "log_pairing_not_checked",
+        "kind": "coverage",
+        "detail": (
+            f"Whether {name} is this run's log was not checked: "
+            f"{NOT_CHECKED_BECAUSE[reason]}. What is read from it is given as its own."
+        ),
+        "evidence": {"log": name, "reason": reason},
+    }

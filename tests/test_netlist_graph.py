@@ -434,7 +434,8 @@ def test_pdk_export_compares_equal_to_itself() -> None:
 def test_pdk_fet_widening_is_a_param_mismatch() -> None:
     widened = PDK_WRAPPED.replace("W=10u L=2u", "W=20u L=2u")
     result = compare_graphs(PDK_WRAPPED, widened, anchors=["VDD5"], reader=LTSPICE_READER)
-    assert any(p.ref == "XMB1" and p.key == "w" for p in result.param_mismatches)
+    # Named as the deck writes it.
+    assert any(p.ref == "X§MB1" and p.key == "w" for p in result.param_mismatches)
     assert result.equivalent is False
 
 
@@ -855,15 +856,15 @@ R2 m q 1k
 
 def test_an_instance_ltspice_exported_with_an_added_x_is_a_rename() -> None:
     """``Xe`` written by hand and ``X§Xe`` as LTspice 24 and later export it
-    are one instance: its leaves pair, and the rename is named once, without
-    the marker, as every comparison reference is."""
+    are one instance: its leaves pair, and the rename is named once, as each
+    deck writes it."""
     written = f"* t\nVin in 0 5\nXe in 0 HALF\n{_HALVES}.end\n"
     exported = f"* t\nVin in 0 5\nX§Xe in 0 HALF\n{_HALVES}.end\n"
     result = compare_graphs(written, exported, reader=LTSPICE_READER)
     assert (result.added, result.removed) == ([], [])
-    assert [(r.reference_ref, r.candidate_ref) for r in result.renamed] == [("Xe", "XXe")]
+    assert [(r.reference_ref, r.candidate_ref) for r in result.renamed] == [("Xe", "X§Xe")]
     assert result.equivalent
-    assert result.as_dict()["renamed"] == [{"reference_ref": "Xe", "candidate_ref": "XXe"}]
+    assert result.as_dict()["renamed"] == [{"reference_ref": "Xe", "candidate_ref": "X§Xe"}]
 
 
 def test_a_netlist_holding_both_spellings_is_compared_by_name() -> None:
@@ -1014,3 +1015,49 @@ def test_a_subcircuit_keeps_its_directives_however_many_files_were_read_first(
     graph = parse_netlist_graph(deck, reader=LTSPICE_READER)
     assert _bodies(graph.subckts["amp"].directives) == [".param g={g0}"]
     assert _bodies(graph.definition_includes) == [".include vendor.lib", ".include amp.lib"]
+
+
+# ---------------------------------------------------------------------------
+# Mutual inductance: a K card names inductors, and wires no node
+# ---------------------------------------------------------------------------
+
+COUPLED = "* t\nV1 p 0 1\nL1 p 0 1m\nL2 s 0 1m\nK1 L1 L2 {k}\nR1 s 0 1k\n.end\n"
+
+
+def test_the_nets_of_a_deck_with_a_k_card_hold_no_inductor_name() -> None:
+    # Neither LTspice build wires a K card's words as nodes
+    # (deck/element_grid_values): L1 and L2 name inductors, not nets.
+    graph = parse_netlist_graph(COUPLED.replace("{k}", "0.9"), reader=LTSPICE_READER)
+    assert flatten_graph(graph).nets == {"p", "s", "0"}
+    coupling = next(c for c in graph.components if c.ref == "K1")
+    assert coupling.nodes == ()
+    assert coupling.value == "L1 L2 0.9"
+
+
+def test_a_change_of_coupling_value_is_a_value_change() -> None:
+    from ltspice_mcp.lib.netlist_diff import read_deck, structural_delta
+
+    before, after = COUPLED.replace("{k}", "0.9"), COUPLED.replace("{k}", "0.95")
+    delta = structural_delta(read_deck(before), read_deck(after))
+    assert delta["components_changed"] == [
+        {"reference": "K1", "before": "L1 L2 0.9", "after": "L1 L2 0.95"}
+    ]
+    result = compare_graphs(before, after, anchors=["p", "s"], reader=LTSPICE_READER)
+    assert [(m.ref, m.reference_value, m.candidate_value) for m in result.value_mismatches] == [
+        ("K1", "L1 L2 0.9", "L1 L2 0.95")
+    ]
+    assert result.equivalent is False
+
+
+def test_a_k_card_coupling_three_inductors_has_no_nodes() -> None:
+    from ltspice_mcp.lib.spice_lex import lex_deck
+    from ltspice_mcp.lib.spice_lex_views import read_instance
+
+    deck = "* t\nL1 a 0 1m\nL2 b 0 1m\nL3 c 0 1m\nK1 L1 L2 L3 1\n.end\n"
+    card = next(c for c in lex_deck(deck).cards if c.name == "K1")
+    view = read_instance(card)
+    assert view is not None
+    assert (view.nodes, view.control, view.value) == ([], "L1 L2 L3", "1")
+    assert view.display_value() == "L1 L2 L3 1"
+    graph = parse_netlist_graph(deck, reader=LTSPICE_READER)
+    assert flatten_graph(graph).nets == {"a", "b", "c", "0"}

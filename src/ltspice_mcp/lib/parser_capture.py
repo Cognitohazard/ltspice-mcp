@@ -21,10 +21,19 @@ _CHUNK_BYTES = 1024 * 1024
 #: The name each captured file has in the parser's directory, by its role: the
 #: one table capture and every decoder of a capture read.
 CAPTURED_NAMES = {"raw": "input.raw", "log": "input.log", "console": "input.exe.log"}
-PARSER_REVISION = "artifacts-materialize-6"
+PARSER_REVISION = "artifacts-materialize-8"
 EXISTING_CACHE_KEYS = 32
 """Retained content identities one parser request may name, so it can answer
 ``cached`` instead of decoding again."""
+
+
+class InputsUnavailable(FileNotFoundError):
+    """A required input is missing, found before any source is opened, so the
+    worker stays as clean as a new one and its tree is kept. The caller is
+    told of it as ``FileNotFoundError``, as before."""
+
+    parser_keeps = True
+    parser_type_name = "FileNotFoundError"
 
 
 class CaptureError(ValueError):
@@ -90,6 +99,7 @@ def parser_cache_key(
     producing_dialect: str | None,
     limits: dict,
     chosen: dict | None = None,
+    check_log_pairing: bool,
 ) -> str:
     """One identity for raw and log facts captured under the same parser policy.
 
@@ -97,9 +107,15 @@ def parser_cache_key(
     that plot and its decode budget) keeps other arrays than a whole-file read
     of the same capture, and is refused for what its plot does not hold, so
     the choice is part of its identity; a whole-file read's identity is as it
-    was before reads could choose.
+    was before reads could choose. Whether the log is checked against the raw
+    (``log_pairing.pair_log``) changes what is read from the log, so it is
+    part of every identity.
     """
-    policy: dict = {"decoder": PARSER_REVISION, "limits": limits}
+    policy: dict = {
+        "decoder": PARSER_REVISION,
+        "limits": limits,
+        "check_log_pairing": check_log_pairing,
+    }
     if chosen is not None:
         policy["chosen"] = chosen
     return captured.cache_key(
@@ -177,7 +193,7 @@ def capture_inputs(
         require_raw=require_raw,
     )
     if unavailable is not None:
-        raise FileNotFoundError(unavailable)
+        raise InputsUnavailable(unavailable)
     if sum(info.st_size for info in initial.values() if info is not None) > input_bytes:
         raise CaptureError("Parser input byte limit exceeded")
     if sum(info.st_size for role, info in initial.items() if role != "raw" and info) > log_bytes:

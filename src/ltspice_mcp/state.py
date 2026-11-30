@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ltspice_mcp.config import SANDBOX_ENV, SANDBOX_KEY, SANDBOX_SECTION, ServerConfig
 from ltspice_mcp.errors import PathSecurityError
@@ -116,9 +116,9 @@ class SessionState:
     guide_read: bool = field(default=False, repr=False)
     """Whether this session has read the guide, through an ``inspect`` guide
     query or a ``spice://guide`` resource. Until it has, the first tool reply
-    carries one reminder to read the core (``server.call_tool``)."""
+    carries one reminder to read the core (``server._claim_reminder``)."""
     guide_reminded: bool = field(default=False, repr=False)
-    """Whether that one reminder has been sent."""
+    """Whether a call has claimed that one reminder for its reply."""
     code_worker: "CodeWorker | None" = field(default=None, repr=False)
     """The ``run_code`` worker supervisor, created on the first call and
     closed at shutdown."""
@@ -448,15 +448,16 @@ class SessionState:
         to wait only for the record writes queued so far, use
         ``job_registry.drain_pending``.
         """
-        while True:
-            pending = [
-                *self.background.pending(),
-                *self.job_registry.pending_writes(),
-                *self.runners.background_pending(),
-            ]
-            if not pending:
-                return
+        while pending := self.pending():
             await asyncio.wait(pending)
+
+    def pending(self) -> list[asyncio.Task[Any]]:
+        """The work ``settled()`` waits for that has not finished yet."""
+        return [
+            *self.background.pending(),
+            *self.job_registry.pending_writes(),
+            *self.runners.background_pending(),
+        ]
 
     # ------------------------------------------------------------------
     # Shutdown

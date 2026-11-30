@@ -28,7 +28,7 @@ from ltspice_mcp.lib.asc_document import (
     window_read_past,
 )
 from ltspice_mcp.lib.connectivity import NamedNets, fold_case, nets_by_ltspice
-from ltspice_mcp.lib.encoding import decode_spice_bytes
+from ltspice_mcp.lib.encoding import decode_circuit_bytes
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
 from ltspice_mcp.lib.symbol_geometry import (
@@ -129,9 +129,15 @@ class SheetPart:
         return self.record.rotation
 
     @property
+    def problem(self) -> str:
+        """Why the part has no usable symbol, as words that follow the symbol's
+        name ("not found"); empty when it has one."""
+        return "not found" if self.symbol is None else self.symbol.problem
+
+    @property
     def usable(self) -> bool:
         """True when the symbol was found and can be used."""
-        return self.symbol is not None and not self.symbol.problem
+        return not self.problem
 
     def attribute(self, name: str) -> str | None:
         """The value of attribute ``name``; the last one when the part repeats it."""
@@ -147,14 +153,25 @@ class SheetPart:
         return shown_value(own)
 
     @property
+    def _prefix(self) -> str | None:
+        """The ``Prefix`` that decides the part's element letter: its own,
+        else that of its symbol when the symbol is usable, else ``None``."""
+        own = self.attribute(INSTANCE_PREFIX)
+        if own:
+            return own
+        return self.symbol.file.prefix if self.symbol is not None and self.usable else None
+
+    @property
     def element(self) -> str:
         """The element letter the part netlists as (:func:`element_letter`)."""
-        found = self.symbol if self.usable else None
-        return element_letter(
-            self.attribute(INSTANCE_PREFIX),
-            found.file.prefix if found is not None else None,
-            self.reference,
-        )
+        return element_letter(self._prefix, None, self.reference)
+
+    @property
+    def element_known(self) -> bool:
+        """Whether :attr:`element` is decided by a ``Prefix``, the part's own or
+        its usable symbol's; when neither gives one it is only a guess from the
+        reference."""
+        return bool(self._prefix)
 
     @property
     def spice_model(self) -> str:
@@ -322,8 +339,7 @@ class Sheet:
                 f"'{reference}' could be on either. Give the pin's coordinate instead."
             )
         ((index, part),) = named
-        problem = "not found" if part.symbol is None else part.symbol.problem
-        pin = placed_pin(part.pins, part.reference, part.symbol_name, pin_name, problem)
+        pin = placed_pin(part.pins, part.reference, part.symbol_name, pin_name, part.problem)
         order = next(order for order, one in enumerate(part.pins) if one is pin)
         return next(one for one in self.net_pins if (one.part, one.order) == (index, order))
 
@@ -332,7 +348,7 @@ class Sheet:
         """Every part's pins as :attr:`nets` reads them, in SpiceOrder, each
         part told by its place in ``parts``."""
         return tuple(
-            PinAt((pin.x, pin.y), index, order, part.reference, pin.name)
+            PinAt((pin.x, pin.y), index, order, part.reference, pin.name, part.element)
             for index, part in enumerate(self.parts)
             for order, pin in enumerate(part.pins)
         )
@@ -414,10 +430,11 @@ def read_sheet_text(text: str, resolver: SymbolResolver) -> Sheet:
     return sheet_of(parse_asc_text(text), resolver)
 
 
-def read_sheet(data: bytes, resolver: SymbolResolver) -> Sheet:
-    """The sheet whose ``.asc`` bytes are ``data``, decoded as a sheet's text always is
-    (``encoding.decode_spice_bytes``)."""
-    return read_sheet_text(decode_spice_bytes(data), resolver)
+def read_sheet(data: bytes, resolver: SymbolResolver, *, path: Path | None = None) -> Sheet:
+    """The sheet whose ``.asc`` bytes are ``data`` (read from ``path``), decoded as a
+    sheet's text always is, with an 8-bit reading noted for the reply
+    (``encoding.decode_circuit_bytes``)."""
+    return read_sheet_text(decode_circuit_bytes(data, "sheet", path)[0], resolver)
 
 
 def read_sheet_file(path: Path, resolver: SymbolResolver) -> tuple[Sheet, str]:
@@ -428,4 +445,4 @@ def read_sheet_file(path: Path, resolver: SymbolResolver) -> tuple[Sheet, str]:
     the sheet holds. Blocking: call it off the event loop.
     """
     data = path.read_bytes()
-    return read_sheet(data, resolver), hashlib.sha256(data).hexdigest()
+    return read_sheet(data, resolver, path=path), hashlib.sha256(data).hexdigest()

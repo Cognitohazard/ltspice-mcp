@@ -28,7 +28,6 @@ from ltspice_mcp.lib.device_names import (
 )
 from ltspice_mcp.lib.log_types import LogSectionName
 from ltspice_mcp.lib.raw_parser import OtherRawKind, get_step_count, real_axis
-from ltspice_mcp.lib.simulator_build import log_head_build
 from ltspice_mcp.lib.step_values import StepValues, listed_steps, step_values_text, step_with
 from ltspice_mcp.lib.trace_names import names_sheet_parts
 from ltspice_mcp.state import SessionState
@@ -177,7 +176,8 @@ class RawResult:
         """What this result says of itself as it was read: ``partial_raw`` when
         it is a stopped case's kept raw, whose values end where the run was
         stopped, ``coarse_compressed_waveform`` when waveform compression left a
-        transient with few points, ``signals_chosen`` when it was read for
+        transient with few points, ``eight_bit_names`` when a trace name was
+        read as 8-bit text, ``signals_chosen`` when it was read for
         chosen signals and ``window_chosen`` for a window of its axis. Empty
         when none applies."""
         return copy.deepcopy(list(self._observations))
@@ -580,7 +580,7 @@ async def load_device_op_points(
     # The banner on the log's own first line, read apart from every decoded
     # section, so the keys never turn on another section's read.
     printed_by = (
-        await asyncio.to_thread(log_head_build, source.log)
+        await asyncio.to_thread(services.source_reported_build, source, logs, banner_only=True)
         if writer.build is None and section and source.log is not None
         else None
     )
@@ -589,7 +589,7 @@ async def load_device_op_points(
     # An empty table says why where that is not "no such device"
     # (services.device_table_unread), as every reader of the table does.
     if not section and (
-        unread := await services.device_table_unread(source, family=writer.family)
+        unread := await services.device_table_unread(source, family=writer.family, logs=logs)
     ):
         observations = (*observations, unread)
     return device_op_points_of(section, observations, xvii=naming.xvii)

@@ -62,10 +62,10 @@ jobs:
     # The Linux suite on the matrix's middle interpreter, in every tier.
     name: check (3.12)
     runs-on: ubuntu-latest
-    # About twice the longest run of any interpreter's suite in recent full
-    # runs (under 15 minutes), so a slow runner does not fail it. The three
+    # The suite takes 24 to 28 minutes on Linux today. The limit only caps a
+    # hang; the per-test faulthandler_timeout catches a stuck test. The three
     # Linux jobs share this limit.
-    timeout-minutes: &linux-suite-timeout 30
+    timeout-minutes: &linux-suite-timeout 45
     env:
       PYTHON: "3.12"
     steps: &linux-suite
@@ -95,11 +95,12 @@ jobs:
       # Coverage is gated here rather than in the pytest addopts so the repo's
       # documented single-file debug commands (e.g. `uv run pytest
       # tests/test_pathutil.py`) don't fail on a whole-package coverage floor.
-      # One xdist worker per core (four on a hosted runner) runs the suite in
-      # under half its serial time; pytest-cov combines the workers' data
-      # before the floor is checked.
+      # One xdist worker per logical core (four on a hosted Linux runner) runs
+      # the suite in parallel; pytest-cov combines the workers' data before the
+      # floor is checked. `-n auto` would count physical cores, because psutil
+      # is installed, and start only two workers on a hosted runner.
       - name: Test
-        run: uv run pytest tests/ -v -n auto --cov=ltspice_mcp --cov-fail-under=80
+        run: uv run pytest tests/ -v -n logical --durations=30 --cov=ltspice_mcp --cov-fail-under=80
 
   check-py311:
     # Prove every supported interpreter, floor to ceiling. The async deadline
@@ -132,8 +133,9 @@ jobs:
     # every interpreter version.
     if: inputs.tier != 'docs'
     runs-on: windows-latest
-    # The real-ngspice tests run here too, which the job's runtime has to cover.
-    timeout-minutes: 30
+    # The real-ngspice tests run here too. The job takes about 25 minutes
+    # today; the limit only caps a hang.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -201,11 +203,12 @@ jobs:
       # No coverage gate here: the 80% floor is enforced on the Linux job, and
       # this job proves the win32 code paths, the Windows-aware tests and the
       # real-ngspice tests on Windows.
-      # One xdist worker per core, as on Linux: a serial run here spent most of
-      # the job's time waiting on processes starting one after another. The
-      # release gate's serial run keeps the one-process test order covered.
+      # One xdist worker per logical core, as on Linux: a serial run here spent
+      # most of the job's time waiting on processes starting one after
+      # another. The release gate's serial run keeps the one-process test order
+      # covered.
       - name: Test
-        run: uv run pytest tests/ -v -n auto
+        run: uv run pytest tests/ -v -n logical --durations=30
 
   check-macos-arm64:
     # The suite on a native macOS interpreter, on the matrix's middle
@@ -221,7 +224,9 @@ jobs:
     name: check-macos (arm64)
     if: inputs.tier == 'release' || inputs.macos
     runs-on: macos-26
-    timeout-minutes: &macos-suite-timeout 30
+    # The job takes about 15 minutes on Apple silicon and more than 30 on
+    # Intel today; the limit only caps a hang. Both jobs share it.
+    timeout-minutes: &macos-suite-timeout 60
     steps: &macos-suite
       - uses: actions/checkout@v7
         with:
@@ -249,7 +254,7 @@ jobs:
       - name: Test
         run: |
           export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib"
-          uv run pytest tests/ -v -n auto -ra
+          uv run pytest tests/ -v -n logical -ra
 
   check-macos-intel:
     name: check-macos (intel)

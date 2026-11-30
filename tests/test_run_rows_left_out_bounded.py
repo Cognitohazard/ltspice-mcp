@@ -67,7 +67,9 @@ def _job(state: SessionState, job_id: str, count: int) -> Any:
 
 
 def test_the_bound_is_a_few_hundred_tokens():
-    assert 0 < receipts.NOT_SHOWN_BOUND_TOKENS <= 700
+    """The bound counts every kind a run row can carry, so each new kind
+    raises it a little; it stays a few hundred tokens."""
+    assert 0 < receipts.NOT_SHOWN_BOUND_TOKENS <= 750
 
 
 @pytest.mark.asyncio

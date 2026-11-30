@@ -1,0 +1,1 @@
+A results file whose plot declares no variable, which LTspice 26 writes for a `.save` of only a node the circuit lacks, is now said to hold no signal (`raw_holds_no_signal`) on every route instead of being refused as malformed, and its `summary` is read from the run's log with `results_hold_no_signal: true`.

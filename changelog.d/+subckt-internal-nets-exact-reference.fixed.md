@@ -1,0 +1,1 @@
+Two subcircuit instances whose references differ only by LTspice's `§` (`XA` and `X§A`) no longer share the nets inside them, so `verify_circuit`'s comparison, the export's `diff_vs_prior` and `edit_schematic`'s reference check no longer call a circuit equivalent to one with those nets joined.

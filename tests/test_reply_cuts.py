@@ -300,6 +300,28 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
             ),
         )
     },
+    **{
+        (handler, f"{at}{key}"): "the parts of one deck that share a name without "
+        "LTspice's §: one per place the § can stand in that name"
+        for handler, at, keys in (
+            ("verify.handle_verify_circuit", "comparison.", ("ambiguous", "components_ambiguous")),
+            ("verify.handle_verify_circuit", "export.diff_vs_prior.", ("components_ambiguous",)),
+            (
+                "schematic_edit.handle_edit_schematic",
+                "verification.comparison.",
+                ("ambiguous", "components_ambiguous"),
+            ),
+        )
+        for list_key in keys
+        for key in (
+            (f"{list_key}[].reference_refs", f"{list_key}[].candidate_refs")
+            if list_key == "ambiguous"
+            else (f"{list_key}[].before", f"{list_key}[].after")
+        )
+    },
+    ("inspect_tools.handle_inspect", "results[].data.letter_unknown"): (
+        "the parts of one sheet, those whose element letter no Prefix decides"
+    ),
     ("verify.handle_verify_circuit", "comparison.not_compared"): _NOT_COMPARED,
     ("verify.handle_verify_circuit", "export.diff_vs_prior.not_compared"): _NOT_COMPARED,
     ("schematic_edit.handle_edit_schematic", "verification.comparison.not_compared"): (
@@ -310,6 +332,12 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
             "the wires and labels reached from one part's own pins"
         )
         for key in ("removed_wires", "removed_labels", "kept_wires")
+    },
+    **{
+        ("schematic_edit.handle_edit_schematic", f"views.{view}.items[].pins"): (
+            "the pins of one part's symbol"
+        )
+        for view in ("touched", "pin_legend")
     },
     **{
         (handler, path): _UNBOUNDED
@@ -486,6 +514,20 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("analysis.handle_plot_waveform", "ltspice.left_in_place"): (
         "at most one per file beside a sheet its run goes to (sheet_results.ResultFiles.every)"
     ),
+    # A repeated reference's own parts: one per card that carries it, and one
+    # per .subckt body it is nested in.
+    **{
+        (handler, f"{at}repeated_references[].{key}"): bound
+        for handler, at in (
+            ("inspect_tools.handle_inspect", "results[].data."),
+            ("verify.handle_verify_circuit", "comparison."),
+            ("schematic_edit.handle_edit_schematic", "verification.comparison."),
+        )
+        for key, bound in (
+            ("lines", "one per card of one scope that carries the reference"),
+            ("subcircuit", "one per .subckt body the scope is nested in"),
+        )
+    },
     # A sheet finding's own parts, in edit_schematic's preexisting view.
     ("schematic_edit.handle_edit_schematic", "views.preexisting.items[].refs"): _UNBOUNDED,
     ("schematic_edit.handle_edit_schematic", "views.preexisting.items[].points"): _UNBOUNDED,

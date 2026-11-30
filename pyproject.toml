@@ -162,6 +162,8 @@ known-first-party = ["ltspice_mcp"]
 # marker whose line no longer uses a banned name (RUF100), so the allowed uses
 # only shrink. A name imported into another module is banned there too.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"ltspice_mcp.lib.parser_process.WarmParser".msg = "One parser tree is kept per process: get it with ResultCache.warm_parser, which shares parser_process.shared_parser, instead of making a WarmParser."
+"ltspice_mcp.lib.result_cache.WarmParser".msg = "One parser tree is kept per process: get it with ResultCache.warm_parser, which shares parser_process.shared_parser, instead of making a WarmParser."
 "spicelib.sim.simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
 "spicelib.simulators.ltspice_simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
 "spicelib.simulators.ngspice_simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
@@ -191,6 +193,14 @@ known-first-party = ["ltspice_mcp"]
 "ltspice_mcp.lib.hierarchy.load_hierarchy".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."
 "ltspice_mcp.lib.hierarchy.resolve_hierarchy".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."
 "ltspice_mcp.lib.hierarchy.walk_active".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."
+"ltspice_mcp.lib.simulator_build.reported_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.services.reported_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.experiment_store.reported_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.runner_base.reported_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.simulator_build.log_head_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.services.log_head_build".msg = "Ask services.source_reported_build which build a read's files name: it leaves out a log that is another run's (DecodedLog.pairing)."
+"ltspice_mcp.lib.log_pairing.pair_log".msg = "Only the parser worker pairs a log with its raw (parser_worker.parse_request); read the answer as DecodedLog.pairing."
+"ltspice_mcp.lib.parser_worker.pair_log".msg = "Only the parser worker pairs a log with its raw (parser_worker.parse_request); read the answer as DecodedLog.pairing."
 "spicelib.sim.sim_runner.SimRunner".msg = "Launch a simulator through RunnerBase.submit_netlist, which passes ngspice NGSPICE_NO_USER_INIT so no user startup file changes its mode."
 "ltspice_mcp.tools.inspect_tools.load_hierarchy".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."
 "ltspice_mcp.lib.native_inputs.load_hierarchy".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."

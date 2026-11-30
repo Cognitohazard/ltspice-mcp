@@ -9,7 +9,8 @@ not its bytes, so two ways of writing the same records compare equal.
   the call gives, leaving out each one at its default, with paths, and a
   digest of the sheet it was handed, replaced; the symbol files the sheet and
   its new parts resolve to; and the files beside the sheet an edit of it can
-  read, each digested with LF line breaks: symbols, libraries and netlists,
+  read, each digested as its text with LF line breaks, so a file a test
+  wrote in the platform's codec keys the same: symbols, libraries and netlists,
   which a part, an include or a reference can name; the sheet's own plot
   settings; and another sheet only where it is a block's or the call names it.
   So a call is matched wherever, on whichever platform and in whatever order
@@ -32,9 +33,13 @@ not its bytes, so two ways of writing the same records compare equal.
   which Windows takes as absolute, WSL reads through its ``/mnt`` mount and
   another POSIX system takes as a relative name. Their keys and their entries
   hold the platform (``windows``, ``wsl`` or ``posix``), so each platform
-  compares them only with a recording made on it. A recording keeps only its
-  own platform's entries for them, so one made on Windows replaces the Linux
-  entries with Windows ones.
+  compares them only with a recording made on it. A marked call with no
+  entry for this platform fails nothing; the run's summary names its test.
+- **A recording keeps the entries of another platform.** It rewrites the
+  entries of its own platform and those of no platform, and keeps another
+  platform's byte for byte, since no call it makes has their keys. It drops
+  one only when none of the tests the entry names was collected: they are
+  gone.
 - **A stale record fails the run.** Each entry names the tests that made its
   call. In a run of the whole suite, an entry no call matched is stale when a
   test that made it passed, or when none of them ran: a test that no longer
@@ -45,6 +50,11 @@ not its bytes, so two ways of writing the same records compare equal.
   a failure, a worker that went down) cannot tell an entry no test makes from
   one whose test did not run, so it fails on none and reports the entries of
   tests that passed without making their call.
+- **A call the record lacks fails the run.** In a run of the whole suite, a
+  call of an unmarked test whose key the record does not hold fails the run,
+  naming the test. A call whose symbol resolved outside the suite, a varying
+  call and one whose sheet was overwritten before it was read are not
+  counted. A run of part of the suite only names the tests.
 
 Record again with ``LTSPICE_MCP_RECORD_SHEET_EDITS=1`` over the whole suite,
 on a machine without an LTspice library, so the keys are the ones CI makes. A
@@ -71,8 +81,9 @@ import pytest
 
 from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.lib import asc_document, wsl
+from ltspice_mcp.lib.encoding import decode_spice_bytes_with_encoding
 from ltspice_mcp.lib.plot_settings import plot_settings_path
-from ltspice_mcp.lib.symbol_library import SymbolResolver
+from ltspice_mcp.lib.symbol_library import AmbiguousName, SymbolResolver
 from ltspice_mcp.tools import schematic_edit
 from ltspice_mcp.tools._base import as_sent, safe_path
 from tests._proposal_record import write_record
@@ -115,6 +126,9 @@ _made: set[str] = set()
 _counts: Counter[str] = Counter()
 #: The tests whose calls made a key the record does not hold.
 _unrecorded: set[str] = set()
+#: The marked tests whose calls made a key the record holds for no platform
+#: but another, or none: a recording on this platform adds them.
+_unrecorded_here: set[str] = set()
 _mismatches: list[str] = []
 _test = ""
 _per_platform = False
@@ -137,14 +151,14 @@ def _digest(data: bytes | str) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
-#: A line break in UTF-8 or UTF-16 LE. A test writes a file with the platform's
-#: line breaks, so a file's digest is taken with LF ones.
-_LINE_BREAK = re.compile(rb"\r(?=\x00?\n)\x00?")
-
-
 @functools.cache
 def _file_digest(path: str, mtime_ns: int, size: int) -> str:
-    return _digest(_LINE_BREAK.sub(b"", Path(path).read_bytes()))
+    """The digest of the text of the file at ``path``, read as the server reads
+    a deck, with LF line breaks. A test writes a file with the platform's line
+    breaks and, unless it names one, the platform's codec, so a ``§`` it writes
+    is one byte on Windows and two on Linux; the text is the same."""
+    text, _codec = decode_spice_bytes_with_encoding(Path(path).read_bytes())
+    return _digest(text.replace("\r\n", "\n"))
 
 
 def _digest_of(path: Path) -> str:
@@ -268,7 +282,11 @@ def _symbols(target: Path, names: set[str], resolver: SymbolResolver) -> list[An
     """Each symbol name with the digest of the file ``resolver`` finds for it."""
     found = []
     for name in sorted(names):
-        path = resolver.resolve(name)
+        try:
+            path = resolver.resolve(name)
+        except AmbiguousName as ambiguous:
+            found.append([name, [[one.name, _digest_of(one)] for one in ambiguous.files]])
+            continue
         inside = path is None or path.is_relative_to(TESTS) or path.is_relative_to(target.parent)
         if not inside:
             _foreign.add(f"{name} ({path})")
@@ -324,6 +342,7 @@ def _observe(key: str, answer: dict[str, Any]) -> None:
     recorded = _record.get(key)
     if recorded is None and _per_platform:
         _counts["not recorded on this platform"] += 1
+        _unrecorded_here.add(_test)
         return
     if recorded is None:
         _counts["not recorded"] += 1
@@ -391,7 +410,8 @@ def take_mismatches() -> list[str]:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Wrap the evaluator in this process, and read the record unless making it."""
+    """Wrap the evaluator in this process, and read the record: a recording
+    keeps the entries another platform made."""
     global _record
     config.addinivalue_line(
         "markers",
@@ -400,7 +420,7 @@ def pytest_configure(config: pytest.Config) -> None:
         "the same one",
     )
     schematic_edit._evaluate_edit_schematic = _recorded_evaluate  # pyright: ignore[reportPrivateUsage]
-    if not _recording and RECORD.is_file():
+    if RECORD.is_file():
         _record = json.loads(RECORD.read_text(encoding="utf-8"))
 
 
@@ -414,6 +434,7 @@ def _merge(seen: dict[str, Any]) -> None:
     _made.update(seen["made"])
     _partial.update(seen["partial"])
     _unrecorded.update(seen["unrecorded"])
+    _unrecorded_here.update(seen["unrecorded_here"])
     _counts.update(seen["counts"])
 
 
@@ -515,8 +536,22 @@ def _find_stale(whole: bool) -> list[str]:
     return stale
 
 
+def _missing() -> list[str]:
+    """The tests whose calls the record holds no entry for, leaving out those
+    that resolved a symbol outside the suite, whose keys are this machine's own."""
+    return sorted(_unrecorded - _foreign_tests)
+
+
 def _new_record() -> dict[str, Any]:
-    record: dict[str, Any] = {}
+    """The calls this recording of the whole suite made, and the entries of the
+    record made on another platform, which no call here can make. Such an entry
+    is dropped only when none of its tests was collected: they are gone."""
+    record: dict[str, Any] = {
+        key: entry
+        for key, entry in _record.items()
+        if entry.get("platform", _PLATFORM) != _PLATFORM
+        and any(_status(test) is not None for test in entry.get("tests", []))
+    }
     for key, answers in sorted(_answers.items()):
         entry: dict[str, Any] = (
             {"answer": json.loads(next(iter(answers)))} if len(answers) == 1 else {"varies": True}
@@ -541,6 +576,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
             "made": sorted(_made),
             "partial": sorted(_partial),
             "unrecorded": sorted(_unrecorded),
+            "unrecorded_here": sorted(_unrecorded_here),
             "counts": dict(_counts),
         }
         return
@@ -550,7 +586,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
             write_record(RECORD, _new_record())
         return
     _stale[:] = _find_stale(whole=not _not_whole)
-    if _stale and not _not_whole and session.exitstatus == pytest.ExitCode.OK:
+    if (_stale or _missing()) and not _not_whole and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
@@ -572,8 +608,16 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
             f"edit_schematic calls against {RECORD.name}: "
             + ", ".join(f"{count} {what}" for what, count in sorted(_counts.items()))
         )
-    for test in sorted(_unrecorded)[:10]:
-        write(f"  not recorded: {test}")
+    missing = _missing()
+    if missing and not _not_whole:
+        write(f"{RECORD.name} holds no entry for calls these tests made. {again}", red=True)
+        for test in missing:
+            write(f"  not recorded: {test}")
+    else:
+        for test in missing[:10]:
+            write(f"  not recorded: {test}")
+    for test in sorted(_unrecorded_here):
+        write(f"  not recorded on {_PLATFORM}: {test}")
     if _stale and not _not_whole:
         write(
             f"{RECORD.name} is stale: {len(_stale)} of its entries matched no call. {again}",

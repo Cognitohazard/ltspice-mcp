@@ -64,6 +64,7 @@ class WindowRefusedError(ValueError):
     """
 
     parser_code = "window_refused"
+    parser_keeps = True
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,8 @@ def _step_log(
     limits: RawLimits,
     byte_limit: int,
     row_limit: int,
+    *,
+    other_run: bool = False,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "present": record is not None,
@@ -272,6 +275,11 @@ def _step_log(
     except UnicodeError as exc:
         raise RawDecodeError("Invalid captured step log encoding") from exc
     result["encoding"] = encoding
+    if other_run:
+        # Another run's log (log_pairing.pair_log): its .step rows name
+        # another run's steps, so none is read.
+        result["status"] = "other_run"
+        return result
     result["status"] = "parsed" if header.plots[0].dialect == "ltspice" else "unsupported"
     if result["status"] == "unsupported":
         return result
@@ -320,10 +328,13 @@ def _prepared_plot(
     with path.open("rb") as handle:
         handle.seek(header.header_offset)
         data = handle.read(header.payload_offset - header.header_offset)
-    text = data.decode(header.encoding, errors="strict")
+    text = data.decode(header.text_codec, errors="strict")
     bom_bytes = (3 if header.encoding == "utf-8" else 2) if text.startswith("\ufeff") else 0
+    # spicelib reads a header as the payload's encoding, so a header read
+    # another way (8-bit text, ``raw_header.header_text_codec``) is rewritten.
     needs_normalization = (
         header.encoding == "utf-16-be"
+        or header.text_codec != header.encoding
         or (header.storage == "values" and header.encoding != "utf-8")
         or "Variables:" not in text.splitlines()
         or fields["no. variables"] != str(header.variable_count)
@@ -459,6 +470,19 @@ def _step_facts(
         ]
         result["step_parameters"] = leading_parameters(header)
         return result
+    if log["status"] == "other_run":
+        # The log is another run's: its .step rows give no step a value, and
+        # the steps' bounds are the raw's own restarts where they validate.
+        result["step_status"] = "log_of_other_run"
+        if kind is STEPPED_SWEEP and has_axis and plot_count == 1:
+            starts = _validated_step_starts(header, header_analysis(header), data, row_limit)
+            if starts is not None:
+                ends = [*starts[1:], header.point_count]
+                result["step_ranges"] = [
+                    {"step_index": index, "offset": start, "length": end - start, "log_row": None}
+                    for index, (start, end) in enumerate(zip(starts, ends, strict=True))
+                ]
+        return result
     if kind is not STEPPED_SWEEP or not has_axis:
         if header.point_count == 1 and log["status"] == "parsed" and len(log["rows"]) > 1:
             result["step_status"] = "mismatch"
@@ -530,6 +554,7 @@ def decode_raw(
     preflight: RawHeader | None = None,
     chosen: RawHeader | None = None,
     window: AxisWindow | None = None,
+    log_of_other_run: bool = False,
 ) -> dict[str, Any]:
     """Return header/arrays/plots/step_log only; no dependency object escapes.
 
@@ -552,6 +577,10 @@ def decode_raw(
     numeric limit holds what every plot keeps, checked before that plot's
     arrays are written. Arrays an earlier plot wrote stay in the call's
     directory for the caller to clean, as on any refusal.
+
+    ``log_of_other_run`` says the captured log is another run's
+    (``log_pairing.pair_log``): its ``.step`` rows are not read, and a stepped
+    plot's steps carry no value (``_step_facts``).
     """
     _positive_limit(step_log_bytes, "step_log_bytes")
     _positive_limit(step_rows, "step_rows")
@@ -566,7 +595,15 @@ def decode_raw(
     )
     if header.size_bytes != records["raw"].size_bytes:
         raise RawDecodeError("Supplied RAW preflight does not match captured size")
-    log = _step_log(records.get("log"), directory, header, limits, step_log_bytes, step_rows)
+    log = _step_log(
+        records.get("log"),
+        directory,
+        header,
+        limits,
+        step_log_bytes,
+        step_rows,
+        other_run=log_of_other_run,
+    )
     kept = header if chosen is None else chosen
     if len(kept.plots) != len(header.plots) or kept.size_bytes != header.size_bytes:
         raise RawDecodeError("Chosen traces do not belong to this RAW preflight")

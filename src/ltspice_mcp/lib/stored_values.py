@@ -8,13 +8,14 @@ whatever that build makes of the stored bytes, which the recordings show
 differs by build and by encoding (``deck-encoding`` in ``inputs/cases.toml``):
 
 - LTspice 26 reads a micro sign stored as cp1252, UTF-8 (with and without a
-  byte order mark) or UTF-16, and a Greek mu stored as UTF-8, as micro: the
-  same text the server reads.
-- LTspice XVII reads a micro sign stored as cp1252 or UTF-16 as micro, but a
-  micro sign or a Greek mu stored as UTF-8 (with or without a mark) as the
-  two cp1252 characters of its bytes (``1Âµ``), neither of them a scale, so
-  it takes the bare number (``deck/micro_utf8``, ``deck/micro_utf8_bom``,
-  ``deck/greek_mu_utf8``).
+  byte order mark) or UTF-16, and a Greek mu stored as UTF-8 (with and
+  without a mark) or UTF-16, as micro: the same text the server reads.
+- LTspice XVII reads a micro sign stored as cp1252 or UTF-16, and a Greek mu
+  stored as UTF-16, as micro, but a micro sign or a Greek mu stored as UTF-8
+  (with or without a mark) as the two cp1252 characters of its bytes
+  (``1Âµ``), neither of them a scale, so it takes the bare number
+  (``deck/micro_utf8``, ``deck/micro_utf8_bom``, ``deck/greek_mu_utf8``,
+  ``deck/number_grid_utf8_bom``, ``deck/number_grid_utf16le``).
 
 This module is the one answer to "which recorded builds read this stored
 value as another number than the server does". It holds no tool's rules: a
@@ -37,7 +38,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import NETLIST_SUFFIXES
 from ltspice_mcp.lib.asc_document import AscDocument, Symbol, Text, parse_asc
 from ltspice_mcp.lib.encoding import (
-    decode_spice_bytes_with_encoding,
+    decode_circuit_bytes,
     decode_windows_1252,
     latin1_reading,
 )
@@ -87,6 +88,14 @@ _RECORDED: dict[tuple[str, str], dict[str, tuple[_Decoding, tuple[str, ...]]]] =
     ("μ", "utf-8"): {
         "LTspice 26": ("same", ("deck/greek_mu_utf8",)),
         "LTspice XVII": ("cp1252", ("deck/greek_mu_utf8",)),
+    },
+    ("μ", "utf-8-sig"): {
+        "LTspice 26": ("same", ("deck/number_grid_utf8_bom",)),
+        "LTspice XVII": ("cp1252", ("deck/number_grid_utf8_bom",)),
+    },
+    ("μ", "utf-16-le"): {
+        "LTspice 26": ("same", ("deck/number_grid_suffixes", "deck/number_grid_utf16le")),
+        "LTspice XVII": ("same", ("deck/number_grid_suffixes", "deck/number_grid_utf16le")),
     },
 }
 
@@ -394,7 +403,7 @@ class StoredDeck:
 def read_stored_bytes(content: bytes, *, root: bool, file: str | Path | None = None) -> StoredDeck:
     """A stored file's bytes read as a deck (``root``, whose first line is its
     title) or as an included file, with the readings of its values."""
-    text, encoding = decode_spice_bytes_with_encoding(content)
+    text, encoding = decode_circuit_bytes(content, "deck" if root else "include", file)
     lexed = lex_deck(text, title=root)
     return StoredDeck(text, encoding, lexed, readings_of_cards(lexed.cards, encoding, file=file))
 

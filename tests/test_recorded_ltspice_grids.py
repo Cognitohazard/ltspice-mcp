@@ -37,25 +37,24 @@ GRIDS = grids()
 #: the same change. A new coordinate with no recording raises it, with a line
 #: below saying why.
 #:
-#: printed-measurement: every coordinate has a cell. The decks of behaviour
-#: log-meas-grid fill all but the .fra margins on XVII (raw/fra_step is
-#: recorded on LTspice 26 only), and wait for a recording run on Windows. A
-#: coordinate a build fills only by refusing the deck for another card is not
-#: recorded.
+#: printed-measurement: of LTspice 26, a stepped .op or .tf range that
+#: prints a value, a stepped .tran or .dc FIND that prints one at every step
+#: (the stepped FIND decks read 0 at the sweep's start), and a stepped .dc
+#: TRIG/TARG that does (log/meas_grid_dc_step_value fails at its second
+#: step). Of XVII, the coordinates whose outcome its recordings do not show
+#: (most of them stepped .ac, noise, .dc and .tran forms), the .param of an
+#: .op or a .tf, and the .fra margins (raw/fra_step is recorded on LTspice 26
+#: only). A coordinate a build fills only by refusing the deck for another
+#: card is not recorded.
 #:
 #: log-condition: of the rules, simulator_error has no line on LTspice 26,
-#: and simulator_warning and deck_error.xvii.1 none on XVII: no recording
-#: shows a build write a line that only they take, so they claim the build on
-#: no evidence (log/cond_grid_model_value_word guesses at the last). Of the
-#: forms, an unknown model parameter with no .step, a .dc point past the first
-#: and the first that needs more than Newton iteration, and every fault in a
-#: stepped run but the unknown model parameter, whose decks (behaviour
-#: log-condition-grid) wait for a recording run on Windows.
+#: and deck_error.xvii.1 none on XVII: no recording shows a build write a
+#: line that only they take, so they claim the build on no evidence. The deck
+#: written for the last (log/cond_grid_model_value_word)
+#: gives XVII an unrecognized model parameter instead; two decks of behaviour
+#: log-line-error wait for a recording run to give it the line.
 #:
-#: step-value: the decks of behaviour step-value-grid fill every coordinate
-#: no recording does: each sweep of each stepped thing alone and nested, a
-#: negative value, zero and many digits in a log and in a raw, and the cases a
-#: name is spelled in.
+#: step-value: every coordinate has a recorded cell on both builds.
 #:
 #: results-layout: of each analysis, the stepping over the temperature, a
 #: source and a model parameter, and text storage stepped or not (bar the
@@ -63,12 +62,12 @@ GRIDS = grids()
 #: stepped each way, and a DC sweep of one point; dc, noise and tf under
 #: numdgt above 6; Fast Access of every analysis but the transient; and the
 #: .op.raw a transient stepped over the temperature, a source or a model
-#: parameter leaves. Their decks (behaviour results-layout-grid) wait for a
-#: recording run on Windows. XVII also lacks raw/fra_step and raw/fra_numdgt7,
-#: which no XVII run recorded.
+#: parameter leaves. Their decks (behaviour results-layout-grid) are recorded
+#: on both builds; only XVII, which refuses every .fra deck, leaves raw/fra_step
+#: and raw/fra_numdgt7 unrecorded.
 #:
-#: trace-name: the decks of behaviour trace-name-grid fill every coordinate
-#: no recording does: every kind of trace at each depth in an AC sweep and a
+#: trace-name: the decks of behaviour trace-name-grid, recorded on both
+#: builds, fill every coordinate no recording does: every kind of trace at each depth in an AC sweep and a
 #: DC sweep, a node voltage in a block and a terminal current at the top in
 #: a transient and an operating point, a noise contribution inside a block,
 #: and a section-sign part in an AC sweep, a DC sweep and a noise run.
@@ -87,34 +86,17 @@ GRIDS = grids()
 #: unary operators, the chains but two powers, every wrap but braces, and an
 #: expression of parameters.
 #:
-#: deck-card: the decks of behaviour card-grid fill every coordinate no
-#: recording does: a + line after its card, right after the title and first
-#: in an included file; a ; inside braces and inside quotes; a .end inside a
-#: subcircuit; every .ends form; a carriage return alone and a form feed; a
-#: file name that is not ASCII; and every directive in each spelling and case
-#: but .save in lower case.
-#:
-#: element-node: the decks of behaviour element-grid fill every coordinate no
-#: recording does: a value after the nodes of every letter that takes one, a
-#: model after those of D, Q, M, J, S, X and A, a keyed value after those of
-#: E and G, nothing after a two-terminal value element, a BJT with its
-#: substrate node of its own and a MOSFET with three nodes, each switch state,
-#: and PARAMS: in upper case.
-#:
-#: declaration: the decks of behaviour declaration-grid fill every coordinate
-#: but a .model card's parameters in parentheses and bare and a subcircuit's
-#: params:: every form of a .param card, and a .model card's level.
 UNRECORDED: dict[str, dict[str, int]] = {
-    "deck-card": {"ltspice26": 51, "ltspice17": 51},
-    "element-node": {"ltspice26": 28, "ltspice17": 28},
-    "declaration": {"ltspice26": 11, "ltspice17": 11},
-    "value-number": {"ltspice26": 162, "ltspice17": 162},
-    "expression-value": {"ltspice26": 76, "ltspice17": 76},
-    "printed-measurement": {"ltspice26": 416, "ltspice17": 415},
-    "log-condition": {"ltspice26": 20, "ltspice17": 21},
-    "step-value": {"ltspice26": 56, "ltspice17": 56},
-    "results-layout": {"ltspice26": 85, "ltspice17": 87},
-    "trace-name": {"ltspice26": 27, "ltspice17": 27},
+    "deck-card": {"ltspice26": 0, "ltspice17": 0},
+    "element-node": {"ltspice26": 0, "ltspice17": 0},
+    "declaration": {"ltspice26": 0, "ltspice17": 0},
+    "value-number": {"ltspice26": 0, "ltspice17": 0},
+    "expression-value": {"ltspice26": 0, "ltspice17": 0},
+    "printed-measurement": {"ltspice26": 15, "ltspice17": 112},
+    "log-condition": {"ltspice26": 1, "ltspice17": 1},
+    "step-value": {"ltspice26": 0, "ltspice17": 0},
+    "results-layout": {"ltspice26": 0, "ltspice17": 2},
+    "trace-name": {"ltspice26": 0, "ltspice17": 0},
 }
 
 
@@ -234,9 +216,9 @@ _AGGREGATES = frozenset({"max", "min", "pp", "avg", "rms", "integ"})
 OUTSIDE_THE_GRID: dict[tuple[str, str], str] = {}
 
 #: ``MeasCard`` knows no ``tf`` analysis word (``spice_lex_views.MeasAnalysis``),
-#: so it reads ``.meas tf name ...`` as a measurement named ``tf``. Whether
-#: LTspice takes ``tf`` there waits for the recordings of the
-#: ``log/meas_grid_tf_*`` decks; until then the index reads the name after it.
+#: so it reads ``.meas tf name ...`` as a measurement named ``tf``, where both
+#: builds read ``tf`` as the analysis and print the measurement under the name
+#: after it (``log/meas_grid_tf_*``). The index reads the name after it.
 MEAS_CARD_READS_TF_AS_THE_NAME = True
 
 
@@ -326,12 +308,23 @@ def test_a_measurement_cell_is_a_card_of_its_deck_as_it_declares(cell: Cell):
     # An outcome in one step names the steps, and only such an outcome does.
     for build in rec.BUILDS:
         one_step = cell.at(build)["outcome"] in ("step_fails", "step_zero")
-        assert bool(cell.extra.get("steps")) == one_step, (cell.id, build)
-        assert all(step >= 1 for step in cell.extra.get("steps", ())), cell.id
-    # Only a result over a sweep can be 0 by its form, where a step has one point.
-    if cell.extra.get("zero_by_form"):
-        assert at["analysis"] in ("op", "tf") and at["outcome"] == "value", cell.id
-        assert at["form"] in ("pp", "deriv_at", "deriv_when", "trig_targ"), cell.id
+        steps = cell.extra_on("steps", build, ())
+        assert bool(steps) == one_step, (cell.id, build)
+        assert all(step >= 1 for step in steps), cell.id
+    # Only a result over a sweep can be 0 by its form, where a step has one
+    # point; and LTspice 26 prints a derivative over a stepped AC sweep as 0
+    # in every step (log/meas_grid_ac_step_value), where XVII prints a number.
+    for build in rec.BUILDS:
+        if not cell.extra_on("zero_by_form", build):
+            continue
+        on = cell.at(build)
+        if on["analysis"] == "ac":
+            assert rec.generation(build) == "current", (cell.id, build)
+            assert on["stepped"] == "yes", (cell.id, build)
+            assert on["form"] in ("deriv_at", "deriv_when"), (cell.id, build)
+            continue
+        assert on["analysis"] in ("op", "tf") and on["outcome"] == "value", (cell.id, build)
+        assert on["form"] in ("pp", "deriv_at", "deriv_when", "trig_targ"), (cell.id, build)
 
 
 def test_every_card_of_a_measurement_deck_is_a_cell():
@@ -397,7 +390,8 @@ def test_every_recorded_log_that_prints_a_measurement_is_indexed():
 
 def test_meas_card_reads_the_tf_analysis_word_as_the_name():
     """Pinned: ``MeasCard`` reads ``.meas tf name FIND ...`` as a measurement
-    named ``tf`` with no analysis. When it learns ``tf``, this fails, and
+    named ``tf`` with no analysis, where LTspice prints it under the name after
+    ``tf`` (log/meas_grid_tf_max). When it learns ``tf``, this fails, and
     ``MEAS_CARD_READS_TF_AS_THE_NAME`` and the reading above come out."""
     card = next(c for c in _deck_cards("log/meas_grid_tf_find.cir") if c.kind == "meas")
     meas = MeasCard.from_card(card)

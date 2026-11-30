@@ -19,7 +19,8 @@ import math
 import os
 import re
 import struct
-from collections.abc import Callable, Mapping
+import time
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args
@@ -39,6 +40,7 @@ from ltspice_mcp.lib.decoded_raw import (
     time_offset,
 )
 from ltspice_mcp.lib.device_names import fold_name
+from ltspice_mcp.lib.encoding import eight_bit_codec
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.format import cap_list
 from ltspice_mcp.lib.log_conditions import rules_for, run_diagnostics, said_as, said_lines
@@ -46,8 +48,13 @@ from ltspice_mcp.lib.log_parser import (
     CardKind,
     answered_measurements,  # noqa: TID251 - the summary is built off the loop, handed its producer and cards
 )
-from ltspice_mcp.lib.log_types import LogSectionName
-from ltspice_mcp.lib.raw_header import STEPPED_TEMPERATURE, RawDialectError, command_writer
+from ltspice_mcp.lib.log_types import LOG_OF_ANOTHER_RUN, LogSectionName
+from ltspice_mcp.lib.raw_header import (
+    STEPPED_TEMPERATURE,
+    RawDialectError,
+    RawLimits,
+    command_writer,
+)
 from ltspice_mcp.lib.result_kinds import (
     AC_SHAPED,
     axis_coordinates,
@@ -916,7 +923,8 @@ def build_simulation_summary(
             "signals",
             trace_names,
             _SIGNALS_STRUCTURED_CAP,
-            "inspect(kind='results', view='signals') with this run's path, or its job_id "
+            "inspect(queries=[{'kind': 'results', 'path': ..., 'view': 'signals'}]) with "
+            "this run's path, or its job_id "
             "and run_index, lists every signal, paged.",
         )
 
@@ -926,7 +934,11 @@ def build_simulation_summary(
             section = logs.section(name)
             if section["status"] == "error":
                 error = section["error"]
-                warnings.append(f"{label} unavailable: {error['type']}: {error['message']}")
+                if error["type"] == LOG_OF_ANOTHER_RUN:
+                    # Why is said once, in the ``log_of_another_run`` observation.
+                    warnings.append(f"{label} unavailable: the log is another run's")
+                else:
+                    warnings.append(f"{label} unavailable: {error['type']}: {error['message']}")
             if section["nonfinite_count"]:
                 warnings.append(
                     f"{label}: {section['nonfinite_count']} non-finite numeric log "
@@ -1178,7 +1190,11 @@ def _first_header_fields(path: Path) -> dict[str, str] | None:
         width = 1
     else:
         return None
-    fields, _, _ = _parse_plot_header(head.decode(_RAW_CODECS[width], errors="replace"))
+    text = head.decode(_RAW_CODECS[width], errors="replace")
+    match = _RE_DATA_START.search(text)
+    fields, _, _ = _parse_plot_header(
+        _header_text(text[: match.start()] if match else text, width)
+    )
     return fields
 
 
@@ -1418,7 +1434,13 @@ def read_partial_raw_progress(path: Path, dialect: str | None = None) -> Partial
         return None
 
 
-def result_digest(path: Path, dialect: str | None = None) -> str | None:
+def result_digest(
+    path: Path,
+    dialect: str | None = None,
+    *,
+    limits: RawLimits,
+    deadline: float,
+) -> str | None:
     """A digest of what a finished raw file computed: each plot's name,
     variables and points, and nothing else of its headers.
 
@@ -1438,11 +1460,24 @@ def result_digest(path: Path, dialect: str | None = None) -> str | None:
     the points written before a kill, reads as finished: only the run's
     outcome tells those apart, and the runner digests only runs that ended
     without an error.
+
+    None as well when the read would pass a limit: a file larger than
+    ``limits.input_bytes``, an ASCII line longer than ``limits.line_bytes``,
+    or ``deadline`` (a ``time.monotonic()`` value) reached before a read.
+
+    Every other read of a raw's data goes through the parser process
+    (``parser_service.load_artifacts_sync``). This one may run in the server
+    process because it streams and calls no decoder: it holds one read at a
+    time, of at most 1 MiB or one binary record, one ASCII line of at most
+    ``limits.line_bytes``, or one plot header of at most
+    ``_PARTIAL_HEADER_CAP`` bytes.
     """
     digest = hashlib.sha256()
     try:
         with path.open("rb") as handle:
             size = handle.seek(0, os.SEEK_END)
+            if size > limits.input_bytes:
+                return None
             handle.seek(0)
             magic = handle.read(len(_RAW_HEADER_UTF16[0]))
             if magic.startswith(_RAW_HEADER_UTF16):
@@ -1453,6 +1488,8 @@ def result_digest(path: Path, dialect: str | None = None) -> str | None:
                 return None
             offset = 0
             while True:
+                if time.monotonic() >= deadline:
+                    return None
                 header = _read_plot_header(handle, offset, width)
                 points = _int_field(header.fields, "no. points")
                 n_vars = _int_field(header.fields, "no. variables") or len(header.variables)
@@ -1464,14 +1501,16 @@ def result_digest(path: Path, dialect: str | None = None) -> str | None:
                     )
                 )
                 if header.data_kind == "values":
-                    end = _digest_ascii_points(handle, header, width, points, n_vars, digest)
+                    end = _digest_ascii_points(
+                        handle, header, width, points, n_vars, digest, limits, deadline
+                    )
                 else:
                     end = _digest_binary_points(
-                        handle, header, width, dialect, points, digest, size
+                        handle, header, width, dialect, points, digest, size, deadline
                     )
                 if end is None:
                     return None
-                end = _next_plot(handle, end, size, width)
+                end = _next_plot(handle, end, size, width, deadline)
                 if end is None:
                     return None
                 if end >= size:
@@ -1494,6 +1533,9 @@ def _has_sampled_axis(header: _PlotHeader) -> bool:
     return sampled_axis(analysis, header.first_type) is not None
 
 
+_DIGEST_READ = 1 << 20
+
+
 def _digest_binary_points(
     handle: Any,
     header: _PlotHeader,
@@ -1502,35 +1544,58 @@ def _digest_binary_points(
     points: int,
     digest: Any,
     size: int,
+    deadline: float,
 ) -> int | None:
     """Feed a ``Binary:`` plot's points to ``digest``; where its data ends, or
-    None when the file holds fewer than the header declares."""
+    None when the file holds fewer than the header declares or ``deadline``
+    comes first."""
     assert header.data_start is not None
     record, axis_size, complex_values = _binary_layout(header, width, dialect)
     if header.data_start + points * record > size:
         return None
     imaginary_axis = complex_values and axis_size == 16 and _has_sampled_axis(header)
     fast = "fastaccess" in header.fields.get("flags", "").lower().split()
-    handle.seek(header.data_start)
     if fast:
-        axis = handle.read(points * axis_size)
-        if len(axis) != points * axis_size:
-            return None
-        if imaginary_axis and imaginary_not_data(np.frombuffer(axis, dtype="<f8")[1::2]):
-            axis = np.frombuffer(axis, dtype=np.uint8).reshape(points, 16)[:, :8].tobytes()
-        digest.update(axis)
+        # The axis is read twice, a chunk at a time: whether its imaginary
+        # part is data is a question about every point, and it decides what
+        # the first chunk feeds.
+        per_chunk = _DIGEST_READ // axis_size
+        real_only = imaginary_axis
+        if imaginary_axis:
+            handle.seek(header.data_start)
+            for count in _chunk_counts(points, per_chunk):
+                if time.monotonic() >= deadline:
+                    return None
+                axis = handle.read(count * axis_size)
+                if len(axis) != count * axis_size:
+                    return None
+                if not imaginary_not_data(np.frombuffer(axis, dtype="<f8")[1::2]):
+                    real_only = False
+                    break
+        handle.seek(header.data_start)
+        for count in _chunk_counts(points, per_chunk):
+            if time.monotonic() >= deadline:
+                return None
+            axis = handle.read(count * axis_size)
+            if len(axis) != count * axis_size:
+                return None
+            if real_only:
+                axis = np.frombuffer(axis, dtype=np.uint8).reshape(count, 16)[:, :8].tobytes()
+            digest.update(axis)
         remaining = points * (record - axis_size)
         while remaining > 0:
-            chunk = handle.read(min(remaining, 1 << 20))
+            if time.monotonic() >= deadline:
+                return None
+            chunk = handle.read(min(remaining, _DIGEST_READ))
             if not chunk:
                 return None
             digest.update(chunk)
             remaining -= len(chunk)
         return header.data_start + points * record
-    per_chunk = max(1, (1 << 20) // record)
-    left = points
-    while left > 0:
-        count = min(left, per_chunk)
+    handle.seek(header.data_start)
+    for count in _chunk_counts(points, max(1, _DIGEST_READ // record)):
+        if time.monotonic() >= deadline:
+            return None
         chunk = handle.read(count * record)
         if len(chunk) != count * record:
             return None
@@ -1539,8 +1604,17 @@ def _digest_binary_points(
             if imaginary_not_data(rows[:, 8:16].copy().view("<f8")):
                 chunk = np.concatenate((rows[:, :8], rows[:, 16:]), axis=1).tobytes()
         digest.update(chunk)
-        left -= count
     return header.data_start + points * record
+
+
+def _chunk_counts(points: int, per_chunk: int) -> Iterator[int]:
+    """The point counts of the reads that cover ``points`` points, at most
+    ``per_chunk`` each."""
+    left = points
+    while left > 0:
+        count = min(left, per_chunk)
+        yield count
+        left -= count
 
 
 def _digested_axis(token: bytes) -> bytes:
@@ -1557,40 +1631,85 @@ def _digested_axis(token: bytes) -> bytes:
 
 
 def _digest_ascii_points(
-    handle: Any, header: _PlotHeader, width: int, points: int, n_vars: int, digest: Any
+    handle: Any,
+    header: _PlotHeader,
+    width: int,
+    points: int,
+    n_vars: int,
+    digest: Any,
+    limits: RawLimits,
+    deadline: float,
 ) -> int | None:
     """Feed a ``Values:`` plot's points to ``digest``, a complex axis as
-    :func:`_digested_axis` reads it; where its data ends, or None when it ends early."""
+    :func:`_digested_axis` reads it; where its data ends, or None when it ends
+    early, a line is longer than ``limits.line_bytes`` or ``deadline`` comes
+    first."""
     if width != 1 or header.data_start is None:
         return None
     axis_only = _has_sampled_axis(header)
+    cap = limits.line_bytes
+
+    def line() -> bytes | None:
+        if time.monotonic() >= deadline:
+            return None
+        read = handle.readline(cap + 1)
+        if len(read) > cap or not read.endswith(b"\n"):
+            return None
+        return read
+
     handle.seek(header.data_start)
     for _ in range(points):
-        line = handle.readline()
-        index, tab, axis = line.partition(b"\t")
-        if not tab or not index.strip() or not line.endswith(b"\n"):
+        first = line()
+        if first is None:
+            return None
+        index, tab, axis = first.partition(b"\t")
+        if not tab or not index.strip():
             return None
         digest.update((_digested_axis(axis) if axis_only else axis).strip() + b"\n")
         for _ in range(n_vars - 1):
-            line = handle.readline()
-            if not line.strip() or not line.endswith(b"\n"):
+            value = line()
+            if value is None or not value.strip():
                 return None
-            digest.update(line.strip() + b"\n")
+            digest.update(value.strip() + b"\n")
     return handle.tell()
 
 
-def _next_plot(handle: Any, end: int, size: int, width: int) -> int | None:
+# What a writer leaves between plots and after the last, a unit at a time.
+_PADDING_BYTES = b"\n\r \x00"
+_PADDING_LOW = b"\n\r "
+
+
+def _next_plot(handle: Any, end: int, size: int, width: int, deadline: float) -> int | None:
     """Where the plot after one ending at ``end`` starts, past blank lines, or
-    ``size`` at the end of the file; None for bytes that start no plot."""
-    handle.seek(end)
-    while end < size:
-        if _plot_starts_at(handle, end, width):
-            return end
-        handle.seek(end)
-        unit = handle.read(width)
-        if unit not in (b"\n", b"\r", b"\n\x00", b"\r\x00", b" ", b" \x00", b"\x00"):
+    ``size`` at the end of the file; None for bytes that start no plot or when
+    ``deadline`` comes first.
+
+    Padding is a run of units, each ``\\n``, ``\\r``, a space or (in a
+    one-byte file) NUL, in the file's code-unit width; a lone byte of those at
+    the end of a UTF-16 file counts too. It is read a block at a time."""
+    position = end
+    while position < size:
+        if time.monotonic() >= deadline:
             return None
-        end += width
+        handle.seek(position)
+        block = handle.read(min(_DIGEST_READ, size - position))
+        if not block:
+            return size
+        if width == 1:
+            skipped = len(block) - len(block.lstrip(_PADDING_BYTES))
+        else:
+            whole = len(block) - len(block) % 2
+            low, high = block[0:whole:2], block[1:whole:2]
+            units = min(
+                len(low) - len(low.lstrip(_PADDING_LOW)), len(high) - len(high.lstrip(b"\x00"))
+            )
+            skipped = 2 * units
+            if skipped == whole < len(block) and block[-1] in _PADDING_BYTES:
+                skipped = len(block)
+        if skipped < len(block):
+            stop = position + skipped
+            return stop if _plot_starts_at(handle, stop, width) else None
+        position += len(block)
     return size
 
 
@@ -1627,12 +1746,27 @@ def _read_plot_header(
         match = _RE_DATA_START.search(text, max(0, searched - 16))
         if match is not None:
             prefix = text[: match.end()].encode(codec, errors="surrogatepass")
-            fields, variables, types = _parse_plot_header(text[: match.start()])
+            fields, variables, types = _parse_plot_header(
+                _header_text(text[: match.start()], width)
+            )
             return _PlotHeader(
                 fields, variables, types, offset + len(prefix), match.group(1).lower()
             )
-    fields, variables, types = _parse_plot_header(text)
+    fields, variables, types = _parse_plot_header(_header_text(text, width))
     return _PlotHeader(fields, variables, types, None, None)
+
+
+def _header_text(text: str, width: int) -> str:
+    """A plot header held as ``_RAW_CODECS[width]`` reads it, as the full
+    reader reads it (``raw_header.header_text_codec``): an 8-bit header as a
+    deck of the same bytes reads, judged by its complete lines. A caller
+    that holds only the start of a longer header judges that start, where the
+    full reader judges the whole header, so the two can differ only in a
+    header whose first non-UTF-8 byte lies past the text held here."""
+    if width == 2:
+        return text
+    data = text.encode("latin-1")
+    return data.decode(eight_bit_codec(data[: data.rfind(b"\n") + 1], "utf-8"), errors="replace")
 
 
 def _parse_plot_header(text: str) -> tuple[dict[str, str], list[str], list[str]]:

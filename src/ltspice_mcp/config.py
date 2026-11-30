@@ -520,6 +520,14 @@ _SETTINGS: tuple[_Setting, ...] = (
         from_env=_env_bool("LTSPICE_MCP_OPEN_PLOT"),
     ),
     _Setting(
+        field="check_log_pairing",
+        section="analysis",
+        key="check_log_pairing",
+        from_toml=_toml_bool("analysis.check_log_pairing"),
+        env="LTSPICE_MCP_CHECK_LOG_PAIRING",
+        from_env=_env_bool("LTSPICE_MCP_CHECK_LOG_PAIRING"),
+    ),
+    _Setting(
         field="attach_plot",
         section="analysis",
         key="attach_plot",
@@ -749,6 +757,12 @@ class ServerConfig:
     Set false in a terminal session that should only get the file path.
     ``[analysis] open_plot``."""
 
+    check_log_pairing: bool = True
+    """Whether a results file read by path is checked against the log of its
+    name: when the two name different runs, nothing is read from the log and
+    the reply says so. Set false to read such a log as before.
+    ``[analysis] check_log_pairing``."""
+
     attach_plot: bool = False
     """Whether ``plot_waveform`` attaches a static PNG of the chart for a vision
     model to read. A call's own ``attach_plot`` wins. Off by default: the image
@@ -811,10 +825,10 @@ class ServerConfig:
     ``"compact"`` (the default) advertises the served tools with every
     per-argument description removed from the published schema; structure,
     enums, defaults and ``$defs`` are untouched, the tools accept exactly what
-    they do under ``"full"``, and ``inspect(kind="reference")`` and every
-    validation error carry the descriptions on demand. ``"full"`` advertises
-    the definitions exactly as registered, about 45% more to load per
-    session. Both listings are static — the same for every connection, and
+    they do under ``"full"``, and ``inspect(queries=[{"kind": "reference"}])``
+    and every validation error carry the descriptions on demand. ``"full"``
+    advertises the definitions exactly as registered, about 45% more to load
+    per session. Both listings are static — the same for every connection, and
     unchanged by anything called on it — so a client may cache either one."""
 
     run_code: bool = True
@@ -1097,6 +1111,8 @@ def generate_default_config(path: Path) -> None:
         comment("Open plot_waveform's chart in a local browser window (a call's open wins)")
     )
     _shown_default(analysis, "open_plot")
+    analysis.add(comment("Read nothing from a log that names another run than the raw beside it"))
+    _shown_default(analysis, "check_log_pairing")
     analysis.add(comment("Attach a PNG of plot_waveform's chart for a vision model (needs the"))
     analysis.add(comment("raster extra; a call's attach_plot wins)"))
     _shown_default(analysis, "attach_plot")
@@ -1107,8 +1123,8 @@ def generate_default_config(path: Path) -> None:
     tools_tbl = table()
     tools_tbl.add(comment('How much of each tool definition the tool list includes. "compact"'))
     tools_tbl.add(comment("(the default) advertises the tools with the per-argument descriptions"))
-    tools_tbl.add(comment('removed, read on demand through inspect(kind="reference"); "full"'))
-    tools_tbl.add(comment("advertises them as registered. Both give the same capabilities."))
+    tools_tbl.add(comment('removed, read on demand through inspect(queries=[{"kind": "reference"}]);'))
+    tools_tbl.add(comment('"full" advertises them as registered. Both give the same capabilities.'))
     _shown_default(tools_tbl, "tool_listing")
     tools_tbl.add(comment("run_code = false removes the tool that runs a Python snippet with the"))
     tools_tbl.add(

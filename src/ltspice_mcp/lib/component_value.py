@@ -13,10 +13,12 @@ Public surface: ``apply_value_to_instance(card, raw_value) -> ApplyResult``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ltspice_mcp.errors import NetlistError
+from ltspice_mcp.lib.format import is_scaled_number, parse_spice_value
 from ltspice_mcp.lib.spice_lex import (
     SpiceCard,
     SpiceLexError,
@@ -43,6 +45,82 @@ POSITIONAL_KINDS = (
 )
 
 
+# Element classes whose model name may be followed by an area factor and
+# ``off``: ``Q1 c b e 2N3904 2 off``, ``J1 d g s NJF 2``, ``D1 a k 1N4148 2``.
+# A MOSFET takes ``off`` but no positional area.
+AREA_CLASSES = frozenset("QJD")
+OFF_CLASSES = frozenset("QJDM")
+
+# The classes whose area factor after the model a recording of both builds
+# shows: a BJT with three and four nodes and a diode (deck/device_area), and
+# the export of a symbol whose Value2 holds the area (export/attributes).
+_RECORDED_AREA_CLASSES = frozenset("QD")
+
+
+def is_spice_number(text: str) -> bool:
+    """Whether ``text`` is one finite SPICE number (``2``, ``0.5``, ``10u``).
+
+    Strict: a model name such as ``2N2222`` is a value to LTspice, but here it
+    is the name it looks like.
+    """
+    if not is_scaled_number(text):
+        return False
+    try:
+        return math.isfinite(parse_spice_value(text))
+    except ValueError:  # beyond a float's range (``1e999``)
+        return False
+
+
+@dataclass(frozen=True)
+class DeviceValue:
+    """A device value read as ``MODEL [area] [off] [KEY=VALUE ...]``."""
+
+    model: Token
+    area: Token | None
+    off: bool
+    parameters: tuple[Token, ...]
+
+
+def read_device_value(element: str, tokens: Sequence[Token]) -> DeviceValue | None:
+    """Read ``tokens`` as the value of an ``element`` device, one of
+    ``OFF_CLASSES``, or ``None`` when they are not that shape.
+
+    The model name comes first; after it come at most one area factor (a number
+    or a braced expression, for the classes in ``AREA_CLASSES``), at most one
+    ``off``, and any ``KEY=VALUE`` instance parameters. Both the sheet ops and
+    the card value edit ask this.
+    """
+    if not tokens or tokens[0].kind not in (TokenKind.BARE, TokenKind.QUOTED):
+        return None
+    area: list[Token] = []
+    off: list[Token] = []
+    parameters: list[Token] = []
+    for tok in tokens[1:]:
+        if tok.kind == TokenKind.KEY_VALUE:
+            parameters.append(tok)
+        elif tok.kind == TokenKind.BARE and tok.text.lower() == "off":
+            off.append(tok)
+        elif element in AREA_CLASSES and (
+            tok.kind == TokenKind.BRACED
+            or (tok.kind == TokenKind.BARE and is_spice_number(tok.text))
+        ):
+            area.append(tok)
+        else:
+            return None
+    if len(area) > 1 or len(off) > 1:
+        return None
+    return DeviceValue(tokens[0], area[0] if area else None, bool(off), tuple(parameters))
+
+
+def device_value_shape(element: str) -> str:
+    """The shape a value of ``element`` takes, for a refusal."""
+    if element in AREA_CLASSES:
+        return "a model name, then an optional area factor and 'off'"
+    if element == "M":
+        return "a model name, then optional 'off' and KEY=VALUE parameters"
+    return "a single token"
+
+
 @dataclass
 class ApplyResult:
     reference: str
@@ -56,6 +134,7 @@ class _ApplyCtx:
     ref: str
     raw_value: str
     body_tokens: list[Token]
+    user_tokens: list[Token]
     user_pos: list[Token]
     user_kv: list[Token]
 
@@ -124,6 +203,7 @@ def apply_value_to_instance(card: SpiceCard, raw_value: str) -> ApplyResult:
         ref=ref,
         raw_value=raw_value,
         body_tokens=body_tokens,
+        user_tokens=user_tokens,
         user_pos=[t for t in user_tokens if t.kind in POSITIONAL_KINDS],
         user_kv=[t for t in user_tokens if t.kind == TokenKind.KEY_VALUE],
     )
@@ -393,7 +473,60 @@ def _apply_head_with_kv(ctx: _ApplyCtx, *, slot_label: str) -> ApplyResult:
 
 
 def _apply_active_device(ctx: _ApplyCtx) -> ApplyResult:
+    element = ctx.ref[:1].upper()
+    if element in OFF_CLASSES and len(ctx.user_pos) > 1:
+        return _apply_model_and_tail(ctx, element)
     return _apply_head_with_kv(ctx, slot_label="device")
+
+
+def _apply_model_and_tail(ctx: _ApplyCtx, element: str) -> ApplyResult:
+    """Write a model name and the area factor after it (``2N3904 2``),
+    replacing the model and the area that followed it.
+
+    The sheet ops accept every shape ``read_device_value`` reads, because
+    LTspice netlists the sheet itself. On a card this writes only what a
+    recording of both builds shows LTspice reading (deck/device_area: a model
+    and a number, nothing after it); ``off``, a JFET's area, an area in
+    braces and an area followed by parameters are refused
+    (``test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording``).
+    """
+    reading = read_device_value(element, ctx.user_tokens)
+    if reading is None:
+        advice = (
+            "Pass one model name and at most one area factor (e.g. '2N3904 2')."
+            if element in AREA_CLASSES
+            else "Pass the model name alone, then any KEY=VALUE parameters."
+        )
+        raise NetlistError(
+            f"Component {ctx.ref!r}: {ctx.raw_value!r} is not "
+            f"{device_value_shape(element)}. {advice}"
+        )
+    model = reading.model.text.strip('"')
+    inst = InstanceLine.from_card(ctx.card)
+    old_tail = (inst.value or "").split()
+    unrecorded = None
+    if reading.off:
+        unrecorded = f"'off' on a {element} card"
+    elif reading.area is not None and reading.area.kind == TokenKind.BRACED:
+        unrecorded = f"an area factor in braces on a {element} card"
+    elif reading.area is not None and element not in _RECORDED_AREA_CLASSES:
+        unrecorded = f"an area factor on a {element} card"
+    elif reading.parameters or inst.params:
+        unrecorded = f"an area factor followed by KEY=VALUE parameters on a {element} card"
+    elif any(word.casefold() == "off" for word in old_tail):
+        unrecorded = (
+            f"an area factor together with the 'off' the {element} card already has"
+        )
+    if unrecorded is not None:
+        raise NetlistError(
+            f"Component {ctx.ref!r}: no recording shows how LTspice reads "
+            f"{unrecorded}, so {ctx.raw_value!r} is not written. Pass the model "
+            f"name alone (e.g. {model!r}) or edit the card in the deck directly."
+        )
+    assert reading.area is not None
+    old_summary = " ".join(part for part in (inst.model, inst.value) if part)
+    inst.set_device_value(model, reading.area.text)
+    return ApplyResult(ctx.ref, old_summary, f"{model} {reading.area.text}")
 
 
 def _apply_subckt(ctx: _ApplyCtx) -> ApplyResult:

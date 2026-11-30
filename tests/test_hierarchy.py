@@ -512,17 +512,17 @@ async def test_changed_after_read_cursor_binds_old_bytes(state_no_sim, work_dir,
     path = work_dir / "interleaving.cir"
     old = b"* interleaving\nR1 a 0 1k\nR2 a 0 2k\n.end\n"
     path.write_bytes(old)
-    decode = hierarchy.decode_spice_bytes
+    decode = hierarchy.decode_circuit_bytes
     rewritten = False
 
-    def rewrite_after_read(content):
+    def rewrite_after_read(content, part, path_read=None):
         nonlocal rewritten
         if not rewritten:
             rewritten = True
             path.write_bytes(old.replace(b"R1", b"R9"))
-        return decode(content)
+        return decode(content, part, path_read)
 
-    monkeypatch.setattr(hierarchy, "decode_spice_bytes", rewrite_after_read)
+    monkeypatch.setattr(hierarchy, "decode_circuit_bytes", rewrite_after_read)
     monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
     first = await _inspect(state_no_sim, path)
     assert first["ok"], first
@@ -770,7 +770,7 @@ async def test_sibling_override_is_unresolved_but_self_reference_survives(
     assert rows[("X2", "R2")]["value"]["value"] == 2000
 
 
-@pytest.mark.parametrize("directive", [".option", ".options"])
+@pytest.mark.parametrize("directive", [".option", ".options", ".opt", ".OPT"])
 async def test_ltspice_explicit_scale_is_refused(state_no_sim, work_dir, directive):
     path = work_dir / "scale.cir"
     path.write_text(

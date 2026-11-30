@@ -83,6 +83,15 @@ async def _grid_receipt(
     if budget is not None:
         payload["budget"] = budget
     _is_error, data = await submit_experiment(state, payload)
+    if data["status"] not in TERMINAL_STATUSES:
+        # wait_s only caps the call's wait, so a slow machine can answer before
+        # the job ends. Wait for the job through the runner that started it, then
+        # read its receipt by replaying the same request.
+        job = state.all_jobs[data["job_id"]]
+        runner = state.runners.get_experiment_runner_for(job)
+        assert runner is not None
+        await asyncio.wait_for(runner.settled(job), LIVENESS_S)
+        _is_error, data = await submit_experiment(state, payload)
     assert data["status"] == "completed", data["hint"]
     assert data["completeness"]["produced"] == cases
     return data

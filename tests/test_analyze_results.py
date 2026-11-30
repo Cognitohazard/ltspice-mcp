@@ -2306,7 +2306,7 @@ async def test_an_analysis_that_solves_no_bias_point_is_refused_by_name(
     refusals = [failure["message"] for failure in data["failures"]]
     assert any("Transfer Function" in message for message in refusals), refusals
     bias_refusal = next(message for message in refusals if "Transfer Function" in message)
-    assert "inspect(kind='results', view='table')" in bias_refusal
+    assert "inspect(queries=[{\"kind\": \"results\", \"job_id\": <job_id>, \"view\": \"table\"}])" in bias_refusal
     assert "value recipe" not in bias_refusal
     assert _answered_nothing(data["results"]["op"])
     assert {failure["where"] for failure in data["failures"]} == {"dut:0"}
@@ -2914,7 +2914,7 @@ async def test_every_metric_exposes_a_flat_numeric_headline(
 
 @pytest.mark.asyncio
 async def test_measurements_recipe_bins_the_distribution_on_request(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """Binning is reachable from the consolidated door, not just the legacy tool.
@@ -2926,13 +2926,13 @@ async def test_measurements_recipe_bins_the_distribution_on_request(
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
 
     binned = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "histogram_bins": 3}],
         include={"per_run": {"limit": 3}},
     )
     unbinned = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements"}],
         include={"per_run": {"limit": 3}},
@@ -3108,7 +3108,7 @@ async def test_a_failed_meas_stays_on_the_row_as_a_failure(
 
 @pytest.mark.asyncio
 async def test_a_stepped_runs_row_keeps_its_spread(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """Three .step iterations in one log are one row whose answer is the spread
@@ -3116,7 +3116,7 @@ async def test_a_stepped_runs_row_keeps_its_spread(
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
     data = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements"}],
         include={"per_run": True},
@@ -3257,7 +3257,7 @@ async def test_a_bare_multi_field_reduction_leaves_out_what_the_circuit_has_none
 
 @pytest.mark.asyncio
 async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """'field' names one number on every recipe category, never two things.
@@ -3271,7 +3271,7 @@ async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
 
     narrowed = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "field": "vfinal", "reduce": ["max"]}],
     )
@@ -3279,7 +3279,7 @@ async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
 
     # Absent, it still covers every key — that is what the description promises.
     every = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "reduce": ["max"]}],
     )
@@ -3628,7 +3628,7 @@ async def test_a_summary_that_caps_its_signal_list_names_the_call_that_lists_the
     (row,) = data["results"]["s"]["values"]
     summary = row["value"]
     assert summary["signals_truncated"] == len(names)
-    assert "inspect(kind='results', view='signals')" in summary["hint"]
+    assert "inspect(queries=[{'kind': 'results', 'path': ..., 'view': 'signals'}])" in summary["hint"]
 
     listed: list[str] = []
     cursor = None
@@ -3651,3 +3651,52 @@ async def test_a_summary_that_caps_its_signal_list_names_the_call_that_lists_the
         if cursor is None:
             break
     assert listed == names
+
+
+#: Every recipe that reads a stepped results file, one per kind of reader.
+_STEPPED_RAW_RECIPES = [
+    {"key": "value", "metric": "value", "expr": "V(out)", "at": "500u"},
+    {"key": "stats", "metric": "signal_stats", "signal": "V(out)"},
+    {"key": "edges", "metric": "edges", "signal": "V(out)"},
+    {"key": "periodic", "metric": "periodic", "signal": "V(out)"},
+    {"key": "thd", "metric": "thd", "signal": "V(out)"},
+    {"key": "wave", "metric": "waveform", "signals": ["V(out)"], "max_points": 5},
+]
+
+
+def _first_step_note(data: dict[str, Any]) -> dict[str, Any]:
+    (note,) = [o for o in data.get("observations", []) if o["code"] == "first_step_read"]
+    return note
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recipe", _STEPPED_RAW_RECIPES, ids=lambda r: r["metric"])
+@pytest.mark.parametrize("route", ["handler", "python_api"])
+async def test_a_stepped_result_read_at_no_named_step_says_it_read_step_0_of_how_many(
+    state_no_sim: SessionState, work_dir: Path, recipe: dict[str, Any], route: str
+):
+    raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
+    if route == "handler":
+        data = await _analyze(state_no_sim, raw, [recipe])
+    else:
+        data = await asyncio.to_thread(
+            SyncApi(state_no_sim).analyze_results,
+            sources=[_source(raw)],
+            recipes=[recipe],
+        )
+    rows = data["results"][recipe["key"]]["values"]
+    assert rows and {row["step_index"] for row in rows} == {0}
+    note = _first_step_note(data)
+    assert note["evidence"] == {"step_index": 0, "step_counts": {"dut": 3}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "selection", [{"step": {"axis": "r", "value": 22}}, {"all_steps": True}], ids=["step", "all_steps"]
+)
+async def test_a_named_step_or_every_step_adds_no_first_step_note(
+    state_no_sim: SessionState, work_dir: Path, selection: dict[str, Any]
+):
+    raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
+    data = await _analyze(state_no_sim, raw, [_STEPPED_RAW_RECIPES[0]], **selection)
+    assert not [o for o in data.get("observations", []) if o["code"] == "first_step_read"]

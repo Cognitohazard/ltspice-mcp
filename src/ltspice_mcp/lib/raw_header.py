@@ -32,9 +32,23 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import BinaryIO
 
+from ltspice_mcp.lib.encoding import eight_bit_codec
+
 
 class RawHeaderError(ValueError):
     """The complete RAW input is malformed or unsupported."""
+
+
+class RawHeaderRefused(RawHeaderError):
+    """A header this reader refuses from its own check of the file's bytes:
+    nothing outside the check ran, so the worker that read it stays as clean as
+    a new one and its tree is kept. Raised only where the check is the reader's
+    own; a check that wraps another library's error, or a fact of the file
+    system rather than of the bytes, raises ``RawHeaderError`` itself. The
+    caller is told of it as ``RawHeaderError``, as before."""
+
+    parser_keeps = True
+    parser_type_name = "RawHeaderError"
 
 
 class RawHoldsNoPointError(RawHeaderError):
@@ -47,6 +61,19 @@ class RawHoldsNoPointError(RawHeaderError):
     """
 
     parser_code = "raw_holds_no_point"
+    parser_keeps = True
+
+
+class RawHoldsNoSignalError(RawHoldsNoPointError):
+    """The results file's first plot declares no variable, so it holds no
+    signal. LTspice 26 writes one for a ``.save`` of only a node the circuit
+    lacks (``ltspice26/raw/save_only_missing``), and its log gives no reason;
+    the file is whole, so the run's log, not the file, says what happened.
+    """
+
+    parser_code = "raw_holds_no_signal"
+    # Inherits parser_keeps: like an empty plot, it is the file's answer, and
+    # the worker that read it is as clean as before.
 
 
 class RawLimitError(RawHeaderError):
@@ -61,6 +88,7 @@ class RawTooLargeError(RawLimitError):
     """
 
     parser_code = "too_large"
+    parser_keeps = True
 
     def __init__(self, numeric_bytes: int, limit: int, *, chosen: bool) -> None:
         # A whole file's count stops at the plot that crosses the limit.
@@ -84,6 +112,7 @@ class RawTooLargeToDecodeError(RawLimitError):
     """
 
     parser_code = "too_large_to_decode"
+    parser_keeps = True
 
     def __init__(self, held: int, limit: int, *, point_ordered: bool) -> None:
         if point_ordered:
@@ -161,6 +190,10 @@ class RawPlotHeader:
     index: int
     header_offset: int
     encoding: str
+    #: The codec the header's text reads with (``header_text_codec``):
+    #: ``encoding``, or ``WHOLE_BYTE_CP1252`` for an 8-bit header that is not
+    #: UTF-8. The payload is read with ``encoding`` either way.
+    text_codec: str
     fields: tuple[tuple[str, str], ...]
     plot_name: str
     flags: tuple[str, ...]
@@ -188,12 +221,21 @@ class RawPlotHeader:
         return self.variables[0].declared_type if self.variables else ""
 
 
+#: The declared types of a stepped value: LTspice declares a stepped parameter
+#: ``param``, a stepped temperature ``temperature``, and the axis of a run
+#: stepped over a diode's model parameter with the model's kind, ``d``
+#: (recorded: ``raw/step_ac_one_freq``, ``raw/step_temp_op``,
+#: ``raw/layout_grid_op_model``). ``trace_names.DECLARED_TYPES`` reads a trace
+#: of each as a stepped value with no unit.
+STEPPED_VALUE_TYPES = ("param", "temperature", "d")
+
+
 def leading_parameters(plot: RawPlotHeader) -> list[int]:
     """The variables a stepped plot opens with that hold the stepped parameters
-    (LTspice declares them ``param``, and a stepped temperature ``temperature``)."""
+    (those of a type in :data:`STEPPED_VALUE_TYPES`)."""
     leading: list[int] = []
     for variable in plot.variables:
-        if variable.declared_type.casefold() not in ("param", "temperature"):
+        if variable.declared_type.casefold() not in STEPPED_VALUE_TYPES:
             break
         leading.append(variable.index)
     return leading
@@ -209,7 +251,14 @@ STEPPED_TEMPERATURE = "temp"
 
 def step_parameter_name(variable: RawVariable) -> str:
     """The name a leading parameter variable's values are stepped under, as
-    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`)."""
+    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`).
+
+    A step over a model's parameter keeps the raw's name, the parameter
+    alone (``is``), though the log of a run that stores a sweep a step names
+    it by model too (``dm(is)``): the raw does not say which model it steps,
+    and the log of a run that stores one point a step has no ``.step`` line
+    to say it (recorded: ``raw/layout_grid_op_model``). Either name selects
+    the step (``step_values.step_axis_key``)."""
     if variable.declared_type.casefold() == "temperature":
         return STEPPED_TEMPERATURE
     return variable.name
@@ -276,6 +325,36 @@ _LT_REAL_PLOTS = {
 _REPEATED_FIELDS = frozenset({"backannotation"})
 
 
+_UTF16 = ("utf-16-le", "utf-16-be")
+#: The line that ends a plot header and starts its payload.
+_DATA_MARKER = re.compile(rb"(?im)^(?:binary|values):")
+#: Bytes read at a time while looking for the end of a header: a header is a
+#: few lines plus one per variable, so most end inside the first read.
+_HEADER_PEEK_BYTES = 8 * 1024
+
+
+def _undecodable(encoding: str, header: bool, exc: UnicodeDecodeError) -> str:
+    """Why a line of a raw cannot be read as text, and what makes it readable."""
+    if encoding in _UTF16:
+        return (
+            f"invalid header/text payload encoding: the line is not well-formed "
+            f"{encoding.upper()} ({exc.reason}), so the file is damaged; run the "
+            "simulation again to write it afresh"
+        )
+    if header:
+        return (
+            f"invalid header/text payload encoding: the file starts with a UTF-8 "
+            f"byte-order mark but its header is not UTF-8 ({exc.reason}); no "
+            "supported simulator writes such a file, so it was damaged or edited "
+            "after the run; run the simulation again to write it afresh"
+        )
+    return (
+        f"invalid header/text payload encoding: a Values: payload line holds a "
+        f"byte that is not text ({exc.reason}), so the file is damaged; run the "
+        "simulation again to write it afresh"
+    )
+
+
 class _Scanner:
     def __init__(self, handle: BinaryIO, size: int, limits: RawLimits) -> None:
         self.handle = handle
@@ -309,13 +388,50 @@ class _Scanner:
                 self.check_limit("header_bytes", self.header_bytes)
                 return encoding
         self.handle.seek(start)
-        raise self.error(RawHeaderError, "invalid encoding or missing Title: at plot boundary")
+        raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
+
+    def header_text_codec(self, start: int, encoding: str) -> str:
+        """The codec the text of the plot header that starts at ``start`` reads
+        with, the scanner left where it was.
+
+        A header is text the simulator copied from the deck (ngspice's
+        ``Title:`` is the deck's first line; XVII's ``Plotname`` of a noise
+        analysis holds 0xBD), so it is read as a deck holding the same bytes
+        is (``encoding.eight_bit_codec``): UTF-8 where all of it
+        is, else every byte as Windows-1252 reads it. The whole header up to
+        its ``Binary:``/``Values:`` line is judged at once, as a deck is, and
+        never the payload after it. A UTF-16 header and one behind a UTF-8
+        mark keep ``encoding``, as a deck with that mark does.
+        """
+        if encoding != "utf-8":
+            return encoding
+        resume = self.handle.tell()
+        room = self.limits.header_bytes - self.header_bytes + (resume - start)
+        self.handle.seek(start)
+        window = bytearray()
+        end = None
+        while len(window) < room:
+            chunk = self.handle.read(min(_HEADER_PEEK_BYTES, room - len(window)))
+            if not chunk:
+                break
+            searched = max(0, len(window) - len(b"values:"))
+            window += chunk
+            found = _DATA_MARKER.search(window, searched)
+            if found is not None:
+                end = found.start()
+                break
+        self.handle.seek(resume)
+        if end is None:
+            # The header goes on past what may be read: its complete lines
+            # decide, and the header limit refuses the rest.
+            end = window.rfind(b"\n") + 1
+        return eight_bit_codec(bytes(window[:end]), encoding)
 
     def line(self, encoding: str, *, header: bool = False) -> str:
         budget = self.limits.line_bytes
         if header:
             budget = min(budget, self.limits.header_bytes - self.header_bytes)
-        if encoding == "utf-8":
+        if encoding not in _UTF16:
             data = self.handle.readline(min(budget + 1, self.size - self.handle.tell()))
         else:
             # Read code units, not text-mode lines: UTF-16 LE's LF ends in
@@ -332,25 +448,25 @@ class _Scanner:
             self.header_bytes += len(data)
             self.check_limit("header_bytes", self.header_bytes)
         if not data or not data.endswith("\n".encode(encoding)):
-            raise self.error(RawHeaderError, "truncated line or missing line ending")
+            raise self.error(RawHeaderRefused, "truncated line or missing line ending")
         try:
-            text = data.decode(encoding, errors="strict").removesuffix("\n").removesuffix("\r")
+            text = data.decode(encoding).removesuffix("\n").removesuffix("\r")
         except UnicodeDecodeError as exc:
-            raise self.error(RawHeaderError, "invalid header/text payload encoding") from exc
+            raise self.error(RawHeaderError, _undecodable(encoding, header, exc)) from exc
         if any(ord(char) < 32 and char != "\t" for char in text):
-            raise self.error(RawHeaderError, "invalid control character in header/text payload")
+            raise self.error(RawHeaderRefused, "invalid control character in header/text payload")
         return text
 
     def integer(self, text: str, name: str, maximum: int, *, positive: bool = True) -> int:
         if not _INTEGER.fullmatch(text):
-            raise self.error(RawHeaderError, f"invalid {name}: expected decimal integer")
+            raise self.error(RawHeaderRefused, f"invalid {name}: expected decimal integer")
         digits = text.lstrip("0") or "0"
         bound = str(maximum)
         if len(digits) > len(bound) or (len(digits) == len(bound) and digits > bound):
             raise self.error(RawLimitError, f"{name} limit exceeded")
         value = int(digits)
         if positive and value == 0:
-            raise self.error(RawHeaderError, f"invalid {name}: expected positive count")
+            raise self.error(RawHeaderRefused, f"invalid {name}: expected positive count")
         return value
 
     def text_payload(
@@ -387,7 +503,7 @@ class _Scanner:
                         not sep
                         or self.integer(number, "point index", points, positive=False) != point
                     ):
-                        raise self.error(RawHeaderError, "invalid text payload point index")
+                        raise self.error(RawHeaderRefused, "invalid text payload point index")
                     line = line.strip()
                 parts = line.split(",")
                 expected = 2 if width == 16 else 1
@@ -395,7 +511,7 @@ class _Scanner:
                     len(parts) != expected and not (width == 16 and len(parts) == 1)
                 ):
                     raise self.error(
-                        RawHeaderError,
+                        RawHeaderRefused,
                         f"invalid numeric text payload at point {point}, variable {index}: "
                         f"{line[:60]!r}",
                     )
@@ -417,7 +533,7 @@ class _Scanner:
         for index, (real, complex_) in enumerate(zip(real_at, complex_at, strict=True)):
             if real is not None and complex_ is not None:
                 raise self.error(
-                    RawHeaderError,
+                    RawHeaderRefused,
                     f"variable {index} ({variables[index].name}) of this complex plot is "
                     f"real at point {real} and complex at point {complex_}",
                 )
@@ -489,6 +605,7 @@ def _resolve_dialect(
             encoding == "utf-8"
             and fields["plotname"] == "Noise Spectral Density Curves"
             and flags == ["real"]
+            and variables
             and variables[0].name == "frequency"
             and "grid=3" in variables[0].attributes
             and any(v.declared_type == "voltage-density" for v in variables[1:])
@@ -504,7 +621,7 @@ def _layout(
     flag_set = set(flags)
     if len(flags) != len(flag_set) or len(flag_set & {"real", "complex"}) != 1:
         raise scanner.error(
-            RawHeaderError,
+            RawHeaderRefused,
             "invalid Flags: require exactly one of real/complex, without duplicates",
         )
     unknown = flag_set - _FLAGS
@@ -513,7 +630,7 @@ def _layout(
             RawLayoutError, f"unsupported layout flags: {', '.join(sorted(unknown))}"
         )
     if "log" in flags and "linear" in flags:
-        raise scanner.error(RawHeaderError, "invalid Flags: log and linear conflict")
+        raise scanner.error(RawHeaderRefused, "invalid Flags: log and linear conflict")
     plot = fields["plotname"].lower()
     # Under .options numdgt above 6 LTspice also marks an AC plot double, and
     # stores it as it stores any complex plot, 16 bytes a value (recorded as
@@ -547,36 +664,70 @@ def _layout(
     return widths, "trace" if "fastaccess" in flags else "point"
 
 
+def _read_variables(
+    scanner: _Scanner, encoding: str, count: int
+) -> tuple[list[RawVariable], str]:
+    """The ``count`` variable rows after ``Variables:`` and the storage the
+    marker after them names (``binary`` or ``values``)."""
+    variables: list[RawVariable] = []
+    names: set[str] = set()
+    for index in range(count):
+        parts = scanner.line(encoding, header=True).lstrip().split("\t")
+        if len(parts) < 3 or not parts[1] or not parts[2]:
+            raise scanner.error(RawHeaderRefused, f"invalid variable row {index}")
+        if scanner.integer(parts[0], "variable index", count, positive=False) != index:
+            raise scanner.error(RawHeaderRefused, f"inconsistent variable index at row {index}")
+        if parts[1] in names:
+            raise scanner.error(RawHeaderRefused, f"duplicate variable name at row {index}")
+        names.add(parts[1])
+        variables.append(RawVariable(index, parts[1], parts[2], tuple(parts[3:])))
+    marker = scanner.line(encoding, header=True).lower()
+    if marker not in ("binary:", "values:"):
+        raise scanner.error(
+            RawHeaderRefused, "variable count mismatch or missing Binary:/Values: marker"
+        )
+    return variables, marker[:-1]
+
+
 def _read_plot(
     scanner: _Scanner, explicit: str | None, producing: str | None, previous: str | None
 ) -> RawPlotHeader:
     start = scanner.handle.tell()
     encoding = scanner.encoding()
+    text_codec = scanner.header_text_codec(start, encoding)
     original_fields: list[tuple[str, str]] = []
     header: dict[str, str] = {}
     while True:
-        line = scanner.line(encoding, header=True)
+        line = scanner.line(text_codec, header=True)
         key, sep, value = line.partition(":")
         key = key.strip()
         normalized = key.lower()
         if not sep or not key or (normalized in header and normalized not in _REPEATED_FIELDS):
-            raise scanner.error(RawHeaderError, "invalid or duplicate header field")
+            raise scanner.error(RawHeaderRefused, "invalid or duplicate header field")
         if not header and key != "Title":
-            raise scanner.error(RawHeaderError, "missing Title: at plot boundary")
+            raise scanner.error(RawHeaderRefused, "missing Title: at plot boundary")
         header[normalized] = value.strip()
         if normalized == "variables":
             if value.strip():
                 raise scanner.error(
-                    RawHeaderError, "Variables: must introduce indexed variable rows"
+                    RawHeaderRefused, "Variables: must introduce indexed variable rows"
                 )
             break
         original_fields.append((key, value.strip()))
     for required in ("title", "plotname", "flags", "no. variables", "no. points"):
         if required not in header or (required != "title" and not header[required]):
-            raise scanner.error(RawHeaderError, f"missing or empty header field {required}")
+            raise scanner.error(RawHeaderRefused, f"missing or empty header field {required}")
     count = scanner.integer(
-        header["no. variables"], "No. Variables / variables", scanner.limits.variables
+        header["no. variables"],
+        "No. Variables / variables",
+        scanner.limits.variables,
+        positive=scanner.plot_index > 0,
     )
+    if count == 0:
+        raise scanner.error(
+            RawHoldsNoSignalError,
+            "the first plot declares no variable (No. Variables: 0): it holds no signal",
+        )
     # A count past the points limit is still read here, so that a plot too long
     # for one read is refused below by the numbers it holds, which says what
     # reads less; the limit on points is held after that.
@@ -588,24 +739,7 @@ def _read_plot(
     )
     if points == 0:
         raise scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
-    variables: list[RawVariable] = []
-    names: set[str] = set()
-    for index in range(count):
-        parts = scanner.line(encoding, header=True).lstrip().split("\t")
-        if len(parts) < 3 or not parts[1] or not parts[2]:
-            raise scanner.error(RawHeaderError, f"invalid variable row {index}")
-        if scanner.integer(parts[0], "variable index", count, positive=False) != index:
-            raise scanner.error(RawHeaderError, f"inconsistent variable index at row {index}")
-        if parts[1] in names:
-            raise scanner.error(RawHeaderError, f"duplicate variable name at row {index}")
-        names.add(parts[1])
-        variables.append(RawVariable(index, parts[1], parts[2], tuple(parts[3:])))
-    marker = scanner.line(encoding, header=True).lower()
-    if marker not in ("binary:", "values:"):
-        raise scanner.error(
-            RawHeaderError, "variable count mismatch or missing Binary:/Values: marker"
-        )
-    storage = marker[:-1]
+    variables, storage = _read_variables(scanner, text_codec, count)
     resolved, evidence = _resolve_dialect(
         scanner, header, tuple(variables), encoding, explicit, producing, previous
     )
@@ -621,7 +755,7 @@ def _read_plot(
         end = payload_offset + numeric_bytes
         if end > scanner.size:
             raise scanner.error(
-                RawHeaderError, "truncated binary payload; declared layout exceeds input bytes"
+                RawHeaderRefused, "truncated binary payload; declared layout exceeds input bytes"
             )
         scanner.handle.seek(end)
     else:
@@ -635,6 +769,7 @@ def _read_plot(
         index=scanner.plot_index,
         header_offset=start,
         encoding=encoding,
+        text_codec=text_codec,
         fields=tuple(original_fields),
         plot_name=header["plotname"],
         flags=tuple(header["flags"].split()),
@@ -699,11 +834,68 @@ def preflight_raw(
             if plot.storage == "values":
                 scanner.skip_text_separators(plot.encoding)
         if not plots:
-            raise RawHeaderError("RAW input contains no complete plots")
+            raise RawHeaderRefused("RAW input contains no complete plots")
         final = os.fstat(handle.fileno())
         if (initial.st_size, initial.st_mtime_ns) != (final.st_size, final.st_mtime_ns):
             raise RawHeaderError("RAW input changed during preflight; use an immutable snapshot")
     return RawHeader(initial.st_size, scanner.header_bytes, scanner.numeric_bytes, tuple(plots))
+
+
+def first_plot_names(
+    path: str | Path,
+    *,
+    limits: RawLimits,
+    dialect: str | None = None,
+    producing_dialect: str | None = None,
+) -> tuple[str, str | None]:
+    """The run a raw's first plot names (its ``Title:``) and the simulator that
+    wrote it, read from the first plot's header fields alone, within
+    ``limits.header_bytes``: what a read of the log beside a raw needs to ask
+    whether that log is the raw's (``log_pairing.pair_log``) without decoding
+    the raw. The simulator is the one a decoding read of the raw takes
+    (``_resolve_dialect``, from the arguments, the ``Command`` field or the
+    layout of the first plot), None when that cannot be told: the variable
+    rows cannot be read, or nothing names one simulator.
+
+    Raises:
+        RawHeaderError: The file opens with no readable ``Title:`` line, or
+            its header ends before the ``Variables:`` line.
+        OSError: The file cannot be read.
+    """
+    explicit = _dialect_argument(dialect, "dialect")
+    producing = _dialect_argument(producing_dialect, "producing_dialect")
+    with Path(path).open("rb") as handle:
+        scanner = _Scanner(handle, os.fstat(handle.fileno()).st_size, limits)
+        if scanner.size == 0:
+            raise RawHoldsNoPointError("RAW input is empty: it holds no point")
+        encoding = scanner.encoding()
+        text_codec = scanner.header_text_codec(0, encoding)
+        fields: dict[str, str] = {}
+        while True:
+            line = scanner.line(text_codec, header=True)
+            key, _, value = line.partition(":")
+            normalized = key.strip().lower()
+            if normalized == "variables":
+                break
+            fields.setdefault(normalized, value.strip())
+        # The rows matter only to a layout profile; a header whose rows cannot
+        # be read still names its writer in ``Command``.
+        variables: list[RawVariable] = []
+        try:
+            count = scanner.integer(
+                fields.get("no. variables", ""), "No. Variables", scanner.limits.variables
+            )
+            variables, _ = _read_variables(scanner, text_codec, count)
+        except RawHeaderError:
+            pass
+        try:
+            resolved, _ = _resolve_dialect(
+                scanner, fields, tuple(variables), encoding, explicit, producing, None
+            )
+        except (RawHeaderError, KeyError):
+            # The title is read; which simulator wrote the raw is not told.
+            return fields["title"], None
+    return fields["title"], resolved
 
 
 def select_traces(header: RawHeader, kept: Sequence[Sequence[int]]) -> RawHeader:

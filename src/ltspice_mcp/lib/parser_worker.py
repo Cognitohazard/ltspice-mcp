@@ -18,33 +18,47 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.lib.log_pairing import (
+    LogPairing,
+    pair_log,  # noqa: TID251 - the one call, once per capture of a raw and a log
+)
 from ltspice_mcp.lib.log_types import LogLimits
 from ltspice_mcp.lib.parser_capture import (
     EXISTING_CACHE_KEYS,
+    CapturedInputs,
     SourceFiles,
     capture_inputs,
     parser_cache_key,
 )
 from ltspice_mcp.lib.raw_header import (
     RawHeader,
+    RawHeaderError,
     RawLimits,
     RawTooLargeError,
     RawTooLargeToDecodeError,
+    first_plot_names,
     preflight_raw,
     select_traces,
 )
 from ltspice_mcp.lib.store import is_sha256, parser_file_in
 
 
+class InputRefused(ValueError):
+    """A request or source this worker refuses before it reads anything: the
+    worker stays as clean as a new one, so its tree is kept."""
+
+    parser_keeps = True
+
+
 def _positive(value: Any, name: str) -> int:
     if type(value) is not int or value <= 0:
-        raise ValueError(f"{name} must be a finite positive integer")
+        raise InputRefused(f"{name} must be a finite positive integer")
     return value
 
 
 def _source_files(value: Any) -> SourceFiles:
     if not isinstance(value, dict) or set(value) != {"raw", "log", "console"}:
-        raise ValueError("Parser sources must name raw, log and console roles")
+        raise InputRefused("Parser sources must name raw, log and console roles")
     paths = {}
     for role, name in value.items():
         if name is None:
@@ -52,7 +66,7 @@ def _source_files(value: Any) -> SourceFiles:
         elif isinstance(name, str) and Path(name).is_absolute():
             paths[role] = Path(name)
         else:
-            raise ValueError("Parser sources must be admitted absolute paths or absent")
+            raise InputRefused("Parser sources must be admitted absolute paths or absent")
     return SourceFiles(**paths)
 
 
@@ -77,21 +91,21 @@ def _chosen_request(value: Any) -> _Chosen | None:
         "plot_index",
         "decode_bytes",
     }:
-        raise ValueError(
+        raise InputRefused(
             "Parser chosen read must name signals, window, plot_index and decode_bytes"
         )
     signals, window = value["signals"], value["window"]
     if signals is None and window is None:
-        raise ValueError("Parser chosen read must choose signals or a window")
+        raise InputRefused("Parser chosen read must choose signals or a window")
     if signals is not None and (
         not isinstance(signals, list)
         or not 0 < len(signals) <= 64
         or any(not isinstance(item, str) or not 0 < len(item) <= 256 for item in signals)
     ):
-        raise ValueError("Parser signals must be 1 to 64 names of up to 256 characters")
+        raise InputRefused("Parser signals must be 1 to 64 names of up to 256 characters")
     plot_index = value["plot_index"]
     if type(plot_index) is not int or plot_index < 0:
-        raise ValueError("Parser plot_index must be a nonnegative integer")
+        raise InputRefused("Parser plot_index must be a nonnegative integer")
     decode_bytes = _positive(value["decode_bytes"], "decode_bytes")
     return _Chosen(signals, _window(window), plot_index, decode_bytes)
 
@@ -110,10 +124,12 @@ def _window(value: Any) -> tuple[float | None, float | None] | None:
         )
         or any(bound is not None and not math.isfinite(bound) for bound in value)
     ):
-        raise ValueError("Parser window must be [start, end] of finite numbers, one open at most")
+        raise InputRefused(
+            "Parser window must be [start, end] of finite numbers, one open at most"
+        )
     start, end = value
     if start is not None and end is not None and start >= end:
-        raise ValueError("Parser window must start before it ends")
+        raise InputRefused("Parser window must start before it ends")
     return (None if start is None else float(start), None if end is None else float(end))
 
 
@@ -128,15 +144,18 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         "limits",
         "chosen",
         "existing_cache_keys",
+        "check_log_pairing",
     }
     if set(request) != expected or type(request["version"]) is not int or request["version"] != 1:
-        raise ValueError("Unsupported parser request shape")
+        raise InputRefused("Unsupported parser request shape")
     if request["op"] not in {"load_raw", "load_logs"}:
-        raise ValueError("Unsupported parser operation")
+        raise InputRefused("Unsupported parser operation")
     require_raw = request["op"] == "load_raw"
+    if type(request["check_log_pairing"]) is not bool:
+        raise InputRefused("check_log_pairing must be a boolean")
     sources = _source_files(request["sources"])
     if require_raw and sources.raw is None:
-        raise ValueError("RAW parsing requires a raw source")
+        raise InputRefused("RAW parsing requires a raw source")
     limits = request["limits"]
     if not isinstance(limits, dict) or set(limits) != {
         "raw",
@@ -144,11 +163,11 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         "step_rows",
         "metadata_bytes",
     }:
-        raise ValueError("Parser limits must be explicit and complete")
+        raise InputRefused("Parser limits must be explicit and complete")
     raw_limits = RawLimits(**limits["raw"])
     chosen = _chosen_request(request["chosen"])
     if chosen is not None and not require_raw:
-        raise ValueError("Only a RAW read chooses signals")
+        raise InputRefused("Only a RAW read chooses signals")
     log_limits = LogLimits(**limits["log"])
     step_rows = _positive(limits["step_rows"], "step_rows")
     metadata_bytes = _positive(limits["metadata_bytes"], "metadata_bytes")
@@ -158,7 +177,7 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         or len(keys) > EXISTING_CACHE_KEYS
         or any(not is_sha256(key) for key in keys)
     ):
-        raise ValueError("Parser cache keys must be bounded content identities")
+        raise InputRefused("Parser cache keys must be bounded content identities")
     captured = capture_inputs(
         sources,
         directory,
@@ -196,12 +215,27 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         producing_dialect=request["producing_dialect"],
         limits=limits,
         chosen=None if chosen is None else request["chosen"],
+        check_log_pairing=request["check_log_pairing"],
     )
     result: dict[str, Any] = {"version": 1, "status": "cached", "cache_key": key}
     if key not in keys:
         from ltspice_mcp.lib.log_decode import decode_logs
 
-        result["logs"] = decode_logs(captured, directory, limits=log_limits)
+        names = _raw_names(captured, directory, header, raw_limits, request)
+
+        def pair(log_text: str) -> LogPairing:
+            if names is None:
+                # The raw could not be read far enough to name its run.
+                if not request["check_log_pairing"]:
+                    return LogPairing("not_checked", "check_off")
+                return LogPairing("not_checked", "raw_names_no_run")
+            return pair_log(names[0], names[1], log_text, enabled=request["check_log_pairing"])
+
+        has_raw = any(item.role == "raw" for item in captured.files)
+        result["logs"] = decode_logs(
+            captured, directory, limits=log_limits, pair=pair if has_raw else None
+        )
+        pairing = result["logs"].get("log_pairing")
         result["raw"] = None
         if require_raw:
             from ltspice_mcp.lib.raw_decode import AxisWindow, decode_raw, numbers_held
@@ -216,6 +250,7 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
                 step_log_bytes=log_limits.log_bytes,
                 step_rows=step_rows,
                 preflight=header,
+                log_of_other_run=pairing is not None and pairing["status"] == "other_run",
                 chosen=None if chosen is None else _cut(header, chosen, raw_limits, numbers_held),
                 window=None
                 if chosen is None or chosen.window is None
@@ -226,6 +261,32 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
     if len(payload) > metadata_bytes:
         raise ValueError("Parser result metadata exceeds its byte limit")
     parser_file_in(directory, "result.json").write_bytes(payload)
+
+
+def _raw_names(
+    captured: CapturedInputs,
+    directory: Path,
+    header: RawHeader | None,
+    limits: RawLimits,
+    request: dict[str, Any],
+) -> tuple[str, str | None] | None:
+    """The run the captured raw's first plot names and the simulator that wrote
+    it, from the preflight a RAW read ran, else from the first plot's header
+    fields alone; None when the raw cannot be read that far."""
+    if header is not None:
+        plot = header.plots[0]
+        return dict(plot.fields).get("Title", ""), plot.dialect
+    if not any(item.role == "raw" for item in captured.files):
+        return None
+    try:
+        return first_plot_names(
+            parser_file_in(directory, "input.raw"),
+            limits=limits,
+            dialect=request["dialect"],
+            producing_dialect=request["producing_dialect"],
+        )
+    except (RawHeaderError, OSError):
+        return None
 
 
 def _cut(
