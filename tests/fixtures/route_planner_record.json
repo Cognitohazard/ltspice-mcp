@@ -245,16 +245,16 @@
   },
   "refused: Refused to connect PIN to (#,#):\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
    "from": "V1.-",
-   "refused": "Refused to connect V1.- to (64,240):\n  Route touches the net label '0' at (0,96), on net '0': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/sheet_part_names.asc",
+   "refused": "Refused to connect V1.- to (224,160):\n  Route touches the net label '0' at (0,96), on net '0': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
    "to": {
-    "x": 64,
-    "y": 240
+    "x": 224,
+    "y": 160
    },
    "waypoints": [
     {
      "x": 0,
-     "y": 240
+     "y": 160
     }
    ]
   },
@@ -455,6 +455,31 @@
     {
      "x": 2144,
      "y": 1664
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to (#,#):\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.+",
+   "refused": "Refused to connect V1.+ to (0,96):\n  Wire passes through V1.- at (0,32): will create unintended connection\n  Route touches the end of the wire (0,16)->(96,16) at (0,16), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": {
+    "x": 0,
+    "y": 96
+   },
+   "waypoints": []
+  },
+  "refused: Refused to connect PIN to (#,#):\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.+",
+   "refused": "Refused to connect V1.+ to (224,160):\n  Wire passes through V1.- at (0,32): will create unintended connection\n  Route touches the end of the wire (0,16)->(96,16) at (0,16), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '0' at (0,96), on net '0': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": {
+    "x": 224,
+    "y": 160
+   },
+   "waypoints": [
+    {
+     "x": 0,
+     "y": 160
     }
    ]
   },
@@ -1212,6 +1237,13 @@
    "to": "T1.R2",
    "waypoints": []
   },
+  "refused: Refused to connect PIN to PIN:\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.+",
+   "refused": "Refused to connect V1.+ to V1.-:\n  Route touches the end of the wire (0,16)->(96,16) at (0,16), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": "V1.-",
+   "waypoints": []
+  },
   "refused: Refused to connect PIN to PIN:\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
    "from": "V1.+",
    "refused": "Refused to connect V1.+ to V1.-:\n  Route touches the end of the wire (0,16)->(112,16) at (0,16), on net 'vdd': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
@@ -1327,6 +1359,18 @@
     {
      "x": 1008,
      "y": 240
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to PIN:\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.+",
+   "refused": "Refused to connect V1.+ to R1.2:\n  Wire passes through V1.- at (0,32): will create unintended connection\n  Route touches the end of the wire (0,16)->(96,16) at (0,16), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": "R1.2",
+   "waypoints": [
+    {
+     "x": 0,
+     "y": 48
     }
    ]
   },
@@ -2240,6 +2284,18 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to net:NAME:\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.-",
+   "refused": "Refused to connect V1.- to net:loose:\n  Route touches the net label '0' at (0,96), on net '0': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": "net:loose",
+   "waypoints": [
+    {
+     "x": 0,
+     "y": 160
+    }
+   ]
+  },
   "refused: Refused to connect PIN to net:NAME:\n  Wire overlap at x=# between y=# and y=#: will create unintended junction\n\nFix the route with different waypoints to avoid these issues.": {
    "from": "R2.2",
    "refused": "Refused to connect R2.2 to net:d:\n  Wire overlap at x=800 between y=400 and y=400: will create unintended junction\n\nFix the route with different waypoints to avoid these issues.",
@@ -2321,6 +2377,18 @@
     {
      "x": -16,
      "y": 192
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME:\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": {
+   "from": "V1.+",
+   "refused": "Refused to connect V1.+ to net:loose:\n  Wire passes through V1.- at (0,32): will create unintended connection\n  Route touches the end of the wire (0,16)->(96,16) at (0,16), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '0' at (0,96), on net '0': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.",
+   "sheet": "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc",
+   "to": "net:loose",
+   "waypoints": [
+    {
+     "x": 0,
+     "y": 160
     }
    ]
   },
@@ -6847,6 +6915,50 @@
     "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component U# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 12,
     "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component X# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
     "routed": 30
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc": {
+   "asked_sha256": "3b2e2b1c1fc742881f12072a950887ba4a722beff2ce75bc7819556b6674ff88",
+   "order": "8 15 8 7 15 15 7 9 15 2 0 0 8 15 8 7 9 15 7 15 15 2 0 0 7 15 15 7 15 9 10 15 10 2 0 0 7 15 9 7 15 15 10 15 10 2 0 0 1 1 1 1 1 1 1 1 1 1 1 1 14 15 12 14 15 11 14 15 13 14 15 15 4 4 15 15 2 6 2 15 2 4 2 16 2 6 2 15 2 5 2 3 2 6 2 15",
+   "proposals": 96,
+   "sha256": "427efc1fd2ae3631557c03e5863a771bbcd468d61fb100657dc8d4ac2be95587",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 14,
+    "refused: Refused to connect PIN to (#,#):\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect PIN to (#,#):\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 3,
+    "refused: Refused to connect PIN to (#,#):\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 3,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 8,
+    "refused: Refused to connect PIN to PIN:\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN:\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "refused: Refused to connect PIN to net:NAME:\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect PIN to net:NAME:\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n  Route touches the net label '\u2026' at (#,#), on net '\u2026': LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect PIN to net:NAME: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 1,
+    "refused: Refused to connect net:NAME to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "routed": 26,
+    "routed: joins its net by label": 1
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/label_on_nothing_absent.asc": {
+   "asked_sha256": "eab607396f542996f4a0ba5209739099f839f05ac78bdc805924a518fee294f5",
+   "order": "6 9 6 5 9 9 5 7 9 2 0 0 6 9 6 5 7 9 5 9 9 2 0 0 5 9 9 5 9 7 8 9 8 2 0 0 5 9 7 5 9 9 8 9 8 2 0 0 1 1 1 1 1 1 1 1 1 1 1 1 3 3 9 9 2 4 2 9 2 3 2 10 2 4 2 9",
+   "proposals": 76,
+   "sha256": "213967ef3b95aa7b8bb32cc7d04737ce121048d262ee34193b2a57530b97841a",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 10,
+    "refused: Refused to connect PIN to (#,#):\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 3,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 8,
+    "refused: Refused to connect PIN to PIN:\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN:\n  Wire passes through PIN at (#,#): will create unintended connection\n  Route touches the end of the wire (#,#)->(#,#) at (#,#), on a wire no pin or label is on: LTspice joins wiring wherever it touches, so this would merge that net. Reroute around it.\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "routed": 20,
+    "routed: joins its net by label": 1
    }
   },
   "fixtures/ltspice_recorded/inputs/export/load_name_op.asc": {

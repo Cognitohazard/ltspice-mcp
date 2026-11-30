@@ -947,9 +947,9 @@ The data files a deck reads are staged with it: on LTspice a source's
 `filesource` model's `file=`. A relative path is read from the deck's folder,
 as both simulators read it, for a card in an included file too on ngspice; on
 LTspice such a card in an included file is refused (`data_file_unestablished`),
-since which folder LTspice reads it from is not recorded. The file is copied
-byte for byte and the staged card names the copy by its absolute path, which
-an LTspice run reports as not recorded (`data_path_unrecorded`). A data file
+since LTspice 26 reads it from the included file's folder and LTspice XVII from
+the deck's. The file is copied byte for byte and the staged card names the copy
+by its absolute path, which both LTspice builds read, quoted or not. A data file
 named by an absolute path is read where it is: the manifest marks it `live:
 true` and an observation (`live_data_file`) reports it. A data file that does
 not exist (`data_file_missing`) or lies outside `[security] allowed_paths`
@@ -1619,7 +1619,10 @@ way. A stepped run's row has `stats`, with `failed_measurements` and
 `unreadable` over all its steps.
 
 `step` and `all_steps` apply to the whole call, so every recipe reads the same
-iteration. `run_experiments`' attached `analyze` block takes
+iteration. With neither, a recipe that reads a results file reads its first
+step, and when any source read that way holds more than one step a
+`first_step_read` observation (kind `coverage`) names each with its step count
+(`evidence.step_counts`). `run_experiments`' attached `analyze` block takes
 the same two arguments (§3.1). Both are part of the request a stored answer
 answers, so a page reads the steps its first reply read.
 
@@ -1639,7 +1642,7 @@ answers, so a page reads the steps its first reply read.
   names. A path that no row on the page reaches is reported in `warnings`
   with the keys that are there.
 - `include.fields` changes only the row view. A fact a row's value states
-  (`failed_measurements`, `not_finite`, `unreadable`, `answer_unknown`,
+  (`failed_measurements`, `unreadable`, `answer_unknown`,
   `not_established`, `printed_once`, `diagnostics`, `diagnostics_coverage`)
   is kept by the lean row and by any `include.fields`.
 - Every recipe of a call is evaluated in it, and its complete answer is
@@ -2297,6 +2300,11 @@ directives all match. Beside a false one, `structurally_equivalent`
 says whether the wiring matched and `directives_equivalent` whether the
 directives did, and `directives_added` and `directives_removed` list the
 directives only this circuit has and those only the reference has.
+A reference that more than one card of one scope carries (compared under
+`fold_name`), in the deck or in a definition of a file it includes, makes
+`equivalent` false, since which card stands for which is not known;
+`repeated_references` names each with its `side`, its lines, inside a
+definition its `subcircuit`, and, when an included file holds it, that `file`.
 In either mode `values_read_otherwise` summarizes the values of each side's
 files that an LTspice build the session may run reads as another number than
 the comparison does, one summary per build and kind of reading (see
@@ -2313,7 +2321,8 @@ own. An entry inside a definition says which: a string ends in
 two elements. It does not compare nodes, and its `not_compared` says so in the
 data; it also names a definition either deck gives more than once in one
 scope, which it does not compare on either side (which of them stands for
-which is not known; `equivalent` is then null), and says that included files'
+which is not known; `equivalent` is then null), likewise a reference more than
+one card of one scope carries, and says that included files'
 cards are not read when a deck includes one. The modes differ on a deck they
 cannot read.
 `equivalence` returns a compare failure with no `comparison` block, while
@@ -2505,7 +2514,10 @@ cursors where listed:
     pin name or, failing that,
     the pin's 1-based SpiceOrder; on a netlist it is a 1-based terminal number,
     and a name after one of the deck's references (`M1.D`) is refused as
-    `invalid_at` unless a node is called that.
+    `invalid_at` unless a node is called that. A reference more than one
+    of the deck's own cards carries is refused as `invalid_at`, naming its
+    lines; a net query lists every such card as a member and names the
+    repeat in `repeated_references`.
     A bare NAME is read as net:NAME on both: a net label on a .asc, a node
     name on a netlist. A name no label of the sheet carries, or no card of
     the deck's own is on, is refused on both as `not_found` rather
@@ -2516,20 +2528,29 @@ cursors where listed:
 {kind: "components", path, prefix?, detail: "list"|"full", cursor?}
     `prefix` keeps references that start with it, case-insensitively, on
     both a .asc and a netlist: `"M"` for every MOSFET, `"LX"` for LX1, LX2
-    but not L1. It is plain text; a wildcard is refused with the plain
+    but not L1. On a .asc a part's reference is matched as its exported
+    card names it, which starts with its element letter (`Load` on a
+    resistor symbol is `RLoad`, `Q1` with its own `Prefix` X is `XQ1`); a
+    part whose letter is not known, since neither it nor a symbol found
+    for it gives a `Prefix`, is not listed and is named in
+    `letter_unknown`. It is plain text; a wildcard is refused with the plain
     spelling to use. A netlist's components are the cards the simulator
     reads, as the net query's members are: neither the deck's first line,
     its title, nor a card after `.end`. They are the top level's cards; a
     card of a `.subckt` body follows them with `subcircuit`, the names of
-    the bodies it sits in, outermost first, and a reference is one card
-    only within its scope. The cards of a subcircuit defined more than
+    the bodies it sits in, outermost first. A reference given to more
+    than one card of one scope (compared under `fold_name`) is listed once
+    per card, and `repeated_references` names each such reference with
+    its lines and, inside a body, its `subcircuit`. The cards of a subcircuit defined more than
     once in one scope are left out, since no reference there names one
     card, and a warning names it. On a netlist, `detail: "full"` adds each card's
     `nodes`, `model` and `params`, keyed as written (a key given twice in
     one spelling reads as its last copy), and `repeated_params` for a
     parameter the card gives more than once, compared without case: every
     copy as `key=value`, in card order. Which copy a simulator reads is not
-    established
+    established. On a .asc, a part whose symbol has no pins to place says
+    why in `symbol_problem` at either detail: `"not found"`, or a name that
+    two files or folders differing only in letter case could mean, both named
 {kind: "hierarchy", path, simulator: "ltspice"|"ngspice"|"ltspice:<name>", ngbehavior?, instance?, prefix?, cursor?}
     expanded netlist instances; `instance` is an exact reference-segment list
     selecting a subtree, and `prefix` is the `components` rule applied to
@@ -2825,8 +2846,8 @@ Suppression is per call, and `linter_version` is reported in provenance.
 |-|-|-|
 | `save-meas-coverage` | blocking | a `.meas` reads a signal the run's simulator will not store, as the build that runs it reads names (`device_names.deck_signal`). Under a `.save` list (no `.save` saves all (`all`, `*`), names a signal by a pattern, or cannot be read): a signal no `.save` stores. A voltage between two nodes, `V(a,b)`, is its two nodes in both (both builds measure it from a saved `V(a)` and `V(b)`, and `.save V(a,b)` saves both); a voltage against ground, `V(a,0)`, stands as written, since neither build measures it with only `V(a)` saved. A name inside subcircuit instances is stored only in the build's own spelling: LTspice 26 with each instance's X (`xa:xin:mid`), XVII without (`a:in:mid`), ngspice with dots (`xa.xin.mid`); with or without a `.save` list, a `.meas` of a name LTspice spells otherwise, or whose first instance names no instance in either spelling, reads nothing on either build. Names are compared in ASCII case only. Where the build's spelling is not established, the signal is reported by `save-meas-spelling-unestablished` instead |
 | `save-pattern-unrecorded` | warning | any `.save` of the deck names signals by a pattern (`V(*)`, `I(R*)`), no `.save` saves all or cannot be read, and a `.meas` reads a signal no `.save` names: which signals a pattern saves is not recorded, so the signal is reported as not checked rather than refused, whichever kind of signal the pattern names |
-| `save-name-not-stored` | warning | a `.save` name the run's simulator stores nothing for: inside subcircuit instances, LTspice's other build's spelling, a first instance that names no instance in either spelling, or on ngspice a path spelled with colons, which ngspice-42 drops without a word. The finding gives the simulator's own spelling where it is known |
-| `save-meas-spelling-unestablished` | warning | a `.save` or `.meas` name inside subcircuit instances whose reading by the run's simulator is not established, so no rule refuses on it: a dotted path in an LTspice deck, a deck for an LTspice build whose spelling is not recorded or not known, or a first segment that names an instance in both spellings or one exported with a `§` |
+| `save-name-not-stored` | warning | a `.save` name the run's simulator stores nothing for: inside subcircuit instances, LTspice's other build's spelling, a first instance that names no instance in either spelling, on LTspice a top-level node the circuit lacks (a `.save` naming only such nodes stores no signal on LTspice 26 and every signal on XVII), or on ngspice a path spelled with colons, which ngspice-42 drops without a word. The finding gives the simulator's own spelling where it is known |
+| `save-meas-spelling-unestablished` | warning | a `.save` or `.meas` name inside subcircuit instances whose reading by the run's simulator is not established, so no rule refuses on it: a dotted path in an LTspice deck whose first segment does not name an instance with its X (one that does names nothing on either build, so `save-name-not-stored` and `save-meas-coverage` report it), a deck for an LTspice build whose spelling is not recorded or not known, or a first segment that names an instance in both spellings or one exported with a `§` |
 | `meas-subckt-node-unsaved-ltspice` | warning | LTspice, a deck with no `.save` list: a `.meas` of a node inside a subcircuit, spelled as the build stores it, which LTspice keeps only with its "Save subcircuit node voltages" setting, off by default on both builds; the measurement fails without it |
 | `meas-ngspice-batch` | warning | ngspice: the deck runs and only the top-level `.meas` is skipped, which the run reports when it is read |
 | `meas-trig-degrees` | blocking | LTspice: a `.meas` that calls `sin`, `cos`, `tan`, `asin`, `acos`, `atan` or `atan2`, whose angle LTspice 26 and XVII read in degrees on their default settings where a B source reads radians; `verify_circuit`'s `syntax` check reports the same as `meas_trig_degrees` |
@@ -2837,11 +2858,11 @@ Suppression is per call, and `linter_version` is reported in provenance.
 | `meas-function-ltspice` | blocking | refused by LTspice 26 and XVII: `vdb()`, `phase()` or `group_delay()` in a `.meas` |
 | `meas-name-ltspice` | blocking | refused by LTspice 26 and XVII: a `.meas` named `e`, `k`, `pi` or `q`, constants of the expression evaluator |
 | `meas-unclosed-paren-ltspice` | blocking | a `.meas` with a parenthesis left open. LTspice 26 refused the recorded one before the run and ran nothing, and XVII ran that deck without the measurement; any such `.meas` is refused, since LTspice 26's error names the parenthesis, not the form. `verify_circuit`'s `syntax` check reports the same as a `directive_syntax` error, and `edit_schematic` refuses to write it |
-| `lib-section-ltspice` | blocking | refused by LTspice 26 and XVII: a `.lib` line of more than one word that names no file. LTspice reads the rest of the line as one path, quoted or not, so `.lib file section` looks for a file named `file section` and stops; a path holding a space that does exist runs |
+| `lib-section-ltspice` | blocking | refused by LTspice 26 and XVII: a `.lib` line of more than one word that names no file. LTspice reads the rest of the line as one path, quoted or not, so `.lib file section` looks for a file named `file section` and stops; a path holding a space that does exist runs. Also a `.lib` with no section of a file that declares sections: LTspice reads the file's own `.lib tt` as a library file `tt` that does not exist and stops |
 | `step-without-values-ltspice` | blocking | refused by LTspice 26 and XVII: a `.step` with nothing after it, or `.step param <name>` with no values. `edit_schematic` refuses to write it and `verify_circuit`'s `syntax` check reports it |
 | `byte-85-ltspice` | warning | LTspice: a byte 0x85 in an 8-bit deck or include with a card after it on the line, which LTspice 24 and later read as a line break and XVII does not; not reported when the session's LTspice is known to be XVII |
 | `node-control-byte-ltspice` | warning | LTspice: a node name in an 8-bit file containing a byte from 0x80 to 0x9F, a control character to LTspice, which LTspice 26 refuses and XVII saves under a name the server spells differently |
-| `model-missing` | blocking at staging | a missing model; the model token is read after a BJT/JFET/MOSFET area factor or `off`, and before a subckt call's `params:` |
+| `model-missing` | blocking at staging | a missing model; the model token is read after a BJT/JFET/MOSFET area factor or `off`, and before a subckt call's `params:`. On LTspice an M card's model must be a `.model`: a `.subckt` of that name does not count, since both builds refuse the card |
 | `element-arity` | blocking | fewer nodes than terminals |
 | `bsource-value-prefix` | blocking | no `V=`/`I=`, or on LTspice `R=`/`P=` |
 | `value-keyword-ltspice` | blocking | LTspice: `C=`/`L=` as the primary value |
@@ -2854,6 +2875,7 @@ Suppression is per call, and `linter_version` is reported in provenance.
 | `duplicate-param` | warning | an instance, `.model` or `.subckt` card giving one parameter more than once, in any case; which copy the simulator reads is not known, and `verify_circuit` reports the same as `duplicate_parameter` |
 | `subckt-defined-twice` | blocking | a subcircuit name defined more than once at the top level of the deck, which the reader refuses: LTspice 26 (recorded). `verify_circuit`'s `syntax` check reports the same as `subckt_defined_twice`. ngspice (the first) and LTspice XVII (the last of two) run a definition, which every check reads, and get no finding |
 | `subckt-defined-twice-unrecorded` | warning | a subcircuit name defined more than once in one scope, where what the reader does is not recorded: an LTspice build other than 26 and XVII, one whose build is not known yet, QSPICE, Xyce, or for LTspice two definitions inside one subcircuit or more than two of one name. No check reads any of the bodies; `verify_circuit` reports the same as `subckt_defined_twice_unrecorded`. A definition repeated across the deck and an include is not linted |
+| `repeated-reference` | warning | one reference, compared under `fold_name`, on more than one instance card of one scope (the top level, or one `.subckt` body; the same reference in two scopes is not a repeat); the finding names the reference, its lines and its scope. Both recorded LTspice builds stop on two top-level cards of one spelling (`log/err_duplicate_name`); a repeat inside a body, one in two spellings and what ngspice does are not recorded, so the rule says nothing about them. `verify_circuit` reports the same as `shared_reference`, and Monte Carlo mismatch leaves a MOSFET of such a reference out as unsized, naming its lines |
 | `unreadable-card` | warning | a card no rule can split into its parts: an unclosed quote, brace or parenthesis, or a closer with nothing open. The other rules leave it out. On a part, `.subckt` header or `.global` its words count as connected and defined nodes and names, so no rule reports something on a guess about it; a variation or random rule on a part, `.model` or `.param` name a card like it may declare is refused (`ambiguous_target`). It covers the deck and its staged includes, and an include card in a live include, for which `model-missing` then says nothing. What a simulator does with such a card is recorded only for the `.meas` of `meas-unclosed-paren-ltspice`; `verify_circuit` reports the same as `unreadable_card` |
 | `value-suffix-mojibake` | blocking | a suffix showing the file was decoded in an encoding it was not written in, such as the `Âµ` a UTF-8 `µ` becomes under cp1252; the simulator reads the bare number, off by a factor of 1e6 |
 | `value-suffix-nonascii` | warning | any other symbol after a number, such as `10Ω` or `25°C`, read as the bare number, which is usually the intended value. Staging spells a `µ`/`μ` as `u` before the deck is linted; for a deck run elsewhere `verify_circuit` reports it as one observation per file, or as a warning per value when a reader the server knows of (LTspice XVII) would decode the file differently |
@@ -3080,9 +3102,10 @@ were not, and "Samples of … computed the same results at the assign points
 listed for them" when other points differ; on a job with runs still to finish
 it says "so far". At most ten points are listed, in the order the cases ran,
 with `points_truncated` giving how many there are. A produced sample with no
-digest (recorded before samples were compared, or a raw the reader cannot
-walk to its end) at a point with another produced sample is counted in a
-`samples_not_compared` observation. Neither observation appears when every
+digest (recorded before samples were compared, a sample whose results were
+recovered after the process running it stopped, or a raw the reader cannot
+walk to its end within the limits it reads with) at a point with another
+produced sample is counted in a `samples_not_compared` observation. Neither observation appears when every
 sample was compared and no point computed one result.
 
 ### A.2 Recipe
@@ -3113,7 +3136,7 @@ it, and reported when the caller names it.
 
 | discriminant | run type | own required fields | notes |
 |-|-|-|-|
-| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true` |
+| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
 | `measurements` | any | — | `names?`, `histogram_bins?` (0 = none); per run, `stats` for each `.meas` name, keyed lower-cased as the log reader holds it. A name in `names` or `field` is matched in any case, and one the log does not hold fails the run with the names it holds. A run with one value per name also has `measured` {name: value} and `at`, and a null there is named under `failed_measurements` (LTspice printed it failed) or `unreadable`, and a value printed once for a stepped run carries `printed_once`; its default row shows only those (§3.3) |
 | `value` | any | `expr` — one trace or node pair, not arithmetic | `at`, required when the axis has more than one sample; reads the nearest sample, no interpolation; a bias-point run is read by name; step-aware |
 | `signal_stats` | tran, dc, ac, noise | `signal` | `window?`, on tran and dc only; `quantiles?`, tran only — levels in [0, 1], weighted by time, not by sample; each adds `q<percent>` (0.99 is `q99`, 0.999 is `q99_9`) and two or more add `quantile_peak_to_peak`, all reducible. `min`/`max`/`peak_to_peak` stay the sample extremes. An AC or FRA run gives the magnitude in dB and the phase; a noise run has no `mean`. `metrics.signal_stats_defined` decides which runs it reads, over a window or whole |

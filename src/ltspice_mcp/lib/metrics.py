@@ -40,6 +40,7 @@ from ltspice_mcp.errors import (
     NoAxisError,
     ResultError,
     ResultHoldsNoPointError,
+    ResultHoldsNoSignalError,
 )
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.ac_analysis import (
@@ -57,6 +58,7 @@ from ltspice_mcp.lib.ac_analysis import (
     prepare_ac_arrays,
 )
 from ltspice_mcp.lib.ac_structure import analyze_ac_structure
+from ltspice_mcp.lib.continuation import Unfilled, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw, declared_unit
 from ltspice_mcp.lib.device_names import (
@@ -173,6 +175,9 @@ from ltspice_mcp.lib.trace_names import (
     naming_note,
 )
 from ltspice_mcp.state import SessionState
+
+#: The call that reads a run's native quantities as a table.
+RESULTS_TABLE_CALL = inspect_call("results", job_id=Unfilled("job_id"), view="table")
 
 #: One metric's answer. See the module docstring for why this is not a
 #: TypedDict: the key set is chosen by the data, not by the recipe.
@@ -306,7 +311,7 @@ def _no_axis_error(raw: DecodedRaw | DecodedPlot) -> NoAxisError:
         )
     else:
         hint = (
-            "Read its quantities through inspect(kind='results', view='table') "
+            f"Read its quantities through {RESULTS_TABLE_CALL} "
             "or api.load_raw(...).table()."
         )
     return NoAxisError(
@@ -1050,12 +1055,18 @@ async def summary(
     solution, and wrote a results file with none or, by job, kept none) has no
     plot to summarize, so the summary is what the run's log says, with
     ``results_hold_no_point`` and, when no log is beside the file,
-    ``log_not_found``.
+    ``log_not_found``. A results file whose plot declares no variable holds no
+    signal and is summarized the same way, with ``results_hold_no_signal``.
     """
     raw: DecodedRaw | None = None
+    holds_no_signal = False
     if source.raw is not None:
-        with contextlib.suppress(ResultHoldsNoPointError):
+        try:
             raw = await services.load_raw(source, state)
+        except ResultHoldsNoSignalError:
+            holds_no_signal = True
+        except ResultHoldsNoPointError:
+            pass
     # Honor ``step`` for the summary itself (range/point_count), not just for
     # ac_bandwidth_metrics. Validate up front so an out-of-range step errors
     # clearly instead of being silently ignored.
@@ -1132,7 +1143,7 @@ async def summary(
     # ac_bandwidth_metrics leaves the caller wondering why their AC summary had
     # no metrics. A device parameter (ngspice's v(@m1[vth])) is none.
     if raw is None:
-        facts["results_hold_no_point"] = True
+        facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
         return {**facts, **said}
@@ -2477,12 +2488,16 @@ async def printed_fra_margin(
     at ``step`` of a frequency response analysis, with the last printed digit
     of each (``log_parser.printed_fra_margins``), or None and why there is
     none. ``analyzer`` None takes the run's one analyzer, if it has only one.
+    A margin LTspice prints as inf (an analyzer facing away from the loop's
+    driving output) is not read, so it counts as none.
     """
     try:
         logs = await services.load_logs(source, state)
         printed = logs.value("fra_margins") or []
     except LTSpiceMCPError as e:
         return None, f"its log could not be read: {e}"
+    if "log" in logs.captured.absent:
+        return None, "there is no log beside the results"
     analyzers = {entry["analyzer"].lower() for entry in printed}
     if analyzer is None:
         if len(analyzers) != 1:
@@ -2495,7 +2510,7 @@ async def printed_fra_margin(
             return entry, ""
     if wanted in analyzers:
         return None, f"its log holds no finite margin printed for step {step}"
-    return None, f"its log holds no margin printed for analyzer {analyzer or wanted}"
+    return None, f"its log holds no finite margin printed for analyzer {analyzer or wanted}"
 
 
 def _agrees(stability: Mapping[str, Any], printed: Mapping[str, Any]) -> tuple[Any, Any, bool]:
@@ -2560,12 +2575,15 @@ async def _fra_margin_check(
 ) -> dict[str, Any] | None:
     """Whether ``stability`` read the quantity whose margin LTspice printed.
 
-    Which form of ``gain_N`` is the loop gain the recipe takes is recorded for
-    one way of placing the analyzer only (raw/fra: ``-gain_1``), so it is not
-    established from the results. LTspice prints its own crossover and phase
-    margin in the log; a recipe margin that differs from it beyond the printed
-    digits is of another quantity, and the observation says so, gives both and
-    names the forms whose margin agrees. None when the margins agree.
+    ``gain_N`` is the voltage at the analyzer's first node over the one at
+    its second (raw/fra and raw/fra_reversed), so which of its forms is the
+    loop gain the recipe takes depends on which way the analyzer faces:
+    ``-gain_N`` placed from the loop's driving output, ``-1/gain_N`` the other
+    way, where LTspice prints the margin as inf. LTspice prints its own
+    crossover and phase margin in the log; a recipe margin that differs from
+    it beyond the printed digits is of another quantity, and the observation
+    says so, gives both and names the forms whose margin agrees. None when the
+    margins agree.
     """
     analyzers = {
         f"@{match['analyzer']}"
@@ -2580,9 +2598,11 @@ async def _fra_margin_check(
             "kind": "coverage",
             "detail": (
                 f"Not checked against LTspice: {why}, so whether {expression.text} is "
-                "the quantity whose margin LTspice prints is not checked. Which form "
-                "of gain_N that is depends on how the analyzer is placed, which is not "
-                "established from the results."
+                "the quantity whose margin LTspice prints is not checked. gain_N is the "
+                "voltage at the analyzer's first node over the one at its second: placed "
+                "from the loop's driving output, -gain_N is the loop gain and LTspice "
+                "prints its margin; facing the other way, -1/gain_N is the loop gain and "
+                "LTspice prints the crossover and phase margin as inf."
             ),
         }
     crossover, margin, agrees = _agrees(data, printed)
@@ -2613,8 +2633,9 @@ async def _fra_margin_check(
         "detail": (
             f"stability on {expression.text} gives {got}, but {said}. They differ beyond "
             f"the printed digits, so {expression.text} is not the quantity whose margin "
-            f"LTspice printed. {try_next} Which form of gain_N is the loop gain is not "
-            "established from the results; this comparison is the check."
+            f"LTspice printed. {try_next} gain_N is the voltage at the analyzer's first "
+            "node over the one at its second, so placed from the loop's driving output "
+            "-gain_N is the loop gain whose margin LTspice prints."
         ),
         "evidence": {
             "found": {"crossover_hz": crossover, "phase_margin_deg": margin},
@@ -2784,7 +2805,7 @@ async def operating_point(
     is_dc = is_dc_analysis(raw)
     if as_bias_point and not (is_operating_point(raw) or is_dc):
         hint = (
-            "Read native quantities with inspect(kind='results', view='table')."
+            f"Read native quantities with {RESULTS_TABLE_CALL}."
             if raw.descriptor.axis is None
             else "Read sampled traces with the value recipe."
         )

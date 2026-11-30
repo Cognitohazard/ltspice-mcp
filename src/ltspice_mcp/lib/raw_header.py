@@ -49,6 +49,16 @@ class RawHoldsNoPointError(RawHeaderError):
     parser_code = "raw_holds_no_point"
 
 
+class RawHoldsNoSignalError(RawHoldsNoPointError):
+    """The results file's first plot declares no variable, so it holds no
+    signal. LTspice 26 writes one for a ``.save`` of only a node the circuit
+    lacks (``ltspice26/raw/save_only_missing``), and its log gives no reason;
+    the file is whole, so the run's log, not the file, says what happened.
+    """
+
+    parser_code = "raw_holds_no_signal"
+
+
 class RawLimitError(RawHeaderError):
     """A caller-supplied preflight budget was exceeded."""
 
@@ -188,12 +198,21 @@ class RawPlotHeader:
         return self.variables[0].declared_type if self.variables else ""
 
 
+#: The declared types of a stepped value: LTspice declares a stepped parameter
+#: ``param``, a stepped temperature ``temperature``, and the axis of a run
+#: stepped over a diode's model parameter with the model's kind, ``d``
+#: (recorded: ``raw/step_ac_one_freq``, ``raw/step_temp_op``,
+#: ``raw/layout_grid_op_model``). ``trace_names.DECLARED_TYPES`` reads a trace
+#: of each as a stepped value with no unit.
+STEPPED_VALUE_TYPES = ("param", "temperature", "d")
+
+
 def leading_parameters(plot: RawPlotHeader) -> list[int]:
     """The variables a stepped plot opens with that hold the stepped parameters
-    (LTspice declares them ``param``, and a stepped temperature ``temperature``)."""
+    (those of a type in :data:`STEPPED_VALUE_TYPES`)."""
     leading: list[int] = []
     for variable in plot.variables:
-        if variable.declared_type.casefold() not in ("param", "temperature"):
+        if variable.declared_type.casefold() not in STEPPED_VALUE_TYPES:
             break
         leading.append(variable.index)
     return leading
@@ -209,7 +228,14 @@ STEPPED_TEMPERATURE = "temp"
 
 def step_parameter_name(variable: RawVariable) -> str:
     """The name a leading parameter variable's values are stepped under, as
-    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`)."""
+    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`).
+
+    A step over a model's parameter keeps the raw's name, the parameter
+    alone (``is``), though the log of a run that stores a sweep a step names
+    it by model too (``dm(is)``): the raw does not say which model it steps,
+    and the log of a run that stores one point a step has no ``.step`` line
+    to say it (recorded: ``raw/layout_grid_op_model``). Either name selects
+    the step (``step_values.step_axis_key``)."""
     if variable.declared_type.casefold() == "temperature":
         return STEPPED_TEMPERATURE
     return variable.name
@@ -575,8 +601,16 @@ def _read_plot(
         if required not in header or (required != "title" and not header[required]):
             raise scanner.error(RawHeaderError, f"missing or empty header field {required}")
     count = scanner.integer(
-        header["no. variables"], "No. Variables / variables", scanner.limits.variables
+        header["no. variables"],
+        "No. Variables / variables",
+        scanner.limits.variables,
+        positive=scanner.plot_index > 0,
     )
+    if count == 0:
+        raise scanner.error(
+            RawHoldsNoSignalError,
+            "the first plot declares no variable (No. Variables: 0): it holds no signal",
+        )
     # A count past the points limit is still read here, so that a plot too long
     # for one read is refused below by the numbers it holds, which says what
     # reads less; the limit on points is held after that.

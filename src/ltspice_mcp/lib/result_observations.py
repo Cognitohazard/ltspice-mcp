@@ -69,7 +69,6 @@ from ltspice_mcp.lib.deck_staging import (
 )
 from ltspice_mcp.lib.device_names import (
     DevicePath,
-    path_text,
     spelled_name,
     split_path,
     trace_keys,  # noqa: TID251 - a deck's own .save names and cards, one reading each
@@ -83,6 +82,7 @@ from ltspice_mcp.lib.log_types import (
     measurement_named,
     run_measurement_facts,
 )
+from ltspice_mcp.lib.netlist_graph import inner_net_prefix
 from ltspice_mcp.lib.ngspice_driver import interp_option, read_option_cards
 from ltspice_mcp.lib.spice_lex import (
     EditCards,
@@ -726,7 +726,6 @@ NOT_READ_BY_JOB: Mapping[str, str] = {
     "value_read_otherwise": "how another build reads the source, not what its run wrote",
     "live_include": "which input the run read live, not what its run wrote",
     "live_data_file": "which input the run read live, not what its run wrote",
-    "data_path_unrecorded": "how the staged deck names a data file, not what its run wrote",
     "source_unavailable_after_staging": "the source after staging; the staged copy ran",
     "source_modified_after_staging": "the source after staging; the staged copy ran",
 }
@@ -873,16 +872,21 @@ def subcircuit_nodes_not_saved(
     recording, on LTspice 26 and XVII). Whether a deck can turn the setting
     on, or a ``.save`` with a wildcard saves one instance's nodes, is not
     recorded, and the detail claims neither."""
-    calls = [split_path(call.ref) for call in flat.calls]
     inner: list[tuple[DevicePath, str]] = []
-    for path in calls:
-        prefix = f"{path_text(path)}/"
-        inner.extend(
-            (path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)
-        )
+    holding: set[str] = set()
+    for call in flat.calls:
+        # The nets by the prefix flattening gives them, and the instances
+        # counted so (``XA`` and ``X§A`` are two); each instance by its path
+        # as a raw names it, without the ``§`` (``device_names``).
+        prefix = inner_net_prefix(call.written)
+        path = split_path(call.ref)
+        nets = [(path, net[len(prefix) :]) for net in sorted(flat.nets) if net.startswith(prefix)]
+        if nets:
+            holding.add(prefix)
+        inner.extend(nets)
     if not inner:
         return None
-    instances = set(calls)
+    instances = {split_path(call.ref) for call in flat.calls}
     for name, declared in traces:
         if not is_node_voltage(name, declared or None):
             continue
@@ -916,7 +920,7 @@ def subcircuit_nodes_not_saved(
         evidence={
             "circuit": circuit,
             "example": example,
-            "instances": len({path for path, _ in inner}),
+            "instances": len(holding),
             "inner_nets": len(inner),
             "saves": saves,
         },

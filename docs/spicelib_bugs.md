@@ -4834,3 +4834,185 @@ every simulator launch in the server to pass an environment, and a check in
 a fresh process requires every loaded spicelib module that holds a
 `run_function` to hold `run_simulator`. The workaround
 can go once `run` takes `env`.
+
+## Bug 46 — `AscEditor` reads an 8-bit sheet in the wrong code page, or refuses it, and writes LF for CRLF (bug)
+
+**Status:** draft for upstream.
+**Affected version:** spicelib 1.5.1 (`spicelib/utils/detect_encoding.py`,
+`detect_encoding`; `spicelib/editor/asc_editor.py`, `AscEditor.__init__`,
+`reset_netlist` and `save_netlist`; `spicelib/editor/asy_reader.py`,
+`AsyReader.__init__`).
+**Our workaround:** `src/ltspice_mcp/lib/schematic_ops.py`, `_AscEditor.__init__`
+and `_PlacedSymbol.__init__` (each part's `.asy` symbol), pass spicelib the codec `lib/encoding.py` decides (`sheet_codec`), which for
+8-bit text is a registered whole-byte Windows-1252 table
+(`encoding.WHOLE_BYTE_CP1252`); `tools/schematic_edit.py` writes the edited
+sheet with the line ending the sheet had (`_SheetEncoding`).
+
+### Summary
+
+`detect_encoding` tries `utf-8`, `utf-16`, `utf_16_le`, `windows-1252`,
+`cp1252`, `cp1250` and `shift_jis` in turn and takes the first that decodes
+the file and matches `^VERSION `. Python's `cp1252` leaves five bytes
+undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D), so a sheet saved in Windows-1252
+that holds any of them fails both cp1252 tries:
+
+- one holding 0x8D decodes as `cp1250`, which reads every other byte above
+  0x7F differently too: `à` (0xE0) becomes `ŕ`, `¥` becomes `Ą`;
+- one holding 0x81 also fails `cp1250`, and decodes as `shift_jis` where the
+  byte after it makes a pair, or is refused with `EncodingDetectError`.
+
+A sheet in a double-byte code page (cp936, cp932) is read the same way, so
+whatever codec matches, its comments are other characters.
+
+`AsyReader` detects a symbol file's encoding the same way, and `AscEditor`
+reads the symbol of every part a sheet places when it opens the sheet, so a
+symbol holding 0x81 or 0x8D before a line end stops every sheet that places it
+from opening.
+
+Separately, `reset_netlist` opens the sheet with universal newlines and
+`save_netlist` writes `"\n"`, so a CRLF sheet is saved with LF line ends:
+every line of the file changes.
+
+### Affected code
+
+```python
+# spicelib/utils/detect_encoding.py
+for encoding in ('utf-8', 'utf-16', 'utf_16_le', 'windows-1252', 'cp1252', 'cp1250', 'shift_jis'):
+    ...
+
+# spicelib/editor/asc_editor.py
+with open(self.asc_file_path, encoding=self.encoding) as asc_file:   # reset_netlist
+asc.write(f"Version {self.version}" + END_LINE_TERM)                 # save_netlist, END_LINE_TERM = "\n"
+```
+
+### Reproduction
+
+```python
+import re
+from pathlib import Path
+from spicelib.utils.detect_encoding import detect_encoding
+
+Path("a.asc").write_bytes(b"Version 4\nSHEET 1 880 680\nFLAG 0 0 \xe0\nTEXT 0 0 Left 2 ;x\x8d\n")
+enc = detect_encoding("a.asc", r"^VERSION ", re_flags=re.IGNORECASE)
+print(enc, Path("a.asc").read_text(encoding=enc).splitlines()[2])  # cp1250 FLAG 0 0 ŕ
+
+Path("b.asc").write_bytes(b"Version 4\nSHEET 1 880 680\nTEXT 0 0 Left 2 ;x\x81\n")
+detect_encoding("b.asc", r"^VERSION ", re_flags=re.IGNORECASE)  # EncodingDetectError
+```
+
+### Impact
+
+A label or value with an accented letter or a micro sign reads as another
+character, so a net name compared with the netlist or the sheet does not
+match, and saving the sheet writes the wrong character back in place of the
+one LTspice showed. A sheet with byte 0x81 in a comment cannot be opened at
+all. Saving a CRLF sheet rewrites every line ending.
+
+### Proposed fix
+
+Read an 8-bit sheet with no byte order mark as Windows-1252 with the five
+undefined bytes mapped to the control character of the same number (Latin-1
+there), the way Windows' own conversion does, rather than trying further code
+pages; and remember the sheet's line ending in `reset_netlist` (open with
+`newline=""`) and write it in `save_netlist`.
+
+### Suggested upstream test
+
+Write the two sheets above, open each with `AscEditor`, assert that the label
+reads `à` and the comment keeps its byte, save to a new file and assert the
+bytes equal the original's. Write a sheet with CRLF line ends, open and save
+it, and assert that the saved file has CRLF line ends.
+
+### Cross-reference
+
+`tests/test_sheet_text_encoding.py` edits and inspects sheets in cp1252 with
+bytes 0x8D and 0x81, in cp936, in UTF-8 and UTF-16, with CRLF line ends, and
+one placing a symbol that holds bytes 0x8D and 0x81,
+and checks that `inspect` and `edit_schematic` read the same text and that an
+edit changes only the line it was asked to. The workaround can go once
+`AscEditor` reads 8-bit sheets as above and keeps the line ending.
+
+## Bug 47 — `LTSpiceLogReader` fails on a stepped table row shorter than its header (bug)
+
+**Status:** open; draft for an upstream issue. Measured on LTspice 26 logs
+(the recorded `log/meas_grid_dc_step_value` and
+`log/meas_grid_{ac,dc,noise,tran}_step_step_outcomes`).
+**Affected version:** spicelib 1.5.1 (`spicelib/log/ltsteps.py`,
+`LTSpiceLogReader.__init__`, the stepped-table loop).
+**Our workaround:** `src/ltspice_mcp/lib/log_parser.py`,
+`_pad_failed_table_rows`, which `_sanitize_log_for_reader` applies to the copy
+`make_log_reader` retries with: a row shorter than its table's header whose
+last cell is `failed` is filled with `failed` to the header's width. Pinned by
+`tests/test_measurement_answer.py::test_a_failed_step_of_a_table_with_bounds_reads_on_every_route`.
+
+### Summary
+
+LTspice 26 prints a step at which a measurement failed as the step number and
+`failed` alone, even when the table's header names a `FROM` and a `TO`
+column:
+
+```
+Measurement: trig_targ_v
+  step	trig_targ_v	FROM	TO
+     1	3	1	4
+     2	failed
+```
+
+The reader keeps each data row as `tokens[1:]` and then indexes every row to
+the header's width, so the short row raises `IndexError: list index out of
+range` and the whole log fails to load: every measurement of the run, and its
+other sections, are lost with it.
+
+### Affected code
+
+```python
+# spicelib/log/ltsteps.py, LTSpiceLogReader.__init__
+meas = tokens[1:]  # remove the first token
+measurements.append(try_convert_value(meas))
+...
+for k, title in enumerate(headers):
+    self.dataset[title.lower()] = [measure[k] for measure in measurements]
+```
+
+### Reproduction
+
+```python
+from pathlib import Path
+from spicelib import LTSpiceLogReader
+
+Path("short.log").write_text(
+    "Circuit: * short\n\n"
+    ".step v=1\n.step v=2\n\n"
+    "Measurement: m\n"
+    "  step\tm\tFROM\tTO\n"
+    "     1\t3\t1\t4\n"
+    "     2\tfailed\n\n"
+    "Total elapsed time: 0.01 seconds.\n"
+)
+LTSpiceLogReader("short.log")  # IndexError: list index out of range
+```
+
+### Impact
+
+A stepped run in which any TRIG/TARG measurement (or any measurement printed
+with its bounds) fails at one step cannot be read at all: the caller sees the
+log as unreadable instead of the values of the steps that succeeded.
+
+### Proposed fix
+
+Pad a short row to the header's width with the row's own last value, which
+is `failed`, so its bounds read as failed too:
+
+```python
+meas = tokens[1:]
+width = len(headers)
+if len(meas) < width and meas and meas[-1].strip().lower() == "failed":
+    meas = meas + ["failed"] * (width - len(meas))
+measurements.append(try_convert_value(meas))
+```
+
+### Suggested upstream test
+
+Read the log in the reproduction and assert that `get_measure_value("m", 0)`
+is 3, that the value at step 1 is `"failed"`, and that `m_from` and `m_to`
+hold `"failed"` at step 1.

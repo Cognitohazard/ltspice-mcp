@@ -27,6 +27,7 @@ import pytest
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import raster, wsl
 from ltspice_mcp.lib.deck_staging import stage_deck
+from ltspice_mcp.lib.hierarchy import HIERARCHY_CALL
 from ltspice_mcp.lib.simulator_build import SimulatorExecutable, executable_identity
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools as insp
@@ -505,7 +506,7 @@ async def test_net_netlist_refuses_a_name_that_is_no_node_of_the_decks_own_cards
         assert item["error"]["code"] == "not_found"
         assert "Its nodes are a, out;" in item["error"]["message"]
     assert ".subckt cell" in inner["error"]["message"]
-    assert "inspect(kind='hierarchy')" in inner["error"]["message"]
+    assert HIERARCHY_CALL in inner["error"]["message"]
     assert ".subckt" not in dotted["error"]["message"]
     assert "Did you mean 'out'?" in typo["error"]["message"]
     assert ground["ok"] is True, ground
@@ -579,7 +580,8 @@ async def test_net_netlist_refusal_lists_a_few_nodes_and_counts_them_all(
     assert res["error"]["code"] == "not_found"
     assert res["error"]["message"].endswith(
         "Its nodes include n1, n2, n3, n4, n5, n6, n7, n8: showing 8 of 11 nodes; "
-        "inspect(kind='components', detail='full') lists each card's nodes."
+        "inspect(queries=[{'kind': 'components', 'path': ..., 'detail': 'full'}]) lists each "
+        "card's nodes."
     )
 
 
@@ -1500,7 +1502,7 @@ async def test_reference_says_so_when_nothing_matches(cap_state: SessionState):
     (res,) = await _run(cap_state, [{"kind": "reference", "query": "zzz quuxbar"}])
     data = res["data"]
     assert "matches" not in data and data["total_matches"] == 0
-    assert "inspect(kind='guide')" in data["hint"]
+    assert 'inspect(queries=[{"kind": "guide"}])' in data["hint"]
 
 
 async def test_reference_limit_above_the_cap_is_held_for_that_item_only(
@@ -1721,3 +1723,75 @@ class TestASheetReadOncePerCall:
         # A later call reads it again: nothing is kept between calls.
         await handle_inspect(InspectInput.model_validate({"queries": queries[:1]}), asc_state)
         assert len(reads) == 2
+
+
+#: A sheet whose part names start with a letter other than their element's:
+#: a resistor ``Mload``, a MOSFET ``Q1``, a block ``U1`` whose symbol has
+#: Prefix X, ``Z9``, whose symbol is nowhere to be found, and ``U2``, whose
+#: symbol is found but gives no Prefix.
+_MISNAMED_ASC = """Version 4
+SHEET 1 880 680
+SYMBOL res 96 96 R0
+SYMATTR InstName Mload
+SYMATTR Value 1k
+SYMBOL nmos 288 96 R0
+SYMATTR InstName Q1
+SYMATTR Value nch
+SYMBOL blk 480 96 R0
+SYMATTR InstName U1
+SYMBOL nosuch 672 96 R0
+SYMATTR InstName Z9
+SYMBOL bare 864 96 R0
+SYMATTR InstName U2
+"""
+
+_BLK_ASY = """Version 4
+SymbolType BLOCK
+RECTANGLE Normal -32 -32 32 32
+SYMATTR Prefix X
+SYMATTR Value blk
+PIN -32 0 LEFT 8
+PINATTR PinName a
+PINATTR SpiceOrder 1
+"""
+
+_BARE_ASY = _BLK_ASY.replace("SYMATTR Prefix X\n", "")
+
+
+def _write_misnamed_sheet(work_dir: Path) -> Path:
+    (work_dir / "blk.asy").write_text(_BLK_ASY)
+    (work_dir / "bare.asy").write_text(_BARE_ASY)
+    sheet = work_dir / "misnamed.asc"
+    sheet.write_text(_MISNAMED_ASC)
+    return sheet
+
+
+@pytest.mark.parametrize(
+    ("prefix", "expected"), [("R", ["Mload"]), ("M", ["Q1"]), ("X", ["U1"]), ("Q", []), ("U", [])]
+)
+async def test_components_prefix_on_a_sheet_is_the_element_letter_not_the_name(
+    asc_state: SessionState, work_dir: Path, prefix: str, expected: list[str]
+):
+    """On a sheet the prefix matches the name each part's card carries, whose
+    first letter is its element letter, as it does on a netlist: a resistor
+    named ``Mload`` is an R, not an M. A part whose symbol is not found has no
+    known letter, nor has one whose symbol gives no Prefix, so each is named
+    apart instead of listed or dropped."""
+    sheet = _write_misnamed_sheet(work_dir)
+
+    (res,) = await _run(asc_state, [{"kind": "components", "path": str(sheet), "prefix": prefix}])
+
+    assert res["ok"] is True, res
+    assert [c["reference"] for c in res["data"].get("components", [])] == expected
+    assert res["data"]["letter_unknown"] == ["U2", "Z9"]
+
+
+async def test_components_on_a_sheet_without_a_prefix_name_no_unknown_letter(
+    asc_state: SessionState, work_dir: Path
+):
+    sheet = _write_misnamed_sheet(work_dir)
+
+    (res,) = await _run(asc_state, [{"kind": "components", "path": str(sheet)}])
+
+    assert {c["reference"] for c in res["data"]["components"]} == {"Mload", "Q1", "U1", "Z9", "U2"}
+    assert "letter_unknown" not in res["data"]

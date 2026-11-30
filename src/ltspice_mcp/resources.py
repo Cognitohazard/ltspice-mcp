@@ -169,7 +169,7 @@ def get_static_resources() -> list[types.Resource]:
                 "What each simulator family can do: every capability's status "
                 "(supported, a declared gap, or unverified) with the evidence or the "
                 "reason, for every family whether or not it is detected here. "
-                "inspect(kind='capabilities') shows the detected families' statuses "
+                f"{capabilities.CAPABILITIES_CALL} shows the detected families' statuses "
                 "without the evidence."
             ),
         ),
@@ -374,8 +374,9 @@ def _read_netlist_content(
     """Read the full text of a specific netlist file.
 
     Decodes via ``read_spice_text`` — the same BOM-sniffing/UTF-16/cp1252
-    path every tool-side netlist read uses (LTspice's library files and the
-    log of a run XVII did not finish are UTF-16 LE; a hard-coded utf-8 read
+    path every tool-side netlist read uses (LTspice's library files, the log
+    of a run XVII did not finish and a finished XVII log holding a character
+    cp1252 lacks are UTF-16 LE; a hard-coded utf-8 read
     returned NUL-riddled mojibake for them, diverging from what the tool-side
     reads show for the same file).
     """

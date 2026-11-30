@@ -17,6 +17,7 @@ from typing import Any
 
 from ltspice_mcp.lib import log_parser
 from ltspice_mcp.lib.encoding import decode_spice_bytes_strictly
+from ltspice_mcp.lib.log_conditions import log_lines
 from ltspice_mcp.lib.log_types import LOG_SECTIONS
 from ltspice_mcp.lib.log_types import LogDecodeError as LogDecodeError
 from ltspice_mcp.lib.log_types import LogLimitError as LogLimitError
@@ -135,7 +136,7 @@ def _temperatures(text: str) -> dict[str, float | None]:
 
 def _steps(text: str) -> list[dict[str, float]]:
     markers = 0
-    for line in io.StringIO(text):
+    for line in log_lines(text):
         step = log_parser.read_step_line(line)
         if step is None:
             continue
@@ -225,7 +226,7 @@ def decode_logs(captured: CapturedInputs, directory: Path, *, limits: LogLimits)
         limits,
         # A log with no '.step' anywhere has no step line to read.
         present=".step" in body.lower()
-        and any(log_parser.read_step_line(line) for line in io.StringIO(body)),
+        and any(log_parser.read_step_line(line) for line in log_lines(body)),
     )
     sections["op_iterations"] = _section(
         lambda: {"attempts": attempts, "succeeded": log_parser.count_op_iterations(text=body)},

@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
+from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, inspect_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
 _MAX_VALIDATION_ERRORS = 6
@@ -411,6 +411,15 @@ class ResultHoldsNoPointError(ResultError):
     takes_family_hint = False
 
 
+class ResultHoldsNoSignalError(ResultHoldsNoPointError):
+    """A results file whose first plot declares no variable: it holds no
+    signal, as LTspice 26 leaves one for a ``.save`` of only a node the
+    circuit lacks. A kind of holding no point, so every reader that answers
+    from the run's log alone does so for this file too, and says which."""
+
+    code = "raw_holds_no_signal"
+
+
 class PlotNotFoundError(ResultError):
     """A read named a plot (``plot_index``) its results file does not hold:
     the file can be read, and the request is what does not fit it."""
@@ -501,7 +510,7 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
         "mistyped, evicted, or from a previous server session."
     ),
     ResultError: (
-        'Verify the run reached a terminal state with jobs (action:"status"), '
+        'Verify the run reached a terminal state with jobs (action:"status", job_id:...), '
         "and read signals with analyze_results."
     ),
     ResultFileNotFoundError: (
@@ -514,8 +523,8 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
         "simulator's own libraries, or add .lib/.include directives to the netlist."
     ),
     RecipeInvalidError: (
-        "Correct the recipe and send the call again; inspect(kind='reference', "
-        "query='<metric>') lists each recipe's fields."
+        "Correct the recipe and send the call again; "
+        f"{inspect_call('reference', query=Unfilled('metric'))} lists each recipe's fields."
     ),
     InvalidCursorError: (
         "Send back, unchanged, the cursor this tool's own previous page returned "

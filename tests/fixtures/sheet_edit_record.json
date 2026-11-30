@@ -48,7 +48,7 @@
  },
  "03826ee7b8917926": {
   "answer": {
-   "reply": "cb995c46987e96b4",
+   "reply": "5c38ca8fa15954fa",
    "sheet": null
   },
   "tests": [
@@ -74,6 +74,16 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/wire_end_on_wire_interior]"
   ]
  },
+ "0437b86da4845fdf": {
+  "answer": {
+   "reply": "52b75e75fb1f52f9",
+   "sheet": "bef8a9a99b05719e"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_sheet_with_more_than_ascii_says_its_reading_is_uncertain",
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_micro_sign_and_accented_label_read_alike_and_keep_their_bytes"
+  ]
+ },
  "04fe530b589e1cc9": {
   "answer": {
    "reply": "bdf28f08b7f91d9c",
@@ -94,7 +104,7 @@
  },
  "078875ffcb92330e": {
   "answer": {
-   "reply": "d2d67c64dc8d8352",
+   "reply": "5a609c2a6a880b31",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -103,7 +113,7 @@
  },
  "092435e76931010d": {
   "answer": {
-   "reply": "0766f6ec5d7f425c",
+   "reply": "d10116c172c17301",
    "sheet": "15598c6f7ef7c69d"
   },
   "tests": [
@@ -128,6 +138,13 @@
    "tests/test_recorded_ltspice_schematics.py::test_wire_pins_refuses_a_route_that_extends_a_stub_into_a_run_ltspice_drops[ltspice17-to_second_pin-labelled]",
    "tests/test_recorded_ltspice_schematics.py::test_wire_pins_refuses_a_route_that_extends_a_stub_into_a_run_ltspice_drops[ltspice26-to_second_pin-labelled]"
   ]
+ },
+ "0a92f3ea17d681ad": {
+  "tests": [
+   "tests/test_subckt_internal_nets.py::test_edit_schematic_reference_stage_wiring[joined_nets]",
+   "tests/test_subckt_internal_nets.py::test_edit_schematic_reference_stage_wiring[separate_nets]"
+  ],
+  "varies": true
  },
  "0b1c24786b026ec8": {
   "answer": {
@@ -183,9 +200,18 @@
    "tests/test_edit_schematic.py::test_a_value_with_spaces_its_class_reads_whole_is_written_by_every_writer[voltage-AC 1-set_component_attribute]"
   ]
  },
+ "0cb91bb954c2e2c7": {
+  "answer": {
+   "reply": "d88addc128f3b9ec",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_with_a_mark_is_read_alike_and_written_without_it"
+  ]
+ },
  "0cc4c501bd638db6": {
   "answer": {
-   "reply": "f3bd1240f847fd81",
+   "reply": "9a9940237a35ab71",
    "sheet": null
   },
   "tests": [
@@ -284,7 +310,7 @@
  },
  "101a2fdf17cefced": {
   "answer": {
-   "reply": "331d3ac2c04ef15d",
+   "reply": "a4f50e9966f5c8d0",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -318,6 +344,15 @@
    "tests/test_edit_schematic.py::test_dry_run_needs_no_expected_sha_and_hands_back_the_digest"
   ]
  },
+ "10948f3f16e6b3f4": {
+  "answer": {
+   "reply": "3e16c7dbe195309a",
+   "sheet": "47b51366026c28d8"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_without_a_mark_is_read_alike_and_written_back_as_it_was"
+  ]
+ },
  "117f44aede9319b5": {
   "answer": {
    "message": "Cannot open WORK/bus.asc: line 5 is empty, which the schematic editor does not read, so the sheet cannot be opened for reading or editing here.",
@@ -334,6 +369,15 @@
   },
   "tests": [
    "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "13a3050ba0c897df": {
+  "answer": {
+   "reply": "0549afdef71fcb97",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf8_without_a_mark_is_read_alike_and_written_back_as_it_was"
   ]
  },
  "13c2e21dc0562fc2": {
@@ -366,7 +410,7 @@
  },
  "145baa30b9d55584": {
   "answer": {
-   "reply": "1e6c7bd2afb733ca",
+   "reply": "b80cf35dd786fec2",
    "sheet": "43a2822eb408c09d"
   },
   "tests": [
@@ -384,7 +428,7 @@
  },
  "14ca579372a1b055": {
   "answer": {
-   "reply": "f3bd1240f847fd81",
+   "reply": "9a9940237a35ab71",
    "sheet": null
   },
   "tests": [
@@ -431,7 +475,7 @@
  },
  "1678edc1430e1b45": {
   "answer": {
-   "reply": "da55dc2d865785bd",
+   "reply": "a57e2954823e188b",
    "sheet": null
   },
   "tests": [
@@ -504,7 +548,7 @@
  },
  "1a4efb86961e26c8": {
   "answer": {
-   "reply": "c8b68358c66ae49f",
+   "reply": "0f6dc52bcd81eb53",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -568,7 +612,7 @@
  },
  "1c6a16e40f111919": {
   "answer": {
-   "reply": "7587969430aa1181",
+   "reply": "172d1b2fe9c0149c",
    "sheet": "e0a8aa7acd9b20b5"
   },
   "tests": [
@@ -583,6 +627,13 @@
   "tests": [
    "tests/test_edit_schematic.py::test_a_finding_at_a_routes_coordinate_endpoint_is_still_the_sheets"
   ]
+ },
+ "1d7bd2921a1cbe31": {
+  "tests": [
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[a_part_without_the_sign_is_added_beside_the_export_s]",
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[an_export_and_its_ngspice_copy_are_one_circuit]"
+  ],
+  "varies": true
  },
  "1db12dcb615cc926": {
   "answer": {
@@ -604,7 +655,7 @@
  },
  "1dfb74428729788d": {
   "answer": {
-   "reply": "1bf691dcd2547e92",
+   "reply": "09fdb8a53b2eb5d4",
    "sheet": "6e9880d2e1a04bf2"
   },
   "tests": [
@@ -760,7 +811,7 @@
  },
  "2565802724470ac1": {
   "answer": {
-   "reply": "f8ac12b3e02589a5",
+   "reply": "7b7e867247bb9a3c",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -792,6 +843,15 @@
   },
   "tests": [
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupTakes::test_a_chain_from_the_pin_to_nothing_goes_whole"
+  ]
+ },
+ "27b5460407b81f9e": {
+  "answer": {
+   "reply": "95dbb9c6cbc7c116",
+   "sheet": "0de06556a6716d54"
+  },
+  "tests": [
+   "tests/test_symbol_name_case.py::TestCaseSensitiveFileSystem::test_case_sensitive_fs_the_symbol_spelled_as_the_sheet_spells_it_wins"
   ]
  },
  "282bedee7f0b2ce4": {
@@ -837,6 +897,15 @@
   ],
   "varies": true
  },
+ "2a281c22b16d8b5e": {
+  "answer": {
+   "reply": "e46a35c90e1c7db5",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_byte_cp1252_leaves_undefined_is_read_alike_and_not_refused[0x81]"
+  ]
+ },
  "2a34f41928fc501b": {
   "answer": {
    "reply": "834b3a9f588ca1ea",
@@ -865,6 +934,15 @@
    "tests/test_recorded_ltspice_schematics.py::TestSheetRecords::test_an_edit_keeps_the_data_labels_where_the_sheet_has_them[ltspice26]"
   ]
  },
+ "2bb10075ac865c5c": {
+  "answer": {
+   "reply": "a057d50cbd49a9dd",
+   "sheet": "bef8a9a99b05719e"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestReadUnderTheLock::test_an_edit_reads_the_encoding_and_line_ends_a_peer_wrote_under_the_lock"
+  ]
+ },
  "2c255a72e90ef8a6": {
   "answer": {
    "reply": "2e7aa293fb576dff",
@@ -873,6 +951,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_a_blocks_sheet_is_found_alike_whatever_the_working_directory[empty-gone]",
    "tests/test_recorded_ltspice_schematics.py::test_a_blocks_sheet_is_found_alike_whatever_the_working_directory[holding a sheet of the block's name-gone]"
+  ]
+ },
+ "2d4f9429d17f4913": {
+  "answer": {
+   "reply": "a9a2349ec7f34d41",
+   "sheet": "2389890c8985c530"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_cp936_comment_keeps_its_bytes"
   ]
  },
  "2df07f3c6190d0e4": {
@@ -1168,6 +1255,15 @@
    "tests/test_edit_schematic.py::test_stale_sha_returns_revision_conflict[same_session]"
   ]
  },
+ "4037044855cf8d9e": {
+  "answer": {
+   "reply": "7faddad6c1719a19",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestReadUnderTheLock::test_an_edit_reads_the_encoding_and_line_ends_a_peer_wrote_under_the_lock"
+  ]
+ },
  "404cfe05ef42758e": {
   "answer": {
    "reply": "a0b7cddb28916f46",
@@ -1204,6 +1300,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_batch_that_changes_no_wiring_lists_no_pins[attribute]"
+  ]
+ },
+ "41d89994a20e74a8": {
+  "answer": {
+   "reply": "34ddf0be53a5637e",
+   "sheet": "bef8a9a99b05719e"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_crlf_line_ends_stay_crlf"
   ]
  },
  "4273c285db7f3c56": {
@@ -1428,6 +1533,15 @@
    "tests/test_edit_schematic.py::test_a_label_only_pin_is_named_by_the_labels_at_its_coordinate"
   ]
  },
+ "4f67d9d77d46674a": {
+  "answer": {
+   "message": "Cannot open WORK/utf8bom.asc: it starts with a UTF-8 byte order mark; neither LTspice 26 nor LTspice XVII reads a sheet that does (26 exports nothing from it, XVII stops on \"Unknown schematic syntax\"). Save it without the mark.",
+   "raised": "NetlistError"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf8_with_a_mark_is_read_by_inspect_and_refused_by_an_edit_naming_it"
+  ]
+ },
  "4fe16a60027d1550": {
   "answer": {
    "message": "Each hierarchical port must belong to exactly one unique label.",
@@ -1503,6 +1617,16 @@
    "tests/test_edit_schematic.py::test_a_value_with_spaces_its_class_reads_whole_is_written_by_every_writer[npn-2N3904 2 off-set_component_value]"
   ]
  },
+ "53874ea3417ceacf": {
+  "answer": {
+   "reply": "bc5a32aebf859221",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice17-export/label_on_nothing_absent]",
+   "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-export/label_on_nothing_absent]"
+  ]
+ },
  "539e8d540060bbd6": {
   "answer": {
    "reply": "0b87dd50afa897c0",
@@ -1514,7 +1638,7 @@
  },
  "54229bbe7ba1256e": {
   "answer": {
-   "reply": "f048b1629a3992fa",
+   "reply": "9f7cfa49d89c8912",
    "sheet": "994a45ddc5a1930c"
   },
   "tests": [
@@ -1580,7 +1704,7 @@
  },
  "584820d522b4ca65": {
   "answer": {
-   "reply": "0ef9454af630624c",
+   "reply": "86aec6cd5757ea25",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -1591,7 +1715,7 @@
  },
  "5b21f1fa29c4c835": {
   "answer": {
-   "reply": "9aabbb83bfbfe6ee",
+   "reply": "608b1b2e404dfc0a",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -1746,6 +1870,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_wire_pins_refuses_a_route_that_merges_into_a_run_ltspice_drops[ltspice26-connectivity/same_instance_overlap_from_second_pin-same_instance_wire]"
   ]
  },
+ "62419bdca3464b04": {
+  "answer": {
+   "reply": "5e01cd93bcc6fcda",
+   "sheet": "1c7558f5f79e917f"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_symbol_read_in_the_codec_the_sheet_is_read_in"
+  ]
+ },
  "62fdc94bc2f78ab8": {
   "answer": {
    "reply": "3ef784adad94cb04",
@@ -1834,7 +1967,7 @@
  },
  "65572fdd6a9791ab": {
   "answer": {
-   "reply": "8af87c0f45920aa2",
+   "reply": "f374d8be5bbc4172",
    "sheet": "fccdd8432d0c3b18"
   },
   "tests": [
@@ -1886,6 +2019,14 @@
   "tests": [
    "tests/test_edit_schematic.py::test_a_route_already_drawn_through_a_part_is_not_the_batchs"
   ]
+ },
+ "679bd78590944449": {
+  "tests": [
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[the_part_with_the_sign_is_named_as_written]",
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[the_part_without_the_sign_changes_value]",
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[the_part_without_the_sign_is_removed]"
+  ],
+  "varies": true
  },
  "67c9b15a46f292c8": {
   "answer": {
@@ -2191,13 +2332,32 @@
    "tests/test_build_benchmark.py::test_a_build_is_what_the_record_says[diff_pair_labelled]"
   ]
  },
+ "78cb84d282fe49e4": {
+  "answer": {
+   "reply": "f0028eb16c94b6c7",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice17-export/label_on_nothing]",
+   "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-export/label_on_nothing]"
+  ]
+ },
  "79089fe7b2c96ab9": {
   "answer": {
-   "reply": "1af638c24f646728",
+   "reply": "f8964604f04aca24",
    "sheet": "1986dcae4e2adb90"
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_fact_of_the_finished_sheet_is_said_once"
+  ]
+ },
+ "790bb818419bd2c7": {
+  "answer": {
+   "reply": "b0bfbc28a254e15f",
+   "sheet": "f18109e512784061"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf8_without_a_mark_is_read_alike_and_written_back_as_it_was"
   ]
  },
  "7981ed46eaca025f": {
@@ -2575,6 +2735,13 @@
    "tests/test_python_api_primitives.py::test_archetype_build_verify_and_recorded_analysis_through_api"
   ]
  },
+ "8c4f430d7866cc3a": {
+  "tests": [
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[in_a_subckt_the_part_without_the_sign_changes_value]",
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[in_a_subckt_the_part_without_the_sign_is_removed]"
+  ],
+  "varies": true
+ },
  "8ce196424a692a9e": {
   "answer": {
    "reply": "b52d0cb6a784b4e6",
@@ -2615,7 +2782,7 @@
  },
  "8dace3d48cec3322": {
   "answer": {
-   "reply": "5f9b284fcae99b2b",
+   "reply": "cdf47b91016d91b2",
    "sheet": "afc8aa383e2e8640"
   },
   "tests": [
@@ -2633,7 +2800,7 @@
  },
  "8e7c8122ead4c544": {
   "answer": {
-   "reply": "5de0705286759cd8",
+   "reply": "9f98b2dd058973a4",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -2725,7 +2892,7 @@
  },
  "94ade902cdb7e4eb": {
   "answer": {
-   "reply": "f3bd1240f847fd81",
+   "reply": "9a9940237a35ab71",
    "sheet": null
   },
   "tests": [
@@ -2734,7 +2901,7 @@
  },
  "95022b6a00dfcccb": {
   "answer": {
-   "reply": "d2d4f97ece9880b7",
+   "reply": "f9b1b999c6ad0ef2",
    "sheet": "b3a2468022b86f34"
   },
   "tests": [
@@ -2836,7 +3003,7 @@
  },
  "9af827f92b71ce6b": {
   "answer": {
-   "reply": "0cf7d264bfb40828",
+   "reply": "87e548758d51cd5f",
    "sheet": "189e647fb79514c1"
   },
   "tests": [
@@ -2898,6 +3065,15 @@
    "tests/test_edit_schematic.py::test_a_value_is_checked_for_the_class_the_parts_own_prefix_gives[source-symbol-as-resistor-add_component attributes]"
   ]
  },
+ "9cde3c8dc39e5377": {
+  "answer": {
+   "reply": "505612b606a4b5aa",
+   "sheet": "3e14ddb4dd47a9b2"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_an_ascii_sheet_has_no_reading_to_doubt"
+  ]
+ },
  "9e2161b1929171b5": {
   "answer": {
    "reply": "730df546e0c878f9",
@@ -2936,7 +3112,7 @@
  },
  "9f64c626d9159a73": {
   "answer": {
-   "reply": "95a07a99bee3aef6",
+   "reply": "43987a6ef25424c1",
    "sheet": "018d0b7888b32527"
   },
   "tests": [
@@ -2945,7 +3121,7 @@
  },
  "9fcfbfdbcc1afe2d": {
   "answer": {
-   "reply": "239d21fbac447e3c",
+   "reply": "6b0b44a5fa86060f",
    "sheet": null
   },
   "tests": [
@@ -3055,7 +3231,7 @@
  },
  "a4b46d14152a12f6": {
   "answer": {
-   "reply": "3de45a3c701336d7",
+   "reply": "994f952a711ce202",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -3064,7 +3240,7 @@
  },
  "a4c9744ed53f8472": {
   "answer": {
-   "reply": "b229cbd312c6b481",
+   "reply": "5cd23d275ac41506",
    "sheet": "5dbf7601bad3bc6f"
   },
   "tests": [
@@ -3078,6 +3254,24 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_prefix_written_or_cleared_holds_the_parts_value_to_its_new_class[clear-source-symbol-made-a-current-source]"
+  ]
+ },
+ "a66e9da26b854232": {
+  "answer": {
+   "reply": "a66166ee92fe62ff",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_character_the_sheets_encoding_lacks_is_refused_naming_it"
+  ]
+ },
+ "a69c3e2896af5ef5": {
+  "answer": {
+   "reply": "2e594b181875c35a",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[joined_nets]"
   ]
  },
  "a715ba8289da03cd": {
@@ -3145,6 +3339,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/same_instance_overlap_from_second_pin]"
   ]
  },
+ "a885602f34f04beb": {
+  "answer": {
+   "reply": "31b3f237ad03f152",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_byte_cp1252_leaves_undefined_is_read_alike_and_not_refused[0x8D]"
+  ]
+ },
  "a8858bc369732461": {
   "answer": {
    "reply": "0819b3ad30d657a4",
@@ -3200,6 +3403,15 @@
    "tests/test_edit_open_window.py::test_the_copy_the_user_chose_is_saved_and_the_other_window_is_handed_it"
   ],
   "varies": true
+ },
+ "aa76b96bb823256d": {
+  "answer": {
+   "reply": "bec2059d3efb30cc",
+   "sheet": "532caf93b7551e70"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_byte_cp1252_leaves_undefined_is_read_alike_and_not_refused[0x81]"
+  ]
  },
  "ab6f6ba1108367bf": {
   "answer": {
@@ -3262,6 +3474,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_first_edit_commits_with_the_digest_inspect_reported"
+  ]
+ },
+ "ad7394a203fad9dd": {
+  "answer": {
+   "reply": "d88addc128f3b9ec",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_without_a_mark_is_read_alike_and_written_back_as_it_was"
   ]
  },
  "ad8051471be4dd5a": {
@@ -3331,6 +3552,15 @@
    "tests/test_edit_schematic.py::test_a_t_junction_endpoint_commits_through_the_whole_transaction"
   ]
  },
+ "b4297011ba0ed40c": {
+  "answer": {
+   "reply": "bec2059d3efb30cc",
+   "sheet": "9fda8de040dd170c"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_byte_cp1252_leaves_undefined_is_read_alike_and_not_refused[0x8D]"
+  ]
+ },
  "b48c5d3ec93c4daf": {
   "answer": {
    "reply": "19f9df5dc2a7db8b",
@@ -3390,7 +3620,7 @@
  },
  "b5b801afd9431e30": {
   "answer": {
-   "reply": "b781dd99dc91f69e",
+   "reply": "488df0e9fdccf7de",
    "sheet": null
   },
   "tests": [
@@ -3431,6 +3661,24 @@
   },
   "tests": [
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]"
+  ]
+ },
+ "b992eb3bec2e3e6d": {
+  "answer": {
+   "reply": "e8de82fbe2ad9d83",
+   "sheet": "0de06556a6716d54"
+  },
+  "tests": [
+   "tests/test_symbol_name_case.py::TestAnyFileSystem::test_a_symbol_beside_the_sheet_named_in_another_case"
+  ]
+ },
+ "bb9faaa1cb4b25e2": {
+  "answer": {
+   "reply": "efc0240dd0934a3e",
+   "sheet": "c18bee2520949d28"
+  },
+  "tests": [
+   "tests/test_symbol_name_case.py::TestAnyFileSystem::test_a_symbol_in_a_folder_named_in_another_case[backslash]"
   ]
  },
  "bc323e68f1775378": {
@@ -3503,6 +3751,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_python_api_names_a_pins_net_by_every_spelling_of_its_labels[ltspice26]"
   ]
  },
+ "be8549aacef6cde1": {
+  "answer": {
+   "reply": "3e16c7dbe195309a",
+   "sheet": "47b51366026c28d8"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_with_a_mark_is_read_alike_and_written_without_it"
+  ]
+ },
  "bec0e67ca59f4455": {
   "answer": {
    "reply": "f0f8765ea5e047f3",
@@ -3510,6 +3767,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_the_preexisting_cursor_pages_every_withheld_row"
+  ]
+ },
+ "beccb6066dfdde60": {
+  "answer": {
+   "reply": "c16b36abc1e61891",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_micro_sign_and_accented_label_read_alike_and_keep_their_bytes"
   ]
  },
  "bf656c3e0b84c5d3": {
@@ -3605,7 +3871,7 @@
  },
  "c1981f3e0e08514d": {
   "answer": {
-   "reply": "f3bd1240f847fd81",
+   "reply": "9a9940237a35ab71",
    "sheet": null
   },
   "tests": [
@@ -3737,6 +4003,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/label_on_vertical_wire_interior]"
   ]
  },
+ "c7d669e3a3d64c85": {
+  "answer": {
+   "reply": "a0d068089d34a750",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[separate_nets]"
+  ]
+ },
  "c870b4c3c13c9964": {
   "answer": {
    "reply": "dfd391ae6b84b852",
@@ -3793,7 +4068,7 @@
  },
  "cc67fe2e6fb86894": {
   "answer": {
-   "reply": "2c69e8212eb6e7cb",
+   "reply": "2b9c55040f0c9143",
    "sheet": "047439922969956b"
   },
   "tests": [
@@ -3809,6 +4084,15 @@
    "tests/test_circuit_asc.py::TestWirePinsTJunction::test_a_label_then_a_wire_to_it_in_one_batch_leaves_nothing_loose"
   ]
  },
+ "cde111adcf70cd35": {
+  "answer": {
+   "reply": "efc0240dd0934a3e",
+   "sheet": "3296b805189a2282"
+  },
+  "tests": [
+   "tests/test_symbol_name_case.py::TestAnyFileSystem::test_a_symbol_in_a_folder_named_in_another_case[slash]"
+  ]
+ },
  "ce83de869ccb0293": {
   "answer": {
    "reply": "fc73c32c26440b59",
@@ -3820,7 +4104,7 @@
  },
  "cf90017ff085bd97": {
   "answer": {
-   "reply": "32625eaff9cc4564",
+   "reply": "21f3e233780c9e1a",
    "sheet": null
   },
   "tests": [
@@ -4038,6 +4322,15 @@
    "tests/test_replace_directive_find.py::TestWhatTheBatchWrites::test_a_chained_batch_applies_in_order"
   ]
  },
+ "df07a6b81ff34d4e": {
+  "answer": {
+   "message": "Cannot open .asc schematic: Symbol 'amp' is ambiguous: 2 files differ from it only in letter case (AMP.asy, Amp.asy) and none is spelled exactly so; rename all but one",
+   "raised": "SymbolResolutionError"
+  },
+  "tests": [
+   "tests/test_symbol_name_case.py::TestCaseSensitiveFileSystem::test_case_sensitive_fs_a_symbol_neither_file_spells_is_ambiguous"
+  ]
+ },
  "e0d6d2fa5889688f": {
   "answer": {
    "reply": "a393e6f6910b853a",
@@ -4059,7 +4352,7 @@
  },
  "e1926262379df960": {
   "answer": {
-   "reply": "35e1ff4fa888f996",
+   "reply": "a66166ee92fe62ff",
    "sheet": null
   },
   "tests": [
@@ -4111,6 +4404,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice17-connectivity/pin_on_wire_interior]",
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/pin_on_wire_interior]"
+  ]
+ },
+ "e400f07b267393e0": {
+  "answer": {
+   "reply": "3db17fca08debfed",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_crlf_line_ends_stay_crlf"
   ]
  },
  "e43a9ebd6a92a95b": {
@@ -4190,7 +4492,7 @@
  },
  "e7854c7b2f7551f4": {
   "answer": {
-   "reply": "0218158b3c5c9fe0",
+   "reply": "ee63ca2eee3ab69e",
    "sheet": "5fc5da36b17f4a93"
   },
   "tests": [
@@ -4205,6 +4507,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_an_edit_that_changes_a_label_only_pins_net_names_lists_the_pin[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::test_an_edit_that_changes_a_label_only_pins_net_names_lists_the_pin[ltspice26]"
+  ]
+ },
+ "e808585861d18f11": {
+  "answer": {
+   "reply": "d954ad358b5c3b01",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_part_pairing.py::test_edit_schematic_reference_stage[a_fold_two_parts_on_one_side_share_pairs_neither]"
   ]
  },
  "e908c9174a2ec0c1": {
@@ -4434,7 +4745,7 @@
  },
  "f4eac36ed22c9fce": {
   "answer": {
-   "reply": "8b56ee21cbb482e0",
+   "reply": "0d357c39c7a70e06",
    "sheet": "d70da2388e3f4613"
   },
   "tests": [
@@ -4534,7 +4845,7 @@
  },
  "fb87493e75e12e8d": {
   "answer": {
-   "reply": "54b87467a92657a9",
+   "reply": "54cfda17494dda4d",
    "sheet": null
   },
   "tests": [

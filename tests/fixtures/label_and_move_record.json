@@ -3317,6 +3317,57 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc": {
+   "labels": {
+    "asked_sha256": "57e1485706500b7be663654bd9f95cc2681fa0bd710a5a0c0dc699e93dac722b",
+    "order": "6 1 4 6 1 4 7 2 8 5 0 3 6 1 4 6 1 4 6 1 4 6 1 4 6 1 4 6 1 4 6 1 4",
+    "proposals": 33,
+    "sha256": "35a06c0494830f0acf466483c20f28221f3d9c1d40012f869a85b43b5634a215",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 1,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 9,
+     "placed [a name already here; 1 at the point, 1 named]": 1,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 9,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 9,
+     "placed [ground; 1 at the point, 1 named]": 1,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 1
+    }
+   },
+   "moves": {
+    "asked_sha256": "f6dc435ffd9b4e82426167f45d7426fbcce03aeef2a640be159545cdfb8b29b0",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 38,
+    "sha256": "8e9516eac199627a94d8991cc321919fb3d80e2abcc92bd89f28b9003a438831",
+    "shapes": {
+     "moved": 38
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/label_on_nothing_absent.asc": {
+   "labels": {
+    "asked_sha256": "c47c6493974c36bf9220b634eacaa9ad3efb2a74f0737d36a74dd3b8d2888a38",
+    "order": "3 1 3 1 2 0 3 1 3 1 3 1 3 1 3 1 3 1 3 1",
+    "proposals": 20,
+    "sha256": "d074d51363917ab64589fc90f9992a067d4a7cbc55151902f19ca8c6a7ef762c",
+    "shapes": {
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 9,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 9
+    }
+   },
+   "moves": {
+    "asked_sha256": "c2faf0336086dff57c07434b1e99a05caecc378e77d8efc26779efcfeb64b302",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 34,
+    "sha256": "d601dd1a7e7dc95c2d25dc8e10f7a6c163dc5d5ef73b249bf3973c77165ecf4b",
+    "shapes": {
+     "moved": 34
+    }
+   }
+  },
   "fixtures/ltspice_recorded/inputs/export/load_name_op.asc": {
    "labels": {
     "asked_sha256": "9c4133bf4efc5120f2da19222a5d113763b54e35c3655cb1f21d10a036c12144",

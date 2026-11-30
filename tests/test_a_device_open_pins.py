@@ -532,7 +532,7 @@ async def test_a_trace_of_ground_names_ten_open_pins_and_counts_the_rest(
     assert data["hint"] == (
         "LTspice also writes node 0 for 20 A-device pins with nothing on them "
         "(A1.3, A1.4, A1.6, A1.8, A2.1, A2.2, A2.3, A2.4, A2.5, A2.6; showing 10 of 20 "
-        'pins; verify_circuit(checks=["layout"]) lists every one in its '
+        'pins; verify_circuit(path=..., checks=["layout"]) lists every one in its '
         "a_device_open_pins findings), exactly as it writes a pin on ground; the sheet "
         "draws no connection to them."
     )

@@ -590,6 +590,7 @@ def _call_result(
                 "signals_not_found",
                 "window_refused",
                 "raw_holds_no_point",
+                "raw_holds_no_signal",
                 "ownership_failed",
             }:
                 raise ValueError("Invalid parser error code")

@@ -1,0 +1,1 @@
+A `.step` over a diode model parameter (`.step d D1(Is) ...`) is now read as a stepped value on every route: LTspice declares that step axis with the model's kind, `d`, which the results reader did not know, so `analyze_results`, `inspect` and the Python API now name each step's value.

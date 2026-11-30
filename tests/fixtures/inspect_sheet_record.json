@@ -78238,6 +78238,7 @@
      "reference": "X1",
      "rotation": "R0",
      "symbol": "outer",
+     "symbol_problem": "not found",
      "value": ""
     }
    ],
@@ -91014,6 +91015,7 @@
      "reference": "A1",
      "rotation": "R0",
      "symbol": "Digital\\and",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -91206,6 +91208,7 @@
      "reference": "A1",
      "rotation": "R0",
      "symbol": "Digital\\and",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -92294,6 +92297,7 @@
      "reference": "A1",
      "rotation": "R0",
      "symbol": "Digital\\and",
+     "symbol_problem": "not found",
      "value": ""
     }
    ],
@@ -95057,6 +95061,7 @@
      "reference": "J1",
      "rotation": "R0",
      "symbol": "njf",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -95067,6 +95072,7 @@
      "reference": "J2",
      "rotation": "R0",
      "symbol": "pjf",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -95148,6 +95154,7 @@
      "reference": "M2",
      "rotation": "R0",
      "symbol": "pmos",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -95197,6 +95204,7 @@
      "reference": "Q2",
      "rotation": "R0",
      "symbol": "pnp",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -99978,6 +99986,337 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/export/label_on_nothing.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 64,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 80,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 80,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": 80,
+      "y": 0
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1k"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": -32,
+      "y": -32
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 0,
+       "y": -32
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 0,
+       "y": 32
+      }
+     ],
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "reference": "V1",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "1"
+    }
+   ],
+   "total": 2
+  },
+  "nets": [
+   {
+    "at": "V1.+",
+    "coordinates_sha256": "2e07566a5254b63f",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "+",
+      "reference": "V1",
+      "x": 0,
+      "y": -32
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "V1.-",
+    "coordinates_sha256": "c9b7d729bcaf1be2",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "-",
+      "reference": "V1",
+      "x": 0,
+      "y": 32
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "e8ddeac9932bcdcd",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R1",
+      "x": 80,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "c8643993da42bce9",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R1",
+      "x": 80,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "86c3e16f9ca20640",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:loose",
+    "coordinates_sha256": "08fd2a64ca657795",
+    "labels": [
+     "loose"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     48,
+     16
+    ],
+    "coordinates_sha256": "54660dedc4c81adf",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 16
+     },
+     "to": {
+      "x": 96,
+      "y": 16
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/label_on_nothing_absent.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 64,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 80,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 80,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": 80,
+      "y": 0
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1k"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": -32,
+      "y": -32
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 0,
+       "y": -32
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 0,
+       "y": 32
+      }
+     ],
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "reference": "V1",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "1"
+    }
+   ],
+   "total": 2
+  },
+  "nets": [
+   {
+    "at": "V1.+",
+    "coordinates_sha256": "2e07566a5254b63f",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "+",
+      "reference": "V1",
+      "x": 0,
+      "y": -32
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "V1.-",
+    "coordinates_sha256": "c9b7d729bcaf1be2",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "-",
+      "reference": "V1",
+      "x": 0,
+      "y": 32
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "e8ddeac9932bcdcd",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R1",
+      "x": 80,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "c8643993da42bce9",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R1",
+      "x": 80,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "86c3e16f9ca20640",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     48,
+     16
+    ],
+    "coordinates_sha256": "54660dedc4c81adf",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 16
+     },
+     "to": {
+      "x": 96,
+      "y": 16
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/load_name_op.asc": {
   "components": {
    "rows": [
@@ -101851,6 +102190,7 @@
      "reference": "F1",
      "rotation": "R0",
      "symbol": "f",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -101907,6 +102247,7 @@
      "reference": "H1",
      "rotation": "R0",
      "symbol": "h",
+     "symbol_problem": "not found",
      "value": ""
     }
    ],
@@ -102142,6 +102483,7 @@
      "reference": "J1",
      "rotation": "R0",
      "symbol": "njf",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -102262,6 +102604,7 @@
      "reference": "S1",
      "rotation": "R0",
      "symbol": "sw",
+     "symbol_problem": "not found",
      "value": ""
     },
     {
@@ -111167,6 +111510,7 @@
      "reference": "R1",
      "rotation": "R0",
      "symbol": "part",
+     "symbol_problem": "not found",
      "value": "1k"
     }
    ],
@@ -111204,6 +111548,7 @@
      "reference": "V1",
      "rotation": "R0",
      "symbol": "battery",
+     "symbol_problem": "not found",
      "value": "5"
     }
    ],
@@ -111241,6 +111586,7 @@
      "reference": "V1",
      "rotation": "R0",
      "symbol": "Misc\\\\battery",
+     "symbol_problem": "not found",
      "value": "5"
     }
    ],
@@ -111278,6 +111624,7 @@
      "reference": "V1",
      "rotation": "R0",
      "symbol": "Wrong\\\\battery",
+     "symbol_problem": "not found",
      "value": "5"
     }
    ],
@@ -111424,6 +111771,7 @@
      "reference": "R1",
      "rotation": "R0",
      "symbol": "lib\\\\part",
+     "symbol_problem": "not found",
      "value": "1k"
     }
    ],

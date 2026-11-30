@@ -10,6 +10,7 @@ here, on a machine with no LTspice.
 from __future__ import annotations
 
 import cmath
+import json
 import math
 import re
 from dataclasses import replace
@@ -38,10 +39,12 @@ from ltspice_mcp.lib.encoding import (
 from ltspice_mcp.lib.experiment_types import PARTIAL_RAW_KEY
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.lint_rules import lint_deck
+from ltspice_mcp.lib.log_decode import decode_logs
 from ltspice_mcp.lib.log_parser import (
     answered_measurements,
     classify_failure_code,
     count_op_iterations,
+    extract_error_context,
     extract_log_diagnostics,
     measurement_cards,
     parse_measurements,
@@ -83,13 +86,35 @@ from ltspice_mcp.tools.experiments import AttachedAnalysis, attached_analysis_ca
 from tests import _ltspice_recorded as rec
 from tests._asc_ops import inspect_one
 from tests._ltspice_recorded import declared_points, header_fields
+from tests._recorded_grids import grid
 from tests.conftest import SyncApi, make_experiment_job
 from tests.ltspice_recorder import INPUTS, raw_header_text, split_raw
 from tests.test_decoded_raw import assert_every_plot_classified
+from tests.test_log_decode import LIMITS as DECODE_LIMITS
+from tests.test_log_decode import capture as capture_log
+
+
+def _header_reader_refuses(build: str, case_id: str) -> bool:
+    """Whether the results-layout grid declares the run's own raw unread on
+    ``build``: the build refused the cell, or the header reader refuses its
+    file. The cell gives the reason, and its test pins each route."""
+    for cell in grid("results-layout").cells_of(case_id):
+        if cell.item != "raw":
+            continue
+        if build in cell.refused:
+            return True
+        if any(
+            entry["build"] == build and entry["route"] == "header dialect"
+            for entry in cell.extra.get("differs", ())
+        ):
+            return True
+    return False
 
 
 def complete_raws(build: str) -> list[str]:
-    """Every recorded run that ended by itself and left a raw with samples in it."""
+    """Every recorded run that ended by itself and left a raw with samples in
+    it, less those the results-layout grid declares unread. A raw that declares
+    no variable holds no sample (``test_a_result_with_no_signal``)."""
     cases = rec.manifest(build)["cases"]
     return sorted(
         case_id
@@ -98,6 +123,8 @@ def complete_raws(build: str) -> list[str]:
         and entry["outputs"][f"{case_id}.raw"]["bytes"] > 0
         and not entry["stopped"]
         and declared_points(build, case_id) > 0
+        and declared_names(build, case_id)
+        and not _header_reader_refuses(build, case_id)
     )
 
 
@@ -1325,9 +1352,13 @@ def log_cases(build: str) -> list[tuple[str, dict]]:
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
     """LTspice 26 writes every log as UTF-8. XVII writes UTF-16 while it runs
-    and rewrites the log as 8-bit text when the run completes, so the log of a
-    run that failed or was stopped stays UTF-16."""
+    and rewrites the log as 8-bit text when the run completes, except where the
+    log holds the Arabic-Indic digit of the ``number_grid_*nonascii_digit*``
+    decks, which cp1252 has no byte for. So the log of a run that failed or
+    was stopped stays UTF-16, and so does the finished log of each of those
+    decks; no other finished log does."""
     seen: dict[str, int] = {}
+    kept_for_a_character: set[str] = set()
     for case_id, entry in log_cases(build):
         data = rec.recorded(build, f"{case_id}.log").read_bytes()
         finished = entry["exit_code"] == 0 and not entry["stopped"]
@@ -1335,10 +1366,14 @@ def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
             # A build that crashed before its first line has no encoding to read.
             assert not finished, case_id
             continue
-        _, encoding = decode_spice_bytes_with_encoding(data)
+        text, encoding = decode_spice_bytes_with_encoding(data)
         seen[encoding] = seen.get(encoding, 0) + 1
         if rec.generation(build) == "xvii":
-            assert (encoding == "utf-16-le") == (not finished), case_id
+            if finished and encoding == "utf-16-le":
+                assert "\u0663" in text, case_id
+                kept_for_a_character.add(case_id)
+            else:
+                assert (encoding == "utf-16-le") == (not finished), case_id
         else:
             assert encoding == "utf-8", case_id
         assert not data.startswith((b"\xff\xfe", b"\xef\xbb\xbf")), case_id
@@ -1346,6 +1381,50 @@ def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
         # A degree sign is the one byte B0, which is not UTF-8.
         assert seen.get("cp1252", 0) >= 1
         assert seen["utf-16-le"] >= 10
+        assert kept_for_a_character == set(NONASCII_DIGIT_LOGS)
+
+
+#: The decks whose finished XVII log stays UTF-16, each for the digit ``٣``
+#: (U+0663) in it, which cp1252 has no byte for.
+NONASCII_DIGIT_LOGS = (
+    "deck/number_grid_braces_nonascii_digit",
+    "deck/number_grid_nonascii_digit_letter_digits",
+    "deck/number_grid_nonascii_digit_nothing",
+    "deck/number_grid_nonascii_digit_r_digits",
+    "deck/number_grid_nonascii_digit_suffix",
+    "deck/number_grid_nonascii_digit_suffix_digits",
+)
+
+
+@pytest.mark.parametrize("case_id", NONASCII_DIGIT_LOGS)
+def test_a_finished_xvii_log_kept_as_utf16_reads_alike_on_every_route(
+    case_id: str, tmp_path: Path
+):
+    """Each route that decodes a log reads a finished XVII log that stayed
+    UTF-16 as the text XVII wrote: the error line that names the digit, with
+    no NUL or replacement character."""
+    build = next(b for b in rec.BUILDS if rec.generation(b) == "xvii")
+    log = rec.recorded(build, f"{case_id}.log")
+    text = read_spice_text(log)
+    (error,) = [line for line in text.splitlines() if line.startswith("Error on line 2 :")]
+    assert "\u0663" in error
+
+    captured, directory = capture_log(tmp_path, source=log)
+    decoded = decode_logs(captured, directory, limits=DECODE_LIMITS)
+    reads = {
+        "read_spice_text": text,
+        "read_log_text": read_log_text(log),
+        "error_context": extract_error_context(log),
+        "diagnostics": "\n".join(extract_log_diagnostics(log)["errors"]),
+        "measurements": "\n".join(parse_measurements(log)["errors"] or ()),
+        "parser_worker": json.dumps(
+            [decoded["error_context"], decoded["diagnostics"], decoded["measurements"]],
+            ensure_ascii=False,
+        ),
+    }
+    for route, read in reads.items():
+        assert error in read, route
+        assert "\x00" not in read and "\ufffd" not in read, route
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -2562,9 +2641,9 @@ def test_the_analyses_ltspice_does_not_have_are_refused(build: str):
 _FRA_RESULT = re.compile(r"F\(0dB\) = ([0-9.]+) kHz, Phase Margin = ([0-9.]+) degrees")
 
 
-def _fra_results(work_dir: Path, state: SessionState) -> services.AnalysisSource:
-    raw = work_dir / "fra.fra_1.raw"
-    raw.write_bytes(rec.recorded("ltspice26", "raw/fra.fra_1.raw").read_bytes())
+def _fra_results(work_dir: Path, state: SessionState, run: str = "fra") -> services.AnalysisSource:
+    raw = work_dir / f"{run}.fra_1.raw"
+    raw.write_bytes(rec.recorded("ltspice26", f"raw/{run}.fra_1.raw").read_bytes())
     return services.source_for_raw_path(raw, state)
 
 
@@ -2596,6 +2675,45 @@ async def test_the_stability_recipe_on_the_negated_fra_gain_gives_ltspices_margi
     source = _fra_results(work_dir, state_no_sim)
     result = await metrics.stability(
         source, StabilityRecipe(key="loop", metric="stability", signal="-gain_1"), 0, state_no_sim
+    )
+    (margin,) = result["phase_margins"]
+    assert margin["frequency_hz"] == pytest.approx(crossover_khz * 1e3, rel=0.01)
+    assert margin["margin_deg"] == pytest.approx(margin_deg, abs=0.5)
+
+
+async def test_swapping_the_fra_analyzers_nodes_turns_its_gain_into_the_reciprocal(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """raw/fra_reversed is raw/fra with the analyzer's two nodes swapped
+    (``@1 b a``). LTspice 26 records its ``gain_1`` as the reciprocal of
+    raw/fra's at every frequency: ``gain_N`` is the voltage at the analyzer's
+    first node over the one at its second."""
+    forward = await services.load_raw(_fra_results(work_dir, state_no_sim), state_no_sim)
+    reversed_ = await services.load_raw(
+        _fra_results(work_dir, state_no_sim, "fra_reversed"), state_no_sim
+    )
+    assert list(np.real(reversed_.get_axis())) == list(np.real(forward.get_axis()))
+    product = forward.get_wave("gain_1") * reversed_.get_wave("gain_1")
+    assert np.allclose(product, 1.0, rtol=1e-3)
+
+
+async def test_the_stability_recipe_on_a_reversed_fra_analyzer_reads_the_negative_reciprocal(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Facing the other way, ``-1/gain_1`` is the loop gain: the recipe on it
+    gives the crossover and phase margin LTspice printed for raw/fra. LTspice's
+    own log for the reversed analyzer prints both as inf."""
+    said = _FRA_RESULT.search(read_spice_text(rec.recorded("ltspice26", "raw/fra.log")))
+    assert said is not None
+    crossover_khz, margin_deg = (float(value) for value in said.groups())
+    reversed_log = read_spice_text(rec.recorded("ltspice26", "raw/fra_reversed.log"))
+    assert "F(0dB) = inf Megahertz, Phase Margin = inf degrees" in reversed_log
+    source = _fra_results(work_dir, state_no_sim, "fra_reversed")
+    result = await metrics.stability(
+        source,
+        StabilityRecipe(key="loop", metric="stability", signal="-1/gain_1"),
+        0,
+        state_no_sim,
     )
     (margin,) = result["phase_margins"]
     assert margin["frequency_hz"] == pytest.approx(crossover_khz * 1e3, rel=0.01)
@@ -2844,14 +2962,16 @@ async def test_every_reader_of_a_path_refuses_other_raw_beside_it(
     assert said in str(analyze_error.value)
 
 
-def test_ltspice_xvii_refuses_a_frequency_response_analysis():
+@pytest.mark.parametrize("case_id", ["raw/fra", "raw/fra_reversed"])
+def test_ltspice_xvii_refuses_a_frequency_response_analysis(case_id: str):
     """The analysis came with LTspice 17.1: XVII 17.0 names the analyzer as a
-    device it does not know, writes no results, and the server reads that as
-    the run's error."""
-    log = rec.recorded("ltspice17", "raw/fra.log")
+    device it does not know, whichever way it faces, writes no results, and
+    the server reads that as the run's error."""
+    assert rec.entry("ltspice17", case_id)["exit_code"] == 1
+    log = rec.recorded("ltspice17", f"{case_id}.log")
     errors = extract_log_diagnostics(log)["errors"]
     assert any('Unknown SPICE device type "@"' in error for error in errors)
-    assert not rec.recorded("ltspice17", "raw/fra.fra_1.raw").exists()
+    assert not rec.recorded("ltspice17", f"{case_id}.fra_1.raw").exists()
 
 
 class TestCompareRuns:
