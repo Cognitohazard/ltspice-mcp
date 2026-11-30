@@ -36,7 +36,7 @@ from ltspice_mcp.lib.device_names import (
     trace_keys,  # noqa: TID251 - names read literally, then told apart by an X
     writes_xvii_command,
 )
-from ltspice_mcp.lib.raw_header import RawPlotHeader, leading_parameters
+from ltspice_mcp.lib.raw_header import STEPPED_VALUE_TYPES, RawPlotHeader, leading_parameters
 from ltspice_mcp.lib.result_kinds import header_analysis, step_variables
 
 #: A node-pair voltage ``V(a,b)``. SPICE syntax names it, but no simulator
@@ -71,7 +71,10 @@ TraceQuantity = Literal["node_voltage", "current", "device_parameter", "other"]
 #: frequency response's ``gain``, a ``.tf``'s ratio ``transfer``, a stepped
 #: value ``param`` or ``temperature``: each is a ratio or a stepped value
 #: whose unit the raw does not say (``raw/noise``, ``raw/fra``, ``raw/tf``,
-#: ``raw/step_ac_one_freq``, ``raw/step_temp_op``).
+#: ``raw/step_ac_one_freq``, ``raw/step_temp_op``). A run stepped over a
+#: diode's model parameter declares the axis with the model's kind, ``d``
+#: (``raw/layout_grid_op_model``, ``raw/layout_grid_tf_model``): a stepped
+#: value like ``param``, whose unit the raw does not say.
 DECLARED_TYPES: dict[str, tuple[TraceQuantity, str | None]] = {
     "voltage": ("node_voltage", "V"),
     "current": ("current", "A"),
@@ -87,8 +90,7 @@ DECLARED_TYPES: dict[str, tuple[TraceQuantity, str | None]] = {
     "current-density": ("other", "A/√Hz"),
     "gain": ("other", None),
     "transfer": ("other", None),
-    "param": ("other", None),
-    "temperature": ("other", None),
+    **{stepped: ("other", None) for stepped in STEPPED_VALUE_TYPES},
 }
 
 
@@ -212,7 +214,8 @@ def find_trace(names: Sequence[str], signal: str, *, xvii: bool, schematic: bool
             return by_lower[cand]
     if spellings := section_sign_spellings(signal):
         # A part LTspice exported as R§Load is I(Load) in its results and
-        # I(RLoad) in ngspice's: the one trace either reads, never a guess.
+        # I(RLoad) in ngspice's, and its noise contribution is V(rload) in
+        # XVII's: the one trace either reads, never a guess.
         found = {
             trace
             for spelled in spellings

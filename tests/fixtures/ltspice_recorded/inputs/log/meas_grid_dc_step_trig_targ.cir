@@ -1,0 +1,11 @@
+* a TRIG/TARG in a DC sweep, stepped, with a result in every step
+* V(out) is V1/2 in step 1 and V1/3 in step 2, so it rises through 0.525 and
+* 1.025 inside the sweep in both steps, between swept points: at 1.05 and 2.05
+* in step 1 (a result of 1) and at 1.575 and 3.075 in step 2 (1.5).
+V1 in 0 0
+R1 in out {r}
+R2 out 0 1k
+.step param r list 1k 2k
+.dc V1 0 5 0.1
+.meas dc trig_targ_v TRIG V(out) VAL=0.525 RISE=1 TARG V(out) VAL=1.025 RISE=1
+.end

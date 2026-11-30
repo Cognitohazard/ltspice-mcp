@@ -411,6 +411,15 @@ class ResultHoldsNoPointError(ResultError):
     takes_family_hint = False
 
 
+class ResultHoldsNoSignalError(ResultHoldsNoPointError):
+    """A results file whose first plot declares no variable: it holds no
+    signal, as LTspice 26 leaves one for a ``.save`` of only a node the
+    circuit lacks. A kind of holding no point, so every reader that answers
+    from the run's log alone does so for this file too, and says which."""
+
+    code = "raw_holds_no_signal"
+
+
 class PlotNotFoundError(ResultError):
     """A read named a plot (``plot_index``) its results file does not hold:
     the file can be read, and the request is what does not fit it."""

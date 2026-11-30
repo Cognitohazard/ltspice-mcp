@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -22,7 +22,7 @@ from ltspice_mcp.lib.deck_staging import (
     scan_include_references,
     unreadable_references,
 )
-from ltspice_mcp.lib.device_names import DeckSignal, deck_signal, fold_name, naming_for
+from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_name, naming_for
 from ltspice_mcp.lib.encoding import latin1_reading, read_spice_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
@@ -57,6 +57,7 @@ from ltspice_mcp.lib.spice_lex_views import (
     probe_refs,
     read_instance,
     save_cards,
+    unread_node_names,
 )
 from ltspice_mcp.lib.spice_validator import (
     ARITY_CHECKS,
@@ -298,6 +299,69 @@ def _instances(context: _LintContext) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(names), frozenset(marked)
 
 
+def _top_level_words(context: _LintContext) -> frozenset[str] | None:
+    """Every folded word a top-level card of the deck or its staged includes
+    may connect or define as a node (``spice_lex_views.unread_node_names``),
+    a superset of the circuit's top-level nodes; None when the deck reaches
+    a file that is not a staged snapshot (a live include, one that is
+    missing, or one whose reference cannot be read), whose nodes are not
+    known."""
+    if not context.reached_models.staged_only:
+        return None
+    words: set[str] = set()
+    for file in context.files:
+        for card in file.cards:
+            if card.scope == () and may_connect_nodes(card):
+                words |= unread_node_names(card)
+    return frozenset(words)
+
+
+def _absent_node(xvii: bool, node: str) -> DeckSignal:
+    """What an LTspice build stores for a ``.save`` of a top-level node the
+    circuit lacks (recorded: raw/save_one_missing, raw/save_only_missing)."""
+    if xvii:
+        return DeckSignal(
+            None,
+            f"the circuit has no node {node}: XVII stores nothing for it, and a .save "
+            "naming only such nodes it refuses (\"Invalid .save command\") and saves "
+            "every signal instead",
+        )
+    return DeckSignal(
+        None,
+        f"the circuit has no node {node}: LTspice 26 stores nothing for it, and a "
+        ".save naming only such nodes stores no signal, without a word in its log",
+    )
+
+
+def _read_absent_nodes(
+    context: _LintContext, saved: list[_Read], naming: Naming
+) -> tuple[list[_Read], set[int]]:
+    """``saved`` with each top-level node voltage the circuit lacks read as
+    LTspice stores it (:func:`_absent_node`), and the indices of those
+    entries; unchanged where the deck's nodes are not known or its reader is
+    not LTspice."""
+    if naming.family != "ltspice":
+        return saved, set()
+    words = _top_level_words(context)
+    if words is None:
+        return saved, set()
+    read = []
+    absent = set()
+    for index, entry in enumerate(saved):
+        key = entry.read.key
+        if key is not None and key[0] == "v" and len(key[1]) == 1:
+            (node,) = key[1]
+            if (
+                node not in words
+                and not set(node) & set(":.")
+                and not is_ground(node, simulator=context.family)
+            ):
+                entry = _Read(entry.card, entry.text, _absent_node(naming.xvii, node))
+                absent.add(index)
+        read.append(entry)
+    return read, absent
+
+
 def _coverage(context: _LintContext) -> _Coverage | None:
     """The deck's ``.save`` and ``.meas`` signals as the run's reader reads
     them, or None when a ``.save`` saves everything or cannot be read: such
@@ -327,6 +391,21 @@ def _coverage(context: _LintContext) -> _Coverage | None:
         for text in _probe_signals(probe, context)
     ]
     patterns = [probe.text for _card, probe in probes if probe_is_pattern(probe)]
+    saved, absent = _read_absent_nodes(context, saved, naming)
+    if (
+        naming.xvii
+        and absent
+        and not patterns
+        and all(index in absent or entry.read.voids_save for index, entry in enumerate(saved))
+    ):
+        # A .save list naming nothing XVII stores, as with a path it does not
+        # store: it refuses the list and saves every signal (recorded:
+        # raw/save_only_missing on XVII; beside V(b), raw/save_one_missing,
+        # it stores V(b) alone).
+        saved = [
+            _Read(entry.card, entry.text, replace(entry.read, voids_save=True))
+            for entry in saved
+        ]
     if any(entry.read.voids_save for entry in saved):
         if len(saves) == 1:
             # XVII refuses the whole .save and saves every signal, as with no
@@ -813,7 +892,9 @@ def _lib_section_ltspice(
     ``deck/lib_section``), and runs when one does
     (``deck/lib_path_space_unquoted``). A path of more than one word that
     names no file is refused, with what LTspice reads
-    (``deck_staging.library_read``)."""
+    (``deck_staging.library_read``). So is a ``.lib`` of a file that declares
+    sections, whose own ``.lib tt`` LTspice reads as a missing file ``tt``
+    (recorded on both builds: ``deck/lib_whole_sectioned_*``)."""
     findings = []
     for reference in context.reached_models.unread_libraries:
         if reference.read.rule_id != rule.rule_id or reference.path != context.path:
@@ -868,6 +949,7 @@ def _model_missing(
         # unreadable-card rule reports that card and that this rule was quiet.
         return []
     declared = _declared_models(context.cards) | reached.declared
+    names = {name for _kind, name in declared}
     findings = []
     for card in context.cards:
         if card.kind != "instance" or not card.name:
@@ -876,9 +958,23 @@ def _model_missing(
             instance = InstanceLine.from_card(card)
         except ValueError:
             continue
-        if instance.ref[:1].upper() not in _MODEL_PREFIXES or not instance.model:
+        prefix = instance.ref[:1].upper()
+        if prefix not in _MODEL_PREFIXES or not instance.model:
             continue
-        if instance.model.casefold() in declared:
+        model = instance.model.casefold()
+        evidence: dict[str, object] = {}
+        if context.family == "ltspice" and prefix == "M" and ("model", model) not in declared:
+            # LTspice reads an M card's model as a .model only: both builds
+            # refuse M1 whose model is a .subckt, LTspice 26 asking for the
+            # prefix X, XVII finding no model (recorded: raw/msub_stored).
+            if model in names:
+                evidence["reason"] = (
+                    f"{instance.model} is a .subckt, and LTspice runs an M card only "
+                    "with a .model: both LTspice 26 and XVII refuse the card "
+                    "(recorded: raw/msub_stored). Name the instance with the prefix X "
+                    "to run the subcircuit."
+                )
+        elif model in names:
             continue
         findings.append(
             _finding(
@@ -889,16 +985,20 @@ def _model_missing(
                 evidence={
                     "model": instance.model,
                     "directive": card.body,
-                    "declared_models": sorted(declared),
+                    "declared_models": sorted(names),
+                    **evidence,
                 },
             )
         )
     return findings
 
 
-def _declared_models(cards: list[SpiceCard]) -> set[str]:
+def _declared_models(cards: list[SpiceCard]) -> set[tuple[str, str]]:
+    """Each ``.model`` and ``.subckt`` the cards declare, as (kind, folded name)."""
     return {
-        card.name.casefold() for card in cards if card.kind in {"model", "subckt"} and card.name
+        (card.kind, card.name.casefold())
+        for card in cards
+        if card.kind in {"model", "subckt"} and card.name
     }
 
 
@@ -917,10 +1017,13 @@ class _ReachedModels(NamedTuple):
     """The models a deck reaches through its include references; whether
     every include card on the way could be read, so that they are all of
     them; those in a live file that could not; and each card from which the
-    reader reads nothing, with why."""
+    reader reads nothing, with why. ``staged_only`` says every file the deck
+    reaches is the deck or a staged snapshot, read in full, so the cards of
+    ``_LintContext.files`` are all the cards of the circuit."""
 
-    declared: set[str]
+    declared: set[tuple[str, str]]
     complete: bool
+    staged_only: bool
     unread: list[tuple[Path, SpiceCard, SpiceLexError]]
     unread_libraries: list[_UnreadLibrary]
 
@@ -945,8 +1048,9 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
     models it declares. Staging refuses such a card in every file it stages,
     and the unreadable-card rule reports one in the deck or a staged file.
     """
-    declared: set[str] = set()
+    declared: set[tuple[str, str]] = set()
     complete = True
+    staged_only = True
     unread: list[tuple[Path, SpiceCard, SpiceLexError]] = []
     unread_libraries: list[_UnreadLibrary] = []
     reader = context.library_reader
@@ -964,7 +1068,9 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         *,
         live: bool,
     ) -> None:
-        nonlocal complete
+        nonlocal complete, staged_only
+        if live:
+            staged_only = False
         if blocked := unreadable_references(cards):
             # Which sections it opens is not known, so the file's models are
             # all counted, as before; what it pulls in is not.
@@ -1010,6 +1116,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
                 continue
             if not resolved.is_file():
+                staged_only = False
                 missing = library_read(reference, None, reader)
                 unread_libraries.append(
                     _UnreadLibrary(
@@ -1020,6 +1127,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             try:
                 nested = lex(read_spice_text(resolved)).cards
             except (OSError, UnicodeError, ValueError):
+                staged_only = False
                 continue
             walk(nested, resolved, depth + 1, (source, reference), live=True)
 
@@ -1032,7 +1140,9 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         # reference nested inside it.
         visited.add((staged_path, None))
         walk(cards, staged_path, 1, None, live=False)
-    return _ReachedModels(declared, complete, unread, unread_libraries)
+    return _ReachedModels(
+        declared, complete, complete and staged_only, unread, unread_libraries
+    )
 
 
 def _arity_check(

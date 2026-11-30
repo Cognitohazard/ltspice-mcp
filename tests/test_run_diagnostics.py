@@ -16,6 +16,7 @@ counted, never dropped.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import inspect
 import re
@@ -32,9 +33,13 @@ from ltspice_mcp.lib import log_conditions, wsl
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import (
     classify_failure_code,
+    count_op_iterations,
+    extract_error_context,
     extract_log_diagnostics,
+    parse_step_iterations,
     printed_measurements,
     prints_measurement,
+    scan_op_step_log,
 )
 from ltspice_mcp.lib.services import AnalysisSource, load_logs_sync
 from ltspice_mcp.lib.simulator import detect_simulators
@@ -44,6 +49,7 @@ from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_result
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from ltspice_mcp.tools.jobs import JobsInput, handle_jobs
 from tests import _ltspice_recorded as rec
+from tests import _source_scan
 from tests.conftest import FIXTURES_DIR, SyncApi, stand_in_program, terminal_experiment
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "ltspice_mcp"
@@ -359,16 +365,213 @@ def _unclassified(path: Path, rules: str, console: Path | None = None) -> list[d
     ]
 
 
+_BRACES_ERROR = (
+    "XVII follows the line with an Error line that is not an undefined symbol, "
+    "so undefined_parameter does not take it, and no rule names what the error says."
+)
+_SINGULAR_EXPRESSION = (
+    "XVII evaluates the expression to an infinity and runs on, and writes no "
+    "word for how severe; no rule names a value evaluated to an infinity."
+)
+_ONE_STEP = (
+    "XVII sweeps one point and says so with no word for how severe; no rule "
+    "names a sweep cut to one step."
+)
+_ONE_STEP_THEN_INTERNAL_ERROR = (
+    _ONE_STEP + " The run then stops at an internal error, which simulator_error "
+    'takes; the two lines after it ("Please report this problem ...") are in no rule.'
+)
+
+#: The recorded lines no rule of ``log_conditions`` reads, by build and log:
+#: each reaches the caller as one ``unclassified`` condition, with its count of
+#: blocks and its first block's first line, and the reason no rule takes it.
+LINES_NO_RULE_READS: dict[str, dict[str, tuple[int, str, str]]] = {
+    "ltspice26": {
+        "raw/msub_stored.log": (
+            6,
+            'Note that there is a sub-circuit with the same name "msub" defined,',
+            "deck_error takes the line that names the card; LTspice 26 then writes "
+            "four lines of a note before it quotes the card, so the source-and-caret "
+            "follow does not reach the card, and no rule reads the note.",
+        ),
+    },
+    "ltspice17": {
+        "deck/expr_grid_divide_negative_by_zero.log": (
+            1,
+            'Singular deck expression: "lneg/rzero"=-1.#INF',
+            _SINGULAR_EXPRESSION,
+        ),
+        "deck/expr_grid_divide_positive_by_zero.log": (
+            1,
+            'Singular deck expression: "lpos/rzero"=1.#INF',
+            _SINGULAR_EXPRESSION,
+        ),
+        "deck/expr_grid_negative_to_a_fraction.log": (
+            1,
+            'Questionable use of curly braces in "v1 e01 0 {bneg**efrac}"',
+            _BRACES_ERROR,
+        ),
+        "deck/expr_grid_zero_to_a_negative_power.log": (
+            1,
+            'Singular deck expression: "bzero**eneg"=1.#INF',
+            _SINGULAR_EXPRESSION,
+        ),
+        "deck/number_grid_braces_letter_digits.log": (
+            1,
+            'Questionable use of curly braces in "v1 n01 0 {1v5}"',
+            _BRACES_ERROR,
+        ),
+        "deck/number_grid_braces_overflow.log": (
+            1,
+            'Singular deck expression: "1e999"=1.#INF',
+            _SINGULAR_EXPRESSION,
+        ),
+        "deck/number_grid_braces_underscore.log": (
+            1,
+            'Questionable use of curly braces in "v1 n01 0 {1_000}"',
+            _BRACES_ERROR,
+        ),
+        "deck/pow_neg_base_cube_root.log": (
+            1,
+            'Questionable use of curly braces in "v1 e01 0 {p1}"',
+            _BRACES_ERROR,
+        ),
+        "deck/pow_neg_base_square_root.log": (
+            1,
+            'Questionable use of curly braces in "v1 e01 0 {p1}"',
+            _BRACES_ERROR,
+        ),
+        "raw/layout_grid_dc_one.log": (
+            1,
+            ".dc: Increment so large that there's only one step.",
+            _ONE_STEP,
+        ),
+        "raw/layout_grid_dc_one_model.log": (
+            3,
+            ".dc: Increment so large that there's only one step.",
+            _ONE_STEP_THEN_INTERNAL_ERROR,
+        ),
+        "raw/layout_grid_dc_one_param.log": (
+            3,
+            ".dc: Increment so large that there's only one step.",
+            _ONE_STEP_THEN_INTERNAL_ERROR,
+        ),
+        "raw/layout_grid_dc_one_source.log": (
+            3,
+            ".dc: Increment so large that there's only one step.",
+            _ONE_STEP_THEN_INTERNAL_ERROR,
+        ),
+        "raw/layout_grid_dc_one_temp.log": (
+            3,
+            ".dc: Increment so large that there's only one step.",
+            _ONE_STEP_THEN_INTERNAL_ERROR,
+        ),
+    },
+}
+
+
 @pytest.mark.parametrize("build", ["ltspice26", "ltspice17"])
 def test_every_recorded_ltspice_line_is_a_known_condition_or_routine(build: str):
+    """Every line of every recorded log is routine output or a condition a rule
+    names, except the lines of :data:`LINES_NO_RULE_READS`, held to exactly the
+    ones the recordings show."""
     logs = _recorded_logs(build)
     assert len(logs) > 150, "the recordings were not found"
     leftover = {
-        path.relative_to(rec.FIXTURES).as_posix(): found
+        path.relative_to(rec.FIXTURES / build).as_posix(): [
+            (entry["count"], entry["first_text"]) for entry in found
+        ]
         for path in logs
         if (found := _unclassified(path, build))
     }
-    assert leftover == {}
+    pinned = {
+        log: [(count, first_text)]
+        for log, (count, first_text, _) in LINES_NO_RULE_READS[build].items()
+    }
+    assert leftover == pinned
+
+
+#: Recorded lines a rule now reads, each with the condition every route names:
+#: (build, log, code, said_as, a fragment of its first text).
+_READ_ON_EVERY_ROUTE = [
+    # XVII follows the error with one "Unrecognized parameter" line a parameter.
+    (
+        "ltspice17",
+        "deck/decl_grid_model.log",
+        "unknown_model_parameter",
+        "error",
+        '"vto" -- ignored',
+    ),
+    # XVII calls a stray .ends a card; LTspice 26 reads it as a deck error too.
+    (
+        "ltspice17",
+        "deck/card_grid_ends_orphan.log",
+        "deck_error",
+        None,
+        'Stray ".ends" card: .ends',
+    ),
+    ("ltspice17", "deck/card_grid_end_in_subckt.log", "deck_error", None, "card: .ends cgs"),
+    ("ltspice26", "deck/card_grid_ends_orphan.log", "deck_error", None, "Expected device"),
+    # The source with no value: both builds say what they assumed.
+    ("ltspice17", "deck/element_grid_nothing_v.log", "deck_error", None, "assumed 0V @ DC"),
+    ("ltspice26", "deck/element_grid_nothing_v.log", "deck_error", None, "assuming 0V @ DC"),
+    # A form feed inside a card is no line break: the card stays one line.
+    ("ltspice26", "deck/card_grid_form_feed.log", "unknown_instance_parameter", None, "1k\x0cR02"),
+    ("ltspice17", "deck/card_grid_form_feed.log", "unknown_instance_parameter", "error", "r02"),
+]
+
+
+@pytest.mark.parametrize(("build", "log", "code", "said", "fragment"), _READ_ON_EVERY_ROUTE)
+def test_a_recorded_line_is_the_same_condition_on_every_route(
+    build: str, log: str, code: str, said: str | None, fragment: str
+):
+    """The condition reader, the log decode, the run row and the error or
+    warning reading each name the recorded line as one condition, and leave
+    nothing of it unclassified."""
+    path = rec.FIXTURES / build / log
+    text = read_spice_text(path)
+    classified = log_conditions.classify({"log": text}, build)
+    assert log_conditions.UNCLASSIFIED not in [entry["code"] for entry in classified]
+    (condition,) = [entry for entry in classified if entry["code"] == code]
+    assert fragment in condition["first_text"]
+    decoded = extract_log_diagnostics(path)
+    assert [entry for entry in decoded["conditions"][build] if entry["code"] == code] == [
+        condition
+    ]
+    producer = Producer("ltspice", REPORTED[build], PROGRAM[build])
+    row = log_conditions.run_diagnostics(decoded["conditions"], producer)
+    (entry,) = [e for e in row.get("diagnostics", ()) if e["code"] == code]
+    assert entry["first_text"] == condition["first_text"]
+    assert log_conditions.said_as(entry) == said
+
+
+def test_a_form_feed_is_no_line_break():
+    """LTspice reads a card through a form feed (recorded: deck/card_grid_form_feed),
+    so the log's lines split only at a carriage return, a line feed or both."""
+    assert log_conditions.log_lines("R01 n01 0 1k\fR02 n01 0 1k\r\nnext\rlast\n") == [
+        "R01 n01 0 1k\fR02 n01 0 1k",
+        "next",
+        "last",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("build", "log"),
+    [("ltspice26", "raw/fra_step.log"), ("ltspice17", "log/meas_grid_ac_step_step_outcomes.log")],
+)
+def test_a_not_finite_table_row_is_measurement_output(build: str, log: str):
+    """A stepped table's row whose value is not finite (``infdB``,
+    ``(-1.#INFdB,0°)``) is a measurement row to the condition reader, which the
+    measurement reader reads as a value or states as not read."""
+    text = read_spice_text(rec.FIXTURES / build / log)
+    rows = [
+        line
+        for line in log_conditions.log_lines(text)
+        if re.match(r"^\s+\d+\t\S*(?:inf|#IN[FD])", line, re.IGNORECASE)
+    ]
+    assert rows
+    for line in rows:
+        assert log_conditions.classify({"log": line}, build) == [], line
 
 
 @pytest.mark.parametrize("build", ["ltspice26", "ltspice17"])
@@ -786,3 +989,47 @@ async def test_the_replaying_stand_in_leaves_the_log_read_to_the_runner(
     assert _row_diagnostics(row) == EXPECTED["ltspice26"]
     (read,) = [source for source in reads if source.log == Path(row["log"])]
     assert read.raw is None
+
+
+def test_a_form_feed_is_no_line_break_in_the_console_capture(tmp_path: Path):
+    """The lines folded in from a run's console capture (``.exe.log``) break
+    where the log's own lines do, so a card LTspice read through a form feed
+    is one line whichever file it came from."""
+    text = read_spice_text(rec.FIXTURES / "ltspice26" / "deck" / "card_grid_form_feed.log")
+    in_log = tmp_path / "in_log.log"
+    in_log.write_text(text, encoding="utf-8")
+    in_capture = tmp_path / "in_capture.log"
+    in_capture.write_text("", encoding="utf-8")
+    in_capture.with_suffix(".exe.log").write_text(text, encoding="utf-8")
+    from_log = extract_log_diagnostics(in_log)
+    from_capture = extract_log_diagnostics(in_capture)
+    assert from_log["errors"]
+    assert from_capture["errors"] == from_log["errors"]
+    assert from_capture["warnings"] == from_log["warnings"]
+
+
+def test_every_log_reader_breaks_a_recorded_form_feed_card_where_the_log_does(tmp_path: Path):
+    """The step, bias-point and excerpt readers of a log take its lines from
+    ``log_conditions.log_lines``, as the condition readers do, so the card
+    LTspice 26 read through a form feed (recorded: deck/card_grid_form_feed)
+    is one line to each of them, and none of them splits a log with
+    ``str.splitlines``. The recorded log holds no step or bias-point line, so
+    the step and bias-point readers' answers here are those of any reading;
+    the source scan below is what holds them to ``log_lines``."""
+    log = tmp_path / "card_grid_form_feed.log"
+    shutil.copyfile(rec.FIXTURES / "ltspice26" / "deck" / "card_grid_form_feed.log", log)
+    text = read_spice_text(log)
+    lines = log_conditions.log_lines(text)
+    card = "R01 n01 0 1k\x0cR02 n01 0 1k"
+    assert card in lines
+    assert card in extract_error_context(log).split("\n")
+    assert parse_step_iterations(text=text) == []
+    assert count_op_iterations(text=text) == 0
+    assert scan_op_step_log(text=text) == ([], 0)
+    for module in ("lib/log_parser.py", "lib/log_decode.py"):
+        calls = [
+            node.lineno
+            for node in ast.walk(_source_scan.parsed(_source_scan.PACKAGE / module))
+            if isinstance(node, ast.Attribute) and node.attr == "splitlines"
+        ]
+        assert calls == [], f"{module} splits a log with str.splitlines at lines {calls}"

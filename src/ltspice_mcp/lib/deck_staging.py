@@ -382,8 +382,6 @@ def stage_deck(
     stated: list[OtherReading] = []
     # The data files read in place, each reported once.
     live_data: set[Path] = set()
-    # The data references rewritten to an absolute path, for the LTspice note.
-    absolute_data: list[str] = []
 
     primary_destination = _destination_for(stands_at, staging_root, roots, root_index)
 
@@ -645,10 +643,11 @@ def stage_deck(
         if not absolute and not relative_data_path_established(dialect, in_deck=depth == 0):
             raise DeckStagingError(
                 "data_file_unestablished",
-                f"Cannot stage {where}: which folder LTspice reads a relative data "
-                "path on a card in an included file from is not recorded (on a card "
-                "in the deck it is the deck's folder). Name the file by an absolute "
-                "path, or move the card into the deck.",
+                f"Cannot stage {where}: LTspice builds read a relative data path on "
+                "a card in an included file from different folders (LTspice 26 from "
+                "the included file's folder, LTspice XVII from the deck's folder; on "
+                "a card in the deck both read the deck's folder). Name the file by an "
+                "absolute path, or move the card into the deck.",
                 reference=data.raw_path,
             )
         target = resolve_reference(stands_at.parent, data.raw_path)
@@ -712,10 +711,7 @@ def stage_deck(
         copied = snapshot_file(
             located, _destination_for(located, staging_root, roots, root), depth + 1, walk=False
         )
-        rendered = _render_absolute(copied)
-        if rendered not in absolute_data:
-            absolute_data.append(rendered)
-        return _render_data_path(rendered, data.quoted)
+        return _render_data_path(_render_absolute(copied), data.quoted)
 
     def _snapshot_origin(resolved: Path) -> str:
         """Snapshot the file the primary deck was generated from; return its digest.
@@ -751,22 +747,6 @@ def stage_deck(
         entry.sha256 for entry in manifest if entry.path == source and entry.section is None
     )
     origin_sha = _snapshot_origin(authored)
-    if absolute_data and dialect == "ltspice":
-        observations.append(
-            {
-                "code": "data_path_unrecorded",
-                "kind": "provenance",
-                "detail": (
-                    "The staged deck names the staged copy of each data file it reads "
-                    "by an absolute path, in quotes when it holds a space. That LTspice "
-                    "reads an absolute wavefile= or PWL file= path, and a quoted one, "
-                    "is not recorded (data-file-absolute-path in the LTspice "
-                    "recordings, pending): if a case reports the file missing, this is "
-                    "why."
-                ),
-                "evidence": {"paths": absolute_data},
-            }
-        )
     return StagedDeck(
         source_path=source,
         staged_deck=staged_primary,
@@ -1174,15 +1154,17 @@ def _value_reference(
 
 
 def relative_data_path_established(dialect: str | None, *, in_deck: bool) -> bool:
-    """Whether it is established which folder the simulator of ``dialect``
-    reads a relative data path from: for both simulators here, when
-    established, it is the deck's folder.
+    """Whether every build of the simulator of ``dialect`` reads a relative
+    data path from one folder, the deck's, so staging can copy the file from
+    there.
 
     LTspice reads a relative path on a card in the deck from the deck's
     folder, never from the folder it was started in (the
     ``data-file-relative-path`` recordings, both builds). For a card in an
-    included file no recording shows which folder it is read from
-    (``data-file-relative-path-in-include``, pending). ngspice-42 reads it
+    included file the builds differ (``data-file-relative-path-in-include``):
+    LTspice 26 reads it from the included file's folder, LTspice XVII from
+    the deck's folder, and staging does not know which build runs the deck,
+    so no folder is established. ngspice-42 reads it
     from the deck's folder for a card in the deck and in an included file
     alike, and only then from the folder it was started in, which the server
     does not choose for a run (``tests/test_staged_data_files.py``).
@@ -1342,9 +1324,12 @@ def library_read(
 
     - LTspice reads the rest of the line as one path
       (``scan_include_references``) and a file by that name whole. No such
-      file brings in nothing. What LTspice makes of a file that declares
-      sections, named by a ``.lib`` with no section, is not recorded: it is
-      read whole, as before (to record: ``lib-whole-sectioned`` in ``inputs/cases.toml``).
+      file brings in nothing, and neither does a ``.lib`` of a file that
+      declares sections: LTspice 26 and XVII read the file's own ``.lib tt``
+      as a library file ``tt`` that does not exist and run nothing
+      (``lib-whole-sectioned`` in ``inputs/cases.toml``). What an
+      ``.include`` of such a file brings in is not recorded: it is read
+      whole, as before.
     - ngspice, measured on ngspice-42 and, where it differs, ngspice-45
       (``tests/test_library_card_read.py``):
       with a section named, only that section's cards, not the cards outside
@@ -1372,6 +1357,18 @@ def library_read(
     if reader.family != "ngspice":
         if sections is None:
             return missing
+        if reader.family == "ltspice" and reference.head == ".lib":
+            named = sorted({owner for owner in sections if owner is not None}, key=str.casefold)
+            if named:
+                return LibraryRead(
+                    unread=(
+                        f"LTspice has no library sections: it reads {reference.raw_path} "
+                        f"whole, and the file's own section line (.lib {named[0]}) as a "
+                        f"library file {named[0]!r} that does not exist, so it runs nothing. "
+                        "Include a file that holds only the section's cards"
+                    ),
+                    rule_id="lib-section-ltspice",
+                )
         if reference.head != ".lib" or reader.family == "ltspice":
             return WHOLE_FILE
         return LibraryRead(selected=reference.section) if reference.section else WHOLE_FILE

@@ -770,7 +770,7 @@ async def test_sibling_override_is_unresolved_but_self_reference_survives(
     assert rows[("X2", "R2")]["value"]["value"] == 2000
 
 
-@pytest.mark.parametrize("directive", [".option", ".options"])
+@pytest.mark.parametrize("directive", [".option", ".options", ".opt", ".OPT"])
 async def test_ltspice_explicit_scale_is_refused(state_no_sim, work_dir, directive):
     path = work_dir / "scale.cir"
     path.write_text(

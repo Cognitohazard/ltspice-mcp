@@ -1,0 +1,10 @@
+* a FIND with no point in a transient, stepped, where the signal is never 0
+* V(out) is v/2 at every point of the run, its start included, so the FIND
+* reads 0.5 in step 1 and 1 in step 2 whichever point it takes.
+V1 in 0 {v}
+R1 in out 1k
+R2 out 0 1k
+.step param v list 1 2
+.tran 0 1m 0 10u
+.meas tran find_v FIND V(out)
+.end

@@ -25,6 +25,7 @@ The tests after it pin the decision itself on inputs no recording holds.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import re
 import shutil
@@ -43,10 +44,12 @@ from ltspice_mcp.lib.log_parser import (
     parse_measurements,
     printed_form,
     printed_measurements,
+    prints_measurement,
     read_log_text,
     result_unreadable,
 )
 from ltspice_mcp.lib.metrics import measurements_at_step
+from ltspice_mcp.lib.presenter import resolve_pointer
 from ltspice_mcp.lib.simulator_build import Producer, log_banner_build
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -209,6 +212,36 @@ def _inspect_said(item: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return said
 
 
+_RECIPE_ROWS = "/results/m/values"
+
+
+async def _whole_recipe(state: SessionState, source: dict[str, Any]) -> dict[str, Any]:
+    """The measurements recipe's reply over every step of ``source``, with the
+    rows of each page the reply was cut into, read through its continuation."""
+    reply = await dispatched(
+        state,
+        "analyze_results",
+        sources=[source],
+        recipes=_RECIPE,
+        all_steps=True,
+        include=_EACH_STEP,
+    )
+    cut = reply.get("cut", {})
+    assert set(cut) <= {_RECIPE_ROWS}, cut
+    rows = list(reply["results"]["m"].get("values", []))
+    entry = cut.get(_RECIPE_ROWS, {})
+    while "next" in entry:
+        page = await dispatched(
+            state,
+            "analyze_results",
+            **{"continue": {"result_set_id": reply["result_set_id"], "cursor": entry["next"]}},
+        )
+        rows.extend(resolve_pointer(page, _RECIPE_ROWS))
+        entry = page.get("cut", {}).get(_RECIPE_ROWS, {})
+    reply["results"]["m"]["values"] = rows
+    return reply
+
+
 async def _every_route(
     build: str,
     case_id: str,
@@ -216,24 +249,22 @@ async def _every_route(
     directory: Path,
     fields: Fields | None = None,
     said: Said | None = None,
+    failed: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Answer]]:
     """Each measurement's result per step, by route: the measurements recipe,
     the summary recipe, ``inspect``'s measurements view and the Python API,
     each over the log's path and over a job. ``fields``, when given, gets the
     field each route that names one says holds the result, and ``said`` what
-    each route says beside it (:data:`Said`)."""
+    each route says beside it (:data:`Said`). ``failed``, when given, gets
+    the failures of a recipe route that gives no row, which then answers
+    nothing; without it a summary that gives no row fails the call."""
     deck, raw, log = _stage(build, case_id, directory)
     routes: dict[str, dict[str, Answer]] = {}
     named: Fields = {} if fields is None else fields
     told: Said = {} if said is None else said
-    reply = await dispatched(
-        state,
-        "analyze_results",
-        sources=[{"path": str(log), "label": "log"}],
-        recipes=_RECIPE,
-        all_steps=True,
-        include=_EACH_STEP,
-    )
+    reply = await _whole_recipe(state, {"path": str(log), "label": "log"})
+    if failed is not None and "failures" in reply and not reply["results"]["m"].get("values"):
+        failed["recipe, by path"] = json.dumps(reply["failures"])
     routes["recipe, by path"] = _recipe_answers(reply)
     told["recipe, by path"] = _recipe_said(reply)
     summary = await dispatched(
@@ -243,12 +274,18 @@ async def _every_route(
         recipes=[{"key": "s", "metric": "summary"}],
         include={"fields": ["value"]},
     )
-    (row,) = summary["results"]["s"]["values"]
-    routes["summary, by path"] = {
-        name: _entry_answer(entry) for name, entry in row["value"].get("measurements", {}).items()
-    }
-    named["summary, by path"] = _entry_fields(row["value"].get("measurements", {}))
-    told["summary, by path"] = _entries_said(row["value"].get("measurements", {}))
+    if failed is not None and "values" not in summary["results"]["s"]:
+        failed["summary, by path"] = json.dumps(summary.get("failures"))
+        routes["summary, by path"] = {}
+        told["summary, by path"] = {}
+    else:
+        (row,) = summary["results"]["s"]["values"]
+        routes["summary, by path"] = {
+            name: _entry_answer(entry)
+            for name, entry in row["value"].get("measurements", {}).items()
+        }
+        named["summary, by path"] = _entry_fields(row["value"].get("measurements", {}))
+        told["summary, by path"] = _entries_said(row["value"].get("measurements", {}))
     page = await dispatched(
         state, "inspect", queries=[{"kind": "results", "view": "measurements", "path": str(log)}]
     )
@@ -268,14 +305,9 @@ async def _every_route(
     # A run records its simulator's class name and the build it named.
     job.simulator = "LTspice"
     job.cases[0].simulator_version = rec.manifest(build)["reported_build"]
-    reply = await dispatched(
-        state,
-        "analyze_results",
-        sources=[{"job_id": job_id, "label": "job"}],
-        recipes=_RECIPE,
-        all_steps=True,
-        include=_EACH_STEP,
-    )
+    reply = await _whole_recipe(state, {"job_id": job_id, "label": "job"})
+    if failed is not None and "failures" in reply and not reply["results"]["m"].get("values"):
+        failed["recipe, by job"] = json.dumps(reply["failures"])
     routes["recipe, by job"] = _recipe_answers(reply)
     told["recipe, by job"] = _recipe_said(reply)
     by_job = await dispatched(
@@ -285,12 +317,18 @@ async def _every_route(
         recipes=[{"key": "s", "metric": "summary"}],
         include={"fields": ["value"]},
     )
-    (row,) = by_job["results"]["s"]["values"]
-    routes["summary, by job"] = {
-        name: _entry_answer(entry) for name, entry in row["value"].get("measurements", {}).items()
-    }
-    named["summary, by job"] = _entry_fields(row["value"].get("measurements", {}))
-    told["summary, by job"] = _entries_said(row["value"].get("measurements", {}))
+    if failed is not None and "values" not in by_job["results"]["s"]:
+        failed["summary, by job"] = json.dumps(by_job.get("failures"))
+        routes["summary, by job"] = {}
+        told["summary, by job"] = {}
+    else:
+        (row,) = by_job["results"]["s"]["values"]
+        routes["summary, by job"] = {
+            name: _entry_answer(entry)
+            for name, entry in row["value"].get("measurements", {}).items()
+        }
+        named["summary, by job"] = _entry_fields(row["value"].get("measurements", {}))
+        told["summary, by job"] = _entries_said(row["value"].get("measurements", {}))
     page = await dispatched(
         state, "inspect", queries=[{"kind": "results", "view": "measurements", "job_id": job_id}]
     )
@@ -310,6 +348,59 @@ async def _every_route(
 
 GRID = grid("printed-measurement")
 
+#: The routes :func:`_every_route` reads, in its order.
+ROUTES = tuple(
+    f"{route}, by {source}"
+    for source in ("path", "job")
+    for route in ("recipe", "summary", "inspect", "api measurements")
+)
+
+#: Where a route answers otherwise than a recorded cell's log: the statement
+#: that the line of an AT form of a stepped ``.op`` or ``.tf`` holds the first
+#: step's value, where LTspice measures that form over the stepped parameter
+#: (log/meas_grid_op_step_find_at prints V(out) at the step value 1, and
+#: log/meas_grid_op_step_deriv_at the slope across both steps).
+STEP_STATED_FOR_A_MEASUREMENT_OVER_THE_STEPPED_PARAMETER = (
+    "step stated for a measurement over the stepped parameter"
+)
+#: How many (measurement, route) pairs answer otherwise than a recorded
+#: cell's log, per build and difference, each declared on its cell
+#: (``differs``: the build, the difference, the routes, every route when it
+#: names none, and the reason). A count may only fall: a fix lowers it here in
+#: the same change.
+KNOWN_DIFFERENCES: dict[str, dict[str, int]] = {
+    "ltspice26": {
+        STEP_STATED_FOR_A_MEASUREMENT_OVER_THE_STEPPED_PARAMETER: 32,
+    },
+    "ltspice17": {},
+}
+
+
+def _differs(cell: Cell, build: str) -> dict[str, str]:
+    """The difference each route of ``cell`` declares on ``build``, by route."""
+    declared: dict[str, str] = {}
+    for entry in cell.extra.get("differs", ()):
+        if entry["build"] != build:
+            continue
+        assert entry["difference"] in KNOWN_DIFFERENCES[build], (cell.id, entry)
+        assert entry["reason"], (cell.id, entry)
+        for route in entry.get("routes", ROUTES):
+            assert route in ROUTES, (cell.id, route)
+            declared[route] = entry["difference"]
+    return declared
+
+
+def test_the_count_of_known_differences_only_falls():
+    for build in rec.BUILDS:
+        counts: dict[str, int] = {}
+        for cell in GRID.cells:
+            for difference in _differs(cell, build).values():
+                counts[difference] = counts.get(difference, 0) + 1
+        for difference, pinned in KNOWN_DIFFERENCES[build].items():
+            count = counts.get(difference, 0)
+            assert count <= pinned, (build, difference, count)
+            assert count == pinned, f"lower the pin for {build}, {difference!r}, to {count}"
+
 #: A number as LTspice prints one in a ``.meas`` result.
 _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?"
 
@@ -318,9 +409,18 @@ _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?"
 #: under ``meascplxfmt=polar``, a complex result, real when its angle is 0 or
 #: 180 degrees; ``(<re>,<im>)`` under ``meascplxfmt=cartesian``, real when its
 #: imaginary part is 0; a number with its unit (``90.6295°``, ``infdB``).
-_POLAR = re.compile(rf"\(({_NUMBER}|[-+]?inf)(dB)?,({_NUMBER})\W*\)", re.IGNORECASE)
+# XVII prints a number that is not finite as its C runtime spells one
+# (``-1.#INF``, ``-1.#IND``; log/meas_grid_ac_step_step_outcomes).
+_NOT_FINITE = r"[-+]?(?:inf|1\.#INF|1\.#IND)"
+_POLAR = re.compile(
+    rf"\(({_NUMBER}|{_NOT_FINITE})(dB)?,({_NUMBER}|{_NOT_FINITE})\W*\)", re.IGNORECASE
+)
 _CARTESIAN = re.compile(rf"\(({_NUMBER}),({_NUMBER})\)", re.IGNORECASE)
 _WITH_UNIT = re.compile(rf"({_NUMBER}|[-+]?inf)(?:°|dB)", re.IGNORECASE)
+
+
+def _real(text: str) -> float:
+    return float(text.replace("1.#INF", "inf").replace("1.#IND", "nan"))
 
 
 def _printed_number(text: str, complex_format: str) -> float:
@@ -329,8 +429,10 @@ def _printed_number(text: str, complex_format: str) -> float:
         re_part, im_part = float(match[1]), float(match[2])
         return re_part if im_part == 0 else abs(complex(re_part, im_part))
     if match := _POLAR.fullmatch(text):
-        magnitude = 10 ** (float(match[1]) / 20) if match[2] else float(match[1])
-        angle = float(match[3]) % 360
+        magnitude = 10 ** (_real(match[1]) / 20) if match[2] else _real(match[1])
+        angle = _real(match[3]) % 360
+        if math.isnan(magnitude) or math.isnan(angle):
+            return math.nan
         if math.isclose(angle, 0, abs_tol=1e-6) or math.isclose(angle, 360, abs_tol=1e-6):
             return magnitude
         if math.isclose(angle, 180, abs_tol=1e-6):
@@ -423,7 +525,7 @@ def _check_outcome(cell: Cell, build: str, shown: _Printed) -> None:
     a point (a WHEN) holds that point alone, under a heading of one column."""
     at = cell.at(build)
     outcome = at["outcome"]
-    steps = [step - 1 for step in cell.extra.get("steps", ())]
+    steps = [step - 1 for step in cell.extra_on("steps", build, ())]
     assert shown.printed == at["printed"], (cell.id, build, shown)
     if outcome == "failed":
         assert shown.printed == "failed", (cell.id, build)
@@ -440,7 +542,7 @@ def _check_outcome(cell: Cell, build: str, shown: _Printed) -> None:
         zero = row != "failed" and _printed_number(row, at.get("complex_format", "")) == 0
         if step not in steps:
             assert row != "failed", (cell.id, build, step, row)
-            assert not zero or cell.extra.get("zero_by_form"), (cell.id, build, step, row)
+            assert not zero or cell.extra_on("zero_by_form", build), (cell.id, build, step, row)
         elif outcome == "step_zero":
             assert zero, (cell.id, build, step, row)
         elif rec.generation(build) == "xvii":
@@ -502,18 +604,24 @@ async def test_every_recorded_cell_of_the_grid_reads_as_its_form_means(
 
     fields: Fields = {}
     said: Said = {}
-    routes = await _every_route(build, case_id, state_no_sim, work_dir, fields, said)
+    failed: dict[str, str] = {}
+    routes = await _every_route(build, case_id, state_no_sim, work_dir, fields, said, failed)
+    # Every route answers a run whose log printed a measurement: a run stepped
+    # over a model's parameter (``.step dm(is)=1e-14``) included.
+    if expected:
+        assert not failed, failed
     for route, answers in routes.items():
         assert set(answers) == set(expected), (route, set(answers) ^ set(expected))
     for cell in cells:
         name = cell.item.lower()
         if name not in expected:
             continue
+        differs = _differs(cell, build)
         want: Answer = expected[name]
         # A cell whose log printed a number that is not finite declares the
         # text (``not_a_number``): its value is null on every route, and each
         # says what the log printed. An undeclared one fails the comparison.
-        not_a_number = cell.extra.get("not_a_number")
+        not_a_number = cell.extra_on("not_a_number", build)
         if not_a_number is not None:
             assert isinstance(want, list) and any(
                 not math.isfinite(v) for v in want if isinstance(v, float)
@@ -526,9 +634,19 @@ async def test_every_recorded_cell_of_the_grid_reads_as_its_form_means(
         # A cell whose log printed one value for a run of several steps
         # declares the step, from 1, and how many (``printed_once``): every
         # route says both; no route says it of any other measurement.
-        once = cell.extra.get("printed_once")
+        once = cell.extra_on("printed_once", build)
         for route in routes:
             statement = said[route].get(name, {}).get("printed_once")
+            if differs.get(route) == STEP_STATED_FOR_A_MEASUREMENT_OVER_THE_STEPPED_PARAMETER:
+                # The difference, as the route states it, so the pin fails
+                # once the route no longer does.
+                assert once is None, (cell.id, once)
+                assert statement is not None and statement.get("step") == 0, (
+                    cell.id,
+                    route,
+                    statement,
+                )
+                continue
             if once is None:
                 assert statement is None, (cell.id, route, statement)
                 continue
@@ -550,6 +668,27 @@ async def test_every_recorded_cell_of_the_grid_reads_as_its_form_means(
                 assert _same(got, want), (cell.id, route, got, want)
         for route, named in fields.items():
             assert named[name] == field, (cell.id, route, named[name], field)
+
+
+@pytest.mark.parametrize(
+    "case_id", ["deck/pow_neg_base_cube_root", "deck/pow_neg_base_square_root"]
+)
+async def test_a_warning_that_quotes_a_param_is_no_measurement_on_any_route(
+    case_id: str, state_no_sim: SessionState, work_dir: Path
+):
+    """LTspice XVII warns of a ``.param`` it cannot resolve by quoting it,
+    ``WARNING: Can't resolve .param p1=(-8)**(1/3)``, a line shaped like a
+    result line. LTspice prints every measurement's name in lower case on
+    both builds (``log/meas_grid_name_upper``), so a line headed
+    ``WARNING`` is the message, and no route reports a measurement for a deck
+    that measures nothing."""
+    text = read_log_text(rec.recorded("ltspice17", f"{case_id}.log"))
+    (warning,) = [line for line in text.splitlines() if line.startswith("WARNING: Can't resolve")]
+    assert not prints_measurement(warning)
+    assert printed_measurements(text) == {}
+    routes = await _every_route("ltspice17", case_id, state_no_sim, work_dir)
+    for route, answers in routes.items():
+        assert answers == {}, (route, answers)
 
 
 async def test_a_printed_value_that_is_not_a_number_says_what_the_log_printed_on_every_route(
@@ -950,3 +1089,74 @@ def test_the_build_a_log_names_on_its_first_line(build: str):
         assert named == rec.manifest(build)["reported_build"]
         assert table["printed_by"] == named
     assert "printed_by" not in cast(Any, answered_measurements(table, _UNKNOWN))
+
+
+@pytest.mark.parametrize(
+    ("case_id", "name"),
+    [
+        ("log/meas_grid_dc_step_value", "trig_targ_v"),
+        ("log/meas_grid_ac_step_step_outcomes", "max_sf"),
+    ],
+)
+async def test_a_failed_step_of_a_table_with_bounds_reads_on_every_route(
+    case_id: str, name: str, state_no_sim: SessionState, work_dir: Path
+):
+    """LTspice 26 prints a step that failed in a table whose header names a
+    ``FROM`` and a ``TO`` column as ``failed`` alone, with no bound beside it
+    (``     2\tfailed`` under ``step\ttrig_targ_v\tFROM\tTO``). The step reads
+    as failed and the one before it as its number, on every route, and the
+    run's other measurements read too."""
+    text = read_log_text(rec.recorded("ltspice26", f"{case_id}.log"))
+    lines = text.splitlines()
+    header = lines.index(f"Measurement: {name}")
+    assert lines[header + 1].split("\t")[-2:] == ["FROM", "TO"]
+    assert lines[header + 3].split("\t") == ["     2", "failed"]
+    routes = await _every_route("ltspice26", case_id, state_no_sim, work_dir)
+    for route, answers in routes.items():
+        assert set(answers) == set(printed_measurements(text)), (route, answers)
+        first, second = answers[name]
+        assert isinstance(first, float), (route, answers[name])
+        assert second is None, (route, answers[name])
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+async def test_a_stepped_run_whose_every_measurement_failed_reads_each_step_on_every_route(
+    build: str, state_no_sim: SessionState, work_dir: Path
+):
+    """A stepped run whose every measurement failed at every step prints each
+    as one ``Measurement "max_f" FAIL'ed`` line and no table
+    (``log/meas_grid_tran_step_failed``, two ``.step`` lines). Each step's
+    row is read and each measurement failed at it, on every route, rather
+    than the measurements recipe refusing to pair a step with no table row."""
+    case_id = "log/meas_grid_tran_step_failed"
+    text = read_log_text(rec.recorded(build, f"{case_id}.log"))
+    assert 'Measurement "max_f" FAIL\'ed' in text.splitlines()
+    assert sum(line.startswith(".step ") for line in text.splitlines()) == 2
+    routes = await _every_route(build, case_id, state_no_sim, work_dir)
+    for route, answers in routes.items():
+        assert answers["max_f"] == [None, None], (route, answers)
+
+
+async def test_an_ac_result_xvii_prints_in_its_runtime_spelling_reads_on_every_route(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """XVII prints an AC result of 0 as ``(-1.#INFdB,0°)`` and one that is not
+    a number as ``(-1.#INDdB,-1.#IND°)``
+    (``log/meas_grid_ac_step_step_outcomes``, second step). The first reads
+    as 0, as LTspice 26's ``(-infdB,0°)`` does, which in a row XVII printed
+    is a 0 not established as the result; the second as null, with a
+    statement that the log printed a number that is not finite, on every
+    route."""
+    case_id = "log/meas_grid_ac_step_step_outcomes"
+    text = read_log_text(rec.recorded("ltspice17", f"{case_id}.log"))
+    lines = text.splitlines()
+    assert "     2\t(-1.#INFdB,0°)\t2000\t8000" in lines
+    assert "     2\t(-1.#INDdB,-1.#IND°)\t2000\t8000" in lines
+    said: Said = {}
+    routes = await _every_route("ltspice17", case_id, state_no_sim, work_dir, said=said)
+    for route, answers in routes.items():
+        assert answers["max_sz"][1] == NOT_ESTABLISHED, (route, answers["max_sz"])
+        assert answers["param_sz"][1] == NOT_ESTABLISHED, (route, answers["param_sz"])
+        assert answers["pp_sz"][1] is None, (route, answers["pp_sz"])
+        reason = said[route]["pp_sz"]["unreadable"]["reason"]
+        assert "'(-1.#INDdB,-1.#IND°)', a number that is not finite" in reason, (route, reason)

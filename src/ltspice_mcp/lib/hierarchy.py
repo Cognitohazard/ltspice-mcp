@@ -63,6 +63,7 @@ from ltspice_mcp.lib.spice_lex import (
     definition_rule,
     directive_head,
     find_matching_ends,
+    is_options_card,
     is_orphan_continuation,
     lex_deck,
     settle_definitions,
@@ -150,6 +151,18 @@ class SemanticProfile:
             object.__setattr__(
                 self, "definitions", definition_rule(Producer(self.simulator, None, None))
             )
+
+    @property
+    def ltspice_build(self) -> str | None:
+        """The recorded LTspice build that reads the deck, as ``naming``
+        spells it (``LTspice 26``, ``LTspice XVII``), or None when the reader
+        is not LTspice or is a build with no recording of its own (``naming``
+        then carries a note). Where the builds compute an expression
+        differently, it decides (``hierarchy_expr._power``)."""
+        naming = self.naming
+        if self.simulator != "ltspice" or naming is None or naming.note is not None:
+            return None
+        return naming.read_as
 
     @classmethod
     def of(
@@ -920,7 +933,7 @@ def resolve_hierarchy(
                 raise unreadable_card(item.card, exc, item.source.path) from exc
             for text in listed:
                 globals_.setdefault(fold_name(text), text)
-        if head in {".option", ".options"}:
+        if is_options_card(item.card):
             values = _assignments(item.card, where=item.source.path)
             if "scale" in values:
                 if profile.simulator == "ltspice":
@@ -932,6 +945,7 @@ def resolve_hierarchy(
         _parameters(top, profile),
         simulator=profile.simulator,
         ngbehavior=profile.ngbehavior,
+        ltspice_build=profile.ltspice_build,
         dynamic_reason=dynamic_reason,
     )
     scale = global_env.fact(scale_expression)
@@ -1059,6 +1073,7 @@ def resolve_hierarchy(
                     expressions,
                     simulator=profile.simulator,
                     ngbehavior=profile.ngbehavior,
+                    ltspice_build=profile.ltspice_build,
                     parent=env,
                     overrides=overrides,
                     dynamic_reason=dynamic_reason,
