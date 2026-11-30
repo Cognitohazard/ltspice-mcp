@@ -21,7 +21,7 @@ from tests.conftest import FIXTURES_DIR, LIVENESS_S, coordinator_returned, stage
 
 
 async def test_log_only_tf_run_is_produced_reloaded_and_publicly_readable(
-    state_no_sim, work_dir, monkeypatch
+    fresh_parser, state_no_sim, work_dir, monkeypatch
 ):
     launch = subprocess.Popen
     parser_launches = []

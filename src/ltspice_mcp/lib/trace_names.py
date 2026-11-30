@@ -784,6 +784,7 @@ class SignalsNotFoundError(ValueError):
     """
 
     parser_code = "signals_not_found"
+    parser_keeps = True
 
 
 def chosen_traces(

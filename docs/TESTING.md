@@ -901,18 +901,24 @@ gets a different answer; its docstring describes how a call is keyed. A call
 is keyed on the arguments it gives, so an input field added with a default
 changes no key. A run of the whole suite fails, naming the entry and its
 tests, when no call matches an entry although a test that made it passed, or
-although none of its tests exists any more. A run of part of the suite (`-k`,
-a file, a stop after a failure) only reports such entries. To re-record it,
+although none of its tests exists any more. It fails too, naming the test,
+when a call of an unmarked test has no entry. A run of part of the suite
+(`-k`, a file, a stop after a failure) only reports such entries and calls.
+A file a test writes beside its sheet is keyed by its text, read as the
+server reads a deck, so a file written in the platform's codec and line
+breaks keys the same on every platform. To re-record it,
 run the whole suite with
 `LTSPICE_MCP_RECORD_SHEET_EDITS=1` with no LTspice library installed or
 visible. A recording of part of the suite writes nothing, and so does a run
 that finds a symbol in an LTspice library, because CI has no library and
 would make different keys. Mark a test whose `edit_schematic` replies differ
 on Windows and Linux with `@pytest.mark.edit_reply_per_platform(reason)`. Its
-calls are then compared only with a recording made on the same platform. A
-recording keeps only its own platform's entries for them, so one made on
-Windows replaces the Linux entries, and the Linux CI jobs then compare none
-of those calls.
+calls are then compared only with a recording made on the same platform
+(`windows`, `wsl` or `posix`). A recording rewrites the entries of its own
+platform and those of no platform, and keeps another platform's entries byte
+for byte, removing one only when none of the tests it names is collected any
+more. A marked call with no entry for this platform fails nothing; the run's
+summary names its test, so a recording on that platform can add it.
 
 ### The schematic build benchmark
 

@@ -133,7 +133,7 @@ _RES_ASC = (
 
 def _write(work_dir: Path, name: str, text: str) -> Path:
     p = work_dir / name
-    p.write_text(text, newline="\n")
+    p.write_text(text, encoding="utf-8", newline="\n")
     return p
 
 
