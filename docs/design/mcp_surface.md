@@ -43,6 +43,13 @@ a netlist's run does, and the block's `not_placed` gives the `code` and
 `message`. If LTspice's window had already closed a plot of the sheet's
 results for the copy, the `note` says so.
 
+A chart of one case of a job (by `job_id`, with `run_index`, `case_id`, or
+`runs` naming one) names the run it drew in `run_index` and `case_id`, and its
+title carries the case id. With none of them, the chart draws the job's first
+run, and where the job holds more than one run a `first_run_read` observation
+(kind `coverage`) says so with the number of runs
+(`tools/analysis._first_run_read`). A chart by `path` names no run.
+
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,
 a list of run indices, or `{case_ids: [...]}`. Both tools select the cases

@@ -1821,8 +1821,9 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
     description=(
         "Render an interactive chart (zoom/pan/hover) of one or more signals for "
         "a person to look at. The chart type follows the run (transient, DC sweep, "
-        "AC Bode, noise), a .step or Monte Carlo run overlays every step, and each "
-        "unit gets its own panel; runs draws several cases of a job in one chart.\n\n"
+        "AC Bode, noise), a .step run overlays every step, and each unit gets its "
+        "own panel; runs draws several cases of a job in one chart, such as the "
+        "samples of a random variation.\n\n"
         "Writes a self-contained HTML file and returns its path — into "
         "``out_dir`` if given, else the server's store. On a host that "
         "supports MCP Apps the chart is also "
@@ -1945,6 +1946,14 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                     },
                     "required": ["signal", "case_ids"],
                 },
+            },
+            "run_index": {
+                "type": "integer",
+                "description": "With job_id and no runs: the 0-based run drawn.",
+            },
+            "case_id": {
+                "type": "string",
+                "description": "With job_id and no runs: the case id of the run drawn.",
             },
             "signals": {"type": "array", "items": {"type": "string"}, CUT: ITEMS},
             "n_steps": {"type": "integer"},
@@ -2217,9 +2226,15 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 raw_path, analysis_type, args.job_id, run_index, plot_index=raw.plot_index
             ),
             name=raw_path.stem,
-            title=f"{raw_path.stem} — {analysis_type}",
+            title=(
+                f"{raw_path.stem} — {analysis_type}"
+                if ran is None
+                else f"{ran[0].job_id} — {analysis_type}: {ran[1].case_id}"
+            ),
             read=[(source, raw)],
             head={
+                # A chart by path belongs to no job, so it names no run.
+                **({} if ran is None else {"run_index": run_index, "case_id": ran[1].case_id}),
                 "analysis_type": analysis_type,
                 "plot_index": raw.plot_index,
                 "descriptor": asdict(raw.descriptor),
@@ -2228,7 +2243,11 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 "steps_plotted": len(steps_to_plot),
             },
             # A chart by path has no record to compare.
-            notes=[] if ran is None else _steps_not_as_recorded([(ran[1], raw)], args),
+            notes=(
+                []
+                if ran is None
+                else _steps_not_as_recorded([(ran[1], raw)], args) + _first_run_read(ran, args)
+            ),
             show=show if args.in_ltspice else None,
             rest=lambda: _rest_of_summary(
                 args, analysis_type, n_steps=n_steps, run_index=run_index
@@ -2398,6 +2417,34 @@ def _units_across(
         if unit is None:
             unverified.append(sig.name)
     return units, unverified
+
+
+def _first_run_read(
+    ran: tuple[ExperimentJob, ExperimentCase, services.RunContext], args: PlotWaveformInput
+) -> list[dict[str, Any]]:
+    """Says the chart shows one run of several when the caller named none, so
+    a reader of the reply does not take one case's chart for the job's
+    result. A named run, or a job of one run, has nothing to add."""
+    job, case, _ = ran
+    named = args.runs is not None or args.case_id is not None
+    if named or "run_index" in args.model_fields_set or len(job.cases) < 2:
+        return []
+    return [
+        {
+            "code": "first_run_read",
+            "kind": "coverage",
+            "detail": (
+                f"The request named no run, so the chart shows run {case.run_index} "
+                f"({case.case_id}) of the job's {len(job.cases)} runs. Name another with "
+                "run_index or case_id, or draw several in one chart with runs."
+            ),
+            "evidence": {
+                "run_index": case.run_index,
+                "case_id": case.case_id,
+                "run_count": len(job.cases),
+            },
+        }
+    ]
 
 
 def _steps_not_as_recorded(

@@ -23,11 +23,17 @@ import pytest
 
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.runner_base import RunOutcome
-from ltspice_mcp.server import _with_serialized_text
+from ltspice_mcp.server import call_tool
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analysis import PlotWaveformInput, handle_plot_waveform
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
-from tests.conftest import fake_artifact_paths, ngspice_binary_raw, submit_experiment
+from tests.conftest import (
+    call_tool_params,
+    fake_artifact_paths,
+    fake_request_context,
+    ngspice_binary_raw,
+    submit_experiment,
+)
 
 #: The final (and largest) value of v(out) each case's results file holds,
 #: by case number: v(out) ramps linearly from 0 to it over 1 ms.
@@ -107,9 +113,22 @@ class TestPlotNamesItsRun:
         (trace,) = data["traces"]
         assert trace["max"] == pytest.approx(_AMPLITUDE[0])
 
-        # A client that reads only the text block sees the same statement.
-        text = _with_serialized_text(result).content[0]
-        assert json.loads(text.text) == data  # type: ignore[union-attr]
+        # Through the server, a client that reads only the text block sees
+        # the same statement, as the text is the serialized data.
+        served = await call_tool(
+            fake_request_context(state_with_sim),
+            call_tool_params(
+                "plot_waveform", {"job_id": job_id, "signals": ["v(out)"], "open": False}
+            ),
+        )
+        assert not served.is_error
+        sent = served.structured_content
+        assert sent is not None
+        (text,) = [block for block in served.content if block.type == "text"]
+        # JSON has no tuple, so the data is compared as JSON reads it back.
+        assert json.loads(text.text) == json.loads(json.dumps(sent))  # type: ignore[union-attr]
+        assert (sent["run_index"], sent["case_id"]) == (0, data["case_id"])
+        assert "first_run_read" in _codes(sent)
 
     async def test_one_run_job_names_its_run_and_says_nothing_of_others(
         self, state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -149,7 +168,9 @@ class TestPlotNamesItsRun:
             assert "first_run_read" not in _codes(data), named
             assert (data["run_index"], data["case_id"]) == (2, case_2), named
             (trace,) = data["traces"]
-            assert trace["max"] == pytest.approx(_AMPLITUDE[2]) == pytest.approx(row["value"]["max"])
+            assert (
+                trace["max"] == pytest.approx(_AMPLITUDE[2]) == pytest.approx(row["value"]["max"])
+            )
 
     async def test_a_path_names_no_run(
         self, state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
