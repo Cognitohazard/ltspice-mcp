@@ -910,18 +910,6 @@ class Store:
         return self.exports_dir / _validate_name(name, "export snapshot name")
 
     @property
-    def sheet_copies(self) -> tuple[Path, ...]:
-        """The folders that hold a caller's sheet as the server copied or
-        exported it: what a file in them says is what the sheet says
-        (``encoding.recording_eight_bit_reads``)."""
-        return (
-            self.root / "verify",
-            self.root / "edit-exports",
-            self.root / "run-exports",
-            self.exports_dir,
-        )
-
-    @property
     def plots_dir(self) -> Path:
         """Where ``plot_waveform`` writes a chart when the caller names no ``out_dir``.
 

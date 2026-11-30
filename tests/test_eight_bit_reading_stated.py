@@ -24,6 +24,7 @@ from ltspice_mcp.lib.encoding import (
     eight_bit_reading_note,
 )
 from ltspice_mcp.state import SessionState
+from tests._fake_netlister import install_fixed_exporter
 from tests._ltspice_window import digest
 from tests.conftest import LIVENESS_S, SyncApi, dispatched, fake_simulator
 
@@ -100,6 +101,12 @@ async def run(state: SessionState, how: str, arguments: dict[str, Any]) -> dict[
     # the API's own loop leaves once the call returns: the API takes the
     # receipt without waiting, as its other run cases do.
     return await via_api(state, "run_experiments", wait=False, **arguments)
+
+
+def stored_answer(reply: dict[str, Any]) -> dict[str, Any]:
+    """The complete answer a cut reply stored."""
+    stored = Path(reply["stored_answer"]["path"]).read_text(encoding="utf-8")
+    return json.loads(stored)["answer"]
 
 
 HOW = pytest.mark.parametrize("how", ["dispatch", "api"])
@@ -287,3 +294,51 @@ async def test_a_file_not_read_as_8_bit_text_with_high_bytes_states_nothing(
     else:
         data = await via_api(asc_state, "verify_circuit", path=str(path))
     assert readings(data) == []
+
+
+@PART
+async def test_a_raw_page_of_an_8_bit_file_says_how_it_was_read(
+    asc_state: SessionState, work_dir: Path, part: str
+):
+    path = circuit(part, work_dir)
+    query = {"kind": "net", "path": str(path), "at": "R1.1"}
+    data = await via_api(asc_state, "inspect", raw_page=True, queries=[query])
+    note = statement(path.read_bytes(), part)
+    assert readings(data) == [
+        {"code": "read_as_windows_1252", "kind": "provenance", "detail": note}
+    ]
+    assert mentions(data, note) == 1
+
+
+async def test_a_cut_verify_reply_on_an_8_bit_deck_and_its_stored_answer_say_how_it_was_read(
+    state_no_sim: SessionState, work_dir: Path
+):
+    # Enough findings that the reply is cut: the reply and the complete answer
+    # it stores each state the reading once.
+    cards = "".join(f"R{index} a 0 {index + 1}Ω\n" for index in range(400))
+    path = deck_file(work_dir, f"* 試験\n{cards}.end\n")
+    note = statement(path.read_bytes(), "deck")
+    first = await dispatched(state_no_sim, "verify_circuit", path=str(path))
+    assert "cut" in first
+    assert readings(first) == [note]
+    assert readings(stored_answer(first)) == [note]
+
+
+@HOW
+@pytest.mark.parametrize("export_to", ["managed", "sidecar"])
+async def test_the_export_of_a_sheet_read_as_8_bit_text_is_stated_as_the_sheet(
+    asc_state: SessionState, work_dir: Path, how: str, export_to: str
+):
+    # The sheet is UTF-8; LTspice XVII exports it in Windows-1252, so the
+    # 8-bit text the check reads is the export, which the caller knows only
+    # as the sheet.
+    path = sheet_file(work_dir, SHEET.replace("1k", "1µ").replace("出力", "out"), "utf-8")
+    netlist = "* amp.asc\nR1 out 0 1µ\n.op\n.backanno\n.end\n"
+    install_fixed_exporter(asc_state, netlist, encoding="cp1252")
+    if how == "dispatch":
+        data = await dispatched(
+            asc_state, "verify_circuit", path=str(path), export_to=export_to
+        )
+    else:
+        data = await via_api(asc_state, "verify_circuit", path=str(path), export_to=export_to)
+    assert readings(data) == [statement(netlist.encode("cp1252"), "sheet")]

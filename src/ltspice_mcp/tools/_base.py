@@ -1946,7 +1946,7 @@ class ToolRegistry:
                 # once any circuit file the call read as 8-bit text.
                 with (
                     replying_as(name),
-                    recording_eight_bit_reads(state.store.sheet_copies) as opened,
+                    recording_eight_bit_reads() as opened,
                 ):
                     try:
                         result = await handler(arguments, state)

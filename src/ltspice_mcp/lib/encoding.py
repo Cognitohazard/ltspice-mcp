@@ -30,13 +30,13 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from ltspice_mcp.lib.redirect import lies_under
+from ltspice_mcp.lib.redirect import same_location
 
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer
@@ -308,18 +308,14 @@ def _eight_bit_statement(parts: set[str]) -> str:
     )
 
 
-#: The folders whose files are a caller's sheet as the server copied or
-#: exported it (``Store.sheet_copies``), for the call recording its reads.
-_SHEET_COPIES: ContextVar[tuple[Path, ...]] = ContextVar("_SHEET_COPIES", default=())
+#: The decks the current call exported from a sheet (:func:`exported_from_sheet`).
+_SHEET_EXPORTS: ContextVar[list[Path] | None] = ContextVar("_SHEET_EXPORTS", default=None)
 
 
 @contextmanager
-def recording_eight_bit_reads(sheet_copies: Sequence[Path] = ()) -> Iterator[bool]:
+def recording_eight_bit_reads() -> Iterator[bool]:
     """Record, for the reply of the call inside, each circuit file it reads as
     8-bit text with bytes above 0x7F (:func:`note_reading`).
-
-    A file under one of ``sheet_copies`` is a sheet's export or copy, read as
-    the sheet, whichever reader reads it: its text is the sheet's.
 
     Yields True where this opened the record, False inside a record already
     open: the call that opened it states the reading, once.
@@ -328,12 +324,21 @@ def recording_eight_bit_reads(sheet_copies: Sequence[Path] = ()) -> Iterator[boo
         yield False
         return
     token = _EIGHT_BIT_READS.set({})
-    copies = _SHEET_COPIES.set(tuple(sheet_copies))
+    exports = _SHEET_EXPORTS.set([])
     try:
         yield True
     finally:
-        _SHEET_COPIES.reset(copies)
+        _SHEET_EXPORTS.reset(exports)
         _EIGHT_BIT_READS.reset(token)
+
+
+def exported_from_sheet(path: str | Path) -> None:
+    """Note that the deck at ``path`` is a sheet the current call exported or
+    copied as a deck: a read of it is stated as a read of the sheet, since
+    its text is the sheet's. Called by each writer of such a deck."""
+    exports = _SHEET_EXPORTS.get()
+    if exports is not None:
+        exports.append(Path(path).absolute())
 
 
 def note_reading(
@@ -344,12 +349,15 @@ def note_reading(
     note = eight_bit_reading_note(raw, codec, part=part)
     reads = _EIGHT_BIT_READS.get()
     if note is not None and reads is not None:
-        if path is not None and any(
-            lies_under(Path(path), root) for root in _SHEET_COPIES.get()
-        ):
+        # Only the deck: a model file staged beside an export is not the sheet.
+        if part == "deck" and path is not None and _is_sheet_export(Path(path).absolute()):
             part = "sheet"
         reads.setdefault(None if path is None else str(path), set()).add(part)
     return note
+
+
+def _is_sheet_export(path: Path) -> bool:
+    return any(same_location(path, export) for export in _SHEET_EXPORTS.get() or ())
 
 
 def eight_bit_statement() -> str | None:

@@ -94,7 +94,11 @@ from ltspice_mcp.lib import (
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
 from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
-from ltspice_mcp.lib.encoding import read_spice_text_with_encoding, refused_sheet_mark_note
+from ltspice_mcp.lib.encoding import (
+    exported_from_sheet,
+    read_spice_text_with_encoding,
+    refused_sheet_mark_note,
+)
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
 from ltspice_mcp.lib.hierarchy import SemanticProfile
@@ -1858,7 +1862,9 @@ def _byte_order_mark_findings(scene: Scene, path: Path) -> list[dict[str, Any]]:
 
 def _create_netlist(simulator_cls: Any, asc_path: Path, timeout: float) -> Path:
     """Drive LTspice to export ``asc_path`` to a sibling ``.net``."""
-    return Path(simulator_cls.create_netlist(str(asc_path), timeout=timeout))
+    net_path = Path(simulator_cls.create_netlist(str(asc_path), timeout=timeout))
+    exported_from_sheet(net_path)
+    return net_path
 
 
 def _export_if_written(simulator_cls: Any, asc_path: Path, timeout: float) -> Path | None:

@@ -311,9 +311,7 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
     return payload
 
 
-async def _through_auto_door(
-    coroutine: Coroutine[Any, Any, _T], tool: str, state: SessionState
-) -> _T:
+async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
     with ``tool``'s reply fields named, as its MCP replies name them, and with
     any circuit file it reads as 8-bit text stated as a tool call states it.
@@ -329,7 +327,7 @@ async def _through_auto_door(
     with (
         automatic_door(),
         replying_as(tool),
-        recording_eight_bit_reads(state.store.sheet_copies) as opened,
+        recording_eight_bit_reads() as opened,
     ):
         try:
             result = await coroutine
@@ -984,7 +982,7 @@ class ApiMethodsMixin(ABC):
         coroutine = (
             _handler_page(handler, request, self._state)
             if raw_page
-            else _through_auto_door(collector(request, self._state), name, self._state)
+            else _through_auto_door(collector(request, self._state), name)
         )
         payload = self._marshal(
             coroutine,
@@ -1050,7 +1048,6 @@ class ApiMethodsMixin(ABC):
             _through_auto_door(
                 _handler_page(experiments.handle_run_experiments, request, self._state),
                 "run_experiments",
-                self._state,
             ),
             preserve_interrupt=True,
         )
@@ -1070,7 +1067,6 @@ class ApiMethodsMixin(ABC):
                 _through_auto_door(
                     _complete_run_receipt(receipt, request, self._state),
                     "run_experiments",
-                    self._state,
                 )
             )
             return _with_warnings(complete if wait else _note_process_owned_job(complete), dropped)

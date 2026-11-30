@@ -279,7 +279,7 @@ def state_reading_on(exc: BaseException, statement: str | None) -> None:
     if (
         statement is None
         or not isinstance(exc, LTSpiceMCPError)
-        or exc.reading is not None
+        or getattr(exc, "reading", None) is not None
         or statement in str(exc)
     ):
         return

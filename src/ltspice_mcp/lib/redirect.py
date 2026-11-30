@@ -93,12 +93,6 @@ def _root_among(path: Path, root: Path) -> tuple[Path, tuple[str, ...]] | None:
     return None
 
 
-def lies_under(path: Path, root: Path) -> bool:
-    """Whether the absolute ``path`` lies under ``root``, however either is
-    spelled (:func:`canonical`)."""
-    return path.is_absolute() and _root_among(path, root) is not None
-
-
 def redirect_below(path: Path, root: Path) -> Path | None:
     """The part of ``path`` below ``root`` that redirects to another location,
     or ``None`` when nothing does. The one answer to "does a path the server is
