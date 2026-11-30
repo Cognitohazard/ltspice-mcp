@@ -842,7 +842,14 @@ def test_a_removed_folder_does_not_stop_the_shared_tree(
 
 def test_a_stray_process_ends_the_tree(warm):
     pid = warm.call({}).worker_pid
-    warm.call({"mode": "stray"})
+    if sys.platform == "darwin":
+        # The macOS worker cannot start the stray: the call fails with an
+        # error the worker does not keep its tree for, so the tree still ends.
+        with pytest.raises(ParserProcessError) as caught:
+            warm.call({"mode": "stray"})
+        assert caught.value.code == "worker_error"
+    else:
+        warm.call({"mode": "stray"})
     assert warm.pid is None
     assert not process_running(pid)
     assert warm.call({}).worker_pid not in (None, pid)
