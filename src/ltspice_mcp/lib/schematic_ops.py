@@ -34,7 +34,6 @@ validate the extension and raise NetlistError for a non-.asc file.
 import asyncio
 import heapq
 import importlib
-import math
 import re
 import traceback
 from collections import Counter, defaultdict
@@ -87,7 +86,13 @@ except (ImportError, AttributeError):  # spicelib < 1.6 (the currently pinned ra
 
 from ltspice_mcp.errors import NetlistError, SymbolResolutionError
 from ltspice_mcp.lib.asc_document import Rotation, is_asc, parse_asc, window_read_past
-from ltspice_mcp.lib.component_value import POSITIONAL_KINDS, edited_source
+from ltspice_mcp.lib.component_value import (
+    OFF_CLASSES,
+    POSITIONAL_KINDS,
+    device_value_shape,
+    edited_source,
+    read_device_value,
+)
 from ltspice_mcp.lib.connectivity import (
     NamedNets,
     build_on_wire_predicate,
@@ -106,7 +111,6 @@ from ltspice_mcp.lib.encoding import (
     sheet_codec,
 )
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
-from ltspice_mcp.lib.format import is_scaled_number, parse_spice_value
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.models import StrictModel
 from ltspice_mcp.lib.nets import LabelAt, Member, Nets, PinAt, Segment, net_change
@@ -405,48 +409,6 @@ def _parse_rotation(rotation: str) -> ERotation:
 # node. A behavioural source's expression is the same case, taken first.
 _SPEC_VALUE_CLASSES = frozenset("VI")
 
-# Element classes whose model name may be followed by an area factor and
-# ``off``: ``Q1 c b e 2N3904 2 off``, ``J1 d g s NJF 2``, ``D1 a k 1N4148 2``.
-# A MOSFET takes ``off`` but no positional area.
-_AREA_CLASSES = frozenset("QJD")
-_OFF_CLASSES = frozenset("QJDM")
-
-
-def _is_spice_number(text: str) -> bool:
-    """Whether ``text`` is one finite SPICE number (``2``, ``0.5``, ``10u``).
-
-    Strict: a model name such as ``2N2222`` is a value to LTspice, but here it
-    is the name it looks like.
-    """
-    return is_scaled_number(text) and math.isfinite(parse_spice_value(text))
-
-
-def _device_tail_ok(element: str, tokens: list) -> bool:
-    """Whether ``tokens`` read as ``MODEL [area] [off] [KEY=VALUE ...]`` for ``element``,
-    one of the classes in ``_OFF_CLASSES``.
-
-    The model name comes first; after it come at most one area factor (a number
-    or a braced expression, for the classes that take one), at most one
-    ``off``, and any ``KEY=VALUE`` instance parameters.
-    """
-    if not tokens or tokens[0].kind not in (TokenKind.BARE, TokenKind.QUOTED):
-        return False
-    area = off = 0
-    for tok in tokens[1:]:
-        if tok.kind == TokenKind.KEY_VALUE:
-            continue
-        if tok.kind == TokenKind.BARE and tok.text.lower() == "off":
-            off += 1
-        elif element in _AREA_CLASSES and (
-            tok.kind == TokenKind.BRACED
-            or (tok.kind == TokenKind.BARE and _is_spice_number(tok.text))
-        ):
-            area += 1
-        else:
-            return False
-    return area <= 1 and off <= 1
-
-
 def _head_then_parameters(tokens: Sequence[Token]) -> bool:
     """Whether ``tokens`` read as ``[MODEL] KEY=VALUE ...``: at most one token,
     then one or more ``KEY=VALUE`` tokens and nothing else."""
@@ -515,7 +477,11 @@ def _validate_component_value(reference: str, value: str, element: str) -> None:
     )
     if well_formed and element in _SPEC_VALUE_CLASSES:
         return
-    if well_formed and element in _OFF_CLASSES and _device_tail_ok(element, toks):
+    # The card value edit reads a device value with the same function but
+    # writes only the forms a recording shows; LTspice netlists the sheet
+    # itself, so every shape it reads is accepted here
+    # (test_the_card_refuses_what_the_sheet_accepts_for_want_of_a_recording).
+    if well_formed and element in OFF_CLASSES and read_device_value(element, toks) is not None:
         return
     # Independent-source waveform spec: ``PULSE(...)``, ``SIN(...)``,
     # ``EXP(...)``, ``PWL(...)``, ``SFFM(...)``, ``TABLE(...)``, ``AM(...)``,
@@ -538,12 +504,7 @@ def _validate_component_value(reference: str, value: str, element: str) -> None:
     # writes: a braced parameter value with spaces in it is one token.
     if well_formed and _head_then_parameters(toks):
         return
-    if element in _AREA_CLASSES:
-        shape = "a model name, then an optional area factor and 'off' (e.g. '2N3904 2 off')"
-    elif element == "M":
-        shape = "a model name, then optional 'off' and KEY=VALUE parameters"
-    else:
-        shape = "a single token"
+    shape = device_value_shape(element)
     raise NetlistError(
         f"Component '{reference}' value {value!r} contains whitespace where a "
         f"{element}-class value is {shape}; LTspice would read the extra token "
