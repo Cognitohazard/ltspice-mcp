@@ -48,7 +48,9 @@ A chart of one case of a job (by `job_id`, with `run_index`, `case_id`, or
 title carries the case id. With none of them, the chart draws the job's first
 run, and where the job holds more than one run a `first_run_read` observation
 (kind `coverage`) says so with the number of runs
-(`tools/analysis._first_run_read`). A chart by `path` names no run.
+(`tools/analysis._first_run_read`). A plot with no sampled axis opened in
+LTspice with `in_ltspice` names its run the same way. A chart by `path` names
+no run.
 
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,

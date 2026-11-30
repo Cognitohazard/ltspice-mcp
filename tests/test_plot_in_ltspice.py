@@ -1255,6 +1255,28 @@ async def test_a_sheets_stepped_operating_point_is_opened_from_the_sheet_without
     assert "not recorded" in no_chart["detail"]
 
 
+async def test_a_job_of_several_runs_shown_without_a_chart_names_the_run_it_opened(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path
+):
+    """A plot with no axis is opened in LTspice without a chart, and its reply
+    names the run of the job it opened as a chart's reply does: with no run
+    named, the first, and that the job has others."""
+    raw = rec.stage_run(rec.BUILDS[0], "raw/step_op", work_dir / "runs" / "stepped")
+    make_experiment_job(state_no_sim, job_id="stepped", raw=raw, count=3)
+    one_window(state_no_sim, tmp_path / "world.json")
+
+    data = await plot(state_no_sim, job_id="stepped", in_ltspice=True)
+
+    assert (data["run_index"], data["case_id"]) == (0, "case-0000")
+    (first,) = [o for o in data["observations"] if o["code"] == "first_run_read"]
+    assert first["evidence"] == {"run_index": 0, "case_id": "case-0000", "run_count": 3}
+
+    named = await plot(state_no_sim, job_id="stepped", in_ltspice=True, run_index=2)
+
+    assert (named["run_index"], named["case_id"]) == (2, "case-0002")
+    assert "first_run_read" not in [o["code"] for o in named["observations"]]
+
+
 async def test_no_plot_settings_are_written_for_a_plot_with_no_axis(
     state_no_sim: SessionState, work_dir: Path, tmp_path: Path
 ):
