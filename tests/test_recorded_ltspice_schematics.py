@@ -1907,10 +1907,11 @@ class TestExportedNames:
         export = rec.export_text(build, "export/instance_names")
         result = compare_graphs(self.WRITTEN, export, reader=LTSPICE_READER)
         assert (result.added, result.removed) == ([], [])
-        # References are compared without the marker, as LTspice 26 names them.
+        # Each is reported as its deck writes it, LTspice 26's marker included.
+        marker = "X" if rec.generation(build) == "xvii" else "X§"
         assert [(r.reference_ref, r.candidate_ref) for r in result.renamed] == [
-            ("X2", "XX2"),
-            ("x3", "Xx3"),
+            ("X2", f"{marker}X2"),
+            ("x3", f"{marker}x3"),
         ]
         assert result.equivalent
 
@@ -2751,3 +2752,30 @@ def test_a_label_on_nothing_is_left_out_of_the_netlist_and_the_finding_says_so(
         (sentence,) = sentences
         assert "'loose'" in sentence
         assert sentence.endswith("which LTspice leaves out of the netlist")
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize("case_id", ["export/load_name_op", "export/instance_prefix"])
+async def test_a_prefix_lists_the_parts_whose_exported_card_has_that_letter(
+    build: str, case_id: str, state_no_sim: SessionState, work_dir: Path
+):
+    """``inspect``'s ``prefix`` on a sheet lists the same parts per element
+    letter as the export LTspice wrote of it: ``Load`` on a resistor is an R
+    (``R§Load``), a resistor with its own Prefix X is an X (``X§R2``) and a
+    block with its own Prefix R is an R (``R§U1``)."""
+    sheet = rec.stage_sheet(build, case_id, work_dir)
+    exported = list(rec.export_instances(build, case_id))
+    for letter in sorted({name[0] for name in exported}):
+        data = await inspect_one(
+            state_no_sim, {"kind": "components", "path": str(sheet), "prefix": letter}
+        )
+        listed = [row["reference"].casefold() for row in data.get("components", [])]
+        assert "letter_unknown" not in data
+        cards = sorted(
+            name
+            for reference in listed
+            for name in exported
+            if name[0] == letter and name in (reference, letter + reference)
+        )
+        assert cards == sorted(name for name in exported if name[0] == letter), letter
+        assert len(listed) == len(cards), letter

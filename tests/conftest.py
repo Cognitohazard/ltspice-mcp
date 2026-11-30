@@ -71,6 +71,17 @@ def pytest_configure(config: pytest.Config) -> None:
 _T = typing.TypeVar("_T")
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+def digest_within_limits(path: Path, dialect: str | None = None) -> str | None:
+    """``raw_parser.result_digest`` with the default limits and a far deadline,
+    for a test whose subject is what a raw digests to, not the limits."""
+    from ltspice_mcp.lib.parser_service import raw_limits
+    from ltspice_mcp.lib.raw_parser import result_digest
+
+    return result_digest(
+        path, dialect, limits=raw_limits(4096), deadline=time.monotonic() + LIVENESS_S
+    )
 _FIXTURE_SYMBOLS = SUITE_LIBRARY_DIR
 _FIXTURE_DRAFT = FIXTURES_DIR / "Draft1.asc"
 
