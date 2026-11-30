@@ -334,6 +334,12 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         for key in ("removed_wires", "removed_labels", "kept_wires")
     },
     **{
+        ("schematic_edit.handle_edit_schematic", f"views.{view}.items[].pins"): (
+            "the pins of one part's symbol"
+        )
+        for view in ("touched", "pin_legend")
+    },
+    **{
         (handler, path): _UNBOUNDED
         for handler in (
             "analysis.handle_plot_waveform",

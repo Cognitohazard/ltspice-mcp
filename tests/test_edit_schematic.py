@@ -1090,6 +1090,7 @@ async def test_a_reply_lists_every_rule_that_ran_with_what_it_found(asc_state):
         "unjoined_crossing": 0,
         "diagonal_wire": 0,
         "floating_pin": 6,
+        "a_device_open_pins": 0,
         "dangling_wire_end": 2,
         "dangling_label": 0,
         "duplicate_wire": 0,

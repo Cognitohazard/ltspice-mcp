@@ -18991,52 +18991,46 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.2 at (64,80)",
-     "pin": "2",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 6 pins with nothing on them (2, 3, 4, 5, 6, 8 at (64,80), (64,96), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 80
+      },
+      {
+       "x": 64,
+       "y": 96
+      },
+      {
+       "x": 64,
+       "y": 112
+      },
+      {
+       "x": 64,
+       "y": 128
+      },
+      {
+       "x": 128,
+       "y": 64
+      },
+      {
+       "x": 128,
+       "y": 96
+      }
+     ],
      "ref": "A1",
      "x": 64,
      "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.3 at (64,96)",
-     "pin": "3",
-     "ref": "A1",
-     "x": 64,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.4 at (64,112)",
-     "pin": "4",
-     "ref": "A1",
-     "x": 64,
-     "y": 112
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.5 at (64,128)",
-     "pin": "5",
-     "ref": "A1",
-     "x": 64,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.6 at (128,64)",
-     "pin": "6",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.8 at (128,96)",
-     "pin": "8",
-     "ref": "A1",
-     "x": 128,
-     "y": 96
     }
    ],
    "wiring": {
@@ -19058,130 +19052,35 @@
       [
        64,
        80
-      ]
-     ],
-     "detail": "Floating pin: A1.2 at (64,80)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_block.asc",
-     "x": 64,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        96
-      ]
-     ],
-     "detail": "Floating pin: A1.3 at (64,96)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_block.asc",
-     "x": 64,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        112
-      ]
-     ],
-     "detail": "Floating pin: A1.4 at (64,112)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_block.asc",
-     "x": 64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        128
-      ]
-     ],
-     "detail": "Floating pin: A1.5 at (64,128)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_block.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.6 at (128,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_block.asc",
-     "x": 128,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        96
       ]
      ],
-     "detail": "Floating pin: A1.8 at (128,96)",
+     "detail": "A1 has 6 pins with nothing on them (2, 3, 4, 5, 6, 8 at (64,80), (64,96), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    }
@@ -19205,35 +19104,35 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.3 at (64,96)",
-     "pin": "3",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 4 pins with nothing on them (3, 4, 6, 8 at (64,96), (64,112), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "3",
+      "4",
+      "6",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 96
+      },
+      {
+       "x": 64,
+       "y": 112
+      },
+      {
+       "x": 128,
+       "y": 64
+      },
+      {
+       "x": 128,
+       "y": 96
+      }
+     ],
      "ref": "A1",
      "x": 64,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.4 at (64,112)",
-     "pin": "4",
-     "ref": "A1",
-     "x": 64,
-     "y": 112
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.6 at (128,64)",
-     "pin": "6",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.8 at (128,96)",
-     "pin": "8",
-     "ref": "A1",
-     "x": 128,
      "y": 96
     }
    ],
@@ -19256,84 +19155,27 @@
       [
        64,
        96
-      ]
-     ],
-     "detail": "Floating pin: A1.3 at (64,96)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin.asc",
-     "x": 64,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        112
-      ]
-     ],
-     "detail": "Floating pin: A1.4 at (64,112)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.6 at (128,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin.asc",
-     "x": 128,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        96
       ]
      ],
-     "detail": "Floating pin: A1.8 at (128,96)",
+     "detail": "A1 has 4 pins with nothing on them (3, 4, 6, 8 at (64,96), (64,112), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    }
@@ -19344,44 +19186,41 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.2 at (64,80)",
-     "pin": "2",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 5 pins with nothing on them (2, 4, 5, 6, 8 at (64,80), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "2",
+      "4",
+      "5",
+      "6",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 80
+      },
+      {
+       "x": 64,
+       "y": 112
+      },
+      {
+       "x": 64,
+       "y": 128
+      },
+      {
+       "x": 128,
+       "y": 64
+      },
+      {
+       "x": 128,
+       "y": 96
+      }
+     ],
      "ref": "A1",
      "x": 64,
      "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.4 at (64,112)",
-     "pin": "4",
-     "ref": "A1",
-     "x": 64,
-     "y": 112
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.5 at (64,128)",
-     "pin": "5",
-     "ref": "A1",
-     "x": 64,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.6 at (128,64)",
-     "pin": "6",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.8 at (128,96)",
-     "pin": "8",
-     "ref": "A1",
-     "x": 128,
-     "y": 96
     },
     {
      "kind": "dangling_wire_end",
@@ -19409,107 +19248,31 @@
       [
        64,
        80
-      ]
-     ],
-     "detail": "Floating pin: A1.2 at (64,80)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_loose_wire.asc",
-     "x": 64,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        112
-      ]
-     ],
-     "detail": "Floating pin: A1.4 at (64,112)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_loose_wire.asc",
-     "x": 64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        128
-      ]
-     ],
-     "detail": "Floating pin: A1.5 at (64,128)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_loose_wire.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.6 at (128,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_loose_wire.asc",
-     "x": 128,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        96
       ]
      ],
-     "detail": "Floating pin: A1.8 at (128,96)",
+     "detail": "A1 has 5 pins with nothing on them (2, 4, 5, 6, 8 at (64,80), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    },
@@ -19607,20 +19370,26 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.2 at (64,80)",
-     "pin": "2",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 2 pins with nothing on them (2, 3 at (64,80), (128,64)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "2",
+      "3"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 80
+      },
+      {
+       "x": 128,
+       "y": 64
+      }
+     ],
      "ref": "A1",
      "x": 64,
      "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.3 at (128,64)",
-     "pin": "3",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
     }
    ],
    "wiring": {
@@ -19642,38 +19411,19 @@
       [
        64,
        80
-      ]
-     ],
-     "detail": "Floating pin: A1.2 at (64,80)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_three.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
       ]
      ],
-     "detail": "Floating pin: A1.3 at (128,64)",
+     "detail": "A1 has 2 pins with nothing on them (2, 3 at (64,80), (128,64)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    }
@@ -19684,52 +19434,58 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.1 at (80,-48)",
-     "pin": "1",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 2 pins with nothing on them (1, 2 at (80,-48), (80,48)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "1",
+      "2"
+     ],
+     "points": [
+      {
+       "x": 80,
+       "y": -48
+      },
+      {
+       "x": 80,
+       "y": 48
+      }
+     ],
      "ref": "A1",
      "x": 80,
      "y": -48
     },
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.2 at (80,48)",
-     "pin": "2",
-     "ref": "A1",
-     "x": 80,
-     "y": 48
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.a at (336,96)",
-     "pin": "a",
+     "kind": "a_device_open_pins",
+     "message": "A2 has 4 pins with nothing on them (a, b, c, d at (336,96), (368,48), (288,128), (256,16)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ],
+     "points": [
+      {
+       "x": 336,
+       "y": 96
+      },
+      {
+       "x": 368,
+       "y": 48
+      },
+      {
+       "x": 288,
+       "y": 128
+      },
+      {
+       "x": 256,
+       "y": 16
+      }
+     ],
      "ref": "A2",
      "x": 336,
      "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.b at (368,48)",
-     "pin": "b",
-     "ref": "A2",
-     "x": 368,
-     "y": 48
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.c at (288,128)",
-     "pin": "c",
-     "ref": "A2",
-     "x": 288,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.d at (256,16)",
-     "pin": "d",
-     "ref": "A2",
-     "x": 256,
-     "y": 16
     }
    ],
    "wiring": {
@@ -19751,38 +19507,19 @@
       [
        80,
        -48
-      ]
-     ],
-     "detail": "Floating pin: A1.1 at (80,-48)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_by_attribute.asc",
-     "x": 80,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        80,
        48
       ]
      ],
-     "detail": "Floating pin: A1.2 at (80,48)",
+     "detail": "A1 has 2 pins with nothing on them (1, 2 at (80,-48), (80,48)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    },
@@ -19797,84 +19534,27 @@
       [
        336,
        96
-      ]
-     ],
-     "detail": "Floating pin: A2.a at (336,96)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_by_attribute.asc",
-     "x": 368,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        368,
        48
-      ]
-     ],
-     "detail": "Floating pin: A2.b at (368,48)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_by_attribute.asc",
-     "x": 288,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        288,
        128
-      ]
-     ],
-     "detail": "Floating pin: A2.c at (288,128)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_by_attribute.asc",
-     "x": 256,
-     "y": 16
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        256,
        16
       ]
      ],
-     "detail": "Floating pin: A2.d at (256,16)",
+     "detail": "A2 has 4 pins with nothing on them (a, b, c, d at (336,96), (368,48), (288,128), (256,16)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A2"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A2"
    }
@@ -19885,36 +19565,36 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: a1.a at (336,96)",
-     "pin": "a",
+     "kind": "a_device_open_pins",
+     "message": "a1 has 4 pins with nothing on them (a, b, c, d at (336,96), (368,48), (288,128), (256,16)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ],
+     "points": [
+      {
+       "x": 336,
+       "y": 96
+      },
+      {
+       "x": 368,
+       "y": 48
+      },
+      {
+       "x": 288,
+       "y": 128
+      },
+      {
+       "x": 256,
+       "y": 16
+      }
+     ],
      "ref": "a1",
      "x": 336,
      "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: a1.b at (368,48)",
-     "pin": "b",
-     "ref": "a1",
-     "x": 368,
-     "y": 48
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: a1.c at (288,128)",
-     "pin": "c",
-     "ref": "a1",
-     "x": 288,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: a1.d at (256,16)",
-     "pin": "d",
-     "ref": "a1",
-     "x": 256,
-     "y": 16
     }
    ],
    "wiring": {
@@ -19936,84 +19616,27 @@
       [
        336,
        96
-      ]
-     ],
-     "detail": "Floating pin: a1.a at (336,96)",
-     "refs": [
-      "a1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "a1"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_lower_case.asc",
-     "x": 368,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        368,
        48
-      ]
-     ],
-     "detail": "Floating pin: a1.b at (368,48)",
-     "refs": [
-      "a1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "a1"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_lower_case.asc",
-     "x": 288,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        288,
        128
-      ]
-     ],
-     "detail": "Floating pin: a1.c at (288,128)",
-     "refs": [
-      "a1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "a1"
-   },
-   {
-    "at": {
-     "file": "adevice_prefix_lower_case.asc",
-     "x": 256,
-     "y": 16
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        256,
        16
       ]
      ],
-     "detail": "Floating pin: a1.d at (256,16)",
+     "detail": "a1 has 4 pins with nothing on them (a, b, c, d at (336,96), (368,48), (288,128), (256,16)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "a1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "a1"
    }
@@ -20065,132 +19688,108 @@
      }
     },
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.1 at (64,64)",
-     "pin": "1",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 8 pins with nothing on them (1, 2, 3, 4, 5, 6, 7, 8 at (64,64), (64,80), (64,96), (64,96), (64,128), (128,64), (128,80), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 64
+      },
+      {
+       "x": 64,
+       "y": 80
+      },
+      {
+       "x": 64,
+       "y": 96
+      },
+      {
+       "x": 64,
+       "y": 96
+      },
+      {
+       "x": 64,
+       "y": 128
+      },
+      {
+       "x": 128,
+       "y": 64
+      },
+      {
+       "x": 128,
+       "y": 80
+      },
+      {
+       "x": 128,
+       "y": 96
+      }
+     ],
      "ref": "A1",
      "x": 64,
      "y": 64
     },
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.2 at (64,80)",
-     "pin": "2",
-     "ref": "A1",
-     "x": 64,
-     "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.3 at (64,96)",
-     "pin": "3",
-     "ref": "A1",
-     "x": 64,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.4 at (64,96)",
-     "pin": "4",
-     "ref": "A1",
-     "x": 64,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.5 at (64,128)",
-     "pin": "5",
-     "ref": "A1",
-     "x": 64,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.6 at (128,64)",
-     "pin": "6",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.7 at (128,80)",
-     "pin": "7",
-     "ref": "A1",
-     "x": 128,
-     "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.8 at (128,96)",
-     "pin": "8",
-     "ref": "A1",
-     "x": 128,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.1 at (320,64)",
-     "pin": "1",
+     "kind": "a_device_open_pins",
+     "message": "A2 has 8 pins with nothing on them (1, 2, 3, 4, 5, 6, 7, 8 at (320,64), (320,80), (320,96), (320,112), (320,128), (384,64), (384,80), (384,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 320,
+       "y": 64
+      },
+      {
+       "x": 320,
+       "y": 80
+      },
+      {
+       "x": 320,
+       "y": 96
+      },
+      {
+       "x": 320,
+       "y": 112
+      },
+      {
+       "x": 320,
+       "y": 128
+      },
+      {
+       "x": 384,
+       "y": 64
+      },
+      {
+       "x": 384,
+       "y": 80
+      },
+      {
+       "x": 384,
+       "y": 96
+      }
+     ],
      "ref": "A2",
      "x": 320,
      "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.2 at (320,80)",
-     "pin": "2",
-     "ref": "A2",
-     "x": 320,
-     "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.3 at (320,96)",
-     "pin": "3",
-     "ref": "A2",
-     "x": 320,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.4 at (320,112)",
-     "pin": "4",
-     "ref": "A2",
-     "x": 320,
-     "y": 112
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.5 at (320,128)",
-     "pin": "5",
-     "ref": "A2",
-     "x": 320,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.6 at (384,64)",
-     "pin": "6",
-     "ref": "A2",
-     "x": 384,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.7 at (384,80)",
-     "pin": "7",
-     "ref": "A2",
-     "x": 384,
-     "y": 80
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.8 at (384,96)",
-     "pin": "8",
-     "ref": "A2",
-     "x": 384,
-     "y": 96
     }
    ],
    "wiring": {
@@ -20212,176 +19811,43 @@
       [
        64,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.1 at (64,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 64,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        80
-      ]
-     ],
-     "detail": "Floating pin: A1.2 at (64,80)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 64,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        96
-      ]
-     ],
-     "detail": "Floating pin: A1.3 at (64,96)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 64,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        96
-      ]
-     ],
-     "detail": "Floating pin: A1.4 at (64,96)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        128
-      ]
-     ],
-     "detail": "Floating pin: A1.5 at (64,128)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.6 at (128,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 128,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        80
-      ]
-     ],
-     "detail": "Floating pin: A1.7 at (128,80)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 128,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        96
       ]
      ],
-     "detail": "Floating pin: A1.8 at (128,96)",
+     "detail": "A1 has 8 pins with nothing on them (1, 2, 3, 4, 5, 6, 7, 8 at (64,64), (64,80), (64,96), (64,96), (64,128), (128,64), (128,80), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    },
@@ -20396,176 +19862,43 @@
       [
        320,
        64
-      ]
-     ],
-     "detail": "Floating pin: A2.1 at (320,64)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 320,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        80
-      ]
-     ],
-     "detail": "Floating pin: A2.2 at (320,80)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 320,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        96
-      ]
-     ],
-     "detail": "Floating pin: A2.3 at (320,96)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 320,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        112
-      ]
-     ],
-     "detail": "Floating pin: A2.4 at (320,112)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 320,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        128
-      ]
-     ],
-     "detail": "Floating pin: A2.5 at (320,128)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 384,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        384,
        64
-      ]
-     ],
-     "detail": "Floating pin: A2.6 at (384,64)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 384,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        384,
        80
-      ]
-     ],
-     "detail": "Floating pin: A2.7 at (384,80)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_stacked_pins.asc",
-     "x": 384,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        384,
        96
       ]
      ],
-     "detail": "Floating pin: A2.8 at (384,96)",
+     "detail": "A2 has 8 pins with nothing on them (1, 2, 3, 4, 5, 6, 7, 8 at (320,64), (320,80), (320,96), (320,112), (320,128), (384,64), (384,80), (384,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A2"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A2"
    }
@@ -20576,83 +19909,77 @@
   "edit": {
    "warnings": [
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.3 at (64,96)",
-     "pin": "3",
+     "kind": "a_device_open_pins",
+     "message": "A1 has 5 pins with nothing on them (3, 4, 5, 6, 8 at (64,96), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 96
+      },
+      {
+       "x": 64,
+       "y": 112
+      },
+      {
+       "x": 64,
+       "y": 128
+      },
+      {
+       "x": 128,
+       "y": 64
+      },
+      {
+       "x": 128,
+       "y": 96
+      }
+     ],
      "ref": "A1",
      "x": 64,
      "y": 96
     },
     {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.4 at (64,112)",
-     "pin": "4",
-     "ref": "A1",
-     "x": 64,
-     "y": 112
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.5 at (64,128)",
-     "pin": "5",
-     "ref": "A1",
-     "x": 64,
-     "y": 128
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.6 at (128,64)",
-     "pin": "6",
-     "ref": "A1",
-     "x": 128,
-     "y": 64
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A1.8 at (128,96)",
-     "pin": "8",
-     "ref": "A1",
-     "x": 128,
-     "y": 96
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.3 at (64,288)",
-     "pin": "3",
+     "kind": "a_device_open_pins",
+     "message": "A2 has 5 pins with nothing on them (3, 4, 5, 6, 8 at (64,288), (64,304), (64,320), (128,256), (128,288)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
+     "node": "0",
+     "pins": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "8"
+     ],
+     "points": [
+      {
+       "x": 64,
+       "y": 288
+      },
+      {
+       "x": 64,
+       "y": 304
+      },
+      {
+       "x": 64,
+       "y": 320
+      },
+      {
+       "x": 128,
+       "y": 256
+      },
+      {
+       "x": 128,
+       "y": 288
+      }
+     ],
      "ref": "A2",
      "x": 64,
-     "y": 288
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.4 at (64,304)",
-     "pin": "4",
-     "ref": "A2",
-     "x": 64,
-     "y": 304
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.5 at (64,320)",
-     "pin": "5",
-     "ref": "A2",
-     "x": 64,
-     "y": 320
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.6 at (128,256)",
-     "pin": "6",
-     "ref": "A2",
-     "x": 128,
-     "y": 256
-    },
-    {
-     "kind": "floating_pin",
-     "message": "Floating pin: A2.8 at (128,288)",
-     "pin": "8",
-     "ref": "A2",
-     "x": 128,
      "y": 288
     }
    ],
@@ -20675,107 +20002,31 @@
       [
        64,
        96
-      ]
-     ],
-     "detail": "Floating pin: A1.3 at (64,96)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 64,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        112
-      ]
-     ],
-     "detail": "Floating pin: A1.4 at (64,112)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        128
-      ]
-     ],
-     "detail": "Floating pin: A1.5 at (64,128)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 128,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        64
-      ]
-     ],
-     "detail": "Floating pin: A1.6 at (128,64)",
-     "refs": [
-      "A1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A1"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 128,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        96
       ]
      ],
-     "detail": "Floating pin: A1.8 at (128,96)",
+     "detail": "A1 has 5 pins with nothing on them (3, 4, 5, 6, 8 at (64,96), (64,112), (64,128), (128,64), (128,96)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A1"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A1"
    },
@@ -20790,107 +20041,31 @@
       [
        64,
        288
-      ]
-     ],
-     "detail": "Floating pin: A2.3 at (64,288)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 64,
-     "y": 304
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        304
-      ]
-     ],
-     "detail": "Floating pin: A2.4 at (64,304)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 64,
-     "y": 320
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        320
-      ]
-     ],
-     "detail": "Floating pin: A2.5 at (64,320)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 128,
-     "y": 256
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        256
-      ]
-     ],
-     "detail": "Floating pin: A2.6 at (128,256)",
-     "refs": [
-      "A2"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "A2"
-   },
-   {
-    "at": {
-     "file": "adevice_two_open.asc",
-     "x": 128,
-     "y": 288
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        288
       ]
      ],
-     "detail": "Floating pin: A2.8 at (128,288)",
+     "detail": "A2 has 5 pins with nothing on them (3, 4, 5, 6, 8 at (64,288), (64,304), (64,320), (128,256), (128,288)); LTspice writes each as node 0, exactly as it writes a pin on ground, so they simulate as pins on ground. Wire or label a pin to give it another node.",
      "refs": [
       "A2"
      ]
     },
     "ok": false,
-    "rule_id": "floating_pin",
+    "rule_id": "a_device_open_pins",
     "severity": "observation",
     "subject": "A2"
    }

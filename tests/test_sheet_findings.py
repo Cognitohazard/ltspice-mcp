@@ -63,6 +63,7 @@ class TestTheRegistry:
                 "unjoined_crossing",
                 "diagonal_wire",
                 "floating_pin",
+                "a_device_open_pins",
                 "dangling_wire_end",
                 "dangling_label",
                 "duplicate_wire",
@@ -95,6 +96,7 @@ class TestTheRegistry:
                 "unjoined_crossing",
                 "diagonal_wire",
                 "floating_pin",
+                "a_device_open_pins",
                 "dangling_wire_end",
                 "dangling_label",
                 "duplicate_wire",
@@ -137,8 +139,8 @@ class TestTheRegistry:
     def test_findings_come_grouped_by_rule_in_that_order(self) -> None:
         view = SheetView(
             parts=(
-                Part("R1", box=BBox(0, 0, 32, 96), pins=(("A", 16, 0),)),
-                Part("U1", symbol="opamp", at=(200, 0), missing=True),
+                Part("R1", box=BBox(0, 0, 32, 96), pins=(("A", 16, 0),), element="R"),
+                Part("U1", symbol="opamp", at=(200, 0), missing=True, element="X"),
             ),
             wires=((300, 0, 364, 0),),
             labels=((16, 48, "inside"),),
@@ -157,7 +159,9 @@ class TestTheRegistry:
         }
 
     def test_only_the_rules_asked_for_are_run(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("A", 0, 0),)),), wires=((64, 0, 128, 0),))
+        view = SheetView(
+            parts=(Part("R1", pins=(("A", 0, 0),), element="R"),), wires=((64, 0, 128, 0),)
+        )
         assert {one.rule for one in findings(view)} == {"floating_pin", "dangling_wire_end"}
         assert {one.rule for one in findings(view, ["floating_pin"])} == {"floating_pin"}
         assert findings(view, []) == []
@@ -169,8 +173,14 @@ class TestAFinding:
         are the same finding when their rule, parts, points and facts are."""
         view = SheetView(
             parts=(
-                Part("R1", box=BBox(0, 0, 32, 96), pins=(("A", 16, 0),), texts=((16, 200, "R1"),)),
-                Part("R2", box=BBox(16, 48, 48, 144), texts=((8, 8, "1k"),)),
+                Part(
+                    "R1",
+                    box=BBox(0, 0, 32, 96),
+                    pins=(("A", 16, 0),),
+                    texts=((16, 200, "R1"),),
+                    element="R",
+                ),
+                Part("R2", box=BBox(16, 48, 48, 144), texts=((8, 8, "1k"),), element="R"),
             ),
             wires=((-16, 16, 64, 16), (400, 0, 464, 0), (464, 0, 400, 0)),
             labels=((500, 500, "loose"), (600, 0, "vdd"), (700, 0, "vdd")),
@@ -197,7 +207,7 @@ class TestAFinding:
 
 def stacked(ref: str, x: int, y: int) -> Part:
     """A part with both of its pins on one point."""
-    return Part(ref, pins=(("1", x, y), ("2", x, y)))
+    return Part(ref, pins=(("1", x, y), ("2", x, y)), element=ref[0])
 
 
 class TestAFloatingPin:
@@ -207,14 +217,14 @@ class TestAFloatingPin:
         return [f"{one.refs[0]}.{one.facts['pin']}" for one in findings(view, ["floating_pin"])]
 
     def test_a_pin_on_nothing(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("1", 0, 0), ("2", 0, 96))),))
+        view = SheetView(parts=(Part("R1", pins=(("1", 0, 0), ("2", 0, 96)), element="R"),))
         assert self.floating(view) == ["R1.1", "R1.2"]
 
     def test_a_label_or_a_wire_or_another_parts_pin_connects_it(self) -> None:
         view = SheetView(
             parts=(
-                Part("R1", pins=(("1", 0, 0), ("2", 0, 96), ("3", 0, 192))),
-                Part("R2", pins=(("1", 0, 192),)),
+                Part("R1", pins=(("1", 0, 0), ("2", 0, 96), ("3", 0, 192)), element="R"),
+                Part("R2", pins=(("1", 0, 192),), element="R"),
             ),
             wires=((-32, 96, 32, 96),),
             labels=((0, 0, "a"),),
@@ -222,18 +232,22 @@ class TestAFloatingPin:
         assert self.floating(view) == []
 
     def test_a_point_on_a_diagonal_wire_is_on_it(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("1", 32, 32),)),), wires=((0, 0, 64, 64),))
+        view = SheetView(
+            parts=(Part("R1", pins=(("1", 32, 32),), element="R"),), wires=((0, 0, 64, 64),)
+        )
         assert self.floating(view) == []
 
     def test_a_wire_of_no_length_connects_nothing(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("1", 0, 0),)),), wires=((0, 0, 0, 0),))
+        view = SheetView(
+            parts=(Part("R1", pins=(("1", 0, 0),), element="R"),), wires=((0, 0, 0, 0),)
+        )
         assert self.floating(view) == ["R1.1"]
 
     def test_a_parts_own_pins_on_one_point_do_not_connect_one_another(self) -> None:
         assert self.floating(SheetView(parts=(stacked("R1", 0, 0),))) == ["R1.1", "R1.2"]
 
     def test_only_its_last_pin_there_touches_another_parts(self) -> None:
-        view = SheetView(parts=(stacked("R1", 0, 0), Part("R2", pins=(("1", 0, 0),))))
+        view = SheetView(parts=(stacked("R1", 0, 0), Part("R2", pins=(("1", 0, 0),), element="R")))
         assert self.floating(view) == ["R1.1"]
 
     def test_a_wire_or_a_label_on_the_point_connects_them_all(self) -> None:
@@ -242,7 +256,7 @@ class TestAFloatingPin:
         assert self.floating(wired) == [] and self.floating(labelled) == []
 
     def test_the_finding_names_the_part_the_pin_and_the_place(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("A", 16, 0), ("", 16, 96))),))
+        view = SheetView(parts=(Part("R1", pins=(("A", 16, 0), ("", 16, 96)), element="R"),))
         assert only(view, "floating_pin") == [
             Finding(
                 "floating_pin",
@@ -262,7 +276,7 @@ class TestAFloatingPin:
 
 
 def part(ref: str, box: tuple[int, int, int, int], *pins: tuple[str, int, int]) -> Part:
-    return Part(ref, box=BBox(*box), pins=pins)
+    return Part(ref, box=BBox(*box), pins=pins, element=ref[0])
 
 
 class TestWhatIsLeftUndone:
@@ -312,7 +326,9 @@ class TestWhatIsLeftUndone:
         assert (found.points, found.facts) == (((0, 0), (64, 0)), {"count": 2})
 
     def test_a_part_whose_symbol_was_not_found(self) -> None:
-        view = SheetView(parts=(Part("U1", symbol="opamp", at=(96, 64), missing=True),))
+        view = SheetView(
+            parts=(Part("U1", symbol="opamp", at=(96, 64), missing=True, element="X"),)
+        )
         assert findings(view) == [
             Finding(
                 "unresolved_symbol",
@@ -328,7 +344,13 @@ class TestWhatIsLeftUndone:
         """It is drawn as a placeholder, and a placeholder's box is not the part's."""
         placeholder = BBox(0, 0, 64, 48)
         lost = Part(
-            "U1", symbol="opamp", at=(0, 0), box=placeholder, body=placeholder, missing=True
+            "U1",
+            symbol="opamp",
+            at=(0, 0),
+            box=placeholder,
+            body=placeholder,
+            missing=True,
+            element="X",
         )
         view = SheetView(
             parts=(lost, part("R1", (16, 16, 48, 112))),
@@ -352,7 +374,8 @@ class TestWhatIsLeftUndone:
 class TestWhatLtspiceLeavesOut:
     def test_a_wire_straight_between_two_pins_of_one_part(self) -> None:
         view = SheetView(
-            parts=(Part("R1", pins=(("A", 0, 0), ("B", 0, 96))),), wires=((0, 0, 0, 96),)
+            parts=(Part("R1", pins=(("A", 0, 0), ("B", 0, 96)), element="R"),),
+            wires=((0, 0, 0, 96),),
         )
         (found,) = only(view, "dropped_wire")
         assert (found.refs, found.points, found.detail) == (
@@ -366,8 +389,8 @@ class TestWhatLtspiceLeavesOut:
         """A wire between a pin of each is a connection, whatever they are called."""
         view = SheetView(
             parts=(
-                Part(reference, symbol="res", pins=(("A", 0, 0),)),
-                Part(reference, symbol="res", pins=(("A", 0, 96),)),
+                Part(reference, symbol="res", pins=(("A", 0, 0),), element="R"),
+                Part(reference, symbol="res", pins=(("A", 0, 96),), element="R"),
             ),
             wires=((0, 0, 0, 96),),
         )
@@ -413,10 +436,12 @@ class TestWhatJoinsAndWhatDoesNot:
         carry: they say which labels are on the pin's net."""
         labels = ((0, 0, "out"), (64, 0, "OUT"), (32, 0, "b"))
         view = SheetView(
-            parts=(Part("R1", pins=(("1", 48, 0),)),), wires=((0, 0, 64, 0),), labels=labels
+            parts=(Part("R1", pins=(("1", 48, 0),), element="R"),),
+            wires=((0, 0, 64, 0),),
+            labels=labels,
         )
         nets = named_nets(
-            [("R1", [("1", (48, 0))])],
+            [("R1", [("1", (48, 0))], "R")],
             [((x, y), text) for x, y, text in labels],
             [((0, 0), (64, 0))],
         )
@@ -442,7 +467,8 @@ class TestWhatJoinsAndWhatDoesNot:
 
     def test_a_pin_inside_a_wire_is_said_to_join_it(self) -> None:
         view = SheetView(
-            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96))),), wires=((0, 0, 64, 0),)
+            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96)), element="R"),),
+            wires=((0, 0, 64, 0),),
         )
         (found,) = only(view, "pin_inside_wire")
         assert (found.refs, found.points) == (("R1",), ((32, 0),))
@@ -463,12 +489,14 @@ class TestWhatJoinsAndWhatDoesNot:
     def test_a_pin_inside_wires_of_one_net_is_said_once_for_the_pin(
         self, wires: tuple[tuple[int, int, int, int], ...]
     ) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96))),), wires=wires)
+        view = SheetView(
+            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96)), element="R"),), wires=wires
+        )
         (found,) = only(view, "pin_inside_wire")
         assert found.points == ((32, 0),)
 
     def test_a_pin_whose_label_already_names_the_wire_s_net_is_not_said(self) -> None:
-        pin = Part("R1", pins=(("A", 32, 0), ("B", 32, 96)))
+        pin = Part("R1", pins=(("A", 32, 0), ("B", 32, 96)), element="R")
         named = SheetView(
             parts=(pin,), wires=((0, 0, 64, 0),), labels=((32, 0, "a"), (64, 0, "a"))
         )
@@ -486,11 +514,15 @@ class TestWhatJoinsAndWhatDoesNot:
     def test_a_pin_a_wire_ends_on_or_wires_cross_on_is_not_inside_one(
         self, wires: tuple[tuple[int, int, int, int], ...]
     ) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96))),), wires=wires)
+        view = SheetView(
+            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 96)), element="R"),), wires=wires
+        )
         assert only(view, "pin_inside_wire") == []
 
     def test_a_pin_on_a_crossing_names_its_part(self) -> None:
-        view = SheetView(parts=(Part("R1", pins=(("A", 32, 32), ("B", 32, 128))),), wires=_CROSS)
+        view = SheetView(
+            parts=(Part("R1", pins=(("A", 32, 32), ("B", 32, 128)), element="R"),), wires=_CROSS
+        )
         (found,) = only(view, "joined_at_crossing")
         assert found.refs == ("R1",)
 
@@ -500,7 +532,7 @@ class TestWhatJoinsAndWhatDoesNot:
         """Without the label LTspice drops the wire between R1's pins, which
         leaves each pin and the crossing wire on a net of its own."""
         view = SheetView(
-            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 64))),),
+            parts=(Part("R1", pins=(("A", 32, 0), ("B", 32, 64)), element="R"),),
             wires=_CROSS,
             labels=((32, 32, "x"),),
         )
@@ -522,7 +554,7 @@ class TestWhatJoinsAndWhatDoesNot:
         """Each wire carries a label of one name at its far end, so the two are
         one node before anything sits on the crossing."""
         view = SheetView(
-            parts=(Part("R1", pins=(("A", 32, 32), ("B", 32, 128))),),
+            parts=(Part("R1", pins=(("A", 32, 32), ("B", 32, 128)), element="R"),),
             wires=_CROSS,
             labels=((64, 32, names[0]), (32, 64, names[1])),
         )
@@ -551,7 +583,10 @@ class TestAParameterGivenTwice:
         view = SheetView(
             parts=(
                 Part(
-                    "A1", at=(0, 0), parameters=(("Value", "Vt=2 Vh=0.5"), ("SpiceLine", "vt=3"))
+                    "A1",
+                    at=(0, 0),
+                    parameters=(("Value", "Vt=2 Vh=0.5"), ("SpiceLine", "vt=3")),
+                    element="A",
                 ),
             )
         )
@@ -561,7 +596,9 @@ class TestAParameterGivenTwice:
 
     def test_once_each_is_nothing(self) -> None:
         view = SheetView(
-            parts=(Part("M1", parameters=(("Value", "NMOS"), ("Value2", "l=1u w=1u"))),)
+            parts=(
+                Part("M1", parameters=(("Value", "NMOS"), ("Value2", "l=1u w=1u")), element="M"),
+            )
         )
         assert only(view, "duplicate_parameter") == []
 
@@ -573,6 +610,7 @@ FRAMED = Part(
     box=BBox(-1, 0, 161, 96),
     body=BBox(-1, 0, 161, 96),
     pins=(("IN", 0, 48), ("OUT", 160, 48), ("REF", 112, 64)),
+    element="X",
 )
 
 #: An amplifier drawn as a triangle pointing right, as LTspice's opamp is: its
@@ -583,6 +621,7 @@ TRIANGLE = Part(
     body=BBox(-32, -64, 96, 64),
     pins=(("In-", -32, -32), ("In+", -32, 32), ("OUT", 96, 0)),
     strokes=(((-32, -64), (-32, 64)), ((-32, 64), (96, 0)), ((96, 0), (-32, -64))),
+    element="X",
 )
 
 
@@ -604,8 +643,8 @@ class TestHowTheSheetReads:
 
     def test_two_parts_overlap_by_their_boxes_with_pins(self) -> None:
         # R1 draws 32 wide and has a pin 32 further out; R2 sits in that reach.
-        r1 = Part("R1", box=BBox(0, 0, 64, 96), body=BBox(0, 0, 32, 96))
-        r2 = Part("R2", box=BBox(40, 0, 56, 96), body=BBox(40, 0, 56, 96))
+        r1 = Part("R1", box=BBox(0, 0, 64, 96), body=BBox(0, 0, 32, 96), element="R")
+        r2 = Part("R2", box=BBox(40, 0, 56, 96), body=BBox(40, 0, 56, 96), element="R")
         (found,) = only(SheetView(parts=(r1, r2)), "symbol_overlap")
         assert found.refs == ("R1", "R2")
 
@@ -624,7 +663,7 @@ class TestHowTheSheetReads:
     def test_a_wire_is_through_a_part_by_what_the_part_draws(self) -> None:
         # A wire through the reach between a part's body and its far pin
         # crosses nothing drawn.
-        r1 = Part("R1", box=BBox(0, 0, 64, 96), body=BBox(0, 0, 32, 96))
+        r1 = Part("R1", box=BBox(0, 0, 64, 96), body=BBox(0, 0, 32, 96), element="R")
         view = SheetView(parts=(r1,), wires=((48, -16, 48, 112), (16, -16, 16, 112)))
         (found,) = only(view, "wire_through_symbol")
         assert found.points == ((16, -16), (16, 112))
@@ -637,13 +676,13 @@ class TestHowTheSheetReads:
         assert found.points == ((16, -96), (16, 96))
 
     def test_a_wire_through_a_rectangle_a_part_draws_is_through_it(self) -> None:
-        plate = Part("C1", body=BBox(0, 0, 64, 96), areas=(BBox(0, 40, 64, 56),))
+        plate = Part("C1", body=BBox(0, 0, 64, 96), areas=(BBox(0, 40, 64, 56),), element="C")
         view = SheetView(parts=(plate,), wires=((32, -16, 32, 112), (48, 8, 80, 8)))
         (found,) = only(view, "wire_through_symbol")
         assert found.points == ((32, -16), (32, 112))
 
     def test_a_view_that_knows_no_body_uses_the_box(self) -> None:
-        assert Part("R1", box=BBox(0, 0, 64, 96)).drawn == BBox(0, 0, 64, 96)
+        assert Part("R1", box=BBox(0, 0, 64, 96), element="R").drawn == BBox(0, 0, 64, 96)
 
     def test_a_wire_out_from_a_pin_inside_the_body_is_not_through_the_part(self) -> None:
         """Out by the nearer edge on the wire's own line, wherever the pin is:
@@ -677,8 +716,8 @@ class TestHowTheSheetReads:
 
     def test_only_the_parts_own_pin_makes_a_wire_its_way_in(self) -> None:
         """Another part's pin at that point is a wire into this one's body."""
-        other = Part("R1", pins=(("A", 0, 48),))
-        frame = Part("U1", box=FRAMED.box, body=FRAMED.body)
+        other = Part("R1", pins=(("A", 0, 48),), element="R")
+        frame = Part("U1", box=FRAMED.box, body=FRAMED.body, element="X")
         view = SheetView(parts=(frame, other), wires=((-64, 48, 0, 48),))
         assert len(only(view, "wire_through_symbol")) == 1
 
@@ -695,8 +734,8 @@ class TestHowTheSheetReads:
         )
 
     def test_text_inside_another_parts_box_but_not_its_own(self) -> None:
-        own = Part("R1", box=BBox(0, 0, 32, 96), texts=((16, 16, "R1"),))
-        other = Part("R2", box=BBox(100, 0, 132, 96), texts=((16, 48, "1k"),))
+        own = Part("R1", box=BBox(0, 0, 32, 96), texts=((16, 16, "R1"),), element="R")
+        other = Part("R2", box=BBox(100, 0, 132, 96), texts=((16, 48, "1k"),), element="R")
         view = SheetView(parts=(own, other), texts=((110, 48, ".op"),))
         found = only(view, "text_in_symbol_body")
         assert [(one.refs, one.facts, one.detail) for one in found] == [
@@ -754,7 +793,9 @@ class TestHowTheSheetReads:
         assert only(SheetView(parts=(part,)), "subcircuit_value_slot") == []
 
     def test_attribute_text_across_a_wire_names_the_wire(self) -> None:
-        value = Part("R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),))
+        value = Part(
+            "R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),), element="R"
+        )
         view = SheetView(parts=(value,), wires=((30, -40, 30, 40), (100, -40, 100, 40)))
         (found,) = only(view, "attribute_text_overlap")
         assert (found.refs, found.points, found.facts) == (
@@ -766,16 +807,19 @@ class TestHowTheSheetReads:
     def test_attribute_text_across_what_another_part_draws(self) -> None:
         """A line the part draws, or a rectangle or circle; not an empty corner
         of its body, such as the space beside an amplifier's triangle."""
-        text = Part("R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),))
+        text = Part("R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),), element="R")
         triangle = Part(
             "U1",
             box=BBox(-40, -60, 100, 60),
             body=BBox(-40, -60, 100, 60),
             strokes=(((-40, -60), (100, -60)), ((100, -60), (100, 60))),
+            element="X",
         )
         assert only(SheetView(parts=(text, triangle)), "attribute_text_overlap") == []
-        lead = Part("C1", body=BBox(20, -40, 40, 40), strokes=(((30, -40), (30, 40)),))
-        plate = Part("C2", body=BBox(20, -40, 40, 40), areas=(BBox(20, -4, 40, 4),))
+        lead = Part(
+            "C1", body=BBox(20, -40, 40, 40), strokes=(((30, -40), (30, 40)),), element="C"
+        )
+        plate = Part("C2", body=BBox(20, -40, 40, 40), areas=(BBox(20, -4, 40, 4),), element="C")
         for other in (lead, plate):
             (found,) = only(SheetView(parts=(text, other)), "attribute_text_overlap")
             assert (found.refs, found.facts) == (
@@ -783,7 +827,7 @@ class TestHowTheSheetReads:
                 {"text": "10k", "across": "body"},
             )
         # A part with nothing but its body known reaches all of it.
-        boxed = Part("X1", body=BBox(20, -40, 40, 40))
+        boxed = Part("X1", body=BBox(20, -40, 40, 40), element="X")
         assert len(only(SheetView(parts=(text, boxed)), "attribute_text_overlap")) == 1
         # Its own drawing is the part's to draw text over.
         own = Part(
@@ -791,6 +835,7 @@ class TestHowTheSheetReads:
             text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),),
             body=BBox(20, -40, 40, 40),
             strokes=(((30, -40), (30, 40)),),
+            element="R",
         )
         assert only(SheetView(parts=(own,)), "attribute_text_overlap") == []
 
@@ -803,6 +848,7 @@ class TestHowTheSheetReads:
                 (0, 0, "C1", BBox(0, -8, 30, 14), "InstName"),
                 (0, 20, "47n", BBox(0, 12, 40, 34), "Value"),
             ),
+            element="C",
         )
         assert only(SheetView(parts=(stacked,)), "attribute_text_overlap") == []
         printed = Part(
@@ -811,6 +857,7 @@ class TestHowTheSheetReads:
                 (0, 0, "C1", BBox(0, -8, 30, 14), "InstName"),
                 (0, 4, "100n", BBox(0, -4, 60, 18), "Value"),
             ),
+            element="C",
         )
         (found,) = only(SheetView(parts=(printed,)), "attribute_text_overlap")
         assert (found.points, found.facts) == (
@@ -819,12 +866,14 @@ class TestHowTheSheetReads:
         )
 
     def test_attribute_text_across_a_label_or_a_comment(self) -> None:
-        value = Part("R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),))
+        value = Part(
+            "R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),), element="R"
+        )
         view = SheetView(parts=(value,), text_extents=((40, 0, "OUT", BBox(40, -8, 90, 14)),))
         (found,) = only(view, "attribute_text_overlap")
         assert found.detail == "R1's text '10k' at (0,0) is drawn across the text 'OUT' at (40,0)"
         # A view that carries no extents has nothing for the rule to read.
-        bare = Part("R1", texts=((0, 0, "10k"),))
+        bare = Part("R1", texts=((0, 0, "10k"),), element="R")
         assert (
             only(SheetView(parts=(bare,), wires=((30, -40, 30, 40),)), "attribute_text_overlap")
             == []
@@ -833,7 +882,9 @@ class TestHowTheSheetReads:
     def test_attribute_text_across_a_ground(self) -> None:
         """A ground flag is drawn, so a part's name or value under it is as
         hidden as under a wire; one beside the text is not across it."""
-        value = Part("R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),))
+        value = Part(
+            "R1", text_extents=((0, 0, "10k", BBox(0, -8, 60, 14), "Value"),), element="R"
+        )
         over = (40, 0, ((34, 0), (46, 0), (40, 10)))
         beside = (100, 0, ((94, 0), (106, 0), (100, 10)))
         (found,) = only(
@@ -849,7 +900,9 @@ class TestHowTheSheetReads:
     def test_attribute_text_wholly_inside_a_ground(self) -> None:
         """A short text that lies inside the ground's triangle, crossing none
         of its sides, is as hidden as one a side crosses."""
-        value = Part("R1", text_extents=((92, 2, "1", BBox(92, 2, 108, 10), "Value"),))
+        value = Part(
+            "R1", text_extents=((92, 2, "1", BBox(92, 2, 108, 10), "Value"),), element="R"
+        )
         inside = (100, 0, ((82, 0), (118, 0), (100, 18)))
         (found,) = only(SheetView(parts=(value,), grounds=(inside,)), "attribute_text_overlap")
         assert found.facts == {"text": "1", "across": "ground"}
@@ -898,7 +951,7 @@ class TestHowTheSheetReads:
         assert (found.points, found.facts) == (((200, 0), (200, 96)), {"net": "vdd"})
 
     def test_a_part_is_called_by_its_reference_else_by_its_symbol(self) -> None:
-        nameless = Part("", symbol="res", box=BBox(0, 0, 32, 96))
-        view = SheetView(parts=(nameless, Part("", box=BBox(16, 16, 48, 48))))
+        nameless = Part("", symbol="res", box=BBox(0, 0, 32, 96), element="R")
+        view = SheetView(parts=(nameless, Part("", box=BBox(16, 16, 48, 48), element="R")))
         (found,) = only(view, "symbol_overlap")
         assert found.refs == ("res", "<unnamed>")
