@@ -46,6 +46,10 @@ _HELD = []
 class Refused(ValueError):
     parser_keeps = True
 
+class Unclassified(ValueError):
+    parser_keeps = True
+    parser_code = "bogus"
+
 def _ok(work_dir):
     parser_file_in(work_dir, "array_0000.bin").write_bytes(struct.pack("<d", 2 / 3))
     parser_file_in(work_dir, "result.json").write_text(json.dumps({
@@ -83,6 +87,8 @@ def parse_request(request, work_dir):
         raise ValueError("broken")
     if mode == "refuse":
         raise Refused("refused before reading")
+    if mode == "unclassified":
+        raise Unclassified("kept by a code the server does not know")
     if mode == "unreadable":
         parser_file_in(work_dir, "result.json").write_text("not json", encoding="utf-8")
         return
@@ -533,16 +539,19 @@ def test_a_fixture_refusal_keeps_its_worker(warm):
     assert warm.call({}).worker_pid == pid
 
 
-@pytest.mark.parametrize("ending", ["memory", "error", "unreadable", "deadline", "cancel"])
+@pytest.mark.parametrize(
+    "ending", ["memory", "error", "unreadable", "unclassified", "deadline", "cancel"]
+)
 def test_a_call_that_ends_any_other_way_ends_its_worker(warm, parser_deadline_passed, ending):
     pid = warm.call({}).worker_pid
-    if ending in ("memory", "error", "unreadable"):
+    if ending in ("memory", "error", "unreadable", "unclassified"):
         with pytest.raises(ParserProcessError) as failed:
             warm.call({"mode": ending})
         assert failed.value.code == {
             "memory": "memory_limit",
             "error": "worker_error",
             "unreadable": "invalid_result",
+            "unclassified": "invalid_result",
         }[ending]
     else:
         cancel = threading.Event()

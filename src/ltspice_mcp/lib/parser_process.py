@@ -722,9 +722,10 @@ class WarmParser:
     than its own deadline or cancel allow. A tree is kept only while it is as
     clean as a new one: its last call ended ``done``, or in a refusal the
     worker classified, and the worker is again the tree's only process. Any
-    other end of a call, excess diagnostics or another process end the tree,
-    and its call's results are then read only after that is confirmed, exactly
-    as for a tree of its own. A tree that has served ``WARM_CALLS`` calls,
+    other end of a call, excess diagnostics or another process end the tree.
+    A call that failed in the worker has its files read only after that end
+    is confirmed, exactly as for a tree of its own; a reply its files do not
+    bear out is reported as read, and the tree is then ended. A tree that has served ``WARM_CALLS`` calls,
     reached half of ``WARM_LIFETIME_S``, waited ``WARM_IDLE_S`` or grown more
     than an eighth of its memory limit past its first reply is closed. One
     found dead before a request is sent is closed and replaced; a death after
@@ -910,11 +911,14 @@ class WarmParser:
 
     def _close(self, *, unused_only: bool) -> bool:
         with self._lock:
-            while self._busy:
+            while True:
+                # A session still using the tree, or one that came while the
+                # last one left, keeps it; such a release need not wait.
+                if unused_only and self._users > 0:
+                    return self._unconfirmed is False
+                if not self._busy:
+                    break
                 self._lock.wait()
-            # A session that came while the last one left keeps the tree.
-            if unused_only and self._users > 0:
-                return self._unconfirmed is False
             self._closed = True
             self._retire_busy()
             self._lock.notify_all()
