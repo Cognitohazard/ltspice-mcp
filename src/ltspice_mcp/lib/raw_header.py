@@ -49,6 +49,16 @@ class RawHoldsNoPointError(RawHeaderError):
     parser_code = "raw_holds_no_point"
 
 
+class RawHoldsNoSignalError(RawHoldsNoPointError):
+    """The results file's first plot declares no variable, so it holds no
+    signal. LTspice 26 writes one for a ``.save`` of only a node the circuit
+    lacks (``ltspice26/raw/save_only_missing``), and its log gives no reason;
+    the file is whole, so the run's log, not the file, says what happened.
+    """
+
+    parser_code = "raw_holds_no_signal"
+
+
 class RawLimitError(RawHeaderError):
     """A caller-supplied preflight budget was exceeded."""
 
@@ -575,8 +585,16 @@ def _read_plot(
         if required not in header or (required != "title" and not header[required]):
             raise scanner.error(RawHeaderError, f"missing or empty header field {required}")
     count = scanner.integer(
-        header["no. variables"], "No. Variables / variables", scanner.limits.variables
+        header["no. variables"],
+        "No. Variables / variables",
+        scanner.limits.variables,
+        positive=scanner.plot_index > 0,
     )
+    if count == 0:
+        raise scanner.error(
+            RawHoldsNoSignalError,
+            "the first plot declares no variable (No. Variables: 0): it holds no signal",
+        )
     # A count past the points limit is still read here, so that a plot too long
     # for one read is refused below by the numbers it holds, which says what
     # reads less; the limit on points is held after that.

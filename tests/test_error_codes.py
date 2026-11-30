@@ -612,6 +612,7 @@ FROZEN_ERROR_CODES = (
     "raster_unavailable",
     "rational_fit",
     "raw_holds_no_point",
+    "raw_holds_no_signal",
     "raw_names_disagree",
     "raw_not_produced",
     "read_error",

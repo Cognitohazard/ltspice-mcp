@@ -21,11 +21,14 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.errors import ResultHoldsNoSignalError
 from ltspice_mcp.lib import log_conditions, wsl
 from ltspice_mcp.lib.log_parser import extract_log_diagnostics
+from ltspice_mcp.lib.raw_header import RawHoldsNoSignalError, preflight_raw
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
+from tests._asc_ops import _inspect_item
 from tests.conftest import SyncApi, dispatched, terminal_experiment
 from tests.test_log_condition_grid import REPORTED, _replaying, _staged
 
@@ -189,3 +192,76 @@ async def test_a_failed_case_read_by_job_is_left_out_of_every_other_recipe(
     ):
         reply = await dispatched(state, "analyze_results", sources=by_job, **recipes)
         assert "raw_not_produced" in json.dumps(reply.get("coverage", {})), reply
+
+
+# --------------------------------------------------------------------------
+# A results file that holds no signal
+# --------------------------------------------------------------------------
+
+#: LTspice 26 writes a results file whose plot declares no variable for a
+#: ``.save`` of only a node the circuit lacks, and its log gives no reason.
+#: (XVII saves every variable instead and says so in its log.)
+_NO_SIGNAL = ("ltspice26", "raw/save_only_missing")
+
+
+def _says_no_signal(text: str) -> bool:
+    return "holds no signal" in text and "corrupt" not in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_a_result_with_no_signal_is_said_to_hold_none_on_every_route(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    build, case_id = _NO_SIGNAL
+    monkeypatch.setattr(wsl, "is_wsl", lambda: False)
+    assert rec.header_fields(build, case_id)["No. Variables"] == ["0"]
+    _, raw, _ = _staged(build, case_id, work_dir / "path")
+    state = _state(work_dir, build, case_id)
+    api = SyncApi(state)
+    with pytest.raises(RawHoldsNoSignalError) as header:
+        preflight_raw(raw, limits=rec.RAW_LIMITS)
+    assert _says_no_signal(str(header.value))
+    with pytest.raises(RawHoldsNoSignalError):
+        rec.decode(build, case_id, work_dir / "decoded")
+    with pytest.raises(ResultHoldsNoSignalError) as loaded:
+        await asyncio.to_thread(lambda: api.load_raw(raw))
+    assert _says_no_signal(str(loaded.value))
+    for view in ("plots", "signals"):
+        listed = await _inspect_item(state, {"kind": "results", "view": view, "path": str(raw)})
+        assert listed["error"]["code"] == "raw_holds_no_signal", listed
+        assert _says_no_signal(listed["error"]["message"]), listed
+    plotted = await dispatched(state, "plot_waveform", path=str(raw), signals=["V(a)"], open=False)
+    assert plotted.get("code") == "raw_holds_no_signal", plotted
+
+    run_deck = work_dir / "run" / Path(rec.CASES.case(case_id).source).name
+    run_deck.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(rec.INPUTS / rec.CASES.case(case_id).source, run_deck)
+    receipt = await terminal_experiment(
+        state,
+        {
+            "request_id": "no-signal",
+            "circuits": [{"path": str(run_deck), "id": "dut"}],
+            "execution": {"wait_s": 30},
+            "lint": "off",
+        },
+    )
+    assert "corrupt" not in json.dumps(receipt).lower(), receipt
+    sources = {"by path": [{"path": str(raw), "label": "p"}], "by job": [
+        {"job_id": receipt["job_id"], "label": "j"}
+    ]}
+    for route, source in sources.items():
+        for call in (
+            lambda r=source: dispatched(state, "analyze_results", sources=r, **_SUMMARY),
+            lambda r=source: asyncio.to_thread(
+                lambda: api.analyze_results(sources=r, **_SUMMARY)
+            ),
+        ):
+            value = _value(await call())
+            assert value.get("results_hold_no_signal") is True, (route, value)
+            assert "results_hold_no_point" not in value, (route, value)
+            assert "plots" not in value and "signals" not in value, (route, value)
+        reply = await dispatched(state, "analyze_results", sources=source, **_VALUE)
+        text = json.dumps(reply)
+        assert "items" not in reply["results"].get("v", {}).get("per_run", {}), (route, reply)
+        assert "corrupt" not in text.lower() and "internal_error" not in text, (route, reply)
+        assert "holds no signal" in text, (route, reply)

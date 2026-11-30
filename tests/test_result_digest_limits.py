@@ -44,16 +44,16 @@ def _dialect(relative: str) -> str:
 
 def test_the_digest_of_every_recorded_raw_is_the_one_it_had_before_the_limits():
     """A snapshot taken before the reads were bounded: bounding them changes
-    no digest of a file the limits admit."""
+    no digest of a file the limits admit. A raw recorded after the snapshot
+    had no digest before the limits to compare with, so the snapshot's own
+    files are the ones read, and each of them is still in the tree."""
     expected = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     actual = {
-        path.relative_to(FIXTURES_DIR).as_posix(): result_digest(
-            path,
-            _dialect(path.relative_to(FIXTURES_DIR).as_posix()),
-            limits=LIMITS,
-            deadline=_far(),
+        relative: result_digest(
+            FIXTURES_DIR / relative, _dialect(relative), limits=LIMITS, deadline=_far()
         )
-        for path in sorted(FIXTURES_DIR.rglob("*.raw"))
+        for relative in sorted(expected)
+        if (FIXTURES_DIR / relative).is_file()
     }
     assert actual == expected
 

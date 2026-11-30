@@ -113,7 +113,8 @@ def _header_reader_refuses(build: str, case_id: str) -> bool:
 
 def complete_raws(build: str) -> list[str]:
     """Every recorded run that ended by itself and left a raw with samples in
-    it, less those the results-layout grid declares unread."""
+    it, less those the results-layout grid declares unread. A raw that declares
+    no variable holds no sample (``test_a_result_with_no_signal``)."""
     cases = rec.manifest(build)["cases"]
     return sorted(
         case_id
@@ -122,6 +123,7 @@ def complete_raws(build: str) -> list[str]:
         and entry["outputs"][f"{case_id}.raw"]["bytes"] > 0
         and not entry["stopped"]
         and declared_points(build, case_id) > 0
+        and declared_names(build, case_id)
         and not _header_reader_refuses(build, case_id)
     )
 
@@ -1414,7 +1416,7 @@ def test_a_finished_xvii_log_kept_as_utf16_reads_alike_on_every_route(
         "read_log_text": read_log_text(log),
         "error_context": extract_error_context(log),
         "diagnostics": "\n".join(extract_log_diagnostics(log)["errors"]),
-        "measurements": "\n".join(parse_measurements(log)["errors"]),
+        "measurements": "\n".join(parse_measurements(log)["errors"] or ()),
         "parser_worker": json.dumps(
             [decoded["error_context"], decoded["diagnostics"], decoded["measurements"]],
             ensure_ascii=False,

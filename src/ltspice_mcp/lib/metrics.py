@@ -40,6 +40,7 @@ from ltspice_mcp.errors import (
     NoAxisError,
     ResultError,
     ResultHoldsNoPointError,
+    ResultHoldsNoSignalError,
 )
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.ac_analysis import (
@@ -1050,12 +1051,18 @@ async def summary(
     solution, and wrote a results file with none or, by job, kept none) has no
     plot to summarize, so the summary is what the run's log says, with
     ``results_hold_no_point`` and, when no log is beside the file,
-    ``log_not_found``.
+    ``log_not_found``. A results file whose plot declares no variable holds no
+    signal and is summarized the same way, with ``results_hold_no_signal``.
     """
     raw: DecodedRaw | None = None
+    holds_no_signal = False
     if source.raw is not None:
-        with contextlib.suppress(ResultHoldsNoPointError):
+        try:
             raw = await services.load_raw(source, state)
+        except ResultHoldsNoSignalError:
+            holds_no_signal = True
+        except ResultHoldsNoPointError:
+            pass
     # Honor ``step`` for the summary itself (range/point_count), not just for
     # ac_bandwidth_metrics. Validate up front so an out-of-range step errors
     # clearly instead of being silently ignored.
@@ -1132,7 +1139,7 @@ async def summary(
     # ac_bandwidth_metrics leaves the caller wondering why their AC summary had
     # no metrics. A device parameter (ngspice's v(@m1[vth])) is none.
     if raw is None:
-        facts["results_hold_no_point"] = True
+        facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
         return {**facts, **said}
