@@ -374,8 +374,9 @@ class FlatComponent:
 
     ``ref`` is the hierarchical device path (``X1.M2``), and ``written`` the
     same path as the cards write it (``Component.written``); ``nodes`` are the
-    flattened net names (internal subcircuit nets carry a unique
-    ``<instance-path>/<net>`` name so distinct instances never collide).
+    flattened net names (an internal subcircuit net is named after its
+    instance's path as written, :func:`inner_net_prefix`, so distinct
+    instances never collide).
     """
 
     ref: str
@@ -681,6 +682,15 @@ def part_key(ref: str) -> str:
     part has within its deck, where ``RLoad`` and ``R§Load`` are two parts.
     :func:`pair_parts` takes maps keyed by it."""
     return fold_name(ref.strip())
+
+
+def inner_net_prefix(written: str) -> str:
+    """What flattening puts before the name of a net inside the subcircuit
+    instance whose path the cards write as ``written`` (``X1.X§A``): the path
+    as :func:`part_key` keys a part, and ``/``. So ``XA`` and ``X§A``, two
+    instances of one deck, have nets of their own, as they are two parts to
+    :func:`pair_parts`."""
+    return f"{part_key(written)}/"
 
 
 def _normalize_value_text(text: str) -> str:
@@ -1311,8 +1321,9 @@ def flatten_graph(graph: NetlistGraph) -> FlatNetlist:
 
     Nested instances are expanded recursively. Each subcircuit's internal nets
     (those that are neither ports nor ground) get a unique flattened name keyed
-    on the instance path, so two instances of one subcircuit never share
-    internal nets. Leaf device refs become hierarchical paths (``X1.M2``).
+    on the instance path as written (:func:`inner_net_prefix`), so two
+    instances of one subcircuit never share internal nets, ``XA`` and ``X§A``
+    among them. Leaf device refs become hierarchical paths (``X1.M2``).
 
     An ``X`` instance whose subcircuit is undefined — inline and after every
     include has been followed — is emitted as a leaf black box (its instance
@@ -1458,7 +1469,9 @@ def _expand(
             written=path_text(child_written),
         )
     )
-    child_map = _build_child_net_map(sub, flat_nodes, path_text(child_path), global_nets, reader)
+    child_map = _build_child_net_map(
+        sub, flat_nodes, inner_net_prefix(path_text(child_written)), global_nets, reader
+    )
     for child in sub.components:
         _expand(
             child,
@@ -1488,10 +1501,10 @@ def _build_child_net_map(
 
     Ground stays ``0`` and a ``.global`` name stays itself; a port maps to the
     caller's already-flattened connection net; everything else is an internal
-    net, given a unique ``<prefix>/<net>`` name (prefix lowercased to stay
-    consistent with canonical net names).
+    net, named ``<prefix><net>`` with the instance's ``prefix``
+    (:func:`inner_net_prefix`).
     """
-    key = f"{fold_name(prefix)}/"
+    key = prefix
     bound = {fold_name(port): bound_ports[i] for i, port in enumerate(sub.ports)}
     net_map: dict[str, str] = {}
     for child in sub.components:
@@ -1554,13 +1567,15 @@ def compare_graphs(
     ref_flat = ref.flat
     cand_flat = cand.flat
 
+    calls = paired_calls(ref_flat, cand_flat)
     anchor_set = {canon_net(a, ref.graph.reader) for a in (anchors or ())}
     anchor_set.add(_GROUND)
+    anchor_nets = _anchor_nets(anchor_set, calls)
 
     # --- structural (wiring) verdict + anchor placement, via 1-WL colors ------
     colors = _wl_refine(ref_flat, cand_flat)
     result.structurally_equivalent = _histograms_match(ref_flat, cand_flat, colors)
-    result.anchor_violations.extend(_check_anchors(ref_flat, cand_flat, colors, anchor_set))
+    result.anchor_violations.extend(_check_anchors(ref_flat, cand_flat, colors, anchor_nets))
 
     # --- per-component diffs, by reference-name matching ----------------------
     for side, outcome in (("reference", ref), ("candidate", cand)):
@@ -1594,13 +1609,13 @@ def compare_graphs(
         _diff_matched_pair(rc, cc, rtol, result)
     # A subcircuit instance is no leaf, but its own parameters set what its
     # body's values read, so an instance both sides have compares them too.
-    result.calls = paired_calls(ref_flat, cand_flat)
+    result.calls = calls
     for ref_call, cand_call in result.calls:
         _diff_params(ref_call.written, ref_call.params, cand_call.params, rtol, result)
 
     # --- named node-partition mismatches, via reference-keyed propagation -----
     result.node_partition_mismatches.extend(
-        _propagate_partition(ref_by_ref, cand_by_ref, anchor_set)
+        _propagate_partition(ref_by_ref, cand_by_ref, anchor_nets)
     )
 
     # --- fact-level context: black boxes and duplicate definitions ------------
@@ -2019,24 +2034,56 @@ def _histograms_match(
     return ref_net == cand_net
 
 
+def _anchor_nets(
+    anchors: set[str], calls: list[tuple[FlatCall, FlatCall]]
+) -> list[tuple[str, str, str]]:
+    """Each anchor with the net it names on each side, ``(anchor, reference
+    net, candidate net)``.
+
+    A net inside an instance is named after the instance's path as each side
+    writes it (:func:`inner_net_prefix`), so an anchor inside an instance names,
+    on the other side, the net of the instance it pairs with (``calls``,
+    :func:`paired_calls`): ``xa/mid`` in a deck that writes ``X§A`` is
+    ``x§a/mid``. An instance that pairs with none leaves the anchor as written,
+    so it is reported on the one side it names a net of."""
+    to_cand = {inner_net_prefix(r.written): inner_net_prefix(c.written) for r, c in calls}
+    to_ref = {inner_net_prefix(c.written): inner_net_prefix(r.written) for r, c in calls}
+
+    def inside(anchor: str, prefixes: dict[str, str]) -> str | None:
+        head, sep, rest = anchor.partition("/")
+        other = prefixes.get(head + sep) if sep else None
+        return None if other is None else other + rest
+
+    nets: list[tuple[str, str, str]] = []
+    for anchor in sorted(anchors):
+        if (cand := inside(anchor, to_cand)) is not None:
+            nets.append((anchor, anchor, cand))
+        elif (ref := inside(anchor, to_ref)) is not None:
+            nets.append((anchor, ref, anchor))
+        else:
+            nets.append((anchor, anchor, anchor))
+    return nets
+
+
 def _check_anchors(
     ref: FlatNetlist,
     cand: FlatNetlist,
     colors: dict[tuple[str, str], int],
-    anchors: set[str],
+    anchors: list[tuple[str, str, str]],
 ) -> list[AnchorViolation]:
-    """Each anchor must sit on structurally corresponding nets on both sides.
+    """Each anchor must sit on structurally corresponding nets on both sides
+    (``anchors``, :func:`_anchor_nets`).
 
     Uses the wiring-pass colors: if the two graphs are isomorphic, corresponding
     positions share a color, so an anchor whose reference and candidate nets have
     different colors has been moved to a non-corresponding position.
     """
     violations: list[AnchorViolation] = []
-    for anchor in sorted(anchors):
-        in_ref = anchor in ref.nets
-        in_cand = anchor in cand.nets
+    for anchor, ref_net, cand_net in anchors:
+        in_ref = ref_net in ref.nets
+        in_cand = cand_net in cand.nets
         if in_ref and in_cand:
-            if colors[("rn", anchor)] != colors[("cn", anchor)]:
+            if colors[("rn", ref_net)] != colors[("cn", cand_net)]:
                 violations.append(
                     AnchorViolation(
                         anchor=anchor,
@@ -2062,11 +2109,12 @@ def _check_anchors(
 def _propagate_partition(
     ref_by_ref: dict[str, FlatComponent],
     cand_by_ref: dict[str, FlatComponent],
-    anchors: set[str],
+    anchors: list[tuple[str, str, str]],
 ) -> list[NodePartitionDiff]:
     """Derive a reference-net -> candidate-net bijection from matched components.
 
-    Anchors (and ground) seed the mapping by name; every matched component then
+    Anchors (and ground) seed the mapping, each with the net it names on
+    each side (:func:`_anchor_nets`); every matched component then
     forces its terminals' nets to correspond. The mapping must stay bijective, so
     two failure modes are recorded — both naming every net on the collision:
 
@@ -2106,9 +2154,9 @@ def _propagate_partition(
         fwd[rnet] = cnet
         bwd[cnet] = rnet
 
-    for anchor in anchors:
-        fwd.setdefault(anchor, anchor)
-        bwd.setdefault(anchor, anchor)
+    for _anchor, ref_net, cand_net in anchors:
+        fwd.setdefault(ref_net, cand_net)
+        bwd.setdefault(cand_net, ref_net)
 
     shared = ref_by_ref.keys() & cand_by_ref.keys()
     # Ordered devices give direct pin-to-pin constraints; symmetric passives are

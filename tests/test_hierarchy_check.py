@@ -305,7 +305,8 @@ async def test_a_deck_runs_in_another_mode_but_is_not_edited_by_instance(
         },
     )
     assert edited["status"] != "completed", edited
-    assert "unsupported hierarchy ngbehavior 'kia'" in str(edited), edited
+    messages = [failure["message"] for failure in edited.get("failures", [])]
+    assert any("unsupported hierarchy ngbehavior 'kia'" in m for m in messages), edited
 
 
 async def test_ground_named_gnd_is_refused_in_a_mode_whose_reading_of_it_is_not_recorded(
