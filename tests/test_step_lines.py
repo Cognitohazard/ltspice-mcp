@@ -95,12 +95,6 @@ def test_the_corpus_has_stepped_sweeps_on_both_builds():
     assert {build for build, _ in _stepped_sweeps()} == set(rec.BUILDS)
 
 
-def test_each_run_pinned_as_unread_is_a_stepped_sweep():
-    """The pins name only runs the test above reads, so they can only shrink."""
-    sweeps = set(_stepped_sweeps())
-    assert sweeps >= rec.HEADER_REFUSES_CODE_PAGE_PLOT_NAME
-
-
 def _step_patterns() -> dict[str, list[str]]:
     """Every string constant of the package that is a regex reading ``.step``."""
     found: dict[str, list[str]] = {}

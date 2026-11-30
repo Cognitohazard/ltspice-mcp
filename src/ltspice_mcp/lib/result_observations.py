@@ -73,7 +73,7 @@ from ltspice_mcp.lib.device_names import (
     split_path,
     trace_keys,  # noqa: TID251 - a deck's own .save names and cards, one reading each
 )
-from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.encoding import eight_bit_reading_note, read_spice_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.log_conditions import said_lines
 from ltspice_mcp.lib.log_pairing import NOT_CHECKED_BECAUSE, LogPairing
@@ -102,6 +102,7 @@ if TYPE_CHECKING:
     from ltspice_mcp.lib.device_names import Naming
     from ltspice_mcp.lib.lint_rules import SaveList
     from ltspice_mcp.lib.netlist_graph import FlatNetlist
+    from ltspice_mcp.lib.raw_header import RawPlotHeader
     from ltspice_mcp.lib.result_kinds import Analysis
 
 # Salience threshold for lifting a node value into view. The gmin/floating-node
@@ -535,6 +536,26 @@ _XVII_MEAS = (
     "average over the 13 stored points was 0.41%, and interpolation at 1 ms 1.15%, "
     "below them. LTspice 26 stored every point of the same run."
 )
+
+
+def eight_bit_names_observation(header: RawPlotHeader, label: str) -> Observation | None:
+    """The observation for a plot whose header was read as 8-bit text
+    (``raw_header.header_text_codec``) and whose variable names hold a byte
+    above 0x7F, which a name shown here reads as Windows-1252; None for any
+    other plot. A title alone that needed it says nothing, as a deck of the
+    same bytes says nothing (``encoding.eight_bit_reading_note``)."""
+    names = [v.name for v in header.variables if not v.name.isascii()]
+    note = eight_bit_reading_note(
+        "".join(names).encode(), header.text_codec, of="results file's header"
+    )
+    if note is None:
+        return None
+    return Observation(
+        code="eight_bit_names",
+        kind="provenance",
+        detail=note,
+        evidence={"run": label, "names": names},
+    )
 
 
 def compressed_xvii_observation(labels: Sequence[str], *, run_cap: int) -> Observation:

@@ -40,6 +40,7 @@ from ltspice_mcp.lib.decoded_raw import (
     time_offset,
 )
 from ltspice_mcp.lib.device_names import fold_name
+from ltspice_mcp.lib.encoding import eight_bit_codec
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.format import cap_list
 from ltspice_mcp.lib.log_conditions import rules_for, run_diagnostics, said_as, said_lines
@@ -1189,7 +1190,11 @@ def _first_header_fields(path: Path) -> dict[str, str] | None:
         width = 1
     else:
         return None
-    fields, _, _ = _parse_plot_header(head.decode(_RAW_CODECS[width], errors="replace"))
+    text = head.decode(_RAW_CODECS[width], errors="replace")
+    match = _RE_DATA_START.search(text)
+    fields, _, _ = _parse_plot_header(
+        _header_text(text[: match.start()] if match else text, width)
+    )
     return fields
 
 
@@ -1741,12 +1746,24 @@ def _read_plot_header(
         match = _RE_DATA_START.search(text, max(0, searched - 16))
         if match is not None:
             prefix = text[: match.end()].encode(codec, errors="surrogatepass")
-            fields, variables, types = _parse_plot_header(text[: match.start()])
+            fields, variables, types = _parse_plot_header(
+                _header_text(text[: match.start()], width)
+            )
             return _PlotHeader(
                 fields, variables, types, offset + len(prefix), match.group(1).lower()
             )
-    fields, variables, types = _parse_plot_header(text)
+    fields, variables, types = _parse_plot_header(_header_text(text, width))
     return _PlotHeader(fields, variables, types, None, None)
+
+
+def _header_text(text: str, width: int) -> str:
+    """A plot header held as ``_RAW_CODECS[width]`` reads it, as the full
+    reader reads it (``raw_header.header_text_codec``): an 8-bit header as a
+    deck of the same bytes reads, judged by its complete lines."""
+    if width == 2:
+        return text
+    data = text.encode("latin-1")
+    return data.decode(eight_bit_codec(data[: data.rfind(b"\n") + 1], "utf-8"), errors="replace")
 
 
 def _parse_plot_header(text: str) -> tuple[dict[str, str], list[str], list[str]]:
