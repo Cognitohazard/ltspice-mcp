@@ -38,7 +38,10 @@ from ltspice_mcp.lib.raw_parser import has_valid_raw_header, other_raws
 from ltspice_mcp.lib.recovery_records import CaseRecovery, JobRecovery, RecoveryError
 from ltspice_mcp.lib.redirect import canonical, redirect_below, same_location
 from ltspice_mcp.lib.simulator import raw_extension_for
-from ltspice_mcp.lib.simulator_build import SimulatorExecutable, reported_build
+from ltspice_mcp.lib.simulator_build import (
+    SimulatorExecutable,
+    reported_build,  # noqa: TID251 - recovery reads the build a run's own files name
+)
 from ltspice_mcp.lib.store import (
     KIND_CANCELLATION,
     KIND_CIRCUIT_INDEX,

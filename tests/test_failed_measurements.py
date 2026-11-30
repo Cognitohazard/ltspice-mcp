@@ -21,6 +21,7 @@ recorded as ``raw/fra_step``) is there too, its reason quoting the text.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import re
 import shutil
 from pathlib import Path
@@ -28,12 +29,22 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.log_parser import printed_measurements, read_log_text
 from ltspice_mcp.lib.raw_parser import build_simulation_summary
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import LIVENESS_S, SyncApi, dispatched, replaying_simulator
 from tests.ltspice_recorder import INPUTS
+
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """Some cases are staged beside the raw of another recording (``raw/step_tran``,
+    ``raw/ac``). The log then names another run than the raw beside it, so the
+    pairing check (covered in ``tests/test_log_pairing.py``) is off here."""
+    return dataclasses.replace(config, check_log_pairing=False)
+
 
 pytestmark = pytest.mark.asyncio
 

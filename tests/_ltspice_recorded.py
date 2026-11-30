@@ -216,6 +216,7 @@ def parser_request(
         },
         "chosen": None,
         "existing_cache_keys": [],
+        "check_log_pairing": True,
     }
 
 

@@ -113,6 +113,7 @@ from ltspice_mcp.lib.result_observations import (
     coarse_waveform_observation,
     compressed_xvii_observation,
     deck_observation_inputs,
+    log_pairing_observation,
     measurements_failed_in_every_run,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
@@ -1305,6 +1306,10 @@ def _relay_solve_failures(
             if logs is None:
                 unread.append(run.label)
                 continue
+            if logs.pairing.status == "other_run":
+                # Its log is another run's: ``log_of_another_run`` says so, and
+                # nothing of it is this run's to relay.
+                continue
             section = logs.section("diagnostics")
             if section["status"] == "error":
                 raise ResultError(section["error"]["message"])
@@ -1460,6 +1465,16 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
             manifest = _manifest_for(run, artifacts)
             manifests.append(manifest)
             captured_logs[run.manifest_id] = artifacts.logs
+            # Every run's log is read here for its solve failures, so each
+            # run says whether its log is its own.
+            paired = log_pairing_observation(
+                artifacts.logs.pairing,
+                run.source.log,
+                reads_log=True,
+                trusted=run.source.trusted_job_artifact,
+            )
+            if paired is not None and Observation.of(paired) not in observations:
+                observations.append(Observation.of(paired))
             runs[index] = replace(
                 run,
                 source=replace(
@@ -1631,9 +1646,12 @@ class StepSelection(NamedTuple):
             "all_steps": self.all_steps,
         }
 
-    def plan(self, count: int, step_values: Sequence[Mapping[str, Any]]) -> StepPlan:
+    def plan(
+        self, count: int, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
+    ) -> StepPlan:
         """The steps this choice reads of a run of ``count`` steps, each with
-        its stepped values: every step, the one ``step`` picks, or the first."""
+        its stepped values: every step, the one ``step`` picks, or the first.
+        ``unvalued`` is why the steps carry no values (``StepSelector.pick``)."""
         if self.all_steps:
             return [
                 (index, dict(step_values[index]) if index < len(step_values) else {})
@@ -1641,7 +1659,7 @@ class StepSelection(NamedTuple):
             ]
         if self.step is None:
             return [(0, dict(step_values[0]) if step_values else {})]
-        index = self.step.pick(step_values)
+        index = self.step.pick(step_values, unvalued=unvalued)
         return [(index, dict(step_values[index]))]
 
 
@@ -1686,7 +1704,11 @@ async def _build_step_plan(
     raw = await services.load_raw(source, state)
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
     count = get_step_count(raw)
-    return _RawStepPlan(steps.plan(count, step_values), raw.descriptor, count)
+    return _RawStepPlan(
+        steps.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        raw.descriptor,
+        count,
+    )
 
 
 async def _measurement_step_plan(

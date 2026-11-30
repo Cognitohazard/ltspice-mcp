@@ -354,7 +354,7 @@ class _Scanner:
         self.handle.seek(start)
         raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
 
-    def line(self, encoding: str, *, header: bool = False) -> str:
+    def line(self, encoding: str, *, header: bool = False, strict: bool = True) -> str:
         budget = self.limits.line_bytes
         if header:
             budget = min(budget, self.limits.header_bytes - self.header_bytes)
@@ -377,7 +377,8 @@ class _Scanner:
         if not data or not data.endswith("\n".encode(encoding)):
             raise self.error(RawHeaderRefused, "truncated line or missing line ending")
         try:
-            text = data.decode(encoding, errors="strict").removesuffix("\n").removesuffix("\r")
+            errors = "strict" if strict else "replace"
+            text = data.decode(encoding, errors=errors).removesuffix("\n").removesuffix("\r")
         except UnicodeDecodeError as exc:
             raise self.error(RawHeaderError, "invalid header/text payload encoding") from exc
         if any(ord(char) < 32 and char != "\t" for char in text):
@@ -755,6 +756,46 @@ def preflight_raw(
         if (initial.st_size, initial.st_mtime_ns) != (final.st_size, final.st_mtime_ns):
             raise RawHeaderError("RAW input changed during preflight; use an immutable snapshot")
     return RawHeader(initial.st_size, scanner.header_bytes, scanner.numeric_bytes, tuple(plots))
+
+
+def first_plot_names(
+    path: str | Path,
+    *,
+    limits: RawLimits,
+    dialect: str | None = None,
+    producing_dialect: str | None = None,
+) -> tuple[str, str | None]:
+    """The run a raw's first plot names (its ``Title:``) and the simulator that
+    wrote it, read from the first plot's header fields alone, within
+    ``limits.header_bytes``: what a read of the log beside a raw needs to ask
+    whether that log is the raw's (``log_pairing.pair_log``) without decoding
+    the raw. The simulator is the one the arguments or the ``Command`` field
+    name, None when none does.
+
+    Raises:
+        RawHeaderError: The file opens with no readable ``Title:`` line, or
+            its header fields are cut short.
+        OSError: The file cannot be read.
+    """
+    explicit = _dialect_argument(dialect, "dialect")
+    producing = _dialect_argument(producing_dialect, "producing_dialect")
+    with Path(path).open("rb") as handle:
+        scanner = _Scanner(handle, os.fstat(handle.fileno()).st_size, limits)
+        if scanner.size == 0:
+            raise RawHoldsNoPointError("RAW input is empty: it holds no point")
+        encoding = scanner.encoding()
+        fields: dict[str, str] = {}
+        while True:
+            # Only the title is compared, so a later field in a code page
+            # (XVII's ``Plotname`` of a noise analysis holds 0xBD) is read
+            # with the character replaced rather than refused.
+            line = scanner.line(encoding, header=True, strict=not fields)
+            key, _, value = line.partition(":")
+            normalized = key.strip().lower()
+            if normalized == "variables":
+                break
+            fields.setdefault(normalized, value.strip())
+    return fields["title"], explicit or producing or command_writer(fields.get("command", ""))
 
 
 def select_traces(header: RawHeader, kept: Sequence[Sequence[int]]) -> RawHeader:

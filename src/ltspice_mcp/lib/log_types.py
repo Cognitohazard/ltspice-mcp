@@ -505,7 +505,15 @@ MEASUREMENTS_UNREAD: dict[str, str] = {
     "log_unread": (
         "the run's log was not captured, or its measurements section could not be decoded"
     ),
+    "log_of_another_run": (
+        "the log beside the results file is the log of another run (the raw and the "
+        "log name different circuits), so nothing is read from it"
+    ),
 }
+
+#: The error type of every section of a log that is another run's
+#: (``log_pairing.pair_log``): nothing in it is the raw's.
+LOG_OF_ANOTHER_RUN = "LogOfAnotherRun"
 
 
 def run_measurement_facts(

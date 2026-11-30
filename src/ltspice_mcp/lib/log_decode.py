@@ -11,6 +11,7 @@ import io
 import json
 import re
 import stat
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,8 @@ from typing import Any
 from ltspice_mcp.lib import log_parser
 from ltspice_mcp.lib.encoding import decode_spice_bytes_strictly
 from ltspice_mcp.lib.log_conditions import log_lines
-from ltspice_mcp.lib.log_types import LOG_SECTIONS
+from ltspice_mcp.lib.log_pairing import NO_RAW, LogPairing
+from ltspice_mcp.lib.log_types import LOG_OF_ANOTHER_RUN, LOG_SECTIONS
 from ltspice_mcp.lib.log_types import LogDecodeError as LogDecodeError
 from ltspice_mcp.lib.log_types import LogLimitError as LogLimitError
 from ltspice_mcp.lib.log_types import LogLimits as LogLimits
@@ -189,14 +191,59 @@ def _error_context(log_path: Path) -> str:
     return excerpt
 
 
-def decode_logs(captured: CapturedInputs, directory: Path, *, limits: LogLimits) -> dict[str, Any]:
+
+def _other_run(captured: CapturedInputs, pairing: LogPairing) -> dict[str, Any]:
+    """The decoded log of another run's log: every section refused, naming
+    both runs and the fix, and nothing read from it."""
+    message = (
+        f"The log beside this raw is the log of another run: the raw names "
+        f"{pairing.raw_names!r}, the log {pairing.log_names!r}, so nothing is read "
+        "from it. Put this run's log beside the raw, or read that log on its own; "
+        "[analysis] check_log_pairing = false turns this check off."
+    )
+    section = {
+        "status": "error",
+        "value": None,
+        "error": {"type": LOG_OF_ANOTHER_RUN, "message": message},
+        "nonfinite_count": 0,
+    }
+    return {
+        "version": 1,
+        "capture_facts": asdict(captured),
+        "scan": {
+            "complete": True,
+            "capturedbytes": sum(item.size_bytes for item in captured.files if item.role != "raw"),
+        },
+        **{name: dict(section) for name in LOG_SECTIONS},
+        "log_pairing": pairing.as_record(),
+    }
+
+
+def decode_logs(
+    captured: CapturedInputs,
+    directory: Path,
+    *,
+    limits: LogLimits,
+    pair: Callable[[str], LogPairing] | None = None,
+) -> dict[str, Any]:
     """Decode general log facts; input/metadata excess refuses, never truncates.
 
     Line bytes are measured in normalized UTF-8 including the newline. The
     section_entries budget counts container nodes and scalar values. The caller
     must run this synchronous operation in its killable parser worker.
+
+    ``pair`` answers whether the log is the log of the raw captured with it
+    (``log_pairing.pair_log``, which only the worker calls); None when no raw
+    was captured, so the log is read alone. The answer is kept as
+    ``log_pairing``, and a log of another run has every section refused
+    (:data:`LOG_OF_ANOTHER_RUN`), since nothing in it is the raw's.
     """
     text = _read_captures(captured, directory, limits)
+    pairing = None
+    if "log" in text:
+        pairing = NO_RAW if pair is None else pair(text["log"])
+    if pairing is not None and pairing.status == "other_run":
+        return _other_run(captured, pairing)
     log_path = parser_file_in(directory, CAPTURED_NAMES["log"])
     body = text.get("log", "")
     sections = {}
@@ -313,6 +360,8 @@ def decode_logs(captured: CapturedInputs, directory: Path, *, limits: LogLimits)
         },
         **{name: sections[name] for name in LOG_SECTIONS},
     }
+    if pairing is not None and pairing.status != "no_raw":
+        result["log_pairing"] = pairing.as_record()
     # Streaming byte accounting prevents a second oversized result allocation.
     size = 0
     for chunk in json.JSONEncoder(allow_nan=False, separators=(",", ":")).iterencode(result):

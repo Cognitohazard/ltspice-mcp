@@ -1808,7 +1808,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
     """The steps of ``raw`` that ``step`` names: the one it names, by index or
     by value, or every step. Raises ``ResultError`` for a step ``raw`` lacks."""
     if isinstance(args.step, StepSelector):
-        return [args.step.pick(step_dicts)]
+        return [args.step.pick(step_dicts, unvalued=services.steps_unvalued(raw))]
     if args.step is not None:
         services.validate_step(raw, args.step)
         return [args.step]

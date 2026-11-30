@@ -18,18 +18,25 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.lib.log_pairing import (
+    LogPairing,
+    pair_log,  # noqa: TID251 - the one call, once per capture of a raw and a log
+)
 from ltspice_mcp.lib.log_types import LogLimits
 from ltspice_mcp.lib.parser_capture import (
     EXISTING_CACHE_KEYS,
+    CapturedInputs,
     SourceFiles,
     capture_inputs,
     parser_cache_key,
 )
 from ltspice_mcp.lib.raw_header import (
     RawHeader,
+    RawHeaderError,
     RawLimits,
     RawTooLargeError,
     RawTooLargeToDecodeError,
+    first_plot_names,
     preflight_raw,
     select_traces,
 )
@@ -137,12 +144,15 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         "limits",
         "chosen",
         "existing_cache_keys",
+        "check_log_pairing",
     }
     if set(request) != expected or type(request["version"]) is not int or request["version"] != 1:
         raise InputRefused("Unsupported parser request shape")
     if request["op"] not in {"load_raw", "load_logs"}:
         raise InputRefused("Unsupported parser operation")
     require_raw = request["op"] == "load_raw"
+    if type(request["check_log_pairing"]) is not bool:
+        raise InputRefused("check_log_pairing must be a boolean")
     sources = _source_files(request["sources"])
     if require_raw and sources.raw is None:
         raise InputRefused("RAW parsing requires a raw source")
@@ -205,12 +215,29 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         producing_dialect=request["producing_dialect"],
         limits=limits,
         chosen=None if chosen is None else request["chosen"],
+        check_log_pairing=request["check_log_pairing"],
     )
     result: dict[str, Any] = {"version": 1, "status": "cached", "cache_key": key}
     if key not in keys:
         from ltspice_mcp.lib.log_decode import decode_logs
 
-        result["logs"] = decode_logs(captured, directory, limits=log_limits)
+        names = _raw_names(captured, directory, header, raw_limits, request)
+
+        def pair(log_text: str) -> LogPairing:
+            if names is None:
+                # The raw could not be read far enough to name its run.
+                if not request["check_log_pairing"]:
+                    return LogPairing("not_checked", "check_off")
+                return LogPairing("not_checked", "raw_names_no_run")
+            return pair_log(
+                names[0], names[1] or "unknown", log_text, enabled=request["check_log_pairing"]
+            )
+
+        has_raw = any(item.role == "raw" for item in captured.files)
+        result["logs"] = decode_logs(
+            captured, directory, limits=log_limits, pair=pair if has_raw else None
+        )
+        pairing = result["logs"].get("log_pairing")
         result["raw"] = None
         if require_raw:
             from ltspice_mcp.lib.raw_decode import AxisWindow, decode_raw, numbers_held
@@ -225,6 +252,7 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
                 step_log_bytes=log_limits.log_bytes,
                 step_rows=step_rows,
                 preflight=header,
+                log_of_other_run=pairing is not None and pairing["status"] == "other_run",
                 chosen=None if chosen is None else _cut(header, chosen, raw_limits, numbers_held),
                 window=None
                 if chosen is None or chosen.window is None
@@ -235,6 +263,32 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
     if len(payload) > metadata_bytes:
         raise ValueError("Parser result metadata exceeds its byte limit")
     parser_file_in(directory, "result.json").write_bytes(payload)
+
+
+def _raw_names(
+    captured: CapturedInputs,
+    directory: Path,
+    header: RawHeader | None,
+    limits: RawLimits,
+    request: dict[str, Any],
+) -> tuple[str, str | None] | None:
+    """The run the captured raw's first plot names and the simulator that wrote
+    it, from the preflight a RAW read ran, else from the first plot's header
+    fields alone; None when the raw cannot be read that far."""
+    if header is not None:
+        plot = header.plots[0]
+        return dict(plot.fields).get("Title", ""), plot.dialect
+    if not any(item.role == "raw" for item in captured.files):
+        return None
+    try:
+        return first_plot_names(
+            parser_file_in(directory, "input.raw"),
+            limits=limits,
+            dialect=request["dialect"],
+            producing_dialect=request["producing_dialect"],
+        )
+    except (RawHeaderError, OSError):
+        return None
 
 
 def _cut(

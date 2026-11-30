@@ -1161,7 +1161,21 @@ reports none and says why once in a `measurements_not_read` observation, and
 the `measurements` recipe and the Python API's `measurements` refuse, naming
 it. When a row names one, the receipt's hint names the `measurements`
 recipe, and a `meas_failed_in_every_run` observation names each `.meas` that
-gave no value in any run. Runs are rendered as `items: [RunRecord]`, each row an object
+gave no value in any run.
+
+A `.raw` read by path is paired with the `.log` of its name only when both name
+one run: the raw's first `Title:` and the log's `Circuit:` line, compared by
+`lib/log_pairing.pair_log`, which the parser worker alone calls. When they
+differ, nothing is taken from the log: its measurements are not read (reason
+`log_of_another_run`), a stepped sweep keeps the raw's steps without values and
+refuses a `step` selection, the build is not read from it, and a
+`log_of_another_run` observation (kind `provenance`) names both runs. A pair
+that could not be checked (a title or `Circuit:` line missing, a simulator
+other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
+`log_pairing_not_checked` observation (kind `coverage`) with the reason when
+the reply takes something from that log, except for a job's own files.
+
+Runs are rendered as `items: [RunRecord]`, each row an object
 with the same keys at every budget.
 
 A receipt is the job's complete answer at a moment, every run row in it

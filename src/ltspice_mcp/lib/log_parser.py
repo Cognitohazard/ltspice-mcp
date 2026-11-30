@@ -593,10 +593,12 @@ def parse_step_iterations(
 def count_op_iterations(log_path: Path | None = None, *, text: str | None = None) -> int:
     """Count "Direct Newton iteration succeeded" lines in an LTspice log.
 
-    Stepped ``.op`` runs solve the bias point once per step but do NOT
-    write ``.step <name>=<value>`` lines (only ``.tran``/``.ac`` step
-    iterations do). The Newton-iteration message is the only reliable
-    signal that the .op ran multiple times.
+    LTspice 26 prints one such line for each bias point a stepped ``.op``
+    solves, and LTspice XVII prints one for the whole run, so the count says
+    how many solves the log records, not how many steps the run has: a
+    stepped ``.op``'s steps and values are read from its raw. The count is
+    of this log alone, whichever run wrote it: whether a log beside a raw is
+    that raw's run is decided by ``log_pairing.pair_log``.
 
     See :func:`parse_step_iterations` for the ``text`` keyword usage.
     """
@@ -615,9 +617,11 @@ def scan_op_step_log(
     successes) is deliberate: a stepped ``.op`` whose later step fails emits no
     success line for that step, so a success-only count would miss it and let the
     raw-validity demote in :func:`build_simulation_summary` mask a genuinely
-    unsolved bias point. Either signal exceeding 1 means the first point of
-    the ``.raw``, which is all that is read of a stepped ``.op``,
-    under-represents the run.
+    unsolved bias point. LTspice XVII prints one solve line for a whole
+    stepped ``.op``, so a count of 1 does not say the run was unstepped; its
+    steps and their values are read from the raw. Both lists are of this log
+    alone, whichever run wrote it: whether a log beside a raw is that raw's
+    run is decided by ``log_pairing.pair_log``.
     """
     iterations: list[dict[str, float]] = []
     op_solve_count = 0
