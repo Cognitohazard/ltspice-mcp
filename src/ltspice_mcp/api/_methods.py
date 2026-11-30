@@ -38,7 +38,12 @@ from ltspice_mcp.api._primitives import (
     load_raw_result,
     measurements_of,
 )
-from ltspice_mcp.errors import InvalidCursorError, PathSecurityError
+from ltspice_mcp.errors import (
+    InvalidCursorError,
+    LTSpiceMCPError,
+    PathSecurityError,
+    state_reading_on,
+)
 from ltspice_mcp.lib import experiment_store, parser_service, services
 from ltspice_mcp.lib.continuation import is_paging_argument
 from ltspice_mcp.lib.device_names import path_text
@@ -306,7 +311,9 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
     return payload
 
 
-async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
+async def _through_auto_door(
+    coroutine: Coroutine[Any, Any, _T], tool: str, state: SessionState
+) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
     with ``tool``'s reply fields named, as its MCP replies name them, and with
     any circuit file it reads as 8-bit text stated as a tool call states it.
@@ -316,15 +323,23 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
     calling thread would never reach it.
     """
     # Deferred with the tool modules.
-    from ltspice_mcp.lib.encoding import recording_eight_bit_reads
+    from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
     from ltspice_mcp.tools._base import automatic_door, replying_as, state_reading
 
-    with automatic_door(), replying_as(tool), recording_eight_bit_reads() as opened:
+    with (
+        automatic_door(),
+        replying_as(tool),
+        recording_eight_bit_reads(state.store.sheet_copies) as opened,
+    ):
         try:
             result = await coroutine
         except ApiCallError as exc:
             if opened and isinstance(exc.payload, dict):
                 exc.payload = state_reading(exc.payload, tool)
+            raise
+        except LTSpiceMCPError as exc:
+            if opened:
+                state_reading_on(exc, eight_bit_statement())
             raise
         return state_reading(result, tool) if opened and isinstance(result, dict) else result
 
@@ -969,7 +984,7 @@ class ApiMethodsMixin(ABC):
         coroutine = (
             _handler_page(handler, request, self._state)
             if raw_page
-            else _through_auto_door(collector(request, self._state), name)
+            else _through_auto_door(collector(request, self._state), name, self._state)
         )
         payload = self._marshal(
             coroutine,
@@ -1035,6 +1050,7 @@ class ApiMethodsMixin(ABC):
             _through_auto_door(
                 _handler_page(experiments.handle_run_experiments, request, self._state),
                 "run_experiments",
+                self._state,
             ),
             preserve_interrupt=True,
         )
@@ -1052,7 +1068,9 @@ class ApiMethodsMixin(ABC):
                 self.wait(waited_job)
             complete = self._marshal(
                 _through_auto_door(
-                    _complete_run_receipt(receipt, request, self._state), "run_experiments"
+                    _complete_run_receipt(receipt, request, self._state),
+                    "run_experiments",
+                    self._state,
                 )
             )
             return _with_warnings(complete if wait else _note_process_owned_job(complete), dropped)

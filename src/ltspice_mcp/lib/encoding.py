@@ -30,11 +30,13 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+
+from ltspice_mcp.lib.redirect import lies_under
 
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer
@@ -306,10 +308,18 @@ def _eight_bit_statement(parts: set[str]) -> str:
     )
 
 
+#: The folders whose files are a caller's sheet as the server copied or
+#: exported it (``Store.sheet_copies``), for the call recording its reads.
+_SHEET_COPIES: ContextVar[tuple[Path, ...]] = ContextVar("_SHEET_COPIES", default=())
+
+
 @contextmanager
-def recording_eight_bit_reads() -> Iterator[bool]:
+def recording_eight_bit_reads(sheet_copies: Sequence[Path] = ()) -> Iterator[bool]:
     """Record, for the reply of the call inside, each circuit file it reads as
     8-bit text with bytes above 0x7F (:func:`note_reading`).
+
+    A file under one of ``sheet_copies`` is a sheet's export or copy, read as
+    the sheet, whichever reader reads it: its text is the sheet's.
 
     Yields True where this opened the record, False inside a record already
     open: the call that opened it states the reading, once.
@@ -318,9 +328,11 @@ def recording_eight_bit_reads() -> Iterator[bool]:
         yield False
         return
     token = _EIGHT_BIT_READS.set({})
+    copies = _SHEET_COPIES.set(tuple(sheet_copies))
     try:
         yield True
     finally:
+        _SHEET_COPIES.reset(copies)
         _EIGHT_BIT_READS.reset(token)
 
 
@@ -332,6 +344,10 @@ def note_reading(
     note = eight_bit_reading_note(raw, codec, part=part)
     reads = _EIGHT_BIT_READS.get()
     if note is not None and reads is not None:
+        if path is not None and any(
+            lies_under(Path(path), root) for root in _SHEET_COPIES.get()
+        ):
+            part = "sheet"
         reads.setdefault(None if path is None else str(path), set()).add(part)
     return note
 

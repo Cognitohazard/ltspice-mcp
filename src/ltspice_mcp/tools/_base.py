@@ -18,7 +18,13 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from ltspice_mcp.config import SIM_EXECUTABLES_KEY as _SIM_EXECUTABLES_KEY
 from ltspice_mcp.config import SIM_SECTION as _SIM_SECTION
-from ltspice_mcp.errors import LTSpiceMCPError, PathSecurityError, SimulationError, error_hint
+from ltspice_mcp.errors import (
+    LTSpiceMCPError,
+    PathSecurityError,
+    SimulationError,
+    error_hint,
+    state_reading_on,
+)
 from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said_once
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
@@ -188,8 +194,14 @@ def reply_payload(data: dict[str, Any]) -> dict[str, Any]:
 
     The one place the rule of ``lib/reply_fields.py`` is applied to a reply.
     The rule runs first, so a null written for a number that is not finite
-    stays, named in ``warnings``. ``data`` is not changed.
+    stays, named in ``warnings``. Inside :func:`replying_as`, the reading of
+    any 8-bit circuit file the call read is stated (:func:`state_reading`)
+    before the reply is cut or stored, so a stored answer and its pages carry
+    it too. ``data`` is not changed.
     """
+    tool = _REPLYING_TOOL.get()
+    if tool is not None:
+        data = state_reading(data, tool)
     return sanitize_payload(omit_silent(data, active_kept()))
 
 
@@ -1343,11 +1355,22 @@ def as_sent(value: _Sent, tool: str) -> _Sent:
     return omit_silent(value, ALWAYS_PRESENT[tool])
 
 
+#: The tool whose replies are being built (:func:`replying_as`).
+_REPLYING_TOOL: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "replying_tool", default=None
+)
+
+
 @contextlib.contextmanager
 def replying_as(tool: str) -> Iterator[None]:
-    """Build the replies inside as ``tool``'s, keeping that tool's fields."""
-    with replying_with(ALWAYS_PRESENT[tool]):
-        yield
+    """Build the replies inside as ``tool``'s, keeping that tool's fields and
+    stating the call's 8-bit readings (:func:`reply_payload`)."""
+    token = _REPLYING_TOOL.set(tool)
+    try:
+        with replying_with(ALWAYS_PRESENT[tool]):
+            yield
+    finally:
+        _REPLYING_TOOL.reset(token)
 
 
 def first_seen(values: list[Any]) -> tuple[list[Any], list[Any]]:
@@ -1921,8 +1944,16 @@ class ToolRegistry:
                 # Every reply built inside keeps this tool's fields
                 # (ALWAYS_PRESENT), whichever helper builds it, and states
                 # once any circuit file the call read as 8-bit text.
-                with replying_as(name), recording_eight_bit_reads() as opened:
-                    result = await handler(arguments, state)
+                with (
+                    replying_as(name),
+                    recording_eight_bit_reads(state.store.sheet_copies) as opened,
+                ):
+                    try:
+                        result = await handler(arguments, state)
+                    except LTSpiceMCPError as exc:
+                        if opened:
+                            state_reading_on(exc, eight_bit_statement())
+                        raise
                     if not opened or not isinstance(result.structured_content, dict):
                         return result
                     return result.model_copy(

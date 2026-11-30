@@ -248,13 +248,12 @@ async def test_edit_schematic_states_its_own_reading_once_and_unchanged(
     assert readings(data) == [note]
 
 
+@HOW
 async def test_a_cp1252_sheet_with_a_micro_sign_is_stated_too(
-    asc_state: SessionState, work_dir: Path
+    asc_state: SessionState, work_dir: Path, how: str
 ):
     path = sheet_file(work_dir, SHEET.replace("1k", "1µ").replace("出力", "out"), "cp1252")
-    data = await dispatched(
-        asc_state, "inspect", queries=[{"kind": "components", "path": str(path)}]
-    )
+    data = await inspect(asc_state, how, {"kind": "components", "path": str(path)})
     assert readings(data) == [
         {
             "code": "read_as_windows_1252",
@@ -270,8 +269,9 @@ async def test_a_cp1252_sheet_with_a_micro_sign_is_stated_too(
     ids=["utf-8", "utf-16", "ascii-8-bit"],
 )
 @PART
+@HOW
 async def test_a_file_not_read_as_8_bit_text_with_high_bytes_states_nothing(
-    asc_state: SessionState, work_dir: Path, codec: str, label: str, part: str
+    asc_state: SessionState, work_dir: Path, codec: str, label: str, part: str, how: str
 ):
     if part == "sheet":
         path = sheet_file(work_dir, SHEET.replace("出力", label), codec)
@@ -281,7 +281,9 @@ async def test_a_file_not_read_as_8_bit_text_with_high_bytes_states_nothing(
         {"kind": "net", "path": str(path), "at": "R1.1"},
         {"kind": "components", "path": str(path)},
     ):
-        data = await dispatched(asc_state, "inspect", queries=[query])
-        assert readings(data) == []
-    data = await dispatched(asc_state, "verify_circuit", path=str(path))
+        assert readings(await inspect(asc_state, how, query)) == []
+    if how == "dispatch":
+        data = await dispatched(asc_state, "verify_circuit", path=str(path))
+    else:
+        data = await via_api(asc_state, "verify_circuit", path=str(path))
     assert readings(data) == []
