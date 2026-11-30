@@ -308,17 +308,25 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
 
 async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
-    and with ``tool``'s reply fields named, as its MCP replies name them.
+    with ``tool``'s reply fields named, as its MCP replies name them, and with
+    any circuit file it reads as 8-bit text stated as a tool call states it.
 
     Marked inside the coroutine, not around the ``_call`` that marshals it: the
     handlers read both from the session loop's task context, and a set on the
     calling thread would never reach it.
     """
     # Deferred with the tool modules.
-    from ltspice_mcp.tools._base import automatic_door, replying_as
+    from ltspice_mcp.lib.encoding import recording_eight_bit_reads
+    from ltspice_mcp.tools._base import automatic_door, replying_as, state_reading
 
-    with automatic_door(), replying_as(tool):
-        return await coroutine
+    with automatic_door(), replying_as(tool), recording_eight_bit_reads() as opened:
+        try:
+            result = await coroutine
+        except ApiCallError as exc:
+            if opened and isinstance(exc.payload, dict):
+                exc.payload = state_reading(exc.payload, tool)
+            raise
+        return state_reading(result, tool) if opened and isinstance(result, dict) else result
 
 
 def _error_message(payload: Mapping[str, Any]) -> str:
@@ -372,6 +380,8 @@ async def _complete_run_receipt(
     request: experiments.RunExperimentsInput,
     state: SessionState,
 ) -> dict[str, Any]:
+    from ltspice_mcp.tools._base import carry_reading  # deferred with the tool modules
+
     job_id = receipt.get("job_id")
     if not isinstance(job_id, str):
         return copy.deepcopy(dict(receipt))
@@ -395,10 +405,11 @@ async def _complete_run_receipt(
         analysis_fields=analysis_fields,
     )
     # The job's complete answer, every run row, read from the record, which
-    # knows only what happened to it. Whether THIS call replayed is on the
-    # handler's receipt and nowhere else, so it is carried across.
+    # knows only what happened to it. Whether THIS call replayed, and how it
+    # read the deck, are on the handler's receipt and nowhere else, so they
+    # are carried across.
     data["replayed"] = bool(receipt.get("replayed"))
-    return experiments.finalize_receipt(data)
+    return carry_reading(receipt, experiments.finalize_receipt(data))
 
 
 def _note_process_owned_job(receipt: dict[str, Any]) -> dict[str, Any]:

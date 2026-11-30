@@ -38,7 +38,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import NETLIST_SUFFIXES
 from ltspice_mcp.lib.asc_document import AscDocument, Symbol, Text, parse_asc
 from ltspice_mcp.lib.encoding import (
-    decode_spice_bytes_with_encoding,
+    decode_circuit_bytes,
     decode_windows_1252,
     latin1_reading,
 )
@@ -403,7 +403,7 @@ class StoredDeck:
 def read_stored_bytes(content: bytes, *, root: bool, file: str | Path | None = None) -> StoredDeck:
     """A stored file's bytes read as a deck (``root``, whose first line is its
     title) or as an included file, with the readings of its values."""
-    text, encoding = decode_spice_bytes_with_encoding(content)
+    text, encoding = decode_circuit_bytes(content, "deck" if root else "include", file)
     lexed = lex_deck(text, title=root)
     return StoredDeck(text, encoding, lexed, readings_of_cards(lexed.cards, encoding, file=file))
 

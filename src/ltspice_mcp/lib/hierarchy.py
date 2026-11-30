@@ -41,7 +41,7 @@ from ltspice_mcp.lib.device_names import (
     path_text,
     spelled_name,
 )
-from ltspice_mcp.lib.encoding import decode_spice_bytes, decode_spice_bytes_with_encoding
+from ltspice_mcp.lib.encoding import decode_circuit_bytes, decode_spice_bytes_with_encoding
 from ltspice_mcp.lib.hierarchy_expr import (
     NGSPICE_M_EXEMPT,
     NGSPICE_M_TAKERS,
@@ -455,11 +455,14 @@ def _assignments(
     return result
 
 
-def parse_hierarchy_cards(content: bytes, *, root: bool) -> list[SpiceCard]:
+def parse_hierarchy_cards(
+    content: bytes, *, root: bool, path: Path | None = None
+) -> list[SpiceCard]:
     # Root decks begin with a title; included fragments begin with a card.
     # Explicit validation below handles active boundaries, including definitions
     # whose body includes another file. Inactive sections cannot poison a read.
-    return lex_deck(decode_spice_bytes(content), title=root).cards
+    text, _ = decode_circuit_bytes(content, "deck" if root else "include", path)
+    return lex_deck(text, title=root).cards
 
 
 def walk_active(
@@ -488,7 +491,7 @@ def walk_active(
         if len(stack) > DEFAULT_INCLUDE_DEPTH:
             raise NetlistError(f"include depth exceeds {DEFAULT_INCLUDE_DEPTH}")
         captured = get_file(path, len(stack))
-        cards = parse_hierarchy_cards(captured.content, root=not stack)
+        cards = parse_hierarchy_cards(captured.content, root=not stack, path=path)
         count += len(cards)
         if count > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
@@ -612,7 +615,7 @@ def load_hierarchy(
         total += len(content)
         if total > MAX_BYTES:
             raise NetlistError(f"hierarchy exceeds aggregate input limit of {MAX_BYTES} bytes")
-        cards = parse_hierarchy_cards(content, root=depth == 0)
+        cards = parse_hierarchy_cards(content, root=depth == 0, path=source)
         if len(cards) > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
         existence: dict[Path, bool] = {}

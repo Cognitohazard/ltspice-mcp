@@ -21,6 +21,7 @@ from ltspice_mcp.config import SIM_SECTION as _SIM_SECTION
 from ltspice_mcp.errors import LTSpiceMCPError, PathSecurityError, SimulationError, error_hint
 from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said_once
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
+from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
 
 # Re-exported façade names: the strict Pydantic base lives in ``lib`` (models
@@ -1764,6 +1765,54 @@ class RegisteredTool:
     instructions all derive from."""
 
 
+#: The code of the observation that states an 8-bit reading.
+_READ_AS_WINDOWS_1252 = "read_as_windows_1252"
+
+
+def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
+    """``payload``, a reply of ``tool``, with the statement of the call's 8-bit
+    readings (``encoding.eight_bit_statement``) in its ``observations``, once.
+
+    The one place a reply states such a reading, whichever reader read the
+    file and whether a tool call or the Python API asked: a string where the
+    tool's observations are strings, else an observation of kind
+    ``provenance``. A tool whose replies carry no observations states none; a
+    reply that already carries the statement (``edit_schematic`` places its
+    own) is left as it is.
+    """
+    statement = eight_bit_statement()
+    if statement is None:
+        return payload
+    schema = registry.output_schema_of(tool)
+    observations = ((schema or {}).get("properties") or {}).get("observations")
+    if observations is None:
+        return payload
+    kept = list(payload.get("observations") or [])
+    if any(statement in (note if isinstance(note, str) else str(note.get("detail"))) for note in kept):
+        return payload
+    as_text = (observations.get("items") or {}).get("type") == "string"
+    kept.append(
+        statement
+        if as_text
+        else {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
+    )
+    return {**payload, "observations": kept}
+
+
+def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str, Any]:
+    """``target``, an answer rebuilt from a record after the call that read the
+    circuit, with the reading statement ``source``, that call's reply, made
+    (:func:`state_reading`)."""
+    stated = [
+        note
+        for note in source.get("observations") or []
+        if isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
+    ]
+    if not stated:
+        return target
+    return {**target, "observations": [*(target.get("observations") or []), *stated]}
+
+
 def _declare_reply_schema(
     schema: dict[str, Any], kept: Mapping[str, Kept] | None = None
 ) -> dict[str, Any]:
@@ -1870,9 +1919,17 @@ class ToolRegistry:
                     # The call's event names the fields it set (observability).
                     note_request(arguments)
                 # Every reply built inside keeps this tool's fields
-                # (ALWAYS_PRESENT), whichever helper builds it.
-                with replying_as(name):
-                    return await handler(arguments, state)
+                # (ALWAYS_PRESENT), whichever helper builds it, and states
+                # once any circuit file the call read as 8-bit text.
+                with replying_as(name), recording_eight_bit_reads() as opened:
+                    result = await handler(arguments, state)
+                    if not opened or not isinstance(result.structured_content, dict):
+                        return result
+                    return result.model_copy(
+                        update={
+                            "structured_content": state_reading(result.structured_content, name)
+                        }
+                    )
 
             definition_kwargs: dict[str, Any] = {
                 "name": name,
@@ -1925,6 +1982,13 @@ class ToolRegistry:
             return wrapped
 
         return decorator
+
+    def output_schema_of(self, name: str) -> dict[str, Any] | None:
+        """The output schema a registered tool declares, or None if it has none."""
+        for registered in self._registered:
+            if registered.definition.name == name:
+                return registered.definition.output_schema
+        raise KeyError(name)
 
     def gate_of(self, name: str) -> str | None:
         """The config field gating a registered tool, or None if it has none."""
