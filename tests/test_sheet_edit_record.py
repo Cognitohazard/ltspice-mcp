@@ -367,11 +367,15 @@ pytest_plugins = ["tests.conftest"]
 """
 
 _INNER_TESTS = """\
+import dataclasses
 import os
+import shutil
 
 import pytest
 
+from ltspice_mcp.state import SessionState
 from tests._asc_ops import build_sheet
+from tests._schematic_fixtures import SUITE_LIBRARY_DIR
 
 
 def test_fails_where_asked():
@@ -396,6 +400,18 @@ async def test_three(asc_state):
 @pytest.mark.edit_reply_per_platform("stands in for a reply that differs by platform")
 async def test_four(asc_state):
     await build_sheet(asc_state, "four", [{"op": "add_directive", "instruction": ".op"}])
+
+
+async def test_five(config, asc_symbols, tmp_path_factory):
+    # As a test on a machine whose own symbol library a sheet resolved into.
+    if not os.environ.get("INNER_FOREIGN"):
+        pytest.skip("INNER_FOREIGN is not set")
+    library = tmp_path_factory.mktemp("library")
+    shutil.copy(SUITE_LIBRARY_DIR / "res.asy", library)
+    state = SessionState.create(dataclasses.replace(config, symbol_paths=[library]), available={})
+    await build_sheet(
+        state, "five", [{"op": "add_component", "reference": "R1", "symbol": "res", "x": 0, "y": 0}]
+    )
 """
 
 _OTHER_PLATFORM = "posix" if sys.platform == "win32" else "windows"
@@ -418,7 +434,7 @@ def _run_inner(folder: Path, *args: str, **env: str) -> subprocess.CompletedProc
         name: value
         for name, value in os.environ.items()
         if not name.startswith(("PYTEST_", "COV_CORE_"))
-        and name not in (sheet_edit_record.RECORD_ENV, "INNER_ALL", "INNER_FAIL")
+        and name not in (sheet_edit_record.RECORD_ENV, "INNER_ALL", "INNER_FAIL", "INNER_FOREIGN")
     }
     environment["PYTHONPATH"] = os.pathsep.join(
         filter(None, [str(TESTS.parent), os.environ.get("PYTHONPATH")])
@@ -630,3 +646,18 @@ def test_a_marked_call_not_recorded_on_this_platform_fails_nothing_and_is_named(
     ran = _run_inner(folder, *parallel, INNER_ALL="1")
     assert ran.returncode == 0, _said(ran)
     assert f"not recorded on {sheet_edit_record._PLATFORM}: test_calls.py::test_four" in ran.stdout
+
+
+@pytest.mark.parametrize("parallel", [[], ["-n", "2"]], ids=["serial", "xdist"])
+def test_a_call_on_a_symbol_from_outside_the_suite_fails_no_run_for_its_missing_entry(
+    tmp_path: Path, inner_record: dict[str, Any], parallel: list[str]
+):
+    """Guards that a call whose symbol resolved outside the suite, which no
+    recording can hold, is neither failed nor listed as not recorded."""
+    folder = _inner_suite(tmp_path, inner_record)
+    whole = _run_inner(folder, *parallel, INNER_ALL="1", INNER_FOREIGN="1")
+    assert whole.returncode == 0, _said(whole)
+    assert "test_five" not in whole.stdout
+    part = _run_inner(folder, *parallel, "-k", "five", INNER_ALL="1", INNER_FOREIGN="1")
+    assert part.returncode == 0, _said(part)
+    assert "not recorded: test_calls.py::test_five" not in part.stdout

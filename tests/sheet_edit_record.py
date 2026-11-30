@@ -614,7 +614,7 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
         for test in missing:
             write(f"  not recorded: {test}")
     else:
-        for test in sorted(_unrecorded)[:10]:
+        for test in missing[:10]:
             write(f"  not recorded: {test}")
     for test in sorted(_unrecorded_here):
         write(f"  not recorded on {_PLATFORM}: {test}")
