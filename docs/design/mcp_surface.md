@@ -2806,6 +2806,10 @@ which logs at the server's level. A detached run (`detach=True`) is submitted
 again by the process spawned to own it, an ordinary API caller, so its log
 holds a second `run_experiments` record for the same job.
 The same logger writes a job's lifecycle events.
+The same logger writes `event: "parser_memory_unknown"` at `WARNING` the first
+time the shared parser's worker cannot report the memory it holds: no worker
+can then be shown to be as clean as a new one, so none is kept between reads
+and each read starts a new one.
 
 ---
 

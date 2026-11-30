@@ -34,6 +34,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TypeAlias
 
+from ltspice_mcp.lib.observability import emit_parser_event
 from ltspice_mcp.lib.parser_bootstrap import DARWIN_ALLOCATOR, require_containment_platform
 from ltspice_mcp.lib.store import parser_file_in
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
@@ -757,6 +758,7 @@ class WarmParser:
         self._unconfirmed: int | bool | None = False
         self._closed = False
         self._watcher: threading.Thread | None = None
+        self._memory_unknown_told = False
         _WARM_PARSERS.add(self)
 
     def use(self) -> None:
@@ -875,6 +877,8 @@ class WarmParser:
                 keep = status == "refused" and exc.code in _KEPT_REFUSALS
                 raise
             finally:
+                if keep and (tree.held is None or tree.baseline is None):
+                    self._tell_memory_unknown(tree)
                 if not (keep and self._clean(tree)):
                     self._retire()
         with self._lock:
@@ -904,6 +908,14 @@ class WarmParser:
             and tree.baseline is not None
             and tree.held - tree.baseline <= self.limits.memory_bytes // 8
         )
+
+    def _tell_memory_unknown(self, tree: ParserTree) -> None:
+        """Say once that a worker could not report what it holds, so no tree
+        is kept: one that cannot be shown clean is retired after each call."""
+        with self._lock:
+            told, self._memory_unknown_told = self._memory_unknown_told, True
+        if not told:
+            emit_parser_event("parser_memory_unknown", worker_pid=tree.worker_pid)
 
     def close(self) -> bool:
         """Close the kept tree once no call is in flight; True once it is
