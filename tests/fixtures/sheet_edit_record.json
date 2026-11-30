@@ -863,6 +863,15 @@
    "tests/test_edit_schematic.py::test_a_reply_lists_every_rule_that_ran_with_what_it_found"
   ]
  },
+ "2835dc423cc61644": {
+  "answer": {
+   "reply": "468172e03c6195a5",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_a_plot_settings_write_that_fails_leaves_both_files"
+  ]
+ },
  "286b4708f5607859": {
   "answer": {
    "reply": "344b6c43c24165e8",
@@ -1017,15 +1026,6 @@
    "tests/test_edit_schematic.py::test_a_dry_run_with_a_failed_op_says_it_compared_nothing"
   ]
  },
- "2f737bebbdc02d99": {
-  "answer": {
-   "reply": "468172e03c6195a5",
-   "sheet": null
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_a_plot_settings_write_that_fails_leaves_both_files"
-  ]
- },
  "309ca094e35e27bb": {
   "answer": {
    "reply": "9314e0604f3f865e",
@@ -1060,6 +1060,16 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::TestHierarchicalPortPreservation::test_an_ordinary_edit_keeps_ordered_ports"
+  ]
+ },
+ "332dd7e3e65f5d24": {
+  "answer": {
+   "reply": "db5ad0fd6e32e087",
+   "sheet": "b3a2468022b86f34"
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]",
+   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math_grid.plt]"
   ]
  },
  "3383695a088653f5": {
@@ -1117,15 +1127,6 @@
    "tests/test_edit_schematic.py::test_a_reply_counts_every_op_and_says_what_a_removal_matched"
   ]
  },
- "380a2735f7c78ae6": {
-  "answer": {
-   "reply": "3c0d4427fa6a6c79",
-   "sheet": null
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_a_file_in_two_encodings_is_refused_and_left_alone"
-  ]
- },
  "383396ab54a2cad1": {
   "answer": {
    "reply": "302f9905f0f8f0b1",
@@ -1170,6 +1171,15 @@
   },
   "tests": [
    "tests/test_replace_directive_find.py::TestWhatTheBatchWrites::test_where_find_cannot_undo_the_reply_gives_the_whole_text_form[now-twice]"
+  ]
+ },
+ "3c56111bd42821a1": {
+  "answer": {
+   "reply": "db5ad0fd6e32e087",
+   "sheet": "b3a2468022b86f34"
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math.plt]"
   ]
  },
  "3c96f67f8a9ba691": {
@@ -1458,15 +1468,6 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/pins_of_one_part_on_one_point]"
   ]
  },
- "49c235f3612337bc": {
-  "answer": {
-   "reply": "630cf136ad80adf4",
-   "sheet": "b3a2468022b86f34"
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_no_panes_removes_the_analysis_and_then_the_file"
-  ]
- },
  "4a3a09b8a9f5ddf2": {
   "answer": {
    "reply": "6118395b2eb07a56",
@@ -1645,15 +1646,6 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_cleanup_off_takes_nothing_and_reports_nothing"
   ]
  },
- "557660cf5e631e78": {
-  "answer": {
-   "reply": "243a3a96d5f2dba8",
-   "sheet": "b3a2468022b86f34"
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_no_panes_removes_the_analysis_and_then_the_file"
-  ]
- },
  "5657b124be8d7eb1": {
   "answer": {
    "reply": "be10f3b66c1b5372",
@@ -1662,6 +1654,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::TestTheServerFindsASymbolWhereEitherBuildDoes::test_every_tool[empty-search_flat/named_folder_absent]",
    "tests/test_recorded_ltspice_schematics.py::TestTheServerFindsASymbolWhereEitherBuildDoes::test_every_tool[holding the symbol-search_flat/named_folder_absent]"
+  ]
+ },
+ "565cad96fef0e1e3": {
+  "answer": {
+   "reply": "770673ddd0fe7d12",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_plot_in_ltspice.py::test_the_call_the_note_of_a_plot_standing_alone_names_is_taken"
   ]
  },
  "5706312ca4789315": {
@@ -1681,16 +1682,6 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice17-connectivity/label_at_crossing]",
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/label_at_crossing]"
-  ]
- },
- "577d695c3ed3eecf": {
-  "answer": {
-   "reply": "db5ad0fd6e32e087",
-   "sheet": "b3a2468022b86f34"
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]",
-   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math_grid.plt]"
   ]
  },
  "57835fb3fc029907": {
@@ -1868,15 +1859,6 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_wire_pins_refuses_a_route_that_merges_into_a_run_ltspice_drops[ltspice17-connectivity/same_instance_overlap_from_second_pin-same_instance_wire]",
    "tests/test_recorded_ltspice_schematics.py::test_wire_pins_refuses_a_route_that_merges_into_a_run_ltspice_drops[ltspice26-connectivity/same_instance_overlap_from_second_pin-same_instance_wire]"
-  ]
- },
- "62419bdca3464b04": {
-  "answer": {
-   "reply": "5e01cd93bcc6fcda",
-   "sheet": "1c7558f5f79e917f"
-  },
-  "tests": [
-   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_symbol_read_in_the_codec_the_sheet_is_read_in"
   ]
  },
  "62fdc94bc2f78ab8": {
@@ -2552,13 +2534,13 @@
    "tests/test_build_benchmark.py::test_a_build_is_what_the_record_says[sallen_key_drawn]"
   ]
  },
- "82fea3b415c0f4a6": {
+ "82c7663e08022381": {
   "answer": {
-   "reply": "243a3a96d5f2dba8",
-   "sheet": "b3a2468022b86f34"
+   "reply": "3c0d4427fa6a6c79",
+   "sheet": null
   },
   "tests": [
-   "tests/test_set_plot_panes.py::test_panes_the_file_already_holds_are_not_written_again"
+   "tests/test_set_plot_panes.py::test_a_file_in_two_encodings_is_refused_and_left_alone"
   ]
  },
  "8303cfdfc0afe2ff": {
@@ -2687,6 +2669,24 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_label_wired_later_in_the_batch_is_never_called_loose"
+  ]
+ },
+ "899862bebd060ac9": {
+  "answer": {
+   "reply": "243a3a96d5f2dba8",
+   "sheet": "b3a2468022b86f34"
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_panes_the_file_already_holds_are_not_written_again"
+  ]
+ },
+ "8a419a7d967cf791": {
+  "answer": {
+   "reply": "5e01cd93bcc6fcda",
+   "sheet": "1c7558f5f79e917f"
+  },
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_symbol_read_in_the_codec_the_sheet_is_read_in"
   ]
  },
  "8b4b1bd53e96aa50": {
@@ -2964,6 +2964,15 @@
    "tests/test_set_plot_panes.py::test_a_dc_sweep_and_a_noise_run_have_panes_of_their_own[dc-DC transfer characteristic-scales0]"
   ]
  },
+ "987a3fa39e93e643": {
+  "answer": {
+   "reply": "6f652bb38c713fd0",
+   "sheet": "b3a2468022b86f34"
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]"
+  ]
+ },
  "98ac8b7021c0b21b": {
   "answer": {
    "reply": "4f0e7827633d0f6b",
@@ -2973,13 +2982,13 @@
    "tests/test_recorded_ltspice_schematics.py::test_an_edit_of_a_sources_value_keeps_its_own_parameters_on_a_sheet"
   ]
  },
- "98dbc0c6c5be7ce1": {
+ "98eddd52c489aa04": {
   "answer": {
-   "message": "Cannot open WORK/top.asc: WORK/bus.asc, a sheet it loads, starts with a UTF-8 byte order mark; neither LTspice 26 nor LTspice XVII reads a sheet that does (26 exports nothing from it, XVII stops on \"Unknown schematic syntax\"). Save it without the mark.",
-   "raised": "NetlistError"
+   "reply": "243a3a96d5f2dba8",
+   "sheet": "b3a2468022b86f34"
   },
   "tests": [
-   "tests/test_edit_schematic.py::TestRecordTheEditorCannotRead::test_a_byte_order_mark_on_a_sheet_the_target_loads_names_that_sheet"
+   "tests/test_set_plot_panes.py::test_no_panes_removes_the_analysis_and_then_the_file"
   ]
  },
  "9a5ababd62273080": {
@@ -3265,6 +3274,15 @@
    "tests/test_sheet_text_encoding.py::TestEightBitSheet::test_a_character_the_sheets_encoding_lacks_is_refused_naming_it"
   ]
  },
+ "a69c3e2896af5ef5": {
+  "answer": {
+   "reply": "2e594b181875c35a",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[joined_nets]"
+  ]
+ },
  "a715ba8289da03cd": {
   "answer": {
    "reply": "6e21a7643d9044dc",
@@ -3525,6 +3543,15 @@
    "tests/test_edit_schematic.py::test_cross_view_cursor_rejected"
   ]
  },
+ "b186a612126daa70": {
+  "answer": {
+   "reply": "630cf136ad80adf4",
+   "sheet": "b3a2468022b86f34"
+  },
+  "tests": [
+   "tests/test_set_plot_panes.py::test_no_panes_removes_the_analysis_and_then_the_file"
+  ]
+ },
  "b296e05d59240008": {
   "answer": {
    "reply": "6d9d6b1565ef5b6e",
@@ -3643,15 +3670,6 @@
   },
   "tests": [
    "tests/test_build_benchmark.py::test_a_build_is_what_the_record_says[r2r_ladder_drawn]"
-  ]
- },
- "b80d58eb963818db": {
-  "answer": {
-   "reply": "6f652bb38c713fd0",
-   "sheet": "b3a2468022b86f34"
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]"
   ]
  },
  "b992eb3bec2e3e6d": {
@@ -3775,15 +3793,6 @@
    "tests/test_python_api_methods.py::test_edit_returns_the_compare_netlist_exactly_when_the_mcp_reply_does[mismatch]"
   ],
   "varies": true
- },
- "bfe76d8f582a2d31": {
-  "answer": {
-   "reply": "db5ad0fd6e32e087",
-   "sheet": "b3a2468022b86f34"
-  },
-  "tests": [
-   "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math.plt]"
-  ]
  },
  "bfe93c691e417f2f": {
   "answer": {
@@ -3994,6 +4003,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/label_on_vertical_wire_interior]"
   ]
  },
+ "c7d669e3a3d64c85": {
+  "answer": {
+   "reply": "a0d068089d34a750",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[separate_nets]"
+  ]
+ },
  "c870b4c3c13c9964": {
   "answer": {
    "reply": "dfd391ae6b84b852",
@@ -4111,15 +4129,6 @@
    "tests/test_post_op_warnings.py::TestAbortedTransaction::test_aborted_transaction_writes_nothing_and_emits_no_warnings"
   ]
  },
- "d16b55fad9a70bf1": {
-  "answer": {
-   "reply": "770673ddd0fe7d12",
-   "sheet": null
-  },
-  "tests": [
-   "tests/test_plot_in_ltspice.py::test_the_call_the_note_of_a_plot_standing_alone_names_is_taken"
-  ]
- },
  "d1f96943d66e2dd0": {
   "answer": {
    "reply": "d16202d3a63a4bdc",
@@ -4191,6 +4200,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice26]"
+  ]
+ },
+ "d665f419343930ef": {
+  "answer": {
+   "message": "Cannot open WORK/top.asc: WORK/bus.asc, a sheet it loads, starts with a UTF-8 byte order mark; neither LTspice 26 nor LTspice XVII reads a sheet that does (26 exports nothing from it, XVII stops on \"Unknown schematic syntax\"). Save it without the mark.",
+   "raised": "NetlistError"
+  },
+  "tests": [
+   "tests/test_edit_schematic.py::TestRecordTheEditorCannotRead::test_a_byte_order_mark_on_a_sheet_the_target_loads_names_that_sheet"
   ]
  },
  "d75e5e417c10496b": {

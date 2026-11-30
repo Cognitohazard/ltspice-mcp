@@ -180,6 +180,27 @@ def test_a_file_beside_the_sheet_makes_one_key_in_either_line_ending(
     assert keys[0] == keys[1]
 
 
+def test_a_deck_beside_the_sheet_makes_one_key_in_the_codec_of_either_platform(tmp_path: Path):
+    """A test that writes a deck with ``write_text`` and no codec writes it in
+    the platform's: a ``§`` is one byte on Windows (cp1252) and two on Linux
+    (UTF-8), so the call beside it must not key the file's bytes."""
+    deck = "* two blocks\nXA in o1 BLK\nX\u00a7A in o2 BLK\n.end\n"
+    keys = []
+    for codec in ("cp1252", "utf-8"):
+        folder = tmp_path / codec
+        folder.mkdir()
+        target = folder / "sheet.asc"
+        target.write_bytes(_bytes(_SHEET))
+        (folder / "ref.cir").write_bytes(deck.encode(codec))
+        args = EditSchematicInput.model_validate(
+            {"path": str(target), "ops": [{"op": "add_directive", "instruction": ".op"}]}
+        )
+        keys.append(
+            key_of(target, target.read_bytes(), args, (folder,), resolver=suite_resolver(target))
+        )
+    assert keys[0] == keys[1]
+
+
 def test_a_call_whose_reply_differs_by_platform_has_a_key_of_its_own(tmp_path: Path):
     target = tmp_path / "sheet.asc"
     target.write_bytes(_bytes(_SHEET))
@@ -346,11 +367,15 @@ pytest_plugins = ["tests.conftest"]
 """
 
 _INNER_TESTS = """\
+import dataclasses
 import os
+import shutil
 
 import pytest
 
+from ltspice_mcp.state import SessionState
 from tests._asc_ops import build_sheet
+from tests._schematic_fixtures import SUITE_LIBRARY_DIR
 
 
 def test_fails_where_asked():
@@ -375,6 +400,18 @@ async def test_three(asc_state):
 @pytest.mark.edit_reply_per_platform("stands in for a reply that differs by platform")
 async def test_four(asc_state):
     await build_sheet(asc_state, "four", [{"op": "add_directive", "instruction": ".op"}])
+
+
+async def test_five(config, asc_symbols, tmp_path_factory):
+    # As a test on a machine whose own symbol library a sheet resolved into.
+    if not os.environ.get("INNER_FOREIGN"):
+        pytest.skip("INNER_FOREIGN is not set")
+    library = tmp_path_factory.mktemp("library")
+    shutil.copy(SUITE_LIBRARY_DIR / "res.asy", library)
+    state = SessionState.create(dataclasses.replace(config, symbol_paths=[library]), available={})
+    await build_sheet(
+        state, "five", [{"op": "add_component", "reference": "R1", "symbol": "res", "x": 0, "y": 0}]
+    )
 """
 
 _OTHER_PLATFORM = "posix" if sys.platform == "win32" else "windows"
@@ -397,7 +434,7 @@ def _run_inner(folder: Path, *args: str, **env: str) -> subprocess.CompletedProc
         name: value
         for name, value in os.environ.items()
         if not name.startswith(("PYTEST_", "COV_CORE_"))
-        and name not in (sheet_edit_record.RECORD_ENV, "INNER_ALL", "INNER_FAIL")
+        and name not in (sheet_edit_record.RECORD_ENV, "INNER_ALL", "INNER_FAIL", "INNER_FOREIGN")
     }
     environment["PYTHONPATH"] = os.pathsep.join(
         filter(None, [str(TESTS.parent), os.environ.get("PYTHONPATH")])
@@ -536,3 +573,91 @@ def test_a_recording_of_part_of_the_suite_writes_nothing(
     assert ran.returncode == 0, _said(ran)
     assert "record.json not written: not a run of the whole suite" in ran.stdout
     assert json.loads((folder / "record.json").read_text(encoding="utf-8")) == inner_record
+
+
+def _without(record: dict[str, Any], test: str) -> dict[str, Any]:
+    """``record`` without the entry ``test`` made."""
+    record = dict(record)
+    del record[_made_by(record, test)]
+    return record
+
+
+def test_a_recording_keeps_the_entries_of_another_platform(
+    tmp_path: Path, inner_record: dict[str, Any]
+):
+    """A recording on one platform makes no call of another platform's key, so
+    it writes its own entry for a marked call again and leaves the other's."""
+    record = dict(inner_record)
+    own = _made_by(record, "test_four")
+    other = {**record[own], "platform": _OTHER_PLATFORM}
+    record[own] = {**record[own], "answer": {"reply": "an older answer", "sheet": None}}
+    record["f" * 16] = other
+    folder = _inner_suite(tmp_path, record)
+    ran = _run_inner(folder, INNER_ALL="1", **{sheet_edit_record.RECORD_ENV: "1"})
+    assert ran.returncode == 0, _said(ran)
+    written = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+    assert written[own] == inner_record[own]
+    assert written["f" * 16] == other
+
+
+def test_a_recording_of_the_whole_suite_drops_another_platforms_entry_only_of_a_test_gone(
+    tmp_path: Path, inner_record: dict[str, Any]
+):
+    entry = inner_record[_made_by(inner_record, "test_four")]
+    kept = {**entry, "platform": _OTHER_PLATFORM}
+    gone = {**kept, "tests": ["test_calls.py::test_gone"]}
+    record = {**inner_record, "e" * 16: kept, "0" * 16: gone}
+    folder = _inner_suite(tmp_path, record)
+    ran = _run_inner(folder, INNER_ALL="1", **{sheet_edit_record.RECORD_ENV: "1"})
+    assert ran.returncode == 0, _said(ran)
+    written = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+    assert written == {**inner_record, "e" * 16: kept}
+
+
+@pytest.mark.parametrize("parallel", [[], ["-n", "2"]], ids=["serial", "xdist"])
+def test_an_unmarked_call_the_record_lacks_fails_a_run_of_the_whole_suite(
+    tmp_path: Path, inner_record: dict[str, Any], parallel: list[str]
+):
+    folder = _inner_suite(tmp_path, _without(inner_record, "test_one"))
+    ran = _run_inner(folder, *parallel, INNER_ALL="1")
+    assert ran.returncode == 1, _said(ran)
+    assert "record.json holds no entry for calls these tests made." in ran.stdout
+    assert "not recorded: test_calls.py::test_one" in ran.stdout
+    assert f"{sheet_edit_record.RECORD_ENV}=1 over the whole suite" in ran.stdout
+
+
+def test_an_unmarked_call_the_record_lacks_fails_no_run_of_part_of_the_suite(
+    tmp_path: Path, inner_record: dict[str, Any]
+):
+    folder = _inner_suite(tmp_path, _without(inner_record, "test_one"))
+    ran = _run_inner(folder, "-k", "one", INNER_ALL="1")
+    assert ran.returncode == 0, _said(ran)
+    assert "not recorded: test_calls.py::test_one" in ran.stdout
+
+
+@pytest.mark.parametrize("parallel", [[], ["-n", "2"]], ids=["serial", "xdist"])
+def test_a_marked_call_not_recorded_on_this_platform_fails_nothing_and_is_named(
+    tmp_path: Path, inner_record: dict[str, Any], parallel: list[str]
+):
+    """Guards that a marked call another platform recorded is not taken for a
+    call missing from the record, and that the summary names its test so a
+    recording on this platform can be asked for."""
+    folder = _inner_suite(tmp_path, _without(inner_record, "test_four"))
+    ran = _run_inner(folder, *parallel, INNER_ALL="1")
+    assert ran.returncode == 0, _said(ran)
+    assert f"not recorded on {sheet_edit_record._PLATFORM}: test_calls.py::test_four" in ran.stdout
+
+
+@pytest.mark.parametrize("parallel", [[], ["-n", "2"]], ids=["serial", "xdist"])
+def test_a_call_on_a_symbol_from_outside_the_suite_fails_no_run_for_its_missing_entry(
+    tmp_path: Path, inner_record: dict[str, Any], parallel: list[str]
+):
+    """Guards that a call whose symbol resolved outside the suite, which no
+    recording can hold, is neither failed nor listed as not recorded."""
+    folder = _inner_suite(tmp_path, inner_record)
+    whole = _run_inner(folder, *parallel, INNER_ALL="1", INNER_FOREIGN="1")
+    assert whole.returncode == 0, _said(whole)
+    assert "test_five" not in whole.stdout
+    part = _run_inner(folder, *parallel, "-k", "five", INNER_ALL="1", INNER_FOREIGN="1")
+    assert part.returncode == 0, _said(part)
+    assert "not recorded: test_calls.py::test_five" not in part.stdout
