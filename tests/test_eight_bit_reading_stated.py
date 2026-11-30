@@ -342,3 +342,28 @@ async def test_the_export_of_a_sheet_read_as_8_bit_text_is_stated_as_the_sheet(
     else:
         data = await via_api(asc_state, "verify_circuit", path=str(path), export_to=export_to)
     assert readings(data) == [statement(netlist.encode("cp1252"), "sheet")]
+
+
+@HOW
+@pytest.mark.parametrize("export_to", ["managed", "sidecar"])
+async def test_the_previous_export_of_a_sheet_read_as_8_bit_text_is_stated_as_the_sheet(
+    asc_state: SessionState, work_dir: Path, how: str, export_to: str
+):
+    # LTspice XVII exported the sheet in Windows-1252 before; it is exported
+    # in UTF-8 now. The check compares the two, so it reads the previous
+    # export as 8-bit text, which the caller knows only as the sheet.
+    path = sheet_file(work_dir, SHEET.replace("1k", "1µ").replace("出力", "out"), "utf-8")
+    netlist = "* amp.asc\nR1 out 0 1µ\n.op\n.backanno\n.end\n"
+    install_fixed_exporter(asc_state, netlist, encoding="cp1252")
+    if export_to == "managed":
+        await dispatched(asc_state, "verify_circuit", path=str(path), export_to=export_to)
+    else:
+        path.with_suffix(".net").write_bytes(netlist.encode("cp1252"))
+    install_fixed_exporter(asc_state, netlist, encoding="utf-8")
+    if how == "dispatch":
+        data = await dispatched(
+            asc_state, "verify_circuit", path=str(path), export_to=export_to
+        )
+    else:
+        data = await via_api(asc_state, "verify_circuit", path=str(path), export_to=export_to)
+    assert readings(data) == [statement(netlist.encode("cp1252"), "sheet")]

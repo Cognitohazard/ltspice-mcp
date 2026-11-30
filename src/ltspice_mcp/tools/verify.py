@@ -2154,6 +2154,8 @@ def _diff_vs_prior(
     stamp = hashlib.sha256(prior_bytes).hexdigest()[:12]
     prior_path = scratch / f"prior-{new_path.stem}.{stamp}.net"
     prior_path.write_bytes(prior_bytes)
+    # A previous export of the same sheet: its reading is the sheet's.
+    exported_from_sheet(prior_path)
     try:
         delta, warnings, _both_parsed, _unread, _readings = _structural_diff(prior_path, new_path)
         moved, not_compared = _connections_since(prior_path, new_path, state)
