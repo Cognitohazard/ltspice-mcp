@@ -1380,8 +1380,16 @@ def _spoiled(warm: parser_process.WarmParser) -> bool:
     )
 
 
-@pytest.fixture(autouse=True)
-def _close_parser_trees() -> Iterator[None]:
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown() -> Iterator[None]:
+    """Check the parser trees once every fixture of the test is torn down."""
+    try:
+        return (yield)
+    finally:
+        _close_parser_trees()
+
+
+def _close_parser_trees() -> None:
     """Leave the process's shared parser tree for the next test only while it
     is as clean as a new one, and fail a test that left any other tree.
 
@@ -1390,8 +1398,13 @@ def _close_parser_trees() -> Iterator[None]:
     tree a test made of its own, an entry under other limits, or a shared tree
     whose process ended or that holds more than its worker does not outlive
     the test; closing one must be confirmed.
+
+    It runs from ``pytest_runtest_teardown`` after the test's fixtures, not as
+    a fixture of the test: a fixture can be torn down before ``monkeypatch``
+    is undone, when a plugin's fixture requested ``monkeypatch`` first, and
+    the check would then read the tree through the test's patches and judge
+    the closes of the test's stand-ins.
     """
-    yield
     production = _production_parser()
     kept = production._tree if production is not None else None
     left = [tree for tree in list(parser_process._LIVE_TREES) if tree is not kept]
