@@ -88,10 +88,6 @@ EXEMPT: dict[str, str] = {
         "reads a run's staged deck, whose micro signs staging spelled u, so every build "
         "reads its numbers alike"
     ),
-    "lib/schematic_ops.py": (
-        "reads a sheet, not a deck, and parse_spice_value only accepts or refuses a "
-        "value; no number reaches a reply"
-    ),
 }
 
 

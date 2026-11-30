@@ -3370,7 +3370,7 @@ subcircuit writes reads a transistor's or diode's value with the same rule
 (`component_value.read_device_value`). A model name alone replaces the model
 and keeps what follows it. A BJT's or diode's model with an area factor
 (`2N2222 2`) replaces the model and the area after it in place, keeping a
-fourth BJT node and a trailing comment, as both builds read such a card. A
+fourth BJT node (recorded: `deck/device_area`) and any trailing comment. A
 value that is not that shape, such as `2N3904 2 3` or `2N3904 foo`, is
 refused before anything is written. So are `off`, a JFET's area factor, an
 area in braces, an area on a card that has `KEY=VALUE` parameters or `off`,

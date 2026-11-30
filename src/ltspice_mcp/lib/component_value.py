@@ -115,7 +115,7 @@ def read_device_value(element: str, tokens: Sequence[Token]) -> DeviceValue | No
 def device_value_shape(element: str) -> str:
     """The shape a value of ``element`` takes, for a refusal."""
     if element in AREA_CLASSES:
-        return "a model name, then an optional area factor and 'off' (e.g. '2N3904 2 off')"
+        return "a model name, then an optional area factor and 'off'"
     if element == "M":
         return "a model name, then optional 'off' and KEY=VALUE parameters"
     return "a single token"
