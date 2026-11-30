@@ -315,7 +315,16 @@ def _only_probes_files(predicate: ast.AST) -> bool:
     """
     if isinstance(predicate, ast.Attribute):
         return predicate.attr in _FILE_PROBES
-    probes = {_call_name(inner) for inner in ast.walk(predicate) if isinstance(inner, ast.Call)}
+    calls = [inner for inner in ast.walk(predicate) if isinstance(inner, ast.Call)]
+    # A call that names the path, as ``parser_file_in(d, "x").exists()``, is
+    # part of what is probed, not a second question the poll asks.
+    paths = {
+        id(part)
+        for call in calls
+        if _call_name(call) in _FILE_PROBES and isinstance(call.func, ast.Attribute)
+        for part in ast.walk(call.func.value)
+    }
+    probes = {_call_name(call) for call in calls if id(call) not in paths}
     return bool(probes & _FILE_PROBES) and not probes - _FILE_PROBES - {"bool", "all", "any"}
 
 
@@ -580,6 +589,7 @@ def test_the_rules_catch_what_they_name():
         "    await asyncio.sleep(0.5)\n"
         "    await await_until(lambda: not path.exists())\n"
         "    wait_until(path.is_file)\n"
+        "    wait_until(lambda: parser_file_in(directory, 'started.json').exists())\n"
         "    await runner.wait(job, 1)\n"
         "    payload = {'execution': {'wait_s': 5, 'run_timeout_s': 2}}\n"
         "    proc.wait(timeout=10)\n"
@@ -594,7 +604,7 @@ def test_the_rules_catch_what_they_name():
         "    run(deadline=started + 5)\n"
     )
     assert len(flagged["sleep"]) == 1
-    assert len(flagged["file-poll"]) == 2
+    assert len(flagged["file-poll"]) == 3
     assert [row.split(": ", 1)[1] for row in flagged["short-wait"]] == [
         "TOOL_TIMEOUT = 20",
         "_CANCEL_TIMEOUT_S = 15",
