@@ -11,6 +11,7 @@ decoder can ask it too.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
@@ -66,13 +67,39 @@ def step_axis_key(axis: str, values: Collection[str]) -> str:
     is held as the deck's ``.step temp`` names it; LTspice's raw of a stepped
     operating point calls the same values ``temperature``, so that name reads
     them too.
+
+    A step over a model's parameter has two names, and either reads it: the
+    log names it by model and parameter (``.step dm(is)=1e-14``), while the
+    raw of a run that stores one point a step declares only the parameter
+    (a variable ``is`` of type ``d``), and its log has no ``.step`` line
+    (recorded: ``raw/layout_grid_tran_model`` and ``raw/layout_grid_op_model``,
+    on both builds). A bare parameter name reads a model step only when one
+    model step has it; a model and parameter read a bare parameter whatever
+    the model, which such a raw does not name.
     """
     if axis in values:
         return axis
     folded = axis.casefold()
     if folded == "temperature" and STEPPED_TEMPERATURE in values:
         return STEPPED_TEMPERATURE
-    return next((key for key in values if key.casefold() == folded), axis)
+    same_case = next((key for key in values if key.casefold() == folded), None)
+    if same_case is not None:
+        return same_case
+    parameter = model_step_parameter(axis)
+    if parameter is not None:
+        return next((key for key in values if key.casefold() == parameter), axis)
+    stepped = [key for key in values if model_step_parameter(key) == folded]
+    return stepped[0] if len(stepped) == 1 else axis
+
+
+_MODEL_STEP = re.compile(r"[^\s()=]+\(([^\s()=]+)\)")
+
+
+def model_step_parameter(name: str) -> str | None:
+    """The parameter a step name over a model's parameter steps, folded
+    (``is`` for ``dm(is)``); None for any other step name."""
+    match = _MODEL_STEP.fullmatch(name)
+    return match.group(1).casefold() if match else None
 
 
 class StepValues(dict[str, Any]):

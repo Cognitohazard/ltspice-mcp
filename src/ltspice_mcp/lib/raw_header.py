@@ -228,7 +228,14 @@ STEPPED_TEMPERATURE = "temp"
 
 def step_parameter_name(variable: RawVariable) -> str:
     """The name a leading parameter variable's values are stepped under, as
-    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`)."""
+    the deck's ``.step`` spells it (:data:`STEPPED_TEMPERATURE`).
+
+    A step over a model's parameter keeps the raw's name, the parameter
+    alone (``is``), though the log of a run that stores a sweep a step names
+    it by model too (``dm(is)``): the raw does not say which model it steps,
+    and the log of a run that stores one point a step has no ``.step`` line
+    to say it (recorded: ``raw/layout_grid_op_model``). Either name selects
+    the step (``step_values.step_axis_key``)."""
     if variable.declared_type.casefold() == "temperature":
         return STEPPED_TEMPERATURE
     return variable.name

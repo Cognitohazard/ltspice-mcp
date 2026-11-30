@@ -1,0 +1,1 @@
+A step over a model's parameter (`.step D DM(Is) list ...`) is now selected by either of its names, `is` or `dm(is)`, on every analysis: `analyze_results`, `plot_waveform` and the Python API accept the name any reply showed, whether the run's raw or its log named the step.
