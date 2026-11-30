@@ -13,7 +13,7 @@ from typing import Any
 from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib import atomic_write_bytes, wsl
 from ltspice_mcp.lib.encoding import (
-    decode_spice_bytes_with_encoding,
+    decode_circuit_bytes,
     encode_spice_text,
     rewrite_codec,
 )
@@ -439,7 +439,9 @@ def stage_deck(
             return destination
         processing.add(resolved)
         try:
-            text, encoding = decode_spice_bytes_with_encoding(data)
+            text, encoding = decode_circuit_bytes(
+                data, "deck" if depth == 0 else "include", resolved
+            )
             # The deck's references and values are the cards LTspice reads: an
             # include named in its title or after its .END is not staged, and
             # those cards are copied as they are.

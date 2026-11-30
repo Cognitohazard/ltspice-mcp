@@ -28,7 +28,7 @@ from ltspice_mcp.lib.asc_document import (
     window_read_past,
 )
 from ltspice_mcp.lib.connectivity import NamedNets, fold_case, nets_by_ltspice
-from ltspice_mcp.lib.encoding import decode_spice_bytes
+from ltspice_mcp.lib.encoding import decode_circuit_bytes
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
 from ltspice_mcp.lib.symbol_geometry import (
@@ -430,10 +430,11 @@ def read_sheet_text(text: str, resolver: SymbolResolver) -> Sheet:
     return sheet_of(parse_asc_text(text), resolver)
 
 
-def read_sheet(data: bytes, resolver: SymbolResolver) -> Sheet:
-    """The sheet whose ``.asc`` bytes are ``data``, decoded as a sheet's text always is
-    (``encoding.decode_spice_bytes``)."""
-    return read_sheet_text(decode_spice_bytes(data), resolver)
+def read_sheet(data: bytes, resolver: SymbolResolver, *, path: Path | None = None) -> Sheet:
+    """The sheet whose ``.asc`` bytes are ``data`` (read from ``path``), decoded as a
+    sheet's text always is, with an 8-bit reading noted for the reply
+    (``encoding.decode_circuit_bytes``)."""
+    return read_sheet_text(decode_circuit_bytes(data, "sheet", path)[0], resolver)
 
 
 def read_sheet_file(path: Path, resolver: SymbolResolver) -> tuple[Sheet, str]:
@@ -444,4 +445,4 @@ def read_sheet_file(path: Path, resolver: SymbolResolver) -> tuple[Sheet, str]:
     the sheet holds. Blocking: call it off the event loop.
     """
     data = path.read_bytes()
-    return read_sheet(data, resolver), hashlib.sha256(data).hexdigest()
+    return read_sheet(data, resolver, path=path), hashlib.sha256(data).hexdigest()

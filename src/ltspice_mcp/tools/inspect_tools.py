@@ -166,7 +166,7 @@ from ltspice_mcp.lib.cursor_codec import canonical_hash
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
 from ltspice_mcp.lib.device_names import fold_name
-from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.encoding import read_circuit_text, unmatched_name_note
 from ltspice_mcp.lib.export_nets import exported_name
 from ltspice_mcp.lib.format import cap_note
 from ltspice_mcp.lib.hierarchy import (
@@ -415,6 +415,24 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         if first is None:
             # The net query's refusal of a name on no net, as a netlist's is
             # (_deck_node): the file is sound, the name names nothing in it.
+            # On a sheet read as Windows-1252 the name may be on it, spelled
+            # otherwise, so the refusal gives the labels as read instead of
+            # asking for the label to be added.
+            eight_bit = unmatched_name_note(asc_path, "sheet")
+            if eight_bit is not None:
+                labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
+                shown = ", ".join(labels[:_NODES_LISTED])
+                raise _QueryError(
+                    "not_found",
+                    f"Net label '{net_name}' not found in schematic. {eight_bit}"
+                    + (f" Its labels as read are {shown}" if labels else "")
+                    + (
+                        f" and {len(labels) - _NODES_LISTED} more."
+                        if len(labels) > _NODES_LISTED
+                        else "."
+                    )
+                    + " Trace a component pin or coordinate to reach the net.",
+                )
             raise _QueryError(
                 "not_found",
                 f"Net label '{net_name}' not found in schematic. Add it with the "
@@ -1917,7 +1935,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
 
     if _route_circuit_kind(path, "net") == "netlist":
         try:
-            text = await asyncio.to_thread(read_spice_text, path)
+            text, _ = await asyncio.to_thread(read_circuit_text, path)
         except OSError as exc:
             raise _QueryError("read_error", str(exc)) from exc
         try:
@@ -1925,6 +1943,13 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
             payload = await asyncio.to_thread(_net_netlist_payload, text, q.at, reader)
         except SpiceLexError as exc:
             raise _QueryError("parse_error", str(exc)) from exc
+        except _QueryError as exc:
+            # A node the deck read as Windows-1252 may be spelled otherwise
+            # here; the refusal lists its nodes as read (_deck_node).
+            eight_bit = unmatched_name_note(path, "deck")
+            if exc.code != "not_found" or eight_bit is None:
+                raise
+            raise _QueryError("not_found", f"{exc.message} {eight_bit}") from exc
         members = payload.pop("members")
         page = _paginate(members, "net", identity, q.cursor, [path], view)
         return {
@@ -2164,7 +2189,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
         )
     else:
         try:
-            text = await asyncio.to_thread(read_spice_text, path)
+            text, _ = await asyncio.to_thread(read_circuit_text, path)
         except OSError as exc:
             raise _QueryError("read_error", str(exc)) from exc
         try:

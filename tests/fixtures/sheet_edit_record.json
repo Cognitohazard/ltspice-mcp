@@ -2881,6 +2881,16 @@
    "tests/test_edit_schematic.py::test_default_view_covers_only_the_refs_the_batch_touched"
   ]
  },
+ "93da33c500a74b91": {
+  "answer": {
+   "reply": "8e48971ad2b83b98",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_eight_bit_reading_stated.py::test_an_edit_refused_on_an_8_bit_sheet_says_how_it_was_read_once[api]",
+   "tests/test_eight_bit_reading_stated.py::test_an_edit_refused_on_an_8_bit_sheet_says_how_it_was_read_once[dispatch]"
+  ]
+ },
  "945b7ae306a2572e": {
   "answer": {
    "reply": "e1b8e68bee0a0853",
@@ -3456,6 +3466,16 @@
   },
   "tests": [
    "tests/test_remove_component_cleanup.py::TestRemovalsInOneBatch::test_removing_both_parts_with_cleanup_takes_the_wiring_once"
+  ]
+ },
+ "ac86647e6ad277a3": {
+  "answer": {
+   "reply": "61d7d6512b14b932",
+   "sheet": "54f03e83748ec240"
+  },
+  "tests": [
+   "tests/test_eight_bit_reading_stated.py::test_edit_schematic_states_its_own_reading_once_and_unchanged[api]",
+   "tests/test_eight_bit_reading_stated.py::test_edit_schematic_states_its_own_reading_once_and_unchanged[dispatch]"
   ]
  },
  "acf14994712eb346": {

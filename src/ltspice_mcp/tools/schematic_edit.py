@@ -52,8 +52,8 @@ from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.deck_prep import export_netlist_text, stage_sheet
 from ltspice_mcp.lib.encoding import (
     WHOLE_BYTE_CP1252,
-    eight_bit_reading_note,
     leading_byte_order_mark,
+    note_reading,
 )
 from ltspice_mcp.lib.export_nets import exported_pin_nodes
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
@@ -1957,7 +1957,7 @@ async def _evaluate_edit_schematic(
         newline = (
             "\n" if original is None else sheet_newline(original.decode(loaded_as, "replace"))
         )
-        reading_notes = list(filter(None, [eight_bit_reading_note(original or b"", loaded_as)]))
+        reading_notes = list(filter(None, [note_reading(original or b"", loaded_as, "sheet", target)]))
         # Set once the atomic rename lands. From that point every escape must be
         # reported on a committed envelope instead of re-raised (see the except
         # clauses below); post_commit_stage names the stage that was in flight,

@@ -48,6 +48,7 @@ from ltspice_mcp.lib.encoding import (
     decode_spice_bytes,
     decode_spice_bytes_with_encoding,
     encode_spice_text,
+    exported_from_sheet,
     rewrite_codec,
 )
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
@@ -177,6 +178,7 @@ async def _export_copy(
         )
     except Exception as e:
         raise SimulationError(f"Auto-exporting {asc_path.name} to a netlist failed: {e}") from e
+    exported_from_sheet(net_path)
     try:
         return await asyncio.to_thread(_read_export, net_path, for_ngspice=for_ngspice)
     except FileNotFoundError as e:
@@ -383,4 +385,5 @@ def _stage_deck_snapshot(store: Store, stem: str, data: bytes) -> Path:
         store.ensure_root()
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(snapshot, data, durable=False)
+    exported_from_sheet(snapshot)
     return snapshot

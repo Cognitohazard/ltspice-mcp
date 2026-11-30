@@ -512,17 +512,17 @@ async def test_changed_after_read_cursor_binds_old_bytes(state_no_sim, work_dir,
     path = work_dir / "interleaving.cir"
     old = b"* interleaving\nR1 a 0 1k\nR2 a 0 2k\n.end\n"
     path.write_bytes(old)
-    decode = hierarchy.decode_spice_bytes
+    decode = hierarchy.decode_circuit_bytes
     rewritten = False
 
-    def rewrite_after_read(content):
+    def rewrite_after_read(content, part, path_read=None):
         nonlocal rewritten
         if not rewritten:
             rewritten = True
             path.write_bytes(old.replace(b"R1", b"R9"))
-        return decode(content)
+        return decode(content, part, path_read)
 
-    monkeypatch.setattr(hierarchy, "decode_spice_bytes", rewrite_after_read)
+    monkeypatch.setattr(hierarchy, "decode_circuit_bytes", rewrite_after_read)
     monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
     first = await _inspect(state_no_sim, path)
     assert first["ok"], first

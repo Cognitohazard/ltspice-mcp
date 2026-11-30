@@ -233,6 +233,16 @@ made, such as a clamped window or an ambiguous edge. `failures` list what
 failed. No field rates whether a result is trustworthy; the server reports
 facts and the caller judges them.
 
+**8-bit circuit files.** A sheet, deck or include that is neither UTF-8 nor
+UTF-16 and has bytes above 0x7F is shown as Windows-1252 reads it, so a name
+written in another code page is spelled otherwise. Every reply of `inspect`,
+`verify_circuit`, `run_experiments` and `edit_schematic` that read such a file
+states the reading once in `observations`, in the words of
+`encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
+(kind `provenance`) where observations are objects, as a string where they are
+strings. A name that matches nothing in such a file is refused with the names
+as read.
+
 **Findings shape** (lint, layout, quality):
 `{rule_id, severity, ok, evidence, at {file, line? | x, y?}, subject}`. `at`
 and `subject` are required on every finding a caller is expected to fix.

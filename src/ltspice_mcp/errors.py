@@ -266,6 +266,25 @@ class LTSpiceMCPError(Exception):
         self.suggestions: list[dict[str, Any]] = suggestions or []
         self.show_hint: bool = show_hint
         self.python_route: bool = python_route
+        #: How the call that failed read an 8-bit circuit file, when it read
+        #: one (:func:`state_reading_on`); the message is followed by it.
+        self.reading: str | None = None
+
+
+def state_reading_on(exc: BaseException, statement: str | None) -> None:
+    """Make ``exc``, a failure of a call that read a circuit file as 8-bit
+    text, say so: an MCP caller reads ``statement`` after the message
+    (:func:`caller_message`), a Python caller in the exception's notes. Once,
+    and not when the message already says it."""
+    if (
+        statement is None
+        or not isinstance(exc, LTSpiceMCPError)
+        or getattr(exc, "reading", None) is not None
+        or statement in str(exc)
+    ):
+        return
+    exc.reading = statement
+    exc.add_note(statement)
 
 
 class PathSecurityError(LTSpiceMCPError):
@@ -594,9 +613,13 @@ def python_route_text(served: Collection[str]) -> str:
 
 
 def caller_message(exc: BaseException, served: Collection[str]) -> str:
-    """``exc``'s message as an MCP caller reads it: followed by
+    """``exc``'s message as an MCP caller reads it: followed by the 8-bit
+    reading of the call that failed (:func:`state_reading_on`), and by
     :func:`python_route_text` when it carries an ``api`` snippet."""
     message = str(exc)
+    reading = getattr(exc, "reading", None)
+    if reading:
+        message = f"{message} {reading}"
     if getattr(exc, "python_route", False):
         return f"{message} {python_route_text(served)}"
     return message

@@ -23,7 +23,7 @@ from ltspice_mcp.lib.deck_staging import (
     unreadable_references,
 )
 from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_name, naming_for
-from ltspice_mcp.lib.encoding import latin1_reading, read_spice_text
+from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
 from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
@@ -1125,7 +1125,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 )
                 continue
             try:
-                nested = lex(read_spice_text(resolved)).cards
+                nested = lex(read_circuit_text(resolved, "include")[0]).cards
             except (OSError, UnicodeError, ValueError):
                 staged_only = False
                 continue
