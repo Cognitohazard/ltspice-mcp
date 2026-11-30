@@ -22,11 +22,11 @@ ltspice-mcp is an MCP server that runs SPICE simulations and edits LTspice schem
 - a node name that ngspice changes, which connects two nodes with no warning
 - the part of a circuit that a comparison did not cover
 
-These are examples. The netlist lint has 34 rules and the schematic lint has 22. The analyses and the log reader add their own findings.
+These are examples. The netlist lint has 35 rules and the schematic lint has 23. The analyses and the log reader add their own findings.
 
 An agent can also write a script for each step. The tools differ from such a script:
 
-- **Tests cover them.** Each file reader is tested against 418 recorded inputs on two LTspice builds. Each reply is tested against its schema.
+- **Tests cover them.** Each file reader is tested against 776 recorded inputs on two LTspice builds. Each reply is tested against its schema.
 - **They connect.** A call returns an id, and the next call uses that id. The Python API reads the same records.
 - **They use little context.** A call is about 50 tokens. A reply omits empty fields. Long data stays on disk, and a later call reads it by its id.
 - **They stay.** A later session uses the same tools and the same stored results. It does not write the script again.
