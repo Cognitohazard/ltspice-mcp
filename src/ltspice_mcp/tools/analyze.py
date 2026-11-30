@@ -1802,7 +1802,7 @@ def _log_precision_observations(records: list[Record]) -> list[Observation]:
 #: ``coverage`` (a check that did not run, or a part not read) and a ``value``
 #: (a fact about the data the number was read from: constant over the window,
 #: not finite, corners merged at this sweep density).
-_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value"})
+_LIFTED_KINDS = frozenset({"reconciliation", "coverage", "value", "provenance"})
 
 #: The kinds that stay in the row's value, and why: what a reply leaves out
 #: with the value does not change what its numbers mean.

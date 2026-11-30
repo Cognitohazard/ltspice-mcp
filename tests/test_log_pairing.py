@@ -28,6 +28,7 @@ from spicelib.simulators.ltspice_simulator import LTspice
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import services, wsl
 from ltspice_mcp.lib.log_pairing import PREFIX_AGREES_FROM, pair_log
+from ltspice_mcp.lib.parser_capture import CapturedInputs, parser_cache_key
 from ltspice_mcp.lib.parser_worker import parse_request
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -63,7 +64,7 @@ def _off(config: ServerConfig) -> SessionState:
 # The rule
 # --------------------------------------------------------------------------
 
-_LONG = "C:\\Users\\someone\\Documents\\projects\\filters\\second_order\\variants\\"
+_LONG = "D:\\designs\\shared\\archive\\projects\\filters\\second_order\\variants\\"
 
 
 @pytest.mark.parametrize(
@@ -114,6 +115,28 @@ def test_known_miss_titles_that_differ_only_outside_printable_ascii_agree():
     character as ``?`` or drop it, so such characters are not compared."""
     pairing = pair_log("* filtre à 3 kHz", "ltspice", "Circuit: * filtre é 3 kHz\n", enabled=True)
     assert pairing.status == "agrees"
+
+
+def test_a_log_that_names_several_runs_agrees_with_any_of_them():
+    """A log that holds more than one ``Circuit:`` line agrees with a raw that
+    any of them names, and otherwise names the first it gives."""
+    log = "Circuit: * first deck\nstuff\nCircuit: * second deck\n"
+    assert pair_log("* second deck", "ltspice", log, enabled=True).status == "agrees"
+    other = pair_log("* third deck", "ltspice", log, enabled=True)
+    assert (other.status, other.log_names) == ("other_run", "* first deck")
+
+
+def test_whether_the_log_is_checked_is_part_of_the_parse_cache_key():
+    """A capture parsed with the check on and with it off are two answers, so
+    the cache never gives one for the other."""
+    captured = CapturedInputs(files=(), absent=())
+    keys = {
+        parser_cache_key(
+            captured, dialect=None, producing_dialect=None, limits={}, check_log_pairing=check
+        )
+        for check in (True, False)
+    }
+    assert len(keys) == 2
 
 
 def test_the_check_off_and_a_simulator_outside_the_check_are_not_checked():
@@ -309,6 +332,9 @@ async def test_a_stepped_op_keeps_its_steps_and_gives_no_measurement_of_another_
         codes = _codes(reply)
         assert codes["measurements_not_read"]["evidence"]["reason"] == "log_of_another_run"
         assert "log_of_another_run" in codes
+        assert {row["value"]["diagnostics_coverage"] for row in rows} == {
+            "log_of_another_run"
+        }, route
         text = json.dumps(reply)
         assert "printed_once" not in text and "param_v" not in text, (route, text)
 

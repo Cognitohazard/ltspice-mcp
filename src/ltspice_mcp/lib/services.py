@@ -30,7 +30,14 @@ from ltspice_mcp.errors import (
 )
 from ltspice_mcp.lib import recent, stored_values
 from ltspice_mcp.lib.decoded_log import DecodedLog
-from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw, RawData, steps_held
+from ltspice_mcp.lib.decoded_raw import (
+    DecodedPlot,
+    DecodedRaw,
+    RawData,
+    stepped,
+    steps_held,
+)
+from ltspice_mcp.lib.decoded_raw import steps_unvalued as _steps_unvalued
 from ltspice_mcp.lib.experiment_types import (
     TERMINAL_CASE_STATUSES,
     CaseSteps,
@@ -561,6 +568,19 @@ def coarse_waveform(source: AnalysisSource, raw: DecodedRaw) -> dict[str, float]
     return coarse_compressed_waveform(raw, max_step=deck_tran_max_step(source.netlist))
 
 
+def pairing_observations(
+    source: AnalysisSource, logs: DecodedLog, *, reads_log: bool
+) -> list[dict[str, Any]]:
+    """What a read of ``source`` says of whether ``logs`` is its raw's run's
+    log (``result_observations.log_pairing_observation``): nothing, or one
+    observation. ``reads_log`` is whether the reply takes something from
+    the log."""
+    found = log_pairing_observation(
+        logs.pairing, source.log, reads_log=reads_log, trusted=source.trusted_job_artifact
+    )
+    return [] if found is None else [dict(found)]
+
+
 def read_observations(
     source: AnalysisSource, raw: DecodedRaw, *, reads_log: bool = False
 ) -> tuple[dict[str, Any], ...]:
@@ -580,14 +600,13 @@ def read_observations(
     """
     observations = list(source.observations)
     if raw.logs is not None:
-        pairing = log_pairing_observation(
-            raw.logs.pairing,
-            source.log,
-            reads_log=reads_log or raw.descriptor.step_status != "unstepped",
-            trusted=source.trusted_job_artifact,
+        observations.extend(
+            pairing_observations(
+                source,
+                raw.logs,
+                reads_log=reads_log or stepped(raw.descriptor),
+            )
         )
-        if pairing is not None:
-            observations.append(dict(pairing))
     found = None if source.window is not None else coarse_waveform(source, raw)
     case_id = (source.identity or {}).get("case_id")
     label = str(case_id) if case_id else (source.raw.name if source.raw else "this run")
@@ -1687,9 +1706,9 @@ def steps_unvalued(raw: DecodedRaw) -> str | None:
     """Why ``raw``'s steps carry no values to name one by, or None when they
     do or the plot is unstepped: its log is another run's, so a step named by
     its value is refused with this (``recipes.StepSelector.pick``)."""
-    if raw.descriptor.step_status != "log_of_other_run":
-        return None
-    return raw_steps_held(raw).not_established
+    return _steps_unvalued(
+        raw.descriptor, other_run=raw.logs.pairing.other_run if raw.logs else None
+    )
 
 
 async def load_logs(source: AnalysisSource, state: SessionState) -> DecodedLog:

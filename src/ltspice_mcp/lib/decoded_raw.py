@@ -342,6 +342,23 @@ def unresolved_steps_reason(
     return "Step boundaries are unresolved; this plot supports inventory only"
 
 
+def stepped(descriptor: PlotDescriptor) -> bool:
+    """Whether the plot ``descriptor`` describes is stepped, so that its
+    steps take their values from the log beside it."""
+    return descriptor.step_status != "unstepped"
+
+
+def steps_unvalued(
+    descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
+) -> str | None:
+    """Why the steps of the plot ``descriptor`` describes carry no values to
+    name one by, or None when they do or the plot is unstepped: its log is
+    another run's (:func:`steps_held` words why)."""
+    if descriptor.step_status != "log_of_other_run":
+        return None
+    return steps_held(descriptor, other_run=other_run).not_established
+
+
 def steps_held(
     descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
 ) -> CaseSteps:

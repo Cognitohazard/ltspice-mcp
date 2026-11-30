@@ -191,7 +191,6 @@ def _error_context(log_path: Path) -> str:
     return excerpt
 
 
-
 def _other_run(captured: CapturedInputs, pairing: LogPairing) -> dict[str, Any]:
     """The decoded log of another run's log: every section refused, naming
     both runs and the fix, and nothing read from it."""
