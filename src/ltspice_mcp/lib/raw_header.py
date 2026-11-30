@@ -47,6 +47,7 @@ class RawHoldsNoPointError(RawHeaderError):
     """
 
     parser_code = "raw_holds_no_point"
+    parser_keeps = True
 
 
 class RawHoldsNoSignalError(RawHoldsNoPointError):
@@ -71,6 +72,7 @@ class RawTooLargeError(RawLimitError):
     """
 
     parser_code = "too_large"
+    parser_keeps = True
 
     def __init__(self, numeric_bytes: int, limit: int, *, chosen: bool) -> None:
         # A whole file's count stops at the plot that crosses the limit.
@@ -94,6 +96,7 @@ class RawTooLargeToDecodeError(RawLimitError):
     """
 
     parser_code = "too_large_to_decode"
+    parser_keeps = True
 
     def __init__(self, held: int, limit: int, *, point_ordered: bool) -> None:
         if point_ordered:

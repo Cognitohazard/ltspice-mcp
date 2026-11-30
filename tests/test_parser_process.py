@@ -690,7 +690,9 @@ def test_stdio_setup_failure_confirms_no_child_and_allows_fresh_worker(
     _assert_gone([reply.worker_pid])
 
 
-def test_exec_failure_keeps_unconfirmed_service_admission(state_no_sim, work_dir, monkeypatch):
+def test_exec_failure_keeps_unconfirmed_service_admission(
+    state_no_sim, work_dir, monkeypatch, fresh_parser
+):
     from ltspice_mcp.lib import services
     from ltspice_mcp.lib.result_cache import ParserCleanupError
 

@@ -122,7 +122,9 @@ def test_same_stamp_rewrite_and_companion_presence_bind_content(
     )
 
 
-def test_reads_reuse_the_sessions_parser_process(state_no_sim, work_dir, monkeypatch):
+def test_reads_reuse_the_sessions_parser_process(
+    state_no_sim, work_dir, monkeypatch, fresh_parser
+):
     """Two reads of different content: one parser process serves both."""
     spawned = []
     popen = parser_process.subprocess.Popen

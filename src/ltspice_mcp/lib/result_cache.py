@@ -29,7 +29,11 @@ import numpy as np
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
 from ltspice_mcp.lib.parser_capture import EXISTING_CACHE_KEYS
-from ltspice_mcp.lib.parser_process import ParserProcessLimits, WarmParser
+from ltspice_mcp.lib.parser_process import (
+    ParserProcessLimits,
+    WarmParser,  # noqa: TID251 - the type of the shared parser a session holds
+    shared_parser,
+)
 from ltspice_mcp.lib.store import is_sha256
 
 RESULT_CACHE_BYTES = 512 * 1024 * 1024
@@ -200,18 +204,21 @@ class ResultCache:
             while len(self._stamps) > STAMP_ENTRIES:
                 self._stamps.popitem(last=False)
 
-    def warm_parser(self, limits: ParserProcessLimits, cwd: Path) -> WarmParser:
-        """The parser tree this session keeps between calls, made on first use."""
+    def warm_parser(self, limits: ParserProcessLimits) -> WarmParser:
+        """The process's shared parser tree, counted as used by this session
+        from its first call until ``close_parser``."""
         with self._lock:
             if self._warm is None:
-                self._warm = WarmParser(limits, cwd)
+                self._warm = shared_parser(limits)
+                self._warm.use()
             return self._warm
 
     def close_parser(self) -> bool:
-        """Close the kept parser tree; True once it is confirmed gone."""
+        """Release this session's use of the shared parser tree; the last
+        session's release closes it. True once nothing unconfirmed is left."""
         with self._lock:
             warm, self._warm = self._warm, None
-        return warm.close() if warm is not None else True
+        return warm.release() if warm is not None else True
 
     def retain_parser_slot(self, directory: Path, *, worker_pid: int | None = None) -> None:
         """Keep admission closed when the active call cannot confirm tree exit."""

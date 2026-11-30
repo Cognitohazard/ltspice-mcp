@@ -64,6 +64,7 @@ class WindowRefusedError(ValueError):
     """
 
     parser_code = "window_refused"
+    parser_keeps = True
 
 
 @dataclass(frozen=True)

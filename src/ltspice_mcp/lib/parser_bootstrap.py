@@ -515,6 +515,60 @@ def _request(packet: bytes, size: int) -> tuple[dict[str, Any], Path]:
     return request, directory
 
 
+def _held() -> int | None:
+    """This process's memory as its limit counts it: the address space on Linux
+    and macOS, the private commit on Windows; None when it cannot be read."""
+    try:
+        if sys.platform == "linux":
+            with open("/proc/self/status", "rb") as status:
+                for line in status:
+                    if line.startswith(b"VmSize:"):
+                        return int(line.split()[1]) * 1024
+            return None
+        if sys.platform == "darwin":
+            return _darwin_base()
+        if sys.platform == "win32":
+            class Counters(ctypes.Structure):
+                _fields_ = [
+                    ("cb", ctypes.c_ulong),
+                    ("PageFaultCount", ctypes.c_ulong),
+                    *((name, ctypes.c_size_t) for name in (
+                        "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                        "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                        "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                        "PrivateUsage",
+                    )),
+                ]
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel32.K32GetProcessMemoryInfo.argtypes = [
+                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong
+            ]
+            kernel32.K32GetProcessMemoryInfo.restype = ctypes.c_int
+            counters = Counters()
+            counters.cb = ctypes.sizeof(Counters)
+            if not kernel32.K32GetProcessMemoryInfo(
+                kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb
+            ):
+                return None
+            return int(counters.PrivateUsage)
+    except Exception:
+        return None
+    return None
+
+
+def _memory(baseline: list[int | None]) -> dict[str, Any]:
+    """A reply's pid and memory figures: what the worker holds now, and on its
+    first reply the baseline a kept worker is measured against."""
+    held = _held()
+    figures: dict[str, Any] = {"pid": os.getpid(), "held": held}
+    if not baseline:
+        baseline.append(held)
+        figures["baseline"] = held
+    return {name: value for name, value in figures.items() if value is not None}
+
+
 def _decoder(
     directory: Path | None,
     memory: int,
@@ -544,6 +598,7 @@ def _decoder(
     os.close(silent)
     worker = None
     first = True
+    baseline: list[int | None] = []
     while True:
         call_directory = directory
         try:
@@ -569,9 +624,13 @@ def _decoder(
             return 0
         except BaseException as error:
             _error(call_directory, error, errors)
+            if getattr(type(error), "parser_keeps", False) is True:
+                # A refusal the worker classified leaves it as clean as before.
+                _reply(replies, {"status": "refused", **_memory(baseline)})
+                continue
             _reply(replies, {"status": "error", "pid": os.getpid()})
             return 1
-        _reply(replies, {"status": "done", "pid": os.getpid()})
+        _reply(replies, {"status": "done", **_memory(baseline)})
 
 
 def _reap_tree(child: subprocess.Popen[bytes], grace: float) -> bool:

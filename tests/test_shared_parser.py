@@ -1,0 +1,680 @@
+"""One kept parser tree per process: its sessions share it, one call at a time.
+
+The tests through ``services`` read with the real worker; the ones of a bare
+``WarmParser`` run a fixture worker whose modes hold a call open, fail it in a
+chosen way or grow the worker, so each way a call can end is seen at the tree.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import psutil
+import pytest
+
+from ltspice_mcp.errors import PathSecurityError, ResultError, ResultHoldsNoPointError
+from ltspice_mcp.lib import parser_process, parser_service, services
+from ltspice_mcp.lib.parser_process import (
+    JsonValue,
+    ParserProcessError,
+    ParserProcessLimits,
+    WarmParser,
+)
+from ltspice_mcp.lib.store import parser_file_in
+from ltspice_mcp.state import SessionState
+from tests import parser_refusal
+from tests.conftest import LIVENESS_S, process_running, stage_recorded_fixture, wait_until
+from tests.test_parser_service import source, write_raw
+
+_FIXTURE = """
+import json, os, struct, subprocess, sys, time
+from pathlib import Path
+from ltspice_mcp.lib.store import parser_file_in
+
+_HELD = []
+
+class Refused(ValueError):
+    parser_keeps = True
+
+def _ok(work_dir):
+    parser_file_in(work_dir, "array_0000.bin").write_bytes(struct.pack("<d", 2 / 3))
+    parser_file_in(work_dir, "result.json").write_text(json.dumps({
+        "value": 2 / 3, "array": "array_0000.bin", "pid": os.getpid(),
+    }), encoding="utf-8")
+
+def parse_request(request, work_dir):
+    mode = request.get("mode", "ok")
+    if mode in ("gate", "write"):
+        parser_file_in(work_dir, "started.json").write_text(
+            json.dumps({"pid": os.getpid()}), encoding="utf-8")
+    if mode == "gate":
+        while not parser_file_in(work_dir, "release").exists():
+            time.sleep(0.01)
+        mode = request.get("then", "ok")
+    if mode == "write":
+        for n in range(1000000):
+            parser_file_in(work_dir, f"spill_{n}.bin").write_bytes(b"x")
+            time.sleep(0.005)
+    if mode == "hold":
+        _HELD.append(bytearray(request["bytes"]))
+    if mode == "crash":
+        with open("attempts.txt", "a", encoding="utf-8") as attempts:
+            attempts.write(f"{os.getpid()}\\n")
+        os._exit(17)
+    if mode == "stray":
+        subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=os.name != "nt",
+        )
+    if mode == "memory":
+        bytearray(1024 * 1024 * 1024)
+    if mode == "error":
+        raise ValueError("broken")
+    if mode == "refuse":
+        raise Refused("refused before reading")
+    _ok(work_dir)
+"""
+
+
+class _Arrivals(threading.Condition):
+    """A warm parser's lock that names each thread that came to it, so a test
+    knows a second caller reached the parser while the first call runs."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.arrived: set[str] = set()
+
+    def __enter__(self) -> bool:
+        self.arrived.add(threading.current_thread().name)
+        return super().__enter__()
+
+
+def _limits(memory_bytes: int = 128 * 1024 * 1024) -> ParserProcessLimits:
+    return ParserProcessLimits(
+        memory_bytes=memory_bytes,
+        request_bytes=65536,
+        metadata_bytes=4096,
+        error_bytes=1024,
+        cleanup_grace_s=LIVENESS_S,
+    )
+
+
+class _Fixture:
+    """A warm parser running the fixture worker, and a maker of its calls."""
+
+    def __init__(self, home: Path, limits: ParserProcessLimits) -> None:
+        self.home = home
+        self.parser = WarmParser(limits, home, _worker_module="parser_fixture")
+        self.lock = _Arrivals()
+        self.parser._lock = self.lock
+        self._calls = iter(range(1000))
+
+    def directory(self) -> Path:
+        directory = self.home.parent / f"call-{next(self._calls)}"
+        directory.mkdir()
+        return directory
+
+    def call(self, request: dict[str, JsonValue], directory: Path | None = None, **kwargs: Any):
+        kwargs.setdefault("deadline", time.monotonic() + LIVENESS_S)
+        return self.parser.call(
+            request,
+            work_dir=directory or self.directory(),
+            cancel=kwargs.pop("cancel", None),
+            **kwargs,
+        )
+
+    @property
+    def pid(self) -> int | None:
+        tree = self.parser._tree
+        return tree.worker_pid if tree is not None else None
+
+
+def _fixture(tmp_path: Path, limits: ParserProcessLimits) -> _Fixture:
+    if parser_refusal.REFUSAL is not None:
+        pytest.skip(parser_refusal.REASON)
+    home = tmp_path / "warm"
+    home.mkdir()
+    parser_file_in(home, "parser_fixture.py").write_text(_FIXTURE, encoding="utf-8")
+    return _Fixture(home, limits)
+
+
+@pytest.fixture
+def warm(tmp_path: Path) -> Iterator[_Fixture]:
+    fixture = _fixture(tmp_path, _limits())
+    yield fixture
+    fixture.parser.close()
+
+
+class _Reader(threading.Thread):
+    """A call on its own thread, holding what it returned or raised."""
+
+    def __init__(self, name: str, call: Callable[[], Any]) -> None:
+        super().__init__(name=name, daemon=True)
+        self._call = call
+        self.result: Any = None
+        self.error: BaseException | None = None
+
+    def run(self) -> None:
+        try:
+            self.result = self._call()
+        except BaseException as exc:
+            self.error = exc
+
+
+def _started(directory: Path) -> int:
+    """The worker pid a held call wrote when it started."""
+    return json.loads(parser_file_in(directory, "started.json").read_text(encoding="utf-8"))["pid"]
+
+
+def _gated(fixture: _Fixture, then: str = "ok") -> tuple[_Reader, Path, int]:
+    """A call held open in the worker until the test releases it, and its worker."""
+    directory = fixture.directory()
+    reader = _Reader("reader-a", lambda: fixture.call({"mode": "gate", "then": then}, directory))
+    reader.start()
+    wait_until(
+        lambda: parser_file_in(directory, "started.json").exists(),
+        what="the gated call to start in the worker",
+    )
+    return reader, directory, _started(directory)
+
+
+def _joined(readers: list[_Reader], gate: Path) -> None:
+    """Join every reader; a reader still running then releases the gate and
+    fails the test, so a caller that cannot give up its wait does not hang it."""
+    for reader in readers:
+        reader.join(LIVENESS_S)
+    stuck = [reader.name for reader in readers if reader.is_alive()]
+    if stuck:
+        parser_file_in(gate, "release").write_text("", encoding="ascii")
+        for reader in readers:
+            reader.join(LIVENESS_S)
+        pytest.fail(f"{stuck} still waited for the call in flight past their own deadline")
+
+
+def _worker_pid(state: SessionState) -> int | None:
+    """The worker of the parser tree this session reads through, if one runs."""
+    warm = state.results._warm
+    tree = warm._tree if warm is not None else None
+    return tree.worker_pid if tree is not None else None
+
+
+def _session(config, tmp_path_factory, name: str) -> SessionState:
+    """Another session of this process, sandboxed to a folder of its own."""
+    folder = tmp_path_factory.mktemp(name)
+    return SessionState.create(
+        replace(
+            config,
+            working_dir=folder,
+            allowed_paths=[folder],
+            config_path=folder.parent / f"{folder.name}.ltspice-mcp.toml",
+        ),
+        available={},
+    )
+
+
+# Memory, deadlines and crashes of a kept tree.
+
+
+def test_a_memory_limit_while_a_second_call_waits_ends_only_the_first(warm):
+    first, gate, pid = _gated(warm, then="memory")
+    second = _Reader("reader-b", lambda: warm.call({}))
+    second.start()
+    wait_until(lambda: "reader-b" in warm.lock.arrived, what="the second call to reach the parser")
+    parser_file_in(gate, "release").write_text("", encoding="ascii")
+    _joined([first, second], gate)
+    assert isinstance(first.error, ParserProcessError)
+    assert first.error.code == "memory_limit"
+    assert first.error.reaped
+    assert second.error is None
+    assert second.result.metadata["value"] == pytest.approx(2 / 3)
+    assert second.result.worker_pid not in (None, pid)
+    assert not process_running(pid)
+
+
+def test_a_deadline_while_a_kept_worker_writes_files_reaps_it_before_the_reply(
+    warm, parser_deadline_passed
+):
+    directory = warm.directory()
+    reader = _Reader("reader-a", lambda: warm.call({"mode": "write"}, directory))
+    reader.start()
+    wait_until(
+        lambda: len(list(directory.glob("spill_*.bin"))) >= 3,
+        what="the worker to be writing files",
+    )
+    pid = _started(directory)
+    parser_deadline_passed.set()
+    reader.join(LIVENESS_S)
+    assert not reader.is_alive()
+    assert isinstance(reader.error, ParserProcessError)
+    assert reader.error.code == "deadline"
+    assert reader.error.reaped
+    assert not process_running(pid)
+    written = len(list(directory.glob("spill_*.bin")))
+    parser_deadline_passed.clear()
+    assert warm.call({}).worker_pid != pid
+    assert len(list(directory.glob("spill_*.bin"))) == written
+
+
+def test_an_idle_worker_that_died_is_replaced_for_the_next_read(
+    state_no_sim, work_dir, fresh_parser
+):
+    """The tree's worker is killed between reads: the next read is served by a
+    new worker, with no error."""
+    services.load_raw_sync(source(write_raw(work_dir / "one.raw", 1.0), state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    assert pid is not None
+    tree = state_no_sim.results._warm._tree
+    psutil.Process(pid).kill()
+    wait_until(
+        lambda: tree.process.poll() is not None or getattr(tree, "closed_replies", False),
+        what="the tree to see its worker gone",
+    )
+    raw = services.load_raw_sync(
+        source(write_raw(work_dir / "two.raw", 2.0), state_no_sim), state_no_sim
+    )
+    assert raw.get_wave("v(out)")[0] == 2
+    assert _worker_pid(state_no_sim) not in (None, pid)
+
+
+def test_a_worker_that_dies_after_the_request_is_written_fails_that_call(warm):
+    """No retry: a death after the request is sent is the call's failure."""
+    warm.call({})
+    with pytest.raises(ParserProcessError) as crashed:
+        warm.call({"mode": "crash"})
+    assert crashed.value.code == "worker_crashed"
+    attempts = (warm.home / "attempts.txt").read_text(encoding="utf-8").split()
+    assert len(attempts) == 1
+    assert warm.call({}).worker_pid != int(attempts[0])
+
+
+# Sessions and threads sharing the tree.
+
+
+def test_two_threads_of_one_session_read_one_file_on_one_worker(state_no_sim, work_dir):
+    path = write_raw(work_dir / "shared.raw", 3.0)
+    selected = source(path, state_no_sim)
+    services.load_raw_sync(source(write_raw(work_dir / "warmup.raw"), state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    barrier = threading.Barrier(2)
+
+    def read():
+        barrier.wait(LIVENESS_S)
+        return services.load_raw_sync(selected, state_no_sim)
+
+    readers = [_Reader(f"reader-{n}", read) for n in range(2)]
+    for reader in readers:
+        reader.start()
+    for reader in readers:
+        reader.join(LIVENESS_S)
+    assert [reader.error for reader in readers] == [None, None]
+    assert [reader.result.get_wave("v(out)")[0] for reader in readers] == [3, 3]
+    assert _worker_pid(state_no_sim) == pid
+
+
+def test_two_sessions_read_through_one_worker_in_turn(
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser
+):
+    other = _session(config, tmp_path_factory, "other")
+    first = services.load_raw_sync(
+        source(write_raw(work_dir / "a.raw", 1.0), state_no_sim), state_no_sim
+    )
+    other_path = write_raw(other.config.working_dir / "b.raw", 2.0)
+    second = services.load_raw_sync(source(other_path, other), other)
+    assert first.get_wave("v(out)")[0] == 1
+    assert second.get_wave("v(out)")[0] == 2
+    assert other.results._warm is state_no_sim.results._warm
+    assert _worker_pid(other) == _worker_pid(state_no_sim) is not None
+
+
+def test_a_waiting_call_gives_up_at_its_own_deadline_or_cancel(warm):
+    """The call in flight keeps its worker; the ones waiting for it end on
+    their own deadline or cancel, as calls that were never sent."""
+    first, gate, pid = _gated(warm)
+    late = _Reader("reader-b", lambda: warm.call({}, deadline=time.monotonic() + 0.5))
+    cancel = threading.Event()
+    cancelled = _Reader("reader-c", lambda: warm.call({}, cancel=cancel))
+    late.start()
+    cancelled.start()
+    wait_until(
+        lambda: {"reader-b", "reader-c"} <= warm.lock.arrived,
+        what="both calls to reach the parser",
+    )
+    cancel.set()
+    _joined([late, cancelled], gate)
+    assert isinstance(late.error, ParserProcessError)
+    assert (late.error.code, late.error.reaped) == ("deadline", True)
+    assert isinstance(cancelled.error, ParserProcessError)
+    assert (cancelled.error.code, cancelled.error.reaped) == ("cancelled", True)
+    assert process_running(pid)
+    parser_file_in(gate, "release").write_text("", encoding="ascii")
+    _joined([first], gate)
+    assert first.error is None
+    assert first.result.worker_pid == pid
+    assert warm.call({}).worker_pid == pid
+
+
+def test_a_session_reads_only_what_its_own_sandbox_admits(
+    state_no_sim, config, tmp_path_factory, work_dir
+):
+    other = _session(config, tmp_path_factory, "other")
+    path = write_raw(work_dir / "mine.raw", 4.0)
+    mine = services.load_raw_sync(source(path, state_no_sim), state_no_sim)
+    with pytest.raises(PathSecurityError):
+        services.load_raw_sync(source(path, other), other)
+    copy = other.config.working_dir / "mine.raw"
+    copy.write_bytes(path.read_bytes())
+    theirs = services.load_raw_sync(source(copy, other), other)
+    assert theirs is not mine
+    assert theirs.get_wave("v(out)")[0] == 4
+    assert other.results.entry_count == 1
+    assert _worker_pid(other) == _worker_pid(state_no_sim)
+
+
+def test_a_file_changed_between_reads_is_read_again_by_the_kept_worker(
+    state_no_sim, work_dir, unsettled_stamps
+):
+    path = write_raw(work_dir / "changed.raw", 1.0)
+    selected = source(path, state_no_sim)
+    assert services.load_raw_sync(selected, state_no_sim).get_wave("v(out)")[0] == 1
+    pid = _worker_pid(state_no_sim)
+    write_raw(path, 2.0)
+    assert services.load_raw_sync(selected, state_no_sim).get_wave("v(out)")[0] == 2
+    assert _worker_pid(state_no_sim) == pid
+
+
+def _fds(pid: int) -> set[str]:
+    folder = Path(f"/proc/{pid}/fd")
+    return {os.readlink(folder / name) for name in os.listdir(folder)}
+
+
+def test_reads_through_a_kept_worker_equal_reads_through_a_new_one(
+    state_no_sim, config, tmp_path_factory, work_dir
+):
+    """A, B and A again, read by two sessions through one worker, match what a
+    new worker reads; on Linux the worker holds no more files after them."""
+    other = _session(config, tmp_path_factory, "other")
+    a = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+    other_a = other.config.working_dir / a.name
+    other_a.write_bytes(a.read_bytes())
+    b = write_raw(other.config.working_dir / "b.raw", 5.0)
+    first = services.load_raw_sync(source(a, state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    assert pid is not None
+    before = _fds(pid) if sys.platform == "linux" else None
+    second = services.load_raw_sync(source(b, other), other)
+    third = services.load_raw_sync(source(other_a, other), other)
+    assert _worker_pid(other) == pid
+    if before is not None:
+        assert _fds(pid) == before
+    assert state_no_sim.results._warm.close()
+    fresh = _session(config, tmp_path_factory, "fresh")
+    fresh_a = fresh.config.working_dir / a.name
+    fresh_a.write_bytes(a.read_bytes())
+    fresh_b = fresh.config.working_dir / b.name
+    fresh_b.write_bytes(b.read_bytes())
+    new_a = services.load_raw_sync(source(fresh_a, fresh), fresh)
+    new_b = services.load_raw_sync(source(fresh_b, fresh), fresh)
+    assert _worker_pid(fresh) not in (None, pid)
+    for kept, new in ((first, new_a), (second, new_b), (third, new_a)):
+        assert kept.get_trace_names() == new.get_trace_names()
+        assert kept.raw_params == new.raw_params
+        for name in kept.get_trace_names():
+            np.testing.assert_array_equal(kept.get_wave(name), new.get_wave(name))
+
+
+# What a kept tree outlives, and what ends it.
+
+
+def _too_large(path: Path) -> Path:
+    points = parser_service.NUMERIC_BYTES // 8 + 1
+    path.write_bytes(
+        (
+            "Title: too large\nDate: recorded\nCommand: ngspice-42\n"
+            "Plotname: Transient Analysis\nFlags: real\nNo. Variables: 1\n"
+            f"No. Points: {points}\nVariables:\n\t0\ttime\ttime\nBinary:\n"
+        ).encode("ascii")
+    )
+    return path
+
+
+def _refused(code: str, work_dir: Path, state: SessionState, monkeypatch) -> Any:
+    path = write_raw(work_dir / f"{code}.raw", 6.0)
+    selected = source(path, state)
+    if code == "signals_not_found":
+        return replace(selected, signals=("v(nowhere)",))
+    if code == "window_refused":
+        return replace(selected, window=(0.0, 1.0))
+    if code == "raw_holds_no_point":
+        path.write_bytes(b"")
+        return selected
+    if code == "too_large":
+        return source(_too_large(path), state)
+    monkeypatch.setattr(parser_service, "DECODE_BYTES", 1)
+    return replace(selected, signals=("v(out)",))
+
+
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        ("signals_not_found", ResultError),
+        ("window_refused", ResultError),
+        ("raw_holds_no_point", ResultHoldsNoPointError),
+        ("too_large", ResultError),
+        ("too_large_to_decode", ResultError),
+    ],
+)
+def test_a_refusal_the_worker_classified_keeps_its_worker(
+    state_no_sim, work_dir, monkeypatch, fresh_parser, code, error
+):
+    services.load_raw_sync(source(write_raw(work_dir / "good.raw"), state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    assert pid is not None
+    refused = _refused(code, work_dir, state_no_sim, monkeypatch)
+    with pytest.raises(error) as raised:
+        services.load_raw_sync(refused, state_no_sim)
+    assert isinstance(raised.value.__cause__, ParserProcessError)
+    assert raised.value.__cause__.code == code
+    assert _worker_pid(state_no_sim) == pid
+    monkeypatch.undo()
+    after = services.load_raw_sync(
+        source(write_raw(work_dir / "after.raw", 7.0), state_no_sim), state_no_sim
+    )
+    assert after.get_wave("v(out)")[0] == 7
+    assert _worker_pid(state_no_sim) == pid
+
+
+def test_a_request_the_worker_refuses_keeps_its_worker(tmp_path):
+    if parser_refusal.REFUSAL is not None:
+        pytest.skip(parser_refusal.REASON)
+    parser = WarmParser(parser_service.PROCESS_LIMITS, tmp_path)
+    try:
+        pids = []
+        for n in range(2):
+            directory = tmp_path / f"call-{n}"
+            directory.mkdir()
+            with pytest.raises(ParserProcessError) as refused:
+                parser.call(
+                    {"version": 2},
+                    work_dir=directory,
+                    deadline=time.monotonic() + LIVENESS_S,
+                    cancel=None,
+                )
+            assert refused.value.code == "worker_error"
+            assert "Unsupported parser request shape" in str(refused.value)
+            assert parser._tree is not None
+            pids.append(parser._tree.worker_pid)
+        assert pids[0] == pids[1]
+    finally:
+        assert parser.close()
+
+
+def test_a_fixture_refusal_keeps_its_worker(warm):
+    pid = warm.call({}).worker_pid
+    with pytest.raises(ParserProcessError) as refused:
+        warm.call({"mode": "refuse"})
+    assert "refused before reading" in str(refused.value)
+    assert warm.call({}).worker_pid == pid
+
+
+@pytest.mark.parametrize("ending", ["memory", "error", "deadline", "cancel"])
+def test_a_call_that_ends_any_other_way_ends_its_worker(warm, parser_deadline_passed, ending):
+    pid = warm.call({}).worker_pid
+    if ending in ("memory", "error"):
+        with pytest.raises(ParserProcessError) as failed:
+            warm.call({"mode": ending})
+        assert failed.value.code == ("memory_limit" if ending == "memory" else "worker_error")
+    else:
+        cancel = threading.Event()
+        directory = warm.directory()
+        reader = _Reader("reader-a", lambda: warm.call({"mode": "gate"}, directory, cancel=cancel))
+        reader.start()
+        wait_until(
+            lambda: parser_file_in(directory, "started.json").exists(),
+            what="the call to start in the worker",
+        )
+        if ending == "deadline":
+            parser_deadline_passed.set()
+        else:
+            cancel.set()
+        reader.join(LIVENESS_S)
+        parser_deadline_passed.clear()
+        assert isinstance(reader.error, ParserProcessError)
+        assert reader.error.code == ("deadline" if ending == "deadline" else "cancelled")
+    assert not process_running(pid)
+    assert warm.call({}).worker_pid not in (None, pid)
+
+
+def test_a_worker_grown_past_its_first_reply_is_retired(tmp_path):
+    """A worker that holds more than an eighth of its limit beyond what it held
+    after its first reply is not as clean as a new one."""
+    fixture = _fixture(tmp_path, _limits(512 * 1024 * 1024))
+    try:
+        pid = fixture.call({}).worker_pid
+        assert fixture.call({"mode": "hold", "bytes": 1024}).worker_pid == pid
+        assert fixture.pid == pid
+        grown = fixture.call({"mode": "hold", "bytes": 96 * 1024 * 1024})
+        assert grown.worker_pid == pid
+        assert grown.metadata["value"] == pytest.approx(2 / 3)
+        assert fixture.pid is None
+        assert not process_running(pid)
+        assert fixture.call({}).worker_pid not in (None, pid)
+    finally:
+        assert fixture.parser.close()
+
+
+def test_a_cancelled_call_ends_its_worker(warm):
+    pid = warm.call({}).worker_pid
+    cancel = threading.Event()
+    directory = warm.directory()
+    reader = _Reader("reader-a", lambda: warm.call({"mode": "gate"}, directory, cancel=cancel))
+    reader.start()
+    wait_until(
+        lambda: parser_file_in(directory, "started.json").exists(),
+        what="the call to start in the worker",
+    )
+    cancel.set()
+    reader.join(LIVENESS_S)
+    assert isinstance(reader.error, ParserProcessError)
+    assert (reader.error.code, reader.error.reaped) == ("cancelled", True)
+    assert not process_running(pid)
+    assert warm.call({}).worker_pid not in (None, pid)
+
+
+# Shutdown, removed folders and unconfirmed closes.
+
+
+def test_a_session_shutting_down_leaves_the_tree_to_the_others(
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser
+):
+    other = _session(config, tmp_path_factory, "other")
+    services.load_raw_sync(source(write_raw(work_dir / "a.raw"), state_no_sim), state_no_sim)
+    services.load_raw_sync(
+        source(write_raw(other.config.working_dir / "b.raw"), other), other
+    )
+    pid = _worker_pid(state_no_sim)
+    assert pid is not None
+    assert state_no_sim.results.close_parser()
+    assert process_running(pid)
+    raw = services.load_raw_sync(
+        source(write_raw(other.config.working_dir / "c.raw", 8.0), other), other
+    )
+    assert raw.get_wave("v(out)")[0] == 8
+    assert _worker_pid(other) == pid
+    assert other.results.close_parser()
+    assert not process_running(pid)
+
+
+def test_the_last_release_waits_for_the_call_in_flight(warm):
+    warm.parser.use()
+    first, gate, pid = _gated(warm)
+    released = _Reader("releaser", warm.parser.release)
+    released.start()
+    wait_until(lambda: "releaser" in warm.lock.arrived, what="the release to reach the parser")
+    assert process_running(pid)
+    parser_file_in(gate, "release").write_text("", encoding="ascii")
+    _joined([first, released], gate)
+    assert first.error is None
+    assert first.result.worker_pid == pid
+    assert released.result is True
+    assert not process_running(pid)
+
+
+def test_a_removed_folder_does_not_stop_the_shared_tree(
+    state_no_sim, config, tmp_path_factory, work_dir, fresh_parser
+):
+    other = _session(config, tmp_path_factory, "other")
+    services.load_raw_sync(source(write_raw(work_dir / "a.raw"), state_no_sim), state_no_sim)
+    pid = _worker_pid(state_no_sim)
+    shutil.rmtree(state_no_sim.store.root)
+    raw = services.load_raw_sync(
+        source(write_raw(other.config.working_dir / "b.raw", 9.0), other), other
+    )
+    assert raw.get_wave("v(out)")[0] == 9
+    assert _worker_pid(other) == pid
+    folder = parser_process._FOLDER[0]
+    shutil.rmtree(folder)
+    warm = other.results._warm
+    assert warm is not None
+    assert warm.close()
+    again = services.load_raw_sync(
+        source(write_raw(work_dir / "c.raw", 10.0), state_no_sim), state_no_sim
+    )
+    assert again.get_wave("v(out)")[0] == 10
+    assert _worker_pid(state_no_sim) not in (None, pid)
+    assert parser_process._FOLDER[0].is_dir()
+
+
+def test_a_stray_process_ends_the_tree(warm):
+    pid = warm.call({}).worker_pid
+    warm.call({"mode": "stray"})
+    assert warm.pid is None
+    assert not process_running(pid)
+    assert warm.call({}).worker_pid not in (None, pid)
+
+
+def test_an_unconfirmed_close_refuses_every_later_call(warm, monkeypatch):
+    close = parser_process.ParserTree.close
+
+    def unconfirmed(tree):
+        assert close(tree)
+        return False
+
+    monkeypatch.setattr(parser_process.ParserTree, "close", unconfirmed)
+    warm.call({})
+    for _ in range(2):
+        with pytest.raises(ParserProcessError) as failed:
+            warm.call({"mode": "stray"})
+        assert (failed.value.code, failed.value.reaped) == ("cleanup_failed", False)
+    monkeypatch.undo()
+    warm.parser._unconfirmed = False
