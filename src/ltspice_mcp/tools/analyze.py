@@ -1237,9 +1237,8 @@ def _raw_observations(
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
                 dropped.append(run.label)
-    if (
-        names := eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
-    ) is not None:
+    names = eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    if names is not None:
         observations.append(Observation.of(names))
     if coarse:
         observations.append(

@@ -406,12 +406,12 @@ class _Scanner:
         if encoding != "utf-8":
             return encoding
         resume = self.handle.tell()
-        budget = self.limits.header_bytes - self.header_bytes + (resume - start)
+        room = self.limits.header_bytes - self.header_bytes + (resume - start)
         self.handle.seek(start)
         window = bytearray()
         end = None
-        while len(window) < budget:
-            chunk = self.handle.read(min(_HEADER_PEEK_BYTES, budget - len(window)))
+        while len(window) < room:
+            chunk = self.handle.read(min(_HEADER_PEEK_BYTES, room - len(window)))
             if not chunk:
                 break
             searched = max(0, len(window) - len(b"values:"))
@@ -423,7 +423,7 @@ class _Scanner:
         self.handle.seek(resume)
         if end is None:
             # The header goes on past what may be read: its complete lines
-            # decide, and the budget refuses the rest.
+            # decide, and the header limit refuses the rest.
             end = window.rfind(b"\n") + 1
         return eight_bit_codec(bytes(window[:end]), encoding)
 

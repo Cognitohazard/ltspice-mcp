@@ -55,15 +55,14 @@ GRID = grid("results-layout")
 #:
 #: Each is one of these causes, read on every route behind it: a plot
 #: led by the stepped source, which ``raw_header.leading_parameters`` does
-#: not take, so it has no stepped kind; XVII's text noise plot, whose
-#: name holds a code page byte the header reader refuses; and XVII's binary
+#: not take, so it has no stepped kind; and XVII's binary
 #: noise plot of a stepped model at one frequency, which carries one record
 #: more than it declares (and which the run row, counting records, reads as
 #: three points). XVII's one-point .op.raw of a transient stepped over a
 #: source is read as a stepped run's .op (``stepped_run_op``),
 #: which names no step. The last on each build is plot_waveform's on the AC
 #: deck.
-KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 148}
+KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 63}
 
 #: What a route answers when the reader behind it refuses the file.
 REFUSED = "refused"
