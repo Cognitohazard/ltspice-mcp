@@ -343,9 +343,10 @@ def unresolved_steps_reason(
 
 
 def stepped(descriptor: PlotDescriptor) -> bool:
-    """Whether the plot ``descriptor`` describes is stepped, so that its
-    steps take their values from the log beside it."""
-    return descriptor.step_status != "unstepped"
+    """Whether the plot ``descriptor`` describes is stepped with its steps'
+    values taken from the log beside it. A kind that keeps its step values in
+    the raw (a stepped ``.op``, ``step_variables``) takes nothing from the log."""
+    return descriptor.step_status != "unstepped" and not descriptor.step_variables
 
 
 def steps_unvalued(

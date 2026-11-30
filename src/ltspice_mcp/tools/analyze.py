@@ -1306,18 +1306,11 @@ def _relay_solve_failures(
             if logs is None:
                 unread.append(run.label)
                 continue
-            if logs.pairing.status == "other_run":
-                # Its log is another run's: ``log_of_another_run`` says so, and
-                # nothing of it is this run's to relay.
-                continue
-            section = logs.section("diagnostics")
-            if section["status"] == "error":
-                raise ResultError(section["error"]["message"])
-            diagnostics = section["value"]
+            lines = _solve_failures_to_relay(logs)
         except ResultError:
             unread.append(run.label)
             continue
-        for line in services.solve_failure_lines(diagnostics):
+        for line in lines:
             grouped.setdefault(diagnostic_collapse_key(line), (line, []))[1].append(run.label)
 
     relayed: list[Observation] = [
@@ -1540,14 +1533,24 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
     )
 
 
+def _solve_failures_to_relay(logs: DecodedLog) -> list[str]:
+    """The solve-failure lines ``_relay_solve_failures`` relays from this log:
+    none from another run's log, which ``log_of_another_run`` names instead.
+    Raises ``ResultError`` when the log's diagnostics could not be read."""
+    if logs.pairing.status == "other_run":
+        return []
+    section = logs.section("diagnostics")
+    if section["status"] == "error":
+        raise ResultError(section["error"]["message"])
+    return services.solve_failure_lines(section["value"])
+
+
 def _relays_solve_failures(logs: DecodedLog) -> bool:
     """Whether ``_relay_solve_failures`` relays a line of this log."""
-    if logs.pairing.status == "other_run":
+    try:
+        return bool(_solve_failures_to_relay(logs))
+    except ResultError:
         return False
-    section = logs.section("diagnostics")
-    return section["status"] != "error" and bool(
-        services.solve_failure_lines(section["value"])
-    )
 
 
 async def _log_pairing_of_rows(

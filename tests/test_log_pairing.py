@@ -112,8 +112,8 @@ def test_a_side_that_names_too_little_is_not_checked(
     assert (pairing.status, pairing.reason) == ("not_checked", reason)
 
 
-def test_known_miss_titles_that_differ_only_outside_printable_ascii_agree():
-    """A known miss, stated in the guide: a codec may write a non-ASCII
+def test_titles_that_differ_only_outside_printable_ascii_agree():
+    """As the guide states: a codec may write a non-ASCII
     character as ``?`` or drop it, so such characters are not compared."""
     pairing = pair_log("* filtre à 3 kHz", "ltspice", "Circuit: * filtre é 3 kHz\n", enabled=True)
     assert pairing.status == "agrees"
@@ -342,6 +342,26 @@ async def test_a_stepped_op_keeps_its_steps_and_gives_no_measurement_of_another_
 
     steps = await asyncio.to_thread(api.load_raw, raw)
     assert [step.get("v") for step in steps.steps] == [1.0, 2.0, 3.0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("recording", "says_not_checked"), [("step_op", False), ("step_tran", True)])
+async def test_a_stepped_read_says_the_pairing_was_not_checked_only_when_its_steps_come_from_the_log(
+    config: ServerConfig, work_dir: Path, recording: str, says_not_checked: bool
+):
+    """With the check off, a read of a stepped ``.op`` takes its steps' values
+    from the raw and nothing from the log, so it says nothing of the pairing;
+    a stepped ``.tran`` names its steps by the log's ``.step`` values, so it
+    says the pairing was not checked."""
+    state = _off(config)
+    raw = _stage(
+        work_dir, ("ltspice26", f"raw/{recording}.raw"), ("ltspice26", f"raw/{recording}.log")
+    )
+    reply = await dispatched(
+        state, "inspect", queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
+    )
+    [result] = reply["results"]
+    assert ("log_pairing_not_checked" in _codes(result["data"])) is says_not_checked, result
 
 
 @pytest.mark.asyncio

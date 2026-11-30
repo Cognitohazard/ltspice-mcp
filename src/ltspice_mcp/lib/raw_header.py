@@ -780,11 +780,12 @@ def first_plot_names(
     whether that log is the raw's (``log_pairing.pair_log``) without decoding
     the raw. The simulator is the one a decoding read of the raw takes
     (``_resolve_dialect``, from the arguments, the ``Command`` field or the
-    layout of the first plot), None when that cannot be told: the header
-    after the title cannot be read, or nothing names one simulator.
+    layout of the first plot), None when that cannot be told: the variable
+    rows cannot be read, or nothing names one simulator.
 
     Raises:
-        RawHeaderError: The file opens with no readable ``Title:`` line.
+        RawHeaderError: The file opens with no readable ``Title:`` line, or
+            its header ends before the ``Variables:`` line.
         OSError: The file cannot be read.
     """
     explicit = _dialect_argument(dialect, "dialect")

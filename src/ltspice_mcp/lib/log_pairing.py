@@ -11,10 +11,10 @@ builds).
 
 :func:`pair_log` is the one answer to the question, and only the parser worker
 calls it, once for each capture that holds a raw and a log
-(``parser_worker.parse_request``). Its known misses: two LTspice XVII decks
-with the same first line agree, titles that differ only in characters outside
-printable ASCII agree, and the same deck run again with other step values
-agrees.
+(``parser_worker.parse_request``). The names cannot tell apart two LTspice
+XVII decks with the same first line, titles that differ only in characters
+outside printable ASCII, or the same deck run again with other step values:
+each such pair agrees.
 """
 
 from __future__ import annotations
