@@ -328,10 +328,13 @@ def _prepared_plot(
     with path.open("rb") as handle:
         handle.seek(header.header_offset)
         data = handle.read(header.payload_offset - header.header_offset)
-    text = data.decode(header.encoding, errors="strict")
+    text = data.decode(header.text_codec, errors="strict")
     bom_bytes = (3 if header.encoding == "utf-8" else 2) if text.startswith("\ufeff") else 0
+    # spicelib reads a header as the payload's encoding, so a header read
+    # another way (8-bit text, ``raw_header.header_text_codec``) is rewritten.
     needs_normalization = (
         header.encoding == "utf-16-be"
+        or header.text_codec != header.encoding
         or (header.storage == "values" and header.encoding != "utf-8")
         or "Variables:" not in text.splitlines()
         or fields["no. variables"] != str(header.variable_count)

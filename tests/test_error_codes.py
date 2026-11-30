@@ -509,6 +509,7 @@ FROZEN_ERROR_CODES = (
     "duplicate_assignment_target",
     "duplicate_circuit_id",
     "duplicate_native_family",
+    "eight_bit_names",
     "execution_failed",
     "expected_sha256_required",
     "experiment_index_invalid",

@@ -804,6 +804,7 @@ def header(
         index=index,
         header_offset=0,
         encoding="utf-8",
+        text_codec="utf-8",
         fields=fields if command is None else (*fields, ("Command", command)),
         plot_name=plot,
         flags=flags,

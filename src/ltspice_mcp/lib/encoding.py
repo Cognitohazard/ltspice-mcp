@@ -225,6 +225,18 @@ def decode_spice_bytes_strictly(raw: bytes) -> tuple[str, str]:
     return _decode(raw, "strict")
 
 
+def eight_bit_codec(raw: bytes, otherwise: str) -> str:
+    """``WHOLE_BYTE_CP1252`` where a deck holding ``raw`` reads as 8-bit text
+    (``decode_spice_bytes_with_encoding`` names ``cp1252``), else ``otherwise``.
+
+    A reader that opens text by codec name, such as a results file's header
+    (``raw_header``, ``raw_parser``), asks this so it reads the bytes as a
+    deck of the same bytes reads them.
+    """
+    _, codec = decode_spice_bytes_with_encoding(raw)
+    return WHOLE_BYTE_CP1252 if codec == "cp1252" else otherwise
+
+
 def sheet_codec(raw: bytes) -> str | None:
     """The codec a reader that opens a sheet by codec name opens ``raw`` with,
     so it reads the text ``decode_spice_bytes_strictly`` does; None where the
@@ -251,19 +263,22 @@ def sheet_codec(raw: bytes) -> str | None:
     return encoding
 
 
-def eight_bit_reading_note(raw: bytes, codec: str) -> str | None:
-    """What a reply says of a sheet read as 8-bit text with bytes above 0x7F, or None.
+def eight_bit_reading_note(raw: bytes, codec: str, *, of: str = "sheet") -> str | None:
+    """What a reply says of text read as 8-bit with bytes above 0x7F, or None.
 
-    Such a sheet names no code page, and these bytes read as Windows-1252
-    here. Where they were written in another code page, the characters shown
-    are not the ones written, though an edit keeps their bytes.
+    Such text names no code page, and these bytes read as Windows-1252 here.
+    Where they were written in another code page, the characters shown are not
+    the ones written. ``of`` names the text: a sheet, whose edit keeps its
+    bytes, or the names a results file's header gives
+    (``result_observations.eight_bit_names_observation``).
     """
     if codec != WHOLE_BYTE_CP1252 or raw.isascii():
         return None
+    kept = ", and an edit keeps its bytes" if of == "sheet" else ""
     return (
-        "The sheet is 8-bit text with bytes above 0x7F and names no code page; "
+        f"The {of} is 8-bit text with bytes above 0x7F and names no code page; "
         "they are shown as Windows-1252 reads them. Text written in another code "
-        "page (Japanese, Chinese) reads differently here, and an edit keeps its bytes."
+        f"page (Japanese, Chinese) reads differently here{kept}."
     )
 
 

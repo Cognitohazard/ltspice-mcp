@@ -32,6 +32,8 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import BinaryIO
 
+from ltspice_mcp.lib.encoding import eight_bit_codec
+
 
 class RawHeaderError(ValueError):
     """The complete RAW input is malformed or unsupported."""
@@ -188,6 +190,10 @@ class RawPlotHeader:
     index: int
     header_offset: int
     encoding: str
+    #: The codec the header's text reads with (``header_text_codec``):
+    #: ``encoding``, or ``WHOLE_BYTE_CP1252`` for an 8-bit header that is not
+    #: UTF-8. The payload is read with ``encoding`` either way.
+    text_codec: str
     fields: tuple[tuple[str, str], ...]
     plot_name: str
     flags: tuple[str, ...]
@@ -319,6 +325,36 @@ _LT_REAL_PLOTS = {
 _REPEATED_FIELDS = frozenset({"backannotation"})
 
 
+_UTF16 = ("utf-16-le", "utf-16-be")
+#: The line that ends a plot header and starts its payload.
+_DATA_MARKER = re.compile(rb"(?im)^(?:binary|values):")
+#: Bytes read at a time while looking for the end of a header: a header is a
+#: few lines plus one per variable, so most end inside the first read.
+_HEADER_PEEK_BYTES = 8 * 1024
+
+
+def _undecodable(encoding: str, header: bool, exc: UnicodeDecodeError) -> str:
+    """Why a line of a raw cannot be read as text, and what makes it readable."""
+    if encoding in _UTF16:
+        return (
+            f"invalid header/text payload encoding: the line is not well-formed "
+            f"{encoding.upper()} ({exc.reason}), so the file is damaged; run the "
+            "simulation again to write it afresh"
+        )
+    if header:
+        return (
+            f"invalid header/text payload encoding: the file starts with a UTF-8 "
+            f"byte-order mark but its header is not UTF-8 ({exc.reason}); no "
+            "supported simulator writes such a file, so it was damaged or edited "
+            "after the run; run the simulation again to write it afresh"
+        )
+    return (
+        f"invalid header/text payload encoding: a Values: payload line holds a "
+        f"byte that is not text ({exc.reason}), so the file is damaged; run the "
+        "simulation again to write it afresh"
+    )
+
+
 class _Scanner:
     def __init__(self, handle: BinaryIO, size: int, limits: RawLimits) -> None:
         self.handle = handle
@@ -354,11 +390,48 @@ class _Scanner:
         self.handle.seek(start)
         raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
 
-    def line(self, encoding: str, *, header: bool = False, strict: bool = True) -> str:
+    def header_text_codec(self, start: int, encoding: str) -> str:
+        """The codec the text of the plot header that starts at ``start`` reads
+        with, the scanner left where it was.
+
+        A header is text the simulator copied from the deck (ngspice's
+        ``Title:`` is the deck's first line; XVII's ``Plotname`` of a noise
+        analysis holds 0xBD), so it is read as a deck holding the same bytes
+        is (``encoding.eight_bit_codec``): UTF-8 where all of it
+        is, else every byte as Windows-1252 reads it. The whole header up to
+        its ``Binary:``/``Values:`` line is judged at once, as a deck is, and
+        never the payload after it. A UTF-16 header and one behind a UTF-8
+        mark keep ``encoding``, as a deck with that mark does.
+        """
+        if encoding != "utf-8":
+            return encoding
+        resume = self.handle.tell()
+        room = self.limits.header_bytes - self.header_bytes + (resume - start)
+        self.handle.seek(start)
+        window = bytearray()
+        end = None
+        while len(window) < room:
+            chunk = self.handle.read(min(_HEADER_PEEK_BYTES, room - len(window)))
+            if not chunk:
+                break
+            searched = max(0, len(window) - len(b"values:"))
+            window += chunk
+            found = _DATA_MARKER.search(window, searched)
+            if found is not None:
+                end = found.start()
+                break
+        self.handle.seek(resume)
+        if end is None:
+            # The header goes on past what may be read: its complete lines
+            # decide, and the header limit refuses the rest.
+            end = window.rfind(b"\n") + 1
+        return eight_bit_codec(bytes(window[:end]), encoding)
+
+    def line(self, encoding: str, *, header: bool = False) -> str:
         budget = self.limits.line_bytes
         if header:
             budget = min(budget, self.limits.header_bytes - self.header_bytes)
-        if encoding == "utf-8":
+        if encoding not in _UTF16:
             data = self.handle.readline(min(budget + 1, self.size - self.handle.tell()))
         else:
             # Read code units, not text-mode lines: UTF-16 LE's LF ends in
@@ -377,10 +450,9 @@ class _Scanner:
         if not data or not data.endswith("\n".encode(encoding)):
             raise self.error(RawHeaderRefused, "truncated line or missing line ending")
         try:
-            errors = "strict" if strict else "replace"
-            text = data.decode(encoding, errors=errors).removesuffix("\n").removesuffix("\r")
+            text = data.decode(encoding).removesuffix("\n").removesuffix("\r")
         except UnicodeDecodeError as exc:
-            raise self.error(RawHeaderError, "invalid header/text payload encoding") from exc
+            raise self.error(RawHeaderError, _undecodable(encoding, header, exc)) from exc
         if any(ord(char) < 32 and char != "\t" for char in text):
             raise self.error(RawHeaderRefused, "invalid control character in header/text payload")
         return text
@@ -622,10 +694,11 @@ def _read_plot(
 ) -> RawPlotHeader:
     start = scanner.handle.tell()
     encoding = scanner.encoding()
+    text_codec = scanner.header_text_codec(start, encoding)
     original_fields: list[tuple[str, str]] = []
     header: dict[str, str] = {}
     while True:
-        line = scanner.line(encoding, header=True)
+        line = scanner.line(text_codec, header=True)
         key, sep, value = line.partition(":")
         key = key.strip()
         normalized = key.lower()
@@ -666,7 +739,7 @@ def _read_plot(
     )
     if points == 0:
         raise scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
-    variables, storage = _read_variables(scanner, encoding, count)
+    variables, storage = _read_variables(scanner, text_codec, count)
     resolved, evidence = _resolve_dialect(
         scanner, header, tuple(variables), encoding, explicit, producing, previous
     )
@@ -696,6 +769,7 @@ def _read_plot(
         index=scanner.plot_index,
         header_offset=start,
         encoding=encoding,
+        text_codec=text_codec,
         fields=tuple(original_fields),
         plot_name=header["plotname"],
         flags=tuple(header["flags"].split()),
@@ -795,12 +869,10 @@ def first_plot_names(
         if scanner.size == 0:
             raise RawHoldsNoPointError("RAW input is empty: it holds no point")
         encoding = scanner.encoding()
+        text_codec = scanner.header_text_codec(0, encoding)
         fields: dict[str, str] = {}
         while True:
-            # Only the title is compared, so a later field in a code page
-            # (XVII's ``Plotname`` of a noise analysis holds 0xBD) is read
-            # with the character replaced rather than refused.
-            line = scanner.line(encoding, header=True, strict=not fields)
+            line = scanner.line(text_codec, header=True)
             key, _, value = line.partition(":")
             normalized = key.strip().lower()
             if normalized == "variables":
@@ -813,7 +885,7 @@ def first_plot_names(
             count = scanner.integer(
                 fields.get("no. variables", ""), "No. Variables", scanner.limits.variables
             )
-            variables, _ = _read_variables(scanner, encoding, count)
+            variables, _ = _read_variables(scanner, text_codec, count)
         except RawHeaderError:
             pass
         try:

@@ -176,7 +176,8 @@ class RawResult:
         """What this result says of itself as it was read: ``partial_raw`` when
         it is a stopped case's kept raw, whose values end where the run was
         stopped, ``coarse_compressed_waveform`` when waveform compression left a
-        transient with few points, ``signals_chosen`` when it was read for
+        transient with few points, ``eight_bit_names`` when a trace name was
+        read as 8-bit text, ``signals_chosen`` when it was read for
         chosen signals and ``window_chosen`` for a window of its axis. Empty
         when none applies."""
         return copy.deepcopy(list(self._observations))
