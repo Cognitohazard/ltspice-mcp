@@ -16,6 +16,7 @@ counted, never dropped.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import inspect
 import re
@@ -32,9 +33,13 @@ from ltspice_mcp.lib import log_conditions, wsl
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import (
     classify_failure_code,
+    count_op_iterations,
+    extract_error_context,
     extract_log_diagnostics,
+    parse_step_iterations,
     printed_measurements,
     prints_measurement,
+    scan_op_step_log,
 )
 from ltspice_mcp.lib.services import AnalysisSource, load_logs_sync
 from ltspice_mcp.lib.simulator import detect_simulators
@@ -44,6 +49,7 @@ from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_result
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from ltspice_mcp.tools.jobs import JobsInput, handle_jobs
 from tests import _ltspice_recorded as rec
+from tests import _source_scan
 from tests.conftest import FIXTURES_DIR, SyncApi, stand_in_program, terminal_experiment
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "ltspice_mcp"
@@ -1000,3 +1006,27 @@ def test_a_form_feed_is_no_line_break_in_the_console_capture(tmp_path: Path):
     assert from_log["errors"]
     assert from_capture["errors"] == from_log["errors"]
     assert from_capture["warnings"] == from_log["warnings"]
+
+
+def test_every_log_reader_breaks_a_recorded_form_feed_card_where_the_log_does(tmp_path: Path):
+    """The step, bias-point and excerpt readers of a log take its lines from
+    ``log_conditions.log_lines``, as the condition readers do, so the card
+    LTspice 26 read through a form feed (recorded: deck/card_grid_form_feed)
+    is one line to each of them, and no reader of a log splits it otherwise."""
+    log = tmp_path / "card_grid_form_feed.log"
+    shutil.copyfile(rec.FIXTURES / "ltspice26" / "deck" / "card_grid_form_feed.log", log)
+    text = read_spice_text(log)
+    lines = log_conditions.log_lines(text)
+    card = "R01 n01 0 1k\x0cR02 n01 0 1k"
+    assert card in lines
+    assert card in extract_error_context(log).split("\n")
+    assert parse_step_iterations(text=text) == []
+    assert count_op_iterations(text=text) == 0
+    assert scan_op_step_log(text=text) == ([], 0)
+    for module in ("lib/log_parser.py", "lib/log_decode.py"):
+        calls = [
+            node.lineno
+            for node in ast.walk(_source_scan.parsed(_source_scan.PACKAGE / module))
+            if isinstance(node, ast.Attribute) and node.attr == "splitlines"
+        ]
+        assert calls == [], f"{module} splits a log with str.splitlines at lines {calls}"

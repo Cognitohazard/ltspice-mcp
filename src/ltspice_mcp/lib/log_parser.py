@@ -417,9 +417,10 @@ def read_log_text(log_path: Path) -> str:
         # library reads use. LTspice 24 and later write a log as UTF-8.
         # LTspice XVII writes UTF-16 while it runs and rewrites the log as
         # 8-bit text when the run completes, so the log of a run that failed
-        # or was stopped stays UTF-16, as does a finished log holding a
-        # character cp1252 lacks (an Arabic-Indic digit); any other finished
-        # log carries cp1252 bytes (° in ".step temp=-40°C"). The sniffer
+        # or was stopped stays UTF-16, as does a finished log holding an
+        # Arabic-Indic digit (recorded: deck/number_grid_nonascii_digit_suffix;
+        # no other character is recorded doing so); any other finished log
+        # recorded carries cp1252 bytes (° in ".step temp=-40°C"). The sniffer
         # reads each form whatever the run's outcome. A plain read_text() decodes those
         # with the platform default, garbling the degree/step lines so step
         # detection finds no temperature steps and temp/tnom parsing comes
@@ -584,7 +585,7 @@ def parse_step_iterations(
     """
     return [
         row
-        for line in _resolve_log_text(log_path, text).splitlines()
+        for line in log_lines(_resolve_log_text(log_path, text))
         if (row := _step_row(line)) is not None
     ]
 
@@ -600,7 +601,7 @@ def count_op_iterations(log_path: Path | None = None, *, text: str | None = None
     See :func:`parse_step_iterations` for the ``text`` keyword usage.
     """
     text = _resolve_log_text(log_path, text)
-    return sum(1 for line in text.splitlines() if _RE_OP_ITERATION.match(line))
+    return sum(1 for line in log_lines(text) if _RE_OP_ITERATION.match(line))
 
 
 def scan_op_step_log(
@@ -620,7 +621,7 @@ def scan_op_step_log(
     """
     iterations: list[dict[str, float]] = []
     op_solve_count = 0
-    for line in _resolve_log_text(log_path, text).splitlines():
+    for line in log_lines(_resolve_log_text(log_path, text)):
         if _RE_OP_SOLVE_ATTEMPT.match(line):
             op_solve_count += 1
         elif (row := _step_row(line)) is not None:
@@ -1108,7 +1109,7 @@ def extract_error_context(log_file: Path, max_lines: int = 20) -> str:
             )
         else:
             content = read_spice_text(log_file)
-        lines = [line.rstrip() for line in content.splitlines()]
+        lines = [line.rstrip() for line in log_lines(content)]
 
         if not lines:
             return "(Empty log file)"
