@@ -62,10 +62,10 @@ jobs:
     # The Linux suite on the matrix's middle interpreter, in every tier.
     name: check (3.12)
     runs-on: ubuntu-latest
-    # About twice the longest run of any interpreter's suite in recent full
-    # runs (under 15 minutes), so a slow runner does not fail it. The three
+    # The suite takes 24 to 28 minutes on Linux today. The limit only caps a
+    # hang; the per-test faulthandler_timeout catches a stuck test. The three
     # Linux jobs share this limit.
-    timeout-minutes: &linux-suite-timeout 30
+    timeout-minutes: &linux-suite-timeout 45
     env:
       PYTHON: "3.12"
     steps: &linux-suite
@@ -99,7 +99,7 @@ jobs:
       # under half its serial time; pytest-cov combines the workers' data
       # before the floor is checked.
       - name: Test
-        run: uv run pytest tests/ -v -n auto --cov=ltspice_mcp --cov-fail-under=80
+        run: uv run pytest tests/ -v -n auto --durations=30 --cov=ltspice_mcp --cov-fail-under=80
 
   check-py311:
     # Prove every supported interpreter, floor to ceiling. The async deadline
@@ -132,8 +132,9 @@ jobs:
     # every interpreter version.
     if: inputs.tier != 'docs'
     runs-on: windows-latest
-    # The real-ngspice tests run here too, which the job's runtime has to cover.
-    timeout-minutes: 30
+    # The real-ngspice tests run here too. The job takes about 25 minutes
+    # today; the limit only caps a hang.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -205,7 +206,7 @@ jobs:
       # the job's time waiting on processes starting one after another. The
       # release gate's serial run keeps the one-process test order covered.
       - name: Test
-        run: uv run pytest tests/ -v -n auto
+        run: uv run pytest tests/ -v -n auto --durations=30
 
   check-macos-arm64:
     # The suite on a native macOS interpreter, on the matrix's middle
@@ -221,7 +222,9 @@ jobs:
     name: check-macos (arm64)
     if: inputs.tier == 'release' || inputs.macos
     runs-on: macos-26
-    timeout-minutes: &macos-suite-timeout 30
+    # The job takes about 15 minutes on Apple silicon and more than 30 on
+    # Intel today; the limit only caps a hang. Both jobs share it.
+    timeout-minutes: &macos-suite-timeout 60
     steps: &macos-suite
       - uses: actions/checkout@v7
         with:
