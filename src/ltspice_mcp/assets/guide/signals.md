@@ -171,6 +171,20 @@ simulator, or a run saved from a `.tran` start time). Every answer but
 `accepted` comes with a `time_steps_coverage` observation saying what that
 leaves out.
 
+## A log beside a results file
+
+A `.raw` read by path takes its measurements, step values, conditions and
+build from the `.log` of its name. The server reads it only when both files
+name one run: the raw's title and the log's `Circuit:` line (LTspice 26 writes
+the deck's path, LTspice XVII and ngspice the deck's first line). When they
+differ, the reply says so in a `log_of_another_run` observation and takes
+nothing from that log; re-run the deck, or pass the raw with its own log, to
+get them back. A pair the server could not check gives
+`log_pairing_not_checked` with the reason. The check misses three cases: two
+LTspice XVII decks with the same first line agree, titles that differ only in
+characters outside printable ASCII agree, and the same deck run again with
+other step values agrees. `[analysis] check_log_pairing = false` turns it off.
+
 ## Reading a deck with `.step`
 
 A `.step` directive puts several sweeps inside one `.raw`, and by default

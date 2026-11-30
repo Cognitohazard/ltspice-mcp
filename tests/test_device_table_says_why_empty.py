@@ -265,7 +265,7 @@ def _dc_sweep_raw(directory: Path) -> Path:
 
 @pytest.mark.asyncio
 async def test_a_sweep_read_by_path_promises_no_rerun_of_itself(
-    state_no_sim: SessionState, work_dir: Path
+    unpaired_state_no_sim: SessionState, work_dir: Path
 ):
     """LTspice prints the table for an .op run under the option; with it, a
     .tran run prints none (recorded: log/device_op_tran), and no recording
@@ -274,7 +274,7 @@ async def test_a_sweep_read_by_path_promises_no_rerun_of_itself(
     again; an .op's reason names the option for a rerun."""
     raw = _dc_sweep_raw(work_dir)
     reply = await dispatched(
-        state_no_sim,
+        unpaired_state_no_sim,
         "analyze_results",
         sources=[{"path": str(raw), "label": "run"}],
         recipes=[{"key": "op", "metric": "operating_point"}],
@@ -287,7 +287,7 @@ async def test_a_sweep_read_by_path_promises_no_rerun_of_itself(
     shutil.copyfile(_RAW, op)
     shutil.copyfile(_NO_TABLE.with_suffix(".log"), op.with_suffix(".log"))
     reply = await dispatched(
-        state_no_sim,
+        unpaired_state_no_sim,
         "analyze_results",
         sources=[{"path": str(op), "label": "run"}],
         recipes=[{"key": "op", "metric": "operating_point"}],

@@ -76,6 +76,7 @@ from ltspice_mcp.lib.device_names import (
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.log_conditions import said_lines
+from ltspice_mcp.lib.log_pairing import NOT_CHECKED_BECAUSE, LogPairing
 from ltspice_mcp.lib.log_types import (
     MEASUREMENTS_UNREAD,
     given_no_value,
@@ -1334,9 +1335,10 @@ def surface_observations(
         requested.get("meas")
         if requested is not None
         # A summary of a raw by path has no deck to say what it requests: it
-        # still says a simulator's measurements are not read. A log that was
-        # not read is said by the summary's diagnostics_coverage.
-        else measurements_unread == "simulator_unsupported"
+        # still says a simulator's measurements are not read, and that a log
+        # of another run was not read. A log that was not read is said by the
+        # summary's diagnostics_coverage.
+        else measurements_unread in ("simulator_unsupported", "log_of_another_run")
     ):
         asked = None if requested is None else requested["meas"]
         obs.append(measurements_not_read_observation(measurements_unread, asked))
@@ -1363,3 +1365,42 @@ def surface_observations(
             )
         )
     return obs
+
+
+def log_pairing_observation(
+    pairing: LogPairing, log: Path | None, *, reads_log: bool, trusted: bool
+) -> Observation | None:
+    """What a read says of whether ``log``, read beside a raw, is that raw's
+    run's (``DecodedLog.pairing``, decided by ``log_pairing.pair_log``).
+
+    A log of another run is said wherever it lies, a job's included
+    (``log_of_another_run``): nothing was read from it. A pairing that was not
+    checked is said only by a read that takes something from the log
+    (``reads_log``), and never of a job's own files (``trusted``), whose log is
+    its run's by how they were written. The one wording of both."""
+    name = log.name if log is not None else "the log"
+    if pairing.other_run is not None:
+        raw_names, log_names = pairing.other_run
+        return {
+            "code": "log_of_another_run",
+            "kind": "provenance",
+            "detail": (
+                f"{name} is another run's log: the raw names {raw_names!r}, the log "
+                f"{log_names!r}. Nothing was read from it, so no measurement, step "
+                "value, condition, error or build is given from it: put this run's "
+                "log beside the raw, under the raw's name."
+            ),
+            "evidence": {"log": name, "raw_names": raw_names, "log_names": log_names},
+        }
+    if pairing.status != "not_checked" or not reads_log or trusted:
+        return None
+    reason = pairing.reason or "raw_names_no_run"
+    return {
+        "code": "log_pairing_not_checked",
+        "kind": "coverage",
+        "detail": (
+            f"Whether {name} is this run's log was not checked: "
+            f"{NOT_CHECKED_BECAUSE[reason]}. What is read from it is given as its own."
+        ),
+        "evidence": {"log": name, "reason": reason},
+    }

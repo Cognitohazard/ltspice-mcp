@@ -435,7 +435,15 @@ async def _every_route(
     conditions = extract_log_diagnostics(log)["conditions"]
     routes["reader"] = log_conditions.run_diagnostics(conditions, producer)
     state = SessionState.create(
-        ServerConfig(working_dir=work_dir, allowed_paths=[work_dir], simulator="ltspice"),
+        # A case whose recording keeps the log alone replays it beside the raw
+        # of ``deck/after_end``, a log of another run, so the pairing check
+        # (covered in tests/test_log_pairing.py) is off.
+        ServerConfig(
+            working_dir=work_dir,
+            allowed_paths=[work_dir],
+            simulator="ltspice",
+            check_log_pairing=False,
+        ),
         available={"ltspice": _replaying(work_dir, build, case_id)},
     )
     decoded = await asyncio.to_thread(

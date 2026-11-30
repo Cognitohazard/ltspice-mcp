@@ -41,7 +41,13 @@ from ltspice_mcp.lib.parser_process import (
 from ltspice_mcp.lib.store import parser_file_in
 from ltspice_mcp.state import SessionState
 from tests import parser_refusal
-from tests.conftest import LIVENESS_S, process_running, stage_recorded_fixture, wait_until
+from tests.conftest import (
+    LIVENESS_S,
+    process_running,
+    stage_recorded_fixture,
+    wait_until,
+    written,
+)
 from tests.test_parser_service import source, write_raw
 
 _FIXTURE = """
@@ -67,8 +73,13 @@ def _ok(work_dir):
 def parse_request(request, work_dir):
     mode = request.get("mode", "ok")
     if mode in ("gate", "write"):
-        parser_file_in(work_dir, "started.json").write_text(
-            json.dumps({"pid": os.getpid()}), encoding="utf-8")
+        with parser_file_in(work_dir, "started.json").open("w", encoding="utf-8") as started:
+            if request.get("hold_start"):
+                # The file exists, empty, until the test lets its text land.
+                started.flush()
+                while not parser_file_in(work_dir, "finish_start").exists():
+                    time.sleep(0.01)
+            started.write(json.dumps({"pid": os.getpid()}))
     if mode == "gate":
         while not parser_file_in(work_dir, "release").exists():
             time.sleep(0.01)
@@ -194,21 +205,22 @@ class _Reader(threading.Thread):
             self.error = exc
 
 
-def _started(directory: Path) -> int:
-    """The worker pid a held call wrote when it started."""
-    return json.loads(parser_file_in(directory, "started.json").read_text(encoding="utf-8"))["pid"]
+def _started(directory: Path) -> Callable[[], int | None]:
+    """A poll for the worker pid a held call writes when it starts. The worker
+    creates the file before its text lands, so the poll waits for the text."""
+    return written(parser_file_in(directory, "started.json"), lambda text: json.loads(text)["pid"])
 
 
-def _gated(fixture: _Fixture, then: str = "ok") -> tuple[_Reader, Path, int]:
+def _gated(
+    fixture: _Fixture, then: str = "ok", *, directory: Path | None = None, hold_start: bool = False
+) -> tuple[_Reader, Path, int]:
     """A call held open in the worker until the test releases it, and its worker."""
-    directory = fixture.directory()
-    reader = _Reader("reader-a", lambda: fixture.call({"mode": "gate", "then": then}, directory))
+    directory = directory or fixture.directory()
+    request: dict[str, JsonValue] = {"mode": "gate", "then": then, "hold_start": hold_start}
+    reader = _Reader("reader-a", lambda: fixture.call(request, directory))
     reader.start()
-    wait_until(
-        lambda: parser_file_in(directory, "started.json").exists(),
-        what="the gated call to start in the worker",
-    )
-    return reader, directory, _started(directory)
+    pid = wait_until(_started(directory), what="the gated call to start in the worker")
+    return reader, directory, pid
 
 
 def _joined(readers: list[_Reader], gate: Path) -> None:
@@ -274,7 +286,7 @@ def test_a_deadline_while_a_kept_worker_writes_files_reaps_it_before_the_reply(
         lambda: len(list(directory.glob("spill_*.bin"))) >= 3,
         what="the worker to be writing files",
     )
-    pid = _started(directory)
+    pid = wait_until(_started(directory), what="the worker to say it started")
     parser_deadline_passed.set()
     reader.join(LIVENESS_S)
     assert not reader.is_alive()
@@ -435,6 +447,46 @@ def test_two_sessions_read_through_one_worker_in_turn(
     assert second.get_wave("v(out)")[0] == 2
     assert other.results._warm is state_no_sim.results._warm is warm
     assert _worker_pid(other) == pid
+
+
+def test_a_started_file_is_read_once_its_text_lands(warm, monkeypatch):
+    """The worker creates its started file before it writes the pid, so a
+    test that waits for the file to exist reads nothing. The wait is held while
+    the file exists empty, and still returns the pid once the text lands."""
+    directory = warm.directory()
+    started = parser_file_in(directory, "started.json")
+    seen_empty = threading.Event()
+    real_written = written
+
+    def watched(path: Path, parse: Callable[[str], Any]) -> Callable[[], Any]:
+        probe = real_written(path, parse)
+
+        def watching() -> Any:
+            value = probe()
+            if value is None and path == started and path.exists():
+                seen_empty.set()
+            return value
+
+        return watching
+
+    monkeypatch.setattr(sys.modules[__name__], "written", watched)
+    outer = _Reader("waiter", lambda: _gated(warm, directory=directory, hold_start=True))
+    outer.start()
+    try:
+        wait_until(
+            lambda: seen_empty.is_set() or not outer.is_alive(),
+            what="the wait to see the started file before its text",
+        )
+    finally:
+        parser_file_in(directory, "finish_start").write_text("", encoding="ascii")
+        outer.join(LIVENESS_S)
+    assert outer.error is None, outer.error
+    assert seen_empty.is_set()
+    held, gate, pid = outer.result
+    parser_file_in(gate, "release").write_text("", encoding="ascii")
+    _joined([held], gate)
+    assert held.error is None
+    assert pid == held.result.worker_pid
 
 
 def test_a_waiting_call_gives_up_at_its_own_deadline_or_cancel(warm):
@@ -914,10 +966,7 @@ def test_a_call_that_ends_any_other_way_ends_its_worker(warm, parser_deadline_pa
         directory = warm.directory()
         reader = _Reader("reader-a", lambda: warm.call({"mode": "gate"}, directory, cancel=cancel))
         reader.start()
-        wait_until(
-            lambda: parser_file_in(directory, "started.json").exists(),
-            what="the call to start in the worker",
-        )
+        wait_until(_started(directory), what="the call to start in the worker")
         if ending == "deadline":
             parser_deadline_passed.set()
         else:
@@ -954,10 +1003,7 @@ def test_a_cancelled_call_ends_its_worker(warm):
     directory = warm.directory()
     reader = _Reader("reader-a", lambda: warm.call({"mode": "gate"}, directory, cancel=cancel))
     reader.start()
-    wait_until(
-        lambda: parser_file_in(directory, "started.json").exists(),
-        what="the call to start in the worker",
-    )
+    wait_until(_started(directory), what="the call to start in the worker")
     cancel.set()
     reader.join(LIVENESS_S)
     assert isinstance(reader.error, ParserProcessError)

@@ -144,7 +144,8 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         ".meas reads as 'measured' {name: value}, with 'at' points, and a null named "
         "under 'failed_measurements' (LTspice printed it failed) or 'unreadable' "
         "(what it printed, quoted); a stepped run gives per-name stats, optionally with a "
-        "histogram over a Monte Carlo spread."
+        "histogram over a Monte Carlo spread. A log that names another run than the "
+        "raw is not read."
     ),
     ("analyze_results", "value"): (
         "One trace, or a node-pair voltage V(a,b), read at the sample nearest 'at' "

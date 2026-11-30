@@ -14,6 +14,7 @@ the crossing it printed after ``AT`` and has nothing unreadable to report.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import shutil
 from pathlib import Path
@@ -21,9 +22,19 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import SyncApi
+
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """The log is staged beside the raw of another recording. The log then names another
+    run than the raw beside it, so the pairing check (covered in
+    ``tests/test_log_pairing.py``) is off here."""
+    return dataclasses.replace(config, check_log_pairing=False)
+
 
 _CASE = "log/meas_when_threshold_tran"
 

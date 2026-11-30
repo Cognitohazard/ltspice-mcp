@@ -25,6 +25,7 @@ The tests after it pin the decision itself on inputs no recording holds.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import math
 import re
@@ -35,6 +36,7 @@ from typing import Any, cast
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.log_parser import (
     MeasurementAnswer,
@@ -56,6 +58,15 @@ from tests import _ltspice_recorded as rec
 from tests._recorded_grids import Cell, grid
 from tests.conftest import FIXTURES_DIR, SyncApi, dispatched, make_experiment_job
 from tests.ltspice_recorder import INPUTS
+
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """A case whose recording keeps the log alone is staged beside the raw of
+    ``deck/after_end``. The log then names another run than the raw beside it, so
+    the pairing check (covered in ``tests/test_log_pairing.py``) is off here."""
+    return dataclasses.replace(config, check_log_pairing=False)
+
 
 #: What a route gives for a step whose result it names as not established.
 NOT_ESTABLISHED = "not established"
@@ -400,6 +411,7 @@ def test_the_count_of_known_differences_only_falls():
             count = counts.get(difference, 0)
             assert count <= pinned, (build, difference, count)
             assert count == pinned, f"lower the pin for {build}, {difference!r}, to {count}"
+
 
 #: A number as LTspice prints one in a ``.meas`` result.
 _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?"

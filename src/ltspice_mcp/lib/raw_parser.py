@@ -47,7 +47,7 @@ from ltspice_mcp.lib.log_parser import (
     CardKind,
     answered_measurements,  # noqa: TID251 - the summary is built off the loop, handed its producer and cards
 )
-from ltspice_mcp.lib.log_types import LogSectionName
+from ltspice_mcp.lib.log_types import LOG_OF_ANOTHER_RUN, LogSectionName
 from ltspice_mcp.lib.raw_header import (
     STEPPED_TEMPERATURE,
     RawDialectError,
@@ -933,7 +933,11 @@ def build_simulation_summary(
             section = logs.section(name)
             if section["status"] == "error":
                 error = section["error"]
-                warnings.append(f"{label} unavailable: {error['type']}: {error['message']}")
+                if error["type"] == LOG_OF_ANOTHER_RUN:
+                    # Why is said once, in the ``log_of_another_run`` observation.
+                    warnings.append(f"{label} unavailable: the log is another run's")
+                else:
+                    warnings.append(f"{label} unavailable: {error['type']}: {error['message']}")
             if section["nonfinite_count"]:
                 warnings.append(
                     f"{label}: {section['nonfinite_count']} non-finite numeric log "

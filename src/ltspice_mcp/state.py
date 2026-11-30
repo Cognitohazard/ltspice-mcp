@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ltspice_mcp.config import SANDBOX_ENV, SANDBOX_KEY, SANDBOX_SECTION, ServerConfig
 from ltspice_mcp.errors import PathSecurityError
@@ -448,15 +448,16 @@ class SessionState:
         to wait only for the record writes queued so far, use
         ``job_registry.drain_pending``.
         """
-        while True:
-            pending = [
-                *self.background.pending(),
-                *self.job_registry.pending_writes(),
-                *self.runners.background_pending(),
-            ]
-            if not pending:
-                return
+        while pending := self.pending():
             await asyncio.wait(pending)
+
+    def pending(self) -> list[asyncio.Task[Any]]:
+        """The work ``settled()`` waits for that has not finished yet."""
+        return [
+            *self.background.pending(),
+            *self.job_registry.pending_writes(),
+            *self.runners.background_pending(),
+        ]
 
     # ------------------------------------------------------------------
     # Shutdown

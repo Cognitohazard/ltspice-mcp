@@ -354,7 +354,7 @@ class _Scanner:
         self.handle.seek(start)
         raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
 
-    def line(self, encoding: str, *, header: bool = False) -> str:
+    def line(self, encoding: str, *, header: bool = False, strict: bool = True) -> str:
         budget = self.limits.line_bytes
         if header:
             budget = min(budget, self.limits.header_bytes - self.header_bytes)
@@ -377,7 +377,8 @@ class _Scanner:
         if not data or not data.endswith("\n".encode(encoding)):
             raise self.error(RawHeaderRefused, "truncated line or missing line ending")
         try:
-            text = data.decode(encoding, errors="strict").removesuffix("\n").removesuffix("\r")
+            errors = "strict" if strict else "replace"
+            text = data.decode(encoding, errors=errors).removesuffix("\n").removesuffix("\r")
         except UnicodeDecodeError as exc:
             raise self.error(RawHeaderError, "invalid header/text payload encoding") from exc
         if any(ord(char) < 32 and char != "\t" for char in text):
@@ -532,6 +533,7 @@ def _resolve_dialect(
             encoding == "utf-8"
             and fields["plotname"] == "Noise Spectral Density Curves"
             and flags == ["real"]
+            and variables
             and variables[0].name == "frequency"
             and "grid=3" in variables[0].attributes
             and any(v.declared_type == "voltage-density" for v in variables[1:])
@@ -590,6 +592,31 @@ def _layout(
     return widths, "trace" if "fastaccess" in flags else "point"
 
 
+def _read_variables(
+    scanner: _Scanner, encoding: str, count: int
+) -> tuple[list[RawVariable], str]:
+    """The ``count`` variable rows after ``Variables:`` and the storage the
+    marker after them names (``binary`` or ``values``)."""
+    variables: list[RawVariable] = []
+    names: set[str] = set()
+    for index in range(count):
+        parts = scanner.line(encoding, header=True).lstrip().split("\t")
+        if len(parts) < 3 or not parts[1] or not parts[2]:
+            raise scanner.error(RawHeaderRefused, f"invalid variable row {index}")
+        if scanner.integer(parts[0], "variable index", count, positive=False) != index:
+            raise scanner.error(RawHeaderRefused, f"inconsistent variable index at row {index}")
+        if parts[1] in names:
+            raise scanner.error(RawHeaderRefused, f"duplicate variable name at row {index}")
+        names.add(parts[1])
+        variables.append(RawVariable(index, parts[1], parts[2], tuple(parts[3:])))
+    marker = scanner.line(encoding, header=True).lower()
+    if marker not in ("binary:", "values:"):
+        raise scanner.error(
+            RawHeaderRefused, "variable count mismatch or missing Binary:/Values: marker"
+        )
+    return variables, marker[:-1]
+
+
 def _read_plot(
     scanner: _Scanner, explicit: str | None, producing: str | None, previous: str | None
 ) -> RawPlotHeader:
@@ -639,24 +666,7 @@ def _read_plot(
     )
     if points == 0:
         raise scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
-    variables: list[RawVariable] = []
-    names: set[str] = set()
-    for index in range(count):
-        parts = scanner.line(encoding, header=True).lstrip().split("\t")
-        if len(parts) < 3 or not parts[1] or not parts[2]:
-            raise scanner.error(RawHeaderRefused, f"invalid variable row {index}")
-        if scanner.integer(parts[0], "variable index", count, positive=False) != index:
-            raise scanner.error(RawHeaderRefused, f"inconsistent variable index at row {index}")
-        if parts[1] in names:
-            raise scanner.error(RawHeaderRefused, f"duplicate variable name at row {index}")
-        names.add(parts[1])
-        variables.append(RawVariable(index, parts[1], parts[2], tuple(parts[3:])))
-    marker = scanner.line(encoding, header=True).lower()
-    if marker not in ("binary:", "values:"):
-        raise scanner.error(
-            RawHeaderRefused, "variable count mismatch or missing Binary:/Values: marker"
-        )
-    storage = marker[:-1]
+    variables, storage = _read_variables(scanner, encoding, count)
     resolved, evidence = _resolve_dialect(
         scanner, header, tuple(variables), encoding, explicit, producing, previous
     )
@@ -755,6 +765,65 @@ def preflight_raw(
         if (initial.st_size, initial.st_mtime_ns) != (final.st_size, final.st_mtime_ns):
             raise RawHeaderError("RAW input changed during preflight; use an immutable snapshot")
     return RawHeader(initial.st_size, scanner.header_bytes, scanner.numeric_bytes, tuple(plots))
+
+
+def first_plot_names(
+    path: str | Path,
+    *,
+    limits: RawLimits,
+    dialect: str | None = None,
+    producing_dialect: str | None = None,
+) -> tuple[str, str | None]:
+    """The run a raw's first plot names (its ``Title:``) and the simulator that
+    wrote it, read from the first plot's header fields alone, within
+    ``limits.header_bytes``: what a read of the log beside a raw needs to ask
+    whether that log is the raw's (``log_pairing.pair_log``) without decoding
+    the raw. The simulator is the one a decoding read of the raw takes
+    (``_resolve_dialect``, from the arguments, the ``Command`` field or the
+    layout of the first plot), None when that cannot be told: the variable
+    rows cannot be read, or nothing names one simulator.
+
+    Raises:
+        RawHeaderError: The file opens with no readable ``Title:`` line, or
+            its header ends before the ``Variables:`` line.
+        OSError: The file cannot be read.
+    """
+    explicit = _dialect_argument(dialect, "dialect")
+    producing = _dialect_argument(producing_dialect, "producing_dialect")
+    with Path(path).open("rb") as handle:
+        scanner = _Scanner(handle, os.fstat(handle.fileno()).st_size, limits)
+        if scanner.size == 0:
+            raise RawHoldsNoPointError("RAW input is empty: it holds no point")
+        encoding = scanner.encoding()
+        fields: dict[str, str] = {}
+        while True:
+            # Only the title is compared, so a later field in a code page
+            # (XVII's ``Plotname`` of a noise analysis holds 0xBD) is read
+            # with the character replaced rather than refused.
+            line = scanner.line(encoding, header=True, strict=not fields)
+            key, _, value = line.partition(":")
+            normalized = key.strip().lower()
+            if normalized == "variables":
+                break
+            fields.setdefault(normalized, value.strip())
+        # The rows matter only to a layout profile; a header whose rows cannot
+        # be read still names its writer in ``Command``.
+        variables: list[RawVariable] = []
+        try:
+            count = scanner.integer(
+                fields.get("no. variables", ""), "No. Variables", scanner.limits.variables
+            )
+            variables, _ = _read_variables(scanner, encoding, count)
+        except RawHeaderError:
+            pass
+        try:
+            resolved, _ = _resolve_dialect(
+                scanner, fields, tuple(variables), encoding, explicit, producing, None
+            )
+        except (RawHeaderError, KeyError):
+            # The title is read; which simulator wrote the raw is not told.
+            return fields["title"], None
+    return fields["title"], resolved
 
 
 def select_traces(header: RawHeader, kept: Sequence[Sequence[int]]) -> RawHeader:

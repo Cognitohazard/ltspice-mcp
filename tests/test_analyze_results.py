@@ -2914,7 +2914,7 @@ async def test_every_metric_exposes_a_flat_numeric_headline(
 
 @pytest.mark.asyncio
 async def test_measurements_recipe_bins_the_distribution_on_request(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """Binning is reachable from the consolidated door, not just the legacy tool.
@@ -2926,13 +2926,13 @@ async def test_measurements_recipe_bins_the_distribution_on_request(
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
 
     binned = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "histogram_bins": 3}],
         include={"per_run": {"limit": 3}},
     )
     unbinned = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements"}],
         include={"per_run": {"limit": 3}},
@@ -3108,7 +3108,7 @@ async def test_a_failed_meas_stays_on_the_row_as_a_failure(
 
 @pytest.mark.asyncio
 async def test_a_stepped_runs_row_keeps_its_spread(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """Three .step iterations in one log are one row whose answer is the spread
@@ -3116,7 +3116,7 @@ async def test_a_stepped_runs_row_keeps_its_spread(
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
     data = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements"}],
         include={"per_run": True},
@@ -3257,7 +3257,7 @@ async def test_a_bare_multi_field_reduction_leaves_out_what_the_circuit_has_none
 
 @pytest.mark.asyncio
 async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
-    state_no_sim: SessionState,
+    unpaired_state_no_sim: SessionState,
     work_dir: Path,
 ):
     """'field' names one number on every recipe category, never two things.
@@ -3271,7 +3271,7 @@ async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
     shutil.copy(FIXTURES_DIR / "ltspice_step_when.log", raw.with_suffix(".log"))
 
     narrowed = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "field": "vfinal", "reduce": ["max"]}],
     )
@@ -3279,7 +3279,7 @@ async def test_field_narrows_a_keyed_recipes_reduction_to_that_key(
 
     # Absent, it still covers every key — that is what the description promises.
     every = await _analyze(
-        state_no_sim,
+        unpaired_state_no_sim,
         raw,
         [{"key": "m", "metric": "measurements", "reduce": ["max"]}],
     )

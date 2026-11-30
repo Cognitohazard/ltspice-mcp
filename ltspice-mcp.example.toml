@@ -87,6 +87,8 @@
 # result_set_ttl_hours = 24.0
 # Open plot_waveform's chart in a local browser window (a call's open wins)
 # open_plot = true
+# Read nothing from a log that names another run than the raw beside it
+# check_log_pairing = true
 # Attach a PNG of plot_waveform's chart for a vision model (needs the
 # raster extra; a call's attach_plot wins)
 # attach_plot = false

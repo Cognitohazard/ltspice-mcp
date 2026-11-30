@@ -1,0 +1,1 @@
+At the end of each async test, the suite stops the jobs of every session the test created and waits for their work, so a job still launching when a test returns can no longer submit a run and parse its log inside a later test.

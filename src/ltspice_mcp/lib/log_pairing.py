@@ -1,0 +1,168 @@
+"""Whether a log beside a results file is the log of the run that wrote it.
+
+A ``.raw`` read by path is paired with the ``.log`` of its name, and every fact
+read from that log (measurements, the ``.step`` rows a stepped plot's steps take
+their values from, conditions, errors, the device table, the build) is the
+raw's only if both files come from one run. Each names its run: the raw's first
+plot carries the deck's title (``Title:``) and the log carries it again after
+``Circuit:``. LTspice 26 writes the deck's path in both, LTspice XVII and ngspice
+the deck's first line (recorded: ``raw/step_tran`` and ``raw/step_temp`` on both
+builds).
+
+:func:`pair_log` is the one answer to the question, and only the parser worker
+calls it, once for each capture that holds a raw and a log
+(``parser_worker.parse_request``). The names cannot tell apart two LTspice
+XVII decks with the same first line, titles that differ only in characters
+outside printable ASCII, or the same deck run again with other step values:
+each such pair agrees.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+PairingStatus = Literal["agrees", "other_run", "not_checked", "no_raw"]
+NotCheckedReason = Literal[
+    "check_off",
+    "simulator_not_covered",
+    "simulator_unknown",
+    "raw_names_no_run",
+    "log_names_no_run",
+]
+
+#: Why a pairing was not checked, as an observation words it.
+NOT_CHECKED_BECAUSE: dict[str, str] = {
+    "check_off": "[analysis] check_log_pairing is off",
+    "simulator_not_covered": (
+        "only LTspice and ngspice runs are checked, and this raw was written by another simulator"
+    ),
+    "simulator_unknown": (
+        "the raw's header does not tell which simulator wrote it; "
+        "give dialect to have the pairing checked"
+    ),
+    "raw_names_no_run": "the raw's first plot gives no title that names its run",
+    "log_names_no_run": "the log gives no Circuit: line that names its run",
+}
+
+#: The simulators whose raw and log both name the run (recorded for LTspice 26
+#: and XVII; ngspice writes the deck's first line after ``Title:`` and
+#: ``Circuit:``).
+COVERED_DIALECTS = ("ltspice", "ngspice")
+
+#: How long a name must be for a whole prefix of the other side's name to
+#: agree with it: one side can cut a long title short, but a short prefix is
+#: shared by too many runs to say anything.
+PREFIX_AGREES_FROM = 64
+
+#: How many characters of a run's name a reply shows; the comparison reads
+#: the whole name, and the stored record keeps it.
+SHOWN_NAME_CHARS = 200
+
+#: How many letters or digits a name needs to tell one run from another.
+_MIN_ALNUM = 3
+
+_WHITESPACE = re.compile(r"\s+")
+_OUTSIDE = re.compile(r"[^\x20-\x7e]|\?")
+
+
+@dataclass(frozen=True)
+class LogPairing:
+    """The answer for one raw and the log read beside it.
+
+    ``raw_names`` is the run the raw names (None when it names none),
+    ``log_names`` the run the log names, given only when it is another's."""
+
+    status: PairingStatus
+    reason: NotCheckedReason | None = None
+    raw_names: str | None = None
+    log_names: str | None = None
+
+    @property
+    def other_run(self) -> tuple[str, str] | None:
+        """The run the raw names and the one the log names, when they differ,
+        as a reply shows them (:func:`shown_name`)."""
+        if self.status != "other_run" or self.raw_names is None or self.log_names is None:
+            return None
+        return shown_name(self.raw_names), shown_name(self.log_names)
+
+    def as_record(self) -> dict[str, str]:
+        record = {"status": self.status}
+        if self.reason is not None:
+            record["reason"] = self.reason
+        if self.raw_names is not None:
+            record["raw_names"] = self.raw_names
+        if self.log_names is not None:
+            record["log_names"] = self.log_names
+        return record
+
+
+NO_RAW = LogPairing("no_raw")
+
+
+def shown_name(name: str) -> str:
+    """``name`` as a reply shows it: its first :data:`SHOWN_NAME_CHARS`
+    characters and a cut mark when it is longer."""
+    if len(name) <= SHOWN_NAME_CHARS:
+        return name
+    return f"{name[:SHOWN_NAME_CHARS]}… [cut at {SHOWN_NAME_CHARS} of {len(name)} characters]"
+
+
+def _normal(name: str) -> str | None:
+    """``name`` as compared: printable ASCII only, without ``?`` (the stand-in
+    a codec writes for a character it cannot encode), single spaces, no
+    case. None when it holds too few letters or digits to name a run."""
+    text = _WHITESPACE.sub(" ", _OUTSIDE.sub("", _WHITESPACE.sub(" ", name))).strip().casefold()
+    return text if sum(char.isalnum() for char in text) >= _MIN_ALNUM else None
+
+
+def log_circuit_names(log_text: str) -> list[str]:
+    """The text after ``Circuit:`` on each line of ``log_text`` that opens with it."""
+    return [
+        line[len("Circuit:") :].strip()
+        for line in log_text.splitlines()
+        if line.startswith("Circuit:")
+    ]
+
+
+def pair_log(
+    raw_title: str | None,
+    raw_dialect: str | None,
+    log_text: str,
+    *,
+    enabled: bool,
+) -> LogPairing:
+    """Whether ``log_text`` is the log of the run whose raw's first plot is
+    titled ``raw_title`` and was written by ``raw_dialect`` (None when the raw
+    does not tell which simulator wrote it).
+
+    It agrees when the raw's title equals a name the log gives after
+    ``Circuit:``, or one is a whole prefix of the other at least
+    :data:`PREFIX_AGREES_FROM` characters long, compared as :func:`_normal`
+    spells them. A raw or log that names no run, a simulator outside
+    :data:`COVERED_DIALECTS` and a check turned off are not checked."""
+    if not enabled:
+        return LogPairing("not_checked", "check_off")
+    if raw_dialect is None:
+        return LogPairing("not_checked", "simulator_unknown")
+    if raw_dialect not in COVERED_DIALECTS:
+        return LogPairing("not_checked", "simulator_not_covered")
+    raw = None if raw_title is None else _normal(raw_title)
+    if raw is None:
+        return LogPairing("not_checked", "raw_names_no_run")
+    named = log_circuit_names(log_text)
+    logged = [text for text in (_normal(name) for name in named) if text is not None]
+    if not logged:
+        return LogPairing("not_checked", "log_names_no_run", raw_names=raw_title)
+    for text in logged:
+        if text == raw:
+            return LogPairing("agrees", raw_names=raw_title)
+        shorter, longer = sorted((text, raw), key=len)
+        if len(shorter) >= PREFIX_AGREES_FROM and longer.startswith(shorter):
+            return LogPairing("agrees", raw_names=raw_title)
+    return LogPairing(
+        "other_run",
+        raw_names=raw_title,
+        log_names=next(name for name in named if _normal(name) is not None),
+    )

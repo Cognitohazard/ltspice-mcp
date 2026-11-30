@@ -471,3 +471,67 @@ async def test_a_refused_variation_names_the_library_not_the_cases_copy(
     assert message.count(f"{library} line 3") == 1
     assert "case-0" not in message
     assert submissions == [] and state.all_jobs == {}
+
+
+@needs_controlled_startup
+@_LIVE
+@pytest.mark.asyncio
+async def test_a_retried_case_is_never_read_with_the_log_of_its_failed_attempt(
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """A failed attempt can leave its log behind. The retry runs under a run
+    token of its own (the child job's id), so the earlier log never lies under
+    the name of the retry's raw, and the retry is read with its own log."""
+    (work_dir / "divider.cir").write_text(_DECK)
+    state = _state(work_dir)
+    recorded_fixture_simulator(monkeypatch)
+    recorded_submit = ExperimentRunner.submit_netlist
+    stale_logs: list[Path] = []
+
+    def submit(self, netlist, run_filename, callback, **kwargs):
+        if not stale_logs and Path(run_filename).stem.endswith("_case_1"):
+            stale = Path(self.output_folder) / f"{Path(run_filename).stem}.log"
+            stale.write_text("Circuit: * an earlier attempt\n")
+            stale_logs.append(stale)
+            self.loop.call_soon_threadsafe(
+                callback,
+                RunOutcome("", "", 0, "Simulator failed", failure_code="simulation_failed"),
+            )
+            return object()
+        return recorded_submit(self, netlist, run_filename, callback, **kwargs)
+
+    monkeypatch.setattr(ExperimentRunner, "submit_netlist", submit)
+    root = await _submit(state, variations=[{"kind": "assign", "assign": {"R1": ["1k", "2k"]}}])
+    assert root["status"] == "completed_with_failures"
+    failed_id = state.all_jobs[root["job_id"]].cases[1].case_id
+    child = _data(
+        await handle_jobs(
+            JobsInput.model_validate(
+                {
+                    "action": "resume",
+                    "job_id": root["job_id"],
+                    "resume_request_id": "retry",
+                    "retry_failed": True,
+                    "wait_s": LIVENESS_S,
+                    "control_token": root["control_token"],
+                    "case_ids": [failed_id],
+                }
+            ),
+            state,
+        ),
+        JOBS_OUTPUT_SCHEMA,
+    )
+    retried = state.all_jobs[child["job_id"]].cases[1]
+    [stale] = stale_logs
+    assert retried.raw_file is not None and retried.log_file is not None
+    assert retried.log_file != stale and retried.raw_file.with_suffix(".log") != stale
+    assert stale.read_text() == "Circuit: * an earlier attempt\n"
+    reply = await asyncio.to_thread(
+        SyncApi(state).analyze_results,
+        sources=[{"path": str(retried.raw_file), "label": "retry"}],
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    codes = {o["code"] for o in reply.get("observations", [])}
+    assert not codes & {"log_of_another_run", "log_pairing_not_checked"}, reply
+    await state.job_registry.drain_pending()

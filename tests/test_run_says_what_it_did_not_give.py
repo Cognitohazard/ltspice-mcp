@@ -16,6 +16,7 @@ through the recorded-run stand-in (``replaying_simulator``).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -29,6 +30,15 @@ from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import LIVENESS_S, FakeSim, SyncApi, dispatched, replaying_simulator
 from tests.ltspice_recorder import INPUTS
+
+
+@pytest.fixture
+def config(config: ServerConfig) -> ServerConfig:
+    """Some runs replay a recorded log beside the raw of another recording. The log then
+    names another run than the raw beside it, so the pairing check (covered in
+    ``tests/test_log_pairing.py``) is off here."""
+    return dataclasses.replace(config, check_log_pairing=False)
+
 
 #: Three cases of one deck: R1 is a resistor in every deck below.
 _THREE_CASES = [{"kind": "assign", "assign": {"R1": ["1k", "2k", "3k"]}}]

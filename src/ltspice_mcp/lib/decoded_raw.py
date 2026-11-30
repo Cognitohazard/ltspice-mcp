@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 StepValue = str | int | float
 Representation = Literal["real", "complex"]
-StepStatus = Literal["unstepped", "matched", "unresolved", "mismatch"]
+StepStatus = Literal["unstepped", "matched", "unresolved", "mismatch", "log_of_other_run"]
 Monotonicity = Literal["nondecreasing", "nonincreasing", "constant", "nonmonotonic", "unknown"]
 
 
@@ -302,11 +302,18 @@ def _coordinate_facts(wave: NDArray, boundaries: tuple[int, ...]) -> tuple[bool,
     return True, "nonmonotonic"
 
 
-def unresolved_steps_reason(stepped: str | None, *, absent_log: str | None = None) -> str:
+def unresolved_steps_reason(
+    stepped: str | None,
+    *,
+    absent_log: str | None = None,
+    other_run: tuple[str, str] | None = None,
+) -> str:
     """Why a stepped plot whose kind is ``stepped`` (its ``stepped_kind``)
     cannot be read a step at a time, and what to read instead, where it shows.
     ``absent_log`` names the log the read looked for beside the results file
-    and did not find (``raw_parser.run_log_path``).
+    and did not find (``raw_parser.run_log_path``); ``other_run`` gives the
+    run the raw names and the run the log beside it names, when that log is
+    another run's (``log_pairing.pair_log``).
 
     The operating-point raw of a stepped ``.tran`` or ``.ac`` on LTspice 26
     is one point that does not say whose step it is.
@@ -318,6 +325,13 @@ def unresolved_steps_reason(stepped: str | None, *, absent_log: str | None = Non
             "which step it is, as LTspice writes a stepped .tran's or .ac's .op.raw. For "
             "an operating point at each step, run .op under the same .step."
         )
+    if other_run is not None:
+        return (
+            "Step boundaries are unresolved: the log beside this raw is the log of another "
+            f"run (the raw names {other_run[0]!r}, the log {other_run[1]!r}), so where each "
+            "step starts was not read from it, and the raw's own restarts do not mark the "
+            "steps. Put this run's log beside the raw; this plot supports inventory only"
+        )
     if absent_log is not None:
         return (
             "Step boundaries are unresolved: the run's log, which says where each step "
@@ -328,15 +342,50 @@ def unresolved_steps_reason(stepped: str | None, *, absent_log: str | None = Non
     return "Step boundaries are unresolved; this plot supports inventory only"
 
 
-def steps_held(descriptor: PlotDescriptor) -> CaseSteps:
+def stepped(descriptor: PlotDescriptor) -> bool:
+    """Whether the plot ``descriptor`` describes is stepped with its steps'
+    values taken from the log beside it. A kind that keeps its step values in
+    the raw (a stepped ``.op``, ``step_variables``) takes nothing from the log."""
+    return descriptor.step_status != "unstepped" and not descriptor.step_variables
+
+
+def steps_unvalued(
+    descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
+) -> str | None:
+    """Why the steps of the plot ``descriptor`` describes carry no values to
+    name one by, or None when they do or the plot is unstepped: its log is
+    another run's (:func:`steps_held` words why)."""
+    if descriptor.step_status != "log_of_other_run":
+        return None
+    return steps_held(descriptor, other_run=other_run).not_established
+
+
+def steps_held(
+    descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
+) -> CaseSteps:
     """How the plot ``descriptor`` describes is stepped, as a case's record
     keeps it (``ExperimentCase.steps``): the raw reader's own reading of the
     raw's stepped flag against the log's ``.step`` lines (``step_status``),
     made once when the case's run ends. The one place a case's stepping is
-    decided; every reader asks the record."""
+    decided; every reader asks the record. ``other_run`` gives the run the
+    raw names and the one its log names when that log is another run's
+    (``DecodedLog.pairing``)."""
     kind = kind_named(descriptor.stepped_kind)
     if descriptor.step_status == "unstepped":
         return CaseSteps(count=1)
+    if descriptor.step_status == "log_of_other_run":
+        named = (
+            f" (the raw names {other_run[0]!r}, the log {other_run[1]!r})"
+            if other_run is not None
+            else ""
+        )
+        return CaseSteps(
+            count=len(descriptor.steps) or None,
+            kind=descriptor.stepped_kind,
+            not_established=(
+                f"Its log is another run's{named}, so its steps carry no values."
+            ),
+        )
     if descriptor.step_status == "mismatch":
         return CaseSteps(
             count=None,
@@ -424,6 +473,7 @@ class DecodedPlot:
         steps: Sequence[Mapping[str, StepValue]] | None = None,
         step_offsets: Sequence[int] | None = None,
         step_status: StepStatus | None = None,
+        other_run: tuple[str, str] | None = None,
     ) -> None:
         if (
             not header.variables
@@ -450,13 +500,21 @@ class DecodedPlot:
                 step_status = "matched" if steps is not None else "unresolved"
             else:
                 step_status = "unstepped"
-        if step_status not in ("unstepped", "matched", "unresolved", "mismatch"):
+        if step_status not in (
+            "unstepped", "matched", "unresolved", "mismatch", "log_of_other_run"
+        ):
             raise ValueError("Unknown step reconciliation status")
         if step_status == "unstepped" and (len(descriptors) != 1 or stepped):
             raise ValueError("Unstepped status contradicts stored step evidence")
         if step_status == "matched" and steps is None:
             raise ValueError("Matched steps require associated metadata")
-        unresolved_boundaries = step_offsets is None and step_status in ("unresolved", "mismatch")
+        if step_status == "log_of_other_run" and steps is not None:
+            raise ValueError("Steps beside another run's log carry no values")
+        unresolved_boundaries = step_offsets is None and step_status in (
+            "unresolved",
+            "mismatch",
+            "log_of_other_run",
+        )
         if unresolved_boundaries:
             if steps is not None:
                 raise ValueError("Step metadata cannot be associated without validated boundaries")
@@ -515,7 +573,10 @@ class DecodedPlot:
         object.__setattr__(self, "descriptor", descriptor)
         object.__setattr__(self, "_has_step_metadata", steps is not None)
         object.__setattr__(self, "_stored_waves", tuple(waves))
-        refusal = unresolved_steps_reason(descriptor.stepped_kind)
+        refusal = unresolved_steps_reason(
+            descriptor.stepped_kind,
+            other_run=other_run if step_status == "log_of_other_run" else None,
+        )
         object.__setattr__(self, "_unresolved", refusal)
         object.__setattr__(
             self,

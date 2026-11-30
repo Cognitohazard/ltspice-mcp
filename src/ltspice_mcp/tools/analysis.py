@@ -57,7 +57,7 @@ from ltspice_mcp.lib.ac_analysis import (
 )
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
+from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor, steps_unvalued
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
 from ltspice_mcp.lib.filelock import file_lock
@@ -1812,7 +1812,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
     """The steps of ``raw`` that ``step`` names: the one it names, by index or
     by value, or every step. Raises ``ResultError`` for a step ``raw`` lacks."""
     if isinstance(args.step, StepSelector):
-        return [args.step.pick(step_dicts)]
+        return [args.step.pick(step_dicts, unvalued=services.steps_unvalued(raw))]
     if args.step is not None:
         services.validate_step(raw, args.step)
         return [args.step]
@@ -3080,12 +3080,21 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
             }
         )
     if facts["step_values_available"] is False:
+        # Steps a reader leaves unvalued for a reason (another run's log) are
+        # named by that reason, as every reader of the steps names them; the
+        # runs each file names are said once, in ``log_of_another_run``.
+        unvalued = next(
+            (why for _, raw in chart.read if (why := steps_unvalued(raw.descriptor)) is not None),
+            None,
+        )
         observations.append(
             {
                 "code": "step_value_unavailable",
                 "kind": "value",
                 "detail": (
-                    "Step legend labels left blank: no .step parameter map found in the "
+                    f"Step legend labels left blank. {unvalued}"
+                    if unvalued is not None
+                    else "Step legend labels left blank: no .step parameter map found in the "
                     "sibling .log."
                 ),
             }
