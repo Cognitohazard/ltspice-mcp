@@ -618,6 +618,7 @@ FROZEN_ERROR_CODES = (
     "raw_holds_no_signal",
     "raw_names_disagree",
     "raw_not_produced",
+    "read_as_windows_1252",
     "read_error",
     "receipt_failed",
     "recipe_failed",

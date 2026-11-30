@@ -269,6 +269,7 @@ _OUTSIDE_THE_STORE: dict[str, str] = {
     ),
     "delete_old_renders": "deletes old drawings in renders_dir; names no path",
     "artifact_base": "returns the routing decision, not a path",
+    "sheet_copies": "names the folders of export_* members and exports_dir; no path of its own",
     "lineage_run_dir": "validates an already recorded Store run directory",
 }
 
