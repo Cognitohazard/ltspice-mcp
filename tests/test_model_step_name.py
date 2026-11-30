@@ -112,3 +112,24 @@ def test_a_model_step_pairs_with_the_same_step_of_a_run_naming_it_otherwise(buil
     assert [step_with(point, step) for step in swept] == [0, 1]
     # A bare parameter is no one step when two models step it.
     assert step_with([{"d1(is)": 1e-14, "d2(is)": 1e-14}], {"is": 1e-14, "d2(is)": 1e-14}) is None
+
+
+def test_a_model_and_parameter_never_read_a_bare_step_beside_a_model_step():
+    """A step that names a model step says its bare parameter is a step of
+    its own, so another model's name for it is not present there; only a step
+    naming no model step, as a raw storing one point a step does, aliases it."""
+    from ltspice_mcp.lib.step_values import StepValues, step_axis_key
+
+    assert step_axis_key("d2(is)", ["is", "dm(is)"]) == "d2(is)"
+    assert step_axis_key("dm(is)", ["is", "dm(is)"]) == "dm(is)"
+    assert step_axis_key("dm(is)", ["is"]) == "is"
+    assert "d2(is)" not in StepValues({"is": 1e-14, "dm(is)": 1e-14})
+
+
+def test_a_step_pairs_only_when_every_value_it_holds_is_read():
+    """Two wanted names that read one held value leave the other value unread,
+    so the step is no pair for them."""
+    from ltspice_mcp.lib.step_values import step_with
+
+    assert step_with([{"is": 1e-14, "x": 1}], {"d1(is)": 1e-14, "d2(is)": 1e-14}) is None
+    assert step_with([{"is": 1e-14, "x": 1}], {"dm(is)": 1e-14, "x": 1}) == 0

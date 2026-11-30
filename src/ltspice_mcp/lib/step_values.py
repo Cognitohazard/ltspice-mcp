@@ -74,8 +74,10 @@ def step_axis_key(axis: str, values: Collection[str]) -> str:
     (a variable ``is`` of type ``d``), and its log has no ``.step`` line
     (recorded: ``raw/layout_grid_tran_model`` and ``raw/layout_grid_op_model``,
     on both builds). A bare parameter name reads a model step only when one
-    model step has it; a model and parameter read a bare parameter whatever
-    the model, which such a raw does not name.
+    model step has it. A model and parameter read a bare parameter only in
+    a step that names no model step, as such a raw's does: it does not say
+    which model it steps, and a step that names one by model says the bare
+    name is a step of its own.
     """
     if axis in values:
         return axis
@@ -87,6 +89,8 @@ def step_axis_key(axis: str, values: Collection[str]) -> str:
         return same_case
     parameter = model_step_parameter(axis)
     if parameter is not None:
+        if any(model_step_parameter(key) is not None for key in values):
+            return axis
         return next((key for key in values if key.casefold() == parameter), axis)
     stepped = [key for key in values if model_step_parameter(key) == folded]
     return stepped[0] if len(stepped) == 1 else axis
@@ -210,12 +214,14 @@ def step_with(
     step_values: Sequence[Mapping[str, Any]], parameters: Mapping[str, Any]
 ) -> int | None:
     """The index of the first step whose values are ``parameters``, no more
-    and no fewer (:func:`steps_with`); None when no step's are."""
+    and no fewer (:func:`steps_with`): each of its values read by one of
+    ``parameters``; None when no step's are."""
     return next(
         (
             index
             for index in steps_with(step_values, parameters)
-            if len(step_values[index]) == len(parameters)
+            if {step_axis_key(axis, step_values[index]) for axis in parameters}
+            == set(step_values[index])
         ),
         None,
     )

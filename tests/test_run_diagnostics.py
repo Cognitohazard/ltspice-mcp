@@ -1012,7 +1012,10 @@ def test_every_log_reader_breaks_a_recorded_form_feed_card_where_the_log_does(tm
     """The step, bias-point and excerpt readers of a log take its lines from
     ``log_conditions.log_lines``, as the condition readers do, so the card
     LTspice 26 read through a form feed (recorded: deck/card_grid_form_feed)
-    is one line to each of them, and no reader of a log splits it otherwise."""
+    is one line to each of them, and none of them splits a log with
+    ``str.splitlines``. The recorded log holds no step or bias-point line, so
+    the step and bias-point readers' answers here are those of any reading;
+    the source scan below is what holds them to ``log_lines``."""
     log = tmp_path / "card_grid_form_feed.log"
     shutil.copyfile(rec.FIXTURES / "ltspice26" / "deck" / "card_grid_form_feed.log", log)
     text = read_spice_text(log)
