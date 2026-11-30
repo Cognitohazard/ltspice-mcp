@@ -5171,6 +5171,18 @@ cases = ["log/cond_grid_line_error_expression"]
 [grid.log-condition.cell.items]
 expression = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "b1", ltspice17 = "Error on line 4 : b1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows an expression with an operator and no operand; the recording settles the line each build writes and the rule that takes it." }
 
+[[grid.log-condition.cell]]
+cases = ["deck/element_grid_nothing_v"]
+[grid.log-condition.cell.items]
+missing_value = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "Missing value, assuming 0V @ DC.", ltspice17 = "Vn: Missing value, assumed 0V @ DC" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.2" } } }
+one_connection = { form = "dangling_node", phase = "deck", states = "dangling_node", text = { ltspice17 = "Less than two connections to node V_B" }, refused = { ltspice26 = "LTspice 26 writes nothing of a node with one connection." }, on = { ltspice17 = { rule = "dangling_node.xvii" } } }
+
+[[grid.log-condition.cell]]
+cases = ["deck/card_grid_cr"]
+[grid.log-condition.cell.items]
+no_lines = { states = "simulator_warning", text = { ltspice17 = "Warning: No lines in input" }, refused = { ltspice26 = "LTspice 26 breaks a line at a carriage return alone and runs the deck." }, on = { ltspice17 = { rule = "simulator_warning.lt-ng" } } }
+no_circuit = { states = "simulator_error", text = { ltspice17 = "Fatal Error: No circuit found in source" }, refused = { ltspice26 = "LTspice 26 breaks a line at a carriage return alone and runs the deck." }, on = { ltspice17 = { rule = "simulator_error.lt-ng" } } }
+
 # The step a value belongs to ------------------------------------------------
 
 [grid.step-value]

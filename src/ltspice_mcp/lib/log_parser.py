@@ -25,7 +25,13 @@ from spicelib.log.semi_dev_op_reader import opLogReader
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.encoding import decode_spice_bytes, read_spice_text
-from ltspice_mcp.lib.log_conditions import classify_channels, log_lines, rules_for, severity_word
+from ltspice_mcp.lib.log_conditions import (
+    PRINTED_REAL,
+    classify_channels,
+    log_lines,
+    rules_for,
+    severity_word,
+)
 from ltspice_mcp.lib.log_types import LogDiagnostics as LogDiagnostics
 from ltspice_mcp.lib.log_types import MeasErrorEntry as MeasErrorEntry
 from ltspice_mcp.lib.log_types import MeasurementEntry as MeasurementEntry
@@ -1884,7 +1890,7 @@ _RE_PRINTED_WITH_UNIT = re.compile(
 # ``(-1.#INDdB,-1.#IND°)`` (the recorded log/meas_grid_ac_step_step_outcomes;
 # LTspice 26 prints the first as ``(-infdB,0°)``, which spicelib reads).
 _RUNTIME_NOT_FINITE = {"#INF": math.inf, "#IND": math.nan}
-_PRINTED_REAL = r"[-+]?(?:inf|1\.#(?:INF|IND)|(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)"
+_PRINTED_REAL = PRINTED_REAL
 _RE_PRINTED_POLAR = re.compile(
     rf"\((?P<db>{_PRINTED_REAL})dB,(?P<angle>{_PRINTED_REAL})°?\)", re.IGNORECASE
 )

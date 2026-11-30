@@ -182,9 +182,15 @@ _FILE_LINE = r"^.+\(\d+\):\s+"
 #: LTspice XVII's ``Error on line <n> : <card>``, which the next line explains.
 _LINE_ERROR = _re(r"^Error on line \d+ : ")
 
+#: A real number as LTspice prints one: ``inf`` for an infinite one (LTspice
+#: 26, recorded: raw/fra_step), and LTspice XVII's C runtime spellings
+#: ``-1.#INF`` and ``-1.#IND`` of one that is not finite (recorded:
+#: log/meas_grid_ac_step_step_outcomes). The log parser reads a printed
+#: measurement with the same form.
+PRINTED_REAL = r"[-+]?(?:inf|1\.#(?:INF|IND)|(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)"
 # A number as LTspice and ngspice print it in a table row: with a unit tail
-# (dB, a degree sign, a percent sign), or the word a failed or infinite one is.
-_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:dB|°|%)?|[-+]?inf(?:dB)?|failed"
+# (dB, a degree sign, a percent sign), or the word a failed one is.
+_NUMBER = rf"(?:{PRINTED_REAL})(?:dB|°|%)?|failed"
 _FLOAT = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?"
 _ROW = _re(rf"^\(?(?:{_NUMBER})\)?(?:[\s,]+\(?(?:{_NUMBER})\)?)*,?$")
 _KEYED_NUMBERS = _re(rf"^[A-Za-z]\w*:?(?:\s+(?:{_NUMBER}))+$")
@@ -258,7 +264,9 @@ _RULES: tuple[_Rule, ...] = (
         "unknown_model_parameter",
         _LINE_ERROR,
         _ONLY_17,
-        _next(_re(r'^\* Unrecognized parameter ".*" -- ignored$')),
+        # XVII writes one such line for each parameter of the card it ignores
+        # (recorded: deck/decl_grid_model).
+        _while(_re(r'^\s*\* Unrecognized parameter ".*" -- ignored\s*$')),
         needs_follow=True,
     ),
     _Rule(
@@ -437,7 +445,18 @@ _RULES: tuple[_Rule, ...] = (
         _ONLY_26,
     ),
     _Rule("deck_error", _LINE_ERROR, _ONLY_17),
-    _Rule("deck_error", _re(r"^Invalid \.save command\."), _ONLY_17),
+    # A card XVII ignores or completes: a .save it cannot read, a .ends that
+    # closes no subcircuit, and a source with no value, which it runs at 0 V
+    # as LTspice 26 does under the rule above (recorded: deck/card_grid_ends_orphan,
+    # deck/card_grid_end_in_subckt, deck/element_grid_nothing_v).
+    _Rule(
+        "deck_error",
+        _re(
+            r'^(?:Invalid \.save command\.|Stray "\.ends" card: )'
+            r"|^\S+: Missing value, assumed 0V @ DC$"
+        ),
+        _ONLY_17,
+    ),
     # ngspice's preamble names the compatibility mode in the form of a note.
     _Rule(
         None,
@@ -705,13 +724,24 @@ CLASSIFIERS: tuple[str, ...] = tuple(_CLASSIFIERS)
 _PROGRESS_THEN_ERROR = re.compile(r"^(\s*Heightened Def Con from \S+ \+*)(Fatal Error:.*)$")
 
 
+#: A line break in a log. A form feed, and the other separators
+#: ``str.splitlines`` breaks at, are no line break: LTspice 26 writes a card
+#: that holds a form feed on one line, with its caret under it (recorded:
+#: deck/card_grid_form_feed).
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
 def log_lines(text: str) -> list[str]:
     """The lines of a simulator's log, as every reader of its conditions reads
-    them: ``text`` split at its line breaks, and a line on which LTspice XVII
-    wrote an error straight after its progress split where the error starts,
-    so the error is read as the line it would have been."""
+    them: ``text`` split at its line breaks (:data:`_LINE_BREAK`, with no empty
+    line after a final break), and a line on which LTspice XVII wrote an error
+    straight after its progress split where the error starts, so the error is
+    read as the line it would have been."""
+    parts = _LINE_BREAK.split(text)
+    if parts[-1] == "":
+        parts.pop()
     lines: list[str] = []
-    for line in text.splitlines():
+    for line in parts:
         glued = _PROGRESS_THEN_ERROR.match(line)
         if glued is None:
             lines.append(line)
