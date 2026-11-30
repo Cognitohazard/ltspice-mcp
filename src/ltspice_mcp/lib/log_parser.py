@@ -411,8 +411,10 @@ def read_log_text(log_path: Path) -> str:
         # library reads use. LTspice 24 and later write a log as UTF-8.
         # LTspice XVII writes UTF-16 while it runs and rewrites the log as
         # 8-bit text when the run completes, so the log of a run that failed
-        # or was stopped stays UTF-16, and a finished one carries cp1252
-        # bytes (° in ".step temp=-40°C"). A plain read_text() decodes those
+        # or was stopped stays UTF-16, as does a finished log holding a
+        # character cp1252 lacks (an Arabic-Indic digit); any other finished
+        # log carries cp1252 bytes (° in ".step temp=-40°C"). The sniffer
+        # reads each form whatever the run's outcome. A plain read_text() decodes those
         # with the platform default, garbling the degree/step lines so step
         # detection finds no temperature steps and temp/tnom parsing comes
         # back empty.

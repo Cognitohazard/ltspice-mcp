@@ -10,6 +10,7 @@ here, on a machine with no LTspice.
 from __future__ import annotations
 
 import cmath
+import json
 import math
 import re
 from dataclasses import replace
@@ -38,10 +39,12 @@ from ltspice_mcp.lib.encoding import (
 from ltspice_mcp.lib.experiment_types import PARTIAL_RAW_KEY
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.lint_rules import lint_deck
+from ltspice_mcp.lib.log_decode import decode_logs
 from ltspice_mcp.lib.log_parser import (
     answered_measurements,
     classify_failure_code,
     count_op_iterations,
+    extract_error_context,
     extract_log_diagnostics,
     measurement_cards,
     parse_measurements,
@@ -87,6 +90,8 @@ from tests._recorded_grids import grid
 from tests.conftest import SyncApi, make_experiment_job
 from tests.ltspice_recorder import INPUTS, raw_header_text, split_raw
 from tests.test_decoded_raw import assert_every_plot_classified
+from tests.test_log_decode import LIMITS as DECODE_LIMITS
+from tests.test_log_decode import capture as capture_log
 
 
 def _header_reader_refuses(build: str, case_id: str) -> bool:
@@ -1345,9 +1350,13 @@ def log_cases(build: str) -> list[tuple[str, dict]]:
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
     """LTspice 26 writes every log as UTF-8. XVII writes UTF-16 while it runs
-    and rewrites the log as 8-bit text when the run completes, so the log of a
-    run that failed or was stopped stays UTF-16."""
+    and rewrites the log as 8-bit text when the run completes, except where the
+    log holds the Arabic-Indic digit of the ``number_grid_*nonascii_digit*``
+    decks, which cp1252 has no byte for. So the log of a run that failed or
+    was stopped stays UTF-16, and so does the finished log of each of those
+    decks; no other finished log does."""
     seen: dict[str, int] = {}
+    kept_for_a_character: set[str] = set()
     for case_id, entry in log_cases(build):
         data = rec.recorded(build, f"{case_id}.log").read_bytes()
         finished = entry["exit_code"] == 0 and not entry["stopped"]
@@ -1355,10 +1364,14 @@ def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
             # A build that crashed before its first line has no encoding to read.
             assert not finished, case_id
             continue
-        _, encoding = decode_spice_bytes_with_encoding(data)
+        text, encoding = decode_spice_bytes_with_encoding(data)
         seen[encoding] = seen.get(encoding, 0) + 1
         if rec.generation(build) == "xvii":
-            assert (encoding == "utf-16-le") == (not finished), case_id
+            if finished and encoding == "utf-16-le":
+                assert "\u0663" in text, case_id
+                kept_for_a_character.add(case_id)
+            else:
+                assert (encoding == "utf-16-le") == (not finished), case_id
         else:
             assert encoding == "utf-8", case_id
         assert not data.startswith((b"\xff\xfe", b"\xef\xbb\xbf")), case_id
@@ -1366,6 +1379,50 @@ def test_a_log_is_eight_bit_unless_xvii_did_not_finish_the_run(build: str):
         # A degree sign is the one byte B0, which is not UTF-8.
         assert seen.get("cp1252", 0) >= 1
         assert seen["utf-16-le"] >= 10
+        assert kept_for_a_character == set(NONASCII_DIGIT_LOGS)
+
+
+#: The decks whose finished XVII log stays UTF-16, each for the digit ``٣``
+#: (U+0663) in it, which cp1252 has no byte for.
+NONASCII_DIGIT_LOGS = (
+    "deck/number_grid_braces_nonascii_digit",
+    "deck/number_grid_nonascii_digit_letter_digits",
+    "deck/number_grid_nonascii_digit_nothing",
+    "deck/number_grid_nonascii_digit_r_digits",
+    "deck/number_grid_nonascii_digit_suffix",
+    "deck/number_grid_nonascii_digit_suffix_digits",
+)
+
+
+@pytest.mark.parametrize("case_id", NONASCII_DIGIT_LOGS)
+def test_a_finished_xvii_log_kept_as_utf16_reads_alike_on_every_route(
+    case_id: str, tmp_path: Path
+):
+    """Each route that decodes a log reads a finished XVII log that stayed
+    UTF-16 as the text XVII wrote: the error line that names the digit, with
+    no NUL or replacement character."""
+    build = next(b for b in rec.BUILDS if rec.generation(b) == "xvii")
+    log = rec.recorded(build, f"{case_id}.log")
+    text = read_spice_text(log)
+    (error,) = [line for line in text.splitlines() if line.startswith("Error on line 2 :")]
+    assert "\u0663" in error
+
+    captured, directory = capture_log(tmp_path, source=log)
+    decoded = decode_logs(captured, directory, limits=DECODE_LIMITS)
+    reads = {
+        "read_spice_text": text,
+        "read_log_text": read_log_text(log),
+        "error_context": extract_error_context(log),
+        "diagnostics": "\n".join(extract_log_diagnostics(log)["errors"]),
+        "measurements": "\n".join(parse_measurements(log)["errors"]),
+        "parser_worker": json.dumps(
+            [decoded["error_context"], decoded["diagnostics"], decoded["measurements"]],
+            ensure_ascii=False,
+        ),
+    }
+    for route, read in reads.items():
+        assert error in read, route
+        assert "\x00" not in read and "\ufffd" not in read, route
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
