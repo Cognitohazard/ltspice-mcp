@@ -229,9 +229,7 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
                 if not request["check_log_pairing"]:
                     return LogPairing("not_checked", "check_off")
                 return LogPairing("not_checked", "raw_names_no_run")
-            return pair_log(
-                names[0], names[1] or "unknown", log_text, enabled=request["check_log_pairing"]
-            )
+            return pair_log(names[0], names[1], log_text, enabled=request["check_log_pairing"])
 
         has_raw = any(item.role == "raw" for item in captured.files)
         result["logs"] = decode_logs(

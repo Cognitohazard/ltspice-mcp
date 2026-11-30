@@ -1465,12 +1465,13 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
             manifest = _manifest_for(run, artifacts)
             manifests.append(manifest)
             captured_logs[run.manifest_id] = artifacts.logs
-            # Every run's log is read here for its solve failures, so each
-            # run says whether its log is its own.
+            # A log of another run is said here; a pairing not checked is said
+            # by what takes something from the log: a relayed solve failure
+            # here, a recipe's rows in ``_evaluate_unit``.
             paired = log_pairing_observation(
                 artifacts.logs.pairing,
                 run.source.log,
-                reads_log=True,
+                reads_log=_relays_solve_failures(artifacts.logs),
                 trusted=run.source.trusted_job_artifact,
             )
             if paired is not None and Observation.of(paired) not in observations:
@@ -1537,6 +1538,45 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
         source_jobs=source_jobs,
         ttl_hours=state.config.result_set_ttl_hours,
     )
+
+
+def _relays_solve_failures(logs: DecodedLog) -> bool:
+    """Whether ``_relay_solve_failures`` relays a line of this log."""
+    if logs.pairing.status == "other_run":
+        return False
+    section = logs.section("diagnostics")
+    return section["status"] != "error" and bool(
+        services.solve_failure_lines(section["value"])
+    )
+
+
+async def _log_pairing_of_rows(
+    runs: list[_ResolvedRun],
+    records: list[Record],
+    captures: Mapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> list[Observation]:
+    """Whether the log of each run a recipe gave rows for is that run's: a
+    row takes the run's log warnings, and its steps' values, from the log. A
+    run the recipe gave no row for says nothing of a log it did not use."""
+    with_rows = {record.manifest_id for record in records}
+    observations: list[Observation] = []
+    for run in runs:
+        if run.manifest_id not in with_rows:
+            continue
+        artifacts = captures.get(_capture_key(run.source))
+        if artifacts is not None:
+            logs = artifacts.logs
+        else:
+            try:
+                logs = await services.load_logs(run.source, state)
+            except (LTSpiceMCPError, OSError):
+                continue
+        for found in services.pairing_observations(run.source, logs, reads_log=True):
+            observation = Observation.of(found)
+            if observation not in observations:
+                observations.append(observation)
+    return observations
 
 
 async def _initial_capture(
@@ -4225,6 +4265,7 @@ async def _evaluate_unit(
         captures,
     )
     failures.extend(item_failures)
+    observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
     observations.extend(_log_precision_observations(records))

@@ -91,7 +91,13 @@ class _FraMargin(_Record):
 class _Pairing(_Record):
     status: Literal["agrees", "other_run", "not_checked"]
     reason: (
-        Literal["check_off", "simulator_not_covered", "raw_names_no_run", "log_names_no_run"]
+        Literal[
+            "check_off",
+            "simulator_not_covered",
+            "simulator_unknown",
+            "raw_names_no_run",
+            "log_names_no_run",
+        ]
         | None
     ) = None
     raw_names: str | None = None

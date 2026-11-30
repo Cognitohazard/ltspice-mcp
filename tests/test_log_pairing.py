@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -30,6 +31,7 @@ from ltspice_mcp.lib import services, wsl
 from ltspice_mcp.lib.log_pairing import PREFIX_AGREES_FROM, pair_log
 from ltspice_mcp.lib.parser_capture import CapturedInputs, parser_cache_key
 from ltspice_mcp.lib.parser_worker import parse_request
+from ltspice_mcp.lib.simulator import detect_simulators
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import SyncApi, dispatched, stand_in_program, terminal_experiment
@@ -464,7 +466,7 @@ class _Recorded(LTspice):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "case", [("ltspice26", "log/err_source_loop"), ("ltspice17", "raw/layout_grid_dc_one_param")]
+    "case", [("ltspice26", "log/err_source_loop"), ("ltspice17", "deck/byte_85_in_comment")]
 )
 async def test_a_raw_that_names_no_run_says_its_log_was_not_checked_by_path_only(
     case: tuple[str, str], work_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -566,46 +568,231 @@ async def test_with_the_check_off_another_runs_log_is_read_as_the_raws(
 _NON_ASCII_DECK = "* café réseau diviseur\nV1 a 0 1\nR1 a out 1k\nR2 out 0 3k\n.op\n.end\n"
 
 
-def _ngspice_run(directory: Path) -> Path:
-    """The raw and log ngspice writes for a deck whose title is not ASCII."""
-    executable = shutil.which("ngspice")
-    if executable is None:
-        pytest.skip("ngspice is not on PATH")
-    import subprocess
-
-    from tests.conftest import LIVENESS_S
-
-    directory.mkdir(parents=True)
-    (directory / "x.cir").write_bytes(_NON_ASCII_DECK.encode("utf-8"))
-    subprocess.run(
-        [executable, "-b", "-n", "-r", "x.raw", "-o", "x.log", "x.cir"],
-        cwd=directory, capture_output=True, timeout=LIVENESS_S, check=False,
+@pytest.mark.asyncio
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice is not on PATH")
+async def test_an_ngspice_run_agrees_with_its_log_and_not_with_an_ltspice_one(work_dir: Path):
+    """A deck whose title is not ASCII, run by ``run_experiments`` on the
+    ngspice on PATH: its job's read and a read of its raw by path beside its
+    own log say nothing of the pairing (it agrees; a by-path read says when it
+    was not checked), and its raw beside LTspice 26's log of another deck is
+    another run's."""
+    config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
+    available = detect_simulators(config)
+    assert "ngspice" in available, "ngspice is on PATH but detect_simulators did not report it usable"
+    state = SessionState.create(config, available)
+    (work_dir / "deck.cir").write_bytes(_NON_ASCII_DECK.encode("utf-8"))
+    receipt = await terminal_experiment(
+        state,
+        {"request_id": "café", "circuits": [{"path": "deck.cir", "id": "dut"}],
+         "execution": {"wait_s": 30}, "lint": "off"},
     )
-    assert (directory / "x.raw").is_file() and (directory / "x.log").is_file()
-    return directory / "x.raw"
+    summary = [{"key": "s", "metric": "summary"}]
+    pairing_codes = {"log_pairing_not_checked", "log_of_another_run"}
+
+    by_job = await dispatched(
+        state, "analyze_results", sources=[{"job_id": receipt["job_id"], "label": "run"}],
+        recipes=summary,
+    )
+    assert by_job["results"]["s"].get("values"), by_job
+    assert not pairing_codes & set(_codes(by_job)), by_job
+
+    own = work_dir / "own" / "x.raw"
+
+    def copy_the_jobs_pair() -> None:
+        [written] = [raw for raw in work_dir.rglob("*.raw") if raw.with_suffix(".log").is_file()]
+        own.parent.mkdir()
+        shutil.copyfile(written, own)
+        shutil.copyfile(written.with_suffix(".log"), own.with_suffix(".log"))
+
+    await asyncio.to_thread(copy_the_jobs_pair)
+    by_path = await dispatched(
+        state, "analyze_results", sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
+        recipes=summary,
+    )
+    assert by_path["results"]["s"].get("values"), by_path
+    assert not pairing_codes & set(_codes(by_path)), by_path
+
+    shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), own.with_suffix(".log"))
+    other = await dispatched(
+        state, "analyze_results", sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
+        recipes=summary,
+    )
+    evidence = _codes(other)["log_of_another_run"]["evidence"]
+    assert evidence["log_names"] == _STEP_TRAN_26, other
+    assert "café réseau diviseur" in evidence["raw_names"], other
 
 
-def test_an_ngspice_run_agrees_with_its_log_and_not_with_an_ltspice_one(tmp_path: Path):
-    raw = _ngspice_run(tmp_path / "own")
-    own = rec.decode_file(raw, tmp_path / "a", producing="ngspice", log=raw.with_suffix(".log"))
-    assert own.logs.pairing.status == "agrees"
-
-    shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), raw.with_suffix(".log"))
-    other = rec.decode_file(raw, tmp_path / "b", producing="ngspice", log=raw.with_suffix(".log"))
-    assert other.logs.pairing.status == "other_run"
-    assert other.logs.pairing.log_names == _STEP_TRAN_26
-
-
-def test_a_qspice_raw_is_not_checked(tmp_path: Path):
+@pytest.mark.asyncio
+async def test_a_qspice_raw_is_not_checked(work_dir: Path, state_no_sim: SessionState):
     """QSPICE's files are not recorded, so whether its log names its run is
-    not known: the pairing is not checked, and says why."""
-    raw = tmp_path / "x.raw"
+    not known: a read that takes something from the log says the pairing was
+    not checked, and why."""
+    raw = work_dir / "x.raw"
     raw.write_bytes(
         b"Title: * qspice deck\nDate: Tue Sep 29 19:37:23 2026\nPlotname: Operating Point\n"
         b"Flags: real\nNo. Variables: 2\nNo. Points: 1\nCommand: QSPICE64\nVariables:\n"
         b"\t0\tV(a)\tvoltage\n\t1\tV(b)\tvoltage\nValues:\n0\t1.0\n\t0.5\n"
     )
     raw.with_suffix(".log").write_text("Circuit: * another deck\n", encoding="ascii")
-    decoded = rec.decode_file(raw, tmp_path, producing="qspice", log=raw.with_suffix(".log"))
-    pairing = decoded.logs.pairing
-    assert (pairing.status, pairing.reason) == ("not_checked", "simulator_not_covered")
+    summarized = await dispatched(
+        state_no_sim, "analyze_results",
+        sources=[{"path": str(raw), "label": "run", "dialect": "qspice"}],
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    assert summarized["results"]["s"].get("values"), summarized
+    assert _codes(summarized)["log_pairing_not_checked"]["evidence"] == {
+        "log": "x.log", "reason": "simulator_not_covered"
+    }, summarized
+    assert "log_of_another_run" not in _codes(summarized)
+
+
+# --------------------------------------------------------------------------
+# A raw read by path, with no simulator named
+# --------------------------------------------------------------------------
+
+
+def _ngspice_raw_beside_ltspice_log(work_dir: Path) -> Path:
+    """ngspice's recorded ``op_device_params.raw`` (its header names no
+    ``Command:``) beside LTspice 26's ``raw/step_tran`` log under its name."""
+    folder = work_dir / "foreign"
+    folder.mkdir()
+    raw = folder / "x.raw"
+    shutil.copyfile(Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw", raw)
+    shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), raw.with_suffix(".log"))
+    return raw
+
+
+@pytest.mark.asyncio
+async def test_a_raw_by_path_with_no_simulator_named_is_read_as_one_simulator_on_every_route(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """No ``dialect`` and no producing simulator: which simulator wrote the raw
+    has one answer, the one a decoding read of its header takes. ngspice's raw
+    names no ``Command:``, so the header cannot tell: the routes that decode
+    it refuse it and ask for ``dialect``, and a route that reads only the log
+    says the pairing was not checked because the simulator is unknown, never
+    that another simulator wrote it."""
+    raw = _ngspice_raw_beside_ltspice_log(work_dir)
+    source = [{"path": str(raw), "label": "run"}]
+
+    measured = await dispatched(
+        state_no_sim, "analyze_results", sources=source, recipes=[{"key": "m", "metric": "measurements"}]
+    )
+    not_checked = _codes(measured)["log_pairing_not_checked"]
+    assert "does not tell which simulator" in json.dumps(not_checked), measured
+    assert "another simulator" not in json.dumps(measured)
+
+    summary = await dispatched(
+        state_no_sim, "analyze_results", sources=source, recipes=[{"key": "s", "metric": "summary"}]
+    )
+    assert "ambiguous dialect" in json.dumps(summary), summary
+    assert "vfinal" not in json.dumps(summary)
+
+    inspected = await dispatched(
+        state_no_sim, "inspect", queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
+    )
+    assert "ambiguous dialect" in json.dumps(inspected), inspected
+
+    api = SyncApi(state_no_sim)
+    analyzed = await asyncio.to_thread(
+        api.analyze_results, sources=source, recipes=[{"key": "m", "metric": "measurements"}]
+    )
+    assert "log_pairing_not_checked" in _codes(analyzed), analyzed
+    assert "another simulator" not in json.dumps(analyzed)
+
+
+@pytest.mark.asyncio
+async def test_a_raw_by_path_named_ngspice_beside_an_ltspice_log_is_another_runs_on_every_route(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """With ``dialect`` given, the same pair is the log of another run on every
+    route that reads the log, and no reply gives that log's measurement."""
+    raw = _ngspice_raw_beside_ltspice_log(work_dir)
+    source = [{"path": str(raw), "label": "run", "dialect": "ngspice"}]
+    for recipe in ({"key": "m", "metric": "measurements"}, {"key": "s", "metric": "summary"}):
+        reply = await dispatched(state_no_sim, "analyze_results", sources=source, recipes=[recipe])
+        assert "log_of_another_run" in _codes(reply), (recipe, reply)
+        assert "log_pairing_not_checked" not in _codes(reply), (recipe, reply)
+        assert "vfinal" not in json.dumps(reply), (recipe, reply)
+
+    inspected = await dispatched(
+        state_no_sim,
+        "inspect",
+        queries=[{"kind": "results", "view": "signals", "path": str(raw), "dialect": "ngspice"}],
+    )
+    [result] = inspected["results"]
+    assert "log_pairing_not_checked" not in json.dumps(result), inspected
+
+    plotted = await dispatched(
+        state_no_sim, "plot_waveform", path=str(raw), dialect="ngspice", signals=["v(@m1[vth])"]
+    )
+    assert "log_pairing_not_checked" not in json.dumps(plotted), plotted
+    assert "another simulator" not in json.dumps(plotted)
+
+    api = SyncApi(state_no_sim)
+    analyzed = await asyncio.to_thread(
+        api.analyze_results, sources=source, recipes=[{"key": "m", "metric": "measurements"}]
+    )
+    assert "log_of_another_run" in _codes(analyzed), analyzed
+    assert "vfinal" not in json.dumps(analyzed)
+
+
+@pytest.mark.asyncio
+async def test_a_reply_shows_each_runs_name_cut_at_200_characters_and_compares_it_whole(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Two 300-character names that part only after their 250th character are
+    two runs, because the comparison reads them whole; every reply shows each
+    name cut at 200 characters with a mark that says so."""
+    shared = "long deck name " * 17  # 255 characters
+    raw_title, log_title = f"{shared}raw side", f"{shared}log side"
+    folder = work_dir / "long"
+    folder.mkdir()
+    raw = folder / "x.raw"
+    recorded = (Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw").read_bytes()
+    first, rest = recorded.split(b"\n", 1)
+    assert first.startswith(b"Title:")
+    raw.write_bytes(f"Title: {raw_title}".encode() + b"\n" + rest)
+    log = rec.recorded("ltspice26", "raw/step_tran.log").read_text(encoding="utf-8", errors="replace")
+    raw.with_suffix(".log").write_text(
+        re.sub(r"(?m)^Circuit:.*$", f"Circuit: {log_title}", log), encoding="utf-8"
+    )
+    source = [{"path": str(raw), "label": "run", "dialect": "ngspice"}]
+    for recipe in ({"key": "m", "metric": "measurements"}, {"key": "s", "metric": "summary"}):
+        reply = await dispatched(state_no_sim, "analyze_results", sources=source, recipes=[recipe])
+        observation = _codes(reply)["log_of_another_run"]
+        assert observation["evidence"]["raw_names"] == f"{raw_title[:200]}… [cut at 200 of 263 characters]"
+        text = json.dumps(reply)
+        assert "cut at 200 of 263 characters" in text, reply
+        assert shared[:201] not in text, (recipe, reply)
+
+
+@pytest.mark.asyncio
+async def test_a_recipe_that_failed_before_reading_the_log_says_nothing_of_its_pairing(
+    config: ServerConfig, work_dir: Path
+):
+    """The check off, so the pairing is not checked. A recipe that gave a row
+    took the log's warnings, so its reply says the pairing was not checked; a
+    recipe that failed on a signal the raw does not hold took nothing from the
+    log, so its reply says nothing of it."""
+    state = _off(config)
+    raw = _stage(work_dir, ("ltspice26", "raw/ac.raw"), ("ltspice26", "raw/ac.log"))
+    source = [{"path": str(raw), "label": "run"}]
+    failed = await dispatched(
+        state,
+        "analyze_results",
+        sources=source,
+        recipes=[{"key": "v", "metric": "value", "expr": "V(nowhere)", "at": 1e3}],
+    )
+    assert "nowhere" in json.dumps(failed["failures"]), failed
+    assert "values" not in failed["results"]["v"], failed
+    assert "log_pairing_not_checked" not in _codes(failed), failed
+
+    read = await dispatched(
+        state,
+        "analyze_results",
+        sources=source,
+        recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": 1e3}],
+    )
+    assert read["results"]["v"].get("values"), read.get("failures")
+    assert _codes(read)["log_pairing_not_checked"]["evidence"] == {"log": "x.log", "reason": "check_off"}

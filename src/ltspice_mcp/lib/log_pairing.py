@@ -25,7 +25,11 @@ from typing import Literal
 
 PairingStatus = Literal["agrees", "other_run", "not_checked", "no_raw"]
 NotCheckedReason = Literal[
-    "check_off", "simulator_not_covered", "raw_names_no_run", "log_names_no_run"
+    "check_off",
+    "simulator_not_covered",
+    "simulator_unknown",
+    "raw_names_no_run",
+    "log_names_no_run",
 ]
 
 #: Why a pairing was not checked, as an observation words it.
@@ -33,6 +37,10 @@ NOT_CHECKED_BECAUSE: dict[str, str] = {
     "check_off": "[analysis] check_log_pairing is off",
     "simulator_not_covered": (
         "only LTspice and ngspice runs are checked, and this raw was written by another simulator"
+    ),
+    "simulator_unknown": (
+        "the raw's header does not tell which simulator wrote it; "
+        "give dialect to have the pairing checked"
     ),
     "raw_names_no_run": "the raw's first plot gives no title that names its run",
     "log_names_no_run": "the log gives no Circuit: line that names its run",
@@ -47,6 +55,10 @@ COVERED_DIALECTS = ("ltspice", "ngspice")
 #: agree with it: one side can cut a long title short, but a short prefix is
 #: shared by too many runs to say anything.
 PREFIX_AGREES_FROM = 64
+
+#: How many characters of a run's name a reply shows; the comparison reads
+#: the whole name, and the stored record keeps it.
+SHOWN_NAME_CHARS = 200
 
 #: How many letters or digits a name needs to tell one run from another.
 _MIN_ALNUM = 3
@@ -69,10 +81,11 @@ class LogPairing:
 
     @property
     def other_run(self) -> tuple[str, str] | None:
-        """The run the raw names and the one the log names, when they differ."""
+        """The run the raw names and the one the log names, when they differ,
+        as a reply shows them (:func:`shown_name`)."""
         if self.status != "other_run" or self.raw_names is None or self.log_names is None:
             return None
-        return self.raw_names, self.log_names
+        return shown_name(self.raw_names), shown_name(self.log_names)
 
     def as_record(self) -> dict[str, str]:
         record = {"status": self.status}
@@ -86,6 +99,14 @@ class LogPairing:
 
 
 NO_RAW = LogPairing("no_raw")
+
+
+def shown_name(name: str) -> str:
+    """``name`` as a reply shows it: its first :data:`SHOWN_NAME_CHARS`
+    characters and a cut mark when it is longer."""
+    if len(name) <= SHOWN_NAME_CHARS:
+        return name
+    return f"{name[:SHOWN_NAME_CHARS]}… [cut at {SHOWN_NAME_CHARS} of {len(name)} characters]"
 
 
 def _normal(name: str) -> str | None:
@@ -107,13 +128,14 @@ def log_circuit_names(log_text: str) -> list[str]:
 
 def pair_log(
     raw_title: str | None,
-    raw_dialect: str,
+    raw_dialect: str | None,
     log_text: str,
     *,
     enabled: bool,
 ) -> LogPairing:
     """Whether ``log_text`` is the log of the run whose raw's first plot is
-    titled ``raw_title`` and was written by ``raw_dialect``.
+    titled ``raw_title`` and was written by ``raw_dialect`` (None when the raw
+    does not tell which simulator wrote it).
 
     It agrees when the raw's title equals a name the log gives after
     ``Circuit:``, or one is a whole prefix of the other at least
@@ -122,6 +144,8 @@ def pair_log(
     :data:`COVERED_DIALECTS` and a check turned off are not checked."""
     if not enabled:
         return LogPairing("not_checked", "check_off")
+    if raw_dialect is None:
+        return LogPairing("not_checked", "simulator_unknown")
     if raw_dialect not in COVERED_DIALECTS:
         return LogPairing("not_checked", "simulator_not_covered")
     raw = None if raw_title is None else _normal(raw_title)

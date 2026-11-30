@@ -336,9 +336,9 @@ def _unread_detail(source: AnalysisSource, logs: DecodedLog, unread: str) -> str
     """What made a log's measurements unread, for the refusal that names why:
     the case with no log, or the decoder's own error."""
     if unread == "log_of_another_run":
-        pairing = logs.pairing
+        raw_names, log_names = logs.pairing.other_run or ("", "")
         return (
-            f". The raw names {pairing.raw_names!r}, the log {pairing.log_names!r}: "
+            f". The raw names {raw_names!r}, the log {log_names!r}: "
             "put this run's log beside the raw"
         )
     if unread != "log_unread":
