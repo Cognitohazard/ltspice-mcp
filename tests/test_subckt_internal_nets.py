@@ -318,5 +318,6 @@ def test_the_unsaved_inner_nodes_observation_counts_the_two_instances():
         circuit="blocks.cir",
     )
     assert observation is not None
-    assert observation["evidence"]["instances"] == 2
-    assert observation["evidence"]["inner_nets"] == 2
+    evidence = observation.get("evidence", {})
+    assert evidence.get("instances") == 2
+    assert evidence.get("inner_nets") == 2
