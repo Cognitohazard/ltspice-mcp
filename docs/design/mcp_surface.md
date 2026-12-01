@@ -493,6 +493,21 @@ A stored answer's file has its expiry as its modification time, so deciding
 which have expired reads none of them. A cut reply sweeps the expired ones
 at most once every `presenter.SWEEP_INTERVAL_S` (10 minutes): it spends one
 stat on the sweep, or, when one is due, one stat per stored answer.
+The store is also held to a size, `[analysis] max_stored_answers_mb`
+(default 500, from 50 to 1,000,000): after a cut reply stores its answer,
+while the stored answers hold more than that, those that expire first are
+removed first. An answer stored in the last ten minutes is never
+removed, so a cursor a reply has just given, in this process or another
+sharing the store, still reads. A stored answer's file has its expiry as its
+modification time, and it is taken to have been stored at that expiry less
+the time-to-live in force now. A change of `result_set_ttl_hours` moves no
+expiry already written, so an answer stored before it is read until its own
+expiry; but the limit then counts one stored under a shorter time-to-live as
+older than it is, and one stored under a longer one as younger, so after
+shortening the time-to-live the limit may remove an answer stored in the last
+ten minutes. When only such answers are left and the store is still over,
+the server logs `stored_answers_over_limit` (§4, "Server logging"), at most
+once per sweep interval, and stores on.
 
 **A list the server already keeps.** A list a record of the server holds
 whole, a job's run rows in its record, is a second kind of source. When it is
@@ -509,9 +524,23 @@ says that nothing was dropped while a `cut` field is present.
 
 A cursor names the stored answer, the list's pointer and an offset. Reading
 it slices the stored file: nothing is computed again and no request is
-replayed, so a page is never refused as stale. It carries `stored_answer`, so
-the caller compares the snapshot with the file to tell whether the page
-predates a change. A page holds the list it reads from the offset on, cut to
+replayed, so a page is never refused as stale. It carries `stored_answer`,
+and it says whether the files its answer was computed from are as they were:
+the answer is stored with a stamp of each (device, inode, size and
+modification time, taken before it was computed), and each page checks them
+again with one stat each. A page whose file changed carries
+`source_changed: {changed, detail}`, the paths that changed and, in
+`detail`, how (size and modification time, then and now) and the call that
+gives the current answer; a page whose file is gone, or whose metadata
+cannot be read now or could not be when the answer was computed, carries
+`source_not_checked: {reason, detail}`, and so does a page of an answer
+stored without stamps, by a release that kept none (`reason: "not_stamped"`);
+a page carries both when both
+happened, and neither when every file is as it was. `verify_circuit` stamps
+the circuit it checked and a compare reference given as a path (not the
+files the circuit includes), and `analyze_results` stamps each source
+given by `path`; a job's results are the server's own and are not stamped,
+nor is a run's record. A page holds the list it reads from the offset on, cut to
 the target the same way, and what identifies it: `page_of`, the pointer of
 that list, so a field the page leaves out is read as given by the first reply
 and not as absent; `cut`, naming only that list (where the page starts, how
@@ -523,7 +552,10 @@ notes the first reply gave. Each other list is read on from the first
 reply's own `cut` entry. The rows of a job read with `jobs(action="runs")`
 are the precedent: the rows and their counts. A cursor for an answer that has expired or is missing is
 refused with `invalid_cursor`, saying the stored answer is gone and how to
-compute a fresh one. The tool's `hint` names three ways to read the rest: the
+compute a fresh one. A cursor of an earlier release is refused with
+`invalid_cursor` too, named as one, with the same call without a cursor as
+the way to start again: an offset cursor (`o:`) and a view cursor (a body
+naming a `kind` and an `offset` or `offsets`) each say so. The tool's `hint` names three ways to read the rest: the
 stored file, the call with the cursor, and the same call through the Python
 API.
 
@@ -2939,6 +2971,11 @@ The same logger writes `event: "parser_memory_unknown"` at `WARNING` the first
 time the shared parser's worker cannot report the memory it holds: no worker
 can then be shown to be as clean as a new one, so none is kept between reads
 and each read starts a new one.
+The same logger writes `event: "stored_answers_over_limit"` at `WARNING`,
+with `size_mb`, `limit_mb` and `count`, when the stored answers of cut
+replies still hold more than `[analysis] max_stored_answers_mb` after every
+answer old enough to remove was removed (§2), at most once per sweep
+interval (ten minutes) for one store folder.
 
 ---
 

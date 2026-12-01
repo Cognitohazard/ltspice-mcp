@@ -55,7 +55,7 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_simulator import job_simulator
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.pagination import unpaged
-from ltspice_mcp.lib.presenter import ListCut, StoredAnswer, open_record
+from ltspice_mcp.lib.presenter import ListCut, RecordAt, SourceCheck, StoredAnswer
 from ltspice_mcp.lib.recovery_records import RecoveryError
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.sheet_results import (
@@ -73,22 +73,29 @@ from ltspice_mcp.tools._base import (
     OUTCOME_SCHEMA,
     PAGE_OF_SCHEMA,
     REPEATABLE_CHANGE_ANNOTATIONS,
+    SOURCE_CHANGED_SCHEMA,
+    SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
+    RecordPage,
     ToolInput,
     failure_text,
     failures_schema,
     format_response,
-    open_stored_page,
     outcome_of,
+    page_answer,
     page_schema,
     present_job_answer,
+    present_pages,
     presented,
+    read_page,
     record_page,
+    record_page_of,
+    register_page_reader,
+    register_record_reader,
     registry,
     resolve_response_budget,
     safe_path,
     say_over_target,
-    stored_page,
 )
 from ltspice_mcp.tools.experiments import attached_analysis_callback
 from ltspice_mcp.tools.receipts import (
@@ -660,6 +667,8 @@ def _jobs_page_schema(
     if action == "list":
         properties["stored_answer"] = STORED_ANSWER_SCHEMA
         properties["page_of"] = PAGE_OF_SCHEMA
+        properties["source_changed"] = SOURCE_CHANGED_SCHEMA
+        properties["source_not_checked"] = SOURCE_NOT_CHECKED_SCHEMA
     required = [*_JOBS_COMMON_REQUIRED, *page["required"]]
     if addressed:
         properties.update(
@@ -1722,7 +1731,7 @@ async def handle_jobs(args: JobsInput, state: SessionState) -> types.CallToolRes
             reply = await _list_page(args, state)
             return format_response(reply)
         runs_from = (
-            open_record(args.cursor, kind=JOB_RUNS)
+            await _runs_cursor(args, state)
             if isinstance(args, JobsRunsInput) and args.cursor is not None
             else None
         )
@@ -1751,7 +1760,7 @@ async def handle_jobs(args: JobsInput, state: SessionState) -> types.CallToolRes
 async def _present_jobs(
     args: JobsInput,
     evaluation: JobsEvaluation,
-    runs_from: tuple[str, int] | None,
+    runs_from: RecordPage | None,
     state: SessionState,
 ) -> dict[str, Any]:
     """The reply to send for one evaluation that did not fail."""
@@ -1777,7 +1786,9 @@ async def _present_jobs(
             over=say_over_target,
         )
     if isinstance(args, JobsRunsInput):
-        return await _runs_page(args, evaluation, runs_from, budget.tokens)
+        if runs_from is not None:
+            return await runs_from.page(args, evaluation, runs_from.at, budget.tokens)
+        return await _runs_page(args, evaluation, None, budget.tokens)
     if isinstance(args, (JobsStatusInput, JobsWaitInput, JobsResumeInput)):
         served = frozenset(state.tool_dispatch)
         return await present_job_answer(
@@ -1814,32 +1825,33 @@ def _failed_reply(evaluation: JobsEvaluation) -> types.CallToolResult:
 async def _list_page(args: JobsListInput, state: SessionState) -> dict[str, Any]:
     """The next groups of a stored list answer: nothing is listed again."""
     assert args.cursor is not None
-    stored, pointer, offset = await open_stored_page(
-        args.cursor, tool="jobs", schema=JOBS_OUTPUT_SCHEMA, state=state, gone=_LIST_AGAIN
-    )
-    if stored.answer.get("action") != "list" or pointer != _LIST_ROWS:
+    target = resolve_response_budget(args.budget, state).tokens
+    # The call's limit holds its page.
+    page_limit = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)[0]
+    found = await read_page(args.cursor, state, target=target, cap=page_limit)
+    page = page_answer(found, args.cursor, tool="jobs")
+    assert page.page is not None
+    if page.page.stored.answer.get("action") != "list" or page.page.pointer != _LIST_ROWS:
         raise InvalidCursorError(
             f"{args.cursor[:40]!r} is not a cursor jobs(action='list') returned: pass a "
             "cut entry's next unchanged."
         )
-    page_limit, _held = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)
-    return await stored_page(
-        stored,
-        pointer,
-        offset,
-        schema=JOBS_OUTPUT_SCHEMA,
-        state=state,
-        annotate=_say_which_groups,
-        cap=page_limit,
-        target=resolve_response_budget(args.budget, state).tokens,
-        over=say_over_target,
+    return await present_pages([page], target=target, over=say_over_target)
+
+
+async def _runs_cursor(args: JobsRunsInput, state: SessionState) -> RecordPage:
+    """The run-rows record a ``runs`` cursor reads on from, with its page."""
+    assert args.cursor is not None
+    found = await read_page(
+        args.cursor, state, target=resolve_response_budget(args.budget, state).tokens
     )
+    return record_page_of(found, args.cursor, kind=JOB_RUNS)
 
 
 async def _runs_page(
     args: JobsRunsInput,
     evaluation: JobsEvaluation,
-    runs_from: tuple[str, int] | None,
+    runs_from: RecordAt | None,
     target: int | None,
 ) -> dict[str, Any]:
     """One page of a job's run rows, read from its record now and cut as rows
@@ -1849,7 +1861,7 @@ async def _runs_page(
     data = render_jobs_data(evaluation)
     offset = 0
     if runs_from is not None:
-        key, offset = runs_from
+        key, offset = runs_from.record.key, runs_from.offset
         if key != job_id or (offset and offset >= data["total"]):
             refused = (
                 f"This cursor reads the run rows of job {key!r}, not {job_id!r}: pass it "
@@ -1873,3 +1885,19 @@ async def _runs_page(
         apart=apart,
         over=say_over_target,
     )
+
+
+register_page_reader(
+    "jobs",
+    schema=JOBS_OUTPUT_SCHEMA,
+    gone=_LIST_AGAIN,
+    # A list answer is read from the server's own job records: no file of the
+    # caller's is stamped, so a page has no source to check and no call to
+    # name for a changed one.
+    again=lambda stored: None,
+    annotate=lambda stored: (_say_which_groups, None),
+    # A list page read with no ``limit`` holds what a call with no ``limit`` holds.
+    caps=lambda stored, target: {_LIST_ROWS: JOBS_PAGE_LIMIT},
+    sources=lambda stored: SourceCheck(),
+)
+register_record_reader(JOB_RUNS, page=_runs_page)

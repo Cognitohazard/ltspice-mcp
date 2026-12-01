@@ -72,12 +72,14 @@ from ltspice_mcp.lib.presenter import (
     Answer,
     ListCut,
     Series,
+    SourceStamp,
     StoredAnswer,
     cuttable_lists,
     join_pointer,
     not_sent,
     resolve_pointer,
     split_pointer,
+    stamp_sources,
     stored_cursor,
 )
 from ltspice_mcp.lib.projection import (
@@ -132,6 +134,8 @@ from ltspice_mcp.tools._base import (
     PRINTED_ONCE_SCHEMA,
     ROWS_WITHOUT_TARGET,
     RUN_DIAGNOSTICS_SCHEMA,
+    SOURCE_CHANGED_SCHEMA,
+    SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
     UNREADABLE_SCHEMA,
     CaseSelection,
@@ -143,16 +147,18 @@ from ltspice_mcp.tools._base import (
     ToolInput,
     check_runs,
     format_response,
-    open_stored_page,
     outcome_of,
+    page_answer,
     page_schema,
+    present_pages,
     presented,
+    read_page,
     recovery_hint,
+    register_page_reader,
     registry,
     resolve_response_budget,
     sanitize_payload,
     say_over_target,
-    stored_page,
 )
 from ltspice_mcp.tools.reference_index import validation_error_detail
 
@@ -1025,6 +1031,21 @@ def _unresolved_source(
     return row
 
 
+def _resolve_imported(
+    source: AnalyzeSourceInput, state: SessionState
+) -> services.AnalysisSource:
+    """The files a ``path`` source names and is read with: the one
+    resolution that both the evaluation reads and the answer's pages stamp."""
+    assert source.path is not None
+    return services.resolve_analysis_source(
+        state,
+        raw_file=None if source.is_log else source.path,
+        log_file=source.path if source.is_log else None,
+        plot_index=source.plot_index or 0,
+        dialect=source.dialect,
+    )
+
+
 async def _resolve_sources(
     inputs: list[AnalyzeSourceInput], state: SessionState, *, summary_only: bool = False
 ) -> tuple[list[_ResolvedRun], list[dict[str, Any]], dict[str, str | None], list[Observation]]:
@@ -1049,14 +1070,7 @@ async def _resolve_sources(
             if 0 not in requested_indices:
                 continue
             try:
-                resolved = await asyncio.to_thread(
-                    services.resolve_analysis_source,
-                    state,
-                    raw_file=None if source_input.is_log else imported_path,
-                    log_file=imported_path if source_input.is_log else None,
-                    plot_index=source_input.plot_index or 0,
-                    dialect=source_input.dialect,
-                )
+                resolved = await asyncio.to_thread(_resolve_imported, source_input, state)
             except (LTSpiceMCPError, OSError) as exc:
                 missing.append(_unresolved_source(source_input.label, 0, exc, state))
                 continue
@@ -3455,6 +3469,8 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "cut": CUT_SCHEMA,
         "stored_answer": STORED_ANSWER_SCHEMA,
         "page_of": PAGE_OF_SCHEMA,
+        "source_changed": SOURCE_CHANGED_SCHEMA,
+        "source_not_checked": SOURCE_NOT_CHECKED_SCHEMA,
         "cursor": {"type": ["string", "null"]},
         "next": {
             "type": ["object", "null"],
@@ -4806,18 +4822,28 @@ _GONE = "Send the request again without the cursor to evaluate it again."
 
 async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.CallToolResult:
     """A page of a stored answer: the list a cursor names, from its entry on,
-    sliced from the stored answer. Nothing is evaluated and no source is
-    read, so a page is never refused or emptied because a source moved: it
-    carries the snapshot of the sources its answer was computed from."""
-    by_page = args.continuation is None
+    sliced from the stored answer. Nothing is evaluated, so a page is never
+    refused or emptied because a source moved: it carries the snapshot of the
+    sources its answer was computed from and says whether they changed since."""
     if args.continuation is not None:
         cursor = args.continuation.cursor
     else:
         assert args.include.per_run is not None and args.include.per_run.cursor is not None
         cursor = args.include.per_run.cursor
-    stored, pointer, offset = await open_stored_page(
-        cursor, tool=TOOL, schema=OUTPUT_SCHEMA, state=state, gone=_GONE
+    target = resolve_response_budget(args.budget, state).tokens
+    page = page_answer(await read_page(cursor, state, target=target), cursor, tool=TOOL)
+    assert page.page is not None
+    _refuse_another_request(args, page.page.stored)
+    return format_response(
+        await present_pages([page], target=target, over=say_over_target, series=SERIES)
     )
+
+
+def _refuse_another_request(args: AnalyzeResultsInput, stored: StoredAnswer) -> None:
+    """Refuse a cursor that reads the answer to another request than ``args``:
+    a ``continue`` call's ``result_set_id`` or the request it echoes, or the
+    whole request a ``per_run`` cursor is sent with, against the stored one."""
+    by_page = args.continuation is None
     if args.continuation is not None and (
         args.continuation.result_set_id != stored.answer.get("result_set_id")
     ):
@@ -4840,28 +4866,20 @@ async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.Call
                 "included) differ from it. Send the request that gave the cursor, "
                 "or send this one without a cursor to evaluate it."
             )
-    target = resolve_response_budget(args.budget, state).tokens
-    # Read over the whole stored answer, off the loop.
-    (annotate, apart), caps = await asyncio.to_thread(
-        lambda: (
-            say_what_was_cut(stored.answer),
-            answer_caps(stored.answer, stored.snapshot, target=target),
-        )
-    )
-    reply = await stored_page(
-        stored,
-        pointer,
-        offset,
-        schema=OUTPUT_SCHEMA,
-        state=state,
-        annotate=annotate,
-        cap=caps.get(pointer),
-        target=target,
-        over=say_over_target,
-        apart=apart,
-        series=SERIES,
-    )
-    return format_response(reply)
+
+
+register_page_reader(
+    TOOL,
+    schema=OUTPUT_SCHEMA,
+    gone=_GONE,
+    again=lambda stored: (
+        "The request that gave this cursor, sent again without its cursor, gives the "
+        "current answer."
+    ),
+    # Read over the whole stored answer, off the loop (``read_page``).
+    annotate=lambda stored: say_what_was_cut(stored.answer),
+    caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
+)
 
 
 #: The request fields a ``continue`` call may echo: the request that gave
@@ -4916,6 +4934,9 @@ async def handle_analyze_results(
         args.include.per_run is not None and args.include.per_run.cursor is not None
     ):
         return await _read_on(args, state)
+    # Taken before the sources are read, so a change made while the answer is
+    # computed is seen by its pages.
+    stamps = await asyncio.to_thread(_source_stamps, args, state)
     evaluation = await evaluate_analysis(args, state)
     held = args.include.per_run.limit_note() if args.include.per_run else None
     if held:
@@ -4944,5 +4965,25 @@ async def handle_analyze_results(
         over=say_over_target,
         apart=apart,
         series=SERIES,
+        stamps=stamps,
     )
     return format_response(reply)
+
+
+def _source_stamps(args: AnalyzeResultsInput, state: SessionState) -> tuple[SourceStamp, ...]:
+    """The stamps of the files the ``path`` sources of ``args`` name and are
+    read with, which the answer's pages check for a change. A job's results
+    are kept by the server and not stamped; a source that does not resolve is
+    reported by the evaluation and not stamped."""
+    files: list[Path] = []
+    for source in args.sources or []:
+        if source.path is None:
+            continue
+        try:
+            resolved = _resolve_imported(source, state)
+        except (LTSpiceMCPError, OSError):
+            continue
+        files.extend(
+            file for file in (resolved.raw, resolved.log, resolved.console) if file is not None
+        )
+    return stamp_sources(files)
