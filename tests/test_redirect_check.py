@@ -14,6 +14,7 @@ must still answer from what is on disk.
 from __future__ import annotations
 
 import ast
+import ntpath
 import os
 import sys
 import threading
@@ -63,8 +64,6 @@ def _between_lookups(
     ``os.stat`` and ``os.lstat`` must be made, unless ``must_make`` is false:
     the test fails otherwise.
     """
-    import ntpath
-
     watched = list(on) or [(ntpath, "_getfinalpathname")]
     asked = threading.Event()
     done = threading.Event()
@@ -128,6 +127,15 @@ def _between_lookups(
 #: (``os.stat``), ``redirect_below`` looks at each part as it is (``os.lstat``).
 STAT = ((os, "stat"), (os, "lstat"))
 FOLLOWED = ((os, "stat"),)
+
+#: The lookups above and the one ``Path.resolve`` (``canonical``) makes on
+#: Windows. On every Python it looks a folder up there with
+#: ``_getfinalpathname``. Before Python 3.13 it then also called ``os.stat`` on
+#: the path it had resolved; from 3.13 on it does not, so a folder that only
+#: ``canonical`` looks up is never asked for through ``STAT``. On POSIX every
+#: Python looks it up with ``os.lstat``.
+ANY = (*STAT, (ntpath, "_getfinalpathname")) if sys.platform == "win32" else STAT
+RESOLVE_MAKES_A_STAT = sys.platform != "win32" or sys.version_info < (3, 13)
 
 
 @windows_only
@@ -250,7 +258,8 @@ def test_ltspice_attempt_whose_folder_appears_between_the_two_lookups(
 # -- the checks as they are now, with the folder changed while they look ----
 #
 # The same windows, made on the lookups the checks make now (``os.stat`` and
-# ``os.lstat``), on every platform.
+# ``os.lstat``, and on Windows the final-path lookup where only ``canonical``
+# looks), on every platform.
 
 
 def test_same_location_while_the_folder_appears(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -290,12 +299,27 @@ def test_redirect_below_while_a_folder_appears_or_vanishes(
         assert redirect_below(sub / "file", root) is None
 
 
-def test_parser_dir_while_its_folder_appears(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize(
+    ("on", "must_make"),
+    [(ANY, True), (STAT, RESOLVE_MAKES_A_STAT)],
+    ids=["any-lookup", "stat-lookup"],
+)
+def test_parser_dir_while_its_folder_appears(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    on: Sequence[tuple[object, str]],
+    must_make: bool,
+):
+    """Only ``canonical`` looks ``parsing`` up here. The window is made on its
+    first lookup, and then on its first ``os.stat`` or ``os.lstat``, where the
+    Python that runs this makes one (``RESOLVE_MAKES_A_STAT``)."""
     store = Store(tmp_path)
     store.root.mkdir(parents=True)
     parsing = store.root / "parsing"
 
-    with _between_lookups(monkeypatch, "parsing", found=False, change=parsing.mkdir, on=STAT):
+    with _between_lookups(
+        monkeypatch, "parsing", found=False, change=parsing.mkdir, on=on, must_make=must_make
+    ):
         directory = store.parser_dir("probe")
 
     assert directory == canonical(store.root) / "parsing" / "probe"
@@ -337,8 +361,8 @@ def test_job_record_saved_while_it_is_removed(tmp_path: Path, monkeypatch: pytes
 
 @pytest.mark.parametrize(
     ("on", "must_make"),
-    [(STAT, True), (FOLLOWED, False)],
-    ids=["any-lookup", "followed-lookup"],
+    [(ANY, True), (STAT, RESOLVE_MAKES_A_STAT), (FOLLOWED, False)],
+    ids=["any-lookup", "stat-lookup", "followed-lookup"],
 )
 def test_job_record_read_while_its_folder_appears(
     tmp_path: Path,
@@ -347,10 +371,11 @@ def test_job_record_read_while_its_folder_appears(
     must_make: bool,
 ):
     """A fresh store: a peer creates ``experiments`` while a job is looked up.
-    The window is made on the first lookup of the folder, and then on the
-    first lookup that follows links, which is where an answer that compared
-    which folders existed went wrong; one that compares the two spellings
-    first makes none."""
+    The window is made on the first lookup of the folder, then on the first
+    ``os.stat`` or ``os.lstat`` of it, where the Python that runs this makes
+    one (``RESOLVE_MAKES_A_STAT``), and then on the first lookup that follows
+    links, which is where an answer that compared which folders existed went
+    wrong; one that compares the two spellings first makes none."""
     from ltspice_mcp.lib import experiment_store
 
     store = Store(tmp_path)
