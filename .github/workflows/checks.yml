@@ -55,8 +55,14 @@ jobs:
       - name: Lint
         run: uv run ruff check src/ tests/
 
-      - name: Type check
+      - name: Type check (Linux)
         run: uv run pyright
+
+      - name: Type check (Windows)
+        run: uv run pyright --pythonplatform Windows
+
+      - name: Type check (macOS)
+        run: uv run pyright --pythonplatform Darwin
 
   check:
     # The Linux suite on the matrix's middle interpreter, in every tier.

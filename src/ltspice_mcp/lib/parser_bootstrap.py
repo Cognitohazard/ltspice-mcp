@@ -212,6 +212,8 @@ def _darwin_base() -> int:
 
 
 def _set_limit(name: str, which: int, value: int, base: int) -> None:
+    if sys.platform == "win32":
+        raise RuntimeError("_set_limit: POSIX-only parser containment, not on Windows")
     import resource
 
     try:
@@ -261,6 +263,8 @@ def _darwin_limits(memory: int) -> int:
     outside it. Both values of each limit are set: a soft limit alone could be
     raised back to the hard one.
     """
+    if sys.platform == "win32":
+        raise RuntimeError("_darwin_limits: POSIX-only parser containment, not on Windows")
     import resource
 
     base = _darwin_base()
@@ -274,6 +278,8 @@ def _darwin_limits(memory: int) -> int:
 
 def _prove_limit(name: str, which: int, value: int) -> None:
     """The limit reads back as ``value`` for both its soft and hard values."""
+    if sys.platform == "win32":
+        raise RuntimeError("_prove_limit: POSIX-only parser containment, not on Windows")
     import resource
 
     current = resource.getrlimit(which)
@@ -283,6 +289,8 @@ def _prove_limit(name: str, which: int, value: int) -> None:
 
 def _prove_over_budget(memory: int) -> None:
     """A mapping one page over the budget is refused."""
+    if sys.platform == "win32":
+        raise RuntimeError("_prove_over_budget: POSIX-only parser containment, not on Windows")
     size = memory + mmap.PAGESIZE
     try:
         mapping = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE)
@@ -296,6 +304,8 @@ def _prove_over_budget(memory: int) -> None:
 
 def _prove_under_budget(memory: int) -> None:
     """A mapping of the budget less an allowance succeeds; it is released at once."""
+    if sys.platform == "win32":
+        raise RuntimeError("_prove_under_budget: POSIX-only parser containment, not on Windows")
     size = memory - _proof_allowance(memory)
     try:
         mapping = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE)
@@ -309,6 +319,8 @@ def _prove_under_budget(memory: int) -> None:
 
 def _prove_no_fork() -> None:
     """A trial fork is refused; run while the worker has one thread."""
+    if sys.platform == "win32":
+        raise RuntimeError("_prove_no_fork: POSIX-only parser containment, not on Windows")
     try:
         pid = os.fork()  # noqa: TID251 - the trial that proves the worker cannot fork
     except OSError:
@@ -325,6 +337,8 @@ def _fill_owner_pipe(fd: int) -> None:
     ``SIGPIPE`` is restored to its default first, so a write to the pipe once
     its last reader is gone ends the process without running any Python.
     """
+    if sys.platform == "win32":
+        raise RuntimeError("_fill_owner_pipe: POSIX-only parser containment, not on Windows")
     import fcntl
 
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
@@ -354,6 +368,8 @@ def _start_owner_thread(fd: int, deadline: float) -> threading.Thread:
     and leaves it waiting for the GIL; ``SIGPIPE`` stays deliverable to it.
     If ``write`` ever returns or raises, it ends the worker.
     """
+    if sys.platform == "win32":
+        raise RuntimeError("_start_owner_thread: POSIX-only parser containment, not on Windows")
     ready = threading.Event()
 
     def own() -> None:
@@ -448,6 +464,8 @@ def _darwin_containment(memory: int, owner_fd: int) -> None:
     one thread; then the owner pipe and its thread, proved asleep in
     ``write``. Any failure raises ``ContainmentFailed`` naming the step.
     """
+    if sys.platform == "win32":
+        raise RuntimeError("_darwin_containment: POSIX-only parser containment, not on Windows")
     import resource
 
     with _step("allocator"):

@@ -96,8 +96,9 @@ def test_owner_identity_includes_creation_time():
     assert proc_kill.process_identity_presence(os.getpid(), None).value == "unknown"
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux boot-time clock correction")
 def test_owner_identity_survives_wall_clock_correction(monkeypatch):
+    if sys.platform != "linux":
+        pytest.skip("Linux boot-time clock correction")
     from psutil import _pslinux
 
     started = proc_kill.process_start_marker(os.getpid())

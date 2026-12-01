@@ -246,12 +246,21 @@ def test_an_owner_write_that_returns_ends_the_worker():
 # The limit proofs -------------------------------------------------------------
 
 
-@posix
 def test_a_limit_that_does_not_read_back_is_refused():
+    if os.name != "posix":
+        pytest.skip("POSIX pipes, signals and limits")
     import resource
 
     with pytest.raises(parser_bootstrap.ContainmentFailed, match="RLIMIT_NPROC"):
         parser_bootstrap._prove_limit("RLIMIT_NPROC", resource.RLIMIT_NPROC, 0)
+
+
+def test_a_limit_proof_refuses_to_run_on_windows(monkeypatch):
+    # Windows has no resource limits to prove; the proof says so by name
+    # instead of failing on a missing module.
+    monkeypatch.setattr(sys, "platform", "win32")
+    with pytest.raises(RuntimeError, match=r"_prove_limit: .*Windows"):
+        parser_bootstrap._prove_limit("RLIMIT_NPROC", 0, 0)
 
 
 @posix
@@ -306,8 +315,9 @@ def test_a_mapping_under_the_budget_that_fails_is_refused():
 # The supervisor ---------------------------------------------------------------
 
 
-@posix
 def test_the_parser_tree_leads_its_own_session(call_dir, monkeypatch):
+    if os.name != "posix":
+        pytest.skip("POSIX pipes, signals and limits")
     started: list[subprocess.Popen[bytes]] = []
     real = subprocess.Popen
 
@@ -478,13 +488,14 @@ def test_an_inherited_lower_address_space_limit_fails_naming_it(call_dir):
     assert not parser_file_in(directory, "imported.txt").exists()
 
 
-@posix
 @pytest.mark.parametrize(
     ("hard_below_value", "names_the_fix"), [(True, True), (False, False)]
 )
 def test_a_refused_limit_names_the_ulimit_fix_only_when_the_hard_limit_is_too_low(
     monkeypatch, hard_below_value, names_the_fix
 ):
+    if os.name != "posix":
+        pytest.skip("POSIX pipes, signals and limits")
     import resource
 
     # The kernel's refusal itself is not reproducible on every host; what is

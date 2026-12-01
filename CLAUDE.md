@@ -14,13 +14,14 @@ Run `uv sync` on Python 3.11 or newer. Most of the suite needs no simulator, bec
 
 ```bash
 uv run ruff check --fix src/ tests/
-uv run pyright
+uv run pyright                   # type-checks for the host platform
+uv run pyright --pythonplatform Windows   # and for Windows; also Darwin for macOS
 uv run pytest tests/ -v          # serial by default; add -n auto to run in parallel
 uv run pytest -n0 tests/test_pathutil.py::TestName::test_case -v   # one test, readable output
 python -m ltspice_mcp            # run the server without the console script
 ```
 
-There is no Makefile. CI: `.github/workflows/ci.yml` runs `checks.yml` (ruff, pyright, the suite with coverage on Linux on Python 3.11, 3.12 and 3.13, the suite on Windows, a dependency audit, and the changelog check) on pushes and pull requests to `master`, at a tier chosen by the trigger: a push to `master`, a pull request titled `Rollup…` or labelled `full-ci` runs every one of those jobs; any other pull request runs Linux on 3.12 only and Windows; a pull request that changes only documentation (`docs/`, `changelog.d/`, top-level `*.md`, a `README.md` under `packaging/`) runs only ruff, pyright, the changelog check and Linux on 3.12. A job a tier leaves out reports as skipped. A landing is held to Linux and Windows; macOS is checked at release, and on a pull request that changes the parser's containment (`parser_bootstrap.py`, `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`): `publish.yml` runs every job, including the suite on macOS on Apple silicon and Intel, and publishes to PyPI on version tags; starting `ci.yml` by hand runs the same jobs on any branch. `docs/TESTING.md`, "CI tiers", has the details.
+There is no Makefile. CI: `.github/workflows/ci.yml` runs `checks.yml` (ruff, pyright for Linux, Windows and macOS, the suite with coverage on Linux on Python 3.11, 3.12 and 3.13, the suite on Windows, a dependency audit, and the changelog check) on pushes and pull requests to `master`, at a tier chosen by the trigger: a push to `master`, a pull request titled `Rollup…` or labelled `full-ci` runs every one of those jobs; any other pull request runs Linux on 3.12 only and Windows; a pull request that changes only documentation (`docs/`, `changelog.d/`, top-level `*.md`, a `README.md` under `packaging/`) runs only ruff, pyright, the changelog check and Linux on 3.12. A job a tier leaves out reports as skipped. A landing is held to Linux and Windows; macOS is checked at release, and on a pull request that changes the parser's containment (`parser_bootstrap.py`, `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`): `publish.yml` runs every job, including the suite on macOS on Apple silicon and Intel, and publishes to PyPI on version tags; starting `ci.yml` by hand runs the same jobs on any branch. `docs/TESTING.md`, "CI tiers", has the details.
 
 ### Working practice
 
@@ -51,6 +52,7 @@ Most users run the server natively on Windows. Development happens on WSL2 and C
 - The platform codec is the machine's ANSI code page (cp1252, cp936, cp932 and so on); it is UTF-8 only when Python is configured for it.
 - A drive letter does not map to `/mnt`. The `/mnt` mapping, `wslpath` and the Windows-side temp directory are WSL interop, used only when `is_wsl()` is true.
 - LTspice opens a window and takes the keyboard focus for every batch run and export, so code that launches LTspice on Windows must call `ltspice_windows.run_on_desktop`, which starts it on a hidden desktop.
+- Guard a name that exists on one platform only (`os.fork`, `signal.SIGKILL`, `resource`) with `sys.platform` or `os.name` compared with a literal, in the function that uses it (a nested function needs its own) or at module level: `if sys.platform == "win32": raise RuntimeError("<function>: ... not on Windows")`, or `pytest.skip(...)` in a test body. Pyright follows only that test, not `hasattr`, a caller's test or a skip decorator, and CI type-checks for each platform.
 
 The release gate includes a native Windows run of the suite (`docs/TESTING.md`, "Platforms and the release gate"). A test that cannot pass on a platform skips there with a reason instead of failing.
 

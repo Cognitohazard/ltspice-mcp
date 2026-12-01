@@ -215,6 +215,11 @@ push to it runs full again while the label stays. Adding any other label
 starts a run that skips every check and cancels nothing. A pull request retitled to `Rollup…` after it was opened runs
 full from its next push, or at once if it is labelled `full-ci`.
 
+The `static` job runs ruff, then pyright three times, once for each platform
+(`--pythonplatform` Linux, `Windows` and `Darwin`), since names such as
+`os.fork` or `signal.SIGKILL` exist on some platforms only. Each run fails the
+job on any error.
+
 A landing is held to Linux and Windows; macOS is checked at release. The
 exception is a pull request that changes `lib/parser_bootstrap.py`,
 `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`:
