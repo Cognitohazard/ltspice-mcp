@@ -94,7 +94,8 @@ async def test_a_verify_page_after_its_circuit_changed_says_so_with_the_call_aga
     assert changed["changed"] == [str(deck)]
     assert f"before {deck} changed (it was {before.st_size} bytes" in changed["detail"]
     assert f"now {before.st_size + len(edit)} bytes" in changed["detail"]
-    assert "verify_circuit(path=" in changed["detail"]
+    # The path as a JSON string, so a Windows path is written as it is passed.
+    assert f"verify_circuit(path={json.dumps(str(deck))})" in changed["detail"]
     assert "source_not_checked" not in page
 
 

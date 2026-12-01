@@ -1826,8 +1826,8 @@ async def _list_page(args: JobsListInput, state: SessionState) -> dict[str, Any]
     """The next groups of a stored list answer: nothing is listed again."""
     assert args.cursor is not None
     target = resolve_response_budget(args.budget, state).tokens
-    # A call's own limit holds its page; without one, the list reader's cap.
-    page_limit = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)[0] if args.limit else None
+    # The call's limit holds its page.
+    page_limit = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)[0]
     found = await read_page(args.cursor, state, target=target, cap=page_limit)
     page = page_answer(found, args.cursor, tool="jobs")
     assert page.page is not None
@@ -1896,7 +1896,6 @@ register_page_reader(
     # name for a changed one.
     again=lambda stored: None,
     annotate=lambda stored: (_say_which_groups, None),
-    caps=lambda stored, target: {_LIST_ROWS: JOBS_PAGE_LIMIT},
     sources=lambda stored: SourceCheck(),
 )
 register_record_reader(JOB_RUNS, page=_runs_page)

@@ -71,6 +71,7 @@ import asyncio
 import contextlib
 import functools
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -3439,8 +3440,9 @@ def _source_files(args: VerifyCircuitInput, state: SessionState) -> list[Path]:
 
 def _check_again(stored: StoredAnswer) -> str:
     """The call that gives the current answer for a page of ``stored``."""
+    path = json.dumps(stored.snapshot.get("path"))
     return (
-        f"verify_circuit(path={stored.snapshot.get('path')!r}) with the arguments of the "
+        f"verify_circuit(path={path}) with the arguments of the "
         "call that gave the cursor gives the current answer."
     )
 

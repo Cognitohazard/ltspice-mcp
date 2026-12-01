@@ -496,7 +496,7 @@ stat on the sweep, or, when one is due, one stat per stored answer.
 The store is also held to a size, `[analysis] max_stored_answers_mb`
 (default 500, from 50 to 1,000,000): after a cut reply stores its answer,
 while the stored answers hold more than that, those that expire first are
-removed first. An answer stored or read in the last ten minutes is never
+removed first. An answer stored in the last ten minutes is never
 removed, so a cursor a reply has just given, in this process or another
 sharing the store, still reads. A stored answer's file has its expiry as its
 modification time, and it is taken to have been stored at that expiry less
