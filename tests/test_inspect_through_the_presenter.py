@@ -17,9 +17,12 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import random
 import shutil
 import struct
+import subprocess
 import tempfile
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -30,13 +33,17 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.ltspice_window import OpenWindows
+from ltspice_mcp.lib.presenter import Answer, present_many
+from ltspice_mcp.lib.reply_cuts import schema_lists
 from ltspice_mcp.lib.response_budget import estimate_tokens
+from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools
 from tests._ltspice_recorded import recorded
 from tests._ltspice_window import PID, a_window, as_ltspice_reads, put_windows, write_world
-from tests.conftest import FIXTURES_DIR, SyncApi, dispatched
+from tests.conftest import FIXTURES_DIR, LIVENESS_S, SyncApi, dispatched, make_experiment_job
 from tests.test_inspect_open_in_ltspice import lines, wires
+from tests.test_presenter_fit_property import _over_only_at_its_floor
 
 BENCHMARK = FIXTURES_DIR / "ltspice_recorded" / "inputs" / "benchmark"
 SHEET = "rlc_line_labelled.asc"
@@ -467,6 +474,40 @@ async def test_a_page_of_a_log_replaced_by_another_run_says_the_log_changed(
     assert page["source_changed"]["changed"] == [str(log)]
 
 
+async def test_a_page_of_a_jobs_measurements_checks_no_file_of_the_job(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Fails while a job's results are stamped like a file given by path: the
+    page of a job's measurements stats the job's log, or carries a statement
+    that it changed or was not checked, although a job's results never change."""
+    folder = work_dir / "runs" / "exp_meas_0001"
+    folder.mkdir(parents=True)
+    log = folder / "meas.log"
+    shutil.copyfile(recorded("ltspice26", "log/meas_failed.log"), log)
+    job = make_experiment_job(state_no_sim, job_id="exp_meas_0001", raw=folder / "meas.raw")
+    query = {"kind": "results", "view": "measurements", "job_id": job.job_id, "limit": 1}
+    (first,) = (await inspect(state_no_sim, query, budget=500))["results"]
+    cursor = first["cut"]["/data/measurements"]["next"]
+
+    seen: list[str] = []
+    real_stat = os.stat
+
+    def recording(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if not isinstance(path, int):
+            seen.append(os.fsdecode(os.fspath(path)))
+        return real_stat(path, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "stat", recording)
+        (page,) = (await inspect(state_no_sim, {**query, "cursor": cursor}, budget=500))["results"]
+
+    assert page["ok"] is True, page
+    assert page["page_of"] == "/data/measurements"
+    assert "source_changed" not in page
+    assert "source_not_checked" not in page
+    assert [path for path in seen if Path(path).is_relative_to(folder)] == []
+
+
 # -- 9. a large results view -------------------------------------------------
 
 #: Rows of the wide table view: 11 signals at 9091 points each.
@@ -474,27 +515,27 @@ WIDE = 100_001
 SIGNALS, POINTS = 11, 9091
 
 
-def a_wide_operating_point(path: Path) -> Path:
-    """An LTspice raw with no sampled axis whose table view has ``WIDE`` rows,
-    as LTspice writes one: a UTF-16LE header, then at each point the first
-    value as a double and the rest as floats (the layout of
-    ``tests/fixtures/op_extreme_node.raw``)."""
-    names = ["V(a)"] + [f"V(n{i})" for i in range(1, SIGNALS)]
+def a_wide_operating_point(path: Path, signals: int = SIGNALS, points: int = POINTS) -> Path:
+    """An LTspice raw with no sampled axis whose table view has
+    ``signals * points`` rows (``WIDE`` by default), as LTspice writes one: a
+    UTF-16LE header, then at each point the first value as a double and the
+    rest as floats (the layout of ``tests/fixtures/op_extreme_node.raw``)."""
+    names = ["V(a)"] + [f"V(n{i})" for i in range(1, signals)]
     header = (
         "Title: * wide\n"
         "Date: Sun Jun  7 20:09:07 2026\n"
         "Plotname: Operating Point\n"
         "Flags: real\n"
-        f"No. Variables: {SIGNALS}\n"
-        f"No. Points: {POINTS:>12}\n"
+        f"No. Variables: {signals}\n"
+        f"No. Points: {points:>12}\n"
         "Offset:    0.0000000000000000e+00\n"
         "Command: Linear Technology Corporation LTspice\n"
         "Variables:\n"
         + "".join(f"\t{n}\t{name}\tvoltage\n" for n, name in enumerate(names))
         + "Binary:\n"
     )
-    point = struct.pack("<d", 1.5) + struct.pack("<f", 2.0) * (SIGNALS - 1)
-    path.write_bytes(header.encode("utf-16-le") + point * POINTS)
+    point = struct.pack("<d", 1.5) + struct.pack("<f", 2.0) * (signals - 1)
+    path.write_bytes(header.encode("utf-16-le") + point * points)
     return path
 
 
@@ -537,6 +578,88 @@ def test_a_view_over_the_bound_is_refused_with_fixes_that_each_work(
     )
     (value,) = analysed["results"]["v"]["values"]
     assert value["value"]["value"] == 1.5
+
+
+#: A ``.tran`` deck for ngspice whose raw holds 100 009 points (``interp``
+#: writes one every 1 ns from 0 to 100.008 us) of 5 traces: the nodes a, b,
+#: c, d and the branch current of V1, beside the time axis.
+LONG_TRAN_DECK = """* long transient
+V1 a 0 SIN(0 1 10k)
+R1 a b 1k
+R2 b c 1k
+R3 c d 1k
+C1 d 0 1n
+.options interp
+.tran 1n 100.008u
+.end
+"""
+LONG_TRAN_POINTS, LONG_TRAN_VARIABLES = 100_009, 6
+
+
+def _header_field(header: str, name: str) -> int:
+    (value,) = [line.split(":", 1)[1] for line in header.splitlines() if line.startswith(name)]
+    return int(value)
+
+
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice is not on PATH")
+def test_the_signals_of_a_long_ngspice_transient_answer(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a results view counts the raw's points against the bound of
+    its rows: the signals view of a 100 009-point transient is refused."""
+    deck = work_dir / "long.cir"
+    deck.write_text(LONG_TRAN_DECK, encoding="ascii")
+    raw = work_dir / "long.raw"
+    subprocess.run(
+        [str(shutil.which("ngspice")), "-b", "-r", str(raw), str(deck)],
+        cwd=work_dir,
+        check=True,
+        capture_output=True,
+        timeout=LIVENESS_S,
+    )
+    data = raw.read_bytes()
+    marker = b"Binary:\n"
+    assert marker in data, "ngspice wrote no binary raw"
+    start = data.index(marker) + len(marker)
+    header = data[:start].decode("ascii")
+    points = _header_field(header, "No. Points:")
+    assert _header_field(header, "No. Variables:") == LONG_TRAN_VARIABLES
+    written, remainder = divmod(len(data) - start, 8 * LONG_TRAN_VARIABLES)
+    assert remainder == 0
+    assert points == written
+    assert points >= LONG_TRAN_POINTS
+
+    (entry,) = SyncApi(state_no_sim).inspect(
+        queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
+    )["results"]
+
+    assert entry["ok"] is True, entry
+    assert len(entry["data"]["signals"]) >= LONG_TRAN_VARIABLES - 1
+
+
+#: The bound of a results view, which a view of exactly that many rows meets.
+BOUND = 100_000
+
+
+async def test_a_view_of_exactly_the_bound_answers_cut_within_three_seconds(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while the bound of a results view is exclusive, or while a view
+    at the bound is presented slower than the design's 3 s: a table of
+    100 000 rows (10 signals at 10 000 points) is refused or slow."""
+    raw = a_wide_operating_point(work_dir / "bound.raw", signals=10, points=10_000)
+    query = {"kind": "results", "view": "table", "path": str(raw)}
+
+    start = time.perf_counter()
+    (entry,) = (await inspect(state_no_sim, query))["results"]
+    elapsed = time.perf_counter() - start
+
+    assert entry["ok"] is True, entry
+    cut = entry["cut"]["/data/table"]
+    assert cut["total"] == BOUND
+    assert 1 <= cut["returned"] < BOUND
+    assert entry["stored_answer"]["id"].startswith(STORED)
+    assert elapsed < 3.0, elapsed
 
 
 # -- 10. a page after the window changed -------------------------------------
@@ -881,3 +1004,75 @@ def test_only_the_query_models_and_the_page_opener_name_a_cursor_or_a_budget():
         if scope not in ("<module>", "InspectInput") and not scope.endswith("Query")
     }
     assert len(others) <= 1, sorted(others)
+
+
+async def test_sixty_four_net_queries_are_presented_within_two_seconds(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a batch is presented slower than the design's 2 s: 64 net
+    queries on the sheet, each a trace of 102 pins and 102 coordinates, take
+    longer through the presenter."""
+    queries = [net(sheet) for _ in range(64)]
+
+    start = time.perf_counter()
+    reply = await inspect(state_no_sim, *queries)
+    elapsed = time.perf_counter() - start
+
+    assert len(reply["results"]) == 64
+    assert all(entry["ok"] is True for entry in reply["results"])
+    assert elapsed < 2.0, elapsed
+
+
+def _inspect_entry_lists() -> dict[str, tuple[str, ...]]:
+    """Each list of an inspect entry's data that the presenter may cut, with
+    the key fields of its rows (none for a list cut by items)."""
+    entry = inspect_tools._OUTPUT_SCHEMA["properties"]["results"]["items"]
+    return {
+        found.path.removeprefix("data."): found.keys
+        for found in schema_lists(entry)
+        if found.path.startswith("data.")
+        and "." not in found.path.removeprefix("data.")
+        and "[" not in found.path
+        and found.kind in ("items", "rows")
+    }
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_batch_of_inspect_entries_is_over_its_target_only_when_its_floor_is(
+    seed: int, tmp_path: Path
+):
+    """Fails while inspect's entry schema leaves a list it sends undeclared,
+    so the presenter cannot cut it: a batch of entries holding the lists
+    every kind sends is over a target at or above its floor."""
+    lists = _inspect_entry_lists()
+    assert {"components", "pins", "coordinates", "table", "signals", "measurements"} <= set(
+        lists
+    ), sorted(lists)
+    rng = random.Random(seed)
+    entry_schema = inspect_tools._OUTPUT_SCHEMA["properties"]["results"]["items"]
+    entries = []
+    for index in range(rng.randint(2, 4)):
+        data = {
+            name: [
+                {
+                    **{key: f"{key}-{row}" for key in lists[name]},
+                    "pad": "p" * rng.randint(1, 200),
+                }
+                for row in range(rng.randint(1, 40))
+            ]
+            for name in rng.sample(sorted(lists), rng.randint(1, 3))
+        }
+        entries.append({"index": index, "kind": "components", "ok": True, "data": data})
+    reply = {"outcome": "complete", "results": entries}
+    answers = [Answer("", inspect_tools._OUTPUT_SCHEMA, "inspect", {})] + [
+        Answer(f"/results/{index}", entry_schema, "inspect", {"entry": index})
+        for index in range(len(entries))
+    ]
+
+    def shown(target: int) -> dict[str, Any]:
+        return present_many(
+            reply, answers, target=target, store=Store(tmp_path), ttl_hours=1
+        ).reply
+
+    whole = estimate_tokens(reply)
+    _over_only_at_its_floor(shown, rng, whole // 4, whole + 200)
