@@ -2247,7 +2247,9 @@ class TestLintModes:
         differently, so the receipt says the staged copy is not the source."""
 
         class FakeXVII(FakeSim):
-            spice_exe: ClassVar[list[str]] = ["C:\\Program Files\\LTC\\LTspiceXVII\\XVIIx64.exe"]
+            # A program that does not exist: an installed XVII would also be
+            # named by its file version in the evidence read below.
+            spice_exe: ClassVar[list[str]] = ["C:\\fake\\LTC\\LTspiceXVII\\XVIIx64.exe"]
 
         state = SessionState.create(config, available={"ltspice": FakeXVII})
         fake_simulator(monkeypatch)
