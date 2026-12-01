@@ -654,6 +654,7 @@ ENV_OVERRIDES: dict[str, str] = {
     "LTSPICE_MCP_ANALYSIS_BUDGET_S": "21.5",
     "LTSPICE_MCP_DEFAULT_BUDGET": "3300",
     "LTSPICE_MCP_RESULT_SET_TTL_HOURS": "72",
+    "LTSPICE_MCP_MAX_STORED_ANSWERS_MB": "1200",
     "LTSPICE_MCP_OPEN_PLOT": "yes",
     "LTSPICE_MCP_CHECK_LOG_PAIRING": "true",
     "LTSPICE_MCP_ATTACH_PLOT": "0",
@@ -706,6 +707,7 @@ max_points = 555
 analysis_budget_s = 12.5
 default_budget = 2500
 result_set_ttl_hours = 48
+max_stored_answers_mb = 750
 open_plot = false
 check_log_pairing = false
 attach_plot = true
@@ -779,6 +781,7 @@ class TestLoadCoversEveryKey:
             # timing: data; a setting read back, which nothing waits on
             "analysis_budget_s": 12.5,
             "result_set_ttl_hours": 48.0,
+            "max_stored_answers_mb": 750.0,
             "open_plot": False,
             "check_log_pairing": False,
             "attach_plot": True,
@@ -826,6 +829,7 @@ class TestLoadCoversEveryKey:
             # timing: data; a setting read back, which nothing waits on
             "analysis_budget_s": 21.5,
             "result_set_ttl_hours": 72.0,
+            "max_stored_answers_mb": 1200.0,
             "open_plot": True,
             "check_log_pairing": True,
             "attach_plot": False,
@@ -879,6 +883,7 @@ class TestLoadCoversEveryKey:
             "LTSPICE_MCP_ANALYSIS_BUDGET_S": "0",  # exclusive minimum
             "LTSPICE_MCP_DEFAULT_BUDGET": "-1",
             "LTSPICE_MCP_RESULT_SET_TTL_HOURS": "0",  # exclusive minimum
+            "LTSPICE_MCP_MAX_STORED_ANSWERS_MB": "49",  # below the bound
             "LTSPICE_MCP_MAX_ESTIMATED_POINTS": "0",
             "LTSPICE_MCP_MAX_RAW_MB": "0",
             "LTSPICE_MCP_LOG_LEVEL": "LOUD",
@@ -904,6 +909,7 @@ class TestLoadCoversEveryKey:
         assert snapshot["analysis_budget_s"] == 12.5
         assert snapshot["default_budget"] == 2500
         assert snapshot["result_set_ttl_hours"] == 48.0
+        assert snapshot["max_stored_answers_mb"] == 750.0
         assert snapshot["max_estimated_points"] == 1234567
         assert snapshot["max_raw_mb"] == 512
         assert snapshot["log_level"] == "DEBUG"
@@ -924,6 +930,7 @@ class TestLoadCoversEveryKey:
             "LTSPICE_MCP_ANALYSIS_BUDGET_S",
             "LTSPICE_MCP_DEFAULT_BUDGET",
             "LTSPICE_MCP_RESULT_SET_TTL_HOURS",
+            "LTSPICE_MCP_MAX_STORED_ANSWERS_MB",
             "LTSPICE_MCP_MAX_ESTIMATED_POINTS",
             "LTSPICE_MCP_MAX_RAW_MB",
             "LTSPICE_MCP_LOG_LEVEL",

@@ -84,7 +84,11 @@
 # default_budget = 4000
 # Hours a cut reply's stored answer can be read on, and an analyze_results
 # result set read only from files is kept; one read from jobs lives as its jobs.
+# A change keeps the expiry of answers stored before it.
 # result_set_ttl_hours = 24.0
+# Megabytes cut replies' stored answers may hold together; past it the answers
+# that expire first are removed first, sparing any under ten minutes old
+# max_stored_answers_mb = 500.0
 # Open plot_waveform's chart in a local browser window (a call's open wins)
 # open_plot = true
 # Read nothing from a log that names another run than the raw beside it

@@ -594,13 +594,13 @@ async def test_a_list_page_is_cut_to_the_calls_budget(
         await asyncio.to_thread(recent.touch, circuit)
     first = await _jobs(state_no_sim, action="list", limit=1, budget=20_000)
     targets: list[Any] = []
-    real = jobs_module.stored_page
+    real = jobs_module.present_pages
 
     async def spy(*args: Any, **kwargs: Any) -> Any:
         targets.append(kwargs.get("target"))
         return await real(*args, **kwargs)
 
-    monkeypatch.setattr(jobs_module, "stored_page", spy)
+    monkeypatch.setattr(jobs_module, "present_pages", spy)
     second = await _jobs(
         state_no_sim, action="list", limit=1, budget=20_000, cursor=first["next_cursor"]
     )
@@ -643,3 +643,19 @@ def test_a_placement_that_describes_this_calls_outcome_is_never_shortened():
 
     assert "results_not_beside_sheet" in STANDING_CODES
     assert not {"results_placed_beside_sheet", "results_not_placed"} & STANDING_CODES
+
+
+@pytest.mark.asyncio
+async def test_a_receipt_over_its_target_names_only_the_lists_its_own_cut_names(
+    state_with_sim: SessionState, grid_deck: Path
+):
+    """The note that a reply missed its target names the lists the reply's own
+    ``cut`` names, not those its attached analysis cut."""
+    receipt = await _grid_receipt(state_with_sim, grid_deck, 64, 600)
+    data = await _jobs(state_with_sim, action="status", job_id=receipt["job_id"], budget=600)
+
+    (note,) = _observations(data, "budget_not_met")
+    assert note["detail"].endswith(
+        "Cut: /runs/items holds 1 of 64. runs_not_shown, which is never cut, is part of "
+        "what the target could not hold."
+    ), note["detail"]

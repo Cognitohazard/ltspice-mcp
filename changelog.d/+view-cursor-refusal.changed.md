@@ -1,0 +1,1 @@
+A view cursor from an earlier release of `inspect`, passed to a tool that reads pages, is refused as a cursor of an earlier release, with the same call without a cursor as the way to start again, instead of as text that is not a cursor.

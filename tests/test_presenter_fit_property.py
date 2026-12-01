@@ -1,7 +1,8 @@
 """The size search, held to its rule over many lists and targets.
 
 A reply is over its target only when every list it cut, held at one entry,
-is over it together. And, for lists of whole entries (no series) at targets
+is over it together: a reply of one answer, of answers rooted in the entries
+of a list, and a page of a stored answer alike. And, for lists of whole entries (no series) at targets
 at or above that floor, a larger target never gives a reply more than
 :data:`MONOTONE_TOLERANCE` smaller. That second rule does not hold beyond
 those cases: a series is redrawn at the most points that fit, so a larger
@@ -19,8 +20,8 @@ from typing import Any
 
 import pytest
 
-from ltspice_mcp.lib.presenter import present
-from ltspice_mcp.lib.reply_cuts import CUT, ITEMS
+from ltspice_mcp.lib.presenter import Answer, open_page, present, present_many, present_page
+from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import Store
 
@@ -96,3 +97,57 @@ def test_a_reply_is_over_its_target_only_when_its_floor_is(seed: int, tmp_path: 
             sizes.append(size)
     for smaller, larger in itertools.pairwise(sizes):
         assert larger >= smaller - MONOTONE_TOLERANCE, sizes
+
+
+def _over_only_at_its_floor(shown, rng: random.Random, low: int, high: int) -> None:
+    """Every target at or above the reply's floor (its size at a target of
+    one) gives a reply within it."""
+    floor = estimate_tokens(shown(1))
+    for target in sorted(rng.sample(range(max(100, low), high), 15)):
+        size = estimate_tokens(shown(target))
+        if floor <= target:
+            assert size <= target, (target, size, floor)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_batch_of_answers_is_over_its_target_only_when_its_floor_is(seed: int, tmp_path: Path):
+    """Answers rooted in the entries of a list that is never cut."""
+    rng = random.Random(seed)
+    entries = [_answer(rng) for _ in range(rng.randint(2, 4))]
+    batch = {
+        "type": "object",
+        "properties": {"results": {"type": "array", CUT: NEVER, "items": {"type": "object"}}},
+    }
+    reply = {"results": [answer for answer, _ in entries]}
+    answers = [Answer("", batch, "t", {})] + [
+        Answer(f"/results/{index}", schema, "t", {"entry": index})
+        for index, (_, schema) in enumerate(entries)
+    ]
+
+    def shown(target: int) -> dict[str, Any]:
+        return present_many(
+            reply, answers, target=target, store=Store(tmp_path), ttl_hours=1
+        ).reply
+
+    whole = estimate_tokens(reply)
+    _over_only_at_its_floor(shown, rng, whole // 4, whole + 200)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_page_is_over_its_target_only_when_its_floor_is(seed: int, tmp_path: Path):
+    """A page of a stored answer, read from where its first reply stopped."""
+    rng = random.Random(seed)
+    answer, schema = _answer(rng)
+    longest = max(answer, key=lambda name: len(answer[name]))
+    answer[longest] = answer[longest] * 3
+    first = present(
+        answer, schema, target=150, tool="t", snapshot={}, store=Store(tmp_path), ttl_hours=1
+    ).reply
+    cursor = first["cut"][f"/{longest}"]["next"]
+    stored, pointer, offset = open_page(cursor, schema, tool="t", store=Store(tmp_path), gone="")
+
+    def shown(target: int) -> dict[str, Any]:
+        return present_page(stored, pointer, offset, schema, target=target).reply
+
+    whole = estimate_tokens(answer[longest][offset:])
+    _over_only_at_its_floor(shown, rng, whole // 4, whole + 200)

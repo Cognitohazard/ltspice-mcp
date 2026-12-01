@@ -364,6 +364,8 @@ few hundred tokens, and the rows are sized against what it leaves. `failures`, `
 never cut: a target too small for them still returns them in full, with one
 `budget_not_met` observation saying the reply is over its target.
 
+### A cut analysis
+
 `analyze_results` evaluates every recipe you ask for in one call and cuts a
 reply over its target by its lists: each recipe's rows (`values` or
 `per_run.items`), `groups`, `spec.fail_cases` and `outliers`,
@@ -373,9 +375,11 @@ are never cut, and nothing you asked to include is dropped. `cut` names each
 list with its `next`; pass it as `continue: {result_set_id, cursor}` (the
 reply's `next` holds the first) to read the rest, sliced from the stored
 answer: nothing is evaluated again, so a page shows the rows as computed even
-if a source changed since, and its `stored_answer.snapshot` says which
-snapshot they are of. A page holds only its list (`page_of`); read each
-other list from the first reply's `cut`. A cursor lasts as long as the stored answer
+if a source changed since. A page says `source_changed` when a source given by
+`path` changed since, with the call that gives the current answer, and
+`source_not_checked` when that could not be checked (the file is gone, its
+metadata could not be read, or the answer was stored without stamps). A page holds only its list (`page_of`); read
+each other list from the first reply's `cut`. A cursor lasts as long as the stored answer
 (`result_set_ttl_hours`, 24 hours by default); after that, send the request
 again. `rows_not_shown` names, per recipe, the rows left out that carry a fact
 (`failed_measurements`, `unreadable`, `diagnostics.<code>`, ...), up to 3 of
