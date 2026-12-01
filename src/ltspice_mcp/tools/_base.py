@@ -248,13 +248,16 @@ async def presented(
     over: presenter.Over | None = None,
     apart: Mapping[str, int] | None = None,
     series: presenter.Series | None = None,
+    stamps: tuple[presenter.SourceStamp, ...] = (),
 ) -> dict[str, Any]:
     """``data``, a complete answer, as the reply to send: whole when it fits
     the reply target, else cut by ``lib/presenter.py``, and stored when a list
     that is not one of ``records`` is cut. ``snapshot`` names what the answer
     was computed from; ``annotate`` adds the tool's words about a cut;
     ``over`` says once that the reply is still over its target; ``apart`` and
-    ``series`` are as for ``presenter.present``. ``target`` is the call's own
+    ``series`` are as for ``presenter.present``; ``stamps`` are the source
+    files' stamps taken before the answer was computed, which its pages
+    check. ``target`` is the call's own
     (its ``budget``), else :func:`reply_target`. Build the result with
     :func:`format_response`, as :func:`present_reply` does."""
     shown = await asyncio.to_thread(
@@ -266,12 +269,14 @@ async def presented(
         snapshot=snapshot,
         store=state.store,
         ttl_hours=state.config.result_set_ttl_hours,
+        max_stored_mb=state.config.max_stored_answers_mb,
         annotate=annotate,
         records=records,
         caps=caps,
         over=over,
         apart=apart,
         series=series,
+        stamps=stamps,
     )
     return shown.reply
 
@@ -284,77 +289,152 @@ async def present_reply(
     snapshot: dict[str, Any] | Callable[[], dict[str, Any]],
     state: SessionState,
     annotate: presenter.Annotate | None = None,
+    stamps: tuple[presenter.SourceStamp, ...] = (),
 ) -> types.CallToolResult:
     """``data``, a complete answer, as a reply to the reply target
     (:func:`presented`). An answer that fits is what :func:`format_response`
     sends for ``data``."""
     reply = await presented(
-        data, tool=tool, schema=schema, snapshot=snapshot, state=state, annotate=annotate
+        data,
+        tool=tool,
+        schema=schema,
+        snapshot=snapshot,
+        state=state,
+        annotate=annotate,
+        stamps=stamps,
     )
     # Through format_response, as every reply is built: the presented reply
     # is already as sent, which the rule leaves as it is.
     return format_response(reply)
 
 
-async def open_stored_page(
-    text: str, *, tool: str, schema: Mapping[str, Any], state: SessionState, gone: str
-) -> tuple[presenter.StoredAnswer, str, int]:
-    """The stored answer, list pointer and offset a presenter cursor names;
-    ``InvalidCursorError`` (adding ``gone``, how to get a fresh answer) when
-    it is not one or its answer has expired."""
-    return await asyncio.to_thread(
-        presenter.open_page, text, schema, tool=tool, store=state.store, gone=gone
-    )
+@dataclass(frozen=True)
+class _PageReader:
+    """What the pages of one tool's stored answers need (:func:`register_page_reader`)."""
+
+    schema: Mapping[str, Any]
+    gone: str
+    again: Callable[[presenter.StoredAnswer], str | None]
+    annotate: Callable[
+        [presenter.StoredAnswer], tuple[presenter.Annotate | None, Mapping[str, int] | None]
+    ]
+    caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None
+    sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck]
 
 
-async def stored_page(
-    stored: presenter.StoredAnswer,
-    pointer: str,
-    offset: int,
+_PAGE_READERS: dict[str, _PageReader] = {}
+_RECORD_READERS: dict[str, str] = {}
+
+
+def _check_stamps(stored: presenter.StoredAnswer) -> presenter.SourceCheck:
+    return presenter.check_stamps(stored.stamps)
+
+
+def register_page_reader(
+    tool: str,
     *,
     schema: Mapping[str, Any],
+    gone: str,
+    again: Callable[[presenter.StoredAnswer], str | None],
+    annotate: Callable[
+        [presenter.StoredAnswer], tuple[presenter.Annotate | None, Mapping[str, int] | None]
+    ],
+    caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None = None,
+    sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck] = _check_stamps,
+) -> None:
+    """Register, once at import, what a page of ``tool``'s stored answers
+    needs: its output ``schema``; ``gone``, how to get a fresh answer when the
+    stored one has expired; ``again(stored)``, the call that gives the current
+    answer, said when a source changed; ``annotate(stored)``, the tool's words
+    about a cut and the lists kept apart (``presenter.present``); ``caps``,
+    the most entries a list's page holds at a target; ``sources(stored)``,
+    whether the files the answer was computed from are as they were. The last
+    three run off the loop."""
+    if tool in _PAGE_READERS:
+        raise RuntimeError(f"a page reader for {tool!r} is already registered")
+    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources)
+
+
+def register_record_reader(kind: str, *, tool: str) -> None:
+    """Register, once at import, that ``tool`` reads the record cursors of
+    ``kind``: :func:`read_page` gives the tool where such a cursor reads on,
+    and the tool reads the record, as it stands, itself."""
+    if kind in _RECORD_READERS:
+        raise RuntimeError(f"a record reader for {kind!r} is already registered")
+    _RECORD_READERS[kind] = tool
+
+
+async def read_page(
+    cursor: str,
     state: SessionState,
-    annotate: presenter.Annotate | None = None,
+    *,
+    tool: str,
+    target: int | None,
     cap: int | None = None,
-    target: int | Literal["default"] | None = "default",
+) -> presenter.Answer | presenter.RecordAt:
+    """What a cursor ``tool`` returned reads, decoded once: a page of a stored
+    answer, as the answer :func:`present_pages` places, or, for a record
+    cursor of a kind ``tool`` registered, where it reads on in the record.
+
+    A page is served until its answer expires or is removed. It states at its
+    root whether the files its answer was computed from changed
+    (``source_changed``) or could not be checked (``source_not_checked``),
+    with the call that gives the current answer. ``target`` is the reply's
+    target, which a list's cap may depend on; ``cap``, when given, holds the
+    page to that many entries instead. ``InvalidCursorError`` for anything
+    else, as ``presenter.open_cursor`` gives it."""
+    reader = _PAGE_READERS[tool]
+    records = frozenset(kind for kind, owner in _RECORD_READERS.items() if owner == tool)
+
+    def opened() -> presenter.Answer | presenter.RecordAt:
+        # The stored answer is read, and its sources checked, off the loop.
+        found = presenter.open_cursor(  # noqa: TID251 - read_page is the one reader of cursors
+            cursor, reader.schema, tool=tool, store=state.store, gone=reader.gone, records=records
+        )
+        if isinstance(found, presenter.RecordAt):
+            return found
+        stored, pointer, offset = found
+        annotate, apart = reader.annotate(stored)
+        if cap is None and reader.caps is not None:
+            held = reader.caps(stored, target).get(pointer)
+        else:
+            held = cap
+        source = presenter.source_fields(reader.sources(stored), reader.again(stored))
+        return presenter.Answer(
+            "",
+            reader.schema,
+            tool,
+            stored.snapshot,
+            annotate,
+            None,
+            None,
+            apart,
+            page=presenter.PageOf(stored, pointer, offset, held, source),
+        )
+
+    return await asyncio.to_thread(opened)
+
+
+async def present_pages(
+    answers: Sequence[presenter.Answer],
+    *,
+    target: int | None,
     over: presenter.Over | None = None,
-    apart: Mapping[str, int] | None = None,
     series: presenter.Series | None = None,
 ) -> dict[str, Any]:
-    """One page of a stored answer's list as the reply to send, read from the
-    stored file and cut to ``target`` (the call's own, else
-    :func:`reply_target`), and to ``cap`` entries when given. Nothing is
-    computed again."""
+    """Pages :func:`read_page` gave, placed at their roots and cut together to
+    ``target``, as the reply to send. Nothing is computed again or stored."""
     shown = await asyncio.to_thread(
-        presenter.present_page,
-        stored,
-        pointer,
-        offset,
-        schema,
-        target=reply_target(state) if target == "default" else target,
-        annotate=annotate,
-        cap=cap,
+        presenter.present_many,
+        {},
+        answers,
+        target=target,
+        store=None,
+        ttl_hours=0,
         over=over,
-        apart=apart,
         series=series,
     )
     return shown.reply
-
-
-async def present_stored_page(
-    stored: presenter.StoredAnswer,
-    pointer: str,
-    offset: int,
-    *,
-    schema: Mapping[str, Any],
-    state: SessionState,
-    annotate: presenter.Annotate | None = None,
-) -> types.CallToolResult:
-    """One page of a stored answer's list as a reply (:func:`stored_page`)."""
-    reply = await stored_page(
-        stored, pointer, offset, schema=schema, state=state, annotate=annotate
-    )
-    return format_response(reply)
 
 
 async def record_page(
@@ -444,21 +524,33 @@ class JobAnswerParts:
     short_route: str
 
 
-def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str = "") -> None:
+def say_over_target(
+    reply: dict[str, Any],
+    size: int,
+    target: int,
+    cut: Mapping[str, ListCut] | None = None,
+    *,
+    more: str = "",
+) -> None:
     """Say once that a reply went out over its target, what it cut, and
-    ``more`` (``response_budget.over_target_observation``). The reply's
-    ``observations`` list is replaced, not extended, so the answer it was cut
-    from keeps its own."""
-    cut = reply.get("cut")
-    held = (
-        {
-            pointer: (entry["returned"], entry["total"])
-            for pointer, entry in cut.items()
-            if isinstance(entry, dict)
-        }
-        if isinstance(cut, dict)
-        else {}
-    )
+    ``more`` (``response_budget.over_target_observation``). ``cut`` is every
+    list the presenter cut, by its pointer in the whole reply, so a list cut
+    inside a batch entry is named too; without it, the reply's own ``cut``.
+    The reply's ``observations`` list is replaced, not extended, so the answer
+    it was cut from keeps its own."""
+    if cut is not None:
+        held = {pointer: (entry.returned, entry.total) for pointer, entry in cut.items()}
+    else:
+        own = reply.get("cut")
+        held = (
+            {
+                pointer: (entry["returned"], entry["total"])
+                for pointer, entry in own.items()
+                if isinstance(entry, dict)
+            }
+            if isinstance(own, dict)
+            else {}
+        )
     if "runs_not_shown" in reply:
         # Never cut, so part of what the target could not hold.
         more = " ".join(
@@ -577,6 +669,7 @@ def _present_job_answer(
         target=budget.tokens,
         store=state.store,
         ttl_hours=state.config.result_set_ttl_hours,
+        max_stored_mb=state.config.max_stored_answers_mb,
         over=say_over_target,
         series=parts.series,
     )
@@ -634,6 +727,40 @@ PAGE_OF_SCHEMA: dict[str, Any] = {
         "that list's entries and what identifies it; every other field the first reply "
         "gave is left out, not absent."
     ),
+}
+
+#: ``source_changed``: present on a page whose answer's source files changed
+#: since it was computed (``presenter.source_fields``). Never cut.
+SOURCE_CHANGED_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "Present on a page when a file its answer was computed from changed since: the "
+        "page is still of that answer. detail says how, and the call that gives the "
+        "current answer."
+    ),
+    "properties": {
+        "changed": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+        "detail": {"type": "string"},
+    },
+    "required": ["changed", "detail"],
+}
+
+#: ``source_not_checked``: present on a page when whether its answer's source
+#: files changed could not be checked (``presenter.source_fields``).
+SOURCE_NOT_CHECKED_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "Present on a page when whether a file its answer was computed from changed "
+        "could not be checked: the page is of that answer. detail says why."
+    ),
+    "properties": {
+        "reason": {
+            "type": "string",
+            "enum": ["gone", "window_closed", "unreadable", "bridge_unavailable"],
+        },
+        "detail": {"type": "string"},
+    },
+    "required": ["reason", "detail"],
 }
 
 #: ``stored_answer``: where the complete answer behind a cut reply is kept.

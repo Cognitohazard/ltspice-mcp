@@ -512,6 +512,13 @@ _SETTINGS: tuple[_Setting, ...] = (
         bounds=_Bounds(float, 0, 87600, exclusive_min=True),
     ),
     _Setting(
+        field="max_stored_answers_mb",
+        section="analysis",
+        key="max_stored_answers_mb",
+        env="LTSPICE_MCP_MAX_STORED_ANSWERS_MB",
+        bounds=_Bounds(float, 50, 1_000_000),
+    ),
+    _Setting(
         field="open_plot",
         section="analysis",
         key="open_plot",
@@ -750,6 +757,11 @@ class ServerConfig:
     """Hours a cut reply's stored answer can be read on, and a result set
     read only from files (with its artifacts) is kept. A result set read from
     jobs is kept as long as its jobs."""
+
+    max_stored_answers_mb: float = 500.0
+    """Megabytes the stored answers of cut replies may hold together: past
+    it, the answers that expire first are removed first, sparing any stored
+    in the last ten minutes. ``[analysis] max_stored_answers_mb``."""
 
     open_plot: bool = True
     """Whether ``plot_waveform`` opens the chart it writes in a local browser
@@ -1107,6 +1119,11 @@ def generate_default_config(path: Path) -> None:
         comment("result set read only from files is kept; one read from jobs lives as its jobs.")
     )
     _shown_default(analysis, "result_set_ttl_hours")
+    analysis.add(
+        comment("Megabytes cut replies' stored answers may hold together; past it the answers")
+    )
+    analysis.add(comment("that expire first are removed first, sparing any under ten minutes old"))
+    _shown_default(analysis, "max_stored_answers_mb")
     analysis.add(
         comment("Open plot_waveform's chart in a local browser window (a call's open wins)")
     )

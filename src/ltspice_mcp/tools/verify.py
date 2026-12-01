@@ -129,6 +129,7 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
+from ltspice_mcp.lib.presenter import RecordAt, SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_scene import (
@@ -187,6 +188,8 @@ from ltspice_mcp.tools._base import (
     REPEATABLE_CHANGE_ANNOTATIONS,
     REPEATED_REFERENCE_SCHEMA,
     RULES_RUN_SCHEMA,
+    SOURCE_CHANGED_SCHEMA,
+    SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
     WARNINGS_SCHEMA,
     CallOutcome,
@@ -203,15 +206,17 @@ from ltspice_mcp.tools._base import (
     image_content,
     make_include_resolver,
     not_sent,
-    open_stored_page,
     open_window_call,
     outcome_of,
     outcome_schema,
     path_denied_text,
+    present_pages,
     present_reply,
-    present_stored_page,
+    read_page,
+    register_page_reader,
     registry,
     render_scene_artifact,
+    reply_target,
     resolve_reference,
     safe_path,
     sandboxed,
@@ -1007,6 +1012,8 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
         "cut": CUT_SCHEMA,
         "stored_answer": STORED_ANSWER_SCHEMA,
         "page_of": PAGE_OF_SCHEMA,
+        "source_changed": SOURCE_CHANGED_SCHEMA,
+        "source_not_checked": SOURCE_NOT_CHECKED_SCHEMA,
         "comparison": COMPARISON_SCHEMA,
         "export": _EXPORT_SCHEMA,
         "render": _RENDER_SCHEMA,
@@ -3349,9 +3356,11 @@ async def _present_answer(
     evaluation: VerifyCircuitEvaluation,
     snapshot: Callable[[], dict[str, Any]],
     state: SessionState,
+    stamps: tuple[SourceStamp, ...] = (),
 ) -> types.CallToolResult:
     """The reply for a complete answer: whole when it fits the reply target,
-    else stored and cut by the presenter."""
+    else stored and cut by the presenter, with ``stamps``, the source files'
+    stamps taken before it was computed, which its pages check."""
     if evaluation.is_error:
         result = format_response(evaluation.data)
         result.is_error = True
@@ -3363,6 +3372,7 @@ async def _present_answer(
             snapshot=snapshot,
             state=state,
             annotate=_say_how_to_read_the_rest,
+            stamps=stamps,
         )
     if evaluation.inline_image is not None:
         result.content.append(image_content(evaluation.inline_image))
@@ -3390,24 +3400,50 @@ async def handle_verify_circuit(
     was computed from. The argument stays until the next breaking release.
     """
     if args.findings_cursor is not None:
-        stored, pointer, offset = await open_stored_page(
-            args.findings_cursor,
-            tool="verify_circuit",
-            schema=_OUTPUT_SCHEMA,
-            state=state,
-            gone=_CHECK_AGAIN,
-        )
-        _refuse_another_circuit(stored, args.path, state)
-        return await present_stored_page(
-            stored,
-            pointer,
-            offset,
-            schema=_OUTPUT_SCHEMA,
-            state=state,
-            annotate=_say_how_to_read_the_rest,
-        )
+        target = reply_target(state)
+        page = await read_page(args.findings_cursor, state, tool="verify_circuit", target=target)
+        # verify_circuit registers no record reader, so every page is stored.
+        assert not isinstance(page, RecordAt)
+        assert page.page is not None
+        _refuse_another_circuit(page.page.stored, args.path, state)
+        return format_response(await present_pages([page], target=target))
+    # Taken before the check reads the files, so a change made while it runs
+    # is seen by the answer's pages.
+    stamps = await asyncio.to_thread(stamp_sources, _source_files(args, state))
     evaluation = await evaluate_verify_circuit(args, state)
     # Read only when the answer is stored, after the check read the files.
     return await _present_answer(
-        evaluation, functools.partial(_answer_snapshot, args, state), state
+        evaluation, functools.partial(_answer_snapshot, args, state), state, stamps
     )
+
+
+def _source_files(args: VerifyCircuitInput, state: SessionState) -> list[Path]:
+    """The files a check of ``args`` reads that its pages check for a change:
+    the circuit and a compare reference given as a path. A path the sandbox
+    refuses is not stamped; the check itself refuses it."""
+    files = [named] if (named := sandboxed(args.path, state)) is not None else []
+    if args.compare is not None:
+        try:
+            reference = resolve_reference(args.compare.reference, state)
+        except PathSecurityError:
+            reference = None
+        if isinstance(reference, Path):
+            files.append(reference)
+    return files
+
+
+def _check_again(stored: StoredAnswer) -> str:
+    """The call that gives the current answer for a page of ``stored``."""
+    return (
+        f"verify_circuit(path={stored.snapshot.get('path')!r}) with the arguments of the "
+        "call that gave the cursor gives the current answer."
+    )
+
+
+register_page_reader(
+    "verify_circuit",
+    schema=_OUTPUT_SCHEMA,
+    gone=_CHECK_AGAIN,
+    again=_check_again,
+    annotate=lambda stored: (_say_how_to_read_the_rest, None),
+)

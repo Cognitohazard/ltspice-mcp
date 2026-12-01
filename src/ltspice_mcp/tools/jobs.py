@@ -55,7 +55,7 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_simulator import job_simulator
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.pagination import unpaged
-from ltspice_mcp.lib.presenter import ListCut, StoredAnswer, open_record
+from ltspice_mcp.lib.presenter import ListCut, RecordAt, StoredAnswer
 from ltspice_mcp.lib.recovery_records import RecoveryError
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.sheet_results import (
@@ -73,22 +73,26 @@ from ltspice_mcp.tools._base import (
     OUTCOME_SCHEMA,
     PAGE_OF_SCHEMA,
     REPEATABLE_CHANGE_ANNOTATIONS,
+    SOURCE_CHANGED_SCHEMA,
+    SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
     ToolInput,
     failure_text,
     failures_schema,
     format_response,
-    open_stored_page,
     outcome_of,
     page_schema,
     present_job_answer,
+    present_pages,
     presented,
+    read_page,
     record_page,
+    register_page_reader,
+    register_record_reader,
     registry,
     resolve_response_budget,
     safe_path,
     say_over_target,
-    stored_page,
 )
 from ltspice_mcp.tools.experiments import attached_analysis_callback
 from ltspice_mcp.tools.receipts import (
@@ -660,6 +664,8 @@ def _jobs_page_schema(
     if action == "list":
         properties["stored_answer"] = STORED_ANSWER_SCHEMA
         properties["page_of"] = PAGE_OF_SCHEMA
+        properties["source_changed"] = SOURCE_CHANGED_SCHEMA
+        properties["source_not_checked"] = SOURCE_NOT_CHECKED_SCHEMA
     required = [*_JOBS_COMMON_REQUIRED, *page["required"]]
     if addressed:
         properties.update(
@@ -1722,7 +1728,7 @@ async def handle_jobs(args: JobsInput, state: SessionState) -> types.CallToolRes
             reply = await _list_page(args, state)
             return format_response(reply)
         runs_from = (
-            open_record(args.cursor, kind=JOB_RUNS)
+            await _runs_cursor(args, state)
             if isinstance(args, JobsRunsInput) and args.cursor is not None
             else None
         )
@@ -1814,26 +1820,49 @@ def _failed_reply(evaluation: JobsEvaluation) -> types.CallToolResult:
 async def _list_page(args: JobsListInput, state: SessionState) -> dict[str, Any]:
     """The next groups of a stored list answer: nothing is listed again."""
     assert args.cursor is not None
-    stored, pointer, offset = await open_stored_page(
-        args.cursor, tool="jobs", schema=JOBS_OUTPUT_SCHEMA, state=state, gone=_LIST_AGAIN
-    )
-    if stored.answer.get("action") != "list" or pointer != _LIST_ROWS:
+    target = resolve_response_budget(args.budget, state).tokens
+    page_limit, _held = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)
+    page = await read_page(args.cursor, state, tool="jobs", target=target, cap=page_limit)
+    if (
+        isinstance(page, RecordAt)
+        or page.page is None
+        or page.page.stored.answer.get("action") != "list"
+        or page.page.pointer != _LIST_ROWS
+    ):
         raise InvalidCursorError(
             f"{args.cursor[:40]!r} is not a cursor jobs(action='list') returned: pass a "
             "cut entry's next unchanged."
         )
-    page_limit, _held = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)
-    return await stored_page(
-        stored,
-        pointer,
-        offset,
-        schema=JOBS_OUTPUT_SCHEMA,
-        state=state,
-        annotate=_say_which_groups,
-        cap=page_limit,
+    return await present_pages([page], target=target, over=say_over_target)
+
+
+async def _runs_cursor(args: JobsRunsInput, state: SessionState) -> tuple[str, int]:
+    """The job and run row a ``runs`` cursor reads on from."""
+    assert args.cursor is not None
+    at = await read_page(
+        args.cursor,
+        state,
+        tool="jobs",
         target=resolve_response_budget(args.budget, state).tokens,
-        over=say_over_target,
     )
+    if not isinstance(at, RecordAt):
+        raise InvalidCursorError(
+            f"{args.cursor[:40]!r} is not a cursor jobs(action='runs') returned: pass a "
+            "cut entry's next unchanged."
+        )
+    return at.record.key, at.offset
+
+
+register_page_reader(
+    "jobs",
+    schema=JOBS_OUTPUT_SCHEMA,
+    gone=_LIST_AGAIN,
+    # A list answer is read from the server's own job records: no file of the
+    # caller's is stamped, so a page has no call to name for a changed source.
+    again=lambda stored: None,
+    annotate=lambda stored: (_say_which_groups, None),
+)
+register_record_reader(JOB_RUNS, tool="jobs")
 
 
 async def _runs_page(

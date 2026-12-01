@@ -26,11 +26,15 @@ so it carries the record as it stands then. A reply whose cut lists are all
 records writes no file.
 
 A cursor names a stored answer, a list's pointer and an offset.
-:func:`open_page` reads the stored file it names and :func:`present_page`
-presents the entries of that list from the offset on, cut to the target the
-same way. Nothing is computed again and no request is replayed, so a page is
-never stale: it carries the stored answer's snapshot, which tells the caller
-whether it predates a change to what was checked.
+:func:`open_cursor` reads what it names, and a page is presented as a
+:class:`PageOf` the stored answer, alone or inside a batch
+(:func:`present_many`): the entries of that list from the offset on, cut to
+the target the same way. Nothing is computed again and no request is
+replayed, so a page is never refused as stale. An answer is stored with a
+stamp of each file it was computed from (:func:`stamp_sources`); a page
+checks them again (:func:`check_stamps`) and says ``source_changed`` or
+``source_not_checked`` when they are not as they were. The store is held to
+``[analysis] max_stored_answers_mb``.
 
 Only this module cuts a reply's lists for the tools that use it
 (``tests/test_reply_cuts.py``). It holds no MCP types; ``tools/_base.py``
@@ -47,9 +51,10 @@ import os
 import re
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -58,6 +63,8 @@ from ltspice_mcp.lib import now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.cursor_codec import CursorError, canonical_hash
 from ltspice_mcp.lib.cursor_codec import decode_cursor as _decode_body
 from ltspice_mcp.lib.cursor_codec import encode_cursor as _encode_body
+from ltspice_mcp.lib.file_stamp import ABSENT, file_stamp
+from ltspice_mcp.lib.observability import emit_store_event
 from ltspice_mcp.lib.reply_cuts import ITEMS, schema_lists
 from ltspice_mcp.lib.response_budget import append_hint, estimate_tokens
 from ltspice_mcp.lib.store import KIND_STORED_ANSWER, Store, accept, atomic_write_json, envelope
@@ -117,12 +124,104 @@ class StoredAnswer:
     #: Why the answer could not be written to ``path``, when it could not:
     #: no cursor then reads it, and its reply says so.
     not_kept: str | None = None
+    #: The files the answer was computed from, as each stood then
+    #: (:func:`stamp_sources`): kept in its file, never sent, and compared by
+    #: a page of it (:func:`check_sources`).
+    stamps: tuple[SourceStamp, ...] = ()
 
     def as_reply(self) -> dict[str, Any]:
         """The ``stored_answer`` field a reply carries."""
         if self.not_kept is not None:
             return {"not_kept": not_kept_note(self.not_kept)}
         return {"id": self.id, "path": str(self.path), "snapshot": self.snapshot}
+
+
+#: A file a stored answer was computed from, as it stood then: its path,
+#: device, inode, size and modification time in nanoseconds.
+SourceStamp = tuple[str, int, int, int, int]
+
+
+def stamp_sources(paths: Iterable[str | Path]) -> tuple[SourceStamp, ...]:
+    """The stamp of each of ``paths`` that is a file now: taken before an
+    answer is computed from them, so a change made while it is computed is
+    seen by its pages. A path that is no file is not stamped."""
+    stamps: list[SourceStamp] = []
+    for path in dict.fromkeys(str(path) for path in paths):
+        stamp = file_stamp(path)
+        if isinstance(stamp, tuple):
+            stamps.append((path, *stamp[:4]))
+    return tuple(stamps)
+
+
+@dataclass(frozen=True)
+class SourceCheck:
+    """What a page found of its answer's sources: ``unchanged``, ``changed``
+    (``paths``, with ``detail`` saying how) or ``not_checked`` (``reason``,
+    with ``detail`` saying why)."""
+
+    state: str
+    paths: tuple[str, ...] = ()
+    reason: str = ""
+    detail: str = ""
+
+
+def _stamp_moment(mtime_ns: int) -> str:
+    return datetime.fromtimestamp(mtime_ns / 1e9, UTC).isoformat(timespec="seconds")
+
+
+def check_stamps(stamps: Iterable[SourceStamp]) -> SourceCheck:
+    """Whether each stamped file is as it was: one stat each. A file whose
+    device, inode, size or modification time moved changed; one that is gone
+    or whose metadata cannot be read was not checked."""
+    changed: list[str] = []
+    said: list[str] = []
+    unchecked: tuple[str, str, str] | None = None
+    for path, *was in stamps:
+        stamp = file_stamp(path)
+        if stamp == ABSENT:
+            unchecked = unchecked or (path, "gone", "it is gone")
+            continue
+        if not isinstance(stamp, tuple):
+            unchecked = unchecked or (path, "unreadable", "its metadata could not be read")
+            continue
+        if list(stamp[:4]) != was:
+            changed.append(path)
+            said.append(
+                f"{path} changed (it was {was[2]} bytes, modified {_stamp_moment(was[3])}; "
+                f"now {stamp[2]} bytes, modified {_stamp_moment(stamp[3])})"
+            )
+    if changed:
+        return SourceCheck(
+            "changed",
+            tuple(changed),
+            detail="This page is of the answer computed before " + " and ".join(said) + ".",
+        )
+    if unchecked is not None:
+        path, reason, why = unchecked
+        return SourceCheck(
+            "not_checked",
+            (path,),
+            reason,
+            f"Whether {path} changed since this answer was computed was not checked: {why}.",
+        )
+    return SourceCheck("unchanged")
+
+
+#: The fields a page carries at its answer's root when its sources changed,
+#: or could not be checked; neither when they are as they were.
+SOURCE_CHANGED: Final = "source_changed"
+SOURCE_NOT_CHECKED: Final = "source_not_checked"
+
+
+def source_fields(check: SourceCheck, again: str | None) -> dict[str, Any]:
+    """What a page says of ``check``, ending with ``again``, the call that
+    gives the current answer, when there is one."""
+    if check.state == "unchanged":
+        return {}
+    detail = f"{check.detail} {again}" if again else check.detail
+    if check.state == "changed":
+        return {SOURCE_CHANGED: {"changed": list(check.paths), "detail": detail}}
+    return {SOURCE_NOT_CHECKED: {"reason": check.reason, "detail": detail}}
 
 
 @dataclass(frozen=True)
@@ -158,9 +257,11 @@ class Presented:
 #: reply. Called on each candidate, so what it adds is measured.
 Annotate = Callable[[dict[str, Any], Mapping[str, ListCut], StoredAnswer | None, str | None], None]
 
-#: Says, once, that a reply went out over its target: ``(reply, size, target)``.
-#: Called on the reply sent, after the cut, only when it is still over.
-Over = Callable[[dict[str, Any], int, int], None]
+#: Says, once, that a reply went out over its target: ``(reply, size, target,
+#: cut)``, where ``cut`` names every list the reply cut by its global pointer
+#: (empty when it cut none). Called on the reply sent, after the cut, only
+#: when it is still over.
+Over = Callable[[dict[str, Any], int, int, Mapping[str, ListCut]], None]
 
 
 # ---------------------------------------------------------------------------
@@ -316,19 +417,30 @@ def cuttable_lists(answer: Mapping[str, Any], schema: Mapping[str, Any]) -> list
 
 def _with_lists(answer: dict[str, Any], lists: Mapping[str, list[Any] | None]) -> dict[str, Any]:
     """``answer`` with the list at each pointer replaced, or removed for None,
-    copying only the objects on the way to each."""
+    copying only the containers on the way to each, lists included (an
+    answer of a batch sits at an entry of a list)."""
     reply = dict(answer)
     for pointer, value in lists.items():
         parts = _segments(pointer)
-        node = reply
+        node: Any = reply
         for part in parts[:-1]:
-            copied = dict(node[part])
-            node[part] = copied
+            child = node[int(part)] if isinstance(node, list) else node[part]
+            copied = list(child) if isinstance(child, list) else dict(child)
+            if isinstance(node, list):
+                node[int(part)] = copied
+            else:
+                node[part] = copied
             node = copied
-        if value is None:
-            node.pop(parts[-1], None)
+        last = parts[-1]
+        if isinstance(node, list):
+            if value is None:
+                node.pop(int(last))
+            else:
+                node[int(last)] = value
+        elif value is None:
+            node.pop(last, None)
         else:
-            node[parts[-1]] = value
+            node[last] = value
     return reply
 
 
@@ -535,9 +647,12 @@ def _sweep_if_due(store: Store) -> None:
     cleanup(store)
 
 
-def _store_answer(store: Store, stored: StoredAnswer, ttl_hours: float) -> None:
+def _store_answer(
+    store: Store, stored: StoredAnswer, ttl_hours: float, max_stored_mb: float | None = None
+) -> None:
     """Write ``stored`` to its file, with its expiry as the file's
-    modification time, after a sweep when one is due. The time is set on
+    modification time, after a sweep when one is due, then hold the stored
+    answers to ``max_stored_mb`` (:func:`_hold_to_limit`). The time is set on
     the temp before the rename, so the file is never at its path with a
     time a sweep reads as expired."""
     _sweep_if_due(store)
@@ -554,10 +669,65 @@ def _store_answer(store: Store, stored: StoredAnswer, ttl_hours: float) -> None:
             created_at=created.isoformat(),
             expires_at=expires.isoformat(),
             snapshot=stored.snapshot,
+            stamps=[list(stamp) for stamp in stored.stamps],
             answer=stored.answer,
         ),
         mtime=expires.timestamp(),
     )
+    if max_stored_mb is not None:
+        _hold_to_limit(store, ttl_hours, max_stored_mb)
+
+
+def _hold_to_limit(store: Store, ttl_hours: float, max_stored_mb: float) -> None:
+    """Remove stored answers, the earliest to expire first, while together
+    they hold more than ``max_stored_mb``: one directory scan, a stat per
+    file and an unlink per removal, reading none.
+
+    An answer written in the last :data:`SWEEP_INTERVAL_S` stays: its file's
+    modification time is its expiry, so it was created ``ttl_hours`` before
+    that, and a reply that just gave its cursor (in this process or another
+    one sharing the store) must be able to read it. When what stays is still
+    over the limit, the event ``stored_answers_over_limit`` says so."""
+    limit = max_stored_mb * 1_000_000
+    files: list[tuple[float, int, str]] = []
+    try:
+        with os.scandir(store.results_dir) as entries:
+            for entry in entries:
+                if not (entry.name.startswith(STORED_PREFIX) and entry.name.endswith(".json")):
+                    continue
+                try:
+                    info = entry.stat()
+                except OSError:
+                    continue
+                files.append((info.st_mtime, info.st_size, entry.path))
+    except OSError:
+        return
+    total = sum(size for _mtime, size, _path in files)
+    if total <= limit:
+        return
+    young = now().timestamp() - SWEEP_INTERVAL_S
+    created_offset = ttl_hours * 3600
+    left = len(files)
+    for mtime, size, path in sorted(files):
+        if total <= limit:
+            break
+        if mtime - created_offset > young:
+            continue
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            continue
+        total -= size
+        left -= 1
+    if total > limit:
+        emit_store_event(
+            "stored_answers_over_limit",
+            size_mb=total / 1_000_000,
+            limit_mb=max_stored_mb,
+            count=left,
+        )
 
 
 def not_sent(left: Mapping[str, int], *, kept: bool) -> str:
@@ -613,13 +783,31 @@ def record_cursor(record: Record, offset: int) -> str:
 
 
 @dataclass(frozen=True)
+class PageOf:
+    """A page of a stored answer: the entries of the list at ``pointer`` of
+    ``stored`` from ``offset`` on, at most ``cap`` of them when given. An
+    :class:`Answer` with a page is placed as the page, not as a fresh answer:
+    it is read from ``stored`` and never stored again."""
+
+    stored: StoredAnswer
+    pointer: str
+    offset: int
+    cap: int | None = None
+    #: What the page says of the files its answer was computed from
+    #: (:func:`source_fields`), placed at its root beside ``page_of``.
+    source: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
 class Answer:
     """One answer of a reply, with what presenting it needs: where it sits in
     the reply (``root``, a JSON Pointer; ``""`` for the reply itself), the
     output schema of its tool, the tool it is an answer of, and what it was
     computed from (``snapshot``, or a function called only when it is
     stored). ``annotate``, ``records``, ``caps`` and ``apart`` are as for
-    :func:`present`, each named relative to ``root``."""
+    :func:`present`, each named relative to ``root``. With ``page``, the
+    answer at ``root`` is that page of a stored answer, which the reply need
+    not hold: :func:`present_many` places it there."""
 
     root: str
     schema: Mapping[str, Any]
@@ -629,6 +817,10 @@ class Answer:
     records: Mapping[str, Record] | None = None
     caps: Mapping[str, int] | None = None
     apart: Mapping[str, int] | None = None
+    page: PageOf | None = None
+    #: The files the answer was computed from (:func:`stamp_sources`), kept
+    #: with it when it is stored.
+    stamps: tuple[SourceStamp, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -843,14 +1035,14 @@ def _present_lists(
     placed: Sequence[_Placed],
     *,
     target: int,
-    paged: str | None,
+    paged: AbstractSet[str] = frozenset(),
     fixed: Mapping[str, ListCut] | None = None,
     over: Over | None = None,
     counts: Mapping[str, int] | None = None,
 ) -> Presented:
     """``base`` with each list of ``sources`` cut to fit ``target``. A list
     is named in ``cut`` of the answer that owns it when the reply holds less
-    than all of it, or when it is the list a page reads (``paged``);
+    than all of it, or when it is a list a page reads (``paged``);
     ``fixed`` names lists the reply leaves out whole or thinned. A list in
     its answer's ``records`` continues by a record cursor; every other by a
     cursor into its answer's stored copy. Every pointer here is global: each
@@ -876,7 +1068,7 @@ def _present_lists(
         for pointer in sources:
             offset, total = offsets.get(pointer, 0), totals[pointer]
             end = offset + keep[pointer]
-            if end >= total and offset == 0 and pointer != paged:
+            if end >= total and offset == 0 and pointer not in paged:
                 continue
             made[pointer] = ListCut(
                 total=total,
@@ -916,16 +1108,20 @@ def _present_lists(
                     node,
                     mine,
                     part.stored,
-                    _relative(paged, root) if paged is not None and _within(paged, root) else None,
+                    next(
+                        (_relative(p, root) for p in sorted(paged) if owners[p] is part),
+                        None,
+                    ),
                 )
         return with_closing_note(reply)
 
     keep = dict(counts) if counts is not None else _fit(sources, build, target, caps, apart)
     reply = build(keep)
     size = _size(reply)
+    made = cuts(keep)
     if size > target and over is not None:
-        over(reply, size, target)
-    return Presented(reply, cuts(keep), placed[0].stored if placed else None, size, target)
+        over(reply, size, target, made)
+    return Presented(reply, made, placed[0].stored if placed else None, size, target)
 
 
 def present(
@@ -943,6 +1139,8 @@ def present(
     over: Over | None = None,
     apart: Mapping[str, int] | None = None,
     series: Series | None = None,
+    stamps: tuple[SourceStamp, ...] = (),
+    max_stored_mb: float | None = None,
 ) -> Presented:
     """Send ``answer`` whole when it fits ``target`` tokens, or cut its
     cuttable lists to fit, storing it when a list that is not a record is cut.
@@ -956,14 +1154,17 @@ def present(
     says, once, that the reply sent is still over the target. ``apart`` names
     the fields an annotation adds that are sized apart, with their bounds
     (:func:`_fit`). ``series`` redraws the samples the schema declares a
-    series, first, at the most points that fit (:func:`_thin`).
+    series, first, at the most points that fit (:func:`_thin`). ``stamps``
+    are kept with a stored answer for its pages to check, and the stored
+    answers are held to ``max_stored_mb`` (:func:`_hold_to_limit`).
     """
     return present_many(
         answer,
-        [Answer("", schema, tool, snapshot, annotate, records, caps, apart)],
+        [Answer("", schema, tool, snapshot, annotate, records, caps, apart, stamps=stamps)],
         target=target,
         store=store,
         ttl_hours=ttl_hours,
+        max_stored_mb=max_stored_mb,
         over=over,
         series=series,
     )
@@ -974,8 +1175,9 @@ def present_many(
     answers: Sequence[Answer],
     *,
     target: int | None,
-    store: Store,
+    store: Store | None,
     ttl_hours: float,
+    max_stored_mb: float | None = None,
     over: Over | None = None,
     series: Series | None = None,
 ) -> Presented:
@@ -986,73 +1188,122 @@ def present_many(
     its own tool, snapshot and records, and carries its own ``cut`` and
     ``stored_answer`` at its root: a cut list of an answer continues from
     that answer's stored copy, under its own tool, or from its record.
+
+    An answer with a ``page`` is placed at its root as that page
+    (:func:`page_skeleton`, with ``page_of``): its list is named in its
+    ``cut`` with the offset it starts at, and it is never stored again. A
+    reply that holds a page is always presented, never sent as given. A
+    stored answer is written under ``store``, which only a reply of pages
+    alone may leave None, and the store is then held to ``max_stored_mb``
+    (:func:`_hold_to_limit`).
     """
     placed = _place(answers)
+    paged: set[str] = set()
+    offsets: dict[str, int] = {}
+    page_totals: dict[str, int] = {}
+    # Outermost first, so a page inside another answer is placed in the
+    # copy its outer answer's root holds.
+    for part in sorted(placed, key=lambda part: len(part.answer.root)):
+        page = part.answer.page
+        if page is None:
+            continue
+        root = part.answer.root
+        whole = resolve_pointer(page.stored.answer, page.pointer)
+        content = {
+            **_with_lists(
+                page_skeleton(page.stored.answer, part.answer.schema, page.pointer),
+                {page.pointer: whole[page.offset :]},
+            ),
+            PAGE_OF: page.pointer,
+            **(page.source or {}),
+        }
+        reply = content if root == "" else _with_values(reply, {root: content})
+        pointer = root + page.pointer
+        part.stored = page.stored
+        offsets[pointer] = page.offset
+        page_totals[pointer] = len(whole)
+        if page.cap is not None:
+            part.caps[pointer] = page.cap
+        paged.add(pointer)
     caps = {pointer: cap for part in placed for pointer, cap in part.caps.items()}
     capped = any(
         len(entries) > cap
         for pointer, cap in caps.items()
         if isinstance(entries := resolve_pointer(reply, pointer, default=None), list)
     )
-    whole = with_closing_note(reply)
-    size = _size(whole) if target is not None else 0
-    if (target is None or size <= target) and not capped:
-        return Presented(whole, {}, None, size, target)
-    lists = _all_lists(reply, placed)
-    pointers = [pointer for pointer, _ in lists if len(resolve_pointer(reply, pointer)) > 1]
+    # A capped list is cut whatever the target, so the whole reply, which may
+    # hold a list of any length, is sized only when it may be sent as given.
+    if not paged and not capped:
+        whole_reply = with_closing_note(reply)
+        size = _size(whole_reply) if target is not None else 0
+        if target is None or size <= target:
+            return Presented(whole_reply, {}, None, size, target)
+    # A page's own list is its only source: whatever else its skeleton holds
+    # was sent by the first reply as it is.
+    pointers = [
+        pointer
+        for pointer, _ in _all_lists(reply, placed)
+        if _owner(pointer, placed).answer.page is None
+        and len(resolve_pointer(reply, pointer)) > 1
+    ] + sorted(paged)
     # Stored as computed, before any series is thinned: a page thins its own.
     for part in placed:
-        if any(_owner(p, placed) is part and p not in part.records for p in pointers):
+        if part.answer.page is None and any(
+            _owner(p, placed) is part and p not in part.records for p in pointers
+        ):
+            assert store is not None, "an answer is cut with no store to keep it in"
             node = resolve_pointer(reply, part.answer.root)
             taken = (
                 part.answer.snapshot() if callable(part.answer.snapshot) else part.answer.snapshot
             )
             answer_id = _answer_id(part.answer.tool, node, taken)
             part.stored = StoredAnswer(
-                answer_id, store.stored_answer(answer_id), part.answer.tool, taken, node
+                answer_id,
+                store.stored_answer(answer_id),
+                part.answer.tool,
+                taken,
+                node,
+                stamps=part.answer.stamps,
             )
     full_target = sys.maxsize if target is None else target
 
-    totals = {pointer: len(resolve_pointer(reply, pointer)) for pointer in pointers}
+    totals = {
+        pointer: page_totals.get(pointer, len(resolve_pointer(reply, pointer)))
+        for pointer in pointers
+    }
 
     def presented(
         document: dict[str, Any],
         thinned: Mapping[str, ListCut],
         counts: Mapping[str, int] | None = None,
+        *,
+        aim: int = full_target,
+        said: Over | None = over,
     ) -> Presented:
         sources = {pointer: resolve_pointer(document, pointer) for pointer in pointers}
         return _present_lists(
             document,
             sources,
-            {},
+            offsets,
             totals,
             placed,
-            target=full_target,
-            paged=None,
+            target=aim,
+            paged=paged,
             fixed=thinned,
-            over=over,
+            over=said,
             counts=counts,
         )
 
     def measured(document: dict[str, Any], thinned: Mapping[str, ListCut]) -> int:
-        sources = {pointer: resolve_pointer(document, pointer) for pointer in pointers}
-        return _present_lists(
-            document,
-            sources,
-            {},
-            totals,
-            placed,
-            target=sys.maxsize,
-            paged=None,
-            fixed=thinned,
-        ).size
+        return presented(document, thinned, aim=sys.maxsize, said=None).size
 
     document, thinned = _thin(reply, placed, series, target, measured)
     if not pointers and not thinned:
         document = with_closing_note(document)
+        size = _size(document) if target is not None else 0
         if target is not None and size > target and over is not None:
             document = dict(document)
-            over(document, size, target)
+            over(document, size, target, {})
         return Presented(document, {}, None, size, target)
     shown = presented(document, thinned)
     if thinned:
@@ -1060,7 +1311,9 @@ def present_many(
         # entries the reply keeps, so an entry left out neither thins those
         # shown nor is named in cut.
         kept = {
-            pointer: entry.returned for pointer, entry in shown.cut.items() if pointer in totals
+            pointer: entry.returned
+            for pointer, entry in shown.cut.items()
+            if pointer in totals and entry.returned < len(resolve_pointer(reply, pointer))
         }
         if kept:
             sliced = _with_lists(
@@ -1070,15 +1323,16 @@ def present_many(
             shown = presented(document, thinned)
     redo = False
     for part in placed:
-        if part.stored is None:
+        if part.stored is None or part.answer.page is not None:
             continue
         if any(
             entry.next is not None
             for pointer, entry in shown.cut.items()
             if _owner(pointer, placed) is part and pointer not in part.records
         ):
+            assert store is not None
             try:
-                _store_answer(store, part.stored, ttl_hours)
+                _store_answer(store, part.stored, ttl_hours, max_stored_mb)
             except OSError as exc:
                 logger.warning("stored answer %s not kept: %s", part.stored.id, exc)
                 part.stored = replace(part.stored, not_kept=f"{type(exc).__name__}: {exc}")
@@ -1111,6 +1365,7 @@ def present_page(
     over: Over | None = None,
     apart: Mapping[str, int] | None = None,
     series: Series | None = None,
+    source: Mapping[str, Any] | None = None,
 ) -> Presented:
     """The entries of the list at ``pointer`` from ``offset`` on, read from
     ``stored`` and cut to fit ``target``, and to ``cap`` entries when given.
@@ -1119,51 +1374,21 @@ def present_page(
     first reply already gave (:func:`page_skeleton`): ``page_of`` names the
     list, ``cut`` names only it (where it starts, how many it holds, the
     cursor for the rest) and ``stored_answer`` the answer it reads. Its
-    series are thinned as a first reply's are (``series``).
+    series are thinned as a first reply's are (``series``). It is
+    :func:`present_many` with this page as its one answer. ``source`` is
+    what the page says of the files its answer was computed from
+    (:func:`source_fields`).
     """
-    answer = stored.answer
-    whole = resolve_pointer(answer, pointer)
-    placed = _place(
-        [Answer("", schema, stored.tool, stored.snapshot, annotate, None, None, apart)]
+    page = PageOf(stored, pointer, offset, cap, source)
+    return present_many(
+        {},
+        [Answer("", schema, stored.tool, stored.snapshot, annotate, None, None, apart, page)],
+        target=target,
+        store=None,
+        ttl_hours=0,
+        over=over,
+        series=series,
     )
-    placed[0].stored = stored
-    if cap is not None:
-        placed[0].caps[pointer] = cap
-    base = {
-        **_with_lists(page_skeleton(answer, schema, pointer), {pointer: whole[offset:]}),
-        PAGE_OF: pointer,
-    }
-    left_out: dict[str, ListCut] = {}
-
-    def page(
-        document: dict[str, Any], thinned: Mapping[str, ListCut], aim: int, said: Over | None
-    ) -> Presented:
-        return _present_lists(
-            document,
-            {pointer: resolve_pointer(document, pointer)},
-            {pointer: offset},
-            {pointer: len(whole)},
-            placed,
-            target=aim,
-            paged=pointer,
-            fixed={**thinned, **left_out},
-            over=said,
-        )
-
-    aim = sys.maxsize if target is None else target
-
-    def measured(doc: dict[str, Any], cuts: Mapping[str, ListCut]) -> int:
-        return page(doc, cuts, sys.maxsize, None).size
-
-    document, thinned = _thin(base, placed, series, target, measured)
-    shown = page(document, thinned, aim, over)
-    entry = shown.cut.get(pointer)
-    if thinned and entry is not None and entry.returned < len(whole) - offset:
-        # Drawn again for the entries the page keeps (as present_many does).
-        sliced = _with_lists(base, {pointer: whole[offset : offset + entry.returned]})
-        document, thinned = _thin(sliced, placed, series, target, measured)
-        shown = page(document, thinned, aim, over)
-    return shown
 
 
 #: The field a page carries: the JSON Pointer of the list it is a page of, so
@@ -1247,9 +1472,40 @@ def present_record_page(
         {pointer: len(whole)},
         placed,
         target=sys.maxsize if target is None else target,
-        paged=pointer,
+        paged={pointer},
         over=over,
     )
+
+
+@dataclass(frozen=True)
+class RecordAt:
+    """Where a record cursor reads on: the record and the offset in its list.
+    Whether the offset still names an entry is the reader's to check, since
+    only it reads the record."""
+
+    record: Record
+    offset: int
+
+
+def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str], refused: str) -> RecordAt:
+    kind, key, offset = body.get("record"), body.get("key"), body.get("offset")
+    if not (
+        kind in kinds
+        and isinstance(key, str)
+        and key
+        and type(offset) is int
+        and offset >= 0
+    ):
+        raise InvalidCursorError(refused)
+    assert isinstance(kind, str)
+    return RecordAt(Record(kind, key), offset)
+
+
+def _decoded(text: str, refused: str) -> dict[str, Any]:
+    try:
+        return _decode_body(text)
+    except CursorError:
+        raise InvalidCursorError(refused) from None
 
 
 def open_record(text: str, *, kind: str) -> tuple[str, int]:
@@ -1257,29 +1513,36 @@ def open_record(text: str, *, kind: str) -> tuple[str, int]:
 
     ``InvalidCursorError`` for anything else: a cursor this module did not
     write, a stored answer's cursor, or a cursor for another kind of record.
-    Whether the offset still names an entry is the reader's to check, since
-    only it reads the record.
     """
     refused = _refusal(text, "this action")
-    try:
-        body = _decode_body(text)
-    except CursorError:
-        raise InvalidCursorError(refused) from None
-    key, offset = body.get("key"), body.get("offset")
-    if not (
-        body.get("record") == kind
-        and isinstance(key, str)
-        and key
-        and type(offset) is int
-        and offset >= 0
-    ):
-        raise InvalidCursorError(refused)
-    return key, offset
+    at = _record_at(_decoded(text, refused), {kind}, refused)
+    return at.record.key, at.offset
+
+
+def open_cursor(
+    text: str,
+    schema: Mapping[str, Any],
+    *,
+    tool: str,
+    store: Store,
+    gone: str,
+    records: AbstractSet[str] = frozenset(),
+) -> tuple[StoredAnswer, str, int] | RecordAt:
+    """What a cursor ``tool`` returned reads, decoded once: a stored answer
+    with its list's pointer and offset (:func:`open_page`), or, for a record
+    cursor of one of ``records``, where it reads on in that record.
+    ``InvalidCursorError`` as :func:`open_page` gives it."""
+    refused = _refusal(text, "this tool")
+    body = _decoded(text, refused)
+    if "record" in body:
+        return _record_at(body, records, refused)
+    return _open_stored(body, refused, schema, tool=tool, store=store, gone=gone)
 
 
 def _refusal(text: str, returned_by: str) -> str:
-    """Why ``text`` is refused as a cursor. An offset cursor of an earlier
-    release (``o:<offset>``) is named as one, with the way to start again."""
+    """Why ``text`` is refused as a cursor. A cursor of an earlier release (an
+    offset cursor ``o:<offset>``, or a view cursor naming its ``kind`` and
+    ``offset`` or ``offsets``) is named as one, with the way to start again."""
     said = (
         f"{text[:40]!r} is not a cursor {returned_by} returned: pass a cut entry's next unchanged."
     )
@@ -1288,7 +1551,38 @@ def _refusal(text: str, returned_by: str) -> str:
             " Offset cursors from earlier releases are not read; the same call with no "
             "cursor starts again from the first entry."
         )
+    elif _is_view_cursor(text):
+        said += (
+            " View cursors from earlier releases are not read; the same call with no "
+            "cursor starts again from the first entry."
+        )
     return said
+
+
+def _is_view_cursor(text: str) -> bool:
+    """Whether ``text`` is a view cursor of an earlier release: a body naming
+    the view (``kind``) and the offset it resumes at (``offset``, or
+    ``offsets`` for a pair of lists)."""
+    try:
+        body = _decode_body(text)
+    except CursorError:
+        return False
+    return isinstance(body.get("kind"), str) and ("offset" in body or "offsets" in body)
+
+
+def _read_stamps(value: object) -> tuple[SourceStamp, ...]:
+    """The stamps a stored answer's file holds; an entry of another shape
+    (a file written by another release) is left out, so it is not checked."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(
+        (entry[0], *entry[1:])
+        for entry in value
+        if isinstance(entry, list)
+        and len(entry) == 5
+        and isinstance(entry[0], str)
+        and all(type(part) is int for part in entry[1:])
+    )
 
 
 def open_page(
@@ -1303,10 +1597,18 @@ def open_page(
     ``gone``: how to get a fresh answer.
     """
     refused = _refusal(text, "this tool")
-    try:
-        body = _decode_body(text)
-    except CursorError:
-        raise InvalidCursorError(refused) from None
+    return _open_stored(_decoded(text, refused), refused, schema, tool=tool, store=store, gone=gone)
+
+
+def _open_stored(
+    body: Mapping[str, Any],
+    refused: str,
+    schema: Mapping[str, Any],
+    *,
+    tool: str,
+    store: Store,
+    gone: str,
+) -> tuple[StoredAnswer, str, int]:
     answer_id, pointer, offset = body.get("answer"), body.get("list"), body.get("offset")
     if not (
         is_stored_answer_id(answer_id)
@@ -1337,7 +1639,12 @@ def open_page(
     if data.get("tool") != tool or not isinstance(answer, dict):
         raise InvalidCursorError(refused)
     stored = StoredAnswer(
-        answer_id, path, tool, dict(snapshot) if isinstance(snapshot, dict) else {}, answer
+        answer_id,
+        path,
+        tool,
+        dict(snapshot) if isinstance(snapshot, dict) else {},
+        answer,
+        stamps=_read_stamps(data.get("stamps")),
     )
     whole = resolve_pointer(answer, pointer, default=None)
     if (

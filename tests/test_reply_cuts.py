@@ -272,7 +272,19 @@ _READ_OTHERWISE_FILES = "stored_values.FILES (3), with files the true number"
 _READ_OTHERWISE_EXAMPLES = "stored_values.EXAMPLES (3), with count the true number"
 _READ_OTHERWISE_EVIDENCE = "the recordings that show the readings: at most five"
 
+_SOURCES_STAMPED = "one per source file the answer was computed from and stamped"
+
 NEVER_BOUNDS: dict[tuple[str, str], str] = {
+    **{
+        (handler, at): _SOURCES_STAMPED
+        for handler, at in (
+            ("verify.handle_verify_circuit", "source_changed.changed"),
+            ("analyze.handle_analyze_results", "source_changed.changed"),
+            ("jobs.handle_jobs", "source_changed.changed"),
+            ("jobs.handle_jobs", "analysis.result.source_changed.changed"),
+            ("experiments.handle_run_experiments", "analysis.result.source_changed.changed"),
+        )
+    },
     **{
         (handler, f"{at}{key}"): bound
         for handler, at in (
@@ -919,6 +931,10 @@ KEPT_UNTIL_BREAKING: dict[str, str] = {
         "hands the list cursor to the presenter's page reader; kept with the argument "
         "until the next breaking release"
     ),
+    "tools/jobs.py:_runs_cursor": (
+        "hands the runs cursor to the presenter's page reader, which reads where it "
+        "reads on in the record; kept with the argument until the next breaking release"
+    ),
     "tools/jobs.py:_present_jobs": _HANDS_BUDGET_ON,
     "tools/analyze.py:<module>": (
         "imports the budget argument's type and resolver, the shared page schema of "
@@ -939,6 +955,10 @@ KEPT_UNTIL_BREAKING: dict[str, str] = {
     "tools/verify.py:VerifyCircuitInput": (
         "the findings_cursor argument, which now takes the presenter's cursor; "
         "kept until the next breaking release"
+    ),
+    "tools/verify.py:<module>": (
+        "imports the presenter's record type, which the page reader may return, and "
+        "the source stamps a stored answer keeps; kept until the next breaking release"
     ),
     "tools/verify.py:handle_verify_circuit": (
         "hands findings_cursor to the presenter's page reader (tools/_base.py); "

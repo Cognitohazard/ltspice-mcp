@@ -594,13 +594,13 @@ async def test_a_list_page_is_cut_to_the_calls_budget(
         await asyncio.to_thread(recent.touch, circuit)
     first = await _jobs(state_no_sim, action="list", limit=1, budget=20_000)
     targets: list[Any] = []
-    real = jobs_module.stored_page
+    real = jobs_module.present_pages
 
     async def spy(*args: Any, **kwargs: Any) -> Any:
         targets.append(kwargs.get("target"))
         return await real(*args, **kwargs)
 
-    monkeypatch.setattr(jobs_module, "stored_page", spy)
+    monkeypatch.setattr(jobs_module, "present_pages", spy)
     second = await _jobs(
         state_no_sim, action="list", limit=1, budget=20_000, cursor=first["next_cursor"]
     )
