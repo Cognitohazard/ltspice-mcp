@@ -5,8 +5,9 @@ store of answers is held to a size, and a page can sit inside a batch.
 the answer expires or is removed, never refused as stale. It carries
 ``source_changed`` when a file its answer was computed from changed since,
 ``source_not_checked`` when that could not be checked, and neither when the
-files are as they were. Design principles "Evidence before assumption" and
-"A check says what it did not look at" (``docs/DESIGN.md``).
+files are as they were. Design principles "Every check reports what's not
+covered" and "Results are reported as facts without conclusions"
+(``docs/DESIGN.md``).
 """
 
 from __future__ import annotations
@@ -25,10 +26,13 @@ from ltspice_mcp.lib.presenter import (
     Answer,
     PageOf,
     StoredAnswer,
+    check_stamps,
     open_page,
     present,
     present_many,
     resolve_pointer,
+    source_fields,
+    stamp_sources,
 )
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.store import Store
@@ -243,12 +247,13 @@ def _store(tmp_path: Path) -> Store:
 
 def _old_answer(store: Store, name: str, size: int, created_ago_s: float, ttl_hours: float) -> Path:
     """A stored answer file of ``size`` bytes, created ``created_ago_s``
-    seconds ago: its modification time is its expiry."""
+    seconds ago by a process whose answers live ``ttl_hours``: its access
+    time is its creation and its modification time its expiry."""
     store.results_dir.mkdir(parents=True, exist_ok=True)
     path = store.results_dir / f"sa_{name:0>32}.json"
     path.write_bytes(b"x" * size)
-    expiry = time.time() - created_ago_s + ttl_hours * 3600
-    os.utime(path, (expiry, expiry))
+    created = time.time() - created_ago_s
+    os.utime(path, (created, created + ttl_hours * 3600))
     return path
 
 
@@ -307,6 +312,65 @@ def test_an_answer_stored_in_the_last_ten_minutes_stays_and_the_excess_is_logged
     assert event["count"] == 2
     assert event["limit_mb"] == 0.010
     assert event["size_mb"] == round((20_000 + new.stat().st_size) / 1_000_000, 3)
+
+
+def test_an_answer_another_process_stored_recently_stays_whatever_its_ttl(tmp_path: Path):
+    """Guards against judging an answer's age from this process's time-to-live:
+    an answer another process stored five minutes ago with a ttl of a day,
+    read by a process whose ttl is a week, looks six days old from its expiry
+    alone and would be removed while its cursor is still being read."""
+    store = _store(tmp_path)
+    theirs = _old_answer(store, "1", 20_000, created_ago_s=300, ttl_hours=24)
+    _store_one(store, ttl_hours=168, max_stored_mb=0.010)
+    assert theirs.exists()
+
+
+def test_a_store_held_over_its_limit_says_so_once_per_sweep_interval(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    """Guards against a warning on every stored answer while the store stays
+    over its limit, which floods the log of a busy server."""
+    store = _store(tmp_path)
+    _old_answer(store, "1", 20_000, created_ago_s=300, ttl_hours=24)
+    with caplog.at_level(logging.WARNING, logger="ltspice_mcp.events"):
+        _store_one(store, ttl_hours=24, max_stored_mb=0.010)
+        _store_one(store, ttl_hours=24, max_stored_mb=0.010)
+    events = [
+        record
+        for record in caplog.records
+        if getattr(record, "ltspice_event", {}).get("event") == "stored_answers_over_limit"
+    ]
+    assert len(events) == 1
+
+
+def test_a_file_that_could_not_be_stamped_is_said_not_checked(tmp_path: Path):
+    """Guards against a page calling a source unchanged when its stamp could
+    not be read when the answer was computed, so nothing was compared."""
+    folder = tmp_path / "not_a_file"
+    folder.mkdir()
+    stamps = stamp_sources([folder])
+    assert [path for path, *_ in stamps] == [str(folder)]
+    fields = source_fields(check_stamps(stamps), "Send it again.")
+    assert "source_changed" not in fields
+    assert fields["source_not_checked"]["reason"] == "unreadable"
+    assert str(folder) in fields["source_not_checked"]["detail"]
+    assert fields["source_not_checked"]["detail"].endswith("Send it again.")
+
+
+def test_a_changed_file_and_a_gone_file_are_both_said(tmp_path: Path):
+    """Guards against one finding hiding the other: a page whose answer read
+    a file that changed and one that is gone says both."""
+    changed = tmp_path / "changed.cir"
+    gone = tmp_path / "gone.cir"
+    changed.write_bytes(b"* one\n")
+    gone.write_bytes(b"* two\n")
+    stamps = stamp_sources([changed, gone])
+    changed.write_bytes(b"* one, longer now\n")
+    gone.unlink()
+    fields = source_fields(check_stamps(stamps), None)
+    assert fields["source_changed"]["changed"] == [str(changed)]
+    assert fields["source_not_checked"]["reason"] == "gone"
+    assert str(gone) in fields["source_not_checked"]["detail"]
 
 
 def test_a_store_under_its_limit_loses_nothing(tmp_path: Path):
@@ -383,6 +447,11 @@ def test_a_fresh_answer_and_a_page_sit_side_by_side_in_a_batch(tmp_path: Path):
     place them: a fresh answer inside a list, and a page of a stored answer
     beside it, each with its own cut, under one target."""
     store = _store(tmp_path)
+    source = tmp_path / "source.cir"
+    source.write_bytes(b"* before\n")
+    stamps = stamp_sources([source])
+    source.write_bytes(b"* after, longer\n")
+    said = source_fields(check_stamps(stamps), None)
     paged_rows = _rows("p", 40)
     stored, offset = _stored_entry(store, paged_rows)
     fresh_rows = _rows("f", 40)
@@ -395,7 +464,7 @@ def test_a_fresh_answer_and_a_page_sit_side_by_side_in_a_batch(tmp_path: Path):
             _ENTRY_SCHEMA,
             "t",
             stored.snapshot,
-            page=PageOf(stored, "/data/table", offset, source={"source_changed": {"changed": []}}),
+            page=PageOf(stored, "/data/table", offset, source=said),
         ),
     ]
     shown = present_many(reply, answers, target=300, store=store, ttl_hours=1).reply
@@ -409,7 +478,8 @@ def test_a_fresh_answer_and_a_page_sit_side_by_side_in_a_batch(tmp_path: Path):
     assert page["index"] == 1
     returned = page["cut"]["/data/table"]["returned"]
     assert page["data"]["table"] == paged_rows[offset : offset + returned]
-    assert page["source_changed"] == {"changed": []}
+    assert page["source_changed"] == said["source_changed"]
+    assert page["source_changed"]["changed"] == [str(source)]
     # Reading on from the page continues the stored entry, not the fresh one.
     again, pointer, at = open_page(
         page["cut"]["/data/table"]["next"], _ENTRY_SCHEMA, tool="t", store=store, gone=""

@@ -496,10 +496,13 @@ stat on the sweep, or, when one is due, one stat per stored answer.
 The store is also held to a size, `[analysis] max_stored_answers_mb`
 (default 500, from 50 to 1,000,000): after a cut reply stores its answer,
 while the stored answers hold more than that, those that expire first are
-removed first. An answer stored in the last ten minutes is never removed,
-so a cursor a reply has just given, in this process or another sharing the
-store, still reads; when only such answers are left and the store is still
-over, the server logs `stored_answers_over_limit` (§4, "Server logging") and stores on.
+removed first. An answer stored or read in the last ten minutes is never
+removed, so a cursor a reply has just given, in this process or another
+sharing the store, still reads: a stored answer's file has its creation as
+its access time, which does not depend on the time-to-live of the process
+that wrote it. When only such answers are left and the store is still over,
+the server logs `stored_answers_over_limit` (§4, "Server logging"), at most
+once per sweep interval, and stores on.
 
 **A list the server already keeps.** A list a record of the server holds
 whole, a job's run rows in its record, is a second kind of source. When it is
@@ -524,9 +527,11 @@ again with one stat each. A page whose file changed carries
 `source_changed: {changed, detail}`, the paths that changed and, in
 `detail`, how (size and modification time, then and now) and the call that
 gives the current answer; a page whose file is gone, or whose metadata
-cannot be read, carries `source_not_checked: {reason, detail}`; a page of
-unchanged files carries neither. `verify_circuit` stamps the circuit it
-checked and every file it reads, and `analyze_results` stamps each source
+cannot be read now or could not be when the answer was computed, carries
+`source_not_checked: {reason, detail}`; a page carries both when both
+happened, and neither when every file is as it was. `verify_circuit` stamps
+the circuit it checked and a compare reference given as a path (not the
+files the circuit includes), and `analyze_results` stamps each source
 given by `path`; a job's results are the server's own and are not stamped,
 nor is a run's record. A page holds the list it reads from the offset on, cut to
 the target the same way, and what identifies it: `page_of`, the pointer of
@@ -2962,7 +2967,8 @@ and each read starts a new one.
 The same logger writes `event: "stored_answers_over_limit"` at `WARNING`,
 with `size_mb`, `limit_mb` and `count`, when the stored answers of cut
 replies still hold more than `[analysis] max_stored_answers_mb` after every
-answer old enough to remove was removed (§2).
+answer old enough to remove was removed (§2), at most once per sweep
+interval (ten minutes) for one store folder.
 
 ---
 

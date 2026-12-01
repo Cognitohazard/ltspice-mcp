@@ -1847,7 +1847,7 @@ async def _runs_cursor(args: JobsRunsInput, state: SessionState) -> tuple[str, i
     )
     if not isinstance(at, RecordAt):
         raise InvalidCursorError(
-            f"{args.cursor[:40]!r} is not a cursor jobs(action='runs') returned: pass a "
+            f"{args.cursor[:40]!r} is not a cursor this action returned: pass a "
             "cut entry's next unchanged."
         )
     return at.record.key, at.offset

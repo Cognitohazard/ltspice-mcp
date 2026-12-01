@@ -141,28 +141,38 @@ class StoredAnswer:
 SourceStamp = tuple[str, int, int, int, int]
 
 
+#: The stamp kept for a file whose stamp could not be read when the answer
+#: was computed: a page then says it was not checked.
+UNSTAMPED: Final = (-1, -1, -1, -1)
+
+
 def stamp_sources(paths: Iterable[str | Path]) -> tuple[SourceStamp, ...]:
     """The stamp of each of ``paths`` that is a file now: taken before an
     answer is computed from them, so a change made while it is computed is
-    seen by its pages. A path that is no file is not stamped."""
+    seen by its pages. A path that is no file is not stamped; a file whose
+    stamp cannot be read is kept as :data:`UNSTAMPED`, so its pages say they
+    did not check it."""
     stamps: list[SourceStamp] = []
     for path in dict.fromkeys(str(path) for path in paths):
         stamp = file_stamp(path)
         if isinstance(stamp, tuple):
             stamps.append((path, *stamp[:4]))
+        elif stamp is None:
+            stamps.append((path, *UNSTAMPED))
     return tuple(stamps)
 
 
 @dataclass(frozen=True)
 class SourceCheck:
-    """What a page found of its answer's sources: ``unchanged``, ``changed``
-    (``paths``, with ``detail`` saying how) or ``not_checked`` (``reason``,
-    with ``detail`` saying why)."""
+    """What a page found of its answer's sources: the files that ``changed``
+    (with ``changed_detail`` saying how), and, when a file could not be
+    checked, the ``reason`` (with ``unchecked_detail`` saying which and why).
+    Neither, when every file is as it was."""
 
-    state: str
-    paths: tuple[str, ...] = ()
+    changed: tuple[str, ...] = ()
+    changed_detail: str = ""
     reason: str = ""
-    detail: str = ""
+    unchecked_detail: str = ""
 
 
 def _stamp_moment(mtime_ns: int) -> str:
@@ -171,12 +181,20 @@ def _stamp_moment(mtime_ns: int) -> str:
 
 def check_stamps(stamps: Iterable[SourceStamp]) -> SourceCheck:
     """Whether each stamped file is as it was: one stat each. A file whose
-    device, inode, size or modification time moved changed; one that is gone
-    or whose metadata cannot be read was not checked."""
+    device, inode, size or modification time moved changed; one that is gone,
+    whose metadata cannot be read, or that could not be stamped was not
+    checked. Both are said when both happened."""
     changed: list[str] = []
     said: list[str] = []
     unchecked: tuple[str, str, str] | None = None
     for path, *was in stamps:
+        if tuple(was) == UNSTAMPED:
+            unchecked = unchecked or (
+                path,
+                "unreadable",
+                "its metadata could not be read when the answer was computed",
+            )
+            continue
         stamp = file_stamp(path)
         if stamp == ABSENT:
             unchecked = unchecked or (path, "gone", "it is gone")
@@ -190,21 +208,21 @@ def check_stamps(stamps: Iterable[SourceStamp]) -> SourceCheck:
                 f"{path} changed (it was {was[2]} bytes, modified {_stamp_moment(was[3])}; "
                 f"now {stamp[2]} bytes, modified {_stamp_moment(stamp[3])})"
             )
+    check = SourceCheck()
     if changed:
-        return SourceCheck(
-            "changed",
+        check = SourceCheck(
             tuple(changed),
-            detail="This page is of the answer computed before " + " and ".join(said) + ".",
+            "This page is of the answer computed before " + " and ".join(said) + ".",
         )
     if unchecked is not None:
         path, reason, why = unchecked
-        return SourceCheck(
-            "not_checked",
-            (path,),
+        check = SourceCheck(
+            check.changed,
+            check.changed_detail,
             reason,
             f"Whether {path} changed since this answer was computed was not checked: {why}.",
         )
-    return SourceCheck("unchanged")
+    return check
 
 
 #: The fields a page carries at its answer's root when its sources changed,
@@ -214,14 +232,24 @@ SOURCE_NOT_CHECKED: Final = "source_not_checked"
 
 
 def source_fields(check: SourceCheck, again: str | None) -> dict[str, Any]:
-    """What a page says of ``check``, ending with ``again``, the call that
-    gives the current answer, when there is one."""
-    if check.state == "unchanged":
-        return {}
-    detail = f"{check.detail} {again}" if again else check.detail
-    if check.state == "changed":
-        return {SOURCE_CHANGED: {"changed": list(check.paths), "detail": detail}}
-    return {SOURCE_NOT_CHECKED: {"reason": check.reason, "detail": detail}}
+    """What a page says of ``check``, each detail ending with ``again``, the
+    call that gives the current answer, when there is one."""
+
+    def ending(detail: str) -> str:
+        return f"{detail} {again}" if again else detail
+
+    fields: dict[str, Any] = {}
+    if check.changed:
+        fields[SOURCE_CHANGED] = {
+            "changed": list(check.changed),
+            "detail": ending(check.changed_detail),
+        }
+    if check.reason:
+        fields[SOURCE_NOT_CHECKED] = {
+            "reason": check.reason,
+            "detail": ending(check.unchecked_detail),
+        }
+    return fields
 
 
 @dataclass(frozen=True)
@@ -654,7 +682,8 @@ def _store_answer(
     modification time, after a sweep when one is due, then hold the stored
     answers to ``max_stored_mb`` (:func:`_hold_to_limit`). The time is set on
     the temp before the rename, so the file is never at its path with a
-    time a sweep reads as expired."""
+    time a sweep reads as expired. The file's access time is then set to its
+    creation, which the limit reads."""
     _sweep_if_due(store)
     created = now()
     expires = created + timedelta(hours=ttl_hours)
@@ -674,22 +703,32 @@ def _store_answer(
         ),
         mtime=expires.timestamp(),
     )
+    with contextlib.suppress(OSError):
+        os.utime(stored.path, (created.timestamp(), expires.timestamp()))
     if max_stored_mb is not None:
-        _hold_to_limit(store, ttl_hours, max_stored_mb)
+        _hold_to_limit(store, max_stored_mb)
 
 
-def _hold_to_limit(store: Store, ttl_hours: float, max_stored_mb: float) -> None:
-    """Remove stored answers, the earliest to expire first, while together
-    they hold more than ``max_stored_mb``: one directory scan, a stat per
-    file and an unlink per removal, reading none.
+#: When each store last said it stayed over its limit, by its folder.
+_SAID_OVER_LIMIT: dict[str, float] = {}
 
-    An answer written in the last :data:`SWEEP_INTERVAL_S` stays: its file's
-    modification time is its expiry, so it was created ``ttl_hours`` before
-    that, and a reply that just gave its cursor (in this process or another
-    one sharing the store) must be able to read it. When what stays is still
-    over the limit, the event ``stored_answers_over_limit`` says so."""
+
+def _hold_to_limit(store: Store, max_stored_mb: float) -> None:
+    """Remove stored answers, the earliest to expire first (a file's
+    modification time), while together they hold more than ``max_stored_mb``:
+    one directory scan, a stat per file and an unlink per removal, reading
+    none.
+
+    An answer whose access time is within the last :data:`SWEEP_INTERVAL_S`
+    stays, so a reply that just gave its cursor (in this process or another
+    one sharing the store) can be read. The access time is the file's
+    creation (:func:`_store_answer`), or a later read of it where the
+    filesystem records reads; unlike its expiry less a time-to-live, it does
+    not depend on the time-to-live of the process that wrote it. When what
+    stays is still over the limit, the event ``stored_answers_over_limit``
+    says so, once per sweep interval."""
     limit = max_stored_mb * 1_000_000
-    files: list[tuple[float, int, str]] = []
+    files: list[tuple[float, float, int, str]] = []
     try:
         with os.scandir(store.results_dir) as entries:
             for entry in entries:
@@ -699,19 +738,19 @@ def _hold_to_limit(store: Store, ttl_hours: float, max_stored_mb: float) -> None
                     info = entry.stat()
                 except OSError:
                     continue
-                files.append((info.st_mtime, info.st_size, entry.path))
+                files.append((info.st_mtime, info.st_atime, info.st_size, entry.path))
     except OSError:
         return
-    total = sum(size for _mtime, size, _path in files)
+    total = sum(size for _mtime, _atime, size, _path in files)
     if total <= limit:
         return
-    young = now().timestamp() - SWEEP_INTERVAL_S
-    created_offset = ttl_hours * 3600
+    moment = now().timestamp()
+    young = moment - SWEEP_INTERVAL_S
     left = len(files)
-    for mtime, size, path in sorted(files):
+    for _mtime, atime, size, path in sorted(files):
         if total <= limit:
             break
-        if mtime - created_offset > young:
+        if atime > young:
             continue
         try:
             os.unlink(path)
@@ -721,7 +760,10 @@ def _hold_to_limit(store: Store, ttl_hours: float, max_stored_mb: float) -> None
             continue
         total -= size
         left -= 1
-    if total > limit:
+    folder = str(store.results_dir)
+    said = _SAID_OVER_LIMIT.get(folder)
+    if total > limit and (said is None or moment - said >= SWEEP_INTERVAL_S):
+        _SAID_OVER_LIMIT[folder] = moment
         emit_store_event(
             "stored_answers_over_limit",
             size_mb=total / 1_000_000,

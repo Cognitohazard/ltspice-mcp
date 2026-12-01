@@ -383,7 +383,9 @@ async def read_page(
     target, which a list's cap may depend on; ``cap``, when given, holds the
     page to that many entries instead. ``InvalidCursorError`` for anything
     else, as ``presenter.open_cursor`` gives it."""
-    reader = _PAGE_READERS[tool]
+    reader = _PAGE_READERS.get(tool)
+    if reader is None:
+        raise RuntimeError(f"no page reader is registered for {tool!r}")
     records = frozenset(kind for kind, owner in _RECORD_READERS.items() if owner == tool)
 
     def opened() -> presenter.Answer | presenter.RecordAt:
