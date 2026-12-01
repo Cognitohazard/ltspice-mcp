@@ -16,6 +16,7 @@ from ltspice_mcp.lib.pin_legend import encode_page_cursor
 from ltspice_mcp.server import call_tool
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import _base
+from ltspice_mcp.tools.receipts import JOBS_PAGE_LIMIT
 from tests._source_scan import modules
 from tests.conftest import (
     call_tool_params,
@@ -61,12 +62,14 @@ async def _analysis_cursor(state: SessionState) -> tuple[dict[str, Any], str]:
     return first, first["cut"][_ROWS]["next"]
 
 
-async def _list_cursor(state: SessionState, monkeypatch: pytest.MonkeyPatch) -> str:
+async def _list_cursor(
+    state: SessionState, monkeypatch: pytest.MonkeyPatch, count: int = 30
+) -> str:
     monkeypatch.setenv("LTSPICE_MCP_HOME", str(state.working_dir / "recent-state"))
-    for index in range(30):
+    for index in range(count):
         circuit = state.working_dir / f"c{index:02d}.cir"
         circuit.write_text("* c\nR1 a 0 1k\n.end\n")
-        recent.touch(circuit, cap=100)
+        recent.touch(circuit, cap=count + 100)
     first = await dispatched(state, "jobs", action="list", limit=1)
     return first["cut"]["/items"]["next"]
 
@@ -251,3 +254,19 @@ def test_only_the_jobs_list_cursor_argument_passes_a_cap_to_read_page():
                 if called == "read_page" and any(k.arg == "cap" for k in node.keywords):
                     found.append(f"{name}:{scope.name}")
     assert found == ["tools/jobs.py:_list_page"]
+
+
+@pytest.mark.asyncio
+async def test_a_list_page_read_with_no_cap_holds_what_a_call_with_no_limit_holds(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
+):
+    """Guards against a page of a stored jobs list, read by a caller that
+    passes no ``cap``, that holds every remaining row instead of the rows a
+    call with no ``limit`` holds."""
+    cursor = await _list_cursor(state_no_sim, monkeypatch, count=120)
+    found = await _base.read_page(cursor, state_no_sim, target=None)
+    assert isinstance(found, presenter.Answer)
+    assert found.page is not None
+    assert found.page.cap == JOBS_PAGE_LIMIT
+    shown = await _base.present_pages([found], target=None)
+    assert len(shown["items"]) == JOBS_PAGE_LIMIT

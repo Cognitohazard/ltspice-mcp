@@ -1896,6 +1896,8 @@ register_page_reader(
     # name for a changed one.
     again=lambda stored: None,
     annotate=lambda stored: (_say_which_groups, None),
+    # A list page read with no ``limit`` holds what a call with no ``limit`` holds.
+    caps=lambda stored, target: {_LIST_ROWS: JOBS_PAGE_LIMIT},
     sources=lambda stored: SourceCheck(),
 )
 register_record_reader(JOB_RUNS, page=_runs_page)
