@@ -74,7 +74,6 @@ from ltspice_mcp.lib.presenter import (
     Series,
     SourceStamp,
     StoredAnswer,
-    cuttable_lists,
     join_pointer,
     not_sent,
     resolve_pointer,
@@ -128,6 +127,7 @@ from ltspice_mcp.tools._base import (
     CUT_SCHEMA,
     DIAGNOSTICS_COVERAGE_SCHEMA,
     HINT_SCHEMA,
+    MAX_PAGE_SIZE,
     MEASUREMENT_STATS_SCHEMA,
     NOT_ESTABLISHED_SCHEMA,
     PAGE_OF_SCHEMA,
@@ -145,6 +145,7 @@ from ltspice_mcp.tools._base import (
     RunsSelection,
     StrictModel,
     ToolInput,
+    caps_without_target,
     check_runs,
     format_response,
     outcome_of,
@@ -164,11 +165,6 @@ from ltspice_mcp.tools.reference_index import validation_error_detail
 
 _ARTIFACT_SAFETY_FACTOR = 4.0
 _MIN_ITEM_DEADLINE_S = 0.05
-# Public: the largest per_run page this tool will return. Any surface that lets
-# a caller ask for a page size — including run_experiments' attached-analysis
-# request — bounds itself on THIS name, so a limit accepted at submission is a
-# limit the analysis can actually serve.
-MAX_PAGE_SIZE = 100
 _FAIL_CASE_PAGE_CAP = 100
 _FAILURE_CAP = 100
 
@@ -3941,8 +3937,8 @@ def answer_caps(
                 join_pointer(("results", key, "per_run", "items")), ROWS_WITHOUT_TARGET
             )
     if target is None:
-        for pointer, _kind in cuttable_lists(answer, OUTPUT_SCHEMA):
-            caps.setdefault(pointer, MAX_PAGE_SIZE)
+        for pointer, cap in caps_without_target(answer, OUTPUT_SCHEMA).items():
+            caps.setdefault(pointer, cap)
     return caps
 
 

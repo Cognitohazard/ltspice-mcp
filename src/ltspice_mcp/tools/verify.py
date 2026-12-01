@@ -85,7 +85,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypeAlias
 from mcp import types
 from pydantic import BeforeValidator, Field
 
-from ltspice_mcp.errors import InvalidCursorError, PathSecurityError
+from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib import (
     NETLIST_SUFFIX_TEXT,
     NETLIST_SUFFIXES,
@@ -215,6 +215,7 @@ from ltspice_mcp.tools._base import (
     present_pages,
     present_reply,
     read_page,
+    refuse_another_source,
     register_page_reader,
     registry,
     render_scene_artifact,
@@ -3333,23 +3334,6 @@ def _say_how_to_read_the_rest(
         reply["hint"] = " ".join([*([hint.rstrip(".") + "."] if hint else []), *said])
 
 
-def _refuse_another_circuit(stored: StoredAnswer, path: str, state: SessionState) -> None:
-    """Refuse a page of a stored answer for another circuit than ``path``."""
-    named = sandboxed(path, state)
-    stored_for = stored.snapshot.get("path")
-    # normcase: Windows compares paths without regard to case.
-    if (
-        named is None
-        or not isinstance(stored_for, str)
-        or os.path.normcase(str(named)) != os.path.normcase(stored_for)
-    ):
-        raise InvalidCursorError(
-            f"findings_cursor reads the answer stored for {stored.snapshot.get('path')}, "
-            f"not {path}: give the path it was returned for. {_CHECK_AGAIN}",
-            show_hint=False,
-        )
-
-
 async def _present_answer(
     evaluation: VerifyCircuitEvaluation,
     snapshot: Callable[[], dict[str, Any]],
@@ -3402,7 +3386,9 @@ async def handle_verify_circuit(
         found = await read_page(args.findings_cursor, state, target=target)
         page = page_answer(found, args.findings_cursor, tool="verify_circuit")
         assert page.page is not None
-        _refuse_another_circuit(page.page.stored, args.path, state)
+        refuse_another_source(
+            page.page.stored, args.path, state, "findings_cursor", again=_CHECK_AGAIN
+        )
         return format_response(await present_pages([page], target=target))
     # Taken before the check reads the files, so a change made while it runs
     # is seen by the answer's pages.

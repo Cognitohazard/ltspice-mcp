@@ -1,0 +1,883 @@
+"""inspect answers through the reply presenter.
+
+Each query computes its complete answer once; the presenter sends it whole
+when it fits the reply's target, else stores it and cuts its lists, each cut
+naming the cursor that reads on. A page is read from the stored answer, with
+a statement when the files it was read from changed since. The Python API
+reads the complete answers and never a cut.
+
+The sheet under test is the benchmark's labelled RLC line (153 parts; net
+``R0.2`` has 102 pins and 102 coordinates), with the benchmark's symbols
+beside it. Every call goes through the server's dispatch with a real session,
+or through the Python API's methods over the same session.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+import struct
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
+from ltspice_mcp.lib.cursor_codec import encode_cursor
+from ltspice_mcp.lib.ltspice_window import OpenWindows
+from ltspice_mcp.lib.response_budget import estimate_tokens
+from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools import inspect_tools
+from tests._ltspice_recorded import recorded
+from tests._ltspice_window import PID, a_window, as_ltspice_reads, put_windows, write_world
+from tests.conftest import FIXTURES_DIR, SyncApi, dispatched
+from tests.test_inspect_open_in_ltspice import lines, wires
+
+BENCHMARK = FIXTURES_DIR / "ltspice_recorded" / "inputs" / "benchmark"
+SHEET = "rlc_line_labelled.asc"
+SYMBOLS = (
+    "cap", "current", "diode", "e", "g", "ind", "nmos", "nmos4", "pmos4", "res", "voltage",
+)  # fmt: skip
+PARTS, PINS, COORDINATES = 153, 102, 102
+TARGET = 4000
+STORED = "sa_"
+
+#: The length of the working directory's resolved path, the same on every
+#: machine, so a reply's size does not depend on where the temp folder is.
+_WORK_LENGTH = 72
+
+
+@pytest.fixture
+def work_dir() -> Iterator[Path]:
+    base = Path(tempfile.mkdtemp(prefix="pr")).resolve()
+    room = _WORK_LENGTH - len(str(base)) - 1
+    if room < 1:
+        shutil.rmtree(base, ignore_errors=True)
+        pytest.skip("the temp folder's path is longer than the fixed working path")
+    work = base / ("w" * room)
+    work.mkdir()
+    try:
+        yield work
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.fixture
+def sheet(work_dir: Path) -> Path:
+    """Sheet B with the benchmark's symbols beside it."""
+    for name in SYMBOLS:
+        shutil.copyfile(BENCHMARK / f"{name}.asy", work_dir / f"{name}.asy")
+    shutil.copyfile(BENCHMARK / SHEET, work_dir / SHEET)
+    return work_dir / SHEET
+
+
+def components(path: Path, **extra: Any) -> dict[str, Any]:
+    return {"kind": "components", "path": str(path), "detail": "full", **extra}
+
+
+def net(path: Path, **extra: Any) -> dict[str, Any]:
+    return {"kind": "net", "path": str(path), "at": "R0.2", **extra}
+
+
+SYMBOL_RES = {"kind": "symbol", "name": "res"}
+
+
+async def inspect(state: SessionState, *queries: dict[str, Any], budget: int | None = None):
+    arguments: dict[str, Any] = {"queries": list(queries)}
+    if budget is not None:
+        arguments["budget"] = budget
+    return await dispatched(state, "inspect", **arguments)
+
+
+def unindexed(entry: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in entry.items() if key != "index"}
+
+
+def over_target(reply: dict[str, Any]) -> list[dict[str, Any]]:
+    return [o for o in reply.get("observations", []) if o.get("code") == "budget_not_met"]
+
+
+def stored_files(state: SessionState) -> list[Path]:
+    folder = state.store.results_dir
+    return sorted(folder.glob(f"{STORED}*.json")) if folder.is_dir() else []
+
+
+def page_by_page(api: SyncApi, query: dict[str, Any]) -> list[dict[str, Any]]:
+    pages = [api.inspect(raw_page=True, queries=[query])["results"][0]]
+    while "next_cursor" in pages[-1]:
+        assert len(pages) < 200, "the cursor never ran out"
+        resumed = {**query, "cursor": pages[-1]["next_cursor"]}
+        pages.append(api.inspect(raw_page=True, queries=[resumed])["results"][0])
+    return pages
+
+
+def count_dispatches(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each query the handler computes, by kind, through the real ``_dispatch``."""
+    calls: list[str] = []
+    real = inspect_tools._dispatch
+
+    async def counted(query: Any, state: SessionState) -> dict[str, Any]:
+        calls.append(query.kind)
+        return await real(query, state)
+
+    monkeypatch.setattr(inspect_tools, "_dispatch", counted)
+    return calls
+
+
+def not_shown_counts(entry: dict[str, Any]) -> dict[str, int]:
+    """The counts of ``entries_not_shown``, summed over its groups."""
+    counts: dict[str, int] = {}
+    for group in entry.get("entries_not_shown", {}).values():
+        for kind, n in group.get("counts", {}).items():
+            counts[kind] = counts.get(kind, 0) + n
+    return counts
+
+
+def not_shown_entries(entry: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    """Every entry ``entries_not_shown`` names with ``kind``, in any group."""
+    found: list[dict[str, Any]] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if kind in value.get("kinds", ()):
+                found.append(value)
+            for key, inner in value.items():
+                if key != "counts":
+                    walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+
+    walk(entry.get("entries_not_shown", {}))
+    return found
+
+
+async def first_reply(state: SessionState, sheet: Path) -> dict[str, Any]:
+    return await inspect(state, components(sheet), net(sheet), SYMBOL_RES)
+
+
+def cursor_of(entry: dict[str, Any], pointer: str = "/data/components") -> str:
+    return entry["cut"][pointer]["next"]
+
+
+# -- 1. a batch whose first query alone exceeds the target -------------------
+
+
+async def test_a_first_query_over_the_target_is_cut_and_stored_and_its_neighbours_sent_whole(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while inspect pages components at a fixed size instead of
+    cutting the complete answer to the target: no ``cut``, no stored answer."""
+    reply = await first_reply(state_no_sim, sheet)
+
+    first, second, third = reply["results"]
+    assert set(first["cut"]) == {"/data/components"}
+    cut = first["cut"]["/data/components"]
+    k, c = cut["returned"], cut["next"]
+    assert cut["total"] == PARTS
+    assert 1 <= k < PARTS
+    assert first["stored_answer"]["id"].startswith(STORED)
+    data = first["data"]
+    assert (data["detail"], data["total"], data["returned"]) == ("full", PARTS, k)
+    assert len(data["components"]) == k
+    assert first["next_cursor"] == c
+    assert first["page"] == {
+        "total": PARTS,
+        "returned": k,
+        "truncated": True,
+        "collections": {"components": {"total": PARTS, "returned": k, "truncated": True}},
+    }
+    resume = {"queries": [{**components(sheet), "cursor": c}]}
+    assert call_to_continue("inspect", resume) in data["hint"]
+    for entry, query in ((second, net(sheet)), (third, SYMBOL_RES)):
+        assert "cut" not in entry
+        (alone,) = (await inspect(state_no_sim, query))["results"]
+        assert unindexed(entry) == unindexed(alone)
+    assert reply["outcome"] == "complete"
+    assert estimate_tokens(reply, as_sent=True) <= TARGET
+
+
+# -- 2. reading on rebuilds the list ----------------------------------------
+
+
+def test_reading_on_from_the_cut_rebuilds_the_list_the_api_returns(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a page is a fresh fixed-size page of the query rather than a
+    page of the stored answer: it carries no ``page_of`` and no ``cut``."""
+    api = SyncApi(state_no_sim)
+    query = components(sheet)
+    pages = page_by_page(api, query)
+    (whole,) = api.inspect(queries=[query])["results"]
+
+    assert len(pages) > 1
+    rows = [row for page in pages for row in page["data"]["components"]]
+    assert rows == whole["data"]["components"]
+    assert len(rows) == PARTS
+    for page in pages[1:]:
+        assert page["page_of"] == "/data/components"
+        assert set(page["cut"]) == {"/data/components"}
+        assert "offset" in page["cut"]["/data/components"]
+        assert page["data"]["sha256"] == pages[0]["data"]["sha256"]
+        assert "warnings" not in page["data"]
+        assert "repeated_references" not in page["data"]
+
+
+# -- 3. one failed query among cut ones -------------------------------------
+
+
+async def test_a_failed_query_is_sent_whole_beside_two_cut_ones_that_keep_their_detail(
+    state_no_sim: SessionState, sheet: Path, work_dir: Path
+):
+    """Fails while the budget ladder answers a tight target by lowering
+    ``detail`` to "list" instead of cutting the full rows."""
+    missing = {"kind": "net", "path": str(work_dir / "missing.asc"), "at": "R1.1"}
+    reply = await inspect(
+        state_no_sim, components(sheet), missing, components(sheet, prefix="R"), budget=2000
+    )
+
+    first, failed, third = reply["results"]
+    assert failed["ok"] is False
+    assert "cut" not in failed
+    for entry in (first, third):
+        assert entry["ok"] is True
+        assert "/data/components" in entry["cut"]
+        assert entry["data"]["detail"] == "full"
+    assert reply["outcome"] == "partial"
+    assert reply["error_count"] == 1
+    assert "1 of 3 queries failed" in reply["hint"]
+
+
+# -- 4. no target -----------------------------------------------------------
+
+
+async def test_with_no_target_each_list_is_held_to_its_page_size_and_stored(
+    config: ServerConfig, sheet: Path
+):
+    """Fails while a reply with no target is paged by the handler, which
+    stores nothing and names no ``cut``."""
+    state = SessionState.create(dataclasses.replace(config, default_budget=0), available={})
+
+    reply = await inspect(state, components(sheet), net(sheet))
+
+    parts, trace = reply["results"]
+    cut = parts["cut"]["/data/components"]
+    assert (cut["total"], cut["returned"]) == (PARTS, 100)
+    assert "next" in cut
+    assert parts["stored_answer"]["id"].startswith(STORED)
+    assert set(trace["cut"]) == {"/data/pins"}
+    pins = trace["cut"]["/data/pins"]
+    assert (pins["total"], pins["returned"]) == (PINS, 100)
+    assert "next" in pins
+    assert len(trace["data"]["coordinates"]) == COORDINATES
+    assert over_target(reply) == []
+
+
+async def test_a_results_limit_is_the_rows_sent_with_or_without_a_target(
+    config: ServerConfig, state_no_sim: SessionState, work_dir: Path
+):
+    """guard: a results view's ``limit`` caps the rows of every MCP reply."""
+    raw = work_dir / "step.raw"
+    shutil.copyfile(FIXTURES_DIR / "ltspice_step_tran.raw", raw)
+    query = {"kind": "results", "view": "signals", "path": str(raw), "limit": 7}
+    untargeted = SessionState.create(dataclasses.replace(config, default_budget=0), available={})
+
+    for state in (state_no_sim, untargeted):
+        (entry,) = (await inspect(state, query))["results"]
+        assert len(entry["data"]["signals"]) == 7
+
+
+# -- 5. the Python API on the same input ------------------------------------
+
+
+def test_the_python_api_reads_each_complete_answer_once_and_stores_nothing(
+    state_no_sim: SessionState, sheet: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Fails while the API joins pages by calling the handler again for each
+    page, so a query is computed more than once."""
+    api = SyncApi(state_no_sim)
+    calls = count_dispatches(monkeypatch)
+    reference = {"kind": "reference", "query": "phase margin", "limit": 30}
+
+    parts, trace, matches = api.inspect(queries=[components(sheet), net(sheet), reference])[
+        "results"
+    ]
+
+    assert len(parts["data"]["components"]) == PARTS
+    assert len(trace["data"]["pins"]) == PINS
+    assert len(trace["data"]["coordinates"]) == COORDINATES
+    assert 1 <= len(matches["data"]["matches"]) <= 30
+    for entry in (parts, trace, matches):
+        assert "cut" not in entry
+        assert "stored_answer" not in entry
+        assert "next_cursor" not in entry
+        if "page" in entry:
+            assert entry["page"]["returned"] == entry["page"]["total"]
+    assert stored_files(state_no_sim) == []
+    assert calls == ["components", "net", "reference"]
+
+    raw = api.inspect(raw_page=True, queries=[components(sheet), net(sheet), SYMBOL_RES])
+    assert "/data/components" in raw["results"][0]["cut"]
+
+
+# -- 6. a cursor from before the change --------------------------------------
+
+
+async def test_a_cursor_of_an_earlier_release_is_refused_and_says_to_start_again(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while an offset cursor is still read as an offset into a fresh
+    page instead of being refused as a cursor of an earlier release."""
+    old = encode_cursor({"kind": "components:" + "0" * 16, "offset": 100})
+    reply = await inspect(
+        state_no_sim,
+        components(sheet, cursor=old),
+        components(sheet, cursor="o:100"),
+        net(sheet),
+    )
+
+    first, second, other = reply["results"]
+    for entry in (first, second):
+        assert entry["ok"] is False
+        assert entry["error"]["code"] == "invalid_cursor"
+        assert "earlier release" in entry["error"]["message"]
+        assert "with no cursor starts again from the first entry" in entry["error"]["message"]
+    assert other["ok"] is True
+    assert len(other["data"]["pins"]) == PINS
+
+
+# -- 7. an expired stored answer ---------------------------------------------
+
+
+def expire(path: Path) -> None:
+    """Set a stored answer's expiry, and its file's time, into the past."""
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["expires_at"] = "2000-01-01T00:00:00+00:00"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    os.utime(path, (946684800, 946684800))
+
+
+async def test_a_page_of_an_expired_answer_is_refused_and_its_file_removed(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a cut components answer is not stored: no stored answer to expire."""
+    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
+    answer_id = first["stored_answer"]["id"]
+    stored = Path(first["stored_answer"]["path"])
+    assert stored == state_no_sim.store.stored_answer(answer_id)
+    expire(stored)
+
+    (page,) = (await inspect(state_no_sim, components(sheet, cursor=cursor_of(first))))["results"]
+
+    assert page["ok"] is False
+    assert page["error"]["code"] == "invalid_cursor"
+    assert page["error"]["message"] == (
+        f"The stored answer {answer_id} is gone: it expired or was removed. "
+        "Send the query again without its cursor to read it afresh."
+    )
+    assert not stored.exists()  # noqa: ASYNC240
+
+
+# -- 8. a page after the file changed ----------------------------------------
+
+
+async def test_a_page_after_the_sheet_changed_is_served_and_says_what_changed(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a page whose sheet changed is refused instead of served
+    from the stored answer with ``source_changed``."""
+    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
+    query = components(sheet, cursor=cursor_of(first))
+    (before,) = (await inspect(state_no_sim, query))["results"]
+    assert before["ok"] is True
+    assert "source_changed" not in before
+    assert "source_not_checked" not in before
+
+    edited = await dispatched(
+        state_no_sim,
+        "edit_schematic",
+        path=str(sheet),
+        ops=[{"op": "add_component", "reference": "R999", "symbol": "res", "x": 4800, "y": 4800}],
+    )
+    assert "SYMATTR InstName R999" in sheet.read_text(encoding="utf-8"), edited  # noqa: ASYNC240
+    (after,) = (await inspect(state_no_sim, query))["results"]
+
+    assert after["ok"] is True
+    assert after["page_of"] == "/data/components"
+    assert after["source_changed"]["changed"] == [str(sheet)]
+    assert after["source_changed"]["detail"].endswith(
+        inspect_call("components", path=str(sheet), detail="full")
+    )
+    assert after["data"]["sha256"] == first["data"]["sha256"]
+
+
+async def test_a_page_asked_with_another_sheet_is_refused_naming_it(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a cursor is checked against the query's own fresh answer
+    rather than the stored question: the message names no path."""
+    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
+    other = sheet.with_name("other.asc")
+    shutil.copyfile(sheet, other)
+
+    (page,) = (await inspect(state_no_sim, components(other, cursor=cursor_of(first))))["results"]
+
+    assert page["ok"] is False
+    assert page["error"]["code"] == "invalid_cursor"
+    assert str(other) in page["error"]["message"]
+
+
+async def test_a_page_after_the_sheet_was_deleted_is_served_and_says_it_is_gone(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a page needs its sheet to exist: it is refused instead of
+    served from the stored answer with ``source_not_checked``."""
+    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
+    sheet.unlink()  # noqa: ASYNC240
+
+    (page,) = (await inspect(state_no_sim, components(sheet, cursor=cursor_of(first))))["results"]
+
+    assert page["ok"] is True
+    assert page["source_not_checked"]["reason"] == "gone"
+    detail = page["source_not_checked"]["detail"]
+    assert str(sheet) in detail
+    assert inspect_call("components", path=str(sheet), detail="full") in detail
+
+
+async def test_a_page_of_a_log_replaced_by_another_run_says_the_log_changed(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a results view is paged by re-reading the file: the page
+    reads the new log with no statement that it changed."""
+    log = work_dir / "x.log"
+    shutil.copyfile(recorded("ltspice26", "log/meas_failed.log"), log)
+    query = {"kind": "results", "view": "measurements", "path": str(log), "limit": 1}
+    (first,) = (await inspect(state_no_sim, query, budget=500))["results"]
+    cursor = first["cut"]["/data/measurements"]["next"]
+    shutil.copyfile(FIXTURES_DIR / "ltspice_step_when.log", log)
+
+    (page,) = (await inspect(state_no_sim, {**query, "cursor": cursor}, budget=500))["results"]
+
+    assert page["ok"] is True
+    assert page["source_changed"]["changed"] == [str(log)]
+
+
+# -- 9. a large results view -------------------------------------------------
+
+#: Rows of the wide table view: 11 signals at 9091 points each.
+WIDE = 100_001
+SIGNALS, POINTS = 11, 9091
+
+
+def a_wide_operating_point(path: Path) -> Path:
+    """An LTspice raw with no sampled axis whose table view has ``WIDE`` rows,
+    as LTspice writes one: a UTF-16LE header, then at each point the first
+    value as a double and the rest as floats (the layout of
+    ``tests/fixtures/op_extreme_node.raw``)."""
+    names = ["V(a)"] + [f"V(n{i})" for i in range(1, SIGNALS)]
+    header = (
+        "Title: * wide\n"
+        "Date: Sun Jun  7 20:09:07 2026\n"
+        "Plotname: Operating Point\n"
+        "Flags: real\n"
+        f"No. Variables: {SIGNALS}\n"
+        f"No. Points: {POINTS:>12}\n"
+        "Offset:    0.0000000000000000e+00\n"
+        "Command: Linear Technology Corporation LTspice\n"
+        "Variables:\n"
+        + "".join(f"\t{n}\t{name}\tvoltage\n" for n, name in enumerate(names))
+        + "Binary:\n"
+    )
+    point = struct.pack("<d", 1.5) + struct.pack("<f", 2.0) * (SIGNALS - 1)
+    path.write_bytes(header.encode("utf-16-le") + point * POINTS)
+    return path
+
+
+def names_the_count(message: str, count: int) -> bool:
+    return any(
+        spelled in message
+        for spelled in (f"{count}", f"{count:,}", f"{count:_}".replace("_", " "))
+    )
+
+
+def test_a_view_over_the_bound_is_refused_with_fixes_that_each_work(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a view of any size is paged: a table of 100 001 rows is
+    answered page by page instead of refused as ``view_too_large``."""
+    raw = a_wide_operating_point(work_dir / "wide.raw")
+    api = SyncApi(state_no_sim)
+
+    (refused,) = api.inspect(queries=[{"kind": "results", "view": "table", "path": str(raw)}])[
+        "results"
+    ]
+
+    assert refused["ok"] is False
+    assert refused["error"]["code"] == "view_too_large", refused["error"]["message"]
+    message = refused["error"]["message"]
+    assert names_the_count(message, WIDE), message
+    assert names_the_count(message, 100_000), message
+    for fix in ("prefix", "analyze_results", "api.load_raw"):
+        assert fix in message, fix
+    # Each fix the message names answers.
+    (narrowed,) = api.inspect(
+        queries=[{"kind": "results", "view": "table", "path": str(raw), "prefix": "V(a"}]
+    )["results"]
+    assert narrowed["ok"] is True, narrowed
+    loaded = api.load_raw(str(raw), signals=["V(a)"])
+    assert loaded is not None
+    analysed = api.analyze_results(
+        sources=[{"path": str(raw), "label": "wide"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(a)"}],
+    )
+    (value,) = analysed["results"]["v"]["values"]
+    assert value["value"]["value"] == 1.5
+
+
+# -- 10. a page after the window changed -------------------------------------
+
+
+def window_query(asc_file: Path, **extra: Any) -> dict[str, Any]:
+    return {"kind": "open_in_ltspice", "path": str(asc_file), **extra}
+
+
+async def a_cut_difference(state: SessionState, asc_file: Path, world: Path) -> dict[str, Any]:
+    sheet = as_ltspice_reads(asc_file)
+    put_windows(state, world, [a_window({str(asc_file): sheet + lines(wires(2000, 30))})])
+    (first,) = (await inspect(state, window_query(asc_file), budget=500))["results"]
+    assert "next_cursor" in first, first
+    return first
+
+
+async def test_a_page_after_the_window_changed_is_served_naming_the_window(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """Fails while a page of a difference whose window changed is refused
+    instead of served from the stored answer with ``source_changed``."""
+    world = tmp_path / "world.json"
+    first = await a_cut_difference(asc_state, asc_file, world)
+    sheet = as_ltspice_reads(asc_file)
+    write_world(world, [a_window({str(asc_file): sheet + lines(wires(2000, 31))})])
+
+    query = window_query(asc_file, cursor=first["next_cursor"])
+    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+
+    assert page["ok"] is True
+    said = json.dumps(page["source_changed"])
+    assert str(PID) in said
+    assert json.dumps(str(asc_file))[1:-1] in said
+
+
+async def test_a_page_after_the_window_closed_is_served_and_says_so(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """Fails while a page needs its window open: refused instead of served
+    with ``source_not_checked`` reason "window_closed"."""
+    world = tmp_path / "world.json"
+    first = await a_cut_difference(asc_state, asc_file, world)
+    write_world(world, [])
+
+    query = window_query(asc_file, cursor=first["next_cursor"])
+    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+
+    assert page["ok"] is True
+    assert page["source_not_checked"]["reason"] == "window_closed"
+
+
+async def test_a_page_with_no_bridge_is_served_and_says_it_was_not_checked(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """Fails while a page asks the bridge for the window again: refused
+    instead of served with ``source_not_checked`` reason "bridge_unavailable"."""
+    first = await a_cut_difference(asc_state, asc_file, tmp_path / "world.json")
+    asc_state.open_windows = OpenWindows(None, unavailable="needs the server to run on Windows")
+
+    query = window_query(asc_file, cursor=first["next_cursor"])
+    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+
+    assert page["ok"] is True
+    assert page["source_not_checked"]["reason"] == "bridge_unavailable"
+
+
+# -- 11. the listing referral and the whole difference -----------------------
+
+
+async def test_a_listing_row_names_the_call_for_its_whole_difference_and_it_reads_whole(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """Fails while a row with a long difference carries only a count and a
+    hint, with no ``difference_referral`` naming the call to read it whole."""
+    in_window, in_file = wires(2000, 30), wires(3000, 40)
+    sheet = as_ltspice_reads(asc_file)
+    put_windows(
+        asc_state, tmp_path / "world.json", [a_window({str(asc_file): sheet + lines(in_window)})]
+    )
+    with asc_file.open("ab") as file:
+        file.write(lines(in_file).encode("ascii"))
+
+    (listing,) = (await inspect(asc_state, {"kind": "open_in_ltspice"}))["results"]
+    (row,) = listing["data"]["designs"]
+    assert (len(row["only_in_window"]), len(row["only_in_file"])) == (25, 25)
+    assert row["difference_referral"] == {
+        "call": inspect_call("open_in_ltspice", path=row["path"], pid=row["pid"]),
+        "omitted": {"only_in_window": 5, "only_in_file": 15},
+    }
+
+    query = window_query(asc_file, pid=row["pid"])
+    pages = (await inspect(asc_state, query, budget=500))["results"]
+    assert "/data/only_in_window" in pages[0]["cut"] or "/data/only_in_file" in pages[0]["cut"]
+    while "next_cursor" in pages[-1]:
+        assert len(pages) < 100, "the cursor never ran out"
+        resumed = {**query, "cursor": pages[-1]["next_cursor"]}
+        pages.extend((await inspect(asc_state, resumed, budget=500))["results"])
+    read = {
+        side: sorted(entry for page in pages for entry in page["data"].get(side, []))
+        for side in ("only_in_window", "only_in_file")
+    }
+    assert read == {"only_in_window": sorted(in_window), "only_in_file": sorted(in_file)}
+
+
+def test_the_python_api_reads_the_whole_difference_in_one_call(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """guard: the API returns every entry of a long difference in one call."""
+    in_window, in_file = wires(2000, 30), wires(3000, 40)
+    sheet = as_ltspice_reads(asc_file)
+    put_windows(
+        asc_state, tmp_path / "world.json", [a_window({str(asc_file): sheet + lines(in_window)})]
+    )
+    with asc_file.open("ab") as file:
+        file.write(lines(in_file).encode("ascii"))
+
+    (item,) = SyncApi(asc_state).inspect(queries=[window_query(asc_file)])["results"]
+
+    assert item["data"]["only_in_window"] == sorted(in_window)
+    assert item["data"]["only_in_file"] == sorted(in_file)
+
+
+# -- 12. a reply whose uncut part alone exceeds the target -------------------
+
+
+async def test_a_guide_section_over_the_target_is_sent_whole_and_says_so(
+    state_no_sim: SessionState,
+):
+    """Fails while an answer with nothing to cut goes over the target with no
+    ``budget_not_met`` naming the argument that narrows it."""
+    reply = await inspect(state_no_sim, {"kind": "guide", "section": "schematics"})
+
+    (entry,) = reply["results"]
+    assert entry["ok"] is True
+    assert "cut" not in entry
+    assert "stored_answer" not in entry
+    (said,) = over_target(reply)
+    assert "heading" in said["detail"]
+    assert stored_files(state_no_sim) == []
+
+
+async def test_a_symbol_at_every_rotation_over_a_small_target_names_rotation(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a symbol answer over its target carries no ``budget_not_met``."""
+    reply = await inspect(state_no_sim, {**SYMBOL_RES, "path": str(sheet)}, budget=500)
+
+    (entry,) = reply["results"]
+    assert entry["ok"] is True
+    assert "cut" not in entry
+    (said,) = over_target(reply)
+    assert "rotation" in said["detail"]
+
+
+async def test_a_list_beside_an_uncut_answer_over_the_target_is_cut_to_one_row(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while components beside a large guide section are paged at a
+    fixed size: no cut to one row and no ``budget_not_met`` naming it."""
+    reply = await inspect(
+        state_no_sim, {"kind": "guide", "section": "schematics"}, components(sheet)
+    )
+
+    parts = reply["results"][1]
+    assert parts["cut"]["/data/components"]["returned"] == 1
+    (said,) = over_target(reply)
+    assert "/results/1/data/components" in said["detail"]
+    assert "heading" in said["detail"]
+
+
+# -- 13. a fact on a cut entry -----------------------------------------------
+
+
+async def test_a_missing_symbol_in_the_cut_part_is_named_with_a_cursor_to_its_row(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a cut list says nothing of the rows it left out: no
+    ``entries_not_shown`` naming the part whose symbol is not found."""
+    z = sheet.with_name("z.asc")
+    z.write_bytes(sheet.read_bytes() + b"SYMBOL nosuch 4800 4800 R0\nSYMATTR InstName Z9\n")  # noqa: ASYNC240
+
+    (entry,) = (await inspect(state_no_sim, components(z), budget=500))["results"]
+
+    assert not_shown_counts(entry).get("symbol_problem") == 1
+    (named,) = not_shown_entries(entry, "symbol_problem")
+    assert named["reference"] == "Z9"
+    (page,) = (await inspect(state_no_sim, components(z, cursor=named["cursor"])))["results"]
+    assert page["data"]["components"][0]["reference"] == "Z9"
+
+
+async def test_a_repeated_parameter_in_the_cut_part_is_named(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a cut list says nothing of the rows it left out: no
+    ``entries_not_shown`` naming the card whose parameter repeats."""
+    deck = work_dir / "ladder.cir"
+    deck.write_text(
+        "* ladder\n"
+        + "".join(f"R{n} n{n} n{n + 1} 1k\n" for n in range(60))
+        + "M1 d g 0 0 NM w=1u l=1u W=2u\n"
+        + ".model NM NMOS\n.end\n",
+        encoding="utf-8",
+    )
+
+    (entry,) = (await inspect(state_no_sim, components(deck), budget=500))["results"]
+
+    assert not_shown_counts(entry).get("repeated_params") == 1
+    (named,) = not_shown_entries(entry, "repeated_params")
+    assert named["reference"] == "M1"
+
+
+async def test_a_failed_measurement_in_the_cut_part_is_named(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a cut measurements view says nothing of the failed rows it
+    left out: no ``entries_not_shown`` naming them."""
+    log = work_dir / "meas.log"
+    shutil.copyfile(recorded("ltspice26", "log/meas_failed.log"), log)
+    query = {"kind": "results", "view": "measurements", "path": str(log), "limit": 1}
+
+    (entry,) = (await inspect(state_no_sim, query, budget=500))["results"]
+
+    named = {e["measurement"] for e in not_shown_entries(entry, "failed")}
+    assert named == {"never", "depends"}
+    assert named <= set(entry["data"]["failed_measurements"])
+
+
+# -- 14. a page beside a fresh query ----------------------------------------
+
+
+async def test_a_page_beside_a_fresh_query_shares_one_target(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a page is a fresh fixed-size page: it carries no ``page_of``."""
+    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
+
+    reply = await inspect(state_no_sim, components(sheet, cursor=cursor_of(first)), net(sheet))
+
+    page, trace = reply["results"]
+    assert page["page_of"] == "/data/components"
+    assert "cut" not in trace
+    assert len(trace["data"]["pins"]) == PINS
+    assert estimate_tokens(reply, as_sent=True) <= TARGET
+
+
+# -- 15. the 8-bit reading ---------------------------------------------------
+
+
+async def test_the_eight_bit_reading_is_said_once_and_kept_with_the_stored_answer(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while a cut components answer is not stored with the statement
+    that its deck was read as Windows-1252."""
+    deck = work_dir / "accent.cir"
+    deck.write_bytes(
+        b"* caf\xe9\n"
+        + b"".join(f"R{n} n{n} n{n + 1} 1k\n".encode() for n in range(200))
+        + b".end\n"
+    )
+    query = {"kind": "components", "path": str(deck)}
+
+    reply = await inspect(state_no_sim, query, budget=500)
+
+    codes = [o.get("code") for o in reply.get("observations", [])]
+    assert codes.count("read_as_windows_1252") == 1
+    (entry,) = reply["results"]
+    stored = Path(entry["stored_answer"]["path"])
+    assert "read_as_windows_1252" in stored.read_text(encoding="utf-8")  # noqa: ASYNC240
+    page_reply = await inspect(state_no_sim, {**query, "cursor": cursor_of(entry)}, budget=500)
+    assert "read_as_windows_1252" not in json.dumps(page_reply)
+
+
+# -- 16. the net's old next_cursor --------------------------------------------
+
+
+async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordinates(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while a net is paged by one cursor that advances pins and
+    coordinates together: no target cuts both lists apart."""
+    for budget in range(500, TARGET + 1, 100):
+        (first,) = (await inspect(state_no_sim, net(sheet), budget=budget))["results"]
+        if {"/data/pins", "/data/coordinates"} <= set(first.get("cut", {})):
+            break
+    else:
+        pytest.fail("no target cuts both the pins and the coordinates")
+    coordinates_next = first["cut"]["/data/coordinates"]["next"]
+    assert first["next_cursor"] == first["cut"]["/data/pins"]["next"]
+    assert coordinates_next in first["data"]["hint"]
+
+    pages = [first]
+    while "next_cursor" in pages[-1]:
+        assert len(pages) < 100, "the cursor never ran out"
+        resumed = net(sheet, cursor=pages[-1]["next_cursor"])
+        pages.extend((await inspect(state_no_sim, resumed, budget=budget))["results"])
+    pins = [row for page in pages for row in page["data"].get("pins", [])]
+    assert len(pins) == PINS
+    assert (
+        "Every pin is read. Coordinates continue from the first reply's "
+        "cut['/data/coordinates'].next."
+    ) in pages[-1]["data"]["hint"]
+
+    coordinates = list(first["data"]["coordinates"])
+    cursor: str | None = coordinates_next
+    while cursor is not None:
+        (page,) = (await inspect(state_no_sim, net(sheet, cursor=cursor), budget=budget))[
+            "results"
+        ]
+        coordinates.extend(page["data"]["coordinates"])
+        cursor = page.get("next_cursor")
+    assert len(coordinates) == COORDINATES
+
+
+# -- 17. guards ----------------------------------------------------------------
+
+
+async def test_a_reply_that_fits_computes_each_query_once_and_stores_nothing(
+    state_no_sim: SessionState, sheet: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """guard: a reply that fits its target is computed once per query and writes no file."""
+    calls = count_dispatches(monkeypatch)
+
+    reply = await inspect(state_no_sim, net(sheet), SYMBOL_RES)
+
+    assert all("cut" not in entry for entry in reply["results"])
+    assert calls == ["net", "symbol"]
+    assert stored_files(state_no_sim) == []
+
+
+def test_only_the_query_models_and_the_page_opener_name_a_cursor_or_a_budget():
+    """Fails while inspect's handlers each page their own lists: many functions
+    of ``inspect_tools.py`` name a cursor or a budget."""
+    from tests.test_reply_cuts import _sites
+
+    scopes = {
+        site.split(":", 1)[1] for site in _sites() if site.startswith("tools/inspect_tools.py:")
+    }
+    others = {
+        scope
+        for scope in scopes
+        if scope not in ("<module>", "InspectInput") and not scope.endswith("Query")
+    }
+    assert len(others) <= 1, sorted(others)

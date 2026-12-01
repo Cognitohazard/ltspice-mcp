@@ -607,41 +607,6 @@ def _net_at(sheet: Sheet, point: tuple[int, int]) -> int:
     )
 
 
-# Fixed server-side page size for the paginated kinds. The A.5 query specs list
-# a cursor but no caller-facing limit knob, so the page is a server constant.
-_PAGE_SIZE = 100
-
-# Page size for the .asc net trace's wire-vertex coordinates — the second
-# collection of the net item, paged alongside its pins under the same cursor.
-# Larger than the pin page because a coordinate is two integers.
-_COORD_PAGE_SIZE = 500
-
-
-@dataclass(frozen=True)
-class _View:
-    """How much of an answer a query pass renders — the budget ladder's inputs.
-
-    Frozen and hashable so a pass can be reused: the ladder walks three rungs
-    but only two of them change what a query has to read, and re-reading a
-    library tree per rung would pay for the budget twice.
-    """
-
-    # Read at construction, not at class definition, so the module constant
-    # stays the live source of the default page size rather than a value copied
-    # into this class once at import. test_response_budget's shrink-ladder test
-    # rests on that: it raises _PAGE_SIZE to page a wider set in one go.
-    limit: int = field(default_factory=lambda: _PAGE_SIZE)
-    coord_limit: int = field(default_factory=lambda: _COORD_PAGE_SIZE)
-    #: Revoke the caller's detail opt-in (``detail='full'``) — the answer rung.
-    lean: bool = False
-    #: Whether the budget's shrink rung sized the limits above. Set from the
-    #: rung rather than inferred from a limit, so a kind that names the lever a
-    #: caller should reach for cannot mistake a small page size for a budget
-    #: cut. Out of the comparison because it changes nothing a query READS, so
-    #: two rungs that ask for the same rows still share one pass.
-    shrunk: bool = field(default=False, compare=False)
-
-
 # Every rotation LTspice can place a symbol at, in a stable reported order.
 
 
@@ -672,25 +637,13 @@ def _dwell_report() -> dict[str, float]:
 
 
 _CURSOR_DESCRIPTION = (
-    "Page token from a previous 'next_cursor' — echo it back unmodified. It "
-    "binds this query and carries a row offset, not a snapshot."
+    "A cut's 'next' (or 'next_cursor') from an earlier reply to this same query; "
+    "echo it back unmodified. It reads on in the answer stored when the query "
+    "was first sent, and a page says when a file it was read from has changed."
 )
-
-#: Most matches one reference lookup will return. Each match carries a full
-#: field table, so the cap is what stops a vague query from answering with the
-#: whole vocabulary at full detail. A larger limit is served at it, not refused.
-REFERENCE_LIMIT_CAP = 20
 
 #: Most rows one results page carries; a larger limit is served at it.
 RESULTS_LIMIT_CAP = 100
-
-# The file-backed kinds bind the file itself, so the stronger claim holds there.
-_CURSOR_DESCRIPTION_FILE = (
-    "Page token from a previous 'next_cursor' — echo it back unmodified. It "
-    "binds this query and the file's size and modification time, so a token "
-    "minted before an edit is rejected."
-)
-
 
 #: The capabilities report's top-level keys, which are what ``fields`` selects.
 #: ``tests/test_inspect_tools.py`` holds it equal to what ``_do_capabilities``
@@ -797,7 +750,7 @@ class NetQuery(StrictModel):
             "a coordinate is rejected."
         )
     )
-    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION_FILE)
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
     @model_validator(mode="after")
     def _valid_at(self) -> NetQuery:
@@ -836,7 +789,7 @@ class ComponentsQuery(StrictModel):
             "bounding box on a schematic."
         ),
     )
-    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION_FILE)
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
 
 class HierarchyQuery(StrictModel):
@@ -865,10 +818,7 @@ class HierarchyQuery(StrictModel):
         description="Exact reference segments selecting a subtree, matched case-insensitively.",
     )
     prefix: str | None = Field(default=None, description=_PREFIX_DESCRIPTION)
-    cursor: str | None = Field(
-        default=None,
-        description="Resume token bound to captured dependency content, profile and filters.",
-    )
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
     @property
     def family(self) -> Literal["ltspice", "ngspice"]:
@@ -909,13 +859,7 @@ class ModelQuery(StrictModel):
             "'search', which searches the simulator's own libraries when omitted."
         ),
     )
-    cursor: str | None = Field(
-        default=None,
-        description=(
-            _CURSOR_DESCRIPTION_FILE + " The files are those named in 'libs', "
-            "or the simulator's own when it is omitted."
-        ),
-    )
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
     @model_validator(mode="after")
     def _mode_requirements(self) -> ModelQuery:
@@ -989,13 +933,9 @@ class ReferenceQuery(NotedModel):
     limit: int = Field(
         default=5,
         ge=1,
-        description=f"Matches to return with full field tables, held to {REFERENCE_LIMIT_CAP}.",
+        description="How many of the closest matches to return, with full field tables.",
     )
-
-    @model_validator(mode="after")
-    def _hold_limit(self) -> ReferenceQuery:
-        self.hold_to_cap("limit", REFERENCE_LIMIT_CAP)
-        return self
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
 
 class GuideQuery(StrictModel):
@@ -1047,10 +987,7 @@ class OpenInLtspiceQuery(StrictModel):
     pid: int | None = Field(
         default=None, ge=1, description="With path: the LTspice process, if several have it open."
     )
-    cursor: str | None = Field(
-        default=None,
-        description="Page token from a previous 'next_cursor'; stale once what it pages changes.",
-    )
+    cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
     @model_validator(mode="after")
     def _sheet_named(self) -> OpenInLtspiceQuery:
@@ -1132,113 +1069,33 @@ class InspectInput(ToolInput):
 
 
 # ---------------------------------------------------------------------------
-# Pagination — the shared paginator, bound to each query's identity
+# Whole collections — each kind computes its complete answer once; the
+# presenter cuts its lists to the reply's target (``handle_inspect``).
 # ---------------------------------------------------------------------------
 
 
-def _binding(
-    kind: str,
-    identity: dict[str, Any],
-    sources: Sequence[Path],
-    revision: str | None = None,
-) -> str:
-    """The cursor's view binding: the paginated ``kind``, this query's identity,
-    and the revision of every file the rows were derived from.
-
-    Folding a hash of ``identity`` into the binding means a cursor minted for one
-    query cannot resume a different one — a changed path/filter/prefix yields a
-    different binding, and the shared codec rejects the mismatch. ``sources``
-    extends that to the files themselves: a cursor carries a row offset into a
-    list the server re-derives on every page, so without their stamps a token
-    minted before an edit still validates and seeks into the NEW list, silently
-    skipping or repeating rows. With them the binding changes and the stale token
-    is rejected — a clean error instead of a wrong page.
-
-    ``sources`` is required rather than opt-in so a new file-backed kind cannot
-    forget it; a kind that pages something the server does not read off named
-    files passes ``()`` on purpose. ``revision`` stands in for the stamps of a
-    file set too large to stat on the event loop: a digest of them, taken off
-    the loop where the files were read. Stat granularity bounds the guarantee:
-    a rewrite of identical size within one filesystem clock tick still reads as
-    unchanged.
-    """
-    bound = dict(identity)
-    if revision is not None:
-        bound["sources"] = revision
-    elif sources:
-        bound["sources"] = [[str(path), _file_stamp(path)] for path in sources]
-    return f"{kind}:{canonical_hash(bound)}"
+def _whole(items: Sequence[Any]) -> dict[str, Any]:
+    """``items`` as one complete collection, in the shape ``_page_meta`` reads."""
+    rows = list(items)
+    return {
+        "items": rows,
+        "total": len(rows),
+        "returned": len(rows),
+        "truncated": False,
+        "primary_truncated": False,
+    }
 
 
-def _file_stamp(path: Path) -> list[int] | None:
-    """This file's revision marker, or ``None`` when it cannot be stat'd."""
-    try:
-        return list(file_stamp(path))
-    except OSError:
-        return None
-
-
-def _invalid_cursor(exc: PageCursorError) -> InvalidCursorError:
-    """A tampered, stale, or cross-query cursor, isolated to the one query.
-
-    The typed error every tool raises for one, so the item carries that
-    kind's code and recovery step as every other tool's refusal does."""
-    return InvalidCursorError(f"cursor is invalid or stale: {exc}")
-
-
-def _paginate(
-    items: Sequence[Any],
-    kind: str,
-    identity: dict[str, Any],
-    cursor: str | None,
-    sources: Sequence[Path],
-    view: _View,
-    revision: str | None = None,
-) -> dict[str, Any]:
-    """Page ``items`` through the shared paginator, bound to this query's identity
-    and to the revision of the ``sources`` the rows came from (or ``revision``,
-    see ``_binding``).
-
-    The limit comes from ``view``, so a budget that shrinks the page shrinks it
-    HERE — before the cursor is minted — and the token the caller gets back
-    always resumes at the row after the last one it was shown.
-    """
-    try:
-        return paginate_view(
-            items, _binding(kind, identity, sources, revision), cursor=cursor, limit=view.limit
-        )
-    except PageCursorError as exc:
-        raise _invalid_cursor(exc) from exc
-
-
-def _paginate_pair(
-    primary: Sequence[Any],
-    secondary: Sequence[Any],
-    kind: str,
-    identity: dict[str, Any],
-    cursor: str | None,
-    sources: Sequence[Path],
-    view: _View,
-    revision: str | None = None,
-    *,
-    secondary_limit: int | None = None,
-) -> dict[str, Any]:
-    """Page an item's two collections under its single cursor (both offsets ride in it).
-
-    The second collection pages by ``view.coord_limit`` unless ``secondary_limit``
-    says otherwise; ``revision`` is as for ``_paginate``.
-    """
-    try:
-        return paginate_pair(
-            primary,
-            secondary,
-            _binding(kind, identity, sources, revision),
-            cursor=cursor,
-            limit=view.limit,
-            secondary_limit=view.coord_limit if secondary_limit is None else secondary_limit,
-        )
-    except PageCursorError as exc:
-        raise _invalid_cursor(exc) from exc
+def _whole_pair(primary: Sequence[Any], secondary: Sequence[Any]) -> dict[str, Any]:
+    """An item's two complete collections, in the shape ``_page_meta`` reads."""
+    first, second = _whole(primary), _whole(secondary)
+    return {
+        **first,
+        "secondary_items": second["items"],
+        "secondary_total": second["total"],
+        "secondary_returned": second["returned"],
+        "secondary_truncated": False,
+    }
 
 
 #: Per-collection restatement keys: collection name → the ``data`` keys that
@@ -1536,21 +1393,12 @@ def _symbols_payload(
     return prec_report, names
 
 
-async def _do_symbols(q: SymbolsQuery, state: SessionState, view: _View) -> dict[str, Any]:
+async def _do_symbols(q: SymbolsQuery, state: SessionState) -> dict[str, Any]:
     asc_path = safe_path(q.path, state) if q.path is not None else None
     resolver = state.symbols.for_sheet(asc_path)
     prec_report, names = await asyncio.to_thread(_symbols_payload, resolver, q.filter)
 
-    # No sources: the rows are directory listings, not the content of named
-    # files, so there is nothing here a stamp could bind (see _CURSOR_DESCRIPTION).
-    page = _paginate(
-        names,
-        "symbols",
-        {"path": str(asc_path.parent) if asc_path else None, "filter": q.filter},
-        q.cursor,
-        (),
-        view,
-    )
+    page = _whole(names)
     return {
         "data": {
             "precedence": prec_report,
@@ -1559,8 +1407,8 @@ async def _do_symbols(q: SymbolsQuery, state: SessionState, view: _View) -> dict
             "returned": page["returned"],
             "filter": q.filter,
         },
-        "next_cursor": page["next_cursor"],
         "page": _page_meta(page, "symbols"),
+        "_source": [str(found) for found, _tier, _files in resolver.listing()],
     }
 
 
@@ -1929,9 +1777,8 @@ def _net_netlist_payload(
     return payload
 
 
-async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, Any]:
+async def _do_net(q: NetQuery, state: SessionState) -> dict[str, Any]:
     path = safe_path(q.path, state)
-    identity = {"path": str(path), "at": q.at}
 
     if _route_circuit_kind(path, "net") == "netlist":
         try:
@@ -1951,7 +1798,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
                 raise
             raise _QueryError("not_found", f"{exc.message} {eight_bit}") from exc
         members = payload.pop("members")
-        page = _paginate(members, "net", identity, q.cursor, [path], view)
+        page = _whole(members)
         return {
             "data": {
                 "source": "netlist",
@@ -1965,7 +1812,6 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
                 # the read every page comes from.
                 **({"warnings": payload["warnings"]} if "warnings" in payload else {}),
             },
-            "next_cursor": page["next_cursor"],
             "page": _page_meta(page, "members"),
         }
 
@@ -1977,11 +1823,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
     pins = list(tdata.get("pins", []))
     coords = list(tdata.get("coordinates", []))
 
-    # Pins and wire vertices are two independently long collections of one net,
-    # and the item carries one cursor — so both offsets ride in it and both
-    # advance. A coordinate window that restarted every page would re-serve the
-    # same vertices forever while claiming more existed.
-    page = _paginate_pair(pins, coords, "net.asc", identity, q.cursor, [path], view)
+    page = _whole_pair(pins, coords)
     data: dict[str, Any] = {
         "source": "schematic",
         "sha256": digest,
@@ -1998,26 +1840,11 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
     }
     if "snapped_to_wire" in tdata:
         data["snapped_to_wire"] = tdata["snapped_to_wire"]
-    if page["secondary_truncated"]:
-        again = {
-            **q.model_dump(mode="json", exclude_defaults=True, exclude={"cursor"}),
-            "cursor": page["next_cursor"],
-        }
-        data["hint"] = (
-            f"{page['secondary_returned']} of {page['secondary_total']} wire-vertex "
-            "coordinates returned; read the rest with "
-            f"{call_to_continue('inspect', {'queries': [again]})} "
-            "(one cursor advances pins and coordinates independently)."
-        )
     if tdata.get("hint"):
-        data["hint"] = " ".join(filter(None, (tdata["hint"], data.get("hint"))))
+        data["hint"] = tdata["hint"]
     if tdata.get("warnings"):
         data["warnings"] = tdata["warnings"]
-    return {
-        "data": data,
-        "next_cursor": page["next_cursor"],
-        "page": _page_meta(page, "pins", "coordinates"),
-    }
+    return {"data": data, "page": _page_meta(page, "pins", "coordinates")}
 
 
 def _trace_input_for(path: str, at: str | list[int]) -> TraceNetInput:
@@ -2153,14 +1980,10 @@ def _component_row(part: SheetPart, detail: str) -> dict[str, Any]:
     return row
 
 
-async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -> dict[str, Any]:
+async def _do_components(q: ComponentsQuery, state: SessionState) -> dict[str, Any]:
     prefix = _check_prefix(q.prefix)
     path = safe_path(q.path, state)
-    # The answer rung revokes detail='full' — the one payload-growing opt-in
-    # inspect has. The cursor binds the detail it actually rendered, so a page
-    # taken under a budget cannot resume as an unbudgeted one at the same offset.
-    detail = "list" if view.lean else q.detail
-    identity = {"path": str(path), "prefix": prefix, "detail": detail}
+    detail = q.detail
     digest: str | None = None
     lex_notes: list[str] = []
     letter_unknown: list[str] = []
@@ -2182,7 +2005,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
                 if part.element_known
                 and matches_prefix(exported_name(part.reference, part.element), prefix)
             ]
-        page = _paginate(parts, "components", identity, q.cursor, [path], view)
+        page = _whole(parts)
         rows = [_component_row(part, detail) for part in page["items"]]
         lex_notes = sheet.unread_notes(
             "this listing", "a part it holds is not listed", "a part they hold is not listed"
@@ -2198,7 +2021,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
             )
         except SpiceLexError as exc:
             raise _QueryError("parse_error", str(exc)) from exc
-        page = _paginate(all_rows, "components", identity, q.cursor, [path], view)
+        page = _whole(all_rows)
         rows = page["items"]
 
     data: dict[str, Any] = {
@@ -2219,11 +2042,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState, view: _View) -
         # came out of, and a caller who pages past the first one is reading the
         # same suspect scoping.
         data["warnings"] = lex_notes
-    return {
-        "data": data,
-        "next_cursor": page["next_cursor"],
-        "page": _page_meta(page, "components"),
-    }
+    return {"data": data, "page": _page_meta(page, "components")}
 
 
 # ---------------------------------------------------------------------------
@@ -2266,12 +2085,7 @@ async def _admit_libs(libs: list[str], state: SessionState) -> list[Path]:
     return await asyncio.to_thread(lambda: [safe_library_path(lib, state) for lib in libs])
 
 
-async def _do_model(q: ModelQuery, state: SessionState, view: _View) -> dict[str, Any]:
-    # The library files these rows were read from, so the cursor binds their
-    # revision: an edited library must reject a stale token, not page into the
-    # re-parsed list at the old offset.
-    sources: list[Path] = []
-    revision: str | None = None
+async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
     if q.mode == "enumerate":
         sources = await _admit_libs(q.libs or [], state)
         try:
@@ -2283,14 +2097,8 @@ async def _do_model(q: ModelQuery, state: SessionState, view: _View) -> dict[str
             # response echoes is the one applied, unlike search's fuzzy score.
             needle = q.query.casefold()
             rows = [row for row in rows if needle in row["name"].casefold()]
-        identity: dict[str, Any] = {
-            "mode": "enumerate",
-            "libs": [str(p) for p in sources],
-            "query": q.query,
-        }
     else:
         assert q.query is not None  # guaranteed by the model validator
-        identity = {"mode": "search", "query": q.query, "libs": q.libs}
         if q.libs:
             sources = await _admit_libs(q.libs, state)
             try:
@@ -2303,13 +2111,13 @@ async def _do_model(q: ModelQuery, state: SessionState, view: _View) -> dict[str
             # rows reads back through 'libs'. Offloaded because the first search
             # parses the whole install.
             try:
-                rows, revision = await asyncio.to_thread(
+                rows, _revision = await asyncio.to_thread(
                     _search_simulator_libraries, state.libraries, q.query
                 )
             except Exception as exc:
                 raise _QueryError("search_error", str(exc)) from exc
 
-    page = _paginate(rows, "model", identity, q.cursor, sources, view, revision)
+    page = _whole(rows)
     return {
         "data": {
             "mode": q.mode,
@@ -2318,7 +2126,6 @@ async def _do_model(q: ModelQuery, state: SessionState, view: _View) -> dict[str
             "total": page["total"],
             "returned": page["returned"],
         },
-        "next_cursor": page["next_cursor"],
         "page": _page_meta(page, "results"),
     }
 
@@ -2334,23 +2141,16 @@ _REFERENCE_CONTENTS_HINT = (
 )
 
 
-def _do_reference(q: ReferenceQuery, view: _View, served: frozenset[str]) -> dict[str, Any]:
+def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
     """Search the tools' branch vocabulary, or list it when no query is given.
 
-    Nothing here reads a file, so there is no path to resolve, no cursor to
-    bind and nothing to offload: the index is derived from the input models
-    once per process and searched in memory. ``served`` is the one thing read
-    off the session — the tools it dispatches — so a tool the operator did not
-    turn on is not in the table a session that would refuse it hands out.
-
-    ``view`` is how a caller's ``budget`` reaches this kind. The shrink rung
-    lowers the page size, and taking the smaller of it and the caller's own
-    ``limit`` is what lets a tight budget return fewer branches instead of
-    reporting that it could not be met. There is no cursor to leave pointing
-    past rows nobody saw, because the caller's own ``limit`` is the handle —
-    and when the budget rather than that limit is what cut the page (the view
-    says whether the budget acted, and the page says whether it cut), the hint
-    names the budget instead of a knob the caller already set.
+    Nothing here reads a file, so there is no path to resolve and nothing to
+    offload: the index is derived from the input models once per process and
+    searched in memory. ``served`` is the one thing read off the session — the
+    tools it dispatches — so a tool the operator did not turn on is not in the
+    table a session that would refuse it hands out. The ``limit`` closest
+    matches are the whole answer; a reply too long for its target cuts them
+    with a cursor.
     """
     if q.query is None:
         return {
@@ -2361,8 +2161,7 @@ def _do_reference(q: ReferenceQuery, view: _View, served: frozenset[str]) -> dic
             }
         }
 
-    page_limit = min(q.limit, view.limit)
-    matches, total = search_branches(q.query, limit=page_limit, tools=served)
+    matches, total = search_branches(q.query, limit=q.limit, tools=served)
     data: dict[str, Any] = {
         "query": q.query,
         "matches": [entry.as_dict() for entry in matches],
@@ -2375,19 +2174,10 @@ def _do_reference(q: ReferenceQuery, view: _View, served: frozenset[str]) -> dic
             f"for the whole vocabulary, or read the guide: {inspect_call('guide')}."
         )
     elif total > len(matches):
-        # Name the lever that is actually free. Under a response budget the
-        # page was cut below what the caller asked for, so 'limit' is not the
-        # handle; at the cap, raising 'limit' is not possible at all.
-        if view.shrunk and page_limit < q.limit:
-            lever = (
-                f"The response 'budget' cut this page to {page_limit}; raise it, "
-                "or narrow the query."
-            )
-        elif q.limit < REFERENCE_LIMIT_CAP:
-            lever = f"Raise 'limit' (up to {REFERENCE_LIMIT_CAP}) or narrow the query."
-        else:
-            lever = f"'limit' is already at its cap of {REFERENCE_LIMIT_CAP}; narrow the query."
-        data["hint"] = f"{total} branches matched; the {len(matches)} closest are shown. {lever}"
+        data["hint"] = (
+            f"{total} branches matched; the {len(matches)} closest are shown. "
+            "Raise 'limit' or narrow the query."
+        )
     return {"data": data}
 
 
@@ -2416,9 +2206,7 @@ def _reference_directory(state: SessionState) -> Path:
     )
 
 
-def _simulator_docs_page(
-    q: SimulatorDocsQuery, state: SessionState, view: _View
-) -> dict[str, Any]:
+def _simulator_docs_page(q: SimulatorDocsQuery, state: SessionState) -> dict[str, Any]:
     """The list of reference documents, or one of them in sections. Blocking."""
     directory = _reference_directory(state)
     if q.name is None:
@@ -2426,7 +2214,7 @@ def _simulator_docs_page(
             {"name": doc.name, "title": doc.title, "description": doc.description}
             for doc in simulator_docs.documents(directory)
         ]
-        page = _paginate(rows, "simulator_docs", {"name": None}, q.cursor, (), view)
+        page = _whole(rows)
         return {
             "data": {
                 "source": str(directory),
@@ -2438,7 +2226,6 @@ def _simulator_docs_page(
                     "authority on the program itself; the guide is about this server."
                 ),
             },
-            "next_cursor": page["next_cursor"],
             "page": _page_meta(page, "docs"),
         }
     found = simulator_docs.read(directory, q.name)
@@ -2450,9 +2237,7 @@ def _simulator_docs_page(
         )
     document, sections = found
     rows = [{"heading": section.heading, "text": section.text} for section in sections]
-    page = _paginate(
-        rows, "simulator_docs", {"name": document.name}, q.cursor, (document.path,), view
-    )
+    page = _whole(rows)
     return {
         "data": {
             "name": document.name,
@@ -2461,8 +2246,8 @@ def _simulator_docs_page(
             "total": page["total"],
             "returned": page["returned"],
         },
-        "next_cursor": page["next_cursor"],
         "page": _page_meta(page, "sections"),
+        "_source": [str(document.path)],
     }
 
 
@@ -2497,7 +2282,23 @@ def _design_row(design: OpenDesign, resolved: Path | None) -> dict[str, Any]:
         return row
     on_disk = resolved.read_bytes()
     row["sha256"] = hashlib.sha256(on_disk).hexdigest()
-    row.update(window_difference(on_disk, design.text, entries=_DIFFERENCE_ENTRIES_LIMIT))
+    said = window_difference(on_disk, design.text)
+    difference = file_difference(on_disk, design.text) if said["differs_from_file"] else None
+    row.update(said)
+    if difference is None:
+        return row
+    sides = {"only_in_window": difference.only_in_window, "only_in_file": difference.only_in_file}
+    omitted: dict[str, int] = {}
+    for side, entries in sides.items():
+        row[side] = list(entries[:_DIFFERENCE_ENTRIES_LIMIT])
+        omitted[side] = max(0, len(entries) - _DIFFERENCE_ENTRIES_LIMIT)
+    if any(omitted.values()):
+        # The rest of each side is read whole by the query on this sheet and
+        # window, which the presenter cuts and continues like any other list.
+        row["difference_referral"] = {
+            "call": inspect_call("open_in_ltspice", path=design.path, pid=design.pid),
+            "omitted": omitted,
+        }
     return row
 
 
@@ -2526,20 +2327,17 @@ _DIFFERING_ROW_HINT = (
 
 
 async def _do_open_in_ltspice(
-    q: OpenInLtspiceQuery, state: SessionState, view: _View
+    q: OpenInLtspiceQuery, state: SessionState
 ) -> dict[str, Any]:
-    """What LTspice has open, asked of LTspice (``OpenWindows.designs``), a
-    page of documents at a time; or with ``path``, where one window's copy of
-    that sheet differs from the file.
+    """What LTspice has open, asked of LTspice (``OpenWindows.designs``); or
+    with ``path``, where one window's copy of that sheet differs from the file.
 
     A sheet's copy in the window is read only for a file the sandbox admits,
     and compared with that file by content. Both the bridge and the files are
-    read off the loop. The cursor binds the documents open, by window and
-    path, so a page asked after one was opened or closed is refused rather
-    than read from an offset into a different list.
+    read off the loop.
     """
     if q.path is not None:
-        return await _window_difference_page(q, safe_path(q.path, state), state, view)
+        return await _window_difference_page(q, safe_path(q.path, state), state)
 
     def read() -> tuple[int, dict[str, Any], list[dict[str, Any]]]:
         # Where the sandbox admits each document, decided once: it says which
@@ -2551,8 +2349,7 @@ async def _do_open_in_ltspice(
             return admitted[spelled] is not None and _design_kind(spelled) == "schematic"
 
         count, designs = state.open_windows.designs(is_readable_sheet)
-        revision = canonical_hash([[design.pid, design.path] for design in designs])
-        page = _paginate(designs, "open_in_ltspice", {}, q.cursor, (), view, revision)
+        page = _whole(designs)
         return count, page, [_design_row(d, admitted[d.path]) for d in page["items"]]
 
     try:
@@ -2569,7 +2366,7 @@ async def _do_open_in_ltspice(
         )
     if hints:
         data["hint"] = " ".join(hints)
-    return {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, "designs")}
+    return {"data": data, "page": _page_meta(page, "designs")}
 
 
 def _held_by(holding: Sequence[OpenSheet]) -> str:
@@ -2577,15 +2374,10 @@ def _held_by(holding: Sequence[OpenSheet]) -> str:
 
 
 async def _window_difference_page(
-    q: OpenInLtspiceQuery, target: Path, state: SessionState, view: _View
+    q: OpenInLtspiceQuery, target: Path, state: SessionState
 ) -> dict[str, Any]:
     """Where one window's copy of the sheet ``target`` differs from the file:
-    every entry, the two sides paged under one cursor.
-
-    The window and the file are read again for every page, and the cursor binds
-    the difference itself, so a page asked after either copy changed is refused
-    rather than read from offsets into a different list.
-    """
+    every entry of both sides."""
 
     def read() -> tuple[list[OpenSheet], bytes]:
         return state.open_windows.holding(target), target.read_bytes()
@@ -2618,18 +2410,7 @@ async def _window_difference_page(
     (sheet,) = chosen
     difference = file_difference(on_disk, sheet.text)
     sides = (difference.only_in_window, difference.only_in_file) if difference else ((), ())
-    # Paged even when nothing differs, so a cursor minted while the copies
-    # differed is refused once they no longer do.
-    page = _paginate_pair(
-        *sides,
-        "open_in_ltspice",
-        {"path": str(target), "pid": sheet.pid},
-        q.cursor,
-        (),
-        view,
-        canonical_hash(sides),
-        secondary_limit=view.limit,
-    )
+    page = _whole_pair(*sides)
     data: dict[str, Any] = {
         "path": sheet.path,
         "pid": sheet.pid,
@@ -2637,8 +2418,11 @@ async def _window_difference_page(
         "sha256": hashlib.sha256(on_disk).hexdigest(),
         "differs_from_file": difference is not None,
     }
+    # The window's copy the answer was read from: a page of a stored answer
+    # checks that window still holds this copy.
+    window = {"pid": sheet.pid, "sha256": hashlib.sha256(sheet.text.encode("utf-8")).hexdigest()}
     if difference is None:
-        return {"data": data}
+        return {"data": data, "_window": window}
     data.update(
         difference=difference.summary(),
         only_in_window=page["items"],
@@ -2646,8 +2430,8 @@ async def _window_difference_page(
     )
     return {
         "data": data,
-        "next_cursor": page["next_cursor"],
         "page": _page_meta(page, "only_in_window", "only_in_file"),
+        "_window": window,
     }
 
 
@@ -2696,7 +2480,7 @@ def _hierarchy_simulator(selector: str, state: SessionState) -> type | None:
     return simulator
 
 
-def _hierarchy_page(q: HierarchyQuery, state: SessionState, view: _View) -> dict[str, Any]:
+def _hierarchy_page(q: HierarchyQuery, state: SessionState) -> dict[str, Any]:
     prefix = _check_prefix(q.prefix)
     family = q.family
     simulator = _hierarchy_simulator(q.simulator, state)
@@ -2734,18 +2518,14 @@ def _hierarchy_page(q: HierarchyQuery, state: SessionState, view: _View) -> dict
         if tuple(p.casefold() for p in row.instance[: len(selected)]) == selected
         and (prefix is None or matches_prefix(row.reference, prefix))
     ]
-    identity = {
-        **hierarchy.binding(),
-        "instance": selected,
-        "prefix": prefix,
-    }
-    page = _paginate(rows, "hierarchy", identity, q.cursor, (), view)
+    inputs = hierarchy.binding()["inputs"]
+    page = _whole(rows)
     metadata = _page_meta(page, "instances")
     return {
         "data": {
             "instances": [row.row() for row in page["items"]],
             "profile": hierarchy.profile.reply(),
-            "inputs": identity["inputs"],
+            "inputs": inputs,
             "ngspice_check": check.payload() if check is not None else None,
             # Deck-level, carried on every page as profile and inputs are: one
             # summary per file and build, whatever the number of values.
@@ -2755,8 +2535,9 @@ def _hierarchy_page(q: HierarchyQuery, state: SessionState, view: _View) -> dict
             "total": page["total"],
             "returned": page["returned"],
         },
-        "next_cursor": page["next_cursor"],
         "page": metadata,
+        # Every file the deck reads, known only once it is read.
+        "_source": [entry["path"] for entry in inputs],
     }
 
 
@@ -2894,7 +2675,7 @@ class _LogRows(Sequence[dict[str, Any]]):
 
 
 async def _log_results_page(
-    query: ResultsQuery, source: services.AnalysisSource, state: SessionState, view: _View
+    query: ResultsQuery, source: services.AnalysisSource, state: SessionState
 ) -> dict[str, Any]:
     artifacts = await services.load_artifacts(source, state, require_raw=False)
     logs = artifacts.logs
@@ -2908,19 +2689,7 @@ async def _log_results_page(
     if query.view == "measurements" and facts is not None:
         # Each measurement names the field holding its result.
         facts = await services.answer_measurements(source, facts)
-    rows = _LogRows(facts, query.view, _check_prefix(query.prefix))
-    identity = {
-        **query.model_dump(exclude={"cursor", "limit"}),
-        "snapshot_id": artifacts.snapshot_id,
-    }
-    page = _paginate(
-        rows,
-        "results",
-        identity,
-        query.cursor,
-        (),
-        _View(limit=min(query.limit, view.limit), lean=view.lean, shrunk=view.shrunk),
-    )
+    page = _bounded_rows(query, _LogRows(facts, query.view, _check_prefix(query.prefix)))
     data = {
         "snapshot_id": artifacts.snapshot_id,
         "capture_facts": logs.capture_facts,
@@ -2931,9 +2700,52 @@ async def _log_results_page(
     if query.view == "measurements" and facts is not None:
         data.update({key: value for key, value in facts.items() if key != "measurements"})
     return _with_observations(
-        {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)},
+        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(source)},
         [*source.observations, *services.pairing_observations(source, logs, reads_log=True)],
     )
+
+
+#: The most rows a ``results`` view is read whole into. An answer is computed
+#: whole before it is presented, so a bigger view is refused, by its count,
+#: before any of its rows is built.
+RESULTS_VIEW_ROWS_BOUND = 100_000
+
+_NARROWER_VIEW = {
+    "measurements": (
+        "Name fewer measurements with `prefix`, or read them with `analyze_results` "
+        "(recipe `measurements`), or `api.measurements(path)`."
+    ),
+    "native_tables": (
+        "Name fewer quantities with `prefix`, or read them with `api.load_raw` "
+        "or the log in Python."
+    ),
+}
+_NARROWER_SIGNALS = (
+    "Name fewer signals with `prefix`, or read the values with `analyze_results` "
+    "(recipe `value`), or in Python with `api.load_raw(path, signals=[...])`, "
+    "which returns arrays."
+)
+
+
+def _bounded_rows(query: ResultsQuery, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """``rows`` whole, or ``view_too_large`` when there are more than the bound;
+    counted before a row is built."""
+    count = len(rows)
+    if count > RESULTS_VIEW_ROWS_BOUND:
+        fixes = _NARROWER_VIEW.get(query.view, _NARROWER_SIGNALS)
+        if query.job_id is not None:
+            fixes = f"{fixes[:-1]}, or pick one case with `case_id`."
+        raise _QueryError(
+            "view_too_large",
+            f"The {query.view} view holds {count:,} rows, more than the {RESULTS_VIEW_ROWS_BOUND:,} "
+            f"a results view is read whole into. {fixes}",
+        )
+    return _whole(rows)
+
+
+def _read_from(source: services.AnalysisSource) -> list[str]:
+    """The files a results answer was read from, which its pages are checked against."""
+    return [str(path) for path in (source.raw, source.log) if path]
 
 
 def _with_observations(
@@ -2945,7 +2757,7 @@ def _with_observations(
     return page
 
 
-async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -> dict[str, Any]:
+async def _results_page(query: ResultsQuery, state: SessionState) -> dict[str, Any]:
     log_view = query.view in ("measurements", "native_tables")
     if query.path is not None:
         source = await asyncio.to_thread(
@@ -2971,7 +2783,7 @@ async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -
             run, plot_index=query.plot_index or 0, dialect=query.dialect
         )
     if log_view:
-        return await _log_results_page(query, source, state, view)
+        return await _log_results_page(query, source, state)
     raw = await services.load_raw(source, state)
     descriptor = raw.descriptor
     prefix = _check_prefix(query.prefix)
@@ -2997,19 +2809,7 @@ async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -
 
         rows = await asyncio.to_thread(_TableRows, raw, traces)
     observations = await asyncio.to_thread(services.read_observations, source, raw)
-    identity = {
-        **query.model_dump(exclude={"cursor", "limit"}),
-        "snapshot_id": descriptor.snapshot_id,
-        "resolved_dialect": descriptor.dialect,
-    }
-    page = _paginate(
-        rows,
-        "results",
-        identity,
-        query.cursor,
-        (),
-        _View(limit=min(query.limit, view.limit), lean=view.lean, shrunk=view.shrunk),
-    )
+    page = await asyncio.to_thread(_bounded_rows, query, rows)
     data = {
         "snapshot_id": descriptor.snapshot_id,
         "plot_index": raw.plot_index,
@@ -3019,14 +2819,14 @@ async def _results_page(query: ResultsQuery, state: SessionState, view: _View) -
         query.view: page["items"],
     }
     return _with_observations(
-        {"data": data, "next_cursor": page["next_cursor"], "page": _page_meta(page, query.view)},
+        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(source)},
         observations,
     )
 
 
-async def _dispatch(query: Query, state: SessionState, view: _View) -> dict[str, Any]:
+async def _dispatch(query: Query, state: SessionState) -> dict[str, Any]:
     if isinstance(query, ResultsQuery):
-        return await _results_page(query, state, view)
+        return await _results_page(query, state)
     if isinstance(query, CapabilitiesQuery):
         wanted = set(query.fields) if query.fields is not None else None
         # Executables are identified only for a report that shows them. A
@@ -3050,25 +2850,25 @@ async def _dispatch(query: Query, state: SessionState, view: _View) -> dict[str,
             report = {key: value for key, value in report.items() if key in wanted}
         return {"data": report}
     if isinstance(query, SymbolsQuery):
-        return await _do_symbols(query, state, view)
+        return await _do_symbols(query, state)
     if isinstance(query, SymbolQuery):
         return await _do_symbol(query, state)
     if isinstance(query, NetQuery):
-        return await _do_net(query, state, view)
+        return await _do_net(query, state)
     if isinstance(query, ComponentsQuery):
-        return await _do_components(query, state, view)
+        return await _do_components(query, state)
     if isinstance(query, HierarchyQuery):
-        return await asyncio.to_thread(_hierarchy_page, query, state, view)
+        return await asyncio.to_thread(_hierarchy_page, query, state)
     if isinstance(query, ReferenceQuery):
-        return _do_reference(query, view, frozenset(state.tool_dispatch))
+        return _do_reference(query, frozenset(state.tool_dispatch))
     if isinstance(query, GuideQuery):
         return _do_guide(query, state)
     if isinstance(query, SimulatorDocsQuery):
-        return await asyncio.to_thread(_simulator_docs_page, query, state, view)
+        return await asyncio.to_thread(_simulator_docs_page, query, state)
     if isinstance(query, OpenInLtspiceQuery):
-        return await _do_open_in_ltspice(query, state, view)
+        return await _do_open_in_ltspice(query, state)
     # Exhaustive over the sealed union: ModelQuery is the only remaining member.
-    return await _do_model(query, state, view)
+    return await _do_model(query, state)
 
 
 _ERROR_SCHEMA: dict[str, Any] = {
