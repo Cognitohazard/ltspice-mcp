@@ -6,6 +6,7 @@ import asyncio
 import importlib
 import os
 import signal
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -277,10 +278,11 @@ def test_call_preserves_durable_result_when_interrupt_precedes_completion(
         api.close()
 
 
-@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
 def test_fork_child_replaces_stale_lease_while_parent_lock_is_held(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    if sys.platform == "win32":
+        pytest.skip("requires os.fork")
     _patch_stub_bootstrap(monkeypatch)
     parent_api = Api()
     lock_held = threading.Event()
@@ -326,6 +328,8 @@ def test_fork_child_replaces_stale_lease_while_parent_lock_is_held(
     assert not holder.is_alive()
 
     def reaped() -> tuple[int] | None:
+        if sys.platform == "win32":
+            raise RuntimeError("reaped: os.waitpid with WNOHANG, not on Windows")
         waited_pid, status = os.waitpid(child_pid, os.WNOHANG)
         return (status,) if waited_pid == child_pid else None
 

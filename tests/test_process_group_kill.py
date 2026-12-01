@@ -120,6 +120,8 @@ class Recorder:
 
     def diagnosis(self) -> str:
         """What the recorder, and the signals sent to it, show now."""
+        if sys.platform == "win32":
+            raise RuntimeError("Recorder.diagnosis: POSIX signals, not on Windows")
         status = self.process.poll()
         try:
             proc = psutil.Process(self.process.pid)
@@ -185,6 +187,8 @@ def _logged(recorder: Recorder, name: str, count: int) -> list[str]:
 def _delivered(recorder: Recorder) -> list[str]:
     """Every signal the recorder has been sent so far, read once it logged a
     SIGUSR2 sent now: a SIGUSR1 pending before it is logged no later."""
+    if sys.platform == "win32":
+        raise RuntimeError("_delivered: POSIX signals, not on Windows")
     sent = _signals(recorder.log).count("SIGUSR2") + 1
     os.kill(recorder.process.pid, signal.SIGUSR2)
     return _logged(recorder, "SIGUSR2", sent)
@@ -194,6 +198,8 @@ def test_a_pid_that_names_another_process_is_not_signalled(recorder: Recorder):
     """The leader exited and was reaped; the process holding a pid now is
     another one. Nothing is signalled through the leader's identity, whatever
     the pid names now."""
+    if os.name != "posix":  # for the type checker; pytestmark skips it first
+        pytest.skip("Windows has no process groups")
     leader = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
     started = child_start_marker(leader)
     assert started is not None
@@ -210,13 +216,11 @@ def test_a_pid_that_names_another_process_is_not_signalled(recorder: Recorder):
     assert _logged(recorder, "SIGUSR1", 1) == ["SIGUSR2", "SIGUSR1"]
 
 
-@pytest.mark.skipif(
-    sys.platform != "linux",
-    reason="the start marker of an exited, unreaped process is read from /proc",
-)
 def test_an_unreaped_leader_names_its_group_though_its_owner_liveness_is_absent(tmp_path: Path):
     """Until it is reaped, an exited leader holds its pid, so its group is still
     the one it led and what it left there is signalled."""
+    if sys.platform != "linux":
+        pytest.skip("the start marker of an exited, unreaped process is read from /proc")
     log, ready, recorder_pid = tmp_path / "signals", tmp_path / "ready", tmp_path / "recorder"
     leader = subprocess.Popen(
         [sys.executable, "-c", _LEADER, _RECORDER, str(log), str(ready), str(recorder_pid)],

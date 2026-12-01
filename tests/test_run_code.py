@@ -412,7 +412,6 @@ class TestLifetime:
             if child.is_running():
                 child.kill()
 
-    @pytest.mark.skipif(not POSIX, reason="Windows has no process groups to signal")
     async def test_a_worker_that_died_between_calls_is_not_signalled_by_its_pid(
         self, state: SessionState, monkeypatch: pytest.MonkeyPatch
     ):
@@ -420,6 +419,8 @@ class TestLifetime:
         give its pid, and the group id that is the same number, to another
         process. The next call replaces the worker and signals nothing by that
         pid: what the worker left in its group was stopped when it exited."""
+        if os.name == "nt":
+            pytest.skip("Windows has no process groups to signal")
         before = (await run(state, "1"))["worker_pid"]
         worker = worker_for(state)
         assert worker.process is not None
