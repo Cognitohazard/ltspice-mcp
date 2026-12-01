@@ -377,8 +377,8 @@ reply's `next` holds the first) to read the rest, sliced from the stored
 answer: nothing is evaluated again, so a page shows the rows as computed even
 if a source changed since. A page says `source_changed` when a source given by
 `path` changed since, with the call that gives the current answer, and
-`source_not_checked` when that could not be checked (the file is gone, or its
-metadata could not be read). A page holds only its list (`page_of`); read
+`source_not_checked` when that could not be checked (the file is gone, its
+metadata could not be read, or the answer was stored without stamps). A page holds only its list (`page_of`); read
 each other list from the first reply's `cut`. A cursor lasts as long as the stored answer
 (`result_set_ttl_hours`, 24 hours by default); after that, send the request
 again. `rows_not_shown` names, per recipe, the rows left out that carry a fact

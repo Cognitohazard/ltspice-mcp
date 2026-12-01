@@ -129,7 +129,7 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
-from ltspice_mcp.lib.presenter import RecordAt, SourceStamp, stamp_sources
+from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_scene import (
@@ -209,6 +209,7 @@ from ltspice_mcp.tools._base import (
     open_window_call,
     outcome_of,
     outcome_schema,
+    page_answer,
     path_denied_text,
     present_pages,
     present_reply,
@@ -3263,16 +3264,12 @@ def _answer_snapshot(args: VerifyCircuitInput, state: SessionState) -> dict[str,
     symbols, includes, libraries and export the findings also depend on are
     not in it, and a page's hint says so."""
     snapshot: dict[str, Any] = {"path": args.path}
-    path = sandboxed(args.path, state)
+    path, reference = _checked_files(args, state)
     if path is not None:
         snapshot["path"] = str(path)
         with contextlib.suppress(OSError):
             snapshot["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-    if args.compare is not None:
-        try:
-            reference = resolve_reference(args.compare.reference, state)
-        except PathSecurityError:
-            return snapshot
+    if reference is not None:
         if isinstance(reference, Path):
             with contextlib.suppress(OSError):
                 snapshot["reference_sha256"] = hashlib.sha256(reference.read_bytes()).hexdigest()
@@ -3401,9 +3398,8 @@ async def handle_verify_circuit(
     """
     if args.findings_cursor is not None:
         target = reply_target(state)
-        page = await read_page(args.findings_cursor, state, tool="verify_circuit", target=target)
-        # verify_circuit registers no record reader, so every page is stored.
-        assert not isinstance(page, RecordAt)
+        found = await read_page(args.findings_cursor, state, target=target)
+        page = page_answer(found, args.findings_cursor, tool="verify_circuit")
         assert page.page is not None
         _refuse_another_circuit(page.page.stored, args.path, state)
         return format_response(await present_pages([page], target=target))
@@ -3417,19 +3413,28 @@ async def handle_verify_circuit(
     )
 
 
+def _checked_files(
+    args: VerifyCircuitInput, state: SessionState
+) -> tuple[Path | None, Path | str | None]:
+    """The circuit a check of ``args`` reads and its compare reference (a
+    path, or the reference's text), as the sandbox resolves them: ``None``
+    for one it refuses, or no reference when none is compared. The one
+    resolution that both the answer's snapshot and its stamps read; the
+    check itself refuses what the sandbox refuses."""
+    circuit = sandboxed(args.path, state)
+    if args.compare is None:
+        return circuit, None
+    try:
+        return circuit, resolve_reference(args.compare.reference, state)
+    except PathSecurityError:
+        return circuit, None
+
+
 def _source_files(args: VerifyCircuitInput, state: SessionState) -> list[Path]:
     """The files a check of ``args`` reads that its pages check for a change:
-    the circuit and a compare reference given as a path. A path the sandbox
-    refuses is not stamped; the check itself refuses it."""
-    files = [named] if (named := sandboxed(args.path, state)) is not None else []
-    if args.compare is not None:
-        try:
-            reference = resolve_reference(args.compare.reference, state)
-        except PathSecurityError:
-            reference = None
-        if isinstance(reference, Path):
-            files.append(reference)
-    return files
+    the circuit and a compare reference given as a path."""
+    circuit, reference = _checked_files(args, state)
+    return [file for file in (circuit, reference) if isinstance(file, Path)]
 
 
 def _check_again(stored: StoredAnswer) -> str:

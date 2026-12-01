@@ -25,25 +25,46 @@ Stamp = tuple[int, int, int, int, int]
 ABSENT = "absent"
 
 
-def file_stamp(path: str) -> Stamp | str | None:
-    """``path``'s stamp, ``ABSENT`` when there is no such file, or None when
-    it cannot be stamped (its metadata cannot be read, or it is not a regular
-    file)."""
+def _stat(path: str) -> os.stat_result | str | None:
+    """``path``'s metadata if it is a regular file, ``ABSENT`` when there is
+    no such file, or None when it cannot be read or is no regular file."""
     try:
         info = os.stat(path)
     except FileNotFoundError:
         return ABSENT
     except OSError:
         return None
-    if not stat.S_ISREG(info.st_mode):
+    return info if stat.S_ISREG(info.st_mode) else None
+
+
+def file_stamp(path: str) -> Stamp | str | None:
+    """``path``'s stamp, ``ABSENT`` when there is no such file, or None when
+    it cannot be stamped (its metadata cannot be read, it is not a regular
+    file, or its change time cannot be read)."""
+    info = _stat(path)
+    if not isinstance(info, os.stat_result):
+        return info
+    changed = _change_time(path, info)
+    if changed is None:
         return None
-    if sys.platform == "win32":
-        changed = _windows_change_time(path)
-        if changed is None:
-            return None
-    else:
-        changed = info.st_ctime_ns
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, changed
+
+
+def content_stamp(path: str) -> tuple[int, int, int, int] | str | None:
+    """``path``'s device, inode, size and modification time, from one stat
+    and without the change time, so a filesystem that reports no change time
+    still stamps it; ``ABSENT`` and None as for :func:`file_stamp`."""
+    info = _stat(path)
+    if not isinstance(info, os.stat_result):
+        return info
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _change_time(path: str, info: os.stat_result) -> int | None:
+    """``path``'s change time in nanoseconds, or None when it cannot be read."""
+    if sys.platform == "win32":
+        return _windows_change_time(path)
+    return info.st_ctime_ns
 
 
 if sys.platform == "win32":

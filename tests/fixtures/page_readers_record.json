@@ -5775,6 +5775,804 @@
    "total": 3
   }
  ],
+ "jobs list cursor, limit 2": [
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+     "returned": 1,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c59.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+   "outcome": "complete",
+   "returned": 1,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  },
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>",
+     "offset": 1,
+     "returned": 2,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 3 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c58.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c57.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>",
+   "outcome": "complete",
+   "page_of": "/items",
+   "returned": 2,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  }
+ ],
+ "jobs list cursor, limit 50": [
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+     "returned": 1,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c59.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+   "outcome": "complete",
+   "returned": 1,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  },
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>",
+     "offset": 1,
+     "returned": 50,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c58.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c57.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c56.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c55.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c54.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c53.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c52.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c51.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c50.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c49.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c48.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c47.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c46.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c45.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c44.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c43.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c42.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c41.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c40.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c39.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c38.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c37.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c36.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c35.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c34.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c33.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c32.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c31.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c30.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c29.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c28.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c27.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c26.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c25.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c24.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c23.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c22.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c21.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c20.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c19.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c18.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c17.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c16.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c15.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c14.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c13.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c12.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c11.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c10.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c09.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>",
+   "outcome": "complete",
+   "page_of": "/items",
+   "returned": 50,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  }
+ ],
+ "jobs list cursor, limit None": [
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+     "returned": 1,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c59.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+   "outcome": "complete",
+   "returned": 1,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  },
+  {
+   "action": "list",
+   "cut": {
+    "/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>",
+     "offset": 1,
+     "returned": 50,
+     "total": 60
+    }
+   },
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c58.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c57.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c56.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c55.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c54.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c53.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c52.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c51.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c50.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c49.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c48.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c47.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c46.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c45.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c44.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c43.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c42.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c41.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c40.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c39.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c38.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c37.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c36.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c35.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c34.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c33.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c32.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c31.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c30.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c29.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c28.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c27.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c26.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c25.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c24.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c23.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c22.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c21.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c20.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c19.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c18.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c17.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c16.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c15.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c14.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c13.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c12.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c11.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c10.cir",
+     "recent_jobs_total": 0
+    },
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c09.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "next_cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>",
+   "outcome": "complete",
+   "page_of": "/items",
+   "returned": 50,
+   "stored_answer": {
+    "id": "<id:1>",
+    "path": "<store>/results/<id:1>.json",
+    "snapshot": {
+     "action": "list",
+     "circuit": ""
+    }
+   },
+   "total": 60,
+   "truncated": true
+  }
+ ],
  "jobs runs cursor, run_fields None": [
   {
    "action": "runs",

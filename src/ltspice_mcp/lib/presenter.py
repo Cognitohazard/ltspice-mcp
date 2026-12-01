@@ -63,7 +63,7 @@ from ltspice_mcp.lib import now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.cursor_codec import CursorError, canonical_hash
 from ltspice_mcp.lib.cursor_codec import decode_cursor as _decode_body
 from ltspice_mcp.lib.cursor_codec import encode_cursor as _encode_body
-from ltspice_mcp.lib.file_stamp import ABSENT, file_stamp
+from ltspice_mcp.lib.file_stamp import ABSENT, content_stamp
 from ltspice_mcp.lib.observability import emit_store_event
 from ltspice_mcp.lib.reply_cuts import ITEMS, schema_lists
 from ltspice_mcp.lib.response_budget import append_hint, estimate_tokens
@@ -126,8 +126,9 @@ class StoredAnswer:
     not_kept: str | None = None
     #: The files the answer was computed from, as each stood then
     #: (:func:`stamp_sources`): kept in its file, never sent, and compared by
-    #: a page of it (:func:`check_sources`).
-    stamps: tuple[SourceStamp, ...] = ()
+    #: a page of it (:func:`check_stamps`); ``None`` when its file holds
+    #: none, as one written by a release that kept no stamps.
+    stamps: tuple[SourceStamp, ...] | None = ()
 
     def as_reply(self) -> dict[str, Any]:
         """The ``stored_answer`` field a reply carries."""
@@ -154,9 +155,9 @@ def stamp_sources(paths: Iterable[str | Path]) -> tuple[SourceStamp, ...]:
     did not check it."""
     stamps: list[SourceStamp] = []
     for path in dict.fromkeys(str(path) for path in paths):
-        stamp = file_stamp(path)
+        stamp = content_stamp(path)
         if isinstance(stamp, tuple):
-            stamps.append((path, *stamp[:4]))
+            stamps.append((path, *stamp))
         elif stamp is None:
             stamps.append((path, *UNSTAMPED))
     return tuple(stamps)
@@ -179,11 +180,20 @@ def _stamp_moment(mtime_ns: int) -> str:
     return datetime.fromtimestamp(mtime_ns / 1e9, UTC).isoformat(timespec="seconds")
 
 
-def check_stamps(stamps: Iterable[SourceStamp]) -> SourceCheck:
+def check_stamps(stamps: Iterable[SourceStamp] | None) -> SourceCheck:
     """Whether each stamped file is as it was: one stat each. A file whose
     device, inode, size or modification time moved changed; one that is gone,
     whose metadata cannot be read, or that could not be stamped was not
-    checked. Both are said when both happened."""
+    checked. Both are said when both happened. ``None``, an answer stored
+    without stamps, is not checked."""
+    if stamps is None:
+        return SourceCheck(
+            reason="not_stamped",
+            unchecked_detail=(
+                "Whether the files this answer was computed from changed was not checked: "
+                "it was stored without stamps."
+            ),
+        )
     changed: list[str] = []
     said: list[str] = []
     unchecked: tuple[str, str, str] | None = None
@@ -195,14 +205,14 @@ def check_stamps(stamps: Iterable[SourceStamp]) -> SourceCheck:
                 "its metadata could not be read when the answer was computed",
             )
             continue
-        stamp = file_stamp(path)
+        stamp = content_stamp(path)
         if stamp == ABSENT:
             unchecked = unchecked or (path, "gone", "it is gone")
             continue
         if not isinstance(stamp, tuple):
             unchecked = unchecked or (path, "unreadable", "its metadata could not be read")
             continue
-        if list(stamp[:4]) != was:
+        if list(stamp) != was:
             changed.append(path)
             said.append(
                 f"{path} changed (it was {was[2]} bytes, modified {_stamp_moment(was[3])}; "
@@ -285,11 +295,9 @@ class Presented:
 #: reply. Called on each candidate, so what it adds is measured.
 Annotate = Callable[[dict[str, Any], Mapping[str, ListCut], StoredAnswer | None, str | None], None]
 
-#: Says, once, that a reply went out over its target: ``(reply, size, target,
-#: cut)``, where ``cut`` names every list the reply cut by its global pointer
-#: (empty when it cut none). Called on the reply sent, after the cut, only
-#: when it is still over.
-Over = Callable[[dict[str, Any], int, int, Mapping[str, ListCut]], None]
+#: Says, once, that a reply went out over its target: ``(reply, size, target)``.
+#: Called on the reply sent, after the cut, only when it is still over.
+Over = Callable[[dict[str, Any], int, int], None]
 
 
 # ---------------------------------------------------------------------------
@@ -444,32 +452,11 @@ def cuttable_lists(answer: Mapping[str, Any], schema: Mapping[str, Any]) -> list
 
 
 def _with_lists(answer: dict[str, Any], lists: Mapping[str, list[Any] | None]) -> dict[str, Any]:
-    """``answer`` with the list at each pointer replaced, or removed for None,
-    copying only the containers on the way to each, lists included (an
-    answer of a batch sits at an entry of a list)."""
-    reply = dict(answer)
-    for pointer, value in lists.items():
-        parts = _segments(pointer)
-        node: Any = reply
-        for part in parts[:-1]:
-            child = node[int(part)] if isinstance(node, list) else node[part]
-            copied = list(child) if isinstance(child, list) else dict(child)
-            if isinstance(node, list):
-                node[int(part)] = copied
-            else:
-                node[part] = copied
-            node = copied
-        last = parts[-1]
-        if isinstance(node, list):
-            if value is None:
-                node.pop(int(last))
-            else:
-                node[int(last)] = value
-        elif value is None:
-            node.pop(last, None)
-        else:
-            node[last] = value
-    return reply
+    """``answer`` with the list at each pointer replaced, or removed for None
+    (:func:`_with_values`)."""
+    return _with_values(
+        answer, {pointer: _REMOVED if value is None else value for pointer, value in lists.items()}
+    )
 
 
 def _without(reply: dict[str, Any], pointers: Iterable[str]) -> dict[str, Any]:
@@ -682,8 +669,7 @@ def _store_answer(
     modification time, after a sweep when one is due, then hold the stored
     answers to ``max_stored_mb`` (:func:`_hold_to_limit`). The time is set on
     the temp before the rename, so the file is never at its path with a
-    time a sweep reads as expired. The file's access time is then set to its
-    creation, which the limit reads."""
+    time a sweep reads as expired."""
     _sweep_if_due(store)
     created = now()
     expires = created + timedelta(hours=ttl_hours)
@@ -698,37 +684,34 @@ def _store_answer(
             created_at=created.isoformat(),
             expires_at=expires.isoformat(),
             snapshot=stored.snapshot,
-            stamps=[list(stamp) for stamp in stored.stamps],
+            stamps=[list(stamp) for stamp in stored.stamps or ()],
             answer=stored.answer,
         ),
         mtime=expires.timestamp(),
     )
-    with contextlib.suppress(OSError):
-        os.utime(stored.path, (created.timestamp(), expires.timestamp()))
     if max_stored_mb is not None:
-        _hold_to_limit(store, max_stored_mb)
+        _hold_to_limit(store, max_stored_mb, ttl_hours)
 
 
 #: When each store last said it stayed over its limit, by its folder.
 _SAID_OVER_LIMIT: dict[str, float] = {}
 
 
-def _hold_to_limit(store: Store, max_stored_mb: float) -> None:
+def _hold_to_limit(store: Store, max_stored_mb: float, ttl_hours: float) -> None:
     """Remove stored answers, the earliest to expire first (a file's
     modification time), while together they hold more than ``max_stored_mb``:
     one directory scan, a stat per file and an unlink per removal, reading
     none.
 
-    An answer whose access time is within the last :data:`SWEEP_INTERVAL_S`
-    stays, so a reply that just gave its cursor (in this process or another
-    one sharing the store) can be read. The access time is the file's
-    creation (:func:`_store_answer`), or a later read of it where the
-    filesystem records reads; unlike its expiry less a time-to-live, it does
-    not depend on the time-to-live of the process that wrote it. When what
-    stays is still over the limit, the event ``stored_answers_over_limit``
-    says so, once per sweep interval."""
+    An answer stored within the last :data:`SWEEP_INTERVAL_S` stays, so a
+    reply that just gave its cursor (in this process or another one sharing
+    the store) can be read. An answer was stored at its expiry less
+    ``ttl_hours``, the time-to-live in force now: one stored under another
+    time-to-live is taken to be older when that one was shorter, and younger
+    when it was longer. When what stays is still over the limit, the event
+    ``stored_answers_over_limit`` says so, once per sweep interval."""
     limit = max_stored_mb * 1_000_000
-    files: list[tuple[float, float, int, str]] = []
+    files: list[tuple[float, int, str]] = []
     try:
         with os.scandir(store.results_dir) as entries:
             for entry in entries:
@@ -738,19 +721,19 @@ def _hold_to_limit(store: Store, max_stored_mb: float) -> None:
                     info = entry.stat()
                 except OSError:
                     continue
-                files.append((info.st_mtime, info.st_atime, info.st_size, entry.path))
+                files.append((info.st_mtime, info.st_size, entry.path))
     except OSError:
         return
-    total = sum(size for _mtime, _atime, size, _path in files)
+    total = sum(size for _expires, size, _path in files)
     if total <= limit:
         return
     moment = now().timestamp()
-    young = moment - SWEEP_INTERVAL_S
+    young = moment - SWEEP_INTERVAL_S + ttl_hours * 3600
     left = len(files)
-    for _mtime, atime, size, path in sorted(files):
+    for expires, size, path in sorted(files):
         if total <= limit:
             break
-        if atime > young:
+        if expires > young:
             continue
         try:
             os.unlink(path)
@@ -1047,9 +1030,14 @@ def _thin(
     return at(points if points is not None else low)
 
 
+#: A value :func:`_with_values` removes the field at its pointer for.
+_REMOVED: Final = object()
+
+
 def _with_values(answer: dict[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
-    """``answer`` with the value at each pointer replaced, copying the
-    containers on the way to each (lists included)."""
+    """``answer`` with the value at each pointer replaced, or the field
+    removed for ``_REMOVED``, copying only the containers on the way to each,
+    lists included (an answer of a batch sits at an entry of a list)."""
     reply = dict(answer)
     for pointer, value in values.items():
         parts = _segments(pointer)
@@ -1062,10 +1050,16 @@ def _with_values(answer: dict[str, Any], values: Mapping[str, Any]) -> dict[str,
             else:
                 node[part] = copied
             node = copied
+        last = parts[-1]
         if isinstance(node, list):
-            node[int(parts[-1])] = value
+            if value is _REMOVED:
+                node.pop(int(last))
+            else:
+                node[int(last)] = value
+        elif value is _REMOVED:
+            node.pop(last, None)
         else:
-            node[parts[-1]] = value
+            node[last] = value
     return reply
 
 
@@ -1162,7 +1156,7 @@ def _present_lists(
     size = _size(reply)
     made = cuts(keep)
     if size > target and over is not None:
-        over(reply, size, target, made)
+        over(reply, size, target)
     return Presented(reply, made, placed[0].stored if placed else None, size, target)
 
 
@@ -1345,7 +1339,7 @@ def present_many(
         size = _size(document) if target is not None else 0
         if target is not None and size > target and over is not None:
             document = dict(document)
-            over(document, size, target, {})
+            over(document, size, target)
         return Presented(document, {}, None, size, target)
     shown = presented(document, thinned)
     if thinned:
@@ -1529,7 +1523,42 @@ class RecordAt:
     offset: int
 
 
-def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str], refused: str) -> RecordAt:
+@dataclass(frozen=True)
+class Unread:
+    """Why a cursor reads nothing: it is no cursor a registered reader reads
+    (``not_a_cursor``), or its stored answer ``answer_id`` is gone, cannot be
+    read (``unreadable``, with ``detail``) or was written in a form this
+    release does not read (``not_readable``). :func:`refused` says it in the
+    words of the tool the cursor was given to."""
+
+    why: str
+    answer_id: str = ""
+    detail: str = ""
+
+
+NOT_A_CURSOR: Final = Unread("not_a_cursor")
+
+
+def refused(text: str, unread: Unread, *, returned_by: str, gone: str) -> InvalidCursorError:
+    """The refusal of a cursor ``text`` that reads nothing for a call: a
+    cursor that is not one ``returned_by`` returned is named as such
+    (:func:`_refusal`); a gone or unreadable stored answer says so and adds
+    ``gone``, how the call gets a fresh answer."""
+    if unread.why == "gone":
+        return InvalidCursorError(
+            f"The stored answer {unread.answer_id} is gone: it expired or was removed. {gone}",
+            show_hint=False,
+        )
+    if unread.why == "unreadable":
+        return InvalidCursorError(
+            f"The stored answer {unread.answer_id} cannot be read: {unread.detail}. {gone}"
+        )
+    if unread.why == "not_readable":
+        return InvalidCursorError(f"The stored answer {unread.answer_id} is not readable here. {gone}")
+    return InvalidCursorError(_refusal(text, returned_by))
+
+
+def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str]) -> RecordAt | Unread:
     kind, key, offset = body.get("record"), body.get("key"), body.get("offset")
     if not (
         kind in kinds
@@ -1538,16 +1567,31 @@ def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str], refused: str) -
         and type(offset) is int
         and offset >= 0
     ):
-        raise InvalidCursorError(refused)
+        return NOT_A_CURSOR
     assert isinstance(kind, str)
     return RecordAt(Record(kind, key), offset)
 
 
-def _decoded(text: str, refused: str) -> dict[str, Any]:
+def open_cursor(
+    text: str,
+    *,
+    store: Store,
+    schemas: Mapping[str, Mapping[str, Any]],
+    records: AbstractSet[str],
+) -> tuple[StoredAnswer, str, int] | RecordAt | Unread:
+    """What a cursor reads, decoded once: a stored answer of one of the tools
+    of ``schemas`` with its list's pointer and offset, the list being one its
+    tool's schema lets be cut (the codec's checksum is no secret, so any body
+    decodes); or, for a record cursor of one of ``records``, where it reads on
+    in that record; or, for anything else, why it reads nothing. The caller
+    checks the cursor is one it reads (:func:`refused`)."""
     try:
-        return _decode_body(text)
+        body = _decode_body(text)
     except CursorError:
-        raise InvalidCursorError(refused) from None
+        return NOT_A_CURSOR
+    if "record" in body:
+        return _record_at(body, records)
+    return _open_stored(body, schemas, store=store)
 
 
 def open_record(text: str, *, kind: str) -> tuple[str, int]:
@@ -1556,29 +1600,32 @@ def open_record(text: str, *, kind: str) -> tuple[str, int]:
     ``InvalidCursorError`` for anything else: a cursor this module did not
     write, a stored answer's cursor, or a cursor for another kind of record.
     """
-    refused = _refusal(text, "this action")
-    at = _record_at(_decoded(text, refused), {kind}, refused)
+    try:
+        at = _record_at(_decode_body(text), {kind})
+    except CursorError:
+        at = NOT_A_CURSOR
+    if isinstance(at, Unread):
+        raise refused(text, at, returned_by="this action", gone="")
     return at.record.key, at.offset
 
 
-def open_cursor(
-    text: str,
-    schema: Mapping[str, Any],
-    *,
-    tool: str,
-    store: Store,
-    gone: str,
-    records: AbstractSet[str] = frozenset(),
-) -> tuple[StoredAnswer, str, int] | RecordAt:
-    """What a cursor ``tool`` returned reads, decoded once: a stored answer
-    with its list's pointer and offset (:func:`open_page`), or, for a record
-    cursor of one of ``records``, where it reads on in that record.
-    ``InvalidCursorError`` as :func:`open_page` gives it."""
-    refused = _refusal(text, "this tool")
-    body = _decoded(text, refused)
-    if "record" in body:
-        return _record_at(body, records, refused)
-    return _open_stored(body, refused, schema, tool=tool, store=store, gone=gone)
+def open_page(
+    text: str, schema: Mapping[str, Any], *, tool: str, store: Store, gone: str
+) -> tuple[StoredAnswer, str, int]:
+    """The stored answer a cursor of ``tool`` reads, with its list's pointer
+    and offset (:func:`open_cursor`).
+
+    ``InvalidCursorError`` for a cursor this module did not write, one for
+    another tool's answer, one naming a list ``schema`` does not let be cut,
+    and one whose stored answer has expired or is missing, which says so and
+    adds ``gone``: how to get a fresh answer.
+    """
+    found = open_cursor(text, store=store, schemas={tool: schema}, records=frozenset())
+    if isinstance(found, RecordAt):
+        found = NOT_A_CURSOR
+    if isinstance(found, Unread):
+        raise refused(text, found, returned_by="this tool", gone=gone)
+    return found
 
 
 def _refusal(text: str, returned_by: str) -> str:
@@ -1612,11 +1659,13 @@ def _is_view_cursor(text: str) -> bool:
     return isinstance(body.get("kind"), str) and ("offset" in body or "offsets" in body)
 
 
-def _read_stamps(value: object) -> tuple[SourceStamp, ...]:
-    """The stamps a stored answer's file holds; an entry of another shape
-    (a file written by another release) is left out, so it is not checked."""
+def _read_stamps(value: object) -> tuple[SourceStamp, ...] | None:
+    """The stamps a stored answer's file holds: ``None`` when it holds none
+    (a file written by a release that kept no stamps), so its pages say they
+    did not check; an entry of another shape is left out, so it is not
+    checked."""
     if not isinstance(value, list):
-        return ()
+        return None
     return tuple(
         (entry[0], *entry[1:])
         for entry in value
@@ -1627,30 +1676,12 @@ def _read_stamps(value: object) -> tuple[SourceStamp, ...]:
     )
 
 
-def open_page(
-    text: str, schema: Mapping[str, Any], *, tool: str, store: Store, gone: str
-) -> tuple[StoredAnswer, str, int]:
-    """The stored answer a cursor reads, with its list's pointer and offset.
-
-    ``InvalidCursorError`` for a cursor this module did not write, one for
-    another tool's answer, one naming a list ``schema`` does not let be cut
-    (the codec's checksum is no secret, so any body decodes), and one whose
-    stored answer has expired or is missing, which says so and adds
-    ``gone``: how to get a fresh answer.
-    """
-    refused = _refusal(text, "this tool")
-    return _open_stored(_decoded(text, refused), refused, schema, tool=tool, store=store, gone=gone)
-
-
 def _open_stored(
     body: Mapping[str, Any],
-    refused: str,
-    schema: Mapping[str, Any],
+    schemas: Mapping[str, Mapping[str, Any]],
     *,
-    tool: str,
     store: Store,
-    gone: str,
-) -> tuple[StoredAnswer, str, int]:
+) -> tuple[StoredAnswer, str, int] | Unread:
     answer_id, pointer, offset = body.get("answer"), body.get("list"), body.get("offset")
     if not (
         is_stored_answer_id(answer_id)
@@ -1659,27 +1690,26 @@ def _open_stored(
         and type(offset) is int
         and offset >= 0
     ):
-        raise InvalidCursorError(refused)
+        return NOT_A_CURSOR
     assert isinstance(answer_id, str)
     path = store.stored_answer(answer_id)
-    missing = f"The stored answer {answer_id} is gone: it expired or was removed. {gone}"
     try:
         data = json.loads(read_text_file(path))
     except FileNotFoundError:
-        raise InvalidCursorError(missing, show_hint=False) from None
+        return Unread("gone", answer_id)
     except (OSError, ValueError) as exc:
-        raise InvalidCursorError(
-            f"The stored answer {answer_id} cannot be read: {exc}. {gone}"
-        ) from None
+        return Unread("unreadable", answer_id, str(exc))
     if not accept(data, path, kind=KIND_STORED_ANSWER, log=logger):
-        raise InvalidCursorError(f"The stored answer {answer_id} is not readable here. {gone}")
+        return Unread("not_readable", answer_id)
     if _expired(data):
         with contextlib.suppress(OSError):
             path.unlink()
-        raise InvalidCursorError(missing, show_hint=False)
-    answer, snapshot = data.get("answer"), data.get("snapshot")
-    if data.get("tool") != tool or not isinstance(answer, dict):
-        raise InvalidCursorError(refused)
+        return Unread("gone", answer_id)
+    tool, answer, snapshot = data.get("tool"), data.get("answer"), data.get("snapshot")
+    schema = schemas.get(tool) if isinstance(tool, str) else None
+    if schema is None or not isinstance(answer, dict):
+        return NOT_A_CURSOR
+    assert isinstance(tool, str)
     stored = StoredAnswer(
         answer_id,
         path,
@@ -1694,5 +1724,5 @@ def _open_stored(
         or not isinstance(whole, list)
         or offset >= len(whole)
     ):
-        raise InvalidCursorError(refused)
+        return NOT_A_CURSOR
     return stored, pointer, offset

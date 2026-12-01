@@ -7,7 +7,7 @@ import contextvars
 import hashlib
 import logging
 import math
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import wraps
 from pathlib import Path
@@ -322,8 +322,18 @@ class _PageReader:
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck]
 
 
+@dataclass(frozen=True)
+class RecordPage:
+    """A record cursor :func:`read_page` read: where it reads on (``at``), and
+    ``page``, the function its kind registered that gives the page from there
+    (:func:`register_record_reader`)."""
+
+    at: presenter.RecordAt
+    page: Callable[..., Awaitable[dict[str, Any]]]
+
+
 _PAGE_READERS: dict[str, _PageReader] = {}
-_RECORD_READERS: dict[str, str] = {}
+_RECORD_READERS: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {}
 
 
 def _check_stamps(stored: presenter.StoredAnswer) -> presenter.SourceCheck:
@@ -355,57 +365,61 @@ def register_page_reader(
     _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources)
 
 
-def register_record_reader(kind: str, *, tool: str) -> None:
-    """Register, once at import, that ``tool`` reads the record cursors of
-    ``kind``: :func:`read_page` gives the tool where such a cursor reads on,
-    and the tool reads the record, as it stands, itself."""
+def register_record_reader(kind: str, *, page: Callable[..., Awaitable[dict[str, Any]]]) -> None:
+    """Register, once at import, ``page``: the function that gives a page of a
+    record of ``kind`` from where a cursor reads on. The record is read, as
+    it stands, by ``page``; :func:`read_page` gives it with the cursor's
+    place (:class:`RecordPage`)."""
     if kind in _RECORD_READERS:
         raise RuntimeError(f"a record reader for {kind!r} is already registered")
-    _RECORD_READERS[kind] = tool
+    _RECORD_READERS[kind] = page
 
 
 async def read_page(
     cursor: str,
     state: SessionState,
     *,
-    tool: str,
     target: int | None,
+    # Only for the old ``cursor`` argument of ``jobs(action="list")``, whose
+    # call's ``limit`` holds the page; it leaves with that argument.
     cap: int | None = None,
-) -> presenter.Answer | presenter.RecordAt:
-    """What a cursor ``tool`` returned reads, decoded once: a page of a stored
-    answer, as the answer :func:`present_pages` places, or, for a record
-    cursor of a kind ``tool`` registered, where it reads on in the record.
+) -> presenter.Answer | RecordPage | presenter.Unread:
+    """What a cursor reads, decoded once and read by the reader of what it
+    names: a page of a stored answer of the tool that stored it, as the
+    answer :func:`present_pages` places; for a record cursor, the page
+    function its kind registered, with where it reads on; or why it reads
+    nothing. The caller checks that the cursor is one it reads
+    (:func:`page_answer`, :func:`record_page_of`).
 
     A page is served until its answer expires or is removed. It states at its
     root whether the files its answer was computed from changed
     (``source_changed``) or could not be checked (``source_not_checked``),
     with the call that gives the current answer. ``target`` is the reply's
-    target, which a list's cap may depend on; ``cap``, when given, holds the
-    page to that many entries instead. ``InvalidCursorError`` for anything
-    else, as ``presenter.open_cursor`` gives it."""
-    reader = _PAGE_READERS.get(tool)
-    if reader is None:
-        raise RuntimeError(f"no page reader is registered for {tool!r}")
-    records = frozenset(kind for kind, owner in _RECORD_READERS.items() if owner == tool)
+    target, which a list's cap may depend on."""
 
-    def opened() -> presenter.Answer | presenter.RecordAt:
+    def opened() -> presenter.Answer | RecordPage | presenter.Unread:
         # The stored answer is read, and its sources checked, off the loop.
         found = presenter.open_cursor(  # noqa: TID251 - read_page is the one reader of cursors
-            cursor, reader.schema, tool=tool, store=state.store, gone=reader.gone, records=records
+            cursor,
+            store=state.store,
+            schemas={tool: reader.schema for tool, reader in _PAGE_READERS.items()},
+            records=_RECORD_READERS.keys(),
         )
-        if isinstance(found, presenter.RecordAt):
+        if isinstance(found, presenter.Unread):
             return found
+        if isinstance(found, presenter.RecordAt):
+            return RecordPage(found, _RECORD_READERS[found.record.kind])
         stored, pointer, offset = found
+        reader = _PAGE_READERS[stored.tool]
         annotate, apart = reader.annotate(stored)
-        if cap is None and reader.caps is not None:
+        held = cap
+        if held is None and reader.caps is not None:
             held = reader.caps(stored, target).get(pointer)
-        else:
-            held = cap
         source = presenter.source_fields(reader.sources(stored), reader.again(stored))
         return presenter.Answer(
             "",
             reader.schema,
-            tool,
+            stored.tool,
             stored.snapshot,
             annotate,
             None,
@@ -415,6 +429,29 @@ async def read_page(
         )
 
     return await asyncio.to_thread(opened)
+
+
+def page_answer(
+    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, tool: str
+) -> presenter.Answer:
+    """The page of ``tool``'s stored answer that :func:`read_page` found for
+    ``cursor``; ``InvalidCursorError`` for anything else, a gone or unreadable
+    stored answer saying how ``tool`` gives a fresh answer."""
+    if isinstance(found, presenter.Answer) and found.tool == tool:
+        return found
+    unread = found if isinstance(found, presenter.Unread) else presenter.NOT_A_CURSOR
+    raise presenter.refused(cursor, unread, returned_by="this tool", gone=_PAGE_READERS[tool].gone)
+
+
+def record_page_of(
+    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, kind: str
+) -> RecordPage:
+    """The record cursor of ``kind`` that :func:`read_page` found for
+    ``cursor``; ``InvalidCursorError`` for anything else, as a cursor this
+    action did not return."""
+    if isinstance(found, RecordPage) and found.at.record.kind == kind:
+        return found
+    raise presenter.refused(cursor, presenter.NOT_A_CURSOR, returned_by="this action", gone="")
 
 
 async def present_pages(
@@ -526,33 +563,21 @@ class JobAnswerParts:
     short_route: str
 
 
-def say_over_target(
-    reply: dict[str, Any],
-    size: int,
-    target: int,
-    cut: Mapping[str, ListCut] | None = None,
-    *,
-    more: str = "",
-) -> None:
+def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str = "") -> None:
     """Say once that a reply went out over its target, what it cut, and
-    ``more`` (``response_budget.over_target_observation``). ``cut`` is every
-    list the presenter cut, by its pointer in the whole reply, so a list cut
-    inside a batch entry is named too; without it, the reply's own ``cut``.
-    The reply's ``observations`` list is replaced, not extended, so the answer
-    it was cut from keeps its own."""
-    if cut is not None:
-        held = {pointer: (entry.returned, entry.total) for pointer, entry in cut.items()}
-    else:
-        own = reply.get("cut")
-        held = (
-            {
-                pointer: (entry["returned"], entry["total"])
-                for pointer, entry in own.items()
-                if isinstance(entry, dict)
-            }
-            if isinstance(own, dict)
-            else {}
-        )
+    ``more`` (``response_budget.over_target_observation``). The reply's
+    ``observations`` list is replaced, not extended, so the answer it was cut
+    from keeps its own."""
+    cut = reply.get("cut")
+    held = (
+        {
+            pointer: (entry["returned"], entry["total"])
+            for pointer, entry in cut.items()
+            if isinstance(entry, dict)
+        }
+        if isinstance(cut, dict)
+        else {}
+    )
     if "runs_not_shown" in reply:
         # Never cut, so part of what the target could not hold.
         more = " ".join(
@@ -758,7 +783,7 @@ SOURCE_NOT_CHECKED_SCHEMA: dict[str, Any] = {
     "properties": {
         "reason": {
             "type": "string",
-            "enum": ["gone", "window_closed", "unreadable", "bridge_unavailable"],
+            "enum": ["gone", "window_closed", "unreadable", "bridge_unavailable", "not_stamped"],
         },
         "detail": {"type": "string"},
     },

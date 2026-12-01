@@ -71,7 +71,6 @@ from ltspice_mcp.lib.presenter import (
     Annotate,
     Answer,
     ListCut,
-    RecordAt,
     Series,
     SourceStamp,
     StoredAnswer,
@@ -149,6 +148,7 @@ from ltspice_mcp.tools._base import (
     check_runs,
     format_response,
     outcome_of,
+    page_answer,
     page_schema,
     present_pages,
     presented,
@@ -1031,6 +1031,21 @@ def _unresolved_source(
     return row
 
 
+def _resolve_imported(
+    source: AnalyzeSourceInput, state: SessionState
+) -> services.AnalysisSource:
+    """The files a ``path`` source names and is read with: the one
+    resolution that both the evaluation reads and the answer's pages stamp."""
+    assert source.path is not None
+    return services.resolve_analysis_source(
+        state,
+        raw_file=None if source.is_log else source.path,
+        log_file=source.path if source.is_log else None,
+        plot_index=source.plot_index or 0,
+        dialect=source.dialect,
+    )
+
+
 async def _resolve_sources(
     inputs: list[AnalyzeSourceInput], state: SessionState, *, summary_only: bool = False
 ) -> tuple[list[_ResolvedRun], list[dict[str, Any]], dict[str, str | None], list[Observation]]:
@@ -1055,14 +1070,7 @@ async def _resolve_sources(
             if 0 not in requested_indices:
                 continue
             try:
-                resolved = await asyncio.to_thread(
-                    services.resolve_analysis_source,
-                    state,
-                    raw_file=None if source_input.is_log else imported_path,
-                    log_file=imported_path if source_input.is_log else None,
-                    plot_index=source_input.plot_index or 0,
-                    dialect=source_input.dialect,
-                )
+                resolved = await asyncio.to_thread(_resolve_imported, source_input, state)
             except (LTSpiceMCPError, OSError) as exc:
                 missing.append(_unresolved_source(source_input.label, 0, exc, state))
                 continue
@@ -4817,18 +4825,25 @@ async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.Call
     sliced from the stored answer. Nothing is evaluated, so a page is never
     refused or emptied because a source moved: it carries the snapshot of the
     sources its answer was computed from and says whether they changed since."""
-    by_page = args.continuation is None
     if args.continuation is not None:
         cursor = args.continuation.cursor
     else:
         assert args.include.per_run is not None and args.include.per_run.cursor is not None
         cursor = args.include.per_run.cursor
     target = resolve_response_budget(args.budget, state).tokens
-    page = await read_page(cursor, state, tool=TOOL, target=target)
-    # analyze_results registers no record reader, so every page is stored.
-    assert not isinstance(page, RecordAt)
+    page = page_answer(await read_page(cursor, state, target=target), cursor, tool=TOOL)
     assert page.page is not None
-    stored = page.page.stored
+    _refuse_another_request(args, page.page.stored)
+    return format_response(
+        await present_pages([page], target=target, over=say_over_target, series=SERIES)
+    )
+
+
+def _refuse_another_request(args: AnalyzeResultsInput, stored: StoredAnswer) -> None:
+    """Refuse a cursor that reads the answer to another request than ``args``:
+    a ``continue`` call's ``result_set_id`` or the request it echoes, or the
+    whole request a ``per_run`` cursor is sent with, against the stored one."""
+    by_page = args.continuation is None
     if args.continuation is not None and (
         args.continuation.result_set_id != stored.answer.get("result_set_id")
     ):
@@ -4851,9 +4866,6 @@ async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.Call
                 "included) differ from it. Send the request that gave the cursor, "
                 "or send this one without a cursor to evaluate it."
             )
-    return format_response(
-        await present_pages([page], target=target, over=say_over_target, series=SERIES)
-    )
 
 
 register_page_reader(
@@ -4968,13 +4980,7 @@ def _source_stamps(args: AnalyzeResultsInput, state: SessionState) -> tuple[Sour
         if source.path is None:
             continue
         try:
-            resolved = services.resolve_analysis_source(
-                state,
-                raw_file=None if source.is_log else source.path,
-                log_file=source.path if source.is_log else None,
-                plot_index=source.plot_index or 0,
-                dialect=source.dialect,
-            )
+            resolved = _resolve_imported(source, state)
         except (LTSpiceMCPError, OSError):
             continue
         files.extend(

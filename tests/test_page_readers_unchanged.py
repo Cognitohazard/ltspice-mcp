@@ -299,3 +299,24 @@ async def test_a_run_receipt_cut_over_its_rows_is_the_recorded_one(
     assert receipt["status"] == "completed"
     assert receipt["cut"]["/runs/items"]["returned"] == 50
     _check("run_experiments receipt", state_with_sim, [receipt])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [2, 50, None])
+async def test_a_jobs_list_cursor_page_held_by_its_call_or_by_default_is_the_recorded_one(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch, limit: int | None
+):
+    """A list cursor's page holds as many groups as its own call's limit, or
+    the default page size when the call sends none."""
+    state_no_sim.config.default_budget = 0
+    monkeypatch.setenv("LTSPICE_MCP_HOME", str(state_no_sim.working_dir / "recent-state"))
+    for index in range(60):
+        circuit = state_no_sim.working_dir / f"c{index:02d}.cir"
+        circuit.write_text(_GRID_DECK)
+        recent.touch(circuit, cap=100)
+    first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
+    held: dict[str, Any] = {} if limit is None else {"limit": limit}
+    page = await dispatched(
+        state_no_sim, "jobs", action="list", cursor=first["cut"]["/items"]["next"], **held
+    )
+    _check(f"jobs list cursor, limit {limit}", state_no_sim, [first, page])

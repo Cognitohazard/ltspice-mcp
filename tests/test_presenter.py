@@ -407,7 +407,7 @@ def test_a_reply_over_its_target_says_so_once(tmp_path):
         snapshot={},
         store=_store(tmp_path),
         ttl_hours=1.0,
-        over=lambda reply, size, target, cut: said.append((size, target)),
+        over=lambda reply, size, target: said.append((size, target)),
     )
 
     assert not shown.met

@@ -498,9 +498,14 @@ The store is also held to a size, `[analysis] max_stored_answers_mb`
 while the stored answers hold more than that, those that expire first are
 removed first. An answer stored or read in the last ten minutes is never
 removed, so a cursor a reply has just given, in this process or another
-sharing the store, still reads: a stored answer's file has its creation as
-its access time, which does not depend on the time-to-live of the process
-that wrote it. When only such answers are left and the store is still over,
+sharing the store, still reads. A stored answer's file has its expiry as its
+modification time, and it is taken to have been stored at that expiry less
+the time-to-live in force now. A change of `result_set_ttl_hours` moves no
+expiry already written, so an answer stored before it is read until its own
+expiry; but the limit then counts one stored under a shorter time-to-live as
+older than it is, and one stored under a longer one as younger, so after
+shortening the time-to-live the limit may remove an answer stored in the last
+ten minutes. When only such answers are left and the store is still over,
 the server logs `stored_answers_over_limit` (§4, "Server logging"), at most
 once per sweep interval, and stores on.
 
@@ -528,7 +533,9 @@ again with one stat each. A page whose file changed carries
 `detail`, how (size and modification time, then and now) and the call that
 gives the current answer; a page whose file is gone, or whose metadata
 cannot be read now or could not be when the answer was computed, carries
-`source_not_checked: {reason, detail}`; a page carries both when both
+`source_not_checked: {reason, detail}`, and so does a page of an answer
+stored without stamps, by a release that kept none (`reason: "not_stamped"`);
+a page carries both when both
 happened, and neither when every file is as it was. `verify_circuit` stamps
 the circuit it checked and a compare reference given as a path (not the
 files the circuit includes), and `analyze_results` stamps each source

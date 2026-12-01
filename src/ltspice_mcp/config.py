@@ -756,7 +756,9 @@ class ServerConfig:
     result_set_ttl_hours: float = 24.0
     """Hours a cut reply's stored answer can be read on, and a result set
     read only from files (with its artifacts) is kept. A result set read from
-    jobs is kept as long as its jobs."""
+    jobs is kept as long as its jobs. A change keeps the expiry of every
+    answer stored before it; ``max_stored_answers_mb`` then takes one stored
+    under a shorter time-to-live as older than it is."""
 
     max_stored_answers_mb: float = 500.0
     """Megabytes the stored answers of cut replies may hold together: past
@@ -1118,6 +1120,7 @@ def generate_default_config(path: Path) -> None:
     analysis.add(
         comment("result set read only from files is kept; one read from jobs lives as its jobs.")
     )
+    analysis.add(comment("A change keeps the expiry of answers stored before it."))
     _shown_default(analysis, "result_set_ttl_hours")
     analysis.add(
         comment("Megabytes cut replies' stored answers may hold together; past it the answers")
