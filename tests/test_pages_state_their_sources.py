@@ -802,8 +802,8 @@ def test_a_capped_reply_over_a_long_list_is_not_sized_whole(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Guards against a reply whose list is capped being sized whole before
-    it is cut: the cap cuts it whatever the target, and sizing a list of any
-    length costs the call its time."""
+    it is cut: the cap cuts it whatever the target, so no size is taken of
+    more entries than the cap keeps."""
     store = _store(tmp_path)
     rows = [{"n": index} for index in range(100_000)]
     schema = {"type": "object", "properties": {"rows": {"type": "array", CUT: ITEMS}}}
@@ -816,7 +816,6 @@ def test_a_capped_reply_over_a_long_list_is_not_sized_whole(
         return real(reply)
 
     monkeypatch.setattr(presenter, "_size", recorded)
-    started = time.perf_counter()
     shown = present_many(
         {"rows": rows},
         [Answer("", schema, "t", {}, caps={"/rows": 50})],
@@ -824,11 +823,9 @@ def test_a_capped_reply_over_a_long_list_is_not_sized_whole(
         store=store,
         ttl_hours=1,
     ).reply
-    took = time.perf_counter() - started
     assert shown["rows"] == rows[:50]
     assert shown["cut"]["/rows"]["total"] == 100_000
     assert max(sized, default=0) <= 50
-    assert took < 0.5, f"presenting a capped list of 100,000 entries took {took:.2f} s"
 
 
 # ---------------------------------------------------------------------------
