@@ -14,8 +14,8 @@ Run `uv sync` on Python 3.11 or newer. Most of the suite needs no simulator, bec
 
 ```bash
 uv run ruff check --fix src/ tests/
-uv run pyright                   # type-checks for the host platform
-uv run pyright --pythonplatform Windows   # and for Windows; also Darwin for macOS
+uv run pyright --pythonplatform Linux
+uv run pyright --pythonplatform Windows   # CI also checks Darwin (macOS)
 uv run pytest tests/ -v          # serial by default; add -n auto to run in parallel
 uv run pytest -n0 tests/test_pathutil.py::TestName::test_case -v   # one test, readable output
 python -m ltspice_mcp            # run the server without the console script

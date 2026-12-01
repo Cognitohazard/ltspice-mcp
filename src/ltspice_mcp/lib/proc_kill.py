@@ -189,7 +189,7 @@ class ProcessPresence(Enum):
 def _boot_id() -> str:
     """This boot's id, which no process outlives: read once."""
     if sys.platform != "linux":
-        raise RuntimeError("_boot_id: Linux-only, not on Windows or macOS")
+        raise RuntimeError("_boot_id: Linux-only")
     return (
         (Path(psutil.PROCFS_PATH) / "sys/kernel/random/boot_id")
         .read_text(encoding="ascii")

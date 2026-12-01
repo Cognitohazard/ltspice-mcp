@@ -198,7 +198,7 @@ def test_a_pid_that_names_another_process_is_not_signalled(recorder: Recorder):
     """The leader exited and was reaped; the process holding a pid now is
     another one. Nothing is signalled through the leader's identity, whatever
     the pid names now."""
-    if os.name != "posix":
+    if os.name != "posix":  # for the type checker; pytestmark skips it first
         pytest.skip("Windows has no process groups")
     leader = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
     started = child_start_marker(leader)
