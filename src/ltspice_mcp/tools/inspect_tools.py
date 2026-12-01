@@ -1351,8 +1351,8 @@ def _do_capabilities(
             # null: a case with no execution.run_timeout_s runs until it ends.
             "run_timeout_s": state.config.run_timeout,
             "export_timeout_s": state.config.default_timeout,
-            "inspect_page_size": _PAGE_SIZE,
-            "inspect_coordinate_page_size": _COORD_PAGE_SIZE,
+            "inspect_page_size": MAX_PAGE_SIZE,
+            "inspect_coordinate_page_size": _COORDINATES_WITHOUT_TARGET,
             "dwell": _dwell_report(),
         },
         "linter_version": linter_version,
@@ -1813,6 +1813,7 @@ async def _do_net(q: NetQuery, state: SessionState) -> dict[str, Any]:
                 **({"warnings": payload["warnings"]} if "warnings" in payload else {}),
             },
             "page": _page_meta(page, "members"),
+            "_source": [str(path)],
         }
 
     # .asc: a geometric trace of the sheet as the file holds it.
@@ -1844,7 +1845,11 @@ async def _do_net(q: NetQuery, state: SessionState) -> dict[str, Any]:
         data["hint"] = tdata["hint"]
     if tdata.get("warnings"):
         data["warnings"] = tdata["warnings"]
-    return {"data": data, "page": _page_meta(page, "pins", "coordinates")}
+    return {
+        "data": data,
+        "page": _page_meta(page, "pins", "coordinates"),
+        "_source": [str(path)],
+    }
 
 
 def _trace_input_for(path: str, at: str | list[int]) -> TraceNetInput:
@@ -2042,7 +2047,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState) -> dict[str, A
         # came out of, and a caller who pages past the first one is reading the
         # same suspect scoping.
         data["warnings"] = lex_notes
-    return {"data": data, "page": _page_meta(page, "components")}
+    return {"data": data, "page": _page_meta(page, "components"), "_source": [str(path)]}
 
 
 # ---------------------------------------------------------------------------
@@ -2086,6 +2091,7 @@ async def _admit_libs(libs: list[str], state: SessionState) -> list[Path]:
 
 
 async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
+    sources: list[Path] | None = None
     if q.mode == "enumerate":
         sources = await _admit_libs(q.libs or [], state)
         try:
@@ -2127,6 +2133,11 @@ async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
             "returned": page["returned"],
         },
         "page": _page_meta(page, "results"),
+        # The files read: the libraries named, or, for a search of the
+        # simulators' own libraries, each library a row came from.
+        "_source": [str(lib) for lib in sources]
+        if sources is not None
+        else sorted({str(row["source_path"]) for row in rows}),
     }
 
 
@@ -2700,7 +2711,7 @@ async def _log_results_page(
     if query.view == "measurements" and facts is not None:
         data.update({key: value for key, value in facts.items() if key != "measurements"})
     return _with_observations(
-        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(source)},
+        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(query, source)},
         [*source.observations, *services.pairing_observations(source, logs, reads_log=True)],
     )
 
@@ -2743,8 +2754,11 @@ def _bounded_rows(query: ResultsQuery, rows: Sequence[dict[str, Any]]) -> dict[s
     return _whole(rows)
 
 
-def _read_from(source: services.AnalysisSource) -> list[str]:
-    """The files a results answer was read from, which its pages are checked against."""
+def _read_from(query: ResultsQuery, source: services.AnalysisSource) -> list[str]:
+    """The files a results answer was read from, which its pages are checked
+    against: none for a job's results, which a job never rewrites."""
+    if query.job_id is not None:
+        return []
     return [str(path) for path in (source.raw, source.log) if path]
 
 
@@ -2819,7 +2833,7 @@ async def _results_page(query: ResultsQuery, state: SessionState) -> dict[str, A
         query.view: page["items"],
     }
     return _with_observations(
-        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(source)},
+        {"data": data, "page": _page_meta(page, query.view), "_source": _read_from(query, source)},
         observations,
     )
 

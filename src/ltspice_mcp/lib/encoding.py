@@ -30,7 +30,7 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -349,6 +349,35 @@ def recording_eight_bit_reads() -> Iterator[bool]:
         _EIGHT_BIT_READS.reset(token)
 
 
+#: The record of the whole call while one part of it records apart
+#: (:func:`recording_reads_apart`), so a test of a file reads both.
+_CALL_READS: ContextVar[dict[str | None, set[str]] | None] = ContextVar(
+    "_CALL_READS", default=None
+)
+
+
+@contextmanager
+def recording_reads_apart() -> Iterator[Callable[[], str | None]]:
+    """Record apart the 8-bit reads of one part of a call, such as one query
+    of a batch.
+
+    Yields a function returning the statement of this part's reads, or None.
+    On exit the part's reads join the call's record, which states them once.
+    """
+    outer = _EIGHT_BIT_READS.get()
+    mine: dict[str | None, set[str]] = {}
+    token = _EIGHT_BIT_READS.set(mine)
+    call = _CALL_READS.set(outer)
+    try:
+        yield lambda: _eight_bit_statement(set().union(*mine.values())) if mine else None
+    finally:
+        _CALL_READS.reset(call)
+        _EIGHT_BIT_READS.reset(token)
+        if outer is not None:
+            for path, parts in mine.items():
+                outer.setdefault(path, set()).update(parts)
+
+
 def exported_from_sheet(path: str | Path) -> None:
     """Note that the deck at ``path`` is a sheet the current call exported or
     copied as a deck: a read of it is stated as a read of the sheet, since
@@ -404,8 +433,10 @@ def unmatched_name_note(path: str | Path, part: CircuitPart) -> str | None:
 def read_as_eight_bit(path: str | Path) -> bool:
     """Whether the current call read the file at ``path`` as 8-bit text with
     bytes above 0x7F, as :func:`note_reading` recorded it."""
-    reads = _EIGHT_BIT_READS.get()
-    return reads is not None and str(path) in reads
+    return any(
+        reads is not None and str(path) in reads
+        for reads in (_EIGHT_BIT_READS.get(), _CALL_READS.get())
+    )
 
 
 def decode_circuit_bytes(
