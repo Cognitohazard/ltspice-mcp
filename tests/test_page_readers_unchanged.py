@@ -71,8 +71,14 @@ _GRID_DECK = "* grid\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 1m\n.end\n"
 
 @pytest.fixture
 def work_dir() -> Iterator[Path]:
-    """A working directory whose path is ``_WORK_LENGTH`` characters long."""
-    base = Path(tempfile.mkdtemp(prefix="pr"))
+    """A working directory whose resolved path is ``_WORK_LENGTH`` characters
+    long.
+
+    The session resolves its working directory, so the length is measured on
+    the resolved path: a temporary folder reached through a symbolic link (on
+    macOS, ``/var`` is ``/private/var``) is longer once resolved.
+    """
+    base = Path(tempfile.mkdtemp(prefix="pr")).resolve()
     room = _WORK_LENGTH - len(str(base)) - 1
     if room < 1:
         shutil.rmtree(base)
