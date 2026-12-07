@@ -17,7 +17,9 @@ changed closes without a question too, and opened again finds the results put
 beside it meanwhile; one the window was handed is asked about first, in a box
 that can be answered while the bridge still reads the sheet. And
 ``OpenWindows`` relies on an LTspice it starts with no document being offered
-to the bridge as a window, with nothing open in it. Each of those is recorded
+to the bridge as a window, with nothing open in it, and keeps from taking for
+a window the file an ended LTspice leaves behind, which the bridge lists once
+another program has its process id. Each of those is recorded
 here from an installed build, under
 ``tests/fixtures/ltspice_bridge_recorded/<build>/``:
 
@@ -58,6 +60,8 @@ import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Sequence
@@ -273,9 +277,11 @@ def _started_with_no_document(
     desktop: HiddenDesktop,
     build: Build,
     ini: Path,
-) -> None:
+) -> int:
     """What the bridge finds of an LTspice started with no document, which is
-    how the server starts one for a caller asked to show something in it."""
+    how the server starts one for a caller asked to show something in it.
+
+    The LTspice is then ended, and its process id returned."""
     started = desktop.start([str(build.exe), "-ini", str(ini)])
 
     def windows() -> list[int]:
@@ -303,6 +309,57 @@ def _started_with_no_document(
         started.wait(timeout=30)
         started.close()
     _until(lambda: started.pid not in windows(), "being gone from the bridge's list")
+    return started.pid
+
+
+def _servers_directory() -> Path:
+    """Where a running LTspice leaves a file saying where the bridge finds it."""
+    named = os.environ.get("LTSPICE_MCP_SERVERS_DIR")
+    if named:
+        return Path(named)
+    return Path(os.environ["LOCALAPPDATA"]) / "LTspice" / "ltspice-mcp-servers"
+
+
+def _ended_ltspice_facts(
+    recording: _Recording, command: Sequence[str], scrub: _Scrub, pid: int
+) -> None:
+    """What the bridge makes of the file an LTspice that was ended left behind.
+
+    While no process has the ended LTspice's id the bridge does not list it.
+    Windows gives a freed id out again, and then the file names a running
+    program that is not LTspice: that is made here by starting one and
+    putting its id in the file in place of the ended LTspice's.
+    """
+    left = _servers_directory() / f"{pid}.json"
+    recording.fact(
+        "an LTspice that was ended leaves its file behind, and is not listed", left.is_file()
+    )
+    if not left.is_file():
+        return
+    registration = json.loads(left.read_text(encoding="utf-8"))
+    other = subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
+    )
+    taken = left.with_name(f"{other.pid}.json")
+    try:
+        taken.write_text(json.dumps({**registration, "pid": other.pid}), encoding="utf-8")
+        left.unlink()
+        scrub.pid, scrub.port = other.pid, int(registration["port"])
+        # The bridge tries the file's port when it starts and on the attach,
+        # and each try of a port nobody listens on takes it a while.
+        with BridgeSession(command, timeout=_STARTED_S) as session:
+            recording.call(
+                session, "an ended LTspice whose process id another program has", "status"
+            )
+            recording.call(session, "attach to it", "attach", pid=other.pid)
+            recording.call(session, "after that attach", "status")
+    finally:
+        scrub.pid = scrub.port = None
+        taken.unlink(missing_ok=True)
+        left.unlink(missing_ok=True)
+        assert other.stdin is not None
+        other.stdin.close()
+        other.wait(timeout=30)
 
 
 def _close_and_wait(frame: LtspiceFrame, pane: int, doing: str) -> None:
@@ -1067,7 +1124,8 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
                 session, "a request that needs LTspice, with none running", "list_open_designs"
             )
 
-        _started_with_no_document(recording, command, desktop, build, ini)
+        ended = _started_with_no_document(recording, command, desktop, build, ini)
+        _ended_ltspice_facts(recording, command, scrub, ended)
         window = desktop.start([str(build.exe), str(first), "-ini", str(ini)])
         try:
             scrub.pid = window.pid

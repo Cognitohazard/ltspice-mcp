@@ -52,11 +52,11 @@ from tests._ltspice_window import (
     FrameWhoseSheetChangesAsItAsks,
     a_window,
     as_ltspice_reads,
-    fake_command,
     follow_open_window_referral,
     put_windows,
     read_world,
     sha256_ltspice_shows,
+    stand_in,
     write_world,
 )
 from tests.conftest import (
@@ -916,8 +916,8 @@ async def test_a_sheet_changed_before_ltspice_asks_is_not_closed(
     changed = as_ltspice_reads(sheet).replace("SYMATTR Value 1k", "SYMATTR Value 5k")
     world = tmp_path / "world.json"
     write_world(world, [holding(sheet, unsaved=[str(sheet)])])
-    state_no_sim.open_windows = OpenWindows(
-        fake_command(world),
+    state_no_sim.open_windows = stand_in(
+        world,
         timeout=LIVENESS_S,
         frame=FrameWhoseSheetChangesAsItAsks(world, sheet, changed),
     )
@@ -1127,7 +1127,7 @@ async def test_a_sheets_plot_settings_are_locked_for_their_write_and_no_longer(
     world = tmp_path / "world.json"
     write_world(world, [a_window()])
     frame = FrameThatLooksAtALock(world, settings)
-    state_no_sim.open_windows = OpenWindows(fake_command(world), timeout=LIVENESS_S, frame=frame)
+    state_no_sim.open_windows = stand_in(world, timeout=LIVENESS_S, frame=frame)
     held_for_the_write: list[bool] = []
     write_beside = plot_settings.write_beside
 

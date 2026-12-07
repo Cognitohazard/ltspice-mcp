@@ -761,6 +761,15 @@ The recording also covers:
   LTspice on the visible desktop. The opt-in tier starts it on a separate
   desktop, and the in-view start is tested only for the command line and flags
   it passes to Windows.
+- **The file an ended LTspice leaves behind** (`bridge-lists-an-ended-ltspice`).
+  A running LTspice keeps a file that tells the bridge where to reach it, and
+  an LTspice that is ended keeps it there. The recorder ends the LTspice it
+  started with no document and records that the file is left and that the
+  bridge does not list it. It then starts a program of its own and puts that
+  program's process id in the file, as Windows does when it hands the freed id
+  to another process. The bridge then lists the ended LTspice as a window and
+  refuses to attach to it. `OpenWindows` asks the bridge only when an LTspice
+  program runs, and attaches only to a listed window whose process is one.
 
 One behaviour is not recorded. LTspice 26.1.1 stops responding permanently
 when it is given a document that contains a NUL character. The client refuses

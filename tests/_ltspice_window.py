@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,26 @@ def a_window(designs: dict[str, str] | None = None, **entry: Any) -> dict[str, A
     return {"pid": PID, "version": VERSION, "designs": designs or {}, **entry}
 
 
+def running_in(world: Path) -> Callable[[], frozenset[int]]:
+    """The LTspice programs running in ``world``, read when asked: each window
+    but an ``ended`` one, and each LTspice it lists under ``processes``, which
+    runs with no window, as a simulation does."""
+
+    def running() -> frozenset[int]:
+        found = read_world(world)
+        return frozenset(
+            [window["pid"] for window in found["windows"] if not window.get("ended")]
+            + found.get("processes", [])
+        )
+
+    return running
+
+
+def stand_in(world: Path, **options: Any) -> OpenWindows:
+    """``OpenWindows`` reaching the windows of ``world`` through the stand-in bridge."""
+    return OpenWindows(fake_command(world), running=running_in(world), **options)
+
+
 def put_windows(
     state: SessionState,
     world: Path,
@@ -67,9 +88,7 @@ def put_windows(
     Without a ``start``, LTspice is never started, as with the setting off.
     """
     write_world(world, windows, **extra)
-    state.open_windows = OpenWindows(
-        fake_command(world), timeout=timeout, frame=FakeFrame(world), start=start
-    )
+    state.open_windows = stand_in(world, timeout=timeout, frame=FakeFrame(world), start=start)
 
 
 class FakeStart:

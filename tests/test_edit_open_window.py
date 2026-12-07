@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import hashlib
+import json
 import re
 import shutil
 import sys
@@ -50,11 +51,13 @@ from tests._ltspice_window import (
     follow_open_window_referral,
     put_windows,
     read_world,
+    running_in,
+    stand_in,
     write_world,
 )
 from tests._source_scan import modules, scopes
 from tests.conftest import LIVENESS_S, await_until, written
-from tests.fake_ltspice_bridge import silence_of
+from tests.fake_ltspice_bridge import calls_of, silence_of
 from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, observed
 from tests.ltspice_recorder import NEUTRAL_DIR
 
@@ -99,7 +102,12 @@ class _KeptSessions(OpenWindows):
     starts, so that a test can have the one in progress pass its deadline."""
 
     def __init__(self, world: Path) -> None:
-        super().__init__(fake_command(world), timeout=LIVENESS_S, frame=FakeFrame(world))
+        super().__init__(
+            fake_command(world),
+            timeout=LIVENESS_S,
+            frame=FakeFrame(world),
+            running=running_in(world),
+        )
         self.sessions: list[BridgeSession] = []
 
     def _session(self, waits: float = 0.0) -> BridgeSession:
@@ -124,7 +132,7 @@ class Window:
 
     def answers_within(self, seconds: float) -> None:
         """Give the bridge ``seconds`` for a whole session, for a test of the deadline."""
-        self._state.open_windows = OpenWindows(fake_command(self._world), timeout=seconds)
+        self._state.open_windows = stand_in(self._world, timeout=seconds)
 
     async def silent_until_the_deadline(self, call: Coroutine[Any, Any, dict]) -> dict:
         """Run ``call`` under the liveness cap, and have the session's deadline
@@ -532,8 +540,8 @@ async def test_a_window_changed_while_ltspice_asks_is_left_open(
     held = a_change(asc_file)
     later = held.replace("5k", "7k")
     write_world(world, [a_window({str(asc_file): held}, unsaved=[str(asc_file)])])
-    asc_state.open_windows = OpenWindows(
-        fake_command(world),
+    asc_state.open_windows = stand_in(
+        world,
         timeout=LIVENESS_S,
         frame=FrameWhoseSheetChangesAsItAsks(world, asc_file, later),
     )
@@ -1025,6 +1033,73 @@ async def test_a_bridge_that_cannot_say_does_not_stop_the_edit(
         f"({BRIDGE_PROGRAM} did not answer within 1 s and was ended); one that has "
         "it open still shows the sheet as it was."
     ]
+
+
+def an_ended_ltspice() -> dict[str, Any]:
+    """The file an LTspice that was ended left behind, which the bridge lists
+    as a window once another program has its process id (recorded)."""
+    return a_window(pid=7, ended=True)
+
+
+def bridge_calls(world: Path) -> list[str]:
+    """What the stand-in bridge was asked, by method and tool; none when it never ran."""
+    if not calls_of(world).exists():
+        return []
+    sent = [json.loads(line) for line in calls_of(world).read_text("utf-8").splitlines()]
+    return [
+        " ".join(filter(None, [one["method"], one.get("params", {}).get("name")])) for one in sent
+    ]
+
+
+async def test_with_no_ltspice_running_an_edit_starts_no_bridge_and_notes_nothing(
+    asc_state: SessionState, asc_file: Path, window: Window, tmp_path: Path
+):
+    """No window can hold the sheet, so the bridge is not asked. Asked, it
+    listed an ended LTspice, and an edit of a sheet waited seconds on it and
+    noted that LTspice could not be asked."""
+    world = tmp_path / "world.json"
+    write_world(world, [an_ended_ltspice()])
+
+    data = await edit(asc_state, asc_file)
+
+    assert data["commit_state"] == "committed"
+    assert window_notes(data) == []
+    assert "open_in_ltspice" not in data
+    assert bridge_calls(world) == []
+
+
+async def test_with_only_a_run_of_ltspice_going_the_bridge_is_asked_and_no_ended_one_attached(
+    asc_state: SessionState, asc_file: Path, window: Window, tmp_path: Path
+):
+    """An LTspice with no window, as a simulation is, can be a window as far
+    as the server can tell, so the bridge is asked which windows there are;
+    the ended LTspice it lists is no LTspice running and is not attached to."""
+    world = tmp_path / "world.json"
+    write_world(world, [an_ended_ltspice()], processes=[9])
+
+    data = await edit(asc_state, asc_file)
+
+    assert data["commit_state"] == "committed"
+    assert window_notes(data) == []
+    assert bridge_calls(world) == ["initialize", "notifications/initialized", "tools/call status"]
+
+
+async def test_an_ended_ltspice_listed_first_does_not_hide_a_window_with_unsaved_changes(
+    asc_state: SessionState, asc_file: Path, window: Window, tmp_path: Path
+):
+    """Asked first, the ended LTspice's refusal stood for the whole answer: the
+    edit was committed over the window's unsaved copy with a note."""
+    before = file_bytes(asc_file)
+    held = a_change(asc_file)
+    world = tmp_path / "world.json"
+    write_world(world, [an_ended_ltspice(), a_window({str(asc_file): held})])
+
+    data = await edit(asc_state, asc_file)
+
+    assert data["commit_state"] == "not_committed"
+    assert data["error"]["code"] == "open_window_differs"
+    assert file_bytes(asc_file) == before
+    assert read_world(world)["windows"][1]["designs"][str(asc_file)] == held
 
 
 async def test_a_window_that_closes_before_the_commit_is_shown_as_not_updated(

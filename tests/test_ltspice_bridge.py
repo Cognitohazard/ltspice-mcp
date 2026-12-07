@@ -10,10 +10,13 @@ same recording, so a test that passes against it passes for a recorded reason.
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
+import psutil
 import pytest
 
 from ltspice_mcp.lib import hidden_desktop, ltspice_bridge, ltspice_window, windows_job
@@ -33,6 +36,7 @@ from ltspice_mcp.lib.ltspice_window import (
     WindowsUnavailable,
     WindowUpdate,
     content_difference,
+    processes_named,
     sheet_content,
 )
 from ltspice_mcp.lib.ltspice_windows import start_in_view
@@ -42,9 +46,11 @@ from tests._ltspice_window import (
     a_window,
     fake_command,
     read_world,
+    stand_in,
     write_world,
 )
 from tests.conftest import LIVENESS_S
+from tests.fake_ltspice_bridge import calls_of
 from tests.ltspice_bridge_recorder import (
     FIXTURES,
     INPUTS,
@@ -115,6 +121,10 @@ class TestRecording:
             # What OpenWindows relies on when it starts LTspice.
             "an LTspice started with no document is offered to the bridge as a window": True,
             "it has no document open and none in front": [[], None],
+            # What OpenWindows keeps from being taken for a window: the file
+            # of one that was ended outlives it (the bridge lists it again
+            # once another program has its process id; the conversation).
+            "an LTspice that was ended leaves its file behind, and is not listed": True,
             "the window then reads back exactly what it was given": True,
             "the file is as it was": True,
             "after the file is rewritten the window still holds its own copy": True,
@@ -366,7 +376,13 @@ def test_the_stand_in_answers_as_ltspice_was_recorded_answering(build: str, tmp_
     steps = [
         step for step in load_conversation(FIXTURES / build) if step.get("call") in SERVER_CALLS
     ]
-    # The recorder's three stretches: nothing running, a window, the window gone.
+    # The recorder's four stretches: nothing running, an ended LTspice whose
+    # process id another program has, a window, the window gone.
+    first_ended = next(
+        i
+        for i, step in enumerate(steps)
+        if step["note"] == "an ended LTspice whose process id another program has"
+    )
     first_with_window = next(
         i for i, step in enumerate(steps) if step["note"] == "one window is open"
     )
@@ -387,7 +403,11 @@ def test_the_stand_in_answers_as_ltspice_was_recorded_answering(build: str, tmp_
 
     write_world(world, [])
     with BridgeSession(fake_command(world), timeout=LIVENESS_S) as session:
-        for step in steps[:first_with_window]:
+        for step in steps[:first_ended]:
+            replay(session, step)
+    write_world(world, [{**window, "designs": {}, "ended": True}])
+    with BridgeSession(fake_command(world), timeout=LIVENESS_S) as session:
+        for step in steps[first_ended:first_with_window]:
             replay(session, step)
     results = [f"{NEUTRAL_DIR}\\older_version.raw", f"{NEUTRAL_DIR}\\runs\\one\\run.raw"]
     write_world(world, [window], results=results, files=files)
@@ -518,6 +538,39 @@ class TestSession:
         session.close()
         assert session._process.wait(timeout=LIVENESS_S) is not None
 
+    def test_a_bridge_talking_to_no_ltspice_is_ended_without_waiting_for_it(self, tmp_path: Path):
+        """Its status says it has no LTspice, so it has no leave to take."""
+        world = tmp_path / "world.json"
+        write_world(world, [])
+        session = BridgeSession(fake_command(world), timeout=LIVENESS_S)
+        assert session.instances() == []
+        watched = session._process = _Watched(session._process)
+        session.close()
+        assert watched.calls[0] == ("kill",)
+
+    def test_a_bridge_attached_to_a_window_is_given_time_to_take_its_leave(self, world: Path):
+        session = BridgeSession(fake_command(world), timeout=LIVENESS_S)
+        session.attach(4242)
+        watched = session._process = _Watched(session._process)
+        session.close()
+        assert watched.calls[0] == ("wait", ltspice_bridge._LEAVE_S)
+
+
+class _Watched:
+    """A session's bridge process, noting each wait on it and each end of it, in order."""
+
+    def __init__(self, process: Any) -> None:
+        self._process = process
+        self.calls: list[tuple[Any, ...]] = []
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.calls.append(("wait", timeout))
+        return self._process.wait(timeout)
+
+    def kill(self) -> None:
+        self.calls.append(("kill",))
+        self._process.kill()
+
 
 @windows_only
 class TestWhereTheBridgeRuns:
@@ -572,7 +625,7 @@ class TestOpenWindows:
                 {"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n", str(other): "A\n"}},
             ],
         )
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         assert windows.holding(sheet) == [
             OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
         ]
@@ -585,7 +638,7 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         spelled = str(sheet).upper().replace("\\", "/")
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {spelled: "B\n"}}])
-        held = OpenWindows(fake_command(world), timeout=LIVENESS_S).holding(sheet)
+        held = stand_in(world, timeout=LIVENESS_S).holding(sheet)
         assert [found.path for found in held] == [spelled]
 
     def test_it_lists_every_document_and_reads_only_the_ones_asked_for(self, tmp_path: Path):
@@ -603,7 +656,7 @@ class TestOpenWindows:
                 {"pid": 9, "version": "26.1.1", "designs": {}},
             ],
         )
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         count, designs = windows.designs(lambda spelled: spelled.endswith(".asc"))
         assert count == 2
         assert designs == [
@@ -631,7 +684,7 @@ class TestOpenWindows:
         sheet = tmp_path / "amp.asc"
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         assert windows.show_each(windows.holding(sheet), "C\n") == [WindowUpdate()]
         assert read_world(world)["windows"][0]["designs"][str(sheet)] == "C\n"
 
@@ -639,12 +692,63 @@ class TestOpenWindows:
         sheet = tmp_path / "amp.asc"
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         held = windows.holding(sheet)
         write_world(world, [])
         assert windows.show_each(held, "C\n") == [
             WindowUpdate("no live LTspice instance with that pid")
         ]
+
+    def test_with_no_ltspice_running_no_bridge_is_started(self, tmp_path: Path):
+        """A window is an LTspice program. With none running, each question is
+        answered without the bridge, which spends seconds on the file an ended
+        LTspice left behind once another program has its process id."""
+        sheet = tmp_path / "amp.asc"
+        world = tmp_path / "world.json"
+        write_world(world, [{"pid": 7, "version": "26.1.1", "designs": {}, "ended": True}])
+        windows = stand_in(world, timeout=LIVENESS_S)
+        assert windows.holding(sheet) == []
+        assert windows.designs() == (0, [])
+        with pytest.raises(
+            NoWindow, match=r"^no LTspice window is open, and none is started for this$"
+        ):
+            windows.open_sheet(sheet)
+        assert not calls_of(world).exists()
+
+    def test_an_ended_ltspice_the_bridge_lists_is_not_taken_for_a_window(self, tmp_path: Path):
+        """Listed before the window, an ended LTspice would be asked first, and
+        its refusal would hide the window's answer from every reader."""
+        sheet = tmp_path / "amp.asc"
+        world = tmp_path / "world.json"
+        write_world(
+            world,
+            [
+                {"pid": 7, "version": "26.1.1", "designs": {}, "ended": True},
+                {"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}},
+            ],
+        )
+        windows = stand_in(world, timeout=LIVENESS_S)
+        assert windows.holding(sheet) == [
+            OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
+        ]
+        assert windows.designs() == (
+            1,
+            [OpenDesign(pid=8, version="26.1.1", path=str(sheet), active=True)],
+        )
+        assert windows.open_sheet(sheet).window.pid == 8
+        asked = [json.loads(line) for line in calls_of(world).read_text("utf-8").splitlines()]
+        attached = [
+            call["params"]["arguments"]["pid"]
+            for call in asked
+            if call.get("params", {}).get("name") == "attach"
+        ]
+        assert attached == [8, 8, 8]
+
+    def test_a_running_program_is_found_by_its_name_in_any_case(self):
+        """As Windows compares the names of files."""
+        name = psutil.Process().name()
+        assert os.getpid() in processes_named(name.swapcase())
+        assert os.getpid() not in processes_named(f"not-{name}")
 
     def test_the_setting_turns_it_off(self):
         windows = OpenWindows.detect(["C:\\anywhere\\LTspice.exe"], enabled=False)
@@ -674,7 +778,7 @@ class TestStartingLtspice:
     window is open; these go through the one that opens a results file."""
 
     def windows(self, world: Path, start: FakeStart | None) -> OpenWindows:
-        return OpenWindows(fake_command(world), timeout=LIVENESS_S, start=start)
+        return stand_in(world, timeout=LIVENESS_S, start=start)
 
     def results(self, tmp_path: Path) -> Path:
         results = tmp_path / "run.raw"
