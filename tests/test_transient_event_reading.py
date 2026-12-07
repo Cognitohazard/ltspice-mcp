@@ -381,6 +381,81 @@ async def test_a_load_pulse_is_read_up_to_its_second_edge(
 
 
 @pytest.mark.asyncio
+async def test_the_event_time_a_warning_advises_reads_that_event(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = _write_raw(work_dir / "pulse.raw", _load_pulse())
+    first = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
+    (warning,) = [w for w in first["warnings"] if "next event" in w]
+    advised = warning.split("event_time=")[1].split(" ")[0]
+    second = _row(
+        await _analyze(
+            state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)", event_time=advised)
+        )
+    )
+    # The time as printed is the event itself, not one rounded before its edge.
+    assert second["event_time"] == pytest.approx(first["next_event_time"], rel=1e-12)
+    assert "next_event_time" not in second
+    # The level before now takes in the 10 ns of the second ramp up to its
+    # event, where the output has risen 0.125 mV on average, over 30.001 us.
+    assert second["overshoot"] == pytest.approx(0.025 - 1.25e-4 * 0.01 / 30.001, abs=1e-10)
+
+
+@pytest.mark.asyncio
+async def test_an_advised_event_time_keeps_the_digits_that_place_it(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A long record whose second edge starts at 1234.5644 s and ramps over
+    1 ms: its event, 10 us on, needs eight digits. Rounded to six (1234.56 s)
+    it would fall before the edge, which would then be the next event again."""
+    t = np.unique(
+        np.concatenate(
+            [
+                np.arange(0.0, 2000.0, 1.0),
+                np.linspace(99.999, 100.003, 401),
+                np.linspace(1234.564, 1234.567, 301),
+            ]
+        )
+    )
+    knots = [0, 100, 100.001, 1234.5644, 1234.5654]
+    traces = {
+        "time": t,
+        "v(out)": np.interp(t, knots, [L0, L0, L1, L1, L0]),
+        "i(vsense)": np.interp(t, knots, [1e-3, 1e-3, 0.1, 0.1, 1e-3]),
+    }
+    raw = _write_raw(work_dir / "long.raw", traces)
+    first = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
+    (warning,) = [w for w in first["warnings"] if "next event" in w]
+    advised = warning.split("event_time=")[1].split(" ")[0]
+    second = _row(
+        await _analyze(
+            state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)", event_time=advised)
+        )
+    )
+    # 1 % of the 1 ms ramp is 10 us after its start.
+    assert second["event_time"] == pytest.approx(1234.56441, abs=1e-9)
+    assert "next_event_time" not in second
+
+
+@pytest.mark.asyncio
+async def test_an_event_time_before_the_window_is_refused_as_outside_it(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The window starts on the input's second edge, so cutting the reading at
+    the next edge after the event would leave no sample: the event is refused
+    for lying outside the window first."""
+    raw = _write_raw(work_dir / "pulse.raw", _load_pulse())
+    data = await _analyze(
+        state_no_sim,
+        raw,
+        recipe=_disturbance(input="I(VSENSE)", event_time="50u", window={"start": "299.999u"}),
+    )
+    message = _failure(data)
+    assert "outside the window" in message
+    assert "pass a time after its start and before its end" in message
+
+
+@pytest.mark.asyncio
 async def test_an_event_time_reads_the_edge_it_names(state_no_sim: SessionState, work_dir: Path):
     raw = _write_raw(work_dir / "pulse.raw", _load_pulse())
     row = _row(
@@ -407,11 +482,35 @@ async def test_ripple_on_the_input_is_not_an_event(state_no_sim: SessionState, w
     traces["i(vsense)"] = traces["i(vsense)"] + 0.05 * 0.099 * np.sin(2 * np.pi * 50e3 * t)
     raw = _write_raw(work_dir / "ripple.raw", traces)
     row = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
-    # The step's edge runs on with the ripple's rise before the ramp, up to
-    # half a ripple period (10 us) early.
-    assert 90 * US < row["event_time"] < 101 * US
+    # The step's edge starts at the ripple trough before the ramp. Its event is
+    # where it has moved 1 % of its swing beyond the ripple's peak-to-peak
+    # (9.9 mA): the ripple adds between 0 and 9.9 mA to the ramp by then, so the
+    # ramp (99 mA/us) has moved between 1 % of the swing and 9.9 mA more.
+    ripple = 2 * 0.05 * 0.099
+    assert EVENT - 1e-12 <= row["event_time"] <= 100 * US + (ripple + 0.01 * 0.11) / 0.099 * US
     assert "next_event_time" not in row
     assert not any("next event" in w for w in row.get("warnings", []))
+    # The output is that of the clean step, so its settling counts from the
+    # event: SETTLING less the event's lateness, at most 0.11 us.
+    assert SETTLING - 0.111 * US <= row["settling_time"] <= SETTLING + 1e-12
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("glitch", [0.0, -1e-4], ids=["flat-sample", "small-reversal"])
+async def test_a_pause_inside_an_edge_does_not_split_it(
+    state_no_sim: SessionState, work_dir: Path, glitch: float
+):
+    """One sample in the middle of the load ramp repeats the one before it, or
+    falls 0.1 mA below it, as a duplicate time point or a numerical glitch
+    leaves it: the ramp is still one edge, and the reading is the clean one."""
+    traces = _load_step()
+    current = traces["i(vsense)"]
+    (mid,) = np.flatnonzero(np.isclose(traces["time"], 100.5 * US, rtol=0, atol=1e-12))
+    current[mid] = current[mid - 1] + glitch
+    raw = _write_raw(work_dir / "glitch.raw", traces)
+    row = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
+    _assert_load_step_reading(row)
+    assert "next_event_time" not in row
 
 
 @pytest.mark.asyncio

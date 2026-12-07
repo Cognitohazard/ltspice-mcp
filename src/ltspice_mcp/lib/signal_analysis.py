@@ -746,14 +746,14 @@ def event_at_window_start(window_start: float, event_time: float) -> ValueError:
     )
 
 
-def _checked_event(t: np.ndarray, event_time: float) -> float:
+def checked_event(t: np.ndarray, event_time: float) -> float:
     """``event_time`` as a float, refused unless samples lie on both sides of it."""
     t_e = float(event_time)
     first, last = float(t[0]), float(t[-1])
     if not first <= t_e < last:
         raise ValueError(
-            f"event_time {t_e:g} s is outside the window [{first:g} s, {last:g} s]; "
-            "pass a time inside it, or widen the window."
+            f"event_time {t_e:g} s is outside the window, which runs from {first:g} s to "
+            f"{last:g} s; pass a time after its start and before its end, or widen the window."
         )
     if t_e == first:
         raise event_at_window_start(first, t_e)
@@ -946,7 +946,7 @@ def analyze_pulse_response(
         start_std, end_std = _level_stability(y)
         before_span = None
     else:
-        t_e = _checked_event(t, event_time)
+        t_e = checked_event(t, event_time)
         before_span, after_span = _level_spans(t, t_e)
         start_level, start_std = _level_over(t, y, *before_span)
         end_level, end_std = _level_over(t, y, *after_span)
@@ -1178,7 +1178,7 @@ def analyze_disturbance_response(
     if len(t) < 3:
         raise ValueError("Disturbance response needs at least 3 samples in the window.")
     spec = _band_spec(band, band_pct, band_of, "disturbance")
-    t_e = _checked_event(t, float(t[0]) if event_time is None else event_time)
+    t_e = checked_event(t, float(t[0]) if event_time is None else event_time)
     before_span, after_span = _level_spans(t, t_e)
     level_before, before_spread = _level_over(t, y, *before_span)
     final_value, final_spread = _level_over(t, y, *after_span)

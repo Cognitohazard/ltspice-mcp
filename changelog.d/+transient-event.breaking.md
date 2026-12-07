@@ -5,7 +5,7 @@ edge and took the mean of the window's first tenth of samples as its
 baseline. On an adaptive record those samples lie inside the dip, so a 20 mV
 dip could read as under 1 mV, with no usable warning. The event is now
 `event_time`, or the time the `input` trace's first edge in the window has
-moved 1 % of its swing; the window is no longer moved, and the reading ends
+moved 1 % of its swing beyond the input's ripple; the window is no longer moved, and the reading ends
 where the input's next edge starts (`next_event_time`). `input` is accepted in
 step mode, where it counts `settling_time` from the event, and `disturbance`
 mode takes `input` or `event_time`. New recipe fields `band`, `band_pct` and
