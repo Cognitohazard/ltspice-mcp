@@ -152,6 +152,7 @@ from ltspice_mcp.lib.result_observations import (
 )
 from ltspice_mcp.lib.signal_analysis import (
     THD_HARMONICS_CAP,
+    BandOf,
     UnorderedAxisError,
     analyze_disturbance_response,
     analyze_edge,
@@ -1787,7 +1788,10 @@ async def pulse_response(
     *,
     initial_value: float | None = None,
     final_value: float | None = None,
-    settling_tolerance_pct: float = 2.0,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> MetricValue:
     axis, wave = await load_real_signal(source, signal, step, state)
     t, y, _ = apply_window(axis, wave, t_start, t_end)
@@ -1799,7 +1803,10 @@ async def pulse_response(
         y,
         initial_value=initial_value,
         final_value=final_value,
-        settling_tolerance_pct=settling_tolerance_pct,
+        event_time=event_time,
+        band=band,
+        band_pct=band_pct,
+        band_of=band_of,
     )
     data["signal"] = signal
     return await relay_solve_failures(source, data, state)
@@ -1813,9 +1820,10 @@ async def disturbance_response(
     step: int,
     state: SessionState,
     *,
-    baseline: float | None = None,
-    settle_band: float | None = None,
-    settle_band_pct: float = 2.0,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> MetricValue:
     axis, wave = await load_real_signal(source, signal, step, state)
     t, y, _ = apply_window(axis, wave, t_start, t_end)
@@ -1825,9 +1833,10 @@ async def disturbance_response(
         analyze_disturbance_response,
         t,
         y,
-        baseline=baseline,
-        settle_band=settle_band,
-        settle_band_pct=settle_band_pct,
+        event_time=event_time,
+        band=band,
+        band_pct=band_pct,
+        band_of=band_of,
     )
     data["signal"] = signal
     return await relay_solve_failures(source, data, state)
@@ -1841,38 +1850,31 @@ async def transient_response(
 ) -> MetricValue:
     """Step-settling or disturbance-recovery metrics off a transient trace.
 
-    In ``disturbance`` mode with no window start, the window opens at the
-    largest transition of the named reference input — the load step itself —
-    and the value says so, because a recovery time measured from the start of
-    the run answers a different question than the one that was asked.
+    In ``disturbance`` mode the event is the largest transition of the named
+    reference input — the load step itself.
     """
     t_start, t_end = window_bounds(recipe.window)
-    reference_observation: str | None = None
-    if recipe.mode == "disturbance":
-        assert recipe.input is not None
-        raw = await services.load_raw(source, state)
-        reference = services.resolve_signal(raw, recipe.input)
-        if t_start is None:
-            axis = guarded_axis(raw, step)
-            wave = reference.wave(raw, step)
-            if np.iscomplexobj(wave) or len(wave) < 2:
-                raise ResultError(
-                    "The disturbance reference input must be a real trace "
-                    "with at least two samples."
-                )
-            edge_index = int(np.argmax(np.abs(np.diff(wave)))) + 1
-            t_start = spice_text(float(axis[edge_index]))
-            reference_observation = (
-                f"Disturbance window starts at {t_start}s, the largest transition "
-                f"in reference input {reference.name!r}."
-            )
     if recipe.mode == "step":
-        data = await pulse_response(source, recipe.signal, t_start, t_end, step, state)
-    else:
-        data = await disturbance_response(source, recipe.signal, t_start, t_end, step, state)
-    if reference_observation is not None:
-        data.setdefault("warnings", []).append(reference_observation)
-    return data
+        return await pulse_response(source, recipe.signal, t_start, t_end, step, state)
+    assert recipe.input is not None
+    raw = await services.load_raw(source, state)
+    reference = services.resolve_signal(raw, recipe.input)
+    axis = guarded_axis(raw, step)
+    wave = reference.wave(raw, step)
+    if np.iscomplexobj(wave) or len(wave) < 2:
+        raise ResultError(
+            "The disturbance reference input must be a real trace with at least two samples."
+        )
+    edge_index = int(np.argmax(np.abs(np.diff(wave))))
+    return await disturbance_response(
+        source,
+        recipe.signal,
+        t_start,
+        t_end,
+        step,
+        state,
+        event_time=float(axis[edge_index + 1]),
+    )
 
 
 async def timing(

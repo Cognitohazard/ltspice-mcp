@@ -844,7 +844,7 @@ class TestPulseResponse:
         assert sc["overshoot_pct"] == pytest.approx(expected_pct, rel=1e-3)
         assert sc["peak_time"] == pytest.approx(1e-3 + np.pi / wd, rel=1e-3)
         assert sc["initial_value"] == 0.0
-        assert sc["steady_state_value"] == 1.0
+        assert sc["final_value"] == 1.0
 
     async def test_no_step_rejected(self, state_no_sim: SessionState, work_dir: Path):
         raw_file = work_dir / "flat.raw"
@@ -2343,14 +2343,16 @@ class TestDisturbanceResponseTool:
             None,
             0,
             state_no_sim,
-            settle_band_pct=1.0,
+            event_time=1e-3,
+            band=0.033,
         )
         sc = result
         assert sc is not None
         assert sc["signal"] == "V(out)"
-        assert sc["baseline"] == pytest.approx(3.3, abs=1e-6)
-        assert sc["max_droop"] == pytest.approx(0.1, abs=2e-4)
-        assert sc["recovery_time"] == pytest.approx(1.835e-3, abs=5e-5)
+        assert sc["level_before"] == pytest.approx(3.3, abs=1e-12)
+        assert sc["deviation"] == pytest.approx(0.1, abs=1e-12)
+        # Back within 0.033 of 3.3 at 1.835 ms, 0.835 ms after the event.
+        assert sc["recovery_time"] == pytest.approx(0.835e-3, rel=1e-9)
 
 
 @pytest.mark.asyncio

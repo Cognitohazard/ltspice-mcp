@@ -46,6 +46,9 @@ class EdgeMetricsOutput(TypedDict):
     warnings: list[str]
 
 
+BandOf = Literal["step", "deviation", "final_value"]
+
+
 class PulseResponseOutput(TypedDict):
     """Return shape of :func:`analyze_pulse_response`.
 
@@ -55,6 +58,11 @@ class PulseResponseOutput(TypedDict):
     machine-readable "not available" rather than an authoritative-looking nonsense
     number.
 
+    ``settling_time`` counts from ``event_time``: the event passed, or the first
+    sample when none is. ``band`` is the half-width of the settling band in signal
+    units; ``band_pct`` and ``band_of`` say what it is a percent of, and are
+    ``None`` for a band given in signal units.
+
     ``quality`` carries machine-readable codes a consumer can gate on without
     parsing the free-text ``warnings`` (e.g. ``net_step_small_vs_swing``,
     ``levels_bootstrapped_from_boundary``). Each code names an *input condition or
@@ -63,14 +71,17 @@ class PulseResponseOutput(TypedDict):
     """
 
     direction: CrossingDirection
+    event_time: float
     initial_value: float
-    steady_state_value: float
+    final_value: float
     peak_value: float
     peak_time: float
     overshoot_pct: float | None
     undershoot_pct: float | None
     settling_time: float | None
-    settling_tolerance_pct: float
+    band: float
+    band_pct: float | None
+    band_of: BandOf | None
     quality: list[str]
     warnings: list[str]
 
@@ -78,29 +89,37 @@ class PulseResponseOutput(TypedDict):
 class DisturbanceResponseOutput(TypedDict):
     """Return shape of :func:`analyze_disturbance_response`.
 
-    Measures a regulated output's excursion from — and recovery to — its own
-    pre-disturbance baseline (LDO/PMIC load transient). Complements
-    :func:`analyze_pulse_response`, which correctly nulls its step metrics when
-    the signal returns to its starting level.
+    How far a signal departs, after an event, from the level it held before the
+    event, and when it comes to rest. ``level_before`` and ``final_value`` are
+    means weighted by time over the last tenth of the span before the event and
+    of the span after it. ``undershoot``/``overshoot`` are the departures below
+    and above ``level_before`` from the event on, each ``>= 0``, and
+    ``deviation`` the larger, at ``deviation_time``. ``min_value``/``max_value``
+    are the raw extremes from the event on.
 
-    ``min_value``/``max_value`` are the raw worst-case samples over the window;
-    ``max_droop``/``max_overshoot`` are the excursions below/above ``baseline``,
-    clamped to ``>= 0`` (an LDO/PMIC positive-rail convention). ``recovery_time``
-    is ``None`` when the signal never re-enters the settle band before the window
-    ends, or when the band is undefined (see ``quality``).
+    ``settling_time`` counts from ``event_time`` to the last exit from
+    ``final_value ± band``; ``recovery_time`` to the last exit from
+    ``level_before ± band``. Each is ``None`` when the signal never leaves its
+    band after the event (``deviation_inside_band``), is still outside it at the
+    end (``not_in_band_at_end``), or a gate in ``quality`` left it out.
     """
 
-    baseline: float
-    baseline_source: Literal["explicit", "auto_leading_window"]
+    event_time: float
+    level_before: float
+    final_value: float
+    deviation: float
+    undershoot: float
+    overshoot: float
+    deviation_time: float
     min_value: float
     min_time: float
     max_value: float
     max_time: float
-    max_droop: float
-    max_overshoot: float
     recovery_time: float | None
-    settle_band: float
-    settle_band_pct: float | None
+    settling_time: float | None
+    band: float
+    band_pct: float | None
+    band_of: BandOf | None
     quality: list[str]
     warnings: list[str]
 
@@ -692,30 +711,249 @@ def _largest_positive_peak(signal: np.ndarray) -> int | None:
     return max(positive, key=lambda p: float(signal[p]))
 
 
+def _level_over(t: np.ndarray, y: np.ndarray, a: float, b: float) -> tuple[float, float]:
+    """The mean and the spread (standard deviation) of ``y`` over ``[a, b]``,
+    each weighted by time.
+
+    The samples are joined by straight lines and integrated by the trapezoid
+    rule, so a sample counts for the time it covers: a level read off an
+    adaptive record is not pulled toward the dense samples of an edge. Needs
+    ``t[0] <= a < b <= t[-1]``.
+    """
+    inside = (t > a) & (t < b)
+    tt = np.concatenate(([a], t[inside], [b]))
+    yy = np.interp(tt, t, y)
+    span = b - a
+    mean = float(np.trapezoid(yy, tt) / span)
+    variance = float(np.trapezoid((yy - mean) ** 2, tt) / span)
+    return mean, math.sqrt(max(variance, 0.0))
+
+
+def _level_spans(t: np.ndarray, t_e: float) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The spans the level before an event at ``t_e`` and the final level are
+    read over: the last tenth by time of ``[t[0], t_e]`` and of ``[t_e, t[-1]]``."""
+    first, last = float(t[0]), float(t[-1])
+    before = (t_e - _SETTLE_DWELL_TAIL_FRACTION * (t_e - first), t_e)
+    after = (last - _SETTLE_DWELL_TAIL_FRACTION * (last - t_e), last)
+    return before, after
+
+
+def event_at_window_start(window_start: float, event_time: float) -> ValueError:
+    """The refusal for an event with no sample before it to read a level from."""
+    return ValueError(
+        f"the window starts at {window_start:g} s, at or after the event at {event_time:g} s; "
+        f"start the window (or the saved record) before {event_time:g} s"
+    )
+
+
+def _checked_event(t: np.ndarray, event_time: float) -> float:
+    """``event_time`` as a float, refused unless samples lie on both sides of it."""
+    t_e = float(event_time)
+    first, last = float(t[0]), float(t[-1])
+    if not first <= t_e < last:
+        raise ValueError(
+            f"event_time {t_e:g} s is outside the window [{first:g} s, {last:g} s]; "
+            "pass a time inside it, or widen the window."
+        )
+    if t_e == first:
+        raise event_at_window_start(first, t_e)
+    return t_e
+
+
+def _unsettled(spread: float, reference: float) -> bool:
+    """The gate on a level: its spread over the span it is read from is high
+    against the size of what it measures (a step, a deviation), so the span
+    straddles an edge or is still ringing. Shared by the levels of both modes."""
+    return spread > _AUTO_LEVEL_VARIANCE_THRESHOLD * reference
+
+
+_BAND_OF_BY_MODE: dict[str, tuple[BandOf, BandOf]] = {
+    "step": ("step", "final_value"),
+    "disturbance": ("deviation", "final_value"),
+}
+
+
+def _band_spec(
+    band: float | None, band_pct: float | None, band_of: str | None, mode: str
+) -> tuple[float | None, float | None, BandOf | None]:
+    """The band a caller asked for, as ``(band, band_pct, band_of)``: an
+    absolute band with the other two ``None``, or a percent (2 by default) of
+    what ``band_of`` names (the mode's first choice by default). A request
+    that names no band, or two, is refused with the fix."""
+    if band is not None and band_pct is not None:
+        raise ValueError("give `band` or `band_pct`, not both")
+    if band is not None:
+        if band_of is not None:
+            raise ValueError("`band_of` applies to `band_pct` only")
+        if not band > 0:
+            raise ValueError(f"band must be positive, got {band}")
+        return float(band), None, None
+    pct = 2.0 if band_pct is None else float(band_pct)
+    if not pct > 0:
+        raise ValueError(f"band_pct must be positive, got {band_pct}")
+    choices = _BAND_OF_BY_MODE[mode]
+    if band_of is None:
+        return None, pct, choices[0]
+    if band_of not in choices:
+        other = next((m for m, names in _BAND_OF_BY_MODE.items() if band_of in names), None)
+        where = f"band_of {band_of!r} applies to mode {other!r}; " if other else ""
+        raise ValueError(f"{where}mode {mode!r} takes band_of {choices[0]!r} or {choices[1]!r}")
+    return None, pct, band_of
+
+
+def _band_width(
+    spec: tuple[float | None, float | None, BandOf | None], reference: float, final_value: float
+) -> float:
+    """The half-width of the band ``spec`` names, in signal units. ``reference``
+    is what a percent of the mode's own measure is taken of (the step, the
+    deviation)."""
+    band, pct, of = spec
+    if band is not None:
+        return band
+    assert pct is not None
+    if of == "final_value":
+        if abs(final_value) <= _LEVEL_EPSILON:
+            raise ValueError(
+                "the final value is 0, so a percent of it is no band; give `band` in signal units"
+            )
+        return pct / 100.0 * abs(final_value)
+    return pct / 100.0 * reference
+
+
+def _band_text(tol: float, spec: tuple[float | None, float | None, BandOf | None]) -> str:
+    _, pct, of = spec
+    of_text = {"step": "the step", "deviation": "the deviation", "final_value": "the final value"}
+    return f"±{tol:.3g}" + (f" ({pct:g}% of {of_text[of]})" if pct is not None and of else "")
+
+
+def _settle_gates(
+    settling_time: float | None,
+    *,
+    tail_noisy: bool,
+    check_dwell: bool,
+    span: float,
+    band_text: str,
+    remedy: str,
+) -> tuple[float | None, list[str], list[str]]:
+    """Leave out a settling time the final level cannot support, with the code
+    of the gate that left it out. Shared by both modes.
+
+    A trailing window too noisy to trust as the settled level (``tail_noisy``:
+    still ringing, or the window ends mid-transition) gives a band anchored to an
+    unknown asymptote, so a settling time against it is a false number.
+
+    A quiet tail is not enough (``check_dwell``): a still-ringing waveform paused
+    on its last plateau has a flat trailing window yet enters the band only
+    moments before the window ends, and the final level comes from that same
+    short tail. A minimum dwell in the band before the end is required.
+    ``settling_time`` and ``span`` count from the event.
+    """
+    quality: list[str] = []
+    warnings: list[str] = []
+    if settling_time is None:
+        return None, quality, warnings
+    if tail_noisy:
+        # Distinct flag so the renderer shows this null as UNKNOWN, not "never
+        # settled" — names the condition (final value taken from a noisy tail),
+        # not a verdict.
+        quality.append("settling_final_value_from_noisy_tail")
+        warnings.append(
+            "settling_time suppressed: the trailing window is too noisy to establish "
+            "the final value (still ringing, or the window ends mid-transition), so a "
+            f"band anchored to it is unreliable. {remedy}"
+        )
+        return None, quality, warnings
+    if check_dwell and span > 0:
+        # Nominal trailing window as a time fraction — sampling-invariant where
+        # the last-10%-of-samples slice is not (see _SETTLE_MIN_DWELL_TAILS).
+        tail_len = _SETTLE_DWELL_TAIL_FRACTION * span
+        dwell = span - settling_time
+        if dwell < _SETTLE_MIN_DWELL_TAILS * tail_len:
+            quality.append("settling_dwell_near_window_end")
+            warnings.append(
+                f"settling_time suppressed: the signal entered the {band_text} band "
+                f"only ~{dwell / tail_len:.2g}x the trailing window before the end, and "
+                "the final value comes from that same short tail — indistinguishable "
+                f"from a still-ringing waveform paused on a plateau. {remedy}"
+            )
+            return None, quality, warnings
+    return settling_time, quality, warnings
+
+
+def _level_before_gate(
+    spread: float, reference: float, span: tuple[float, float]
+) -> tuple[list[str], list[str]]:
+    """The settling gate applied to the level before the event: the values stand,
+    and the reply says the level was read off a signal still moving."""
+    if not _unsettled(spread, reference):
+        return [], []
+    return ["level_before_not_settled"], [
+        f"The signal was not settled before the event: its spread over {span[0]:g} s to "
+        f"{span[1]:g} s, where level_before is read, is {spread:.3g}, high against the "
+        f"{reference:.3g} measured from it. Start the window where the signal is at rest, "
+        "or let the record settle longer before the event."
+    ]
+
+
+def _coarse_interpolation_warning(name: str, time: float, bracket_dt: float) -> str | None:
+    if time > 0 and bracket_dt > 0.1 * time:
+        return (
+            f"{name} interpolated across a coarse local timestep "
+            f"(Δt≈{bracket_dt / time * 100:.0f}% of the {name}); "
+            "accuracy is bounded by the run's resolution there"
+        )
+    return None
+
+
 def analyze_pulse_response(
     t: np.ndarray,
     y: np.ndarray,
     *,
     initial_value: float | None = None,
     final_value: float | None = None,
-    settling_tolerance_pct: float = 2.0,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> PulseResponseOutput:
     """Compute overshoot, undershoot, settling time for a step response.
 
-    - ``initial_value`` / ``final_value`` default to mean of first/last 10% of window.
+    - With ``event_time``, ``initial_value`` defaults to the level before it and
+      ``final_value`` to the final level (each a mean weighted by time over the
+      last tenth of the span before and after the event), and only samples from
+      the event on are measured. Without it the event is the first sample and
+      the levels are the means of the first/last 10% of the window's samples.
     - Overshoot = max excursion beyond ``final_value`` in the step direction.
     - Undershoot = max excursion beyond ``initial_value`` opposite the step direction.
     - ``overshoot_pct = 0`` means overdamped (measured, not unknown).
-    - ``settling_time = None`` means never settled within the window.
+    - The settling band is ``band`` in signal units, or ``band_pct`` (2 by
+      default) percent of the step (``band_of="step"``) or of the final value
+      (``band_of="final_value"``).
+    - ``settling_time`` counts from the event; ``None`` means never settled
+      within the window.
     """
     if len(t) < 3:
         raise ValueError("Need at least 3 samples")
-    if settling_tolerance_pct <= 0:
-        raise ValueError(f"settling_tolerance_pct must be positive, got {settling_tolerance_pct}")
+    spec = _band_spec(band, band_pct, band_of, "step")
+    t = np.asarray(t, dtype=float)
+    y = np.asarray(y, dtype=float)
 
     warnings: list[str] = []
     quality: list[str] = []
-    start_level, end_level = _estimate_levels(y)
+    if event_time is None:
+        t_e = float(t[0])
+        start_level, end_level = _estimate_levels(y)
+        start_std, end_std = _level_stability(y)
+        before_span = None
+    else:
+        t_e = _checked_event(t, event_time)
+        before_span, after_span = _level_spans(t, t_e)
+        start_level, start_std = _level_over(t, y, *before_span)
+        end_level, end_std = _level_over(t, y, *after_span)
+        after = t >= t_e
+        t, y = t[after], y[after]
+        if len(t) < 3:
+            raise ValueError("Need at least 3 samples at or after event_time")
     iv = float(initial_value) if initial_value is not None else start_level
     fv = float(final_value) if final_value is not None else end_level
 
@@ -734,13 +972,16 @@ def analyze_pulse_response(
     # rather than hard-failing when both ends are noisy (the old behaviour). When
     # both are noisy both fall-backs fire and both warnings are emitted; the
     # genuine "no step exists" guards below still raise, because that's a fact,
-    # not a judgement.
+    # not a judgement. A level before an event is not replaced: it is read from
+    # before the event, where y[0] is no better, and the reply says so instead.
     abs_delta = abs(delta)
-    start_std, end_std = _level_stability(y)
-    threshold = _AUTO_LEVEL_VARIANCE_THRESHOLD * abs_delta
-    start_noisy = initial_value is None and start_std > threshold
-    end_noisy = final_value is None and end_std > threshold
-    if start_noisy:
+    start_noisy = initial_value is None and _unsettled(start_std, abs_delta)
+    end_noisy = final_value is None and _unsettled(end_std, abs_delta)
+    if start_noisy and before_span is not None:
+        gate_quality, gate_warnings = _level_before_gate(start_std, abs_delta, before_span)
+        quality += gate_quality
+        warnings += gate_warnings
+    elif start_noisy:
         iv = float(y[0])
         delta = fv - iv
         abs_delta = abs(delta)
@@ -758,7 +999,7 @@ def analyze_pulse_response(
             f"({abs_delta:.3g}); using y[-1]={fv:.6g} as final_value. "
             "Response may not be fully settled."
         )
-    if start_noisy or end_noisy:
+    if (start_noisy and before_span is None) or end_noisy:
         # A rail was bootstrapped from a boundary sample rather than a stable
         # mean — finite and usable, but rougher. Machine-readable so a consumer
         # can weight it without parsing the warning text.
@@ -819,81 +1060,46 @@ def analyze_pulse_response(
         float(undershoot_signal[under_idx] / abs_delta * 100.0) if under_idx is not None else 0.0
     )
 
-    tol = (settling_tolerance_pct / 100.0) * abs_delta
+    tol = _band_width(spec, abs_delta, fv)
+    band_text = _band_text(tol, spec)
     # Shared last-band-exit crossing (interpolated between the last out-of-band
     # sample and the first in-band one, so a coarse adaptive tail doesn't land
-    # the time a full timestep late). Same helper the disturbance-recovery time
-    # uses, so the edge handling stays single-sourced.
-    settling_time, bracket_dt = _band_exit_time(t, y, fv, tol)
+    # the time a full timestep late). Same helper the disturbance times use, so
+    # the edge handling stays single-sourced.
+    settling_time, bracket_dt = _band_exit_time(t, y, fv, tol, t_e)
     # Deferred until after the suppression gates: a warning describing the
     # interpolation accuracy of a settling_time must not ship when that
     # settling_time is nulled in the output.
     interp_warning: str | None = None
     if settling_time == 0.0 and bracket_dt is None:
         warnings.append(
-            f"Signal is already within ±{settling_tolerance_pct}% tolerance at "
-            "window start; settling_time=0 (window may start after settling)"
+            f"Signal is already within the {band_text} band at the event; "
+            "settling_time=0 (the window may start after settling)"
         )
     elif settling_time is None:
-        warnings.append(
-            f"Signal did not settle within ±{settling_tolerance_pct}% tolerance by end of window"
-        )
-    elif settling_time > 0 and bracket_dt is not None and bracket_dt > 0.1 * settling_time:
-        interp_warning = (
-            f"settling_time interpolated across a coarse local timestep "
-            f"(Δt≈{bracket_dt / settling_time * 100:.0f}% of the settle time); "
-            "accuracy is bounded by the run's resolution near settling"
-        )
+        warnings.append(f"Signal did not settle within the {band_text} band by end of window")
+    elif bracket_dt is not None:
+        interp_warning = _coarse_interpolation_warning("settling_time", settling_time, bracket_dt)
 
-    # A trailing window too noisy to trust as the settled rail (still ringing, or
-    # the window ends mid-transition) means the final value was bootstrapped from a
-    # single boundary sample. A settle band anchored to that sample can report a
-    # definite-looking settling_time measured against an unknown asymptote — on a
-    # ringing tail the band lands on a ripple plateau, not the DC value. Null it
-    # rather than emit that false number; overshoot/undershoot stay (bounded error
-    # vs an outright wrong "settled at T"), and an explicit final_value — which
-    # clears end_noisy — bypasses this to measure against a known asymptote.
-    if end_noisy and settling_time is not None:
-        settling_time = None
-        # Distinct flag so the renderer shows this null as UNKNOWN, not "never
-        # settled" — names the condition (final value taken from a noisy tail),
-        # not a verdict.
-        quality.append("settling_final_value_from_noisy_tail")
-        warnings.append(
-            "settling_time suppressed: the trailing window is too noisy to establish "
-            "the final value (still ringing, or the window ends mid-transition), so a "
-            "settle band anchored to it is unreliable. Pass an explicit final_value "
-            "to measure settling against a known asymptote."
-        )
-
-    # A quiet tail is not enough: a still-ringing waveform paused on its last
-    # plateau has a perfectly flat trailing window (end_std ~0) yet enters the
-    # settle band only moments before the window ends — and the auto-derived
-    # final value comes from that same short tail, so band and "settled" stretch
-    # are the same few samples. Require a minimum in-band dwell before the end.
-    # Auto-final path only: an explicit final_value pins the asymptote, so a
-    # genuinely late settle against it stands. Overshoot/undershoot stay, same
-    # policy as the noisy-tail suppression above. settling_time is measured
-    # from t[0], so the dwell is the window span minus it.
+    # The gates on the final level. Overshoot/undershoot stay (bounded error vs
+    # an outright wrong "settled at T"); an explicit final_value — which clears
+    # end_noisy and the dwell check — measures against a known asymptote. The
+    # dwell check is on the auto-final path only, and not where the metrics are
+    # undefined anyway.
     metrics_undefined = "net_step_small_vs_swing" in quality
-    if final_value is None and settling_time is not None and not metrics_undefined:
-        span = float(t[-1] - t[0])
-        # Nominal trailing window as a time fraction — sampling-invariant where
-        # the last-10%-of-samples slice is not (see _SETTLE_MIN_DWELL_TAILS).
-        tail_len = _SETTLE_DWELL_TAIL_FRACTION * span
-        dwell = span - settling_time
-        if span > 0 and dwell < _SETTLE_MIN_DWELL_TAILS * tail_len:
-            settling_time = None
-            quality.append("settling_dwell_near_window_end")
-            warnings.append(
-                f"settling_time suppressed: the signal entered the "
-                f"±{settling_tolerance_pct}% settle band only ~{dwell / tail_len:.2g}x "
-                "the trailing window before the end, and the auto-derived final "
-                "value comes from that same short tail — indistinguishable from a "
-                "still-ringing waveform paused on a plateau. Pass an explicit "
-                "final_value, tighten t_start around the step edge, or extend "
-                "the simulation window."
-            )
+    settling_time, gate_quality, gate_warnings = _settle_gates(
+        settling_time,
+        tail_noisy=end_noisy,
+        check_dwell=final_value is None and not metrics_undefined,
+        span=float(t[-1]) - t_e,
+        band_text=band_text,
+        remedy=(
+            "Pass an explicit final_value to measure settling against a known "
+            "asymptote, or extend the simulation window."
+        ),
+    )
+    quality += gate_quality
+    warnings += gate_warnings
 
     # A full-pulse window makes overshoot/undershoot/settling undefined (computed
     # against a ~0 baseline) — return null, not a nonsense magnitude. peak_value /
@@ -904,30 +1110,36 @@ def analyze_pulse_response(
         warnings.append(interp_warning)
     return {
         "direction": direction,
+        "event_time": t_e,
         "initial_value": iv,
-        "steady_state_value": fv,
+        "final_value": fv,
         "peak_value": peak_value,
         "peak_time": peak_time,
         "overshoot_pct": None if metrics_undefined else float(overshoot_pct),
         "undershoot_pct": None if metrics_undefined else float(undershoot_pct),
         "settling_time": None if metrics_undefined else settling_time,
-        "settling_tolerance_pct": float(settling_tolerance_pct),
+        "band": float(tol),
+        "band_pct": spec[1],
+        "band_of": spec[2],
         "quality": quality,
         "warnings": warnings,
     }
 
 
 def _band_exit_time(
-    t: np.ndarray, y: np.ndarray, center: float, tol: float
+    t: np.ndarray, y: np.ndarray, center: float, tol: float, t_ref: float
 ) -> tuple[float | None, float | None]:
-    """Time (from ``t[0]``) of the LAST exit from the band ``[center ± tol]``.
+    """Time from ``t_ref`` of the LAST exit from the band ``[center ± tol]``,
+    searched over the samples at or after ``t_ref``.
 
     Interpolates the crossing between the last out-of-band sample and the first
-    in-band one (same scheme as the pulse-response settle-band crossing), so a
-    coarse adaptive tail doesn't land the time a full timestep late. Returns
-    ``(time_from_t0, bracket_dt)``; ``(0.0, None)`` when the signal never leaves
-    the band, ``(None, None)`` when it is still outside at the final sample.
+    in-band one, so a coarse adaptive tail doesn't land the time a full timestep
+    late. Returns ``(time_from_t_ref, bracket_dt)``; ``(0.0, None)`` when the
+    signal never leaves the band, ``(None, None)`` when it is still outside at
+    the final sample.
     """
+    start = int(np.searchsorted(t, t_ref, side="left"))
+    t, y = t[start:], y[start:]
     outside_idx = np.where(np.abs(y - center) > tol)[0]
     if len(outside_idx) == 0:
         return 0.0, None
@@ -940,113 +1152,107 @@ def _band_exit_time(
     frac = (boundary - y0) / (y1 - y0) if y1 != y0 else 1.0
     frac = min(max(frac, 0.0), 1.0)
     bracket_dt = tk1 - tk
-    return tk + frac * bracket_dt - float(t[0]), bracket_dt
+    return tk + frac * bracket_dt - float(t_ref), bracket_dt
 
 
 def analyze_disturbance_response(
     t: np.ndarray,
     y: np.ndarray,
     *,
-    baseline: float | None = None,
-    settle_band: float | None = None,
-    settle_band_pct: float = 2.0,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> DisturbanceResponseOutput:
-    """Excursion-and-recovery metrics for a regulated output under a load step.
+    """How far ``y`` departs after an event from the level it held before it,
+    and how long after the event it comes to rest.
 
-    For an LDO/PMIC-style output that returns to its own level after a load
-    transient, :func:`analyze_pulse_response` correctly nulls its step metrics
-    (net step ≈ 0). This measures the complementary quantities: worst droop and
-    overshoot relative to the pre-disturbance ``baseline``, and the time to
-    recover to within a settle band of it.
-
-    ``baseline`` defaults to the mean of the leading 10% of samples (the
-    pre-disturbance steady state); pass it explicitly when the window does not
-    start in steady state. Recovery is measured from ``t[0]``, so the window
-    must begin at or just before the disturbance edge.
+    ``event_time`` defaults to the first sample, which leaves no level before
+    it and is refused: pass the time of the event. The band is ``band`` in
+    signal units, or ``band_pct`` (2 by default) percent of the deviation
+    (``band_of="deviation"``) or of the final value (``"final_value"``).
+    See :class:`DisturbanceResponseOutput` for what each field reads.
     """
     t = np.asarray(t, dtype=float)
     y = np.asarray(y, dtype=float)
     if len(t) < 3:
         raise ValueError("Disturbance response needs at least 3 samples in the window.")
-    if settle_band is not None and settle_band <= 0:
-        raise ValueError("settle_band must be positive.")
-    if settle_band is None and settle_band_pct <= 0:
-        raise ValueError("settle_band_pct must be positive.")
+    spec = _band_spec(band, band_pct, band_of, "disturbance")
+    t_e = _checked_event(t, float(t[0]) if event_time is None else event_time)
+    before_span, after_span = _level_spans(t, t_e)
+    level_before, before_spread = _level_over(t, y, *before_span)
+    final_value, final_spread = _level_over(t, y, *after_span)
+
+    after = t >= t_e
+    t_after, y_after = t[after], y[after]
+    min_idx = int(np.argmin(y_after))
+    max_idx = int(np.argmax(y_after))
+    min_value = float(y_after[min_idx])
+    max_value = float(y_after[max_idx])
+    undershoot = max(0.0, level_before - min_value)
+    overshoot = max(0.0, max_value - level_before)
+    deviation = max(undershoot, overshoot)
+    deviation_idx = min_idx if undershoot >= overshoot else max_idx
 
     quality: list[str] = []
     warnings: list[str] = []
-
-    if baseline is None:
-        baseline = _estimate_levels(y)[0]
-        baseline_source: Literal["explicit", "auto_leading_window"] = "auto_leading_window"
+    tol = _band_width(spec, deviation, final_value)
+    times: dict[str, float | None] = {"recovery_time": None, "settling_time": None}
+    if spec[2] == "deviation" and deviation <= _LEVEL_EPSILON:
+        quality.append("no_deviation")
     else:
-        baseline = float(baseline)
-        baseline_source = "explicit"
-
-    min_idx = int(np.argmin(y))
-    max_idx = int(np.argmax(y))
-    min_value = float(y[min_idx])
-    max_value = float(y[max_idx])
-    # Droop/overshoot are the one-sided excursions from baseline, clamped to
-    # >= 0 (a positive-rail LDO/PMIC convention); the raw min_value/max_value
-    # carry the unclamped fact so a negative-rail node stays readable.
-    max_droop = max(0.0, baseline - min_value)
-    max_overshoot = max(0.0, max_value - baseline)
-
-    if settle_band is not None:
-        tol = float(settle_band)
-        pct_out: float | None = None
-    else:
-        tol = (settle_band_pct / 100.0) * abs(baseline)
-        pct_out = float(settle_band_pct)
-
-    recovery_time: float | None
-    if tol <= _LEVEL_EPSILON:
-        # baseline ≈ 0 with no absolute band → the relative band collapses to a
-        # point. Emit a null over a meaningless "recovered at ~0", naming the
-        # input condition rather than inventing a band.
-        recovery_time = None
-        quality.append("recovery_band_undefined_baseline_zero")
-        warnings.append(
-            f"baseline≈{baseline:.3g} and no absolute settle_band given, so the "
-            f"±{settle_band_pct:g}% relative band is ≈0 and recovery_time is undefined. "
-            "Pass an explicit settle_band (in signal units)."
+        gate_quality, gate_warnings = _level_before_gate(before_spread, deviation, before_span)
+        quality += gate_quality
+        warnings += gate_warnings
+        band_text = _band_text(tol, spec)
+        for name, center, around in (
+            ("recovery_time", level_before, "level_before"),
+            ("settling_time", final_value, "final_value"),
+        ):
+            time, bracket_dt = _band_exit_time(t, y, center, tol, t_e)
+            if time is None:
+                quality.append("not_in_band_at_end")
+                warnings.append(
+                    f"The signal is outside {around} {band_text} at the end of the window, "
+                    f"so {name} is left out; extend the simulation window or widen the band."
+                )
+            elif bracket_dt is None:
+                quality.append("deviation_inside_band")
+            else:
+                times[name] = time
+                coarse = _coarse_interpolation_warning(name, time, bracket_dt)
+                if coarse is not None:
+                    warnings.append(coarse)
+        settling_time, gate_quality, gate_warnings = _settle_gates(
+            times["settling_time"],
+            tail_noisy=_unsettled(final_spread, deviation),
+            check_dwell=True,
+            span=float(t[-1]) - t_e,
+            band_text=band_text,
+            remedy="Extend the simulation window so the signal rests longer before its end.",
         )
-    else:
-        recovery_time, bracket_dt = _band_exit_time(t, y, baseline, tol)
-        if recovery_time is None:
-            warnings.append(
-                f"Signal did not return to within ±{tol:.3g} of baseline by the end of "
-                "the window; recovery_time is unavailable (extend the simulation window)."
-            )
-        elif bracket_dt is None:
-            # Never left the band — no disturbance in this window. Return the
-            # (small, real) droop/overshoot rather than refusing.
-            quality.append("no_excursion_beyond_band")
-            warnings.append(
-                f"Signal stayed within ±{tol:.3g} of baseline for the whole window — no "
-                "disturbance detected. Confirm the window spans the load-step edge."
-            )
-        elif recovery_time > 0 and bracket_dt > 0.1 * recovery_time:
-            warnings.append(
-                f"recovery_time interpolated across a coarse local timestep "
-                f"(Δt≈{bracket_dt / recovery_time * 100:.0f}% of the recovery time); "
-                "accuracy is bounded by the run's resolution near recovery."
-            )
+        times["settling_time"] = settling_time
+        quality += gate_quality
+        warnings += gate_warnings
 
     return {
-        "baseline": float(baseline),
-        "baseline_source": baseline_source,
+        "event_time": t_e,
+        "level_before": level_before,
+        "final_value": final_value,
+        "deviation": float(deviation),
+        "undershoot": float(undershoot),
+        "overshoot": float(overshoot),
+        "deviation_time": float(t_after[deviation_idx]),
         "min_value": min_value,
-        "min_time": float(t[min_idx]),
+        "min_time": float(t_after[min_idx]),
         "max_value": max_value,
-        "max_time": float(t[max_idx]),
-        "max_droop": float(max_droop),
-        "max_overshoot": float(max_overshoot),
-        "recovery_time": recovery_time,
-        "settle_band": float(tol),
-        "settle_band_pct": pct_out,
-        "quality": quality,
+        "max_time": float(t_after[max_idx]),
+        "recovery_time": times["recovery_time"],
+        "settling_time": times["settling_time"],
+        "band": float(tol),
+        "band_pct": spec[1],
+        "band_of": spec[2],
+        "quality": list(dict.fromkeys(quality)),
         "warnings": warnings,
     }
 

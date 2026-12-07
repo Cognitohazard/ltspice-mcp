@@ -47,9 +47,10 @@ REDUCIBLE_FIELDS: dict[str, tuple[str, ...]] = {
         "peak_value",
         "peak_time",
         "deviation",
-        "recovery_time",
         "undershoot",
         "overshoot",
+        "recovery_time",
+        "level_before",
     ),
     "bode_filter": (
         "passband_gain_db",
@@ -85,12 +86,6 @@ MULTI_FIELD_KEYS: dict[str, dict[str, str]] = {
     },
     "timing": {"from_time": "t_a", "to_time": "t_b"},
     "periodic": {"duty_cycle": "duty_cycle_pct"},
-    "transient_response": {
-        "final_value": "steady_state_value",
-        "deviation": "max_droop",
-        "undershoot": "max_droop",
-        "overshoot": "max_overshoot",
-    },
     "stability": {
         "phase_margin_deg": "phase_margin_worst_deg",
         "gain_margin_db": "gain_margin_worst_db",
@@ -140,7 +135,7 @@ def quantile_row(levels: list[float], values: list[float]) -> dict[str, float]:
 
 # Which transient_response fields each mode can reduce. A step response and a
 # disturbance response measure different quantities off the same trace, so the
-# reducible field must match the mode.
+# reducible field must match the mode. Each name is the row key it reads.
 TRANSIENT_FIELDS_BY_MODE: dict[str, frozenset[str]] = {
     "step": frozenset(
         {
@@ -155,9 +150,12 @@ TRANSIENT_FIELDS_BY_MODE: dict[str, frozenset[str]] = {
     "disturbance": frozenset(
         {
             "deviation",
-            "recovery_time",
             "undershoot",
             "overshoot",
+            "recovery_time",
+            "settling_time",
+            "level_before",
+            "final_value",
         }
     ),
 }
@@ -390,8 +388,8 @@ class MultiRecipe(RecipeBase):
         """The (field, row key) pairs a reduction reads in each row.
 
         With 'field' set, that one. Without it, every reducible field, each row
-        key read once: two names for one key (a disturbance's 'deviation' and
-        'undershoot') are one number, reported under the first in table order.
+        key read once: two names for one key (an edge's 'rise_time' and
+        'fall_time') are one number, reported under the first in table order.
         """
         keys = MULTI_FIELD_KEYS.get(getattr(self, "metric"), {})  # noqa: B009
         if self.field:
