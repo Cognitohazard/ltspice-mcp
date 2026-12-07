@@ -752,6 +752,11 @@ functions take complex `H`, and axes are real.
   `analyze_disturbance_response`, `analyze_timing_between`, `analyze_periodic`,
   `analyze_thd`, `analyze_tone`, `compute_signal_stats`,
   `time_weighted_quantiles`, `compute_measurement_stats`.
+  `analyze_pulse_response` and `analyze_disturbance_response` take
+  `event_time`, `band`, `band_pct` and `band_of` and return the fields of the
+  `transient_response` row they compute (`mcp_surface.md`, Appendix A.2),
+  less `signal`, `event_from` and `next_event_time`, which the recipe adds
+  from its `input`.
 - `no_number_reasons(table, name)` gives, for each step of a measurement of
   the table `Api.measurements()` returns, why it has no number: the name of
   the row field that gives the reason (`failed_measurements`, `unreadable`,

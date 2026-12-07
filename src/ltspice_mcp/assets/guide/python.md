@@ -270,6 +270,10 @@ Import these from `ltspice_mcp.api`. They take arrays and return dicts.
   give it `{name: result_numbers(entry)}` and `reasons={name:
   no_number_reasons(table, name)}`, as the `measurements` recipe does; a
   null given no reason is counted as `reason_not_given`, not as a failure.
+  `analyze_pulse_response` and `analyze_disturbance_response` take
+  `event_time` (s) and a band (`band` in signal units, or `band_pct` of
+  `band_of`) and count their times from the event; the recipe finds the event
+  from its `input` first (guide section 'tools').
 - AC: `prepare_ac_arrays`, `gain_at_frequencies`, `detect_crossings`,
   `find_crossings_any_quantity`, `compute_filter_metrics`,
   `compute_stability_metrics`, `compute_roll_off`, `compute_resonances`,

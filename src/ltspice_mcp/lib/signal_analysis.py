@@ -1200,6 +1200,10 @@ def analyze_disturbance_response(
     times: dict[str, float | None] = {"recovery_time": None, "settling_time": None}
     if spec[2] == "deviation" and deviation <= _LEVEL_EPSILON:
         quality.append("no_deviation")
+        warnings.append(
+            "The signal does not depart from level_before after the event, so a band "
+            "of the deviation is 0 and no times are given; pass `band` in signal units."
+        )
     else:
         gate_quality, gate_warnings = _level_before_gate(before_spread, deviation, before_span)
         quality += gate_quality
@@ -1218,6 +1222,10 @@ def analyze_disturbance_response(
                 )
             elif bracket_dt is None:
                 quality.append("deviation_inside_band")
+                warnings.append(
+                    f"The signal stays within {around} {band_text} after the event, so "
+                    f"{name} is left out; a narrower band times the departure."
+                )
             else:
                 times[name] = time
                 coarse = _coarse_interpolation_warning(name, time, bracket_dt)

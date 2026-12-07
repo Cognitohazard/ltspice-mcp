@@ -755,7 +755,10 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Measured 22,204.
     # Raised by about 35 characters: the reference pointers are built by the
     # one helper that writes inspect calls, with JSON quoting. Measured 22,238.
-    "analyze_results": 22238,
+    # Raised by about 600 characters for transient_response's event_time, band,
+    # band_pct and band_of: a load step is read from the level before its event
+    # with the band the caller names, in one recipe. Measured 22,840.
+    "analyze_results": 22840,
     # Ten query kinds, each with its own argument shape — including the
     # reference lookup, which is what a session on the compact listing uses to
     # learn a branch's fields at all.

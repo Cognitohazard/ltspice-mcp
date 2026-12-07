@@ -572,15 +572,33 @@ class TransientResponseRecipe(MultiRecipe):
     metric: Literal["transient_response"]
     signal: str
     mode: Literal["step", "disturbance"]
-    input: str | None = None
+    input: str | None = Field(
+        default=None,
+        description="The trace of the source that steps; its first edge is the event.",
+    )
+    event_time: float | str | None = Field(
+        default=None,
+        description="The event's time in s; 'disturbance' needs it or 'input'.",
+    )
+    band: float | None = Field(
+        default=None, gt=0, description="Band half-width in signal units."
+    )
+    band_pct: float | None = Field(
+        default=None, gt=0, description="Band as a percent of 'band_of'; default 2."
+    )
+    band_of: Literal["step", "deviation", "final_value"] | None = Field(
+        default=None,
+        description="Default 'step' in step mode, 'deviation' in disturbance mode.",
+    )
     window: Window | None = None
 
     @model_validator(mode="after")
-    def _disturbance_input(self) -> TransientResponseRecipe:
-        if self.mode == "disturbance" and not self.input:
-            raise ValueError("input is required when mode='disturbance'")
-        if self.mode == "step" and self.input is not None:
-            raise ValueError("input is accepted only when mode='disturbance'")
+    def _event_and_field(self) -> TransientResponseRecipe:
+        if self.mode == "disturbance" and not self.input and self.event_time is None:
+            raise ValueError(
+                "mode='disturbance' needs 'input' or 'event_time': name the source that "
+                "steps, or give the time of the event"
+            )
         if self.field is not None and self.field not in TRANSIENT_FIELDS_BY_MODE[self.mode]:
             choices = ", ".join(sorted(TRANSIENT_FIELDS_BY_MODE[self.mode]))
             raise ValueError(

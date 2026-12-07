@@ -240,6 +240,29 @@ analyses go in separate calls, and `in_ltspice` takes one case.
 - Charts: `plot_waveform` draws an interactive chart (`attach_plot` adds a PNG
   you can look at); the `plot` recipe writes a static chart file.
 
+### A load step or another disturbance
+
+A load step, a line step or any other disturbance is one `transient_response`
+call. "How deep is the dip, and when is the output within 1 % of its final
+value": `{"key": "dip", "metric": "transient_response", "signal": "V(out)",
+"mode": "disturbance", "input": "I(Iload)", "band_pct": 1, "band_of":
+"final_value"}` gives `deviation` (V) and `settling_time` (s after the
+event). `input` names the trace of the source that steps (the load current,
+or a sense source in series with it on ngspice); the server takes the
+event from its first edge in the window, the time it has moved 1 % of the
+edge's swing, and ends the reading where its next edge starts
+(`next_event_time`). An edge counts when its swing is at least half the
+largest edge's, so ripple is not one. `event_time` gives the event's time
+instead. The level
+before is read from before the event, so leave the window's start before
+it, or leave out the window. `recovery_time` is the return to within the
+band of that level, which a regulator with load regulation may never make.
+A band in percent is per run; pass `band` in volts to compare runs.
+`quality` names a time left out and why (include `fields: ["value"]` to see
+it in each row); `level_before_not_settled` says the signal was still moving
+before the event. In `step` mode, `input` or `event_time` counts the
+settling time from the event instead of from the window start.
+
 ## Reading RAW plots and logs
 
 A RAW artifact can contain several plots. `plot_index` selects one by its
