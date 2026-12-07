@@ -1890,17 +1890,19 @@ class EventReading:
     next_start: float | None = None
 
 
-def _input_events(t: np.ndarray, x: np.ndarray) -> list[tuple[int, float, float]]:
-    """The events of an input over a window, as ``(index of the first sample of
-    the edge, time of the event, signed move that times it)``.
+def _input_events(t: np.ndarray, x: np.ndarray, start: float) -> list[tuple[float, float]]:
+    """The events of an input whose edges reach past ``start`` (the window's
+    first sample), as ``(time the edge starts, time of the event)``. ``t`` and
+    ``x`` run from the record's start, so an edge that began before the window
+    is seen whole.
 
     An edge is a monotonic run of the input. A pause inside it shorter than the
     run on either side (flat samples, or a reversal under 1% of the largest
     run's swing) does not end it. An edge is an event when its swing is at
-    least half the largest edge's. Its time is when it has moved 1% of its swing
-    beyond its ripple, the swing of the smaller runs of the other sign directly
-    before and after it, so the ripple's own rise at the start of the edge does
-    not time it.
+    least half the largest edge's in the window. Its time is when it has moved
+    1% of its swing beyond its ripple, the swing of a smaller run of the other
+    sign directly before it, so the ripple's own rise at the start of the edge
+    does not time it.
     """
     sign = np.sign(np.diff(x))
     breaks = np.flatnonzero(np.diff(sign) != 0) + 1
@@ -1913,7 +1915,10 @@ def _input_events(t: np.ndarray, x: np.ndarray) -> list[tuple[int, float, float]
     def duration(run: list[int]) -> float:
         return float(t[run[1]] - t[run[0]])
 
-    largest = max((swing(seg) for seg in segments if seg[2] != 0), default=0.0)
+    def in_window(run: list[int]) -> bool:
+        return run[2] != 0 and float(t[run[1]]) > start
+
+    largest = max((swing(seg) for seg in segments if in_window(seg)), default=0.0)
     if largest == 0.0:
         return []
     runs: list[list[int]] = []
@@ -1930,22 +1935,24 @@ def _input_events(t: np.ndarray, x: np.ndarray) -> list[tuple[int, float, float]
                 continue
         runs.append(seg)
 
-    largest = max(swing(run) for run in runs)
-    events: list[tuple[int, float, float]] = []
-    for i, (s, e, direction) in enumerate(runs):
-        size = swing(runs[i])
-        if direction == 0 or size < _EVENT_SWING_FRACTION * largest:
+    largest = max(swing(run) for run in runs if in_window(run))
+    events: list[tuple[float, float]] = []
+    for i, run in enumerate(runs):
+        s, e, direction = run
+        size = swing(run)
+        if not in_window(run) or size < _EVENT_SWING_FRACTION * largest:
             continue
-        beside = [runs[j] for j in (i - 1, i + 1) if 0 <= j < len(runs)]
-        ripple = max(
-            (swing(r) for r in beside if r[2] == -direction and swing(r) < size), default=0.0
+        previous = runs[i - 1] if i else None
+        ripple = (
+            swing(previous)
+            if previous is not None and previous[2] == -direction and swing(previous) < size
+            else 0.0
         )
         level = min(ripple + _EVENT_MOVED_FRACTION * size, size)
         moved = (x[s : e + 1] - x[s]) * direction
         k = int(np.argmax(moved >= level))
         frac = (level - moved[k - 1]) / (moved[k] - moved[k - 1])
-        time = float(t[s + k - 1] + frac * (t[s + k] - t[s + k - 1]))
-        events.append((s, time, direction * level))
+        events.append((float(t[s]), float(t[s + k - 1] + frac * (t[s + k] - t[s + k - 1]))))
     return events
 
 
@@ -1954,43 +1961,45 @@ def event_reading(
     x: np.ndarray | None,
     input_name: str | None,
     event_time: float | None,
-    x_before: float | None = None,
+    window_start: float | None = None,
 ) -> EventReading:
     """The event a transient reading counts from, and where the reading ends.
 
     The one answer to "when is the event": ``event_time`` when given, else the
-    first event of the input ``x`` (sampled at ``t``) in the window. The input's
-    next event after it ends the reading. With neither there is no event: the
-    reading counts from the window start. ``x_before`` is the input's last
-    sample before the window, ``None`` when the window starts with the record.
+    first event of the input ``x`` (sampled at ``t``, from the record's start
+    to the window's end) whose edge reaches into the window that starts at
+    ``window_start`` (``t[0]`` when ``None``). The input's next event after it
+    ends the reading. With neither there is no event: the reading counts from
+    the window start.
     """
     if x is None or t is None:
         if event_time is None:
             return EventReading(None, "window_start")
         return EventReading(event_time, "event_time")
-    events = _input_events(t, x)
+    start = float(t[0]) if window_start is None else window_start
+    events = _input_events(t, x, start)
     if not events:
         raise ResultError(
             f"input {input_name!r} is constant over the window; pass event_time or name "
             "the source that steps"
         )
     if event_time is None:
-        first_index, first_time, timing_move = events[0]
-        if first_index == 0 and x_before is not None and (x[0] - x_before) / timing_move >= 1:
-            # The input had made the move that times the edge by the window's
-            # first sample: the event lies before the window.
-            raise ResultError(str(event_at_window_start(float(t[0]), first_time)))
+        first_time = events[0][1]
+        if first_time <= start:
+            # The edge began before the window and had made its event by the
+            # window's first sample.
+            raise ResultError(str(event_at_window_start(start, first_time)))
         reading = EventReading(first_time, "input")
     else:
         try:
-            reading = EventReading(checked_event(t, event_time), "event_time")
+            reading = EventReading(checked_event(t[t >= start], event_time), "event_time")
         except ValueError as e:
             raise ResultError(str(e)) from e
     assert reading.time is not None
-    after = reading.time + _SAME_TIME_FRACTION * float(t[-1] - t[0])
-    for index, time, _ in events:
-        if float(t[index]) > after:
-            return replace(reading, next_time=time, next_start=float(t[index]))
+    after = reading.time + _SAME_TIME_FRACTION * float(t[-1] - start)
+    for edge_start, time in events:
+        if edge_start > after:
+            return replace(reading, next_time=time, next_start=edge_start)
     return reading
 
 
@@ -2004,13 +2013,14 @@ async def transient_response(
     the event :func:`event_reading` finds."""
     t_start, t_end = window_bounds(recipe.window)
     event_time = parse_time(spice_text(recipe.event_time), "event_time")
-    t_in = x_in = x_before = None
+    t_in = x_in = window_start = None
     if recipe.input:
         in_axis, in_wave = await load_real_signal(source, recipe.input, step, state)
-        t_in, x_in, _ = apply_window(in_axis, in_wave, t_start, t_end)
-        earlier = np.flatnonzero((in_axis < t_in[0]) & np.isfinite(in_wave))
-        x_before = float(in_wave[earlier[-1]]) if len(earlier) else None
-    reading = event_reading(t_in, x_in, recipe.input, event_time, x_before)
+        window_start = float(apply_window(in_axis, in_wave, t_start, t_end)[0][0])
+        # The input from the record's start, so an edge begun before the
+        # window is seen whole.
+        t_in, x_in, _ = apply_window(in_axis, in_wave, None, t_end)
+    reading = event_reading(t_in, x_in, recipe.input, event_time, window_start)
     common: dict[str, Any] = {
         "before": reading.next_start,
         "event_time": reading.time,

@@ -309,6 +309,48 @@ async def test_a_window_that_starts_inside_the_edge_is_refused(
     assert "start the window (or the saved record) before" in _failure(data)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start", ["100.3u", "100.5u"])
+async def test_a_window_inside_a_finely_sampled_edge_is_refused(
+    state_no_sim: SessionState, work_dir: Path, start: str
+):
+    """The edge is sampled every 1 ns, so no one step before the window moves
+    the input far: the edge is read from the record before the window, and its
+    event (100.01 us) lies before the window's start."""
+    t = np.concatenate(
+        [np.arange(99) * US, 99 * US + np.arange(3000) * 1e-9, 102 * US + np.arange(199) * US]
+    )
+    traces = {
+        "time": t,
+        "v(out)": np.interp(t, [0, 100 * US, 101 * US, 103 * US], [L0, L0, L0 - DIP, L1]),
+        "i(vsense)": np.interp(t, [0, 100 * US, 101 * US], [1e-3, 1e-3, 0.1]),
+    }
+    raw = _write_raw(work_dir / "fine_edge.raw", traces)
+    data = await _analyze(
+        state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)", window={"start": start})
+    )
+    assert "at or after the event at 0.00010001 s" in _failure(data)
+
+
+@pytest.mark.asyncio
+async def test_ringing_after_the_edge_does_not_delay_its_event(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The load current rings after its ramp, 20 % of the step at 1 MHz,
+    decaying over 2 us. Ringing after the edge is not ripple before it."""
+    traces = _load_step(dense=False)
+    t = traces["time"]
+    after = np.clip(t - 101 * US, 0, None)
+    ring = 0.2 * 0.099 * np.exp(-after / (2 * US)) * np.sin(2 * np.pi * 1e6 * after)
+    traces["i(vsense)"] = traces["i(vsense)"] + ring
+    raw = _write_raw(work_dir / "ringing.raw", traces)
+    row = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
+    # The edge runs on to the first peak of the ringing, so its swing is
+    # between 99 mA and 99 mA plus 20 % of it: 1 % of that is reached between
+    # 10 ns and 12 ns into the 99 mA/us ramp.
+    assert 100.01 * US - 1e-12 <= row["event_time"] <= 100.012 * US + 1e-12
+
+
 def _load_step_from_the_first_sample() -> dict[str, np.ndarray]:
     """:func:`_load_step` moved 100 us earlier, so the load ramps up from the
     record's first sample, as a source with no delay does."""
