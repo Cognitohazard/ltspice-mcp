@@ -34,10 +34,12 @@ window and the bridge"):
   error or a JSON-RPC error. Both arrive here as ``BridgeError``.
 - **It can list an LTspice that has ended.** An ended LTspice leaves behind
   the file that tells the bridge where to reach it, and once another program
-  has its process id the bridge lists it as running, refuses an attach to it,
-  and spends seconds trying its port. So ``OpenWindows`` asks the bridge only
-  while an LTspice program runs, and takes a listed instance for a window only
-  where its process is one.
+  has its process id the bridge lists it as running and refuses an attach to
+  it. It was also seen to spend about 2 s trying such a port, on starting and
+  on the attach, which is not recorded. An LTspice running a deck in batch
+  mode is never listed. So ``OpenWindows`` asks the bridge only while an
+  LTspice that can be a window runs, and takes a listed instance for a window
+  only where its process is one.
 
 The bridge is third-party code on a path that can hold an edit lock, so a
 session is bounded as a whole: past its deadline the process is ended, which
@@ -63,15 +65,14 @@ from ltspice_mcp.lib import hidden_desktop
 from ltspice_mcp.lib.simulator_env import simulator_environment
 
 BRIDGE_NAME = "ltspice-mcp-bridge.exe"
+LTSPICE_PROGRAM = "LTspice.exe"
+"""The program the bridge stands beside, which an LTspice window runs."""
 
 DEFAULT_TIMEOUT_S = 5.0
 """How long one session may take in all. A session that finds a window is a
 handful of loopback calls, each a few milliseconds; this is a cap on a bridge
 that has stopped answering, never an estimate."""
 
-_LEAVE_S = 2.0
-"""How long a bridge talking to an LTspice is given to exit once its input
-closes, before it is ended: a cap on one that does not."""
 _PROTOCOL_VERSION = "2025-03-26"
 _CREATE_NO_WINDOW = 0x08000000
 # What the bridge reads when the matching flag is absent. An instance is named
@@ -112,7 +113,7 @@ def bridge_command(executable: str | os.PathLike[str]) -> list[str] | None:
     bridge = Path(executable).with_name(BRIDGE_NAME)
     if not bridge.is_file():
         return None
-    nowhere = bridge.with_name("launch-disabled-by-ltspice-mcp") / "LTspice.exe"
+    nowhere = bridge.with_name("launch-disabled-by-ltspice-mcp") / LTSPICE_PROGRAM
     return [str(bridge), "--ltspice-path", str(nowhere)]
 
 
@@ -200,8 +201,6 @@ class BridgeSession:
         self._expired = False
         self._requests = 0
         self._ended = False
-        # Until its status says otherwise, the bridge may be talking to an LTspice.
-        self._connected = True
         self._ending = threading.Lock()
         self._replies: queue.Queue[dict[str, Any] | None] = queue.Queue()
         environment = {
@@ -364,18 +363,9 @@ class BridgeSession:
     # What a caller asks
     # ------------------------------------------------------------------
 
-    def _status(self) -> dict[str, Any]:
-        """The bridge's ``status``, noting whether it is talking to an LTspice:
-        its ``backendPid`` is 0 while it has none, before it found one and
-        after it lost one (recorded)."""
-        reply = self.call("status")
-        current = reply.get("current")
-        self._connected = not isinstance(current, dict) or current.get("backendPid") != 0
-        return reply
-
     def instances(self) -> list[Instance]:
         """Every running LTspice the bridge can see. Starts nothing."""
-        found = self._status().get("instances")
+        found = self.call("status").get("instances")
         return [
             Instance(
                 pid=int(row["pid"]), mode=str(row.get("mode")), version=str(row.get("version"))
@@ -391,7 +381,7 @@ class BridgeSession:
         a session bound to anything else must not be read from or written to.
         """
         self.call("attach", pid=pid)
-        current = self._status().get("current")
+        current = self.call("status").get("current")
         if (
             not isinstance(current, dict)
             or current.get("backendPid") != pid
@@ -474,19 +464,13 @@ class BridgeSession:
         return self._path_or_none("get_raw_info")
 
     def close(self) -> None:
-        """End the bridge. It leaves the LTspice window it was attached to running.
-
-        A bridge talking to an LTspice is given time to take its leave of it.
-        One whose last status said it has none is ended at once: it has no
-        leave to take, and 26.1.1 then takes a second or more to exit.
-        """
+        """End the bridge. It leaves the LTspice window it was attached to running."""
         self._watchdog.cancel()
         with contextlib.suppress(OSError, ValueError):
             self._stdin.close()
-        if self._connected:
-            # Its input closed, the bridge takes its leave of LTspice and exits.
-            with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-                self._process.wait(timeout=_LEAVE_S)
+        # Its input closed, the bridge takes its leave of LTspice and exits.
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+            self._process.wait(timeout=2.0)
         self._end()
         with contextlib.suppress(OSError, ValueError):
             self._stdout.close()

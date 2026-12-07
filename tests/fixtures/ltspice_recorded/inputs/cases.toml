@@ -1171,6 +1171,11 @@ summary = "That an LTspice that was ended leaves behind the file that tells the 
 model = ["lib/ltspice_window.py", "lib/ltspice_bridge.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the fact and the three calls noted after 'it has no document open and none in front', from the LTspice that fact was recorded of, ended, and a program the recorder started holding its process id in that file. LTspice 26.1.1 was also seen to spend about 2 s trying the ended LTspice's port each time the bridge starts and on the attach; that was measured and is not in the recording."
 
+[behaviour.bridge-never-lists-a-batch-run]
+summary = "That an LTspice running a deck in batch mode (-Run -b, as the server runs every simulation) is never listed by the bridge while it runs, and writes no file that tells the bridge where to reach it."
+model = ["lib/ltspice_window.py"]
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the call noted 'an LTspice running a deck in batch mode' and the fact after it, from a deck run on a desktop of its own with a settings file, the bridge asked for its instances every 0.25 s until the run ended."
+
 [behaviour.sheet-results-command]
 summary = "What the window's frame shows and what a sheet's Visible Traces command does: panes are titled with their files' names; the command opens the results beside a sheet that had them when it was opened and not ones put there afterwards; with those results open it shows a dialog to pick traces from; the number the build's sheet menu gives the command; and what a results pane does: it goes on holding the run it read when its file is replaced, closes without a question and without saving plot settings when told to, a trace added by hand or not, and holds the file as it is now once opened again from the sheet; that of two panes of one title, the first the frame lists is the one in front, for results files and for sheets; and that the sheet menu's Visible Traces item is turned off while the sheet in front knows of no results."
 model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py"]

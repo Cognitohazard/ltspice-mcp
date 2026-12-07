@@ -1068,22 +1068,6 @@ async def test_with_no_ltspice_running_an_edit_starts_no_bridge_and_notes_nothin
     assert bridge_calls(world) == []
 
 
-async def test_with_only_a_run_of_ltspice_going_the_bridge_is_asked_and_no_ended_one_attached(
-    asc_state: SessionState, asc_file: Path, window: Window, tmp_path: Path
-):
-    """An LTspice with no window, as a simulation is, can be a window as far
-    as the server can tell, so the bridge is asked which windows there are;
-    the ended LTspice it lists is no LTspice running and is not attached to."""
-    world = tmp_path / "world.json"
-    write_world(world, [an_ended_ltspice()], processes=[9])
-
-    data = await edit(asc_state, asc_file)
-
-    assert data["commit_state"] == "committed"
-    assert window_notes(data) == []
-    assert bridge_calls(world) == ["initialize", "notifications/initialized", "tools/call status"]
-
-
 async def test_an_ended_ltspice_listed_first_does_not_hide_a_window_with_unsaved_changes(
     asc_state: SessionState, asc_file: Path, window: Window, tmp_path: Path
 ):

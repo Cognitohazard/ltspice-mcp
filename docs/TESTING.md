@@ -768,13 +768,20 @@ The recording also covers:
   bridge does not list it. It then starts a program of its own and puts that
   program's process id in the file, as Windows does when it hands the freed id
   to another process. The bridge then lists the ended LTspice as a window and
-  refuses to attach to it. `OpenWindows` asks the bridge only when an LTspice
-  program runs, and attaches only to a listed window whose process is one.
+  refuses to attach to it.
+- **An LTspice running a deck in batch mode** (`bridge-never-lists-a-batch-run`).
+  The recorder runs a deck as the server runs every simulation (`-Run -b`) and
+  asks the bridge for its instances until the run ends. The bridge never lists
+  it, and it writes no file for the bridge. So `OpenWindows` asks the bridge
+  only while an LTspice that is not running a deck in batch mode runs, and
+  attaches only to a listed window whose process is such an LTspice.
 
-One behaviour is not recorded. LTspice 26.1.1 stops responding permanently
+Two behaviours are not recorded. LTspice 26.1.1 stops responding permanently
 when it is given a document that contains a NUL character. The client refuses
 to send such text (`replace_design_text`), and the test checks that it is
-never sent.
+never sent. And the bridge was seen to spend about 2 s trying the port of an
+ended LTspice whose process id another program has, each time it starts and
+on an attach to it; no code depends on how long that takes.
 
 The bridge recording also contains LTspice's own reading of results files. The
 recorder passes every results file in the main recordings' `raw` group, from

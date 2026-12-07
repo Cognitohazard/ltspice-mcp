@@ -55,9 +55,10 @@ def a_window(designs: dict[str, str] | None = None, **entry: Any) -> dict[str, A
 
 
 def running_in(world: Path) -> Callable[[], frozenset[int]]:
-    """The LTspice programs running in ``world``, read when asked: each window
-    but an ``ended`` one, and each LTspice it lists under ``processes``, which
-    runs with no window, as a simulation does."""
+    """The processes of ``world`` that can be an LTspice window, read when
+    asked, as ``possible_windows`` reads them: each window but an ``ended``
+    one, and each process it lists under ``processes``, an LTspice the bridge
+    does not list as a window (one still coming up)."""
 
     def running() -> frozenset[int]:
         found = read_world(world)
@@ -96,7 +97,7 @@ class FakeStart:
     the world, as an LTspice started with no document was recorded appearing.
 
     ``calls`` counts the starts. With ``opens_window`` false the program starts
-    and never offers a window; with an ``error`` it cannot be started.
+    and runs, and never offers a window; with an ``error`` it cannot be started.
     """
 
     def __init__(
@@ -111,10 +112,12 @@ class FakeStart:
         self.calls += 1
         if self._error is not None:
             raise self._error
+        world = read_world(self._world)
         if self._opens_window:
-            world = read_world(self._world)
             world["windows"].append(a_window(pid=STARTED_PID))
-            self._world.write_text(json.dumps(world), encoding="utf-8")
+        else:
+            world["processes"] = [*world.get("processes", []), STARTED_PID]
+        self._world.write_text(json.dumps(world), encoding="utf-8")
 
 
 def _name(path: str) -> str:

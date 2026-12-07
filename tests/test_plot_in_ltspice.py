@@ -793,6 +793,25 @@ async def test_a_sheet_that_was_open_before_it_had_results_is_closed_and_opened_
 
 
 @pytest.mark.usefixtures("quick_to_tell")
+async def test_an_ended_ltspice_listed_first_is_not_taken_for_the_window_with_the_sheet(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path
+):
+    """Taken for a window, it was asked first, and its refusal stopped the
+    showing though a window had the sheet open."""
+    sheet = a_sheet(work_dir)
+    a_job_of(state_no_sim, sheet, work_dir)
+    world = tmp_path / "world.json"
+    put_windows(state_no_sim, world, [a_window(pid=7, ended=True), holding(sheet)])
+
+    data = await plot_the_job(state_no_sim)
+
+    shown = data["ltspice"]
+    assert shown["shown"] is True
+    assert shown["pid"] == PID
+    assert read_world(world)["windows"][1]["with_results"] == [str(sheet)]
+
+
+@pytest.mark.usefixtures("quick_to_tell")
 async def test_a_sheet_the_window_was_handed_is_closed_past_ltspices_question(
     state_no_sim: SessionState, work_dir: Path, tmp_path: Path
 ):

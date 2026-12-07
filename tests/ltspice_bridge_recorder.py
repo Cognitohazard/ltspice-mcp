@@ -362,6 +362,55 @@ def _ended_ltspice_facts(
         other.wait(timeout=30)
 
 
+#: A run long enough to ask the bridge about while LTspice runs it.
+_LONG_RUN = (
+    b"* a long run\nV1 in 0 SINE(0 1 1k)\nR1 in out 1k\nC1 out 0 1u\n.tran 0 2 0 1u\n.end\n"
+)
+
+
+def _batch_run_facts(
+    recording: _Recording,
+    command: Sequence[str],
+    desktop: HiddenDesktop,
+    build: Build,
+    ini: Path,
+    scrub: _Scrub,
+    work: Path,
+) -> None:
+    """What the bridge makes of an LTspice running a deck in batch mode, as
+    the server runs every simulation (``-Run -b``)."""
+    deck = work.parent / "long_run.cir"
+    deck.write_bytes(_LONG_RUN)
+    run = desktop.start([str(build.exe), "-Run", "-b", str(deck), "-ini", str(ini)])
+    try:
+        scrub.pid = run.pid
+        listed = False
+        asked = 0
+        deadline = time.monotonic() + _STARTED_S
+        with BridgeSession(command, timeout=_RECORDING_S) as session:
+            recording.call(session, "an LTspice running a deck in batch mode", "status")
+            # Asked again until the run ends, so no moment of it goes unasked.
+            while run.poll() is None and time.monotonic() < deadline:
+                rows = session.call("status").get("instances", [])
+                listed = listed or any(row.get("pid") == run.pid for row in rows)
+                asked += 1
+                time.sleep(0.25)  # timing: between two looks; what is waited for is the run's end
+        recording.fact(
+            "asked until the run ended, the bridge never listed it, and it left no file "
+            "for the bridge",
+            [
+                asked > 1 and run.poll() is not None,
+                not listed,
+                not (_servers_directory() / f"{run.pid}.json").is_file(),
+            ],
+        )
+    finally:
+        scrub.pid = None
+        run.kill()
+        run.wait(timeout=30)
+        run.close()
+
+
 def _close_and_wait(frame: LtspiceFrame, pane: int, doing: str) -> None:
     frame.close(pane)
     _until(lambda: not frame.is_open(pane), doing)
@@ -1126,6 +1175,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
 
         ended = _started_with_no_document(recording, command, desktop, build, ini)
         _ended_ltspice_facts(recording, command, scrub, ended)
+        _batch_run_facts(recording, command, desktop, build, ini, scrub, work)
         window = desktop.start([str(build.exe), str(first), "-ini", str(ini)])
         try:
             scrub.pid = window.pid

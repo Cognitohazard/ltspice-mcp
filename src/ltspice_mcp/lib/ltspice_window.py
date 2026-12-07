@@ -69,6 +69,7 @@ import psutil
 from ltspice_mcp.lib.encoding import decode_spice_bytes, decode_windows_1252
 from ltspice_mcp.lib.ltspice_bridge import (
     DEFAULT_TIMEOUT_S,
+    LTSPICE_PROGRAM,
     BridgeError,
     BridgeSession,
     Instance,
@@ -76,6 +77,7 @@ from ltspice_mcp.lib.ltspice_bridge import (
 )
 from ltspice_mcp.lib.ltspice_frame import SAVE, VISIBLE_TRACES, LtspiceFrame, SaveQuestion
 from ltspice_mcp.lib.ltspice_windows import start_in_view
+from ltspice_mcp.lib.proc_kill import running_processes
 
 # The lines that say how a sheet is stored and how far it extends, which
 # LTspice writes for itself whatever the file said.
@@ -86,8 +88,8 @@ _MICRO_SIGNS = str.maketrans({"µ": "u", "μ": "u"})
 _TEXT_GRID = 8
 _WINDOW = "gui"
 _NO_WINDOW = "no LTspice window is open, and none is started for this"
-#: The program a window runs, where no detected build names it.
-_LTSPICE_PROGRAM = "LTspice.exe"
+_BATCH = "-b"
+"""The argument that makes LTspice run a deck in batch mode, with no window."""
 _STARTED_S = 20.0
 """How long a started LTspice is given to offer its window to the bridge. It
 takes a second or two; this is a cap on one that never does."""
@@ -378,23 +380,20 @@ def _same_file(ours: Path, theirs: str) -> bool:
     return os.path.normcase(os.path.abspath(theirs)) == os.path.normcase(os.path.abspath(ours))
 
 
-def processes_named(program: str) -> frozenset[int]:
-    """The process id of every process running here whose program is named
-    ``program``, matched as Windows matches file names.
-
-    Each process is read afresh: ``psutil.process_iter`` reuses what it read
-    of a process id on an earlier call, which for an id another program has
-    taken since is the old program's name.
+def possible_windows(program: str = LTSPICE_PROGRAM) -> frozenset[int]:
+    """The process id of every process running here that can be an LTspice
+    window: its program is named ``program``, matched as Windows matches file
+    names, and it is not running a deck in batch mode (``-b`` among its
+    arguments), which the bridge never lists (recorded). One whose arguments
+    cannot be read is counted.
     """
     wanted = program.casefold()
-    found: set[int] = set()
-    for pid in psutil.pids():
-        try:
-            if psutil.Process(pid).name().casefold() == wanted:
-                found.add(pid)
-        except psutil.Error:
-            continue
-    return frozenset(found)
+    return frozenset(
+        process.pid
+        for process in running_processes(("name", "cmdline"))
+        if (process.info["name"] or "").casefold() == wanted
+        and _BATCH not in (process.info["cmdline"] or ())
+    )
 
 
 class OpenWindows:
@@ -404,8 +403,8 @@ class OpenWindows:
     then raises ``WindowsUnavailable``. ``unavailable`` says why, for
     ``inspect``'s ``capabilities`` query. ``start`` starts LTspice where a person
     can see it; without one, none is ever started. ``running`` gives the
-    process ids of the LTspice programs running here, by default every
-    process of ``LTspice.exe``: a window is one of them.
+    process ids of the programs running here that can be an LTspice window,
+    by default ``possible_windows``.
     """
 
     def __init__(
@@ -423,7 +422,7 @@ class OpenWindows:
         self._timeout = timeout
         self._frame = frame or LtspiceFrame()
         self._start = start if self._command else None
-        self._running = running or functools.partial(processes_named, _LTSPICE_PROGRAM)
+        self._running = running or possible_windows
 
     @property
     def starts_ltspice(self) -> bool:
@@ -454,11 +453,7 @@ class OpenWindows:
             command = bridge_command(executable)
             if command is not None:
                 start = functools.partial(start_in_view, Path(executable))
-                return cls(
-                    command,
-                    start=start if start_ltspice else None,
-                    running=functools.partial(processes_named, Path(executable).name),
-                )
+                return cls(command, start=start if start_ltspice else None)
         return cls(
             None,
             unavailable="no detected LTspice has ltspice-mcp-bridge.exe beside it (LTspice 26.1 or later)",
@@ -481,28 +476,39 @@ class OpenWindows:
         assert self._command is not None
         return BridgeSession(self._command, timeout=self._timeout + waits)
 
+    def _possible_windows(self) -> frozenset[int]:
+        """``running``'s answer. Not being able to list the programs running
+        here is a ``BridgeError``: whether a window is open cannot be said."""
+        try:
+            return frozenset(self._running())
+        except (psutil.Error, OSError) as error:
+            raise BridgeError(
+                f"the programs running here could not be listed ({error})"
+            ) from error
+
     @contextlib.contextmanager
     def _windows(self, waits: float = 0.0) -> Iterator[tuple[BridgeSession, list[Instance]]]:
         """A bridge session, ended as ``_session`` ends one, and the windows
         it finds: the instances a person has open.
 
         Never an instance a bridge started for itself, and never one whose
-        process is not an LTspice program. The bridge lists an LTspice that
-        has ended for as long as a process has its id, which another program
-        can take, and it spends seconds trying to reach one (seen on 26.1.1).
-        A window is an LTspice program, so where none runs this raises
-        ``NoWindow`` and starts no bridge.
+        process cannot be a window. The bridge lists an LTspice that has
+        ended once another program has its process id (recorded), so where
+        no process can be a window this raises ``NoWindow`` and starts no
+        bridge. The processes are read again once the bridge has answered,
+        for an LTspice that started or ended while it was asked.
         """
         self.check()
-        running = frozenset(self._running())
-        if not running:
+        if not self._possible_windows():
             raise NoWindow(_NO_WINDOW)
         with self._session(waits) as session:
+            listed = session.instances()
+            running = self._possible_windows()
             yield (
                 session,
                 [
                     instance
-                    for instance in session.instances()
+                    for instance in listed
                     if instance.mode == _WINDOW and instance.pid in running
                 ],
             )

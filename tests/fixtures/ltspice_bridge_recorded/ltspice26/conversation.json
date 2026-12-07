@@ -90,6 +90,27 @@
   }
  },
  {
+  "note": "an LTspice running a deck in batch mode",
+  "call": "status",
+  "arguments": {},
+  "reply": {
+   "current": {
+    "backendPid": 0,
+    "committed": false,
+    "state": "background"
+   },
+   "instances": []
+  }
+ },
+ {
+  "note": "asked until the run ended, the bridge never listed it, and it left no file for the bridge",
+  "observed": [
+   true,
+   true,
+   true
+  ]
+ },
+ {
   "note": "one window is open",
   "call": "status",
   "arguments": {},
