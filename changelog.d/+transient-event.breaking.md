@@ -1,16 +1,16 @@
 `transient_response` now reads a disturbance from the level the signal held
 before the event, and counts its times from the event. Before, with no window,
 the disturbance reading moved the window start onto a sample of the input's
-edge and took the mean of the window's first tenth of samples as its
-baseline. On an adaptive record those samples lie inside the dip, so a 20 mV
-dip could read as under 1 mV, with no usable warning. The event is now
-`event_time`, or the time the `input` trace's first edge in the window has
-moved 1 % of its swing beyond the input's ripple; the window is no longer moved, and the reading ends
-where the input's next edge starts (`next_event_time`). `input` is accepted in
-step mode, where it counts `settling_time` from the event, and `disturbance`
-mode takes `input` or `event_time`. New recipe fields `band`, `band_pct` and
-`band_of` set the band; the default is 2 % of the deviation (of the step in
-step mode).
+edge and took the mean of the window's first tenth of samples as its baseline.
+On an adaptive record those samples lie inside the dip, so a 20 mV dip could
+read as under 1 mV, with no usable warning. The event is now `event_time`, or
+the time the `input` trace's first edge in the window has moved 1 % of its
+swing beyond the input's ripple; the window is no longer moved, and the
+reading ends where the input's next edge starts (`next_event_time`). `input`
+is accepted in step mode, where it counts `settling_time` from the event, and
+`disturbance` mode takes `input` or `event_time`. New recipe fields `band`,
+`band_pct` and `band_of` set the band; the default is 2 % of the deviation (of
+the step in step mode).
 
 Renamed and removed fields:
 

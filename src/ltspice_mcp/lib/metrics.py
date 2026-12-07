@@ -1892,21 +1892,20 @@ class EventReading:
 
 def _input_events(t: np.ndarray, x: np.ndarray) -> list[tuple[int, float, float]]:
     """The events of an input over a window, as ``(index of the first sample of
-    the edge, time of the event, signed swing)``.
+    the edge, time of the event, signed move that times it)``.
 
-    An edge is a monotonic run of the input. A pause inside it (flat samples,
-    or a reversal under half the largest edge's swing) shorter than the run on
-    either side of it does not end it. An edge is an event when its swing is at
+    An edge is a monotonic run of the input. A pause inside it shorter than the
+    run on either side (flat samples, or a reversal under 1% of the largest
+    run's swing) does not end it. An edge is an event when its swing is at
     least half the largest edge's. Its time is when it has moved 1% of its swing
-    beyond the largest swing of the input's other runs (its ripple), so the
-    ripple's own rise at the start of the edge does not time it.
+    beyond its ripple, the swing of the smaller runs of the other sign directly
+    before and after it, so the ripple's own rise at the start of the edge does
+    not time it.
     """
     sign = np.sign(np.diff(x))
     breaks = np.flatnonzero(np.diff(sign) != 0) + 1
     bounds = zip(np.concatenate(([0], breaks)), np.concatenate((breaks, [len(sign)])), strict=True)
-    segments = [(int(s), int(e), int(sign[s])) for s, e in bounds if sign[s] != 0]
-    if not segments:
-        return []
+    segments = [[int(s), int(e), int(sign[s])] for s, e in bounds]
 
     def swing(run: list[int]) -> float:
         return abs(float(x[run[1]] - x[run[0]]))
@@ -1914,39 +1913,39 @@ def _input_events(t: np.ndarray, x: np.ndarray) -> list[tuple[int, float, float]
     def duration(run: list[int]) -> float:
         return float(t[run[1]] - t[run[0]])
 
-    largest = max(swing(list(seg)) for seg in segments)
+    largest = max((swing(seg) for seg in segments if seg[2] != 0), default=0.0)
+    if largest == 0.0:
+        return []
     runs: list[list[int]] = []
     for seg in segments:
-        run = list(seg)
-        pause = 0
-        while pause < len(runs) and (
-            runs[-1 - pause][2] != run[2]
-            and swing(runs[-1 - pause]) < _EVENT_SWING_FRACTION * largest
-        ):
-            pause += 1
-        if pause < len(runs) and runs[-1 - pause][2] == run[2]:
-            before = runs[-1 - pause]
-            if float(t[run[0]] - t[before[1]]) < min(duration(before), duration(run)):
-                del runs[len(runs) - pause :]
-                before[1] = run[1]
+        if len(runs) >= 2 and seg[2] != 0:
+            before, pause = runs[-2], runs[-1]
+            if (
+                before[2] == seg[2]
+                and (pause[2] == 0 or swing(pause) < _EVENT_MOVED_FRACTION * largest)
+                and duration(pause) < min(duration(before), duration(seg))
+            ):
+                runs.pop()
+                before[1] = seg[1]
                 continue
-        runs.append(run)
+        runs.append(seg)
 
     largest = max(swing(run) for run in runs)
-    edges = [run for run in runs if swing(run) >= _EVENT_SWING_FRACTION * largest]
-    ripple = max((swing(run) for run in runs if run not in edges), default=0.0)
     events: list[tuple[int, float, float]] = []
-    for s, e, direction in edges:
-        size = abs(float(x[e] - x[s]))
-        moved = (x[s : e + 1] - x[s]) * direction
+    for i, (s, e, direction) in enumerate(runs):
+        size = swing(runs[i])
+        if direction == 0 or size < _EVENT_SWING_FRACTION * largest:
+            continue
+        beside = [runs[j] for j in (i - 1, i + 1) if 0 <= j < len(runs)]
+        ripple = max(
+            (swing(r) for r in beside if r[2] == -direction and swing(r) < size), default=0.0
+        )
         level = min(ripple + _EVENT_MOVED_FRACTION * size, size)
+        moved = (x[s : e + 1] - x[s]) * direction
         k = int(np.argmax(moved >= level))
-        if k == 0:
-            time = float(t[s])
-        else:
-            frac = (level - moved[k - 1]) / (moved[k] - moved[k - 1])
-            time = float(t[s + k - 1] + frac * (t[s + k] - t[s + k - 1]))
-        events.append((s, time, direction * size))
+        frac = (level - moved[k - 1]) / (moved[k] - moved[k - 1])
+        time = float(t[s + k - 1] + frac * (t[s + k] - t[s + k - 1]))
+        events.append((s, time, direction * level))
     return events
 
 
@@ -1976,14 +1975,10 @@ def event_reading(
             "the source that steps"
         )
     if event_time is None:
-        first_index, first_time, swing = events[0]
-        if (
-            first_index == 0
-            and x_before is not None
-            and (x[0] - x_before) / swing >= _EVENT_MOVED_FRACTION
-        ):
-            # The input had moved 1% of the edge's swing by the window's first
-            # sample: the event lies before the window.
+        first_index, first_time, timing_move = events[0]
+        if first_index == 0 and x_before is not None and (x[0] - x_before) / timing_move >= 1:
+            # The input had made the move that times the edge by the window's
+            # first sample: the event lies before the window.
             raise ResultError(str(event_at_window_start(float(t[0]), first_time)))
         reading = EventReading(first_time, "input")
     else:

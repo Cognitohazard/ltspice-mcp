@@ -495,6 +495,64 @@ async def test_ripple_on_the_input_is_not_an_event(state_no_sim: SessionState, w
     assert SETTLING - 0.111 * US <= row["settling_time"] <= SETTLING + 1e-12
 
 
+def _triangle(t: np.ndarray) -> np.ndarray:
+    """Ripple at 50 kHz of 1 peak to peak, rising over 70 % of each period."""
+    phase = (t * 50e3) % 1
+    return np.where(phase < 0.7, phase / 0.7, (1 - phase) / 0.3) - 0.5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("shape", "start"),
+    [("lopsided", None), ("lopsided", "16u"), ("lopsided", "55u"), ("sine", "98u")],
+)
+async def test_ripple_on_an_adaptive_record_times_the_edge(
+    state_no_sim: SessionState, work_dir: Path, shape: str, start: str | None
+):
+    """Ripple of 10 % of the step on samples 1 us apart outside the edge, either
+    with falls shorter than its rises or a sine: its runs stay ripple wherever
+    the window starts, and a window that opens on a ripple rise just before the
+    edge is read, not refused."""
+    t = np.concatenate(
+        [np.arange(100) * US, 100 * US + np.arange(1000) * 1e-8, 110 * US + np.arange(190) * US]
+    )
+    ripple = 0.1 * 0.099
+    traces = {
+        "time": t,
+        "v(out)": np.interp(t, [0, 100 * US, 101 * US, 103 * US], [L0, L0, L0 - DIP, L1]),
+        "i(vsense)": np.interp(t, [0, 100 * US, 101 * US], [1e-3, 1e-3, 0.1])
+        + ripple * (_triangle(t) if shape == "lopsided" else 0.5 * np.sin(2 * np.pi * 50e3 * t)),
+    }
+    raw = _write_raw(work_dir / "lopsided.raw", traces)
+    window = None if start is None else {"start": start}
+    row = _row(
+        await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)", window=window))
+    )
+    # As in the sine case: the ramp (99 mA/us) has moved at least 1 % of the
+    # swing, and at most the ripple's peak to peak plus 1 % of a swing of up to
+    # 99 mA plus that peak to peak.
+    latest = 100 * US + (ripple + 0.01 * (0.099 + ripple)) / 0.099 * US
+    assert EVENT - 1e-12 <= row["event_time"] <= latest
+    assert "next_event_time" not in row
+
+
+@pytest.mark.asyncio
+async def test_a_smaller_second_step_neither_counts_as_an_event_nor_as_ripple(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A second step of 40 mA, under half the first's 99 mA, is not an event,
+    and it does not move the first step's event either."""
+    traces = _load_step(dense=False)
+    t = traces["time"]
+    traces["i(vsense)"] = np.interp(
+        t, [k * US for k in (0, 100, 101, 200, 201)], [1e-3, 1e-3, 0.1, 0.1, 0.14]
+    )
+    raw = _write_raw(work_dir / "smaller_step.raw", traces)
+    row = _row(await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)")))
+    assert row["event_time"] == pytest.approx(EVENT, abs=1e-12)
+    assert "next_event_time" not in row
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("glitch", [0.0, -1e-4], ids=["flat-sample", "small-reversal"])
 async def test_a_pause_inside_an_edge_does_not_split_it(
