@@ -219,8 +219,12 @@ returns all of it:
   pages.
 - Every method that names a job by id raises `ApiCallError` with code
   `job_record_unreadable`, as MCP replies, when the job's record exists and
-  could not be read; a receipt of a job another process runs carries the same
-  `job_record_unreadable` observation when its fresh read failed.
+  could not be read. Every result of a job another process runs carries the
+  same `job_record_unreadable` observation as the MCP reply when its fresh
+  read failed: an operation's in its `observations`, and a raw or log read's
+  (`load_raw`, `measurements`, `device_op_points`) in the result's
+  `observations`; a refusal of the whole call ends with the same words, in
+  the exception's notes for a raw or log read.
 
 If assembling a complete result fails after the submission, `ApiCallError`
 contains the original receipt and control token.
@@ -555,7 +559,9 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   `raw_names_disagree` for a job's run whose raw spells subcircuit members
   otherwise than its deck was read, and `saves_not_stored` for a job's run
   whose results hold nothing for a `.save` entry (with the entries it could
-  not check). It is empty for a whole result.
+  not check), and `job_record_unreadable` for a job another process runs
+  whose record could not be read now, so the case was read by the status last
+  read. It is empty for a whole result.
   `measurements` and `device_op_points` return a
   `LogResult`, a plain `dict` that has the same `observations` for the log it
   read; `measurements` refuses a run whose measurements were not read, with

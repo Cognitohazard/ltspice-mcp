@@ -12,6 +12,7 @@ request, and a refresh of a job another process runs.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import contextlib
 import dataclasses
@@ -25,12 +26,23 @@ import pytest
 
 from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.errors import RunNotFinishedError
 from ltspice_mcp.lib import experiment_store, recent, store
+from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
 from ltspice_mcp.tools.jobs import handle_jobs
-from tests.conftest import FakeSim, SyncApi, dispatch, fake_simulator
+from tests._source_scan import modules
+from tests.conftest import (
+    FakeSim,
+    SyncApi,
+    dispatch,
+    dispatched,
+    fake_simulator,
+    make_experiment_job,
+    stage_recorded_fixture,
+)
 from tests.test_jobs_tool import (
     _FOREIGN_PID,
     _args,
@@ -80,6 +92,30 @@ def held_open(record: Path) -> Iterator[list[Path]]:
 
     with patch.object(Path, "open", refusing_open):
         yield refused
+
+
+@contextlib.contextmanager
+def held_for_first_refresh(
+    monkeypatch: pytest.MonkeyPatch, record: Path
+) -> Iterator[list[Path]]:
+    """``record`` held open as :func:`held_open` holds it for the whole first
+    refresh of its job, past the reader's retries on Windows, and readable at
+    every later one: a hold that ends during a call. Yields each refused open."""
+    refused: list[Path] = []
+    real = JobRegistry.refresh_foreign_job_async
+    refreshes: list[str] = []
+
+    async def first_held(registry: JobRegistry, job: Any) -> Any:
+        refreshes.append(job.job_id)
+        if len(refreshes) > 1:
+            return await real(registry, job)
+        with held_open(record) as during:
+            fresh = await real(registry, job)
+        refused.extend(during)
+        return fresh
+
+    monkeypatch.setattr(JobRegistry, "refresh_foreign_job_async", first_held)
+    yield refused
 
 
 def _stored_job(work_dir: Path, **values: Any):
@@ -426,3 +462,339 @@ async def test_a_circuit_read_again_does_not_repeat_its_observations(
 
     codes = [item["code"] for item in state_no_sim.job_registry.observations]
     assert codes == ["experiment_index_invalid"]
+
+
+# ---------------------------------------------------------------------------
+# Every reader of a job another process runs states that its status is the
+# last one read, in the same words
+# ---------------------------------------------------------------------------
+
+_V_OUT = {"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}
+
+
+def _foreign_partly_run(
+    state: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    job_id: str = "exp_foreign",
+    count: int = 2,
+):
+    """A job another process runs, last read with its last case still running
+    and every other case finished with a recorded LTspice raw and log."""
+    raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+    job = make_experiment_job(state, job_id=job_id, count=count, raw=raw)
+    job.status = "running"
+    job.completed_at = None
+    running = job.cases[-1]
+    running.status = "running"
+    running.raw_file = None
+    running.log_file = None
+    job.owner_pid = _FOREIGN_PID
+    job.store_path = Store(work_dir).job_record(job_id)
+    experiment_store.save_job(job)
+    # Seen earlier by this process: the copy a refresh starts from.
+    state.all_jobs[job.job_id] = dataclasses.replace(job)
+    monkeypatch.setattr(
+        experiment_store,
+        "owner_liveness",
+        lambda *_args, **_kwargs: store.OwnerLiveness.ALIVE,
+    )
+    return job
+
+
+async def _replies_of_every_reader(state: SessionState, job_id: str) -> dict[str, Any]:
+    """What each reader that resolves a job by its id answers of the job's
+    finished case: each tool through the server's dispatch, and the Python
+    API's reads."""
+    api = SyncApi(state)
+    replies: dict[str, Any] = {
+        "analyze_results": await dispatched(
+            state,
+            "analyze_results",
+            sources=[{"job_id": job_id, "label": "dut", "runs": "all"}],
+            recipes=[_V_OUT],
+        ),
+        "plot_waveform": await dispatched(state, "plot_waveform", job_id=job_id, run_index=0),
+        "plot_waveform runs": await dispatched(
+            state, "plot_waveform", job_id=job_id, runs=[0]
+        ),
+    }
+    for view in ("plots", "signals", "table", "measurements", "native_tables"):
+        query = {"kind": "results", "view": view, "job_id": job_id}
+        replies[f"inspect {view}"] = await dispatched(state, "inspect", queries=[query])
+    replies["api.analyze_results"] = await asyncio.to_thread(
+        lambda: api.analyze_results(
+            sources=[{"job_id": job_id, "label": "dut", "runs": "all"}], recipes=[_V_OUT]
+        )
+    )
+    replies["api.inspect"] = await asyncio.to_thread(
+        lambda: api.inspect(queries=[{"kind": "results", "view": "signals", "job_id": job_id}])
+    )
+    replies["api.jobs"] = await asyncio.to_thread(
+        lambda: api.jobs(action="status", job_id=job_id)
+    )
+    raw = await asyncio.to_thread(lambda: api.load_raw(job_id=job_id))
+    replies["api.load_raw"] = {"observations": raw.observations}
+    ops = await asyncio.to_thread(lambda: api.device_op_points(job_id=job_id))
+    replies["api.device_op_points"] = {"observations": ops.observations}
+    return replies
+
+
+def _missing_codes(analyzed: dict[str, Any]) -> list[str]:
+    return [row["code"] for row in analyzed["coverage"]["missing_cases"]["items"]]
+
+
+def _status_notes(replies: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    return {reader: _unread_notes(reply) for reader, reply in replies.items()}
+
+
+async def _jobs_status_note(state: SessionState, job_id: str) -> dict[str, Any]:
+    data = _assert_jobs_schema(await handle_jobs(_args("status", job_id=job_id), state))
+    (note,) = _unread_notes(data)
+    return note
+
+
+async def test_every_reader_states_that_the_status_of_a_job_whose_record_is_held_is_the_last_read(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Each reader answers from what it could read, the finished case, and
+    says in the same words as the jobs receipt that the status it read the
+    job by is the last one read."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+
+    with held_open(job.store_path) as refused:
+        replies = await _replies_of_every_reader(state_no_sim, job.job_id)
+        receipt_note = await _jobs_status_note(state_no_sim, job.job_id)
+
+    assert refused
+    assert _HELD in receipt_note["detail"]
+    assert f"job {job.job_id}" in receipt_note["detail"]
+    assert _status_notes(replies) == {reader: [receipt_note] for reader in replies}
+    # Each answered from what it could read: the finished case's results, and
+    # the running case named as not read, not refused as a whole.
+    for reader in ("analyze_results", "api.analyze_results"):
+        analyzed = replies[reader]
+        assert [row["case_id"] for row in analyzed["results"]["v"]["values"]] == ["case-0000"]
+        assert _missing_codes(analyzed) == ["run_not_finished"]
+    # A transient has a sampled axis, so it has no table: a refusal of the view
+    # that the status does not decide, stated with the rest.
+    assert {
+        reader: reply["results"][0].get("error", {}).get("code", "ok")
+        for reader, reply in replies.items()
+        if reader.startswith("inspect")
+    } == {
+        "inspect plots": "ok",
+        "inspect signals": "ok",
+        "inspect table": "no_table",
+        "inspect measurements": "ok",
+        "inspect native_tables": "ok",
+    }
+
+
+async def test_no_reader_states_anything_when_the_record_of_the_job_is_read(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Guards the other side of the one condition: a refresh that reads the
+    record leaves every reply without the statement."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+
+    replies = await _replies_of_every_reader(state_no_sim, job.job_id)
+
+    assert _status_notes(replies) == {reader: [] for reader in replies}
+
+
+async def test_a_refusal_that_rests_on_the_last_read_status_says_it_is_the_last_read(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The case is refused as still running because the job was last read
+    running; the refusal says that status is the last one read, through a
+    tool and through the Python API."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+    api = SyncApi(state_no_sim)
+
+    with held_open(job.store_path):
+        refused = await dispatch(
+            state_no_sim, "plot_waveform", {"job_id": job.job_id, "run_index": 1}
+        )
+        with pytest.raises(RunNotFinishedError, match="the last ones read") as raised:
+            await asyncio.to_thread(lambda: api.load_raw(job_id=job.job_id, run_index=1))
+        note = await _jobs_status_note(state_no_sim, job.job_id)
+
+    assert refused.is_error
+    error = refused.structured_content
+    assert error is not None
+    assert error["code"] == "run_not_finished"
+    assert error["error"].endswith(note["detail"])
+    assert raised.value.__notes__ == [note["detail"]]
+
+
+async def test_a_record_refused_at_one_call_and_read_at_the_next_answers_the_fresh_status(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+    request = {
+        "sources": [{"job_id": job.job_id, "label": "dut", "runs": "all"}],
+        "recipes": [_V_OUT],
+    }
+
+    with held_open(job.store_path):
+        first = await dispatched(state_no_sim, "analyze_results", **request)
+    # The owner finishes the running case and the job.
+    finished = dataclasses.replace(job, status="completed", completed_at=job.cases[0].completed_at)
+    finished.cases[-1] = dataclasses.replace(
+        job.cases[0], case_id=job.cases[-1].case_id, run_index=job.cases[-1].run_index
+    )
+    experiment_store.save_job(finished)
+    second = await dispatched(state_no_sim, "analyze_results", **request)
+
+    assert len(_unread_notes(first)) == 1
+    assert _missing_codes(first) == ["run_not_finished"]
+    assert _unread_notes(second) == []
+    assert second["coverage"]["runs_analyzed"] == 2
+    assert [row["run_index"] for row in second["results"]["v"]["values"]] == [0, 1]
+
+
+async def test_two_jobs_in_one_call_the_statement_names_the_one_whose_record_was_not_read(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    held = _foreign_partly_run(state_no_sim, work_dir, monkeypatch, job_id="exp_held")
+    read = _foreign_partly_run(state_no_sim, work_dir, monkeypatch, job_id="exp_read")
+
+    with held_open(held.store_path):
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[
+                {"job_id": held.job_id, "label": "a", "runs": "all"},
+                {"job_id": read.job_id, "label": "b", "runs": "all"},
+            ],
+            recipes=[_V_OUT],
+        )
+
+    (note,) = _unread_notes(data)
+    assert f"job {held.job_id}" in note["detail"]
+    assert read.job_id not in note["detail"]
+
+
+async def test_a_reply_the_presenter_cuts_keeps_the_statement(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The statement is in ``observations``, which is never cut."""
+    state_no_sim.config.default_budget = 0
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch, count=80)
+
+    with held_open(job.store_path):
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[{"job_id": job.job_id, "label": "dut", "runs": "all"}],
+            recipes=[_V_OUT],
+            include={"per_run": True},
+        )
+
+    assert "/results/v/per_run/items" in data["cut"]
+    (note,) = _unread_notes(data)
+    assert f"job {job.job_id}" in note["detail"]
+
+
+async def test_a_job_last_read_as_finished_is_not_re_read_so_a_held_record_adds_no_statement(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A finished status is final: only the owner writes the record and it
+    writes nothing after it, so no reader re-reads it and a held record is
+    neither opened nor stated."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+    state_no_sim.all_jobs[job.job_id] = dataclasses.replace(job, status="completed")
+
+    with held_open(job.store_path) as refused:
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[{"job_id": job.job_id, "label": "dut", "runs": "all"}],
+            recipes=[_V_OUT],
+        )
+
+    assert refused == []
+    assert _unread_notes(data) == []
+
+
+async def test_a_job_this_process_runs_is_read_from_memory_by_every_reader(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Guards the owner's answer for a reader other than jobs: a job this
+    process runs is current in memory, so its held record is not opened."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+    state_no_sim.job_registry.reserve(state_no_sim.all_jobs[job.job_id])
+
+    with held_open(job.store_path) as refused:
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[{"job_id": job.job_id, "label": "dut", "runs": "all"}],
+            recipes=[_V_OUT],
+        )
+
+    assert refused == []
+    assert _unread_notes(data) == []
+
+
+# The module marks every test asyncio; this one reads source and awaits nothing.
+@pytest.mark.filterwarnings("ignore::pytest.PytestWarning")
+def test_one_place_words_the_statement():
+    """The statement's code is written in the error that refuses a record
+    and in the one function that words the statement, nowhere else, so no
+    reader words a second one."""
+    written = {
+        path
+        for path, tree in modules().items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and node.value == "job_record_unreadable"
+    }
+    assert written == {"errors.py", "lib/job_registry.py"}
+
+
+async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refusal(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A wait re-reads the record until the job ends: the first read is
+    refused, a later one reads the owner's finished record, and the reply
+    states the fresh status alone."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+    finished = dataclasses.replace(job, status="completed", completed_at=job.started_at)
+    experiment_store.save_job(finished)
+    monkeypatch.setattr(experiment_store, "FOREIGN_RECORD_POLL_S", 0)
+
+    with held_for_first_refresh(monkeypatch, job.store_path) as refused:
+        data = _assert_jobs_schema(
+            await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
+        )
+
+    assert refused
+    assert data["status"] == "completed"
+    assert _unread_notes(data) == []
+
+
+async def test_a_call_that_read_part_of_its_answer_by_the_old_status_keeps_the_statement(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Two sources on one job: the first is read by the status last read, as
+    its record is refused; the second's refresh reads the record. The first
+    source's cases were still chosen by the old status, so the reply keeps
+    the statement."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+
+    with held_for_first_refresh(monkeypatch, job.store_path) as refused:
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[
+                {"job_id": job.job_id, "label": "a", "runs": "all"},
+                {"job_id": job.job_id, "label": "b", "runs": "all"},
+            ],
+            recipes=[_V_OUT],
+        )
+
+    assert refused
+    (note,) = _unread_notes(data)
+    assert f"job {job.job_id}" in note["detail"]

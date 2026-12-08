@@ -266,16 +266,17 @@ class LTSpiceMCPError(Exception):
         self.suggestions: list[dict[str, Any]] = suggestions or []
         self.show_hint: bool = show_hint
         self.python_route: bool = python_route
-        #: How the call that failed read an 8-bit circuit file, when it read
-        #: one (:func:`state_reading_on`); the message is followed by it.
+        #: How the call that failed read an 8-bit circuit file, or a job's
+        #: status as last read, when it did (:func:`state_reading_on`); the
+        #: message is followed by it.
         self.reading: str | None = None
 
 
 def state_reading_on(exc: BaseException, statement: str | None) -> None:
     """Make ``exc``, a failure of a call that read a circuit file as 8-bit
-    text, say so: an MCP caller reads ``statement`` after the message
-    (:func:`caller_message`), a Python caller in the exception's notes. Once,
-    and not when the message already says it."""
+    text or a job's status as last read, say so: an MCP caller reads
+    ``statement`` after the message (:func:`caller_message`), a Python caller
+    in the exception's notes. Once, and not when the message already says it."""
     if (
         statement is None
         or not isinstance(exc, LTSpiceMCPError)
