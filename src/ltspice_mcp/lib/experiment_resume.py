@@ -679,6 +679,10 @@ async def _start_attempt(
     ready = asyncio.get_running_loop().create_future()
     try:
         await runner.start_committed(request, barrier, ready)
+    except JobRecordUnreadableError:
+        # A replayed attempt whose record could not be read: answered as the
+        # submission pipeline answers it (``resolve_recorded_job``).
+        raise
     except Exception as exc:
         raise _committed_failure(job, exc, replayed=barrier.replayed) from exc
     return ready.result()

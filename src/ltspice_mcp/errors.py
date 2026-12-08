@@ -391,8 +391,9 @@ class JobNotFoundError(ResultError):
 
 class JobRecordUnreadableError(ResultError):
     """A job's record exists in the store and could not be read now: another
-    process holds it open (a parallel server or a virus scanner, past the
-    reader's retries), or it is not JSON text (cut short). Never reported as a
+    process holds it open on Windows (a parallel server or a virus scanner,
+    past the reader's retries), the file's permissions refuse it elsewhere, or
+    it is not JSON text (cut short). Never reported as a
     job that is not found: the job exists. ``experiment_store._read_job_record``
     is the one place that tells absent, read and unreadable apart.
 

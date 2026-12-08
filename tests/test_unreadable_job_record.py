@@ -65,9 +65,10 @@ def _assert_held(error: dict[str, Any], job_id: str) -> None:
 
 
 @contextlib.contextmanager
-def _held_open(record: Path) -> Iterator[list[Path]]:
-    """Every open of ``record`` refused as Windows refuses a file another
-    process holds without read sharing; other files open as usual."""
+def held_open(record: Path) -> Iterator[list[Path]]:
+    """Every open of ``record`` refused with access denied, as Windows refuses
+    a file another process holds without read sharing and POSIX a file whose
+    permissions refuse this process; other files open as usual."""
     refused: list[Path] = []
     real_open = Path.open
 
@@ -99,13 +100,19 @@ def _error(result) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("action", ["status", "wait", "runs"])
 async def test_a_job_whose_record_is_held_open_is_not_reported_not_found(
-    state_no_sim: SessionState, work_dir: Path
+    state_no_sim: SessionState, work_dir: Path, action: str
 ):
+    """Each action that addresses a job, each answered by its own route once
+    the job resolves: a receipt, a wait, a page of run rows."""
     job = _stored_job(work_dir, status="completed", case_status="produced")
+    values: dict[str, Any] = {"job_id": job.job_id}
+    if action == "wait":
+        values["timeout_s"] = 0
 
-    with _held_open(job.store_path) as refused:
-        error = _error(await handle_jobs(_args("status", job_id=job.job_id), state_no_sim))
+    with held_open(job.store_path) as refused:
+        error = _error(await handle_jobs(_args(action, **values), state_no_sim))
 
     assert refused
     _assert_held(error, job.job_id)
@@ -118,7 +125,7 @@ async def test_a_cancel_that_re_reads_the_record_under_its_lock_says_it_could_no
     cancellation lock (``request_cancellation``), a second route to it."""
     job = _foreign_running(state_no_sim, work_dir, monkeypatch)
 
-    with _held_open(job.store_path):
+    with held_open(job.store_path):
         error = _error(
             await handle_jobs(
                 _args("cancel", job_id=job.job_id, control_token=job.control_token),
@@ -135,7 +142,7 @@ async def test_another_tool_and_the_python_api_give_the_same_answer(
     job = _stored_job(work_dir, status="completed", case_status="produced")
     api = SyncApi(state_no_sim)
 
-    with _held_open(job.store_path):
+    with held_open(job.store_path):
         inspected = (
             await dispatch(
                 state_no_sim,
@@ -197,7 +204,7 @@ async def test_a_replay_of_a_request_whose_record_is_held_open_does_not_run_it_a
     assert first["status"] == "completed"
     second = SessionState.create(config, available={"fake": FakeSim})
 
-    with _held_open(Store(work_dir).job_record(first["job_id"])):
+    with held_open(Store(work_dir).job_record(first["job_id"])):
         replay = _assert_run_schema(await handle_run_experiments(args, second))
 
     assert replay["error"]["code"] == "job_record_unreadable"
@@ -230,7 +237,7 @@ async def test_a_list_names_the_job_it_could_not_read_and_lists_the_other(
     await asyncio.to_thread(recent.touch, circuit)
     api = SyncApi(state_no_sim)
 
-    with _held_open(held.store_path):
+    with held_open(held.store_path):
         group = await _list_group(state_no_sim, circuit)
         listed = await asyncio.to_thread(lambda: api.jobs(action="list", circuit=str(circuit)))
 
@@ -286,7 +293,7 @@ async def test_a_refresh_that_cannot_read_the_record_says_the_status_is_the_last
     job = _foreign_running(state_no_sim, work_dir, monkeypatch)
     api = SyncApi(state_no_sim)
 
-    with _held_open(job.store_path):
+    with held_open(job.store_path):
         data = _assert_jobs_schema(
             await handle_jobs(_args("status", job_id=job.job_id), state_no_sim)
         )
@@ -312,7 +319,7 @@ async def test_a_job_this_process_runs_is_not_re_read_so_a_held_record_changes_n
     job = _stored_job(work_dir, status="running", case_status="running")
     state_no_sim.job_registry.reserve(job)
 
-    with _held_open(job.store_path) as refused:
+    with held_open(job.store_path) as refused:
         data = _assert_jobs_schema(
             await handle_jobs(_args("status", job_id=job.job_id), state_no_sim)
         )
@@ -395,9 +402,27 @@ async def test_a_circuit_whose_record_was_held_during_its_load_is_loaded_again(
     job = _stored_job(work_dir, status="completed", case_status="produced")
     circuit = job.sources[0].path
 
-    with _held_open(job.store_path):
+    with held_open(job.store_path):
         await state_no_sim.ensure_jobs_loaded_for_async(circuit)
     assert job.job_id not in state_no_sim.all_jobs
     await state_no_sim.ensure_jobs_loaded_for_async(circuit)
 
     assert state_no_sim.all_jobs[job.job_id].status == "completed"
+
+
+async def test_a_circuit_read_again_does_not_repeat_its_observations(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A record cut short keeps its circuit read again on each call; an index
+    entry it cannot read is still one observation, not one per read."""
+    job = _stored_job(work_dir, status="completed")
+    job.store_path.write_text('{"job_id": "exp_jo', encoding="utf-8")
+    circuit = job.sources[0].path
+    index_dir = Store(work_dir).circuit_index_dir(circuit)
+    (index_dir / "broken.json").write_text("{not-json", encoding="utf-8")
+
+    for _ in range(3):
+        await state_no_sim.ensure_jobs_loaded_for_async(circuit)
+
+    codes = [item["code"] for item in state_no_sim.job_registry.observations]
+    assert codes == ["experiment_index_invalid"]

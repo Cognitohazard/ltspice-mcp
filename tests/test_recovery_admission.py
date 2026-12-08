@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import experiment_resume, experiment_store
 from ltspice_mcp.lib.deck_staging import sha256_file
 from ltspice_mcp.lib.experiment_inputs import capture_case_inputs
@@ -30,6 +31,7 @@ from ltspice_mcp.lib.simulator_build import executable_identity
 from ltspice_mcp.lib.store import STORE_VERSION, Store
 from tests.conftest import needs_controlled_startup
 from tests.test_resume_surface import _DECK, _state
+from tests.test_unreadable_job_record import held_open
 
 pytestmark = [
     pytest.mark.asyncio,
@@ -180,6 +182,29 @@ async def test_a_refused_record_is_not_replaced_by_its_candidate(work_dir):
         await runner._durable_barrier(request)
     assert error.value.code == "recovery_record_missing"
     assert record.read_text(encoding="utf-8") == refused
+    assert stages == [admitted.job.job_id]
+
+
+async def test_a_replay_that_cannot_read_its_record_is_not_a_committed_failure(work_dir):
+    """A second session replays an admitted request, and the job's record is
+    held open once the replay is answered from it (``start_committed``): the
+    job exists, so the answer is that its record could not be read, not a
+    submission that failed after it was recorded."""
+    runner, request, stages = request_for(work_dir)
+    admitted = await runner._durable_barrier(request)
+    replaying, replay_request, _ = request_for(work_dir)
+    start_committed = replaying.start_committed
+
+    async def held_once_answered(*args, **kwargs):
+        with held_open(admitted.job.store_path):
+            await start_committed(*args, **kwargs)
+
+    replaying.start_committed = held_once_answered  # type: ignore[method-assign]
+    ready = asyncio.get_running_loop().create_future()
+    await replaying._submission_pipeline(replay_request, ready)
+
+    with pytest.raises(JobRecordUnreadableError, match=f"The record of job {admitted.job.job_id}"):
+        ready.result()
     assert stages == [admitted.job.job_id]
 
 

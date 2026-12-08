@@ -716,7 +716,14 @@ class JobRegistry:
                 )
             if restarted:
                 self.persist_job(experiment)
-        self.observations.extend(observations)
+        # A circuit is read again while one of its records cannot be read
+        # (``_apply_read``), so an observation already held is not added twice.
+        held = {(item.get("code"), item.get("detail")) for item in self.observations}
+        for observation in observations:
+            key = (observation.get("code"), observation.get("detail"))
+            if key not in held:
+                self.observations.append(observation)
+                held.add(key)
 
     async def preload_recent(self, max_circuits: int = 10) -> int:
         """Eager-load persisted jobs for the ``max_circuits`` most recently
