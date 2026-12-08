@@ -460,20 +460,19 @@ class OpenWindows:
         if sys.platform != "win32":
             return cls(None, unavailable="needs the server to run on Windows itself")
         executables = list(executables)
+        # Any configured LTspice with a bridge beside it can be a window,
+        # whatever its program is named.
+        programs = frozenset(
+            {LTSPICE_PROGRAM, *(Path(each).name for each in executables if bridge_command(each))}
+        )
         for executable in executables:
             command = bridge_command(executable)
             if command is not None:
                 start = functools.partial(start_in_view, Path(executable))
-                # A window can run any LTspice the session is given, whatever
-                # its program's name: each one with a bridge beside it.
-                programs = {LTSPICE_PROGRAM}
-                programs.update(
-                    Path(each).name for each in executables if bridge_command(each) is not None
-                )
                 return cls(
                     command,
                     start=start if start_ltspice else None,
-                    running=functools.partial(possible_windows, frozenset(programs)),
+                    running=functools.partial(possible_windows, programs),
                 )
         return cls(
             None,
