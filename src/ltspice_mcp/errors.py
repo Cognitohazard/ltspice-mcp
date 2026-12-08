@@ -389,6 +389,33 @@ class JobNotFoundError(ResultError):
     code = "job_not_found"
 
 
+class JobRecordUnreadableError(ResultError):
+    """A job's record exists in the store and could not be read now: another
+    process holds it open (a parallel server or a virus scanner, past the
+    reader's retries), or it is not JSON text (cut short). Never reported as a
+    job that is not found: the job exists. ``experiment_store._read_job_record``
+    is the one place that tells absent, read and unreadable apart.
+
+    ``transient`` says whether asking again can succeed (the record was held
+    open) or the record itself is damaged.
+    """
+
+    code = "job_record_unreadable"
+
+    def __init__(self, job_id: str, reason: str, *, transient: bool) -> None:
+        advice = (
+            "Ask again in a moment."
+            if transient
+            else "It stays unreadable until the file is repaired or removed."
+        )
+        super().__init__(
+            f"The record of job {job_id} exists but could not be read: {reason}. {advice}"
+        )
+        self.job_id = job_id
+        self.reason = reason
+        self.transient = transient
+
+
 class ResultFileNotFoundError(ResultError):
     """No file is at a path a caller named for its results: the ``.raw`` or
     ``.log`` to read, or every file read with it.
@@ -531,6 +558,11 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
     ResultError: (
         'Verify the run reached a terminal state with jobs (action:"status", job_id:...), '
         "and read signals with analyze_results."
+    ),
+    JobRecordUnreadableError: (
+        "The job exists. A record another process held open reads again in a "
+        'moment: send the same call again, or jobs with action:"status" and this '
+        "job_id; a damaged record does not."
     ),
     ResultFileNotFoundError: (
         "Check the file's name and folder against the path the message gives, "

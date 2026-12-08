@@ -31,6 +31,7 @@ from pydantic import (
 from ltspice_mcp.errors import (
     InvalidCursorError,
     JobNotFoundError,
+    JobRecordUnreadableError,
     LTSpiceMCPError,
     PathSecurityError,
 )
@@ -597,6 +598,25 @@ _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
                 "required": ["job_id", "status", "request_id", "finished_at"],
             },
         },
+        "unreadable_jobs": {
+            "type": "array",
+            # Each names a job that exists and is not otherwise listed.
+            CUT: NEVER,
+            "description": (
+                "Jobs of this circuit whose record is there and could not be read now "
+                "(another process held it open, or it cannot be parsed), with why. "
+                "They are not in recent_jobs or the counts; jobs(status) with the "
+                "job_id asks again."
+            ),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "job_id": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["job_id", "reason"],
+            },
+        },
         "recent_jobs_total": {
             "type": "integer",
             "description": (
@@ -955,10 +975,12 @@ def _collect_circuit_groups(
     groups: list[dict[str, Any]] = []
     observations: list[dict[str, Any]] = []
     for circuit_path, last_touched in candidates:
-        experiment_jobs, pointer_observations = experiment_store.load_jobs_for_circuit(
-            circuit_path,
-            state.working_dir,
-            prefer=own_experiments,
+        experiment_jobs, pointer_observations, unreadable = (
+            experiment_store.load_jobs_for_circuit(
+                circuit_path,
+                state.working_dir,
+                prefer=own_experiments,
+            )
         )
         try:
             resolved_circuit = circuit_path.resolve()
@@ -1000,6 +1022,7 @@ def _collect_circuit_groups(
                     for experiment in newest_first[:_RECENT_JOBS_CAP]
                 ],
                 "recent_jobs_total": summary.total_jobs,
+                "unreadable_jobs": unreadable,
             }
         )
     return _CircuitGroupsRead(groups=groups, observations=observations)
@@ -1297,6 +1320,8 @@ def _jobs_error_details(exc: Exception) -> tuple[str, str, bool]:
         return exc.code, "pagination", False
     if isinstance(exc, JobNotFoundError):
         return exc.code, "resolution", False
+    if isinstance(exc, JobRecordUnreadableError):
+        return exc.code, "resolution", exc.transient
     if isinstance(exc, PathSecurityError):
         return exc.code, "resolution", False
     if isinstance(exc, ExperimentCancellationError):

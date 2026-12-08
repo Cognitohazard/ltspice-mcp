@@ -541,6 +541,7 @@ FROZEN_ERROR_CODES = (
     "job_deadline",
     "job_not_found",
     "job_not_terminal",
+    "job_record_unreadable",
     "jobs_failed",
     "kill_attempt_failed",
     "kill_unconfirmed",

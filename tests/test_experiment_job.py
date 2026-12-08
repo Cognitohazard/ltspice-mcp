@@ -348,9 +348,12 @@ class TestExperimentTypesAndStore:
         # circuit, and carries a job id rather than a path back into the store.
         assert entries == [store.Store(work_dir).circuit_index(circuit, job.job_id)]
         assert json.loads(entries[0].read_text())["job_id"] == job.job_id
-        loaded, observations = experiment_store.load_jobs_for_circuit(circuit, work_dir)
+        loaded, observations, unreadable = experiment_store.load_jobs_for_circuit(
+            circuit, work_dir
+        )
         assert [item.job_id for item in loaded] == [job.job_id]
         assert observations == []
+        assert unreadable == []
 
     def test_an_index_entry_whose_record_is_gone_is_not_an_anomaly(self, work_dir: Path):
         circuit = work_dir / "deck.cir"
@@ -360,10 +363,14 @@ class TestExperimentTypesAndStore:
         experiment_store.register_circuits(job, work_dir)
         job.store_path.unlink()
 
-        loaded, observations = experiment_store.load_jobs_for_circuit(circuit, work_dir)
+        loaded, observations, unreadable = experiment_store.load_jobs_for_circuit(
+            circuit, work_dir
+        )
 
+        # Absent is not unreadable: the entry names nothing to report.
         assert loaded == []
         assert observations == []
+        assert unreadable == []
 
     @pytest.mark.parametrize(
         "job_id",

@@ -434,6 +434,8 @@ def _read_results_list(
                 },
                 "started_at": job.started_at.isoformat(),
                 "completed_at": (job.completed_at.isoformat() if job.completed_at else None),
+                # The status above is the last one read when this is set.
+                **({"record_unread": job.record_unread} if job.record_unread else {}),
             }
         )
 

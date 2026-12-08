@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from ltspice_mcp.errors import JobNotFoundError
+from ltspice_mcp.errors import JobNotFoundError, JobRecordUnreadableError
 from ltspice_mcp.lib import experiment_store, now
 from ltspice_mcp.lib.controlled_ngspice import (
     prepare_seeded_driver,
@@ -210,11 +210,16 @@ def _entry_for(journal: RecoveryJournal, job_id: str) -> JournalEntry:
 def _load_attempt(journal: RecoveryJournal, entry: JournalEntry, store: Store) -> ExperimentJob:
     if entry.job_id is None:
         raise RecoveryError("recovery_record_invalid", "No-op entry has no job record")
-    job = experiment_store.load_job(entry.job_id, store.working_dir)  # noqa: TID251 - an attempt is read fresh under its lineage
-    if job is None:
+    try:
+        job = experiment_store.load_job(entry.job_id, store.working_dir)  # noqa: TID251 - an attempt is read fresh under its lineage
+    except JobRecordUnreadableError as exc:
         # An unreadable record is evidence too. Never replace it with an older
         # candidate that would erase a launch or a completion.
-        if os.path.lexists(store.job_record(entry.job_id)) or entry.phase != "prepared":
+        raise RecoveryError(
+            "recovery_record_missing", f"Recorded attempt cannot be loaded: {exc}"
+        ) from exc
+    if job is None:
+        if entry.phase != "prepared":
             raise RecoveryError("recovery_record_missing", "Recorded attempt cannot be loaded")
         job = candidate_job(entry, store)
     recovery = _required_recovery(job)

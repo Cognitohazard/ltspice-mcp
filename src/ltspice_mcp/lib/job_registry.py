@@ -16,10 +16,11 @@ import contextlib
 import contextvars
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import progress
 from ltspice_mcp.lib.background import BackgroundTasks
 from ltspice_mcp.lib.experiment_types import OWNER_STOPPED, ExperimentJob
@@ -49,6 +50,13 @@ _MAX_FINISHED_JOBS = 200
 # await would hold shutdown open indefinitely, and with it the job-persistence
 # flush that follows.
 _SHUTDOWN_CANCEL_TIMEOUT_S = 10.0
+
+
+def _last_read(job: ExperimentJob, exc: JobRecordUnreadableError) -> ExperimentJob:
+    """``job`` as last read, marked with why its record could not be read now.
+    A copy, so the registry keeps the job unmarked and the next read that
+    succeeds replaces it."""
+    return replace(job, record_unread=exc.reason)
 
 
 def _discard_outcome(task: asyncio.Future[Any]) -> None:
@@ -320,12 +328,16 @@ class JobRegistry:
         resolution time picks up the owner's latest persisted state
         (including the interrupted translation once the owner has died).
         Own jobs (``owns``), terminal jobs, and persistence-off sessions return
-        unchanged.
+        unchanged. When the record is there and cannot be read now, the answer
+        is a copy of the job as last read, marked ``record_unread`` with why,
+        so its reply does not pass the old status off as current.
         """
         if not self._needs_refresh(job):
             return job
         try:
             fresh = self._load_foreign_job_sync(job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -345,6 +357,8 @@ class JobRegistry:
             return job
         try:
             fresh = await asyncio.to_thread(self._load_foreign_job_sync, job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -615,11 +629,18 @@ class JobRegistry:
         self,
         resolved: Path,
     ) -> tuple[list, list] | None:
-        """File-read half of the load — offloadable (touches no registry state)."""
+        """File-read half of the load — offloadable (touches no registry state).
+
+        A record that cannot be read now is left out of the preload: nothing
+        here answers a caller, and resolving its id reads it again and says so.
+        """
         try:
             from ltspice_mcp.lib import experiment_store
 
-            return experiment_store.load_jobs_for_circuit(resolved, self.working_dir)
+            jobs, observations, _unreadable = experiment_store.load_jobs_for_circuit(
+                resolved, self.working_dir
+            )
+            return jobs, observations
         except Exception as e:
             logger.warning("Failed to load persisted jobs for %s: %s", resolved, e)
             return None

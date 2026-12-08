@@ -213,8 +213,14 @@ returns all of it:
   selects, or all fields when it is unset. The rows come in the same page
   object as on MCP, with `returned == total` and neither `truncated` nor
   `next_cursor`, since there is no further page.
-- `jobs(list)` returns every circuit group. `jobs(cancel)` returns its kill
-  receipts, which neither interface pages.
+- `jobs(list)` returns every circuit group, each with the same
+  `unreadable_jobs` as on MCP when a job's record exists and could not be
+  read. `jobs(cancel)` returns its kill receipts, which neither interface
+  pages.
+- Every method that names a job by id raises `ApiCallError` with code
+  `job_record_unreadable`, as MCP replies, when the job's record exists and
+  could not be read; a receipt of a job another process runs carries the same
+  `job_record_unreadable` observation when its fresh read failed.
 
 If assembling a complete result fails after the submission, `ApiCallError`
 contains the original receipt and control token.

@@ -1904,10 +1904,13 @@ def collect_recent_circuits(working_dir: Path) -> list[dict[str, Any]]:
         raw_path = entry.get("path")
         if not isinstance(raw_path, str):
             continue
-        jobs, _ = experiment_store.load_jobs_for_circuit(Path(raw_path), working_dir)
+        jobs, _, unreadable = experiment_store.load_jobs_for_circuit(Path(raw_path), working_dir)
         summary = summarize_circuit_jobs(Path(raw_path), jobs)
         circuits.append(
             {
+                # Jobs that exist and are not in the counts: their record
+                # could not be read now.
+                **({"unreadable_jobs": unreadable} if unreadable else {}),
                 "path": raw_path,
                 "exists": summary.exists,
                 "total_jobs": summary.total_jobs,
