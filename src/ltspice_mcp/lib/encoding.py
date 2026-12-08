@@ -30,7 +30,7 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -290,10 +290,12 @@ _EIGHT_BIT_READS: ContextVar[dict[str | None, set[str]] | None] = ContextVar(
 )
 
 
-def eight_bit_reading_note(raw: bytes, codec: str, *, of: ReadText = "sheet") -> str | None:
+def eight_bit_reading_note(raw: bytes | str, codec: str, *, of: ReadText = "sheet") -> str | None:
     """What a reply says of text read as 8-bit with bytes above 0x7F, or None.
 
-    The one test of such a reading. ``codec`` is the name the decoder gave
+    The one test of such a reading. ``raw`` is the bytes read, or the text
+    they were decoded to, which holds a character outside ASCII where they
+    held a byte above 0x7F. ``codec`` is the name the decoder gave
     (``cp1252``) or the one the schematic editor opens a sheet with
     (``WHOLE_BYTE_CP1252``). Such a file names no code page, and these bytes
     read as Windows-1252 here. Where they were written in another code page,
@@ -314,15 +316,20 @@ def _eight_bit_statement(parts: set[str]) -> str:
             "they are shown as Windows-1252 reads them. Text written in another code "
             "page (Japanese, Chinese) reads differently here, and an edit keeps its bytes."
         )
-    phrases = [phrase for part, phrase in _PART_PHRASES.items() if part in parts]
-    subject = phrases[0] if len(phrases) == 1 else f"{', '.join(phrases[:-1])} and {phrases[-1]}"
-    one = len(phrases) == 1
+    subject, one = _subject(parts)
     return (
-        f"{subject[0].upper()}{subject[1:]} {'is' if one else 'are'} 8-bit text with bytes "
+        f"{subject} {'is' if one else 'are'} 8-bit text with bytes "
         f"above 0x7F and {'names' if one else 'name'} no code page; they are shown as "
         "Windows-1252 reads them. Text written in another code page (Japanese, Chinese) "
         "reads differently here."
     )
+
+
+def _subject(parts: set[str]) -> tuple[str, bool]:
+    """``parts`` named as the subject of a sentence, and whether it is one."""
+    phrases = [phrase for part, phrase in _PART_PHRASES.items() if part in parts]
+    subject = phrases[0] if len(phrases) == 1 else f"{', '.join(phrases[:-1])} and {phrases[-1]}"
+    return f"{subject[0].upper()}{subject[1:]}", len(phrases) == 1
 
 
 #: The decks the current call exported from a sheet (:func:`exported_from_sheet`).
@@ -385,27 +392,46 @@ def eight_bit_statement() -> str | None:
     return _eight_bit_statement(set().union(*reads.values()))
 
 
-def unmatched_name_note(path: str | Path, part: CircuitPart) -> str | None:
-    """What a refusal of a name not found in the file at ``path`` adds where
-    the current call read that file as 8-bit text with bytes above 0x7F, or None.
+def unmatched_name_note(
+    asked: str | Iterable[str],
+    files: Iterable[str | Path] = (),
+    *,
+    texts: Iterable[tuple[ReadText, str, str]] = (),
+) -> str | None:
+    """What a refusal of a name the caller asked for (``asked``, one or
+    several) that the text searched does not hold adds, or None.
 
-    The name may be the one the file holds, written in another code page, so
-    the refusal says how the file was read rather than that the name is missing.
+    The text searched is ``files``, each a circuit file the current call read
+    (:func:`note_reading`), and ``texts``, each text read without a record of
+    its file as (what it is, the text, the codec it was read with). Where one
+    of them was read as 8-bit text with bytes above 0x7F (Windows-1252), and
+    an asked name holds a character outside ASCII, the name may be in it,
+    written in another code page and read as other characters: the refusal
+    says so after its own text. An ASCII name reads the same in every code page, so
+    its refusal is the one an ASCII file gives, word for word.
+
+    Every refusal of a name looked up in such text asks this function, so
+    none tests the condition or words the sentence itself.
     """
-    if not read_as_eight_bit(path):
+    names = [asked] if isinstance(asked, str) else list(asked)
+    if all(name.isascii() for name in names):
         return None
-    phrase = _PART_PHRASES[part]
+    reads = _EIGHT_BIT_READS.get() or {}
+    parts: set[str] = set()
+    for file in files:
+        for path, read in reads.items():
+            if path is not None and same_location(Path(path).absolute(), Path(file).absolute()):
+                parts |= read
+    for part, text, codec in texts:
+        if eight_bit_reading_note(text, codec, of=part) is not None:
+            parts.add(part)
+    if not parts:
+        return None
+    subject, one = _subject(parts)
     return (
-        f"{phrase[0].upper()}{phrase[1:]} is read as Windows-1252 text (see observations), "
-        "so a name written in another code page is spelled otherwise here."
+        f"{subject} {'is' if one else 'are'} read as Windows-1252 text, so a name "
+        "written in another code page is spelled otherwise here."
     )
-
-
-def read_as_eight_bit(path: str | Path) -> bool:
-    """Whether the current call read the file at ``path`` as 8-bit text with
-    bytes above 0x7F, as :func:`note_reading` recorded it."""
-    reads = _EIGHT_BIT_READS.get()
-    return reads is not None and str(path) in reads
 
 
 def decode_circuit_bytes(

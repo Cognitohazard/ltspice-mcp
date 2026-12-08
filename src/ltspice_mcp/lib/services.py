@@ -91,6 +91,7 @@ from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
     read_in_plot,
+    unmatched_signals_note,
     why_not,
 )
 from ltspice_mcp.state import SessionState
@@ -1806,7 +1807,8 @@ def signal_refused(raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead) -
         else f" Available signals: {_available_signals(raw)}."
     )
     return ResultError(
-        why_not(read, signal, raw.header, listed=listed),
+        why_not(read, signal, raw.header, listed=listed)
+        + unmatched_signals_note(raw.header, {signal: read}),
         show_hint=read.refused not in ("expression", "noise_pair"),
         python_route=read.refused == "expression",
     )

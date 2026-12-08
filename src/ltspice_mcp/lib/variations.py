@@ -33,7 +33,7 @@ from ltspice_mcp.lib.deck_staging import (
     staged_reference_targets,
 )
 from ltspice_mcp.lib.device_names import path_text
-from ltspice_mcp.lib.encoding import encode_spice_text
+from ltspice_mcp.lib.encoding import CircuitPart, encode_spice_text, unmatched_name_note
 from ltspice_mcp.lib.format import parse_plain_value, unique_name  # noqa: TID251 - a written assignment must be a plain or SI value
 from ltspice_mcp.lib.hierarchy import Hierarchy, ResolvedInstance, SemanticProfile, Source
 from ltspice_mcp.lib.hierarchy_expr import NumericFact
@@ -1505,6 +1505,14 @@ def _is_model_swap_target(target: str) -> bool:
     return ":" not in target and target.casefold().endswith("@model")
 
 
+def _closure_texts(closure: _DeckClosure) -> list[tuple[CircuitPart, str, str]]:
+    """Each file of ``closure`` as the text a refusal of a name searched
+    (``encoding.unmatched_name_note``): what it is, its text and its codec."""
+    return [
+        ("deck" if file.is_deck else "include", file.text, file.codec) for file in closure.files
+    ]
+
+
 def _resolve_assignment(
     closure: _DeckClosure,
     target: str,
@@ -1556,12 +1564,13 @@ def _resolve_assignment(
         if folded in file.targets.params or file.targets.component_sites(folded)
     ]
     if not matches:
-        raise VariationError(
-            "ambiguous_target",
+        message = (
             f"Circuit {closure.circuit_id!r}: target {target!r} is neither a declared "
             f".param, a component reference, nor a REF@model/model-glob target"
-            f"{_closure_scope(closure)}",
+            f"{_closure_scope(closure)}"
         )
+        note = unmatched_name_note(target, texts=_closure_texts(closure))
+        raise VariationError("ambiguous_target", message if note is None else f"{message}. {note}")
     index = _select_target_file(closure, matches, what="target", target=target)
     targets = closure.files[index].targets
     if folded in targets.params:

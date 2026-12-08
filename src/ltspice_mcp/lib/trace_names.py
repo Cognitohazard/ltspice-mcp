@@ -36,6 +36,7 @@ from ltspice_mcp.lib.device_names import (
     trace_keys,  # noqa: TID251 - names read literally, then told apart by an X
     writes_xvii_command,
 )
+from ltspice_mcp.lib.encoding import unmatched_name_note
 from ltspice_mcp.lib.raw_header import STEPPED_VALUE_TYPES, RawPlotHeader, leading_parameters
 from ltspice_mcp.lib.result_kinds import header_analysis, step_variables
 
@@ -416,6 +417,28 @@ def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "
             f"'{read.absent}' is not in this result.{naming_note(plot, read.absent)}{listed}"
         )
     return f"Signal '{signal}' not found.{_missing_note(plot, signal)}{listed}"
+
+
+#: The refusals of a signal that are not of a name the plot may hold spelled
+#: otherwise: a pair of grounds, and a node pair on a .noise plot.
+_NOT_OF_A_NAME = ("ground_twice", "noise_pair")
+
+
+def unmatched_signals_note(plot: RawPlotHeader, refused: Mapping[str, NameRead]) -> str:
+    """What a refusal of the signals ``refused`` (each with its read) adds
+    after its own text where ``plot``'s header holds names read as 8-bit text
+    (``encoding.unmatched_name_note``): a sentence after a space, or nothing."""
+    note = unmatched_name_note(
+        [signal for signal, read in refused.items() if read.refused not in _NOT_OF_A_NAME],
+        texts=[
+            (
+                "results file's header",
+                " ".join(variable.name for variable in plot.variables),
+                plot.text_codec,
+            )
+        ],
+    )
+    return "" if note is None else f" {note}"
 
 
 def _missing_note(plot: RawPlotHeader, signal: str) -> str:
@@ -802,6 +825,7 @@ def chosen_traces(
     """
     kept: list[list[int]] = []
     refused: dict[str, str] = {}
+    reads: dict[str, NameRead] = {}
     for plot in plots:
         positions = {variable.name: variable.index for variable in plot.variables}
         leading = leading_parameters(plot)
@@ -811,6 +835,7 @@ def chosen_traces(
             keep.update(positions[name] for name in read.traces)
             if plot.index == plot_index and read.refused is not None:
                 refused.setdefault(signal, why_not(read, signal, plot))
+                reads.setdefault(signal, read)
         if keep <= set(leading):
             # A plot holds a value besides its step parameters; one no signal
             # reads keeps its first.
@@ -821,5 +846,8 @@ def chosen_traces(
         listed = ", ".join(names[:20]) + (
             f", ... ({len(names)} in all)" if len(names) > 20 else ""
         )
-        raise SignalsNotFoundError(f"{' '.join(refused.values())} This plot's traces: {listed}.")
+        note = unmatched_signals_note(plots[plot_index], reads)
+        raise SignalsNotFoundError(
+            f"{' '.join(refused.values())} This plot's traces: {listed}.{note}"
+        )
     return kept
