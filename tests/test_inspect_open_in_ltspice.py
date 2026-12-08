@@ -25,10 +25,10 @@ from tests._ltspice_window import (
     a_window,
     as_ltspice_reads,
     digest,
-    fake_command,
     follow_open_window_referral,
     put_windows,
     read_world,
+    stand_in,
     write_world,
 )
 from tests.conftest import SyncApi
@@ -353,7 +353,10 @@ async def test_a_sheet_no_window_has_open_fails_and_says_where_to_look(
     item = await ask(asc_state, path=str(asc_file))
 
     assert item["error"]["code"] == "sheet_not_open"
-    assert "inspect(queries=[{'kind': 'open_in_ltspice'}]) lists what is open" in item["error"]["message"]
+    assert (
+        "inspect(queries=[{'kind': 'open_in_ltspice'}]) lists what is open"
+        in item["error"]["message"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -448,9 +451,10 @@ async def test_where_windows_cannot_be_read_the_query_fails_and_says_why(asc_sta
 async def test_a_bridge_that_does_not_answer_fails_the_query(
     asc_state: SessionState, tmp_path: Path
 ):
-    write_world(tmp_path / "world.json", [], silent_on="status")
-    silent = fake_command(tmp_path / "world.json")
-    asc_state.open_windows = OpenWindows(silent, timeout=1.0)  # timing: the deadline under test
+    # An LTspice runs, so the bridge is asked; it is the bridge that is silent.
+    world = tmp_path / "world.json"
+    write_world(world, [], silent_on="status", processes=[PID])
+    asc_state.open_windows = stand_in(world, timeout=1.0)  # timing: the deadline under test
 
     item = await ask(asc_state)
 

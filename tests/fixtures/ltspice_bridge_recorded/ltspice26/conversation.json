@@ -38,6 +38,79 @@
   ]
  },
  {
+  "note": "an LTspice that was ended leaves its file behind, and is not listed",
+  "observed": true
+ },
+ {
+  "note": "an ended LTspice whose process id another program has",
+  "call": "status",
+  "arguments": {},
+  "reply": {
+   "current": {
+    "backendPid": 0,
+    "committed": false,
+    "state": "background"
+   },
+   "instances": [
+    {
+     "mode": "gui",
+     "pid": 1000,
+     "port": 50000,
+     "version": "26.1.1"
+    }
+   ]
+  }
+ },
+ {
+  "note": "attach to it",
+  "call": "attach",
+  "arguments": {
+   "pid": 1000
+  },
+  "error": "{\n  \"attachedPid\": 0,\n  \"ok\": false,\n  \"port\": 0\n}"
+ },
+ {
+  "note": "after that attach",
+  "call": "status",
+  "arguments": {},
+  "reply": {
+   "current": {
+    "backendPid": 0,
+    "committed": false,
+    "state": "detached"
+   },
+   "instances": [
+    {
+     "mode": "gui",
+     "pid": 1000,
+     "port": 50000,
+     "version": "26.1.1"
+    }
+   ]
+  }
+ },
+ {
+  "note": "an LTspice running a deck in batch mode",
+  "call": "status",
+  "arguments": {},
+  "reply": {
+   "current": {
+    "backendPid": 0,
+    "committed": false,
+    "state": "background"
+   },
+   "instances": []
+  }
+ },
+ {
+  "note": "asked until the run ended, the bridge never listed it, and it left no file for the bridge",
+  "observed": [
+   true,
+   true,
+   true
+  ]
+ },
+ {
   "note": "one window is open",
   "call": "status",
   "arguments": {},
