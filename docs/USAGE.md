@@ -129,7 +129,7 @@ hidden_desktop = true    # Windows: run LTspice where its window can't take your
 
 [simulator.executables]  # more builds, chosen per run as execution.simulator = "ltspice:xvii"
 # xvii = "C:/Program Files/LTC/LTspiceXVII/XVIIx64.exe"
-# Open LTspice windows are looked for only in programs named LTspice.exe and in the executables set here or in path that have ltspice-mcp-bridge.exe beside them; a window of an LTspice under another name is not seen, and an edit is not checked against it.
+# Open LTspice windows are looked for only in programs named LTspice.exe and in the LTspice executables the server runs (a detected install, `[simulator] path` or this section) that have ltspice-mcp-bridge.exe beside them; a window of an LTspice under another name is not seen, and an edit is not checked against it.
 
 [security]
 # allowed_paths = ["."]  # a sandbox: the only folders the tools may use, relative to the working directory; unset = no sandbox
