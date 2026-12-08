@@ -1899,15 +1899,23 @@ def _input_events(t: np.ndarray, x: np.ndarray, start: float) -> list[tuple[floa
     An edge is a monotonic run of the input. A pause inside it shorter than the
     run on either side (flat samples, or a reversal under 1% of the largest
     run's swing) does not end it. An edge is an event when its swing is at
-    least half the largest edge's in the window. Its time is when it has moved
-    1% of its swing beyond its ripple, the swing of a smaller run of the other
-    sign directly before it, so the ripple's own rise at the start of the edge
+    least half the largest edge's in the window, each measured by its part
+    inside the window. Its time is when it has moved 1% of its swing beyond its
+    ripple, the swing of a run of the other sign directly before it and under
+    half its swing, so the ripple's own rise at the start of the edge
     does not time it.
     """
     sign = np.sign(np.diff(x))
     breaks = np.flatnonzero(np.diff(sign) != 0) + 1
-    bounds = zip(np.concatenate(([0], breaks)), np.concatenate((breaks, [len(sign)])), strict=True)
-    segments = [[int(s), int(e), int(sign[s])] for s, e in bounds]
+    starts = np.concatenate(([0], breaks))
+    ends = np.concatenate((breaks, [len(sign)]))
+    first = int(np.searchsorted(t, start))
+    # From a few runs before the one the window opens in: enough for the run
+    # before an edge and a pause inside it.
+    keep = max(int(np.searchsorted(starts, first, side="right")) - 4, 0)
+    segments = [
+        [int(s), int(e), int(sign[s])] for s, e in zip(starts[keep:], ends[keep:], strict=True)
+    ]
 
     def swing(run: list[int]) -> float:
         return abs(float(x[run[1]] - x[run[0]]))
@@ -1915,10 +1923,15 @@ def _input_events(t: np.ndarray, x: np.ndarray, start: float) -> list[tuple[floa
     def duration(run: list[int]) -> float:
         return float(t[run[1]] - t[run[0]])
 
-    def in_window(run: list[int]) -> bool:
-        return run[2] != 0 and float(t[run[1]]) > start
+    def in_window(run: list[int]) -> float:
+        """The swing of the part of a run inside the window: an edge begun
+        before it counts for the window by what it still moves there, so a
+        slow tail settling into the window is not an edge of it."""
+        if run[2] == 0 or run[1] <= first:
+            return 0.0
+        return abs(float(x[run[1]] - x[max(run[0], first)]))
 
-    largest = max((swing(seg) for seg in segments if in_window(seg)), default=0.0)
+    largest = max((in_window(seg) for seg in segments), default=0.0)
     if largest == 0.0:
         return []
     runs: list[list[int]] = []
@@ -1935,17 +1948,19 @@ def _input_events(t: np.ndarray, x: np.ndarray, start: float) -> list[tuple[floa
                 continue
         runs.append(seg)
 
-    largest = max(swing(run) for run in runs if in_window(run))
+    largest = max(in_window(run) for run in runs)
     events: list[tuple[float, float]] = []
     for i, run in enumerate(runs):
         s, e, direction = run
         size = swing(run)
-        if not in_window(run) or size < _EVENT_SWING_FRACTION * largest:
+        if in_window(run) < _EVENT_SWING_FRACTION * largest:
             continue
         previous = runs[i - 1] if i else None
         ripple = (
             swing(previous)
-            if previous is not None and previous[2] == -direction and swing(previous) < size
+            if previous is not None
+            and previous[2] == -direction
+            and swing(previous) < _EVENT_SWING_FRACTION * size
             else 0.0
         )
         level = min(ripple + _EVENT_MOVED_FRACTION * size, size)

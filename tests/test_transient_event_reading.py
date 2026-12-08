@@ -351,6 +351,49 @@ async def test_ringing_after_the_edge_does_not_delay_its_event(
     assert 100.01 * US - 1e-12 <= row["event_time"] <= 100.012 * US + 1e-12
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start", ["200u", "250u"])
+async def test_a_window_after_an_edge_that_settles_slowly_reads_the_next_edge(
+    state_no_sim: SessionState, work_dir: Path, start: str
+):
+    """The load current settles exponentially (tau 20 us) after each edge, so
+    its first edge is still creeping when the window opens. What that edge
+    moves inside the window is a tail, not an edge: the reading is the second
+    edge's, 1 % of its exponential swing after 300 us, tau ln(1/0.99) on."""
+    traces = _load_pulse()
+    t = traces["time"]
+    tau = 20 * US
+    rise = 1e-3 + 0.099 * (1 - np.exp(-np.clip(t - 100 * US, 0, None) / tau))
+    at_fall = 1e-3 + 0.099 * (1 - np.exp(-200 * US / tau))
+    fall = 1e-3 + (at_fall - 1e-3) * np.exp(-np.clip(t - 300 * US, 0, None) / tau)
+    traces["i(vsense)"] = np.where(t <= 300 * US, rise, fall)
+    raw = _write_raw(work_dir / "settling_input.raw", traces)
+    row = _row(
+        await _analyze(
+            state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)", window={"start": start})
+        )
+    )
+    assert row["event_time"] == pytest.approx(300 * US + tau * np.log(1 / 0.99), abs=1e-11)
+    assert row["event_from"] == "input"
+
+
+@pytest.mark.asyncio
+async def test_an_edge_that_follows_another_directly_is_not_its_ripple(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A triangular load pulse: up from 2 mA to 100 mA over 1 us, straight back
+    down to 0.5 mA over the next. The next event is the fall's own 1 % point."""
+    traces = _load_step(dense=False)
+    t = traces["time"]
+    traces["i(vsense)"] = np.interp(
+        t, [k * US for k in (0, 100, 101, 102)], [2e-3, 2e-3, 0.1, 0.5e-3]
+    )
+    raw = _write_raw(work_dir / "triangle.raw", traces)
+    data = await _analyze(state_no_sim, raw, recipe=_disturbance(input="I(VSENSE)"))
+    (row,) = data["results"]["d"]["values"]
+    assert row["value"]["next_event_time"] == pytest.approx(101.01 * US, abs=1e-12)
+
+
 def _load_step_from_the_first_sample() -> dict[str, np.ndarray]:
     """:func:`_load_step` moved 100 us earlier, so the load ramps up from the
     record's first sample, as a source with no delay does."""
