@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 from ltspice_mcp.errors import (
+    JobRecordUnreadableError,
     NetlistError,
     PathSecurityError,
     RecipeInvalidError,
@@ -1022,14 +1023,31 @@ async def handle_run_experiments(
     except (SimulationError, ResultError, DeckStagingError, OSError, ValueError) as exc:
         return await _error_response(
             args.request_id,
-            code=raise_site_code(exc) or "submission_failed",
             failure=exc,
-            stage="submission",
-            retryable=True,
-            commit_state="not_started",
             budget=budget,
             state=state,
+            **_submission_failure(exc),
         )
+
+
+def _submission_failure(exc: Exception) -> dict[str, Any]:
+    """How a failure before the job runs is reported: as a submission that
+    did not start, unless the request_id names a job whose record is there and
+    could not be read. That job is recorded, so it is neither run again nor
+    reported absent (``resolve_recorded_job``)."""
+    if isinstance(exc, JobRecordUnreadableError):
+        return {
+            "code": exc.code,
+            "stage": "resolution",
+            "retryable": exc.transient,
+            "commit_state": "committed",
+        }
+    return {
+        "code": raise_site_code(exc) or "submission_failed",
+        "stage": "submission",
+        "retryable": True,
+        "commit_state": "not_started",
+    }
 
 
 async def _render_static_run_receipt(

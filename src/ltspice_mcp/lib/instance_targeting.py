@@ -20,6 +20,7 @@ from ltspice_mcp.lib.deck_staging import (
     rewrite_staged_references,
     scan_include_references,
 )
+from ltspice_mcp.lib.encoding import unmatched_name_note
 from ltspice_mcp.lib.hierarchy import (
     CapturedFile,
     Hierarchy,
@@ -250,7 +251,13 @@ def select(hierarchy: Hierarchy, instance: Sequence[str]):
         row for row in hierarchy.instances if tuple(p.casefold() for p in row.instance) == folded
     ]
     if len(matches) != 1:
-        raise NetlistError(f"instance {list(instance)!r} does not resolve exactly once")
+        message = f"instance {list(instance)!r} does not resolve exactly once"
+        note = (
+            unmatched_name_note(instance, [file.path for file in hierarchy.inputs])
+            if not matches
+            else None
+        )
+        raise NetlistError(message if note is None else f"{message}. {note}")
     return matches[0]
 
 

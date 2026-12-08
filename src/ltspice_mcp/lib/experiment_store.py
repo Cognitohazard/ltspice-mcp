@@ -10,11 +10,13 @@ import contextlib
 import json
 import logging
 import secrets
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.experiment_types import (
     TERMINAL_CASE_STATUSES,
@@ -723,7 +725,12 @@ def _record_owner(data: Mapping[str, Any]) -> tuple[int | None, str | None]:
 
 
 def load_job_from_path(path: Path, working_dir: Path) -> ExperimentJob | None:
-    """Load one coordinator record after validating store-root containment."""
+    """Load one coordinator record after validating store-root containment.
+
+    None when no record is there. A record that is there and cannot be read
+    now, or is not valid JSON, raises ``JobRecordUnreadableError``
+    (``_read_job_record``): it is never answered as absent.
+    """
     store = Store(working_dir)
     resolved = store.experiments_dir / path.name
     if (
@@ -750,19 +757,53 @@ def load_job_from_path(path: Path, working_dir: Path) -> ExperimentJob | None:
                 if _record_owner(data) != owner:
                     liveness = OwnerLiveness.UNKNOWN
         return deserialize_job(data, resolved, liveness=liveness)
+    except JobRecordUnreadableError:
+        raise
     except Exception as exc:
+        # A record that parses and that this build refuses as a job (a claim
+        # its version cannot make, a field out of range) is skipped as before.
         logger.warning("Skipping malformed experiment job %s: %s", resolved, exc)
         return None
 
 
+def _unreadable(path: Path, reason: str, *, transient: bool = False) -> JobRecordUnreadableError:
+    # Debug: the reason reaches the caller, and a wait re-reads the record.
+    logger.debug("Experiment record %s could not be read: %s", path, reason)
+    return JobRecordUnreadableError(path.stem, reason, transient=transient)
+
+
 def _read_job_record(path: Path) -> dict[str, Any] | None:
+    """The record at ``path``: None when there is none, its data when it reads.
+
+    The one answer to "what state is this job's record in" for every reader:
+    a record that is there and cannot be read now (held open by another
+    process past ``read_text_file``'s retries) or is not JSON text raises
+    ``JobRecordUnreadableError`` with the reason, so no caller can report it
+    as a job that does not exist.
+    """
     try:
-        data = json.loads(read_text_file(path))
+        text = read_text_file(path)
     except FileNotFoundError:
         return None
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Skipping unreadable experiment job %s: %s", path, exc)
-        return None
+    except PermissionError as exc:
+        if sys.platform == "win32":
+            # What Windows gives while another process holds the file without
+            # read sharing; the retries above outlast only a brief hold.
+            raise _unreadable(path, "it is in use by another process", transient=True) from exc
+        # Elsewhere access denied is the file's permissions, which asking
+        # again does not change.
+        raise _unreadable(path, f"opening it was refused ({exc.strerror or exc})") from exc
+    except OSError as exc:
+        raise _unreadable(path, f"opening it failed ({exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise _unreadable(path, f"it is not UTF-8 text ({exc})") from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise _unreadable(path, f"it is not valid JSON ({exc})") from exc
+    # A document that reads and is not this build's record of this job (an
+    # unread store version, another kind, another job's id) is not this job's
+    # record, as before: it is skipped, and ``accept`` logs why.
     if not accept(data, path, kind=KIND_EXPERIMENT, log=logger):
         return None
     if data.get("job_id") != path.stem:
@@ -780,8 +821,10 @@ def load_jobs_for_circuit(
     circuit_path: Path,
     working_dir: Path,
     prefer: Mapping[str, ExperimentJob] | None = None,
-) -> tuple[list[ExperimentJob], list[dict[str, Any]]]:
-    """Every experiment in this store that ran ``circuit_path``.
+) -> tuple[list[ExperimentJob], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Every experiment in this store that ran ``circuit_path``: the jobs, the
+    observations on index entries, and each job whose record is there and
+    could not be read (``{"job_id", "reason"}``, ``_read_job_record``).
 
     ``prefer`` maps job ids to live registry instances (snapshotted on the
     event loop by the caller): a job this process owns is returned from
@@ -795,9 +838,10 @@ def load_jobs_for_circuit(
     store = Store(working_dir)
     jobs: list[ExperimentJob] = []
     observations: list[dict[str, Any]] = []
+    unreadable: list[dict[str, Any]] = []
     index_dir = store.circuit_index_dir(circuit_path)
     if not index_dir.is_dir():
-        return jobs, observations
+        return jobs, observations, unreadable
     for path in sorted(index_dir.glob("*.json")):
         try:
             with path.open("r", encoding="utf-8") as handle:
@@ -812,6 +856,9 @@ def load_jobs_for_circuit(
             job = load_job_from_path(store.job_record(job_id), working_dir)
             if job is not None:
                 jobs.append(job)
+        except JobRecordUnreadableError as exc:
+            # The job exists: it is named, not skipped and not counted absent.
+            unreadable.append({"job_id": exc.job_id, "reason": exc.reason})
         except Exception as exc:
             observation = {
                 "code": "experiment_index_invalid",
@@ -824,7 +871,7 @@ def load_jobs_for_circuit(
             # registry accumulates these and the jobs listing returns them —
             # so nothing is lost by keeping it out of a library's boot output.
             logger.debug(observation["detail"])
-    return jobs, observations
+    return jobs, observations, unreadable
 
 
 def guard_recovery_retention(job: ExperimentJob, working_dir: Path) -> None:

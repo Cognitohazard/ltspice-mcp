@@ -214,6 +214,7 @@ Codes by kind of failure:
 | `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(kind="results")` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
 | `no_axis` | the selected plot is a table (an operating point, `.tf` or `.pz` result), so it has no sweep axis to query at |
 | `job_not_found` | no job with that `job_id` or `request_id` |
+| `job_record_unreadable` | the job's record exists and could not be read: on Windows another process holds it open past the reader's retries (`retryable`; ask again in a moment); elsewhere the file's permissions refuse it; or it is not JSON text, as a record cut short is. The message names the job and the reason. Never reported as `job_not_found`; a replay of the job's `request_id` gives it with `commit_state: "committed"` and runs nothing |
 | `invalid_cursor` | a page cursor did not decode, or was minted for another listing, view or request, or for a file that has changed since; the `hint` says to send back the cursor the same tool returned, or the message names the argument to change |
 | `idempotency_conflict` | a `request_id` was reused for a different payload |
 | `request_gate_busy` | another submission holds that `request_id`; retry with the same id |
@@ -326,8 +327,12 @@ written in another code page is spelled otherwise. Every reply of `inspect`,
 states the reading once in `observations`, in the words of
 `encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
 (kind `provenance`) where observations are objects, as a string where they are
-strings. A name that matches nothing in such a file is refused with the names
-as read.
+strings. A refusal of a name the caller gives that holds a character outside
+ASCII and matches nothing in such a file, or in a results header read the
+same way, keeps its own text (its route, any "Did you mean" and the names as
+read) and adds that the name may be spelled otherwise here
+(`encoding.unmatched_name_note`). An ASCII name reads the same in every code
+page, so its refusal is the one an ASCII file gives.
 
 **Findings shape** (lint, layout, quality):
 `{rule_id, severity, ok, evidence, at {file, line? | x, y?}, subject}`. `at`
@@ -1480,11 +1485,17 @@ the echoed `action`:
   even once the child is terminal. §3.1 covers selection and replay.
 - `list` returns a page of circuit groups
   `{path, exists, last_activity, status_counts, interrupted_job_ids,
-  recent_jobs, recent_jobs_total}`; with no filter, the recently touched
+  recent_jobs, recent_jobs_total, unreadable_jobs?}`; with no filter, the recently touched
   circuits. `interrupted_job_ids` lists the circuit's jobs with status
   `interrupted`. `recent_jobs` gives at most 5 of the circuit's jobs, newest
   activity first, each `{job_id, status, request_id, simulator,
   simulator_notes?, finished_at}`, and `recent_jobs_total` counts them all.
+  `unreadable_jobs?` names each job of the circuit whose record exists and
+  could not be read now, `{job_id, reason}`; such a job is in neither
+  `recent_jobs` nor the counts.
+- A job another process runs is re-read from its record by every call that
+  names it. When that read fails, the reply shows the status last read and an
+  observation `job_record_unreadable` says it is not current.
 - `runs` returns the job's `RunRecord` rows, read from its record when the
   call is made, with the job's `status`, `progress` and `simulator` (with any
   `simulator_notes`) at that moment. They

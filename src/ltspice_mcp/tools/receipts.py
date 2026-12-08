@@ -1684,6 +1684,19 @@ _SHORT_MEASUREMENTS_ROUTE = (
 )
 
 
+def _record_unread_observation(job_id: str, reason: str) -> dict[str, Any]:
+    """The note a reply carries when the re-read of a job another process runs
+    failed (``ExperimentJob.record_unread``): the status shown is not current."""
+    return {
+        "code": "job_record_unreadable",
+        "kind": "coverage",
+        "detail": (
+            f"The record of job {job_id} could not be read now: {reason}. The status "
+            "and runs shown are the last ones read; ask again for the current ones."
+        ),
+    }
+
+
 def snapshot_receipt(
     job: ExperimentJob,
     state: SessionState | None,
@@ -1754,6 +1767,8 @@ def snapshot_receipt(
         observations.append(_results_in_the_job_folder(job.job_id, sheets))
     observations.extend(_sample_observations(job.cases))
     observations.extend(_measurement_observations(job.cases))
+    if job.record_unread is not None:
+        observations.append(_record_unread_observation(job.job_id, job.record_unread))
 
     analysis = job.analysis
     return ReceiptSnapshot(

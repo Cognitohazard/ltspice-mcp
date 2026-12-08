@@ -16,10 +16,11 @@ import contextlib
 import contextvars
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import progress
 from ltspice_mcp.lib.background import BackgroundTasks
 from ltspice_mcp.lib.experiment_types import OWNER_STOPPED, ExperimentJob
@@ -49,6 +50,13 @@ _MAX_FINISHED_JOBS = 200
 # await would hold shutdown open indefinitely, and with it the job-persistence
 # flush that follows.
 _SHUTDOWN_CANCEL_TIMEOUT_S = 10.0
+
+
+def _last_read(job: ExperimentJob, exc: JobRecordUnreadableError) -> ExperimentJob:
+    """``job`` as last read, marked with why its record could not be read now.
+    A copy, so the registry keeps the job unmarked and the next read that
+    succeeds replaces it."""
+    return replace(job, record_unread=exc.reason)
 
 
 def _discard_outcome(task: asyncio.Future[Any]) -> None:
@@ -320,12 +328,16 @@ class JobRegistry:
         resolution time picks up the owner's latest persisted state
         (including the interrupted translation once the owner has died).
         Own jobs (``owns``), terminal jobs, and persistence-off sessions return
-        unchanged.
+        unchanged. When the record is there and cannot be read now, the answer
+        is a copy of the job as last read, marked ``record_unread`` with why,
+        so its reply does not pass the old status off as current.
         """
         if not self._needs_refresh(job):
             return job
         try:
             fresh = self._load_foreign_job_sync(job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -345,6 +357,8 @@ class JobRegistry:
             return job
         try:
             fresh = await asyncio.to_thread(self._load_foreign_job_sync, job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -614,12 +628,21 @@ class JobRegistry:
     def _read_persisted_jobs(
         self,
         resolved: Path,
-    ) -> tuple[list, list] | None:
-        """File-read half of the load — offloadable (touches no registry state)."""
+    ) -> tuple[list, list, list] | None:
+        """File-read half of the load — offloadable (touches no registry state).
+
+        A record that cannot be read now is not loaded, and the circuit's claim
+        is given back (``_apply_read``), so a later call loads the circuit
+        again rather than leaving that job out of every listing of the
+        registry for the rest of the session.
+        """
         try:
             from ltspice_mcp.lib import experiment_store
 
-            return experiment_store.load_jobs_for_circuit(resolved, self.working_dir)
+            jobs, observations, unreadable = experiment_store.load_jobs_for_circuit(
+                resolved, self.working_dir
+            )
+            return jobs, observations, unreadable
         except Exception as e:
             logger.warning("Failed to load persisted jobs for %s: %s", resolved, e)
             return None
@@ -637,9 +660,7 @@ class JobRegistry:
         resolved = self._claim_circuit_load(circuit_path)
         if resolved is None:
             return
-        loaded = self._read_persisted_jobs(resolved)
-        if loaded is not None:
-            self._apply_loaded_jobs(*loaded)
+        self._apply_read(resolved, self._read_persisted_jobs(resolved))
 
     async def ensure_loaded_for_async(self, circuit_path: Path) -> None:
         """Loop-safe ``ensure_loaded_for``: offload the read, apply on the loop.
@@ -655,8 +676,7 @@ class JobRegistry:
         applied = False
         try:
             loaded = await asyncio.to_thread(self._read_persisted_jobs, resolved)
-            if loaded is not None:
-                self._apply_loaded_jobs(*loaded)
+            self._apply_read(resolved, loaded)
             applied = True
         finally:
             # The claim goes in before the cancellable read; if that read is
@@ -666,6 +686,16 @@ class JobRegistry:
             # the claim, matching the sync path.
             if not applied:
                 self._loaded_circuits.discard(resolved)
+
+    def _apply_read(self, resolved: Path, loaded: tuple[list, list, list] | None) -> None:
+        """Apply a circuit's read; give its claim back when a record of it
+        could not be read now, so the next call reads the circuit again."""
+        if loaded is None:
+            return
+        jobs, observations, unreadable = loaded
+        self._apply_loaded_jobs(jobs, observations)
+        if unreadable:
+            self._loaded_circuits.discard(resolved)
 
     def _apply_loaded_jobs(
         self,
@@ -686,7 +716,14 @@ class JobRegistry:
                 )
             if restarted:
                 self.persist_job(experiment)
-        self.observations.extend(observations)
+        # A circuit is read again while one of its records cannot be read
+        # (``_apply_read``), so an observation already held is not added twice.
+        held = {(item.get("code"), item.get("detail")) for item in self.observations}
+        for observation in observations:
+            key = (observation.get("code"), observation.get("detail"))
+            if key not in held:
+                self.observations.append(observation)
+                held.add(key)
 
     async def preload_recent(self, max_circuits: int = 10) -> int:
         """Eager-load persisted jobs for the ``max_circuits`` most recently

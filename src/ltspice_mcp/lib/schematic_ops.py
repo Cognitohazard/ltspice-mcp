@@ -109,6 +109,7 @@ from ltspice_mcp.lib.encoding import (
     refused_sheet_mark,
     refused_sheet_mark_note,
     sheet_codec,
+    unmatched_name_note,
 )
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
 from ltspice_mcp.lib.geometry import BBox
@@ -550,7 +551,7 @@ def part_reference(editor: AscEditor, reference: str) -> str:
     """
     named = references_named(reference, editor.components)
     if not named:
-        raise missing_part(reference, editor.components)
+        raise missing_part(reference, editor.components, editor.circuit_file)
     if len(named) > 1:
         raise NetlistError(
             f"'{reference}' names {len(named)} parts whose references differ only in case "
@@ -2240,10 +2241,12 @@ def resolve_pin(pin_ref: str, editor: AscEditor) -> tuple[int, int]:
             if name_key(lbl.text) == key
         ]
         if not matches:
-            raise NetlistError(
+            message = (
                 f"Net label '{net_name}' not found in schematic. Add it with the "
                 "add_net_label op of edit_schematic first."
             )
+            note = unmatched_name_note(net_name, [editor.circuit_file])
+            raise NetlistError(message if note is None else f"{message} {note}")
         if len(matches) > 1:
             coords = ", ".join(f"({x},{y})" for x, y in matches)
             x, y = matches[0]

@@ -5,7 +5,7 @@ Windows-1252 reads it. A name written in another code page (here cp932) is
 then spelled otherwise in every reply, so each reply that shows the file's
 text states the reading, once, in the words of
 ``encoding.eight_bit_reading_note``; a name that does not match is refused
-with the names as read, not with a suggestion to add it. Each case runs
+with the names as read and its own route. Each case runs
 through the server's dispatch and through the Python API.
 """
 
@@ -144,7 +144,8 @@ async def test_a_name_written_in_another_code_page_is_refused_with_the_names_as_
     message = error["message"]
     assert "Windows-1252" in message
     assert AS_READ in message
-    assert "add_net_label" not in message and "Add it" not in message
+    # The clause is added to the refusal's own text; the sheet's route stays.
+    assert ("add_net_label" in message) == (part == "sheet")
     assert "LTspice shows" not in message
     note = statement(path.read_bytes(), part)
     assert readings(data) == [

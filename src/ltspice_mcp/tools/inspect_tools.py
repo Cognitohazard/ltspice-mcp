@@ -114,7 +114,7 @@ import difflib
 import hashlib
 import sys
 from bisect import bisect_right
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -413,32 +413,21 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
             default=None,
         )
         if first is None:
-            # The net query's refusal of a name on no net, as a netlist's is
-            # (_deck_node): the file is sound, the name names nothing in it.
-            # On a sheet read as Windows-1252 the name may be on it, spelled
-            # otherwise, so the refusal gives the labels as read instead of
-            # asking for the label to be added.
-            eight_bit = unmatched_name_note(asc_path, "sheet")
-            if eight_bit is not None:
-                labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
+            # The net query's refusal of a name on no net, in the parts and
+            # order of a netlist's (_deck_node): the file is sound, the name
+            # names nothing in it.
+            labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
+            message = f"Net label '{net_name}' not found in schematic.{_did_you_mean(net_name, labels)}"
+            if labels:
                 shown = ", ".join(labels[:_NODES_LISTED])
-                raise _QueryError(
-                    "not_found",
-                    f"Net label '{net_name}' not found in schematic. {eight_bit}"
-                    + (f" Its labels as read are {shown}" if labels else "")
-                    + (
-                        f" and {len(labels) - _NODES_LISTED} more."
-                        if len(labels) > _NODES_LISTED
-                        else "."
-                    )
-                    + " Trace a component pin or coordinate to reach the net.",
-                )
-            raise _QueryError(
-                "not_found",
-                f"Net label '{net_name}' not found in schematic. Add it with the "
-                "add_net_label op of edit_schematic first, or trace a "
-                "component pin / coordinate.",
+                more = len(labels) - _NODES_LISTED
+                message += f" Its labels are {shown}" + (f" and {more} more." if more > 0 else ".")
+            message += (
+                " Add it with the add_net_label op of edit_schematic first, or trace a "
+                "component pin / coordinate."
             )
+            note = unmatched_name_note(net_name, [asc_path])
+            raise _QueryError("not_found", message if note is None else f"{message} {note}")
         x, y = first.point
         net = nets.of_label(first)
     elif args.pin is not None:
@@ -450,7 +439,7 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         if "." in args.pin and not sheet.parts_named(reference):
             raise _QueryError(
                 "not_found",
-                str(missing_part(reference, (part.reference for part in sheet.parts))),
+                str(missing_part(reference, (part.reference for part in sheet.parts), asc_path)),
             )
         pin = sheet.net_pin(args.pin)
         x, y = pin.point
@@ -1770,10 +1759,7 @@ def _deck_node(
             f" {unread} of the deck's own cards could not be read, so it may be on one of them."
         )
     # Compared as the deck spells each node, so ground spelled gnd is offered as gnd.
-    written = {fold_case(spelling): spelling for spelling in spellings.values()}
-    close = difflib.get_close_matches(fold_case(name), list(written), n=1)
-    if close:
-        message += f" Did you mean '{written[close[0]]}'?"
+    message += _did_you_mean(name, spellings.values())
     known = list(spellings.values())
     route = "inspect(queries=[{'kind': 'components', 'path': ..., 'detail': 'full'}]) lists each card's nodes"
     if len(known) > _NODES_LISTED:
@@ -1784,6 +1770,15 @@ def _deck_node(
     elif known:
         message += f" Its nodes are {', '.join(known)}; {route}."
     raise _QueryError("not_found", message)
+
+
+def _did_you_mean(name: str, written: Iterable[str]) -> str:
+    """The sentence offering the name of ``written`` (as the file spells it)
+    closest to ``name``, which a net query names nothing with; empty when none
+    is close."""
+    by_key = {fold_case(spelling): spelling for spelling in written}
+    close = difflib.get_close_matches(fold_case(name), list(by_key), n=1)
+    return f" Did you mean '{by_key[close[0]]}'?" if close else ""
 
 
 def _readable_global_names(card: SpiceCard) -> tuple[str, ...]:
@@ -1946,7 +1941,7 @@ async def _do_net(q: NetQuery, state: SessionState, view: _View) -> dict[str, An
         except _QueryError as exc:
             # A node the deck read as Windows-1252 may be spelled otherwise
             # here; the refusal lists its nodes as read (_deck_node).
-            eight_bit = unmatched_name_note(path, "deck")
+            eight_bit = unmatched_name_note(str(q.at), [path])
             if exc.code != "not_found" or eight_bit is None:
                 raise
             raise _QueryError("not_found", f"{exc.message} {eight_bit}") from exc
@@ -2727,7 +2722,9 @@ def _hierarchy_page(q: HierarchyQuery, state: SessionState, view: _View) -> dict
     if selected and not any(
         tuple(p.casefold() for p in row.instance) == selected for row in hierarchy.instances
     ):
-        raise NetlistError(f"instance segments not found: {q.instance}")
+        note = unmatched_name_note(q.instance or (), [file.path for file in hierarchy.inputs])
+        message = f"instance segments not found: {q.instance}"
+        raise NetlistError(message if note is None else f"{message}. {note}")
     rows = [
         row
         for row in hierarchy.instances
