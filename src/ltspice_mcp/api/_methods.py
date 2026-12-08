@@ -314,7 +314,8 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
 async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
     with ``tool``'s reply fields named, as its MCP replies name them, and with
-    any circuit file it reads as 8-bit text stated as a tool call states it.
+    any circuit file it reads as 8-bit text, and any job whose status it reads
+    as last read, stated as a tool call states them.
 
     Marked inside the coroutine, not around the ``_call`` that marshals it: the
     handlers read both from the session loop's task context, and a set on the
@@ -334,19 +335,20 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
         automatic_door(),
         replying_as(tool),
         recording_eight_bit_reads() as opened,
-        recording_unread_records(),
+        recording_unread_records() as unread_opened,
     ):
         try:
             result = await coroutine
         except ApiCallError as exc:
-            if opened and isinstance(exc.payload, dict):
+            if (opened or unread_opened) and isinstance(exc.payload, dict):
                 exc.payload = state_reading(exc.payload, tool)
             raise
         except LTSpiceMCPError as exc:
-            if opened:
+            if opened or unread_opened:
                 state_reading_on(exc, call_statement())
             raise
-        return state_reading(result, tool) if opened and isinstance(result, dict) else result
+        stating = (opened or unread_opened) and isinstance(result, dict)
+        return state_reading(result, tool) if stating else result
 
 
 def _error_message(payload: Mapping[str, Any]) -> str:

@@ -223,8 +223,8 @@ returns all of it:
   same `job_record_unreadable` observation as the MCP reply when its fresh
   read failed: an operation's in its `observations`, and a raw or log read's
   (`load_raw`, `measurements`, `device_op_points`) in the result's
-  `observations`; a refusal that follows from the status last read ends with
-  the same words, in the exception's notes for a raw or log read.
+  `observations`; a refusal of the whole call ends with the same words, in
+  the exception's notes for a raw or log read.
 
 If assembling a complete result fails after the submission, `ApiCallError`
 contains the original receipt and control token.

@@ -119,13 +119,15 @@ def _last_read(job: ExperimentJob, exc: JobRecordUnreadableError) -> ExperimentJ
     return replace(job, record_unread=exc.reason)
 
 
-def _read_now(job: ExperimentJob) -> ExperimentJob:
-    """``job``, adopted from a refresh that read its record: a statement an
-    earlier refresh in the same call recorded for it no longer holds."""
+def _read_again(job: ExperimentJob) -> None:
+    """Forget, for the current call's reply, that ``job``'s record could not
+    be read: a wait answers from its last read alone, so a refusal one of its
+    earlier reads met says nothing of that answer. Only a wait calls this; a
+    call that read part of its answer by the status last read keeps the
+    statement, whatever a later refresh of the same job reads."""
     unread = _UNREAD_RECORDS.get()
-    if unread is not None:
+    if unread is not None and job.record_unread is None:
         unread.pop(job.job_id, None)
-    return job
 
 
 def _discard_outcome(task: asyncio.Future[Any]) -> None:
@@ -417,7 +419,7 @@ class JobRegistry:
             return job
         if fresh is None:
             return job
-        return _read_now(self._adopt(fresh))
+        return self._adopt(fresh)
 
     async def refresh_foreign_job_async(self, job: ExperimentJob) -> ExperimentJob:
         """Loop-safe ``refresh_foreign_job``: offload the sidecar re-read.
@@ -439,7 +441,7 @@ class JobRegistry:
         if fresh is None:
             return job
         # On the loop here (awaited from a handler), so ``_adopt`` swaps it in.
-        return _read_now(self._adopt(fresh))
+        return self._adopt(fresh)
 
     async def _wait_for_foreign(
         self, job: ExperimentJob, timeout_s: float, wait_for: WaitFor
@@ -457,6 +459,7 @@ class JobRegistry:
         current = job
         while True:
             current = await self.refresh_foreign_job_async(current)
+            _read_again(current)
             if finished(current, wait_for):
                 return current, False
             remaining = deadline - loop.time()

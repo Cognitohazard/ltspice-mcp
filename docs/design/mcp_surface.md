@@ -343,14 +343,18 @@ and states once in `observations` a `job_record_unreadable` observation (kind
 `coverage`) naming the job and why: the status and runs shown, and what the
 call read by them (which cases it read and which it named as not finished),
 are the last ones read. A call over two jobs names only the one whose record
-it could not read. A refusal that follows from that status (a case refused as
-still running) ends with the same words. The words come from one place
+it could not read. A refusal of the whole call (`plot_waveform` refusing a case
+as still running) ends with the same words; a refusal of one `inspect` query
+or one case of `analyze_results` keeps its own text, and the reply's
+observation covers it. The words come from one place
 (`job_registry.unread_record_observations`) and `observations` is never cut,
 so a reply the presenter cuts keeps the statement. A job this process runs is
 answered from memory, and a job last read as finished is not re-read, since
 its owner writes nothing after a finished status: neither carries the
 statement. A later call whose read succeeds carries none, nor does a wait
-whose later read succeeds.
+whose last read succeeds; any other call that met the refusal keeps the
+statement even if it read the record later, since part of its answer was read
+by the old status.
 
 **Findings shape** (lint, layout, quality):
 `{rule_id, severity, ok, evidence, at {file, line? | x, y?}, subject}`. `at`

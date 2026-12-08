@@ -2120,15 +2120,17 @@ class ToolRegistry:
                 with (
                     replying_as(name),
                     recording_eight_bit_reads() as opened,
-                    recording_unread_records(),
+                    recording_unread_records() as unread_opened,
                 ):
                     try:
                         result = await handler(arguments, state)
                     except LTSpiceMCPError as exc:
-                        if opened:
+                        if opened or unread_opened:
                             state_reading_on(exc, call_statement())
                         raise
-                    if not opened or not isinstance(result.structured_content, dict):
+                    if not (opened or unread_opened) or not isinstance(
+                        result.structured_content, dict
+                    ):
                         return result
                     return result.model_copy(
                         update={

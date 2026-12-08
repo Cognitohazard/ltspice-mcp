@@ -93,6 +93,25 @@ def held_open(record: Path) -> Iterator[list[Path]]:
         yield refused
 
 
+@contextlib.contextmanager
+def held_open_once(record: Path) -> Iterator[list[Path]]:
+    """The first open of ``record`` refused as :func:`held_open` refuses it,
+    as a hold that ends during a call; every later open, and other files,
+    open as usual. Yields each open of ``record``."""
+    opened: list[Path] = []
+    real_open = Path.open
+
+    def refused_once(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self == record:
+            opened.append(self)
+            if len(opened) == 1:
+                raise PermissionError(13, "Permission denied", str(self))
+        return real_open(self, *args, **kwargs)
+
+    with patch.object(Path, "open", refused_once):
+        yield opened
+
+
 def _stored_job(work_dir: Path, **values: Any):
     job = _experiment(work_dir, _circuit(work_dir), **values)
     _persist_experiment(job, work_dir)
@@ -503,6 +522,12 @@ async def _replies_of_every_reader(state: SessionState, job_id: str) -> dict[str
             sources=[{"job_id": job_id, "label": "dut", "runs": "all"}], recipes=[_V_OUT]
         )
     )
+    replies["api.inspect"] = await asyncio.to_thread(
+        lambda: api.inspect(queries=[{"kind": "results", "view": "signals", "job_id": job_id}])
+    )
+    replies["api.jobs"] = await asyncio.to_thread(
+        lambda: api.jobs(action="status", job_id=job_id)
+    )
     raw = await asyncio.to_thread(lambda: api.load_raw(job_id=job_id))
     replies["api.load_raw"] = {"observations": raw.observations}
     ops = await asyncio.to_thread(lambda: api.device_op_points(job_id=job_id))
@@ -708,6 +733,7 @@ async def test_a_job_this_process_runs_is_read_from_memory_by_every_reader(
     assert _unread_notes(data) == []
 
 
+# The module marks every test asyncio; this one reads source and awaits nothing.
 @pytest.mark.filterwarnings("ignore::pytest.PytestWarning")
 def test_one_place_words_the_statement():
     """The statement's code is written in the error that refuses a record
@@ -732,17 +758,8 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
     finished = dataclasses.replace(job, status="completed", completed_at=job.started_at)
     experiment_store.save_job(finished)
     monkeypatch.setattr(experiment_store, "FOREIGN_RECORD_POLL_S", 0)
-    real_open = Path.open
-    opened: list[Path] = []
 
-    def refused_once(self: Path, *args: Any, **kwargs: Any) -> Any:
-        if self == job.store_path:
-            opened.append(self)
-            if len(opened) == 1:
-                raise PermissionError(13, "Permission denied", str(self))
-        return real_open(self, *args, **kwargs)
-
-    with patch.object(Path, "open", refused_once):
+    with held_open_once(job.store_path) as opened:
         data = _assert_jobs_schema(
             await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
         )
@@ -750,3 +767,28 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
     assert len(opened) >= 2
     assert data["status"] == "completed"
     assert _unread_notes(data) == []
+
+
+async def test_a_call_that_read_part_of_its_answer_by_the_old_status_keeps_the_statement(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Two sources on one job: the first is read by the status last read, as
+    its record is refused; the second's refresh reads the record. The first
+    source's cases were still chosen by the old status, so the reply keeps
+    the statement."""
+    job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
+
+    with held_open_once(job.store_path) as opened:
+        data = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[
+                {"job_id": job.job_id, "label": "a", "runs": "all"},
+                {"job_id": job.job_id, "label": "b", "runs": "all"},
+            ],
+            recipes=[_V_OUT],
+        )
+
+    assert len(opened) == 2
+    (note,) = _unread_notes(data)
+    assert f"job {job.job_id}" in note["detail"]

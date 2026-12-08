@@ -556,9 +556,8 @@ async def _case_source(
     (``job_registry.unread_record_observations``)."""
     with recording_unread_records() as opened:
         try:
-            job = await services.resolve_job_async(job_id, state)
-            context = await services.experiment_run_context(
-                job,
+            context = await services.resolve_experiment_run(
+                job_id,
                 state,
                 run_index=run_index,
                 case_id=case_id,

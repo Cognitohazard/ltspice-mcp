@@ -727,11 +727,17 @@ async def resolve_experiment_run(
     run_index: int | None = None,
     case_id: str | None = None,
     require_raw: bool = True,
+    other_raw: OtherRawKind | None = None,
 ) -> RunContext:
     """Resolve a case of an experiment job that can be read (``case_unreadable``)."""
     job = await resolve_job_async(job_id, state)
     return await experiment_run_context(
-        job, state, run_index=run_index, case_id=case_id, require_raw=require_raw
+        job,
+        state,
+        run_index=run_index,
+        case_id=case_id,
+        require_raw=require_raw,
+        other_raw=other_raw,
     )
 
 
