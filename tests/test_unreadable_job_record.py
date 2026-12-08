@@ -28,6 +28,7 @@ from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import RunNotFinishedError
 from ltspice_mcp.lib import experiment_store, recent, store
+from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
@@ -94,22 +95,27 @@ def held_open(record: Path) -> Iterator[list[Path]]:
 
 
 @contextlib.contextmanager
-def held_open_once(record: Path) -> Iterator[list[Path]]:
-    """The first open of ``record`` refused as :func:`held_open` refuses it,
-    as a hold that ends during a call; every later open, and other files,
-    open as usual. Yields each open of ``record``."""
-    opened: list[Path] = []
-    real_open = Path.open
+def held_for_first_refresh(
+    monkeypatch: pytest.MonkeyPatch, record: Path
+) -> Iterator[list[Path]]:
+    """``record`` held open as :func:`held_open` holds it for the whole first
+    refresh of its job, past the reader's retries on Windows, and readable at
+    every later one: a hold that ends during a call. Yields each refused open."""
+    refused: list[Path] = []
+    real = JobRegistry.refresh_foreign_job_async
+    refreshes: list[str] = []
 
-    def refused_once(self: Path, *args: Any, **kwargs: Any) -> Any:
-        if self == record:
-            opened.append(self)
-            if len(opened) == 1:
-                raise PermissionError(13, "Permission denied", str(self))
-        return real_open(self, *args, **kwargs)
+    async def first_held(registry: JobRegistry, job: Any) -> Any:
+        refreshes.append(job.job_id)
+        if len(refreshes) > 1:
+            return await real(registry, job)
+        with held_open(record) as during:
+            fresh = await real(registry, job)
+        refused.extend(during)
+        return fresh
 
-    with patch.object(Path, "open", refused_once):
-        yield opened
+    monkeypatch.setattr(JobRegistry, "refresh_foreign_job_async", first_held)
+    yield refused
 
 
 def _stored_job(work_dir: Path, **values: Any):
@@ -759,12 +765,12 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
     experiment_store.save_job(finished)
     monkeypatch.setattr(experiment_store, "FOREIGN_RECORD_POLL_S", 0)
 
-    with held_open_once(job.store_path) as opened:
+    with held_for_first_refresh(monkeypatch, job.store_path) as refused:
         data = _assert_jobs_schema(
             await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
         )
 
-    assert len(opened) >= 2
+    assert refused
     assert data["status"] == "completed"
     assert _unread_notes(data) == []
 
@@ -778,7 +784,7 @@ async def test_a_call_that_read_part_of_its_answer_by_the_old_status_keeps_the_s
     the statement."""
     job = _foreign_partly_run(state_no_sim, work_dir, monkeypatch)
 
-    with held_open_once(job.store_path) as opened:
+    with held_for_first_refresh(monkeypatch, job.store_path) as refused:
         data = await dispatched(
             state_no_sim,
             "analyze_results",
@@ -789,6 +795,6 @@ async def test_a_call_that_read_part_of_its_answer_by_the_old_status_keeps_the_s
             recipes=[_V_OUT],
         )
 
-    assert len(opened) == 2
+    assert refused
     (note,) = _unread_notes(data)
     assert f"job {job.job_id}" in note["detail"]
