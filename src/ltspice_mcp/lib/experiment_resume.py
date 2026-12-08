@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from ltspice_mcp.errors import JobNotFoundError
+from ltspice_mcp.errors import JobNotFoundError, JobRecordUnreadableError
 from ltspice_mcp.lib import experiment_store, now
 from ltspice_mcp.lib.controlled_ngspice import (
     prepare_seeded_driver,
@@ -210,10 +210,21 @@ def _entry_for(journal: RecoveryJournal, job_id: str) -> JournalEntry:
 def _load_attempt(journal: RecoveryJournal, entry: JournalEntry, store: Store) -> ExperimentJob:
     if entry.job_id is None:
         raise RecoveryError("recovery_record_invalid", "No-op entry has no job record")
-    job = experiment_store.load_job(entry.job_id, store.working_dir)  # noqa: TID251 - an attempt is read fresh under its lineage
-    if job is None:
+    try:
+        job = experiment_store.load_job(entry.job_id, store.working_dir)  # noqa: TID251 - an attempt is read fresh under its lineage
+    except JobRecordUnreadableError as exc:
         # An unreadable record is evidence too. Never replace it with an older
         # candidate that would erase a launch or a completion.
+        raise RecoveryError(
+            "recovery_record_missing", f"Recorded attempt cannot be loaded: {exc}"
+        ) from exc
+    if job is None:
+        # None with a file there is a record this build refuses (an unread
+        # store version, a refused claim) or a dangling link: evidence too,
+        # which the store answers as no job of this id. Unlike every other
+        # reader, recovery must not put an older candidate in its place, so
+        # it asks about the file itself
+        # (``test_a_refused_record_is_not_replaced_by_its_candidate``).
         if os.path.lexists(store.job_record(entry.job_id)) or entry.phase != "prepared":
             raise RecoveryError("recovery_record_missing", "Recorded attempt cannot be loaded")
         job = candidate_job(entry, store)
@@ -668,6 +679,10 @@ async def _start_attempt(
     ready = asyncio.get_running_loop().create_future()
     try:
         await runner.start_committed(request, barrier, ready)
+    except JobRecordUnreadableError:
+        # A replayed attempt whose record could not be read: answered as the
+        # submission pipeline answers it (``resolve_recorded_job``).
+        raise
     except Exception as exc:
         raise _committed_failure(job, exc, replayed=barrier.replayed) from exc
     return ready.result()

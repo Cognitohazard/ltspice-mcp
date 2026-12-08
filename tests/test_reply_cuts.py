@@ -509,6 +509,10 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
             ("simulator_notes", "one per code of job_simulator.NOTE_CODES (3)"),
         )
     },
+    ("jobs.handle_jobs", "items[].unreadable_jobs"): (
+        "one per job of the circuit whose record could not be read at that read, "
+        "usually none; each names a job the reply would otherwise leave out"
+    ),
     ("jobs.handle_jobs", "items[].recent_jobs[].simulator_notes"): (
         "one per code of job_simulator.NOTE_CODES (3)"
     ),

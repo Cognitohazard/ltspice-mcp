@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from ltspice_mcp.errors import ResultError, SimulationError
+from ltspice_mcp.errors import JobRecordUnreadableError, ResultError, SimulationError
 from ltspice_mcp.lib import experiment_store, now, services
 from ltspice_mcp.lib.background import BackgroundTasks
 from ltspice_mcp.lib.controlled_ngspice import (
@@ -269,9 +269,15 @@ async def resolve_recorded_job(state: SessionState, job_id: str) -> ExperimentJo
     back this process's live job when it runs one, writes back what the store
     reconciled when the record's owner exited, and re-reads a job another
     process runs. Nothing registers the job as a new submission.
+
+    A record that is there and cannot be read now raises
+    (``JobRecordUnreadableError``): the job exists, so the request is neither
+    answered as unrecorded nor submitted again.
     """
     try:
         return await services.resolve_job_async(job_id, state)
+    except JobRecordUnreadableError:
+        raise
     except ResultError:  # an unknown job (JobNotFoundError) among them
         return None
 
@@ -810,6 +816,10 @@ class ExperimentRunner(RunnerBase):
             barrier = await self._durable_barrier(request)
             try:
                 await self.start_committed(request, barrier, receipt_ready)
+            except JobRecordUnreadableError:
+                # A replay whose job's record could not be read: answered as
+                # every replay that meets it is (``resolve_recorded_job``).
+                raise
             except Exception as exc:
                 raise SubmissionCommitted(
                     request.request_id,
