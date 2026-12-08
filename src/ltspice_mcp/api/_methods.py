@@ -347,8 +347,9 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
             if opened or unread_opened:
                 state_reading_on(exc, call_statement())
             raise
-        stating = (opened or unread_opened) and isinstance(result, dict)
-        return state_reading(result, tool) if stating else result
+        if (opened or unread_opened) and isinstance(result, dict):
+            return state_reading(result, tool)
+        return result
 
 
 def _error_message(payload: Mapping[str, Any]) -> str:
