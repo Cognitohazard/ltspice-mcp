@@ -381,12 +381,32 @@ _ONE_STEP_THEN_INTERNAL_ERROR = (
     _ONE_STEP + " The run then stops at an internal error, which simulator_error "
     'takes; the two lines after it ("Please report this problem ...") are in no rule.'
 )
+_LARGE_CAPACITOR_ADVICE = (
+    "simulator_warning takes the warning's first line, which names the capacitor "
+    "and the resistance LTspice 26 puts across it; the second line, indented, is "
+    "advice, and no rule follows a warning to it."
+)
+_LARGE_CAPACITOR_ADVICE_TEXT = (
+    "         To avoid this, define parallel resistance Rpar for this capacitor, "
+    "or add '.options gfarad=0' to the circuit."
+)
+_EMPTY_PIN_CURRENT = (
+    "XVII names each subcircuit pin no current can flow through, when it saves "
+    "every current; no rule reads the line, which says nothing went wrong."
+)
 
 #: The recorded lines no rule of ``log_conditions`` reads, by build and log:
 #: each reaches the caller as one ``unclassified`` condition, with its count of
 #: blocks and its first block's first line, and the reason no rule takes it.
 LINES_NO_RULE_READS: dict[str, dict[str, tuple[int, str, str]]] = {
     "ltspice26": {
+        "bench/capacitor_leak.log": (2, _LARGE_CAPACITOR_ADVICE_TEXT, _LARGE_CAPACITOR_ADVICE),
+        "bench/capacitor_leak_ac.log": (2, _LARGE_CAPACITOR_ADVICE_TEXT, _LARGE_CAPACITOR_ADVICE),
+        "bench/servo_ac_old_values.log": (
+            1,
+            _LARGE_CAPACITOR_ADVICE_TEXT,
+            _LARGE_CAPACITOR_ADVICE,
+        ),
         "raw/msub_stored.log": (
             6,
             'Note that there is a sub-circuit with the same name "msub" defined,',
@@ -396,6 +416,11 @@ LINES_NO_RULE_READS: dict[str, dict[str, tuple[int, str, str]]] = {
         ),
     },
     "ltspice17": {
+        "bench/servo_op_regulator.log": (
+            3,
+            "Ignoring empty pin current: Ix(a:inp)",
+            _EMPTY_PIN_CURRENT,
+        ),
         "deck/expr_grid_divide_negative_by_zero.log": (
             1,
             'Singular deck expression: "lneg/rzero"=-1.#INF',
@@ -734,9 +759,7 @@ def test_the_design_sentence_holds_for_every_reply_it_names():
 
     summary_schema = _ATTRIBUTED_VALUE_SCHEMA["properties"]["value"]
 
-    surface = (_SRC.parents[1] / "docs" / "design" / "mcp_surface.md").read_text(
-        encoding="utf-8"
-    )
+    surface = (_SRC.parents[1] / "docs" / "design" / "mcp_surface.md").read_text(encoding="utf-8")
     section = surface.split("**Simulator diagnostics.**", 1)[1].split("\n\n**", 1)[0]
     for name in ("run_experiments", "jobs", "summary", "diagnostics", "unclassified"):
         assert name in section, name

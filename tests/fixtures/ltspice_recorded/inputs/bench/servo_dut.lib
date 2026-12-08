@@ -1,0 +1,21 @@
+* The amplifiers the recorded loop-gain benches are built around. Each input
+* stage is a transconductance of 1 mS that saturates at +-100 uA, into 1 Meg
+* returned to a fraction of vdd, so the gain is 1000 at zero input and falls
+* when the operating point drives the input stage out of its linear range.
+* The bench's CL at out makes the one pole.
+.subckt servo_amp inp inn out vdd
+B1 0 out I=1e-4*tanh((V(inp)-V(inn))/0.1)
+EB bias 0 vdd 0 0.5
+RO out bias 1Meg
+.ends servo_amp
+* A regulator: servo_amp's stage drives vreg through an ideal buffer, and
+* the divider 175k over 100k returns vreg to out, a node of 64k, which the
+* bench closes on. At zero input vreg is 0.66 vdd.
+.subckt servo_regulator inp inn out vdd
+B1 0 ea I=1e-4*tanh((V(inp)-V(inn))/0.1)
+EB bias 0 vdd 0 0.66
+RO ea bias 1Meg
+EP vreg 0 ea 0 1
+R1 vreg out 175k
+R2 out 0 100k
+.ends servo_regulator

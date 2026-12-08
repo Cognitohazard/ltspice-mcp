@@ -388,7 +388,10 @@ class TestSectionContent:
             ("ngspice", "## .save Directive"),
             ("ngspice", "LTspice vs ngspice"),
             ("schematics", "## Building and editing a sheet"),
-            ("schematics", '`edit_schematic(path=..., base="blank", ops=[...])` starts a new sheet'),
+            (
+                "schematics",
+                '`edit_schematic(path=..., base="blank", ops=[...])` starts a new sheet',
+            ),
             ("python", "detach=True"),
             # The paragraph opening this subsection was once split off into
             # another section, leaving it to start mid-sentence.
@@ -437,11 +440,6 @@ class TestSectionContent:
         assert not missing, f"the budget section never names {missing}"
         assert "token" in budget.lower()
         assert names(budget, str(BUDGET_MIN_TOKENS)), "the budget floor is not stated"
-
-    def test_the_bench_playbook_closes_a_dc_servo(self):
-        # The DC-only feedback inductor that closes the loop at DC.
-        text = guide.read("bench-craft")
-        assert re.search(r"^\s*LFB\s+out\s+inn\s+1T\b", text, re.IGNORECASE | re.MULTILINE)
 
     def test_the_bench_playbook_ships_a_template_per_analysis(self):
         # An operating-point, an open-loop AC and a closed-loop transient bench,

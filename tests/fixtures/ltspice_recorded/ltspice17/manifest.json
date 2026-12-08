@@ -1,6 +1,301 @@
 {
   "build": "ltspice17",
   "cases": {
+    "bench/capacitor_leak": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak.cir": "3ce78cc2bbc63a5d2cf1e04fd7d684ddfb19da96fb5785b006fba78d2b42d3ee"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak.log": {
+          "bytes": 421,
+          "sha256": "7ea8791edf94339201c8300057c902aa84782e7fa2fe94472a3b42db4df4dd74"
+        },
+        "bench/capacitor_leak.raw": {
+          "bytes": 1326,
+          "sha256": "e6d06e9aef15976e83a2f5a350bc495fe9f55267bf373b3990bfadb5ed4bcc73"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/capacitor_leak_ac": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_ac.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_ac.cir": "e349c8c5e1c9bce95a0b56bfc70f8503e2c73465a66cdee8f4302cbf300683a9"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_ac.log": {
+          "bytes": 293,
+          "sha256": "e7ee883e3070e13630c1c69cf2e05870d4030425904f73ac66dc699d942594ca"
+        },
+        "bench/capacitor_leak_ac.raw": {
+          "bytes": 1582,
+          "sha256": "a95283d905955f47715c0ddba2a60538c110bbb52bcd0fc4f4206e30b7e5ca7f"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/capacitor_leak_gfarad0": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_gfarad0.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_gfarad0.cir": "90f07a1ade94933150044c36b5d37d5960e808f5f6fd164375d0adecd1306c04"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_gfarad0.log": {
+          "bytes": 385,
+          "sha256": "4a341e3c721905db3fa1a5c3f7bfd1b295607152973b7ae20a1065371455cb9f"
+        },
+        "bench/capacitor_leak_gfarad0.raw": {
+          "bytes": 1254,
+          "sha256": "0bffa27a36e0045ab7790e5231495f1b24df53645bb9d1708147d68cd65b7140"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/inductor_damping": {
+      "behaviour": "inductor-damping",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping.cir": "5d6b54ae76b7d2070024803ac1a0c7a31db0c9742a7ac3dae7223a2d7ed9b159"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping.log": {
+          "bytes": 292,
+          "sha256": "a3fbbf332f80b0b7df90207f4a1381a8e916013cf9658c44b86080e617407234"
+        },
+        "bench/inductor_damping.raw": {
+          "bytes": 2022,
+          "sha256": "a098c3a8d80526820aeb9cda33226aff92d990fa2436fc20ab1af96d56192596"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/inductor_damping_off": {
+      "behaviour": "inductor-damping",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping_off.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping_off.cir": "42b359db1d05cebe13df776894524da310398e31cd5e3100b1d04dbd7579636b"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping_off.log": {
+          "bytes": 271,
+          "sha256": "95405529de2ab77a8a7e581220f8a799bf5e6228c42c413b7f3417abb0191a9e"
+        },
+        "bench/inductor_damping_off.raw": {
+          "bytes": 1980,
+          "sha256": "bc0df9bc4c7970bdc33a167640ebf459d3f441d09461bba1410cf1772deb79df"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac": {
+      "behaviour": "servo-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac.cir": "e8ef195e9a6c6909fd414d0fa43ccfce10f8b378d38841581c483aa21435965d",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac.log": {
+          "bytes": 374,
+          "sha256": "d9a1bff5fd799f38a0abea52ac290fa07c5c62d07e07735b6f633c2715128bd1"
+        },
+        "bench/servo_ac.raw": {
+          "bytes": 8814,
+          "sha256": "25022fd6a3607e9d4bcc4003d4d834921fb3bc5377726447e376ff0a3bebea47"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac_balanced": {
+      "behaviour": "servo-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac_balanced.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac_balanced.cir": "173b08a192c6203e277a57e235b307ccccb55edbda69b9e5befdf0373a862b93",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac_balanced.log": {
+          "bytes": 375,
+          "sha256": "c10472ac1c0d5daf31e50773e0ee45a51170e07441df2b8de9b023ceabba2122"
+        },
+        "bench/servo_ac_balanced.raw": {
+          "bytes": 8814,
+          "sha256": "c4da19e6b5ea59a20ab52d2d831bf0db241833301e7b58a0a50f4cf49bae2854"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac_old_values": {
+      "behaviour": "servo-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac_old_values.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac_old_values.cir": "70456c76401c1155f9bae2b1ccbe52fdf11dbfee33467332df4cc4a580f917a6",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac_old_values.log": {
+          "bytes": 374,
+          "sha256": "1c54e2eda33e2fd40444403c726e906214a1b69d4b3d71e38d9272da30bc492c"
+        },
+        "bench/servo_ac_old_values.raw": {
+          "bytes": 8814,
+          "sha256": "5da158ce9192b29c8c6fd87fb21d70262e90cc6e36c24bc301c72aced84d4a3e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_op_regulator": {
+      "behaviour": "servo-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_op_regulator.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f",
+        "bench/servo_op_regulator.cir": "ad38464adc0aa8866b77c272cab7de533e46441d078e06636488f87c914f46dc"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_op_regulator.log": {
+          "bytes": 492,
+          "sha256": "dd32eb4c6fbc345f12dbaa4358c26f4cca580eec8da7ee08098e7b7eac2494fb"
+        },
+        "bench/servo_op_regulator.raw": {
+          "bytes": 1008,
+          "sha256": "4d96e1ba4bc10d9d4377997136e96430c0a13e1e51088684f3f85342c76f9d2a"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "benchmark/common_source_drawn": {
       "behaviour": "build-benchmark-export",
       "command": [

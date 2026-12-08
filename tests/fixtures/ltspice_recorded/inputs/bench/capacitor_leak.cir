@@ -1,0 +1,15 @@
+* The conductance a build puts across a capacitor at the operating point, by
+* capacitance. Each capacitor sits alone across a 1 V source, so -I(Vn) is
+* the conductance across Cn in siemens.
+V1 c1 0 1
+C1 c1 0 1u
+V2 c2 0 1
+C2 c2 0 1
+V3 c3 0 1
+C3 c3 0 1k
+V4 c4 0 1
+C4 c4 0 1Meg
+V5 c5 0 1
+C5 c5 0 1T
+.op
+.end
