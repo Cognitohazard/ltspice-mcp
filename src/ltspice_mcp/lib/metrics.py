@@ -2035,7 +2035,9 @@ async def transient_response(
         # The input from the record's start, so an edge begun before the
         # window is seen whole.
         t_in, x_in, _ = apply_window(in_axis, in_wave, None, t_end)
-    reading = event_reading(t_in, x_in, recipe.input, event_time, window_start)
+    reading = await asyncio.to_thread(
+        event_reading, t_in, x_in, recipe.input, event_time, window_start
+    )
     common: dict[str, Any] = {
         "before": reading.next_start,
         "event_time": reading.time,
