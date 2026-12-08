@@ -166,10 +166,16 @@ which root you got (e.g. the `operating_point` recipe on a known-current
 branch) instead of trusting `status: completed`.
 
 **Hidden defaults (LTspice-specific):**
-- `Gfarad` — parallel conductance on every capacitor (1e-12). Disable with
-  `.options Gfarad=0`.
-- `DampInductors` — parallel resistance on inductors (on). Disable with
-  `.options DampInductors=0`.
+- `Gfarad` — at the operating point, LTspice 26 and XVII put 1e-12 S per
+  farad across every capacitor: 1 pS across 1 F, 1 S across 1 TF (recorded
+  from 1 µF to 1 TF). An AC analysis has none: the capacitor's admittance is
+  jωC alone. `.options Gfarad=0` removes it. LTspice 26 warns in the log for
+  the recorded 1 MF and 1 TF capacitors, not for 1 kF or less; XVII warns for
+  none.
+- `DampInductors` — in an AC analysis neither build puts a conductance across
+  an inductor: from 1 H to 1 TH it is its inductance in series with the
+  default 1 mΩ. What the damping adds in a transient, and whether
+  `.options DampInductors=0` turns it off, is not recorded.
 - `Gfloat` — shunt conductance on floating nodes (1e-12).
 - An inductor coupling factor K may be exactly `1.0` (the docs suggest starting
   there to remove leakage ringing); use a value just under 1 only if `uic` on
@@ -180,9 +186,9 @@ branch) instead of trusting `status: completed`.
 | Flag | Effect |
 |-|-|
 | `List` | Dump flattened netlist to error log |
-| `DampInductors=0\|1` | Toggle parallel inductor damping |
+| `DampInductors=0\|1` | Inductor damping in a transient (not recorded) |
 | `Thev_Induc=0\|1` | Toggle 1mOhm series inductor resistance |
-| `Gfarad=<value>` | Capacitor default parallel conductance |
+| `Gfarad=<value>` | Conductance per farad across every capacitor at the operating point (1e-12) |
 | `Gfloat=<value>` | Floating-node shunt conductance |
 | `TopologyCheck=2` | Beta circuit matrix optimizations |
 | `baudrate=<rate>` | Enable eye diagram plotting |

@@ -30,22 +30,38 @@ not near the intended quiescent level, the measurement is invalid.
 
 ## DC servo for open-loop AC analysis
 
-The standard bench closes the loop at DC only, with elements too large to
-matter in the measured band:
+The standard bench closes the loop at DC only. The inductor carries the DC
+feedback, and the capacitor holds `inn` at AC ground:
 
 ```spice
-* loop closed at DC through a huge inductor; AC drive on inp
-LFB  out  inn  1T        ; 1 tera-henry: short at DC, open at any AC freq
-CFB  inn  0    1T        ; 1 tera-farad: blocks DC, grounds inn for AC
+* loop closed at DC through a large inductor; AC drive on inp
+LFB  out  inn  1T        ; 1 TH: a short at DC, 6.3 GOhm at 1 mHz
+CFB  inn  0    1         ; 1 F: open at DC, 160 Ohm at 1 mHz
 VIP  inp  0    DC {CM} AC 1
-* above the servo corner, 1/(2*pi*sqrt(LC)), V(out)/V(inp,inn) is the
+* LFB, from below: at FSTART its reactance must stay far above the output
+*   resistance of out, which it loads. From above: no limit in .op or .ac;
+*   LTspice adds no conductance across an inductor in AC (recorded to 1 TH).
+* CFB, from above: LTspice puts 1e-12 S per farad across every capacitor at
+*   the operating point (1 pS here, 1 S at 1 TF); keep that far below the
+*   conductance of the node the servo closes on. From below: the servo
+*   corner, 1/(2*pi*sqrt(LC)), 0.16 uHz here, must stay far below FSTART.
+* sweep from FSTART = 1 mHz or above; there V(out)/V(inp,inn) is the
 * open-loop gain
 ```
 
 At DC the feedback forces the output to the level that zeroes the input
 differential, so the amplifier settles at its own correct operating point.
-Above a few microhertz the loop is open and `V(out)/V(inp,inn)` is the true
-open-loop transfer function.
+Above the corner the loop is open, and `V(out)/V(inp,inn)` is the true
+open-loop transfer function. The denominator is the measured input
+differential, so the capacitor's impedance does not enter the result. The load
+of `LFB` on `out` does: 6.3 GΩ at 1 mHz, rising with frequency.
+
+These values need no `.options` line on any simulator. Do not make `CFB`
+larger. On LTspice 26 and XVII alike, a 1 TF capacitor carries 1 S at the
+operating point (`Gfarad`, guide section 'ltspice'), so at DC it shorts the
+feedback node to ground and moves the amplifier off its operating point.
+Around an amplifier of 60 dB, a bench with a 1 TF `CFB` read -101.7 dB at
+1 mHz on both builds.
 
 ## Reading and checking the result
 
@@ -69,10 +85,10 @@ open-loop transfer function.
 Keep DUT pin order and run conditions in the dictionary instead of copying
 them through dozens of decks. A useful dictionary has `DUT_INCLUDE`,
 `DUT_INSTANCE`, `VDD`, `VCM`, `CL`, `TEMP`, and analysis limits such as
-`FSTART`, `FSTOP`, or `TSTOP`. Fill the `@NAME@` placeholders below in your own
-code, preserve SPICE `{PARAM}` braces, and reject output that still contains an
-`@NAME@`. Keep the title first and `.end` last. Choose include paths (absolute
-or deck-relative) explicitly.
+`FSTART` (1 mHz or above with the servo), `FSTOP`, or `TSTOP`. Fill the
+`@NAME@` placeholders below in your own code, preserve SPICE `{PARAM}` braces,
+and reject output that still contains an `@NAME@`. Keep the title first and
+`.end` last. Choose include paths (absolute or deck-relative) explicitly.
 
 ### Operating-point and supply-current archetype
 
@@ -90,7 +106,7 @@ VIP  inp 0 DC {VCMV}
 @DUT_INSTANCE@
 CL   out 0 {CLV}
 LFB  out inn 1T
-CFB  inn 0 1T
+CFB  inn 0 1
 .op
 * LTspice: nothing to add; the server asks LTspice 26 for the device table
 * ngspice: .save V(out) I(VDD) @m1[gm] @m1[gds] @m1[id]
@@ -113,17 +129,26 @@ VIP  inp 0 DC {VCMV} AC 1
 @DUT_INSTANCE@
 CL   out 0 {CLV}
 LFB  out inn 1T
-CFB  inn 0 1T
+CFB  inn 0 1
 .ac dec @POINTS_PER_DECADE@ @FSTART@ @FSTOP@
 .save V(out) V(inp) V(inn) I(VDD)
 .end
 ```
 
-For balanced drive, give `VIP` `AC 0.5 0`, replace `CFB inn 0 1T` with
-`CFB inn ndrive 1T`, and add `VIM ndrive 0 DC 0 AC 0.5 180`; keep the inductor
-as the only DC feedback path. Compute gain and phase from `V(out)/V(inp,inn)`
-(the `signal` of `stability` or a `bode_*` recipe, as written) and apply the
-checks under "Reading and checking the result".
+For balanced drive, each line below replaces the line of the same name in the
+open-loop AC bench, and `VIM` is added; the inductor stays the only DC
+feedback path:
+
+```spice
+* balanced drive for the open-loop AC bench
+VIP  inp 0 DC {VCMV} AC 0.5 0
+VIM  ndrive 0 DC 0 AC 0.5 180
+CFB  inn ndrive 1
+```
+
+Compute gain and phase from `V(out)/V(inp,inn)` (the `signal` of `stability`
+or a `bode_*` recipe, as written) and apply the checks under "Reading and
+checking the result".
 
 ### Closed-loop transient and load-step archetype
 

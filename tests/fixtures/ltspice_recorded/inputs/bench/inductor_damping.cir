@@ -1,0 +1,14 @@
+* The admittance of an inductor in an AC analysis, by inductance. Each
+* inductor sits alone across a source of AC 1, so -I(Vn) is the admittance
+* of Ln, and its real part, less that of the 1 mOhm series resistance a
+* build gives an inductor by default, is the conductance across Ln.
+V1 l1 0 AC 1
+L1 l1 0 1
+V2 l2 0 AC 1
+L2 l2 0 1k
+V3 l3 0 AC 1
+L3 l3 0 1Meg
+V4 l4 0 AC 1
+L4 l4 0 1T
+.ac list 1m 1 1k 1Meg
+.end

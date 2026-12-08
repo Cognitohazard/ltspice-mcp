@@ -1,0 +1,16 @@
+* generated open-loop AC bench
+* The guide's open-loop AC bench with its balanced drive, as printed,
+* rendered with servo_amp.
+.include servo_dut.lib
+.param VDDV=2 VCMV=1 CLV=1n
+.temp 27
+VDD  vdd 0 {VDDV}
+VIP inp 0 DC {VCMV} AC 0.5 0
+XA inp inn out vdd servo_amp
+CL   out 0 {CLV}
+LFB  out inn 1T
+CFB inn ndrive 1
+VIM ndrive 0 DC 0 AC 0.5 180
+.ac dec 10 1m 10Meg
+.save V(out) V(inp) V(inn) I(VDD)
+.end

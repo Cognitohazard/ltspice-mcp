@@ -1,0 +1,15 @@
+* generated open-loop AC bench
+* The guide's open-loop AC bench (bench-craft) as printed, rendered with
+* servo_amp: gain 1000 at zero input, one pole of 1 Meg with CL.
+.include servo_dut.lib
+.param VDDV=2 VCMV=1 CLV=1n
+.temp 27
+VDD  vdd 0 {VDDV}
+VIP  inp 0 DC {VCMV} AC 1
+XA inp inn out vdd servo_amp
+CL   out 0 {CLV}
+LFB  out inn 1T
+CFB  inn 0 1
+.ac dec 10 1m 10Meg
+.save V(out) V(inp) V(inn) I(VDD)
+.end

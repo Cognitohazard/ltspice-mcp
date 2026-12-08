@@ -1,6 +1,271 @@
 {
   "build": "ltspice26",
   "cases": {
+    "bench/capacitor_leak": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak.cir": "3ce78cc2bbc63a5d2cf1e04fd7d684ddfb19da96fb5785b006fba78d2b42d3ee"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak.log": {
+          "bytes": 838,
+          "sha256": "371834907779f7eb6be39bfd96ab94a998bda904be7c4417740b797fcda7e255"
+        },
+        "bench/capacitor_leak.raw": {
+          "bytes": 1226,
+          "sha256": "866ff9a3216d304fde2ada6e49ace8e25439a72cbbe513b927fd564944b80f12"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/capacitor_leak_ac": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_ac.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_ac.cir": "e349c8c5e1c9bce95a0b56bfc70f8503e2c73465a66cdee8f4302cbf300683a9"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_ac.log": {
+          "bytes": 844,
+          "sha256": "c838aedbff3788b7b49c6c368e1e0c4ff0fc71f7e863857d4e3cf9bc4f758c40"
+        },
+        "bench/capacitor_leak_ac.raw": {
+          "bytes": 1500,
+          "sha256": "6777c8327ef98d48ee4ab8770fac07ebd5572dae04c046a4a96fe9e05f28de4a"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/capacitor_leak_gfarad0": {
+      "behaviour": "capacitor-leak",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_gfarad0.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_gfarad0.cir": "90f07a1ade94933150044c36b5d37d5960e808f5f6fd164375d0adecd1306c04"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_gfarad0.log": {
+          "bytes": 377,
+          "sha256": "c947ec3661cf170cdcf6b51f140a9c9866577fbcdb5bd0a7aeec3d3e1d7191b9"
+        },
+        "bench/capacitor_leak_gfarad0.raw": {
+          "bytes": 1242,
+          "sha256": "1608d815f5f304df89fe8c9421898a097cbd1945b825cf8cb84f8be4e8f00222"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/inductor_damping": {
+      "behaviour": "inductor-damping",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping.cir": "5d6b54ae76b7d2070024803ac1a0c7a31db0c9742a7ac3dae7223a2d7ed9b159"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping.log": {
+          "bytes": 348,
+          "sha256": "b1a72df052a393210d3c7549cfb7ce2cd60be07e527ee2da096c267092a307d5"
+        },
+        "bench/inductor_damping.raw": {
+          "bytes": 1938,
+          "sha256": "def0fe7daa083b71cbdc410a9f94241e2f97dcbe945e16a5db3b9d16bf0c5fa2"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac": {
+      "behaviour": "servo-bench",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac.cir": "e8ef195e9a6c6909fd414d0fa43ccfce10f8b378d38841581c483aa21435965d",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac.log": {
+          "bytes": 359,
+          "sha256": "6482866ff48b104bcd76b6efcf1271f350eb62a4e8428f732ddf82d61cba9a97"
+        },
+        "bench/servo_ac.raw": {
+          "bytes": 8794,
+          "sha256": "60e4ab6c5127b861503cd4e886875d954edf8a11744fbe3d89074b793280099b"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac_balanced": {
+      "behaviour": "servo-bench",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac_balanced.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac_balanced.cir": "173b08a192c6203e277a57e235b307ccccb55edbda69b9e5befdf0373a862b93",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac_balanced.log": {
+          "bytes": 377,
+          "sha256": "2e68d96e4f89db1ad044e8b47c2742714dcf4008daebf738928f5c47ed0fadca"
+        },
+        "bench/servo_ac_balanced.raw": {
+          "bytes": 8812,
+          "sha256": "46158b19f550f9a66d16e3695643e565b160404516bde7e4f689c661fb6de76d"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_ac_old_values": {
+      "behaviour": "servo-bench",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_ac_old_values.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_ac_old_values.cir": "70456c76401c1155f9bae2b1ccbe52fdf11dbfee33467332df4cc4a580f917a6",
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_ac_old_values.log": {
+          "bytes": 629,
+          "sha256": "63613c1ea04b2e5653874c5cc8237c722e74a1c7863f61b29aef65ab0a31a7aa"
+        },
+        "bench/servo_ac_old_values.raw": {
+          "bytes": 8816,
+          "sha256": "fe755570050470e46497e0cbd3fe91fb3982b64ff7902eaa9959ed63e1758b9b"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/servo_op_regulator": {
+      "behaviour": "servo-bench",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/servo_op_regulator.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/servo_dut.lib": "4ca8271747f37df34516babb2946111a07b85056090aebc31c74b0c48f0b588f",
+        "bench/servo_op_regulator.cir": "ad38464adc0aa8866b77c272cab7de533e46441d078e06636488f87c914f46dc"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/servo_op_regulator.log": {
+          "bytes": 379,
+          "sha256": "182b9fe8645889028aa554353abc26e72d4a3d56359418f8410edbf9c856e2b3"
+        },
+        "bench/servo_op_regulator.raw": {
+          "bytes": 1120,
+          "sha256": "42eeaa7ecf98aa4f28e2d37c14b79baaeb9d17d7a41b5424b5aa343678776b1d"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "benchmark/common_source_drawn": {
       "behaviour": "build-benchmark-export",
       "command": [

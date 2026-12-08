@@ -1,0 +1,16 @@
+* generated operating-point bench
+* The guide's operating-point bench as printed, rendered with
+* servo_regulator, whose out is a divider tap of 64k.
+.include servo_dut.lib
+.param VDDV=5 VCMV=1.2 CLV=1n
+.temp 27
+VDD  vdd 0 {VDDV}
+VIP  inp 0 DC {VCMV}
+XA inp inn out vdd servo_regulator
+CL   out 0 {CLV}
+LFB  out inn 1T
+CFB  inn 0 1
+.op
+* LTspice: nothing to add; the server asks LTspice 26 for the device table
+* ngspice: .save V(out) I(VDD) @m1[gm] @m1[gds] @m1[id]
+.end

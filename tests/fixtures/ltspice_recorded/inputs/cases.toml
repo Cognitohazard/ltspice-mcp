@@ -1115,6 +1115,34 @@ model = ["lib/native_log_tables.py", "lib/runner_base.py"]
 # LTspice implements none of the three; the recordings are what it says instead.
 inputs = ["log/sens.cir", "log/pz.cir", "log/disto.cir"]
 
+# ---------------------------------------------------------------- the loop-gain bench
+
+[behaviour.capacitor-leak]
+summary = "The conductance a build puts across a capacitor, by capacitance: at the operating point under its defaults and under .options gfarad=0, and in an AC analysis under its defaults."
+model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
+# Each capacitor sits alone across its own source, from 1 uF to 1 TF, so the
+# current of the source is the conductance across the capacitor.
+inputs = ["bench/capacitor_leak.cir", "bench/capacitor_leak_gfarad0.cir", "bench/capacitor_leak_ac.cir"]
+
+[behaviour.inductor-damping]
+summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults. What the build's inductor damping does in a transient is not recorded."
+model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
+inputs = ["bench/inductor_damping.cir"]
+
+[behaviour.servo-bench]
+summary = "The guide's DC servo for an open-loop AC measurement, as the guide prints it, on each build's defaults: the open-loop AC bench, single ended and balanced, around an amplifier of gain 1000 and one pole; the operating-point bench around a regulator whose servo closes on a 64k divider tap; and the open-loop AC bench with the servo values the guide printed before (1 TH, 1 TF)."
+model = ["assets/guide/bench-craft.md"]
+# Each deck but servo_ac_old_values is a listing of the guide rendered with
+# the values in tests/test_recorded_ltspice_servo_bench.py, which checks the
+# listing against the deck. servo_dut.lib holds both amplifiers.
+inputs = [
+    "bench/servo_ac.cir",
+    "bench/servo_ac_balanced.cir",
+    "bench/servo_op_regulator.cir",
+    "bench/servo_ac_old_values.cir",
+]
+extra = ["bench/servo_dut.lib"]
+
 # ---------------------------------------------------------------- the install
 
 [behaviour.library-roots]
