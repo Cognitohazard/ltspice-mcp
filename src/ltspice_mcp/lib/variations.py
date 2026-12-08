@@ -1505,12 +1505,15 @@ def _is_model_swap_target(target: str) -> bool:
     return ":" not in target and target.casefold().endswith("@model")
 
 
-def _closure_texts(closure: _DeckClosure) -> list[tuple[CircuitPart, str, str]]:
-    """Each file of ``closure`` as the text a refusal of a name searched
-    (``encoding.unmatched_name_note``): what it is, its text and its codec."""
-    return [
+def _unmatched_target(closure: _DeckClosure, target: str, message: str) -> VariationError:
+    """The ``ambiguous_target`` refusal of a ``target`` that names nothing in
+    ``closure``, with what a reading of its files as 8-bit text adds
+    (``encoding.unmatched_name_note``)."""
+    texts: list[tuple[CircuitPart, str, str]] = [
         ("deck" if file.is_deck else "include", file.text, file.codec) for file in closure.files
     ]
+    note = unmatched_name_note(target, texts=texts)
+    return VariationError("ambiguous_target", message if note is None else f"{message}. {note}")
 
 
 def _resolve_assignment(
@@ -1546,8 +1549,9 @@ def _resolve_assignment(
                     )
                 )
         if not edits:
-            raise VariationError(
-                "ambiguous_target",
+            raise _unmatched_target(
+                closure,
+                target,
                 f"Circuit {closure.circuit_id!r}: model-swap target {target!r} "
                 f"matches no model-bearing component{_closure_scope(closure)}",
             )
@@ -1564,13 +1568,13 @@ def _resolve_assignment(
         if folded in file.targets.params or file.targets.component_sites(folded)
     ]
     if not matches:
-        message = (
+        raise _unmatched_target(
+            closure,
+            target,
             f"Circuit {closure.circuit_id!r}: target {target!r} is neither a declared "
             f".param, a component reference, nor a REF@model/model-glob target"
-            f"{_closure_scope(closure)}"
+            f"{_closure_scope(closure)}",
         )
-        note = unmatched_name_note(target, texts=_closure_texts(closure))
-        raise VariationError("ambiguous_target", message if note is None else f"{message}. {note}")
     index = _select_target_file(closure, matches, what="target", target=target)
     targets = closure.files[index].targets
     if folded in targets.params:
@@ -1745,8 +1749,9 @@ def _resolve_random_rule_targets(
                 if any(fnmatch.fnmatchcase(name, pattern) for name in names):
                     by_ref.setdefault(folded, []).extend((file, site) for site in sites)
         if not by_ref:
-            raise VariationError(
-                "ambiguous_target",
+            raise _unmatched_target(
+                closure,
+                rule.target,
                 f"Circuit {closure.circuit_id!r}: random component target {rule.target!r} "
                 f"matches no component{_closure_scope(closure)}",
             )

@@ -18,12 +18,13 @@ from typing import Any
 
 import pytest
 
-from ltspice_mcp.errors import ResultError
+from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.errors import NetlistError, ResultError
 from ltspice_mcp.lib.encoding import decode_windows_1252, unmatched_name_note
 from ltspice_mcp.state import SessionState
 from tests._ltspice_window import digest
 from tests._source_scan import PACKAGE, modules
-from tests.conftest import LIVENESS_S, SyncApi, dispatched, fake_simulator
+from tests.conftest import LIVENESS_S, FakeSim, SyncApi, dispatched, fake_simulator
 
 #: The sentence a refusal adds where a code page can be the cause, as the
 #: specification of this rule words it for each kind of text searched.
@@ -43,6 +44,16 @@ DECK = "* C is 10{micro}F\nR1 {node} 0 1k\nV1 {node} 0 1\n.op\n.end\n"
 #: A deck that names its parts and nodes in Japanese, and the library it includes.
 DECK_JA = "* 試験\n.include sub.lib\nX1 a 0 SUB名\nR名 a b 1k\nV1 a 0 1\n.op\n.end\n"
 LIBRARY_JA = ".subckt SUB名 p n\nR内 p n 1k\n.ends SUB名\n"
+
+
+@pytest.fixture
+def ltspice_state(config: ServerConfig) -> SessionState:
+    """A session whose simulator is a stand-in LTspice, the family a run names."""
+    return SessionState.create(config, available={"ltspice": FakeSim})
+
+
+#: Any failure code (a refusal whose code this rule does not choose).
+ANY_CODE = "*"
 
 HOW = pytest.mark.parametrize("how", ["dispatch", "api"])
 
@@ -69,18 +80,27 @@ async def query_error(state: SessionState, how: str, query: dict[str, Any]) -> s
     return result["error"]["message"]
 
 
-async def variation_error(state: SessionState, how: str, deck: Path, target: str) -> str:
+async def variation_error(
+    state: SessionState,
+    how: str,
+    deck: Path,
+    target: str,
+    variation: dict[str, Any] | None = None,
+    code: str = "ambiguous_target",
+) -> str:
+    """The message of the refusal of ``variation`` (an assign of ``target``)."""
     arguments: dict[str, Any] = {
         "circuits": [{"path": str(deck), "id": "amp"}],
-        "variations": [{"kind": "assign", "assign": {target: ["2k"]}}],
-        "execution": {"wait_s": LIVENESS_S},
+        "variations": [variation or {"kind": "assign", "assign": {target: ["2k"]}}],
+        # A family the server models nested targeting for.
+        "execution": {"simulator": "ltspice", "wait_s": LIVENESS_S},
     }
     if how == "dispatch":
         data = await dispatched(state, "run_experiments", **arguments)
     else:
         data = await via_api(state, "run_experiments", wait=False, **arguments)
     (failure,) = data["failures"]
-    assert failure["code"] == "ambiguous_target"
+    assert code == ANY_CODE or failure["code"] == code, failure
     return failure["message"]
 
 
@@ -111,14 +131,14 @@ async def test_an_ascii_net_name_is_refused_on_a_cp1252_file_as_on_an_ascii_one(
 
 @HOW
 async def test_an_ascii_variation_target_is_refused_on_a_cp1252_deck_as_on_an_ascii_one(
-    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, how: str
+    ltspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, how: str
 ):
     fake_simulator(monkeypatch)
     text = DECK.replace("{node}", "OUT")
     eight_bit = write(work_dir / "cp1252" / "s.cir", text.replace("{micro}", "µ"), "cp1252")
     ascii_ = write(work_dir / "ascii" / "s.cir", text.replace("{micro}", "u"), "ascii")
-    refused = await variation_error(state_with_sim, how, eight_bit, "RX")
-    assert refused == (await variation_error(state_with_sim, how, ascii_, "RX"))
+    refused = await variation_error(ltspice_state, how, eight_bit, "RX")
+    assert refused == (await variation_error(ltspice_state, how, ascii_, "RX"))
     assert MARK not in refused
 
 
@@ -171,14 +191,109 @@ async def test_a_deck_node_in_another_code_page_keeps_its_nodes_and_adds_the_cla
 
 @HOW
 async def test_a_variation_target_in_another_code_page_adds_the_clause(
-    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, how: str
+    ltspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, how: str
 ):
     fake_simulator(monkeypatch)
     deck = write(work_dir / "s.cir", DECK_JA, "cp932")
     write(work_dir / "sub.lib", LIBRARY_JA, "cp932")
-    refused = await variation_error(state_with_sim, how, deck, "R名")
+    refused = await variation_error(ltspice_state, how, deck, "R名")
     assert refused.startswith("Circuit 'amp': target 'R名' is neither a declared .param")
     assert refused.endswith(f". The deck and a file the deck includes are {CLAUSE[3:]}"), refused
+
+
+@HOW
+@pytest.mark.parametrize(
+    ("variation", "start"),
+    [
+        pytest.param(
+            {"kind": "assign", "assign": {"R名@model": ["RM"]}},
+            "Circuit 'amp': model-swap target 'R名@model' matches no model-bearing component",
+            id="model-swap",
+        ),
+    ],
+)
+async def test_every_variation_target_in_another_code_page_adds_the_clause(
+    ltspice_state: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    how: str,
+    variation: dict[str, Any],
+    start: str,
+):
+    fake_simulator(monkeypatch)
+    deck = write(work_dir / "s.cir", DECK_JA, "cp932")
+    write(work_dir / "sub.lib", LIBRARY_JA, "cp932")
+    refused = await variation_error(ltspice_state, how, deck, "", variation, code=ANY_CODE)
+    assert refused.startswith(start), refused
+    assert refused.endswith(f". The deck and a file the deck includes are {CLAUSE[3:]}"), refused
+
+
+def test_a_nested_instance_target_in_another_code_page_adds_the_clause(tmp_path: Path):
+    """Through the variation expander a run uses, on a deck the call read: no
+    family the stand-in simulator gives models nested targeting."""
+    from pydantic import TypeAdapter
+
+    from ltspice_mcp.lib.deck_staging import sha256_file
+    from ltspice_mcp.lib.encoding import read_circuit_text, recording_eight_bit_reads
+    from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.variations import (
+        CircuitDeck,
+        DeckFile,
+        Variation,
+        expand_variations,
+        materialize_variants,
+    )
+
+    deck = write(tmp_path / "s.cir", DECK_JA, "cp932")
+    library = write(tmp_path / "sub.lib", LIBRARY_JA, "cp932")
+    variation = {
+        "kind": "assign",
+        "instances": [{"instance": ["X1", "R内"], "attribute": "value", "values": ["2k"]}],
+    }
+    with recording_eight_bit_reads():
+        text, _ = read_circuit_text(deck)
+        included, _ = read_circuit_text(library, "include")
+        circuit = CircuitDeck(
+            "amp",
+            deck,
+            text,
+            (DeckFile(library, included, sha256_file(library), codec="cp1252"),),
+            codec="cp1252",
+            semantic_profile=SemanticProfile("ngspice", "hsa"),
+        )
+        variations = TypeAdapter(list[Variation]).validate_python([variation])
+        with pytest.raises(NetlistError) as raised:
+            materialize_variants(circuit, expand_variations([circuit], variations), tmp_path)
+    assert str(raised.value) == (
+        "instance ['X1', 'R内'] does not resolve exactly once. "
+        f"The deck and a file the deck includes are {CLAUSE[3:]}"
+    )
+
+
+@HOW
+async def test_a_sheet_component_in_another_code_page_adds_the_clause(
+    asc_state: SessionState, work_dir: Path, how: str
+):
+    sheet = write(
+        work_dir / "s.asc",
+        SHEET.replace("{label}", "OUT")
+        .replace("{micro}", "u")
+        .replace("InstName R1", "InstName R名"),
+        "cp932",
+    )
+    refused = await query_error(asc_state, how, {"kind": "net", "path": str(sheet), "at": "R内.1"})
+    as_read = decode_windows_1252("R名".encode("cp932"))
+    assert refused == f"Component 'R内' not found. Available: {as_read}. {SHEET_CLAUSE}"
+    arguments = {
+        "path": str(sheet),
+        "ops": [{"op": "set_component_value", "reference": "R内", "value": "2k"}],
+        "expected_sha256": digest(sheet),
+    }
+    if how == "dispatch":
+        data = await dispatched(asc_state, "edit_schematic", **arguments)
+    else:
+        data = await via_api(asc_state, "edit_schematic", **arguments)
+    assert f"Component 'R内' not found. Available: {as_read}. {SHEET_CLAUSE}" in str(data), data
 
 
 @HOW
@@ -265,7 +380,7 @@ async def recipe_error(state: SessionState, how: str, raw: Path, signal: str) ->
 
 
 async def selected_error(state: SessionState, raw: Path, signals: list[str]) -> str:
-    with pytest.raises(ResultError) as raised:
+    with pytest.raises(ResultError, match="not found") as raised:
         await via_api(state, "load_raw", raw, dialect="ngspice", signals=signals)
     return str(raised.value)
 
@@ -303,7 +418,7 @@ async def test_an_ascii_signal_on_a_header_read_as_8_bit_adds_nothing(
 @pytest.mark.parametrize("codec", ["utf-8", "utf-16", "ascii"])
 async def test_a_name_outside_ascii_is_refused_without_the_clause_where_no_8_bit_reading_was(
     asc_state: SessionState,
-    state_with_sim: SessionState,
+    ltspice_state: SessionState,
     work_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     codec: str,
@@ -321,14 +436,14 @@ async def test_a_name_outside_ascii_is_refused_without_the_clause_where_no_8_bit
     sheet = write(
         work_dir / "s.asc",
         SHEET.replace("{label}", "OUT" if plain else "出力").replace("{micro}", "u"),
-        "ascii" if plain else "utf-8",
+        "ascii" if plain else codec,
     )
     refusals = [
         await query_error(
             asc_state, "dispatch", {"kind": "net", "path": str(sheet), "at": "入力"}
         ),
         await query_error(asc_state, "dispatch", {"kind": "net", "path": str(deck), "at": "入力"}),
-        await variation_error(state_with_sim, "dispatch", deck, "R入"),
+        await variation_error(ltspice_state, "dispatch", deck, "R入"),
     ]
     if not plain:
         refusals.append(

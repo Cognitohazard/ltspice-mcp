@@ -551,7 +551,7 @@ def part_reference(editor: AscEditor, reference: str) -> str:
     """
     named = references_named(reference, editor.components)
     if not named:
-        raise missing_part(reference, editor.components)
+        raise missing_part(reference, editor.components, editor.circuit_file)
     if len(named) > 1:
         raise NetlistError(
             f"'{reference}' names {len(named)} parts whose references differ only in case "

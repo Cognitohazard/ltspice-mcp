@@ -439,7 +439,7 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
         if "." in args.pin and not sheet.parts_named(reference):
             raise _QueryError(
                 "not_found",
-                str(missing_part(reference, (part.reference for part in sheet.parts))),
+                str(missing_part(reference, (part.reference for part in sheet.parts), asc_path)),
             )
         pin = sheet.net_pin(args.pin)
         x, y = pin.point
