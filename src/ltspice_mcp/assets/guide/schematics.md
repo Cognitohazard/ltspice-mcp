@@ -170,6 +170,12 @@ file's `sha256` as `expected_sha256` and is refused without it: after a refused
 edit the one that edit sent, after a commit the reply's, and otherwise the
 `sha256` that `inspect(queries=[{"kind": "open_in_ltspice", "path": ...}])` with the sheet as `path` gives.
 
+Windows are looked for only in programs named `LTspice.exe` and in the
+executables the server runs (`[simulator] path`, `[simulator.executables]`)
+that have `ltspice-mcp-bridge.exe` beside them. A window of an LTspice 26.1
+that runs under another name is not seen, and an edit is not checked against it,
+until that program is configured.
+
 ### Component attributes and bus notation
 
 - Component attributes: Value, Value2, SpiceLine, SpiceLine2. A part's own
