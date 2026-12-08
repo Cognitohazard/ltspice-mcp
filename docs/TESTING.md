@@ -771,10 +771,16 @@ The recording also covers:
   refuses to attach to it.
 - **An LTspice running a deck in batch mode** (`bridge-never-lists-a-batch-run`).
   The recorder runs a deck as the server runs every simulation (`-Run -b`) and
-  asks the bridge for its instances until the run ends. The bridge never lists
-  it, and it writes no file for the bridge. So `OpenWindows` asks the bridge
-  only while an LTspice that is not running a deck in batch mode runs, and
-  attaches only to a listed window whose process is such an LTspice.
+  asks the bridge for its instances every 0.25 s until the run ends. The
+  bridge did not list it on any of those asks, and once the run had ended no
+  file for the bridge was left. The recording does not show whether such a
+  file exists while the run lasts, since it was looked for only after the run
+  ended, nor how long the run took, beyond its lasting for more than one ask.
+  So `OpenWindows` asks the bridge only while an LTspice that is not running
+  a deck in batch mode runs, and attaches only to a listed window whose
+  process is such an LTspice. The server's own exports (`-netlist`) carry no
+  `-b`, and whether the bridge lists one is not recorded, so they are counted
+  as LTspice that can be a window.
 
 Two behaviours are not recorded. LTspice 26.1.1 stops responding permanently
 when it is given a document that contains a NUL character. The client refuses

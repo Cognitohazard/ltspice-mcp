@@ -380,20 +380,30 @@ def _same_file(ours: Path, theirs: str) -> bool:
     return os.path.normcase(os.path.abspath(theirs)) == os.path.normcase(os.path.abspath(ours))
 
 
-def possible_windows(program: str = LTSPICE_PROGRAM) -> frozenset[int]:
+def possible_windows(programs: Collection[str] = (LTSPICE_PROGRAM,)) -> frozenset[int]:
     """The process id of every process running here that can be an LTspice
-    window: its program is named ``program``, matched as Windows matches file
-    names, and it is not running a deck in batch mode (``-b`` among its
-    arguments), which the bridge never lists (recorded). One whose arguments
-    cannot be read is counted.
+    window: its program is named one of ``programs``, matched as Windows
+    matches file names, and it is not running a deck in batch mode (``-b``
+    among its arguments), which the bridge did not list (recorded). One whose
+    arguments cannot be read is counted.
+
+    Only a process of such a name has its arguments read: reading them can
+    take a second of a process that is starting or exiting.
     """
-    wanted = program.casefold()
-    return frozenset(
-        process.pid
-        for process in running_processes(("name", "cmdline"))
-        if (process.info["name"] or "").casefold() == wanted
-        and _BATCH not in (process.info["cmdline"] or ())
-    )
+    wanted = {program.casefold() for program in programs}
+    found: set[int] = set()
+    for process in running_processes(("name",)):
+        if (process.info["name"] or "").casefold() not in wanted:
+            continue
+        try:
+            arguments = process.cmdline()
+        except (psutil.AccessDenied, psutil.ZombieProcess):
+            arguments = []
+        except psutil.NoSuchProcess:
+            continue
+        if _BATCH not in arguments:
+            found.add(process.pid)
+    return frozenset(found)
 
 
 class OpenWindows:
@@ -449,11 +459,22 @@ class OpenWindows:
             return cls(None, unavailable="turned off by [schematic] sync_open_window")
         if sys.platform != "win32":
             return cls(None, unavailable="needs the server to run on Windows itself")
+        executables = list(executables)
         for executable in executables:
             command = bridge_command(executable)
             if command is not None:
                 start = functools.partial(start_in_view, Path(executable))
-                return cls(command, start=start if start_ltspice else None)
+                # A window can run any LTspice the session is given, whatever
+                # its program's name: each one with a bridge beside it.
+                programs = {LTSPICE_PROGRAM}
+                programs.update(
+                    Path(each).name for each in executables if bridge_command(each) is not None
+                )
+                return cls(
+                    command,
+                    start=start if start_ltspice else None,
+                    running=functools.partial(possible_windows, frozenset(programs)),
+                )
         return cls(
             None,
             unavailable="no detected LTspice has ltspice-mcp-bridge.exe beside it (LTspice 26.1 or later)",

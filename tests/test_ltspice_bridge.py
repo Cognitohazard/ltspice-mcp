@@ -766,19 +766,69 @@ class TestOpenWindows:
             windows.holding(tmp_path / "amp.asc")
         assert not calls_of(world).exists()
 
-    def test_a_program_running_a_deck_in_batch_mode_cannot_be_a_window(self):
-        """The bridge never lists an LTspice running with ``-b`` (recorded). A
-        program's name is matched as Windows compares the names of files."""
+    def test_a_program_running_a_deck_in_batch_mode_cannot_be_a_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The bridge did not list an LTspice running with ``-b`` (recorded). A
+        program's name is matched as Windows compares the names of files, and
+        no other program has its arguments read: that read can take a second
+        of a process that is starting or exiting."""
+        read: list[str] = []
+        names: dict[int, str] = {}
+        naming: list[bool] = []
+        name_of, cmdline = psutil.Process.name, psutil.Process.cmdline
+
+        def named(process: psutil.Process) -> str:
+            # On Linux psutil reads a long name from the arguments itself;
+            # that read is part of reading the name, not the scan's.
+            naming.append(True)
+            try:
+                names[process.pid] = name_of(process)
+            finally:
+                naming.pop()
+            return names[process.pid]
+
+        def reading(process: psutil.Process) -> list[str]:
+            if not naming:
+                read.append(names.get(process.pid, "a process not named first"))
+            return cmdline(process)
+
+        monkeypatch.setattr(psutil.Process, "name", named)
+        monkeypatch.setattr(psutil.Process, "cmdline", reading)
         waiting = [sys.executable, "-c", "import sys; sys.stdin.read()"]
         with (
             subprocess.Popen(waiting, stdin=subprocess.PIPE) as window,
             subprocess.Popen([*waiting, "-b"], stdin=subprocess.PIPE) as batch,
         ):
             name = psutil.Process(window.pid).name()
-            found = possible_windows(name.swapcase())
+            found = possible_windows(("elsewhere.exe", name.swapcase()))
             assert window.pid in found
             assert batch.pid not in found
-            assert window.pid not in possible_windows(f"not-{name}")
+            assert read and {each.casefold() for each in read} == {name.casefold()}
+            read.clear()
+            assert window.pid not in possible_windows((f"not-{name}",))
+            assert read == []
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="the bridge is a Windows program")
+    def test_a_window_of_an_ltspice_given_by_another_name_is_asked_about(self, tmp_path: Path):
+        """A configured LTspice whose program has another name can be a
+        window. This test's own program stands in for it: with the bridge
+        beside it, the bridge is started (and fails, being empty); with no
+        program of the names it knows running, it is not."""
+        own = psutil.Process().name()
+        if possible_windows():
+            pytest.skip("an LTspice runs on this machine")
+        (tmp_path / BRIDGE_NAME).write_bytes(b"")
+        (tmp_path / "default").mkdir()
+        (tmp_path / "default" / BRIDGE_NAME).write_bytes(b"")
+        sheet = tmp_path / "amp.asc"
+        unnamed = OpenWindows.detect([str(tmp_path / "default" / "LTspice.exe")])
+        assert unnamed.holding(sheet) == []
+        named = OpenWindows.detect(
+            [str(tmp_path / "default" / "LTspice.exe"), str(tmp_path / own)]
+        )
+        with pytest.raises(BridgeError, match=r"could not be started"):
+            named.holding(sheet)
 
     def test_the_setting_turns_it_off(self):
         windows = OpenWindows.detect(["C:\\anywhere\\LTspice.exe"], enabled=False)

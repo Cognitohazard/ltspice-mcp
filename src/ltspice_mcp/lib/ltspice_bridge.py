@@ -37,7 +37,7 @@ window and the bridge"):
   has its process id the bridge lists it as running and refuses an attach to
   it. It was also seen to spend about 2 s trying such a port, on starting and
   on the attach, which is not recorded. An LTspice running a deck in batch
-  mode is never listed. So ``OpenWindows`` asks the bridge only while an
+  mode was not listed while it ran. So ``OpenWindows`` asks the bridge only while an
   LTspice that can be a window runs, and takes a listed instance for a window
   only where its process is one.
 

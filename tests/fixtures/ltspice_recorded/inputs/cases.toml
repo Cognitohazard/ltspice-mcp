@@ -1172,7 +1172,7 @@ model = ["lib/ltspice_window.py", "lib/ltspice_bridge.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the fact and the three calls noted after 'it has no document open and none in front', from the LTspice that fact was recorded of, ended, and a program the recorder started holding its process id in that file. LTspice 26.1.1 was also seen to spend about 2 s trying the ended LTspice's port each time the bridge starts and on the attach; that was measured and is not in the recording."
 
 [behaviour.bridge-never-lists-a-batch-run]
-summary = "That an LTspice running a deck in batch mode (-Run -b, as the server runs every simulation) is never listed by the bridge while it runs, and writes no file that tells the bridge where to reach it."
+summary = "That an LTspice running a deck in batch mode (-Run -b, as the server runs every simulation) is not listed by the bridge on any of the asks made every 0.25 s while it runs, and that once the run has ended it has left no file that tells the bridge where to reach it. Not shown: whether such a file exists during the run (it was looked for only after the run ended), and how long the run took (only that it lasted for more than one ask)."
 model = ["lib/ltspice_window.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the call noted 'an LTspice running a deck in batch mode' and the fact after it, from a deck run on a desktop of its own with a settings file, the bridge asked for its instances every 0.25 s until the run ended."
 
