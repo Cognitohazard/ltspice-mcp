@@ -29,6 +29,11 @@ from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
+from ltspice_mcp.lib.job_registry import (
+    recording_unread_records,
+    unread_record_observations,  # noqa: TID251 - states it in every reply
+    unread_record_statement,  # noqa: TID251 - states it in every refusal
+)
 
 # Re-exported façade names: the strict Pydantic base lives in ``lib`` (models
 # below the tool layer declare models too), and the tool modules reach it here.
@@ -1947,33 +1952,46 @@ _READ_AS_WINDOWS_1252 = "read_as_windows_1252"
 
 
 def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
-    """``payload``, a reply of ``tool``, with the statement of the call's 8-bit
-    readings (``encoding.eight_bit_statement``) in its ``observations``, once.
+    """``payload``, a reply of ``tool``, with what the call says of how it read
+    in its ``observations``, each once: the statement of the call's 8-bit
+    readings (``encoding.eight_bit_statement``), and that the status of each
+    job whose record the call could not read is the last one read
+    (``job_registry.unread_record_observations``).
 
-    The one place a reply states such a reading, whichever reader read the
-    file and whether a tool call or the Python API asked: a string where the
-    tool's observations are strings, else an observation of kind
-    ``provenance``. A tool whose replies carry no observations states none; a
-    reply that already carries the statement (``edit_schematic`` places its
-    own) is left as it is.
+    The one place a reply states either, whichever reader read the file or
+    resolved the job and whether a tool call or the Python API asked: a string
+    where the tool's observations are strings, else an observation (of kind
+    ``provenance`` for the reading). A tool whose replies carry no
+    observations states none; a statement the reply already carries
+    (``edit_schematic`` places its own reading) is not repeated.
     """
-    statement = eight_bit_statement()
-    if statement is None:
-        return payload
     schema = registry.output_schema_of(tool)
     observations = ((schema or {}).get("properties") or {}).get("observations")
     if observations is None:
         return payload
-    kept = list(payload.get("observations") or [])
-    if any(statement in (note if isinstance(note, str) else str(note.get("detail"))) for note in kept):
-        return payload
     as_text = (observations.get("items") or {}).get("type") == "string"
-    kept.append(
-        statement
-        if as_text
-        else {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
-    )
-    return {**payload, "observations": kept}
+    kept = list(payload.get("observations") or [])
+    said = [note if isinstance(note, str) else str(note.get("detail")) for note in kept]
+    statements: list[dict[str, Any]] = list(unread_record_observations())
+    if (reading := eight_bit_statement()) is not None:
+        statements.insert(
+            0, {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": reading}
+        )
+    added = [
+        note["detail"] if as_text else note
+        for note in statements
+        if not any(note["detail"] in text for text in said)
+    ]
+    if not added:
+        return payload
+    return {**payload, "observations": [*kept, *added]}
+
+
+def call_statement() -> str | None:
+    """What a refusal of the current call ends with (``errors.state_reading_on``):
+    the observations :func:`state_reading` adds to its reply, as words."""
+    parts = [part for part in (eight_bit_statement(), unread_record_statement()) if part]
+    return " ".join(parts) if parts else None
 
 
 def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str, Any]:
@@ -2097,16 +2115,18 @@ class ToolRegistry:
                     note_request(arguments)
                 # Every reply built inside keeps this tool's fields
                 # (ALWAYS_PRESENT), whichever helper builds it, and states
-                # once any circuit file the call read as 8-bit text.
+                # once any circuit file the call read as 8-bit text and any
+                # job whose status it read as last read.
                 with (
                     replying_as(name),
                     recording_eight_bit_reads() as opened,
+                    recording_unread_records(),
                 ):
                     try:
                         result = await handler(arguments, state)
                     except LTSpiceMCPError as exc:
                         if opened:
-                            state_reading_on(exc, eight_bit_statement())
+                            state_reading_on(exc, call_statement())
                         raise
                     if not opened or not isinstance(result.structured_content, dict):
                         return result

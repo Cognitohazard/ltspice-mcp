@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import contextvars
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -52,11 +52,80 @@ _MAX_FINISHED_JOBS = 200
 _SHUTDOWN_CANCEL_TIMEOUT_S = 10.0
 
 
+#: The jobs another process runs whose record the current call's last refresh
+#: could not read, with why, by job id; None outside a call that records them
+#: (:func:`recording_unread_records`).
+_UNREAD_RECORDS: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "_UNREAD_RECORDS", default=None
+)
+
+
+@contextlib.contextmanager
+def recording_unread_records() -> Iterator[bool]:
+    """Record, for the reply of the call inside, each job whose record its
+    refresh could not read (:func:`unread_record_observations`).
+
+    Yields True where this opened the record, False inside a record already
+    open: the call that opened it states it, once.
+    """
+    if _UNREAD_RECORDS.get() is not None:
+        yield False
+        return
+    token = _UNREAD_RECORDS.set({})
+    try:
+        yield True
+    finally:
+        _UNREAD_RECORDS.reset(token)
+
+
+def unread_record_observations() -> list[dict[str, Any]]:
+    """What the reply of the current call says of each job whose status it
+    shows or reads by, as last read because the job's record could not be read
+    at the call's last refresh of it. Empty where every refresh read it, and
+    outside a call that records them.
+
+    The one statement of a status that is not current, whichever reader
+    resolved the job: every tool reply and Python API result states it from
+    here (``tools._base.state_reading``, ``api._primitives``).
+    """
+    return [
+        {
+            "code": "job_record_unreadable",
+            "kind": "coverage",
+            "detail": (
+                f"The record of job {job_id} could not be read now: {reason}. The "
+                "status and runs shown are the last ones read; ask again for the "
+                "current ones."
+            ),
+        }
+        for job_id, reason in (_UNREAD_RECORDS.get() or {}).items()
+    ]
+
+
+def unread_record_statement() -> str | None:
+    """:func:`unread_record_observations` as the words a refusal of the call
+    ends with, or None."""
+    details = [note["detail"] for note in unread_record_observations()]
+    return " ".join(details) if details else None
+
+
 def _last_read(job: ExperimentJob, exc: JobRecordUnreadableError) -> ExperimentJob:
-    """``job`` as last read, marked with why its record could not be read now.
-    A copy, so the registry keeps the job unmarked and the next read that
-    succeeds replaces it."""
+    """``job`` as last read, marked with why its record could not be read now,
+    and recorded for the current call's reply. A copy, so the registry keeps
+    the job unmarked and the next read that succeeds replaces it."""
+    unread = _UNREAD_RECORDS.get()
+    if unread is not None:
+        unread[job.job_id] = exc.reason
     return replace(job, record_unread=exc.reason)
+
+
+def _read_now(job: ExperimentJob) -> ExperimentJob:
+    """``job``, adopted from a refresh that read its record: a statement an
+    earlier refresh in the same call recorded for it no longer holds."""
+    unread = _UNREAD_RECORDS.get()
+    if unread is not None:
+        unread.pop(job.job_id, None)
+    return job
 
 
 def _discard_outcome(task: asyncio.Future[Any]) -> None:
@@ -312,7 +381,11 @@ class JobRegistry:
 
     def _needs_refresh(self, job: ExperimentJob) -> bool:
         """Whether ``job`` is a live job another process runs, whose record
-        only that process updates: never with persistence off."""
+        only that process updates: never with persistence off.
+
+        A job last read as finished is not re-read, so a reader never states
+        its status as the last one read: its owner writes nothing to the record
+        after a finished status, so the status read is the current one."""
         return (
             self.persist_enabled
             and not self.owns(job)
@@ -329,8 +402,9 @@ class JobRegistry:
         (including the interrupted translation once the owner has died).
         Own jobs (``owns``), terminal jobs, and persistence-off sessions return
         unchanged. When the record is there and cannot be read now, the answer
-        is a copy of the job as last read, marked ``record_unread`` with why,
-        so its reply does not pass the old status off as current.
+        is a copy of the job as last read, marked ``record_unread`` with why
+        and recorded for the call's reply (:func:`unread_record_observations`),
+        so no reply passes the old status off as current.
         """
         if not self._needs_refresh(job):
             return job
@@ -343,7 +417,7 @@ class JobRegistry:
             return job
         if fresh is None:
             return job
-        return self._adopt(fresh)
+        return _read_now(self._adopt(fresh))
 
     async def refresh_foreign_job_async(self, job: ExperimentJob) -> ExperimentJob:
         """Loop-safe ``refresh_foreign_job``: offload the sidecar re-read.
@@ -365,7 +439,7 @@ class JobRegistry:
         if fresh is None:
             return job
         # On the loop here (awaited from a handler), so ``_adopt`` swaps it in.
-        return self._adopt(fresh)
+        return _read_now(self._adopt(fresh))
 
     async def _wait_for_foreign(
         self, job: ExperimentJob, timeout_s: float, wait_for: WaitFor

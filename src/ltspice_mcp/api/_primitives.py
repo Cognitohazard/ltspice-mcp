@@ -12,7 +12,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
-from ltspice_mcp.errors import ResultError
+from ltspice_mcp.errors import LTSpiceMCPError, ResultError, state_reading_on
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.ac_analysis import log_interp_at, log_interp_complex_at
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
@@ -25,6 +25,11 @@ from ltspice_mcp.lib.device_names import (
     table_naming,
     trace_keys,  # noqa: TID251 - every key of each trace, for pair_traces
     writes_xvii_names,
+)
+from ltspice_mcp.lib.job_registry import (
+    recording_unread_records,
+    unread_record_observations,  # noqa: TID251 - states it in each case read of the API
+    unread_record_statement,  # noqa: TID251 - states it in each case read of the API
 )
 from ltspice_mcp.lib.log_types import LogSectionName
 from ltspice_mcp.lib.raw_parser import OtherRawKind, get_step_count, real_axis
@@ -464,11 +469,15 @@ async def load_raw_result(
         )
     else:
         assert job_id is not None
-        job = await services.resolve_job_async(job_id, state)
-        context = await services.experiment_run_context(
-            job, state, run_index=run_index, case_id=case_id, other_raw=other_raw
+        source = await _case_source(
+            state,
+            job_id,
+            run_index,
+            case_id,
+            other_raw=other_raw,
+            plot_index=plot_index,
+            dialect=dialect,
         )
-        source = services.source_for_run(context, plot_index=plot_index, dialect=dialect)
         resolved = source.raw
 
     source = dataclasses.replace(source, signals=signals, window=window)
@@ -522,13 +531,47 @@ async def _log_source(
             services.resolve_analysis_source, state, log_file=str(log_path)
         )
     assert job_id is not None
-    job = await services.resolve_job_async(job_id, state)
-    context = await services.experiment_run_context(
-        job, state, run_index=run_index, case_id=case_id, require_raw=False
-    )
-    if context.log is None and require_log:
-        raise ResultError(f"Experiment case {context.identity['case_id']!r} has no log file")
-    return services.source_for_run(context)
+    source = await _case_source(state, job_id, run_index, case_id, require_raw=False)
+    if source.log is None and require_log:
+        case = (source.identity or {}).get("case_id")
+        raise ResultError(f"Experiment case {case!r} has no log file")
+    return source
+
+
+async def _case_source(
+    state: SessionState,
+    job_id: str,
+    run_index: int,
+    case_id: str | None,
+    *,
+    require_raw: bool = True,
+    other_raw: OtherRawKind | None = None,
+    plot_index: int = 0,
+    dialect: str | None = None,
+) -> services.AnalysisSource:
+    """The source a read of one experiment case takes, as every reader of a
+    case by its job finds it. Where the job's record could not be read, so its
+    status is the last one read, the source's observations say so, and a
+    refusal of the case ends with it, as a tool's reply and refusal do
+    (``job_registry.unread_record_observations``)."""
+    with recording_unread_records() as opened:
+        try:
+            job = await services.resolve_job_async(job_id, state)
+            context = await services.experiment_run_context(
+                job,
+                state,
+                run_index=run_index,
+                case_id=case_id,
+                require_raw=require_raw,
+                other_raw=other_raw,
+            )
+        except LTSpiceMCPError as exc:
+            if opened:
+                state_reading_on(exc, unread_record_statement())
+            raise
+        stated = tuple(unread_record_observations()) if opened else ()
+    source = services.source_for_run(context, plot_index=plot_index, dialect=dialect)
+    return dataclasses.replace(source, observations=(*source.observations, *stated))
 
 
 async def load_log_section(

@@ -120,7 +120,11 @@ def get_static_resources() -> list[types.Resource]:
         types.Resource(
             name="results",
             uri="spice://results/",
-            description="List of all simulation jobs and their status",
+            description=(
+                "List of all simulation jobs and their status. A job another process "
+                "runs whose record could not be read now carries record_unread, why: "
+                "its status is the last one read."
+            ),
             mime_type="application/json",
         ),
         types.Resource(
@@ -147,7 +151,9 @@ def get_static_resources() -> list[types.Resource]:
                 "The file list spans every directory worked in; the counts come "
                 "from this working directory's store, so a circuit last run "
                 "elsewhere reports none. Surfaces work from prior sessions, "
-                "including interrupted jobs."
+                "including interrupted jobs. A circuit's unreadable_jobs names each "
+                "job whose record exists and could not be read now, {job_id, reason}; "
+                "such a job is not in the counts."
             ),
             mime_type="application/json",
         ),

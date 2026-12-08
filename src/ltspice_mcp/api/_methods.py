@@ -321,13 +321,20 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
     calling thread would never reach it.
     """
     # Deferred with the tool modules.
-    from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
-    from ltspice_mcp.tools._base import automatic_door, replying_as, state_reading
+    from ltspice_mcp.lib.encoding import recording_eight_bit_reads
+    from ltspice_mcp.lib.job_registry import recording_unread_records
+    from ltspice_mcp.tools._base import (
+        automatic_door,
+        call_statement,
+        replying_as,
+        state_reading,
+    )
 
     with (
         automatic_door(),
         replying_as(tool),
         recording_eight_bit_reads() as opened,
+        recording_unread_records(),
     ):
         try:
             result = await coroutine
@@ -337,7 +344,7 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
             raise
         except LTSpiceMCPError as exc:
             if opened:
-                state_reading_on(exc, eight_bit_statement())
+                state_reading_on(exc, call_statement())
             raise
         return state_reading(result, tool) if opened and isinstance(result, dict) else result
 
