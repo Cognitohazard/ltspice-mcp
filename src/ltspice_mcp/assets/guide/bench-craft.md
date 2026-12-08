@@ -39,8 +39,8 @@ LFB  out  inn  1T        ; 1 TH: a short at DC, 6.3 GOhm at 1 mHz
 CFB  inn  0    1         ; 1 F: open at DC, 160 Ohm at 1 mHz
 VIP  inp  0    DC {CM} AC 1
 * LFB, from below: at FSTART its reactance must stay far above the output
-*   resistance of out, which it loads. From above: no limit in .op or .ac;
-*   LTspice adds no conductance across an inductor in AC (recorded to 1 TH).
+*   resistance of out, which it loads. From above: 1 TH is the largest
+*   recorded; up to it LTspice adds no conductance across an inductor in AC.
 * CFB, from above: LTspice puts 1e-12 S per farad across every capacitor at
 *   the operating point (1 pS here, 1 S at 1 TF); keep that far below the
 *   conductance of the node the servo closes on. From below: the servo
@@ -56,8 +56,9 @@ open-loop transfer function. The denominator is the measured input
 differential, so the capacitor's impedance does not enter the result. The load
 of `LFB` on `out` does: 6.3 GΩ at 1 mHz, rising with frequency.
 
-These values need no `.options` line on any simulator. Do not make `CFB`
-larger. On LTspice 26 and XVII alike, a 1 TF capacitor carries 1 S at the
+These values need no `.options` line on LTspice 26, LTspice XVII or ngspice,
+where the bench was run; on QSPICE and Xyce it has not been run. Do not make
+`CFB` larger. On LTspice 26 and XVII alike, a 1 TF capacitor carries 1 S at the
 operating point (`Gfarad`, guide section 'ltspice'), so at DC it shorts the
 feedback node to ground and moves the amplifier off its operating point.
 Around an amplifier of 60 dB, a bench with a 1 TF `CFB` read -101.7 dB at

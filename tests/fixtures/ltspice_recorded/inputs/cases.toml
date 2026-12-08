@@ -1125,9 +1125,9 @@ model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
 inputs = ["bench/capacitor_leak.cir", "bench/capacitor_leak_gfarad0.cir", "bench/capacitor_leak_ac.cir"]
 
 [behaviour.inductor-damping]
-summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults. What the build's inductor damping does in a transient is not recorded."
+summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. A transient is not recorded."
 model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
-inputs = ["bench/inductor_damping.cir"]
+inputs = ["bench/inductor_damping.cir", "bench/inductor_damping_off.cir"]
 
 [behaviour.servo-bench]
 summary = "The guide's DC servo for an open-loop AC measurement, as the guide prints it, on each build's defaults: the open-loop AC bench, single ended and balanced, around an amplifier of gain 1000 and one pole; the operating-point bench around a regulator whose servo closes on a 64k divider tap; and the open-loop AC bench with the servo values the guide printed before (1 TH, 1 TF)."

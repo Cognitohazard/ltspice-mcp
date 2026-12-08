@@ -27,10 +27,12 @@ import numpy as np
 import pytest
 
 from ltspice_mcp.lib import guide, metrics, services
+from ltspice_mcp.lib.decoded_raw import DecodedRaw
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.recipes import StabilityRecipe
 from ltspice_mcp.lib.spice_lex import lex_deck
+from ltspice_mcp.lib.trace_names import find_trace
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._ngspice_decks import run_ngspice
@@ -139,46 +141,54 @@ def rendered(listing: str) -> str:
     return _replace_by_name(ac, listings["* balanced drive for the open-loop AC bench"])
 
 
-def _servo_values(text: str) -> dict[str, str]:
-    """The value of each servo element of a deck, by name."""
+def _servo_values(cards: list[str]) -> dict[str, str]:
+    """The value of each servo element among a deck's cards, by name."""
     return {
-        line.split()[0].upper(): line.split()[3]
-        for line in _cards(text)
-        if line.split()[0].upper() in ("LFB", "CFB")
+        card.split()[0].upper(): card.split()[3]
+        for card in cards
+        if card.split()[0].upper() in ("LFB", "CFB")
     }
+
+
+def _deck_cards(case_id: str) -> list[str]:
+    return _cards((INPUTS / f"{case_id}.cir").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(("case_id", "listing"), sorted(RECORDED_BENCHES.items()))
 def test_each_bench_listing_is_the_deck_that_was_recorded(case_id: str, listing: str):
     """Rendered with the recorded values, each bench listing of the guide is
-    card for card the deck both builds ran, and holds no option line: an
-    option changes how a simulator treats every element of the circuit, and
-    the bench must give the loop gain without one, on any simulator."""
-    deck = rendered(listing)
-    recorded = (INPUTS / f"{case_id}.cir").read_text(encoding="utf-8")
-    assert _cards(deck) == _cards(recorded)
-    assert not [card for card in _cards(deck) if card.lower().startswith(".opt")], deck
+    card for card the deck both builds ran."""
+    assert _cards(rendered(listing)) == _deck_cards(case_id)
+
+
+def test_no_listing_of_the_section_holds_an_option_line():
+    """An option changes how a simulator treats every element of the circuit;
+    the bench gives the loop gain without one, on each simulator it was run
+    on."""
+    for listing in _listings().values():
+        assert not [card for card in _cards(listing) if card.lower().startswith(".opt")], listing
 
 
 def test_every_servo_element_the_guide_prints_has_the_recorded_value():
     """The servo fragment at the head of the section and the prose name the
     elements too: each LFB and CFB the guide prints has the value of the
     recorded bench."""
-    recorded = _servo_values((INPUTS / "bench/servo_ac.cir").read_text(encoding="utf-8"))
+    recorded = _servo_values(_deck_cards("bench/servo_ac"))
     printed = re.findall(r"\b(LFB|CFB)\s+\S+\s+\S+\s+([^\s`,;]+)", guide.read(GUIDE_SECTION))
     assert {name for name, _ in printed} == {"LFB", "CFB"}
     assert [(name, value) for name, value in printed if value != recorded[name]] == []
 
 
 def test_the_old_values_deck_differs_from_the_bench_only_in_them():
-    bench = _cards((INPUTS / "bench/servo_ac.cir").read_text(encoding="utf-8"))
-    old = _cards((INPUTS / "bench/servo_ac_old_values.cir").read_text(encoding="utf-8"))
-    assert _servo_values("\n".join(["*", *old])) == OLD_SERVO
+    """Guards the comparison the old-values test makes: the deck it reads is
+    the recorded bench with the old servo values and nothing else changed."""
+    old = _deck_cards("bench/servo_ac_old_values")
+    assert _servo_values(old) == OLD_SERVO
     swapped = [
-        " ".join([*line.split()[:3], OLD_SERVO[line.split()[0].upper()]])
-        if line.split()[0].upper() in OLD_SERVO
-        else line
-        for line in bench
+        " ".join([*card.split()[:3], OLD_SERVO[card.split()[0].upper()]])
+        if card.split()[0].upper() in OLD_SERVO
+        else card
+        for card in _deck_cards("bench/servo_ac")
     ]
     assert old == swapped
 
@@ -207,13 +217,11 @@ def test_a_capacitor_carries_a_picosiemens_per_farad_at_the_operating_point(
     capacitors = _element_values("bench/capacitor_leak", "C")
     assert len(capacitors) >= 3
     default = rec.operating_point(build, "bench/capacitor_leak", tmp_path)
-    for name, farads in capacitors.items():
-        siemens = -default[f"i(v{name[1:].lower()})"]
-        assert siemens == pytest.approx(1e-12 * farads, rel=1e-6), name
     off = rec.operating_point(build, "bench/capacitor_leak_gfarad0", tmp_path)
-    assert {name: value for name, value in off.items() if name.startswith("i(")} == {
-        name: 0.0 for name in off if name.startswith("i(")
-    }
+    for name, farads in capacitors.items():
+        source = f"i(v{name[1:].lower()})"
+        assert -default[source] == pytest.approx(1e-12 * farads, rel=1e-6), name
+        assert off[source] == 0.0, name
 
 
 #: The capacitors of ``bench/capacitor_leak`` each build's log warns of as
@@ -226,6 +234,7 @@ def test_which_capacitors_each_build_warns_of(build: str):
     """LTspice 26 names the 1 MF and 1 TF capacitors in its log, not those of
     1 kF or less; XVII names none. The guide says so for each build."""
     log = read_spice_text(rec.recorded(build, "bench/capacitor_leak.log"))
+    assert "Direct Newton iteration" in log  # the log of the run, read
     warned = set(re.findall(r"Capacitor (\w+) has large value", log))
     assert warned == WARNED_LARGE[rec.generation(build)]
 
@@ -233,27 +242,31 @@ def test_which_capacitors_each_build_warns_of(build: str):
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_in_an_ac_analysis_a_capacitor_carries_no_conductance(build: str, tmp_path: Path):
     """The same capacitors on sources of AC 1: each admittance is j*omega*C
-    alone on both builds. The conductance of the operating point is not in
-    the small-signal circuit, so it moves a bench's bias, not its AC load."""
+    alone on both builds, its real part exactly 0. The conductance of the
+    operating point is not in the small-signal circuit, so it moves a bench's
+    bias, not its AC load."""
     capacitors = _element_values("bench/capacitor_leak_ac", "C")
     raw = rec.decode(build, "bench/capacitor_leak_ac", tmp_path).raw
     omega = 2 * np.pi * np.real(raw.get_axis())
     for name, farads in capacitors.items():
         admittance = -raw.get_wave(f"I(V{name[1:]})")
-        assert np.allclose(admittance, 1j * omega * farads, rtol=1e-9, atol=0), name
+        assert np.all(np.real(admittance) == 0), name
+        assert np.allclose(np.imag(admittance), omega * farads, rtol=1e-9, atol=0), name
 
 
+@pytest.mark.parametrize("case_id", ["bench/inductor_damping", "bench/inductor_damping_off"])
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_in_an_ac_analysis_an_inductor_carries_only_its_series_resistance(
-    build: str, tmp_path: Path
+    build: str, case_id: str, tmp_path: Path
 ):
     """Each inductor, 1 H to 1 TH, sits alone on a source of AC 1. Its
     admittance at every frequency is that of the 1 mOhm series resistance the
     LTspice help says a build gives an inductor, in series with the
-    inductance, and nothing across it: no damping in an AC analysis."""
-    inductors = _element_values("bench/inductor_damping", "L")
+    inductance, and nothing across it, with or without
+    ``.options DampInductors=0``: no damping in an AC analysis."""
+    inductors = _element_values(case_id, "L")
     assert len(inductors) >= 3
-    raw = rec.decode(build, "bench/inductor_damping", tmp_path).raw
+    raw = rec.decode(build, case_id, tmp_path).raw
     omega = 2 * np.pi * np.real(raw.get_axis())
     for name, henries in inductors.items():
         admittance = -raw.get_wave(f"I(V{name[1:]})")
@@ -280,13 +293,6 @@ def _assert_the_amplifiers_loop_gain(result: dict) -> None:
     assert margin["margin_deg"] == pytest.approx(PHASE_MARGIN_DEG, abs=0.05)
 
 
-def _staged_raw(build: str, case_id: str, directory: Path) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    raw = directory / f"{case_id.rsplit('/', 1)[-1]}.raw"
-    shutil.copy(rec.recorded(build, f"{case_id}.raw"), raw)
-    return raw
-
-
 @pytest.mark.parametrize("case_id", ["bench/servo_ac", "bench/servo_ac_balanced"])
 @pytest.mark.parametrize("build", rec.BUILDS)
 async def test_the_bench_reads_the_amplifiers_loop_gain(
@@ -295,8 +301,20 @@ async def test_the_bench_reads_the_amplifiers_loop_gain(
     """Around an amplifier of gain 1000 and one pole, the guide's bench, single
     ended and balanced, reads 60 dB at 1 mHz, one crossover where the pole
     puts it, and the phase margin the pole gives, with LTspice's defaults."""
-    raw = _staged_raw(build, case_id, tmp_path / build)
+    raw = rec.stage_run(build, case_id, tmp_path / build)
     _assert_the_amplifiers_loop_gain(await _loop_gain(raw, state_no_sim))
+
+
+def _old_values_gain_db() -> float:
+    """What the old servo values give, by hand. At the operating point CFB's
+    1 S, through LFB's 1 mOhm, loads out with 1.001 Ohm to ground. servo_amp's
+    stage, saturated, drives 100 uA into it and RO another 1 uA from its 1 V
+    bias, so out is about 0.1 mV and the input difference VCM less out. The
+    loop gain at 1 mHz is the stage's slope there into RO."""
+    out = 1.001 * (1e-4 + 1e-6)
+    difference = float(AC_VALUES["VCM"]) - out / 1.001
+    slope = 1e-4 / 0.1 / math.cosh(difference / 0.1) ** 2
+    return 20 * math.log10(slope * 1e6)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -305,21 +323,24 @@ async def test_the_old_servo_values_read_a_loop_gain_far_below_the_amplifiers(
 ):
     """The bench as the guide printed it before, with a 1 TF capacitor: at the
     operating point that capacitor is 1 S to ground, which pulls out to
-    ground through the inductor, drives the input stage out of its linear
-    range, and leaves a loop gain more than 100 dB below the amplifier's
-    60 dB, on both builds."""
-    raw = _staged_raw(build, "bench/servo_ac_old_values", tmp_path / build)
+    ground through the inductor and drives the input stage out of its linear
+    range. Both builds read -101.7 dB where the amplifier has 60 dB."""
+    raw = rec.stage_run(build, "bench/servo_ac_old_values", tmp_path / build)
     result = await _loop_gain(raw, state_no_sim)
-    assert result["dc_gain_db"] < 20 * math.log10(GAIN) - 100
+    assert result["dc_gain_db"] == pytest.approx(_old_values_gain_db(), abs=0.05)
+    assert round(result["dc_gain_db"], 1) == -101.7  # as the guide prints it
 
 
-def _assert_the_closed_loop_point(op: dict[str, float]) -> None:
+def _assert_the_closed_loop_point(raw: DecodedRaw, *, xvii: bool) -> None:
     """servo_regulator's out is the tap of 175k over 100k; with the loop
     closed the tap sits at VCM (1.2 V), the regulated node at 3.3 V, where
     the amplifier's input is zero."""
+    names = raw.get_trace_names()
     vcm = float(OP_VALUES["VCM"])
-    assert op["v(out)"] == pytest.approx(vcm, rel=1e-6)
-    assert op["v(inn)"] == pytest.approx(vcm, rel=1e-6)
+    for node in ("V(out)", "V(inn)"):
+        name = find_trace(names, node, xvii=xvii, schematic=False)
+        assert name is not None, (node, names)
+        assert float(np.real(raw.get_wave(name)[0])) == pytest.approx(vcm, rel=1e-6), node
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -328,7 +349,8 @@ def test_the_op_bench_holds_a_divider_tap_at_the_closed_loop_point(build: str, t
     on a 64k divider tap, the node a 1 S capacitor conductance pulls to
     ground: with the guide's values the tap sits where the closed loop puts
     it."""
-    _assert_the_closed_loop_point(rec.operating_point(build, "bench/servo_op_regulator", tmp_path))
+    raw = rec.decode(build, "bench/servo_op_regulator", tmp_path).raw
+    _assert_the_closed_loop_point(raw, xvii=rec.generation(build) == "xvii")
 
 
 def _ngspice_run(listing: str, directory: Path) -> Path:
@@ -353,9 +375,4 @@ async def test_on_ngspice_the_bench_reads_the_amplifiers_loop_gain(
 def test_on_ngspice_the_op_bench_holds_the_divider_tap(tmp_path: Path):
     raw = _ngspice_run("op", tmp_path)
     decoded = rec.decode_file(raw, tmp_path, producing="ngspice").raw
-    _assert_the_closed_loop_point(
-        {
-            name.lower(): float(np.real(decoded.get_wave(name)[0]))
-            for name in decoded.get_trace_names()
-        }
-    )
+    _assert_the_closed_loop_point(decoded, xvii=False)

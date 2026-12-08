@@ -1,0 +1,12 @@
+* inductor_damping with .options DampInductors=0.
+V1 l1 0 AC 1
+L1 l1 0 1
+V2 l2 0 AC 1
+L2 l2 0 1k
+V3 l3 0 AC 1
+L3 l3 0 1Meg
+V4 l4 0 AC 1
+L4 l4 0 1T
+.options DampInductors=0
+.ac list 1m 1 1k 1Meg
+.end

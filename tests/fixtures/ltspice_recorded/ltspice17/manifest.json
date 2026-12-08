@@ -129,6 +129,38 @@
         ".raw"
       ]
     },
+    "bench/inductor_damping_off": {
+      "behaviour": "inductor-damping",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping_off.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping_off.cir": "42b359db1d05cebe13df776894524da310398e31cd5e3100b1d04dbd7579636b"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping_off.log": {
+          "bytes": 271,
+          "sha256": "95405529de2ab77a8a7e581220f8a799bf5e6228c42c413b7f3417abb0191a9e"
+        },
+        "bench/inductor_damping_off.raw": {
+          "bytes": 1980,
+          "sha256": "bc0df9bc4c7970bdc33a167640ebf459d3f441d09461bba1410cf1772deb79df"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "bench/servo_ac": {
       "behaviour": "servo-bench",
       "command": [

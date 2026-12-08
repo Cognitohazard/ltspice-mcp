@@ -169,13 +169,14 @@ branch) instead of trusting `status: completed`.
 - `Gfarad` — at the operating point, LTspice 26 and XVII put 1e-12 S per
   farad across every capacitor: 1 pS across 1 F, 1 S across 1 TF (recorded
   from 1 µF to 1 TF). An AC analysis has none: the capacitor's admittance is
-  jωC alone. `.options Gfarad=0` removes it. LTspice 26 warns in the log for
-  the recorded 1 MF and 1 TF capacitors, not for 1 kF or less; XVII warns for
-  none.
+  jωC alone. A transient is not recorded. `.options Gfarad=0` removes it.
+  LTspice 26 warns in the log for the recorded 1 MF and 1 TF capacitors, not
+  for 1 kF or less; XVII warns for none.
 - `DampInductors` — in an AC analysis neither build puts a conductance across
-  an inductor: from 1 H to 1 TH it is its inductance in series with the
-  default 1 mΩ. What the damping adds in a transient, and whether
-  `.options DampInductors=0` turns it off, is not recorded.
+  an inductor, with or without `.options DampInductors=0`: from 1 H to 1 TH
+  it is its inductance in series with the default 1 mΩ. The LTspice help says
+  losses are added to inductors for a transient; whether a transient has any,
+  and what the option does there, is not recorded.
 - `Gfloat` — shunt conductance on floating nodes (1e-12).
 - An inductor coupling factor K may be exactly `1.0` (the docs suggest starting
   there to remove leakage ringing); use a value just under 1 only if `uic` on
@@ -186,7 +187,7 @@ branch) instead of trusting `status: completed`.
 | Flag | Effect |
 |-|-|
 | `List` | Dump flattened netlist to error log |
-| `DampInductors=0\|1` | Inductor damping in a transient (not recorded) |
+| `DampInductors=0\|1` | Inductor damping; no effect in an AC analysis (a transient is not recorded) |
 | `Thev_Induc=0\|1` | Toggle 1mOhm series inductor resistance |
 | `Gfarad=<value>` | Conductance per farad across every capacitor at the operating point (1e-12) |
 | `Gfloat=<value>` | Floating-node shunt conductance |

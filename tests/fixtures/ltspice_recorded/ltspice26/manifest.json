@@ -131,6 +131,39 @@
         ".raw"
       ]
     },
+    "bench/inductor_damping_off": {
+      "behaviour": "inductor-damping",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping_off.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping_off.cir": "42b359db1d05cebe13df776894524da310398e31cd5e3100b1d04dbd7579636b"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping_off.log": {
+          "bytes": 380,
+          "sha256": "6fbcc42640288e34aa420acf40083b67802175adad0e918368d461e1805d136d"
+        },
+        "bench/inductor_damping_off.raw": {
+          "bytes": 1946,
+          "sha256": "531560987c9a87846a75823762057284418ab046344d804a01a99246c93ed509"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "bench/servo_ac": {
       "behaviour": "servo-bench",
       "command": [
