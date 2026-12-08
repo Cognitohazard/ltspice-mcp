@@ -1303,6 +1303,16 @@
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math_grid.plt]"
   ]
  },
+ "41835d494731c055": {
+  "answer": {
+   "reply": "9aba55b5908db6ea",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unmatched_name_clause.py::test_an_edit_refuses_a_net_label_with_the_clause_only_for_a_name_outside_ascii[cp932-name-outside-ascii-api]",
+   "tests/test_unmatched_name_clause.py::test_an_edit_refuses_a_net_label_with_the_clause_only_for_a_name_outside_ascii[cp932-name-outside-ascii-dispatch]"
+  ]
+ },
  "41a1a71c5d29609d": {
   "answer": {
    "reply": "6619df7f59792cd9",
@@ -1764,10 +1774,12 @@
    "tests/test_edit_open_window.py::test_a_window_that_does_not_take_the_edit_is_closed_and_opened_again",
    "tests/test_edit_open_window.py::test_an_edit_is_refused_while_the_window_holds_a_different_sheet",
    "tests/test_edit_open_window.py::test_an_edit_under_two_different_windows_names_both_and_asks_which_to_keep",
+   "tests/test_edit_open_window.py::test_an_ended_ltspice_listed_first_does_not_hide_a_window_with_unsaved_changes",
    "tests/test_edit_open_window.py::test_each_call_a_refusal_under_two_different_windows_names_is_taken[discard]",
    "tests/test_edit_open_window.py::test_each_call_a_refusal_under_two_different_windows_names_is_taken[save]",
    "tests/test_edit_open_window.py::test_the_call_a_refusal_under_a_different_window_names_is_taken",
    "tests/test_edit_open_window.py::test_the_call_the_note_of_a_window_left_showing_the_old_sheet_names_is_taken",
+   "tests/test_edit_open_window.py::test_with_no_ltspice_running_an_edit_starts_no_bridge_and_notes_nothing",
    "tests/test_edit_open_window.py::test_with_the_setting_off_no_window_is_asked",
    "tests/test_edit_open_window.py::test_with_the_users_agreement_ltspice_saves_the_window_and_the_edit_goes_on",
    "tests/test_edit_open_window.py::test_with_the_users_agreement_the_window_is_closed_and_opened_from_the_file",
@@ -2275,6 +2287,16 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::test_an_edit_that_changes_a_label_only_pins_net_names_lists_the_pin[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::test_an_edit_that_changes_a_label_only_pins_net_names_lists_the_pin[ltspice26]"
+  ]
+ },
+ "73b43da1d0e8f89e": {
+  "answer": {
+   "reply": "e0fe162455a1f4b4",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unmatched_name_clause.py::test_an_edit_refuses_a_net_label_with_the_clause_only_for_a_name_outside_ascii[cp1252-ascii-name-api]",
+   "tests/test_unmatched_name_clause.py::test_an_edit_refuses_a_net_label_with_the_clause_only_for_a_name_outside_ascii[cp1252-ascii-name-dispatch]"
   ]
  },
  "73e5782b31b157b8": {
@@ -3690,6 +3712,16 @@
   },
   "tests": [
    "tests/test_build_benchmark.py::test_a_build_is_what_the_record_says[r2r_ladder_drawn]"
+  ]
+ },
+ "b85d075e2b2df84c": {
+  "answer": {
+   "reply": "d2ea68ec3b0ffae8",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unmatched_name_clause.py::test_a_sheet_component_in_another_code_page_adds_the_clause[api]",
+   "tests/test_unmatched_name_clause.py::test_a_sheet_component_in_another_code_page_adds_the_clause[dispatch]"
   ]
  },
  "b992eb3bec2e3e6d": {

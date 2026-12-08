@@ -327,8 +327,12 @@ written in another code page is spelled otherwise. Every reply of `inspect`,
 states the reading once in `observations`, in the words of
 `encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
 (kind `provenance`) where observations are objects, as a string where they are
-strings. A name that matches nothing in such a file is refused with the names
-as read.
+strings. A refusal of a name the caller gives that holds a character outside
+ASCII and matches nothing in such a file, or in a results header read the
+same way, keeps its own text (its route, any "Did you mean" and the names as
+read) and adds that the name may be spelled otherwise here
+(`encoding.unmatched_name_note`). An ASCII name reads the same in every code
+page, so its refusal is the one an ASCII file gives.
 
 **Findings shape** (lint, layout, quality):
 `{rule_id, severity, ok, evidence, at {file, line? | x, y?}, subject}`. `at`
