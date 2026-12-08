@@ -165,8 +165,10 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         "Propagation delay between an edge on one signal and an edge on another."
     ),
     ("analyze_results", "transient_response"): (
-        "Step response (overshoot, settling time, final value) or load-disturbance "
-        "response (deviation, recovery time) of a transient signal."
+        "Step response (overshoot, settling time, final value) or disturbance "
+        "response (deviation from the level before the event, settling and recovery "
+        "times from the event) of a transient signal. The event is 'event_time', or "
+        "the first edge of the 'input' trace (the source that steps)."
     ),
     ("analyze_results", "thd"): (
         "Total harmonic distortion of a transient signal, as a percentage and in "
