@@ -795,11 +795,19 @@ class TestOpenWindows:
 
         monkeypatch.setattr(psutil.Process, "name", named)
         monkeypatch.setattr(psutil.Process, "cmdline", reading)
-        waiting = [sys.executable, "-c", "import sys; sys.stdin.read()"]
+        # The child says when it runs this code: a framework Python on macOS
+        # starts as one program and goes on as another, so its name is read
+        # only once it is the program that stays.
+        waiting = [sys.executable, "-c", "import sys; print(flush=True); sys.stdin.read()"]
         with (
-            subprocess.Popen(waiting, stdin=subprocess.PIPE) as window,
-            subprocess.Popen([*waiting, "-b"], stdin=subprocess.PIPE) as batch,
+            subprocess.Popen(waiting, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as window,
+            subprocess.Popen(
+                [*waiting, "-b"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            ) as batch,
         ):
+            for started in (window, batch):
+                assert started.stdout is not None
+                started.stdout.readline()
             name = psutil.Process(window.pid).name()
             found = possible_windows(("elsewhere.exe", name.swapcase()))
             assert window.pid in found
