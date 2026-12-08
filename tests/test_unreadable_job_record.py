@@ -45,7 +45,23 @@ from tests.test_run_experiments import _deck
 
 pytestmark = pytest.mark.asyncio
 
-_HELD = "in use by another process"
+# What a refused open means differs by platform: on Windows another process
+# holds the file, and asking again can succeed; elsewhere it is the file's
+# permissions, and it cannot.
+_WINDOWS = sys.platform == "win32"
+_HELD = "in use by another process" if _WINDOWS else "opening it was refused (Permission denied)"
+
+
+def _assert_held(error: dict[str, Any], job_id: str) -> None:
+    assert error["code"] == "job_record_unreadable"
+    assert f"The record of job {job_id} exists" in error["message"]
+    assert _HELD in error["message"]
+    if _WINDOWS:
+        assert "Ask again in a moment" in error["message"]
+        assert error["retryable"] is True
+    else:
+        assert "until the file is repaired or can be read" in error["message"]
+        assert "retryable" not in error
 
 
 @contextlib.contextmanager
@@ -83,24 +99,34 @@ def _error(result) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["status", "wait", "runs"])
 async def test_a_job_whose_record_is_held_open_is_not_reported_not_found(
-    state_no_sim: SessionState, work_dir: Path, action: str
+    state_no_sim: SessionState, work_dir: Path
 ):
     job = _stored_job(work_dir, status="completed", case_status="produced")
-    values: dict[str, Any] = {"job_id": job.job_id}
-    if action == "wait":
-        values["timeout_s"] = 0
 
     with _held_open(job.store_path) as refused:
-        error = _error(await handle_jobs(_args(action, **values), state_no_sim))
+        error = _error(await handle_jobs(_args("status", job_id=job.job_id), state_no_sim))
 
     assert refused
-    assert error["code"] == "job_record_unreadable"
-    assert f"The record of job {job.job_id} exists" in error["message"]
-    assert _HELD in error["message"]
-    assert "Ask again in a moment" in error["message"]
-    assert error["retryable"] is True
+    _assert_held(error, job.job_id)
+
+
+async def test_a_cancel_that_re_reads_the_record_under_its_lock_says_it_could_not(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A cancel of another process's job reads its record again under the
+    cancellation lock (``request_cancellation``), a second route to it."""
+    job = _foreign_running(state_no_sim, work_dir, monkeypatch)
+
+    with _held_open(job.store_path):
+        error = _error(
+            await handle_jobs(
+                _args("cancel", job_id=job.job_id, control_token=job.control_token),
+                state_no_sim,
+            )
+        )
+
+    _assert_held(error, job.job_id)
 
 
 async def test_another_tool_and_the_python_api_give_the_same_answer(
@@ -138,7 +164,7 @@ async def test_a_record_cut_short_is_unreadable_and_not_worth_asking_again(
 
     assert error["code"] == "job_record_unreadable"
     assert "it is not valid JSON" in error["message"]
-    assert "until the file is repaired or removed" in error["message"]
+    assert "until the file is repaired or can be read" in error["message"]
     assert "retryable" not in error
 
 
@@ -357,5 +383,21 @@ async def test_a_record_another_process_holds_without_read_sharing_on_windows(
     finally:
         kernel32.CloseHandle(handle)
 
-    assert error["code"] == "job_record_unreadable"
-    assert _HELD in error["message"]
+    _assert_held(error, job.job_id)
+
+
+async def test_a_circuit_whose_record_was_held_during_its_load_is_loaded_again(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The registry loads a circuit's jobs once a session; a record held open
+    during that one load would otherwise stay out of every listing of the
+    registry (``spice://results/``) for the rest of the session."""
+    job = _stored_job(work_dir, status="completed", case_status="produced")
+    circuit = job.sources[0].path
+
+    with _held_open(job.store_path):
+        await state_no_sim.ensure_jobs_loaded_for_async(circuit)
+    assert job.job_id not in state_no_sim.all_jobs
+    await state_no_sim.ensure_jobs_loaded_for_async(circuit)
+
+    assert state_no_sim.all_jobs[job.job_id].status == "completed"

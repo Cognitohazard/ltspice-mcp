@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ from ltspice_mcp.lib.experiment_types import ExperimentCase, ManifestEntry, Sour
 from ltspice_mcp.lib.recovery_journal import load_journal
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
 from ltspice_mcp.lib.simulator_build import executable_identity
-from ltspice_mcp.lib.store import Store
+from ltspice_mcp.lib.store import STORE_VERSION, Store
 from tests.conftest import needs_controlled_startup
 from tests.test_resume_surface import _DECK, _state
 
@@ -161,6 +162,24 @@ async def test_corrupt_prelaunch_record_is_not_replaced_by_old_snapshot(work_dir
         await runner._durable_barrier(request)
     assert error.value.code == "recovery_record_missing"
     assert admitted.job.store_path.read_text(encoding="utf-8") == "{broken"
+    assert stages == [admitted.job.job_id]
+
+
+async def test_a_refused_record_is_not_replaced_by_its_candidate(work_dir):
+    """A record this build refuses reads as no job of its id to every other
+    reader; recovery still holds it as evidence and keeps the older
+    candidate out of its place."""
+    runner, request, stages = request_for(work_dir)
+    admitted = await runner._durable_barrier(request)
+    record = admitted.job.store_path
+    data = json.loads(record.read_text(encoding="utf-8"))
+    data["store_version"] = STORE_VERSION + 1
+    refused = json.dumps(data)
+    record.write_text(refused, encoding="utf-8")
+    with pytest.raises(RecoveryError) as error:
+        await runner._durable_barrier(request)
+    assert error.value.code == "recovery_record_missing"
+    assert record.read_text(encoding="utf-8") == refused
     assert stages == [admitted.job.job_id]
 
 

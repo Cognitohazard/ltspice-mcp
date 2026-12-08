@@ -406,7 +406,7 @@ class JobRecordUnreadableError(ResultError):
         advice = (
             "Ask again in a moment."
             if transient
-            else "It stays unreadable until the file is repaired or removed."
+            else "It stays unreadable until the file is repaired or can be read."
         )
         super().__init__(
             f"The record of job {job_id} exists but could not be read: {reason}. {advice}"
@@ -562,7 +562,7 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
     JobRecordUnreadableError: (
         "The job exists. A record another process held open reads again in a "
         'moment: send the same call again, or jobs with action:"status" and this '
-        "job_id; a damaged record does not."
+        "job_id. A damaged or refused record stays unreadable until repaired."
     ),
     ResultFileNotFoundError: (
         "Check the file's name and folder against the path the message gives, "

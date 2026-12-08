@@ -816,6 +816,10 @@ class ExperimentRunner(RunnerBase):
             barrier = await self._durable_barrier(request)
             try:
                 await self.start_committed(request, barrier, receipt_ready)
+            except JobRecordUnreadableError:
+                # A replay whose job's record could not be read: answered as
+                # every replay that meets it is (``resolve_recorded_job``).
+                raise
             except Exception as exc:
                 raise SubmissionCommitted(
                     request.request_id,

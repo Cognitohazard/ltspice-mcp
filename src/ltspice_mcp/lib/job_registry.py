@@ -628,19 +628,21 @@ class JobRegistry:
     def _read_persisted_jobs(
         self,
         resolved: Path,
-    ) -> tuple[list, list] | None:
+    ) -> tuple[list, list, list] | None:
         """File-read half of the load — offloadable (touches no registry state).
 
-        A record that cannot be read now is left out of the preload: nothing
-        here answers a caller, and resolving its id reads it again and says so.
+        A record that cannot be read now is not loaded, and the circuit's claim
+        is given back (``_apply_read``), so a later call loads the circuit
+        again rather than leaving that job out of every listing of the
+        registry for the rest of the session.
         """
         try:
             from ltspice_mcp.lib import experiment_store
 
-            jobs, observations, _unreadable = experiment_store.load_jobs_for_circuit(
+            jobs, observations, unreadable = experiment_store.load_jobs_for_circuit(
                 resolved, self.working_dir
             )
-            return jobs, observations
+            return jobs, observations, unreadable
         except Exception as e:
             logger.warning("Failed to load persisted jobs for %s: %s", resolved, e)
             return None
@@ -658,9 +660,7 @@ class JobRegistry:
         resolved = self._claim_circuit_load(circuit_path)
         if resolved is None:
             return
-        loaded = self._read_persisted_jobs(resolved)
-        if loaded is not None:
-            self._apply_loaded_jobs(*loaded)
+        self._apply_read(resolved, self._read_persisted_jobs(resolved))
 
     async def ensure_loaded_for_async(self, circuit_path: Path) -> None:
         """Loop-safe ``ensure_loaded_for``: offload the read, apply on the loop.
@@ -676,8 +676,7 @@ class JobRegistry:
         applied = False
         try:
             loaded = await asyncio.to_thread(self._read_persisted_jobs, resolved)
-            if loaded is not None:
-                self._apply_loaded_jobs(*loaded)
+            self._apply_read(resolved, loaded)
             applied = True
         finally:
             # The claim goes in before the cancellable read; if that read is
@@ -687,6 +686,16 @@ class JobRegistry:
             # the claim, matching the sync path.
             if not applied:
                 self._loaded_circuits.discard(resolved)
+
+    def _apply_read(self, resolved: Path, loaded: tuple[list, list, list] | None) -> None:
+        """Apply a circuit's read; give its claim back when a record of it
+        could not be read now, so the next call reads the circuit again."""
+        if loaded is None:
+            return
+        jobs, observations, unreadable = loaded
+        self._apply_loaded_jobs(jobs, observations)
+        if unreadable:
+            self._loaded_circuits.discard(resolved)
 
     def _apply_loaded_jobs(
         self,

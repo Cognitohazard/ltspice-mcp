@@ -219,7 +219,13 @@ def _load_attempt(journal: RecoveryJournal, entry: JournalEntry, store: Store) -
             "recovery_record_missing", f"Recorded attempt cannot be loaded: {exc}"
         ) from exc
     if job is None:
-        if entry.phase != "prepared":
+        # None with a file there is a record this build refuses (an unread
+        # store version, a refused claim) or a dangling link: evidence too,
+        # which the store answers as no job of this id. Unlike every other
+        # reader, recovery must not put an older candidate in its place, so
+        # it asks about the file itself
+        # (``test_a_refused_record_is_not_replaced_by_its_candidate``).
+        if os.path.lexists(store.job_record(entry.job_id)) or entry.phase != "prepared":
             raise RecoveryError("recovery_record_missing", "Recorded attempt cannot be loaded")
         job = candidate_job(entry, store)
     recovery = _required_recovery(job)

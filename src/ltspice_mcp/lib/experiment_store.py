@@ -10,6 +10,7 @@ import contextlib
 import json
 import logging
 import secrets
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -766,7 +767,8 @@ def load_job_from_path(path: Path, working_dir: Path) -> ExperimentJob | None:
 
 
 def _unreadable(path: Path, reason: str, *, transient: bool = False) -> JobRecordUnreadableError:
-    logger.warning("Experiment record %s could not be read: %s", path, reason)
+    # Debug: the reason reaches the caller, and a wait re-reads the record.
+    logger.debug("Experiment record %s could not be read: %s", path, reason)
     return JobRecordUnreadableError(path.stem, reason, transient=transient)
 
 
@@ -784,13 +786,15 @@ def _read_job_record(path: Path) -> dict[str, Any] | None:
     except FileNotFoundError:
         return None
     except PermissionError as exc:
-        raise _unreadable(
-            path,
-            f"it is in use by another process ({exc.strerror or exc})",
-            transient=True,
-        ) from exc
+        if sys.platform == "win32":
+            # What Windows gives while another process holds the file without
+            # read sharing; the retries above outlast only a brief hold.
+            raise _unreadable(path, "it is in use by another process", transient=True) from exc
+        # Elsewhere access denied is the file's permissions, which asking
+        # again does not change.
+        raise _unreadable(path, f"opening it was refused ({exc.strerror or exc})") from exc
     except OSError as exc:
-        raise _unreadable(path, f"opening it failed ({exc})", transient=True) from exc
+        raise _unreadable(path, f"opening it failed ({exc})") from exc
     except UnicodeDecodeError as exc:
         raise _unreadable(path, f"it is not UTF-8 text ({exc})") from exc
     try:
