@@ -205,6 +205,9 @@ class TestEveryRoute:
         ``LTspiceWSL``); the reply holds the selector, whichever it is."""
         state = _state(config, builds)
         receipt = await terminal_experiment(state, _payload(deck, "platform", "ltspice:xvii"))
+        # The receipt comes back while the session still has record writes
+        # queued; on Windows an open of the record during one is refused.
+        await state.settled()
         path = store.Store(state.working_dir).job_record(receipt["job_id"])
         for class_name in ("LTspice", "LTspiceWSL"):
             data = json.loads(path.read_text())
@@ -212,6 +215,7 @@ class TestEveryRoute:
             path.write_text(json.dumps(data))
             fresh = _state(config, builds)
             status = await _jobs(fresh, action="status", job_id=receipt["job_id"])
+            await fresh.settled()
             assert status["simulator"] == "ltspice:xvii", (class_name, status)
 
 
@@ -252,13 +256,15 @@ def test_the_python_api_replies_name_the_selector_and_it_runs_the_same_executabl
 
         again = api.run_experiments(**_payload(deck, "by-api-again", receipt["simulator"]))
         assert again["simulator"] == selector
-        first, rerun = (
-            json.loads(store.Store(state.working_dir).job_record(job).read_text())
-            for job in (receipt["job_id"], again["job_id"])
-        )
-        assert rerun["simulator_executable"] == first["simulator_executable"]
     finally:
         api.close()
+    # Read the records once ``close`` has drained the session's queued writes
+    # of them: on Windows an open of a record during one is refused.
+    first, rerun = (
+        json.loads(store.Store(state.working_dir).job_record(job).read_text())
+        for job in (receipt["job_id"], again["job_id"])
+    )
+    assert rerun["simulator_executable"] == first["simulator_executable"]
 
 
 # ---------------------------------------------------------------------------
