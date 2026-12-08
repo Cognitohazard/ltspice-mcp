@@ -27,6 +27,12 @@ listed under ``tied`` were opened from their sheet (``tests/_ltspice_window.py``
 which stands in for the window's frame and keeps the same file). A sheet whose
 text was replaced is listed under ``unsaved``: LTspice asks before closing one.
 
+A window marked ``ended`` is the file an LTspice that was ended left
+behind, naming a process id another program has taken since: the bridge
+lists it like any other window and cannot attach to it, as LTspice 26.1.1's
+was recorded doing. Every request this program is sent is written, one line
+each, beside the world (``calls_of``).
+
 ``silent_on`` names a tool this program stops answering at, for the tests of a
 bridge that hangs. As it stops it writes that tool's name beside the world
 (``silence_of``), so a test can tell that every request before it was answered
@@ -77,6 +83,11 @@ def own_desktop() -> str:
     desktop = user.GetThreadDesktop(kernel.GetCurrentThreadId())
     user.GetUserObjectInformationW(desktop, 2, name, ctypes.sizeof(name), None)
     return name.value
+
+
+def calls_of(world: Path) -> Path:
+    """Where this program, run against ``world``, writes each request it is sent."""
+    return world.with_name(f"{world.stem}.calls")
 
 
 def silence_of(world: Path) -> Path:
@@ -130,7 +141,7 @@ class Bridge:
 
     def _window(self) -> dict[str, Any]:
         """The window this session is attached to, or the newest if it has none yet."""
-        windows = self._windows()
+        windows = [window for window in self._windows() if not window.get("ended")]
         if self._attached is None and not self._was_attached and windows:
             self._attached = windows[-1]["pid"]
             self._was_attached = True
@@ -160,6 +171,11 @@ class Bridge:
         }
 
     def _attach(self, pid: int | None) -> dict[str, Any]:
+        if any(window["pid"] == pid and window.get("ended") for window in self._windows()):
+            # Nothing answers at its port, and the session is left with no LTspice.
+            self._attached = None
+            self._was_attached = True
+            raise _Refused(json.dumps({"attachedPid": 0, "ok": False, "port": 0}, indent=2))
         if not any(window["pid"] == pid for window in self._windows()):
             raise _Refused(
                 json.dumps({"error": "no live LTspice instance with that pid", "ok": False})
@@ -294,9 +310,12 @@ class Bridge:
 
 
 def main() -> int:
-    bridge = Bridge(Path(sys.argv[1]))
+    world = Path(sys.argv[1])
+    bridge = Bridge(world)
     for line in sys.stdin.buffer:
         request = json.loads(line)
+        with calls_of(world).open("ab") as calls:
+            calls.write(line.rstrip(b"\r\n") + b"\n")
         if "id" not in request:
             continue
         reply: dict[str, Any] = {"jsonrpc": "2.0", "id": request["id"]}

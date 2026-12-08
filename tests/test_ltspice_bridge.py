@@ -10,10 +10,13 @@ same recording, so a test that passes against it passes for a recorded reason.
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import psutil
 import pytest
 
 from ltspice_mcp.lib import hidden_desktop, ltspice_bridge, ltspice_window, windows_job
@@ -33,6 +36,7 @@ from ltspice_mcp.lib.ltspice_window import (
     WindowsUnavailable,
     WindowUpdate,
     content_difference,
+    possible_windows,
     sheet_content,
 )
 from ltspice_mcp.lib.ltspice_windows import start_in_view
@@ -42,9 +46,11 @@ from tests._ltspice_window import (
     a_window,
     fake_command,
     read_world,
+    stand_in,
     write_world,
 )
 from tests.conftest import LIVENESS_S
+from tests.fake_ltspice_bridge import calls_of
 from tests.ltspice_bridge_recorder import (
     FIXTURES,
     INPUTS,
@@ -115,6 +121,13 @@ class TestRecording:
             # What OpenWindows relies on when it starts LTspice.
             "an LTspice started with no document is offered to the bridge as a window": True,
             "it has no document open and none in front": [[], None],
+            # What OpenWindows keeps from being taken for a window: the file
+            # of one that was ended outlives it (the bridge lists it again
+            # once another program has its process id; the conversation).
+            "an LTspice that was ended leaves its file behind, and is not listed": True,
+            # Nor is one running a deck in batch mode, as the server's runs do.
+            "asked until the run ended, the bridge never listed it, and it left no file "
+            "for the bridge": [True, True, True],
             "the window then reads back exactly what it was given": True,
             "the file is as it was": True,
             "after the file is rewritten the window still holds its own copy": True,
@@ -366,7 +379,19 @@ def test_the_stand_in_answers_as_ltspice_was_recorded_answering(build: str, tmp_
     steps = [
         step for step in load_conversation(FIXTURES / build) if step.get("call") in SERVER_CALLS
     ]
-    # The recorder's three stretches: nothing running, a window, the window gone.
+    # The recorder's five stretches: nothing running, an ended LTspice whose
+    # process id another program has, an LTspice running a deck in batch mode,
+    # a window, the window gone.
+    first_ended = next(
+        i
+        for i, step in enumerate(steps)
+        if step["note"] == "an ended LTspice whose process id another program has"
+    )
+    first_batch = next(
+        i
+        for i, step in enumerate(steps)
+        if step["note"] == "an LTspice running a deck in batch mode"
+    )
     first_with_window = next(
         i for i, step in enumerate(steps) if step["note"] == "one window is open"
     )
@@ -387,7 +412,15 @@ def test_the_stand_in_answers_as_ltspice_was_recorded_answering(build: str, tmp_
 
     write_world(world, [])
     with BridgeSession(fake_command(world), timeout=LIVENESS_S) as session:
-        for step in steps[:first_with_window]:
+        for step in steps[:first_ended]:
+            replay(session, step)
+    write_world(world, [{**window, "designs": {}, "ended": True}])
+    with BridgeSession(fake_command(world), timeout=LIVENESS_S) as session:
+        for step in steps[first_ended:first_batch]:
+            replay(session, step)
+    write_world(world, [])
+    with BridgeSession(fake_command(world), timeout=LIVENESS_S) as session:
+        for step in steps[first_batch:first_with_window]:
             replay(session, step)
     results = [f"{NEUTRAL_DIR}\\older_version.raw", f"{NEUTRAL_DIR}\\runs\\one\\run.raw"]
     write_world(world, [window], results=results, files=files)
@@ -572,7 +605,7 @@ class TestOpenWindows:
                 {"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n", str(other): "A\n"}},
             ],
         )
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         assert windows.holding(sheet) == [
             OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
         ]
@@ -585,7 +618,7 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         spelled = str(sheet).upper().replace("\\", "/")
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {spelled: "B\n"}}])
-        held = OpenWindows(fake_command(world), timeout=LIVENESS_S).holding(sheet)
+        held = stand_in(world, timeout=LIVENESS_S).holding(sheet)
         assert [found.path for found in held] == [spelled]
 
     def test_it_lists_every_document_and_reads_only_the_ones_asked_for(self, tmp_path: Path):
@@ -603,7 +636,7 @@ class TestOpenWindows:
                 {"pid": 9, "version": "26.1.1", "designs": {}},
             ],
         )
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         count, designs = windows.designs(lambda spelled: spelled.endswith(".asc"))
         assert count == 2
         assert designs == [
@@ -631,7 +664,7 @@ class TestOpenWindows:
         sheet = tmp_path / "amp.asc"
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         assert windows.show_each(windows.holding(sheet), "C\n") == [WindowUpdate()]
         assert read_world(world)["windows"][0]["designs"][str(sheet)] == "C\n"
 
@@ -639,12 +672,171 @@ class TestOpenWindows:
         sheet = tmp_path / "amp.asc"
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
-        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S)
+        windows = stand_in(world, timeout=LIVENESS_S)
         held = windows.holding(sheet)
         write_world(world, [])
         assert windows.show_each(held, "C\n") == [
             WindowUpdate("no live LTspice instance with that pid")
         ]
+
+    def test_with_no_ltspice_running_no_bridge_is_started(self, tmp_path: Path):
+        """A window is an LTspice program. With none running, each question is
+        answered without the bridge, which spends seconds on the file an ended
+        LTspice left behind once another program has its process id."""
+        sheet = tmp_path / "amp.asc"
+        world = tmp_path / "world.json"
+        write_world(world, [{"pid": 7, "version": "26.1.1", "designs": {}, "ended": True}])
+        windows = stand_in(world, timeout=LIVENESS_S)
+        assert windows.holding(sheet) == []
+        assert windows.designs() == (0, [])
+        with pytest.raises(
+            NoWindow, match=r"^no LTspice window is open, and none is started for this$"
+        ):
+            windows.open_sheet(sheet)
+        assert not calls_of(world).exists()
+
+    def test_an_ended_ltspice_the_bridge_lists_is_not_taken_for_a_window(self, tmp_path: Path):
+        """Listed before the window, an ended LTspice would be asked first, and
+        its refusal would hide the window's answer from every reader."""
+        sheet = tmp_path / "amp.asc"
+        world = tmp_path / "world.json"
+        write_world(
+            world,
+            [
+                {"pid": 7, "version": "26.1.1", "designs": {}, "ended": True},
+                {"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}},
+            ],
+        )
+        windows = stand_in(world, timeout=LIVENESS_S)
+        assert windows.holding(sheet) == [
+            OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
+        ]
+        assert windows.designs() == (
+            1,
+            [OpenDesign(pid=8, version="26.1.1", path=str(sheet), active=True)],
+        )
+        assert windows.open_sheet(sheet).window.pid == 8
+        asked = [json.loads(line) for line in calls_of(world).read_text("utf-8").splitlines()]
+        attached = [
+            call["params"]["arguments"]["pid"]
+            for call in asked
+            if call.get("params", {}).get("name") == "attach"
+        ]
+        assert attached == [8, 8, 8]
+
+    def test_an_ltspice_that_ends_while_the_bridge_is_asked_is_not_taken_for_a_window(
+        self, tmp_path: Path
+    ):
+        """The programs running are read again once the bridge has listed the
+        instances: one read before would take the ended one for a window, and
+        its refusal would hide the other window's answer."""
+        sheet = tmp_path / "amp.asc"
+        world = tmp_path / "world.json"
+        write_world(
+            world,
+            [
+                {"pid": 7, "version": "26.1.1", "designs": {}, "ended": True},
+                {"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}},
+            ],
+        )
+        reads = [frozenset({7, 8}), frozenset({8})]
+        windows = OpenWindows(
+            fake_command(world),
+            timeout=LIVENESS_S,
+            running=lambda: reads.pop(0) if len(reads) > 1 else reads[0],
+        )
+        assert windows.holding(sheet) == [
+            OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
+        ]
+        assert reads == [frozenset({8})]
+
+    def test_programs_that_cannot_be_listed_are_a_question_the_bridge_cannot_answer(
+        self, tmp_path: Path
+    ):
+        world = tmp_path / "world.json"
+        write_world(world, [])
+
+        def unreadable() -> frozenset[int]:
+            raise psutil.AccessDenied(pid=4)
+
+        windows = OpenWindows(fake_command(world), timeout=LIVENESS_S, running=unreadable)
+        with pytest.raises(
+            BridgeError, match=r"^the programs running here could not be listed \("
+        ):
+            windows.holding(tmp_path / "amp.asc")
+        assert not calls_of(world).exists()
+
+    def test_a_program_running_a_deck_in_batch_mode_cannot_be_a_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The bridge did not list an LTspice running with ``-b`` (recorded). A
+        program's name is matched as Windows compares the names of files, and
+        no other program has its arguments read: that read can take a second
+        of a process that is starting or exiting."""
+        read: list[str] = []
+        names: dict[int, str] = {}
+        naming: list[bool] = []
+        name_of, cmdline = psutil.Process.name, psutil.Process.cmdline
+
+        def named(process: psutil.Process) -> str:
+            # On Linux psutil reads a long name from the arguments itself;
+            # that read is part of reading the name, not the scan's.
+            naming.append(True)
+            try:
+                names[process.pid] = name_of(process)
+            finally:
+                naming.pop()
+            return names[process.pid]
+
+        def reading(process: psutil.Process) -> list[str]:
+            if not naming:
+                read.append(names.get(process.pid, "a process not named first"))
+            return cmdline(process)
+
+        monkeypatch.setattr(psutil.Process, "name", named)
+        monkeypatch.setattr(psutil.Process, "cmdline", reading)
+        # The child says when it runs this code: a framework Python on macOS
+        # starts as one program and goes on as another, so its name is read
+        # only once it is the program that stays.
+        waiting = [sys.executable, "-c", "import sys; print(flush=True); sys.stdin.read()"]
+        with (
+            subprocess.Popen(waiting, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as window,
+            subprocess.Popen(
+                [*waiting, "-b"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            ) as batch,
+        ):
+            for started in (window, batch):
+                assert started.stdout is not None
+                started.stdout.readline()
+            name = psutil.Process(window.pid).name()
+            found = possible_windows(("elsewhere.exe", name.swapcase()))
+            assert window.pid in found
+            assert batch.pid not in found
+            assert read and {each.casefold() for each in read} == {name.casefold()}
+            read.clear()
+            assert window.pid not in possible_windows((f"not-{name}",))
+            assert read == []
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="the bridge is a Windows program")
+    def test_a_window_of_an_ltspice_given_by_another_name_is_asked_about(self, tmp_path: Path):
+        """A configured LTspice whose program has another name can be a
+        window. This test's own program stands in for it: with the bridge
+        beside it, the bridge is started (and fails, being empty); with no
+        program of the names it knows running, it is not."""
+        own = psutil.Process().name()
+        if possible_windows():
+            pytest.skip("an LTspice runs on this machine")
+        (tmp_path / BRIDGE_NAME).write_bytes(b"")
+        (tmp_path / "default").mkdir()
+        (tmp_path / "default" / BRIDGE_NAME).write_bytes(b"")
+        sheet = tmp_path / "amp.asc"
+        unnamed = OpenWindows.detect([str(tmp_path / "default" / "LTspice.exe")])
+        assert unnamed.holding(sheet) == []
+        named = OpenWindows.detect(
+            [str(tmp_path / "default" / "LTspice.exe"), str(tmp_path / own)]
+        )
+        with pytest.raises(BridgeError, match=r"could not be started"):
+            named.holding(sheet)
 
     def test_the_setting_turns_it_off(self):
         windows = OpenWindows.detect(["C:\\anywhere\\LTspice.exe"], enabled=False)
@@ -674,7 +866,7 @@ class TestStartingLtspice:
     window is open; these go through the one that opens a results file."""
 
     def windows(self, world: Path, start: FakeStart | None) -> OpenWindows:
-        return OpenWindows(fake_command(world), timeout=LIVENESS_S, start=start)
+        return stand_in(world, timeout=LIVENESS_S, start=start)
 
     def results(self, tmp_path: Path) -> Path:
         results = tmp_path / "run.raw"
@@ -695,6 +887,17 @@ class TestStartingLtspice:
         (window,) = read_world(world)["windows"]
         assert window["shown"] == [str(tmp_path / "run.raw")]
         assert window["designs"] == {}
+
+    def test_an_ended_ltspice_the_bridge_lists_is_no_window_to_show_in(self, tmp_path: Path):
+        """Taken for a window, it would be shown in, and its refusal would stop
+        the showing instead of LTspice being started for it."""
+        world = tmp_path / "world.json"
+        write_world(world, [a_window(pid=7, ended=True)])
+        start = FakeStart(world)
+        shown = self.windows(world, start).show_results(self.results(tmp_path))
+        assert shown.started
+        assert shown.window.pid == STARTED_PID
+        assert start.calls == 1
 
     @pytest.mark.parametrize("build", BUILDS)
     def test_the_stand_in_start_leaves_what_a_started_ltspice_was_recorded_leaving(

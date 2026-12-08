@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,27 @@ def a_window(designs: dict[str, str] | None = None, **entry: Any) -> dict[str, A
     return {"pid": PID, "version": VERSION, "designs": designs or {}, **entry}
 
 
+def running_in(world: Path) -> Callable[[], frozenset[int]]:
+    """The processes of ``world`` that can be an LTspice window, read when
+    asked, as ``possible_windows`` reads them: each window but an ``ended``
+    one, and each process it lists under ``processes``, an LTspice the bridge
+    does not list as a window (one still coming up)."""
+
+    def running() -> frozenset[int]:
+        found = read_world(world)
+        return frozenset(
+            [window["pid"] for window in found["windows"] if not window.get("ended")]
+            + found.get("processes", [])
+        )
+
+    return running
+
+
+def stand_in(world: Path, **options: Any) -> OpenWindows:
+    """``OpenWindows`` reaching the windows of ``world`` through the stand-in bridge."""
+    return OpenWindows(fake_command(world), running=running_in(world), **options)
+
+
 def put_windows(
     state: SessionState,
     world: Path,
@@ -67,9 +89,7 @@ def put_windows(
     Without a ``start``, LTspice is never started, as with the setting off.
     """
     write_world(world, windows, **extra)
-    state.open_windows = OpenWindows(
-        fake_command(world), timeout=timeout, frame=FakeFrame(world), start=start
-    )
+    state.open_windows = stand_in(world, timeout=timeout, frame=FakeFrame(world), start=start)
 
 
 class FakeStart:
@@ -77,7 +97,7 @@ class FakeStart:
     the world, as an LTspice started with no document was recorded appearing.
 
     ``calls`` counts the starts. With ``opens_window`` false the program starts
-    and never offers a window; with an ``error`` it cannot be started.
+    and runs, and never offers a window; with an ``error`` it cannot be started.
     """
 
     def __init__(
@@ -92,10 +112,12 @@ class FakeStart:
         self.calls += 1
         if self._error is not None:
             raise self._error
+        world = read_world(self._world)
         if self._opens_window:
-            world = read_world(self._world)
             world["windows"].append(a_window(pid=STARTED_PID))
-            self._world.write_text(json.dumps(world), encoding="utf-8")
+        else:
+            world["processes"] = [*world.get("processes", []), STARTED_PID]
+        self._world.write_text(json.dumps(world), encoding="utf-8")
 
 
 def _name(path: str) -> str:

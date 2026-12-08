@@ -634,7 +634,7 @@ class TestScopedKill:
         xvii_job, lt24_job = "exp_dut_1790000000_ab12cd34", "exp_dut_1790000001_cd34ef56"
         xvii = _FakeProc(11, "XVIIx64.exe", [str(builds["xvii"]), "-Run", "-b", f"{xvii_job}.net"])
         lt24 = _FakeProc(12, "LTspice.exe", [str(builds["lt24"]), "-Run", "-b", f"{lt24_job}.net"])
-        monkeypatch.setattr(proc_kill, "_running_processes", lambda attrs: iter([xvii, lt24]))
+        monkeypatch.setattr(proc_kill, "running_processes", lambda attrs: iter([xvii, lt24]))
 
         # spicelib names the process after the executable's file, and on macOS
         # also after its stem (``Simulator.guess_process_name``).

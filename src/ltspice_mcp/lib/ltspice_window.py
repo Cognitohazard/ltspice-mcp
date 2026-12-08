@@ -59,14 +59,17 @@ import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
+import psutil
+
 from ltspice_mcp.lib.encoding import decode_spice_bytes, decode_windows_1252
 from ltspice_mcp.lib.ltspice_bridge import (
     DEFAULT_TIMEOUT_S,
+    LTSPICE_PROGRAM,
     BridgeError,
     BridgeSession,
     Instance,
@@ -74,6 +77,7 @@ from ltspice_mcp.lib.ltspice_bridge import (
 )
 from ltspice_mcp.lib.ltspice_frame import SAVE, VISIBLE_TRACES, LtspiceFrame, SaveQuestion
 from ltspice_mcp.lib.ltspice_windows import start_in_view
+from ltspice_mcp.lib.proc_kill import running_processes
 
 # The lines that say how a sheet is stored and how far it extends, which
 # LTspice writes for itself whatever the file said.
@@ -84,6 +88,8 @@ _MICRO_SIGNS = str.maketrans({"µ": "u", "μ": "u"})
 _TEXT_GRID = 8
 _WINDOW = "gui"
 _NO_WINDOW = "no LTspice window is open, and none is started for this"
+_BATCH = "-b"
+"""The argument that makes LTspice run a deck in batch mode, with no window."""
 _STARTED_S = 20.0
 """How long a started LTspice is given to offer its window to the bridge. It
 takes a second or two; this is a cap on one that never does."""
@@ -374,13 +380,41 @@ def _same_file(ours: Path, theirs: str) -> bool:
     return os.path.normcase(os.path.abspath(theirs)) == os.path.normcase(os.path.abspath(ours))
 
 
+def possible_windows(programs: Collection[str] = (LTSPICE_PROGRAM,)) -> frozenset[int]:
+    """The process id of every process running here that can be an LTspice
+    window: its program is named one of ``programs``, matched as Windows
+    matches file names, and it is not running a deck in batch mode (``-b``
+    among its arguments), which the bridge did not list (recorded). One whose
+    arguments cannot be read is counted.
+
+    Only a process of such a name has its arguments read: reading them can
+    take a second of a process that is starting or exiting.
+    """
+    wanted = {program.casefold() for program in programs}
+    found: set[int] = set()
+    for process in running_processes(("name",)):
+        if (process.info["name"] or "").casefold() not in wanted:
+            continue
+        try:
+            arguments = process.cmdline()
+        except (psutil.AccessDenied, psutil.ZombieProcess):
+            arguments = []
+        except psutil.NoSuchProcess:
+            continue
+        if _BATCH not in arguments:
+            found.add(process.pid)
+    return frozenset(found)
+
+
 class OpenWindows:
     """The LTspice windows on this machine, as far as the bridge shows them.
 
     ``available`` is False where there is no bridge to ask, and every method
     then raises ``WindowsUnavailable``. ``unavailable`` says why, for
     ``inspect``'s ``capabilities`` query. ``start`` starts LTspice where a person
-    can see it; without one, none is ever started.
+    can see it; without one, none is ever started. ``running`` gives the
+    process ids of the programs running here that can be an LTspice window,
+    by default ``possible_windows``.
     """
 
     def __init__(
@@ -391,12 +425,14 @@ class OpenWindows:
         timeout: float = DEFAULT_TIMEOUT_S,
         frame: LtspiceFrame | None = None,
         start: Callable[[], None] | None = None,
+        running: Callable[[], Collection[int]] | None = None,
     ) -> None:
         self._command = list(command) if command else None
         self.unavailable = None if self._command else (unavailable or "no bridge was found")
         self._timeout = timeout
         self._frame = frame or LtspiceFrame()
         self._start = start if self._command else None
+        self._running = running or possible_windows
 
     @property
     def starts_ltspice(self) -> bool:
@@ -423,11 +459,21 @@ class OpenWindows:
             return cls(None, unavailable="turned off by [schematic] sync_open_window")
         if sys.platform != "win32":
             return cls(None, unavailable="needs the server to run on Windows itself")
+        executables = list(executables)
+        # Any configured LTspice with a bridge beside it can be a window,
+        # whatever its program is named.
+        programs = frozenset(
+            {LTSPICE_PROGRAM, *(Path(each).name for each in executables if bridge_command(each))}
+        )
         for executable in executables:
             command = bridge_command(executable)
             if command is not None:
                 start = functools.partial(start_in_view, Path(executable))
-                return cls(command, start=start if start_ltspice else None)
+                return cls(
+                    command,
+                    start=start if start_ltspice else None,
+                    running=functools.partial(possible_windows, programs),
+                )
         return cls(
             None,
             unavailable="no detected LTspice has ltspice-mcp-bridge.exe beside it (LTspice 26.1 or later)",
@@ -450,10 +496,42 @@ class OpenWindows:
         assert self._command is not None
         return BridgeSession(self._command, timeout=self._timeout + waits)
 
-    @staticmethod
-    def _windows(session: BridgeSession) -> list[Instance]:
-        """The instances a person has open: never one a bridge started for itself."""
-        return [instance for instance in session.instances() if instance.mode == _WINDOW]
+    def _possible_windows(self) -> frozenset[int]:
+        """``running``'s answer. Not being able to list the programs running
+        here is a ``BridgeError``: whether a window is open cannot be said."""
+        try:
+            return frozenset(self._running())
+        except (psutil.Error, OSError) as error:
+            raise BridgeError(
+                f"the programs running here could not be listed ({error})"
+            ) from error
+
+    @contextlib.contextmanager
+    def _windows(self, waits: float = 0.0) -> Iterator[tuple[BridgeSession, list[Instance]]]:
+        """A bridge session, ended as ``_session`` ends one, and the windows
+        it finds: the instances a person has open.
+
+        Never an instance a bridge started for itself, and never one whose
+        process cannot be a window. The bridge lists an LTspice that has
+        ended once another program has its process id (recorded), so where
+        no process can be a window this raises ``NoWindow`` and starts no
+        bridge. The processes are read again once the bridge has answered,
+        for an LTspice that started or ended while it was asked.
+        """
+        self.check()
+        if not self._possible_windows():
+            raise NoWindow(_NO_WINDOW)
+        with self._session(waits) as session:
+            listed = session.instances()
+            running = self._possible_windows()
+            yield (
+                session,
+                [
+                    instance
+                    for instance in listed
+                    if instance.mode == _WINDOW and instance.pid in running
+                ],
+            )
 
     @staticmethod
     def _spelling(session: BridgeSession, path: Path) -> str | None:
@@ -474,20 +552,23 @@ class OpenWindows:
             if spelled is not None:
                 yield window, spelled
 
-    def _to_show_in(self, session: BridgeSession) -> list[Instance]:
-        """``_windows``, for a caller with something to show: raises ``NoWindow`` for none."""
-        windows = self._windows(session)
+    @staticmethod
+    def _to_show_in(windows: list[Instance]) -> list[Instance]:
+        """``windows``, for a caller with something to show: raises ``NoWindow`` for none."""
         if not windows:
             raise NoWindow(_NO_WINDOW)
         return windows
 
-    def _holder(self, session: BridgeSession, path: Path) -> tuple[Instance, str | None]:
-        """The window to show ``path`` in, and how it spells the path if it has it open.
+    def _holder(
+        self, session: BridgeSession, windows: list[Instance], path: Path
+    ) -> tuple[Instance, str | None]:
+        """The window of ``windows`` to show ``path`` in, and how it spells the
+        path if it has it open.
 
         The first window that has the file open, else the first window and
         None; the session is left attached to it. Raises ``NoWindow`` for none.
         """
-        windows = self._to_show_in(session)
+        windows = self._to_show_in(windows)
         for window, spelled in self._having(session, windows, path):
             return window, spelled
         if len(windows) > 1:
@@ -515,8 +596,8 @@ class OpenWindows:
 
         def offered() -> bool:
             # A bridge asked while LTspice is still coming up may not answer.
-            with contextlib.suppress(BridgeError), self._session() as session:
-                return bool(self._windows(session))
+            with contextlib.suppress(BridgeError), self._windows() as (_session, windows):
+                return bool(windows)
             return False
 
         if not _within(_STARTED_S, 0.5, offered):
@@ -531,11 +612,14 @@ class OpenWindows:
         Blocks for the bridge's answer. Raises ``BridgeError`` when the bridge
         cannot say, which is not the same answer as "no window has it".
         """
-        with self._session() as session:
-            return [
-                OpenSheet(window.pid, window.version, spelled, session.design_text(spelled))
-                for window, spelled in self._having(session, self._windows(session), path)
-            ]
+        try:
+            with self._windows() as (session, windows):
+                return [
+                    OpenSheet(window.pid, window.version, spelled, session.design_text(spelled))
+                    for window, spelled in self._having(session, windows, path)
+                ]
+        except NoWindow:
+            return []
 
     def designs(
         self, wants_text: Callable[[str], bool] = lambda _path: False
@@ -548,22 +632,24 @@ class OpenWindows:
         cannot say.
         """
         found: list[OpenDesign] = []
-        with self._session() as session:
-            windows = self._windows(session)
-            for window in windows:
-                session.attach(window.pid)
-                in_front = session.active_design()
-                found += [
-                    OpenDesign(
-                        pid=window.pid,
-                        version=window.version,
-                        path=spelled,
-                        active=in_front is not None and _same_file(Path(in_front), spelled),
-                        text=session.design_text(spelled) if wants_text(spelled) else None,
-                    )
-                    for spelled in session.open_designs()
-                ]
-        return len(windows), found
+        try:
+            with self._windows() as (session, windows):
+                for window in windows:
+                    session.attach(window.pid)
+                    in_front = session.active_design()
+                    found += [
+                        OpenDesign(
+                            pid=window.pid,
+                            version=window.version,
+                            path=spelled,
+                            active=in_front is not None and _same_file(Path(in_front), spelled),
+                            text=session.design_text(spelled) if wants_text(spelled) else None,
+                        )
+                        for spelled in session.open_designs()
+                    ]
+                return len(windows), found
+        except NoWindow:
+            return 0, []
 
     def open_sheet(self, path: Path) -> Shown:
         """Open a sheet or netlist in an LTspice window and put it in front.
@@ -577,8 +663,8 @@ class OpenWindows:
         """
 
         def show() -> Shown:
-            with self._session() as session:
-                window, spelled = self._holder(session, path)
+            with self._windows() as (session, windows):
+                window, spelled = self._holder(session, windows, path)
                 held = None
                 if spelled is None:
                     session.open_design(str(path))
@@ -602,8 +688,8 @@ class OpenWindows:
         """
 
         def show() -> Shown:
-            with self._session(waits=_CLOSED_S) as session:
-                window = self._to_show_in(session)[0]
+            with self._windows(waits=_CLOSED_S) as (session, windows):
+                window = self._to_show_in(windows)[0]
                 session.attach(window.pid)
                 reopened = self._close_results(session, window.pid, results)
                 session.show_results(str(results))
@@ -703,8 +789,8 @@ class OpenWindows:
 
     def _results_from_sheet(self, sheet: Path, place: Callable[[bool], None]) -> Shown:
         results = results_beside(sheet)
-        with self._session(waits=_CLOSED_S) as session:
-            window, spelled = self._holder(session, sheet)
+        with self._windows(waits=_CLOSED_S) as (session, windows):
+            window, spelled = self._holder(session, windows, sheet)
             held = None if spelled is None else session.design_text(spelled)
             reopened = self._close_results(session, window.pid, results)
         place(reopened)

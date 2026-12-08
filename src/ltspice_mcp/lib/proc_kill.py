@@ -97,7 +97,7 @@ def _names_run_deck(token: str, arg: str) -> bool:
     return any(folded.endswith(f"{token}{suffix}".casefold()) for suffix in RUN_DECK_SUFFIXES)
 
 
-def _running_processes(attrs: tuple[str, ...]) -> Iterator[psutil.Process]:
+def running_processes(attrs: tuple[str, ...]) -> Iterator[psutil.Process]:
     """Every running process, each a ``psutil.Process`` built now with its
     ``info`` read now (``attrs``; an unreadable one is None).
 
@@ -154,7 +154,7 @@ def kill_simulator_by_token(token: str, executable_names: Collection[str]) -> in
         return 0
     own = _own_descendant_pids()
     killed = 0
-    for proc in _running_processes(("name", "cmdline")):
+    for proc in running_processes(("name", "cmdline")):
         try:
             cmdline = proc.info.get("cmdline") or []
             if not any(token_in_argument(token, arg) for arg in cmdline):
@@ -310,7 +310,7 @@ def simulator_presence(token: str, executable_names: Collection[str]) -> Process
         return ProcessPresence.UNKNOWN
     unknown = False
     try:
-        for process in _running_processes(("name", "cmdline", "status")):
+        for process in running_processes(("name", "cmdline", "status")):
             try:
                 if process.info.get("status") == psutil.STATUS_ZOMBIE:
                     continue
