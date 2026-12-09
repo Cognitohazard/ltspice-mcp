@@ -28,7 +28,7 @@ from ltspice_mcp.lib.asc_document import (
     window_read_past,
 )
 from ltspice_mcp.lib.connectivity import NamedNets, fold_case, nets_by_ltspice
-from ltspice_mcp.lib.encoding import decode_circuit_bytes
+from ltspice_mcp.lib.encoding import decode_circuit_bytes, unmatched_name_note
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
 from ltspice_mcp.lib.symbol_geometry import (
@@ -211,10 +211,16 @@ def references_named(reference: str, references: Iterable[str]) -> list[str]:
     return [name for name in given if fold_case(name) == key]
 
 
-def missing_part(reference: str, references: Iterable[str]) -> NetlistError:
-    """The refusal for a reference that names no part, naming the parts there are."""
+def missing_part(
+    reference: str, references: Iterable[str], sheet_path: str | Path | None
+) -> NetlistError:
+    """The refusal for a reference that names no part, naming the parts there
+    are, and what a reading of the sheet at ``sheet_path`` as 8-bit text adds
+    (``encoding.unmatched_name_note``); None for a sheet read from no file."""
     available = sorted({name for name in references if name})
-    return NetlistError(f"Component '{reference}' not found. Available: {', '.join(available)}")
+    message = f"Component '{reference}' not found. Available: {', '.join(available)}"
+    note = unmatched_name_note(reference, [] if sheet_path is None else [sheet_path])
+    return NetlistError(message if note is None else f"{message}. {note}")
 
 
 def placed_pin(
@@ -331,7 +337,8 @@ class Sheet:
             (index, part) for index, part in enumerate(self.parts) if part.reference in chosen
         ]
         if not named:
-            raise missing_part(reference, (part.reference for part in self.parts))
+            # Each caller refuses a missing part with its sheet's path first.
+            raise missing_part(reference, (part.reference for part in self.parts), None)
         if len(named) > 1:
             places = ", ".join(f"({part.at[0]},{part.at[1]})" for _index, part in named)
             raise NetlistError(

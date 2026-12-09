@@ -15,11 +15,12 @@ import asyncio
 import contextlib
 import contextvars
 import logging
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import progress
 from ltspice_mcp.lib.background import BackgroundTasks
 from ltspice_mcp.lib.experiment_types import OWNER_STOPPED, ExperimentJob
@@ -49,6 +50,84 @@ _MAX_FINISHED_JOBS = 200
 # await would hold shutdown open indefinitely, and with it the job-persistence
 # flush that follows.
 _SHUTDOWN_CANCEL_TIMEOUT_S = 10.0
+
+
+#: The jobs another process runs whose record the current call's last refresh
+#: could not read, with why, by job id; None outside a call that records them
+#: (:func:`recording_unread_records`).
+_UNREAD_RECORDS: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "_UNREAD_RECORDS", default=None
+)
+
+
+@contextlib.contextmanager
+def recording_unread_records() -> Iterator[bool]:
+    """Record, for the reply of the call inside, each job whose record its
+    refresh could not read (:func:`unread_record_observations`).
+
+    Yields True where this opened the record, False inside a record already
+    open: the call that opened it states it, once.
+    """
+    if _UNREAD_RECORDS.get() is not None:
+        yield False
+        return
+    token = _UNREAD_RECORDS.set({})
+    try:
+        yield True
+    finally:
+        _UNREAD_RECORDS.reset(token)
+
+
+def unread_record_observations() -> list[dict[str, Any]]:
+    """What the reply of the current call says of each job whose status it
+    shows or reads by, as last read because the job's record could not be read
+    at the call's last refresh of it. Empty where every refresh read it, and
+    outside a call that records them.
+
+    The one statement of a status that is not current, whichever reader
+    resolved the job: every tool reply and Python API result states it from
+    here (``tools._base.state_reading``, ``api._primitives``).
+    """
+    return [
+        {
+            "code": "job_record_unreadable",
+            "kind": "coverage",
+            "detail": (
+                f"The record of job {job_id} could not be read now: {reason}. The "
+                "status and runs shown are the last ones read; ask again for the "
+                "current ones."
+            ),
+        }
+        for job_id, reason in (_UNREAD_RECORDS.get() or {}).items()
+    ]
+
+
+def unread_record_statement() -> str | None:
+    """:func:`unread_record_observations` as the words a refusal of the call
+    ends with, or None."""
+    details = [note["detail"] for note in unread_record_observations()]
+    return " ".join(details) if details else None
+
+
+def _last_read(job: ExperimentJob, exc: JobRecordUnreadableError) -> ExperimentJob:
+    """``job`` as last read, marked with why its record could not be read now,
+    and recorded for the current call's reply. A copy, so the registry keeps
+    the job unmarked and the next read that succeeds replaces it."""
+    unread = _UNREAD_RECORDS.get()
+    if unread is not None:
+        unread[job.job_id] = exc.reason
+    return replace(job, record_unread=exc.reason)
+
+
+def _read_again(job: ExperimentJob) -> None:
+    """Forget, for the current call's reply, that ``job``'s record could not
+    be read: a wait answers from its last read alone, so a refusal one of its
+    earlier reads met says nothing of that answer. Only a wait calls this; a
+    call that read part of its answer by the status last read keeps the
+    statement, whatever a later refresh of the same job reads."""
+    unread = _UNREAD_RECORDS.get()
+    if unread is not None and job.record_unread is None:
+        unread.pop(job.job_id, None)
 
 
 def _discard_outcome(task: asyncio.Future[Any]) -> None:
@@ -304,7 +383,11 @@ class JobRegistry:
 
     def _needs_refresh(self, job: ExperimentJob) -> bool:
         """Whether ``job`` is a live job another process runs, whose record
-        only that process updates: never with persistence off."""
+        only that process updates: never with persistence off.
+
+        A job last read as finished is not re-read, so a reader never states
+        its status as the last one read: its owner writes nothing to the record
+        after a finished status, so the status read is the current one."""
         return (
             self.persist_enabled
             and not self.owns(job)
@@ -320,12 +403,17 @@ class JobRegistry:
         resolution time picks up the owner's latest persisted state
         (including the interrupted translation once the owner has died).
         Own jobs (``owns``), terminal jobs, and persistence-off sessions return
-        unchanged.
+        unchanged. When the record is there and cannot be read now, the answer
+        is a copy of the job as last read, marked ``record_unread`` with why
+        and recorded for the call's reply (:func:`unread_record_observations`),
+        so no reply passes the old status off as current.
         """
         if not self._needs_refresh(job):
             return job
         try:
             fresh = self._load_foreign_job_sync(job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -345,6 +433,8 @@ class JobRegistry:
             return job
         try:
             fresh = await asyncio.to_thread(self._load_foreign_job_sync, job)
+        except JobRecordUnreadableError as e:
+            return _last_read(job, e)
         except Exception as e:
             logger.debug("refresh_foreign_job %s: %s", job.job_id, e)
             return job
@@ -369,6 +459,7 @@ class JobRegistry:
         current = job
         while True:
             current = await self.refresh_foreign_job_async(current)
+            _read_again(current)
             if finished(current, wait_for):
                 return current, False
             remaining = deadline - loop.time()
@@ -614,12 +705,21 @@ class JobRegistry:
     def _read_persisted_jobs(
         self,
         resolved: Path,
-    ) -> tuple[list, list] | None:
-        """File-read half of the load — offloadable (touches no registry state)."""
+    ) -> tuple[list, list, list] | None:
+        """File-read half of the load — offloadable (touches no registry state).
+
+        A record that cannot be read now is not loaded, and the circuit's claim
+        is given back (``_apply_read``), so a later call loads the circuit
+        again rather than leaving that job out of every listing of the
+        registry for the rest of the session.
+        """
         try:
             from ltspice_mcp.lib import experiment_store
 
-            return experiment_store.load_jobs_for_circuit(resolved, self.working_dir)
+            jobs, observations, unreadable = experiment_store.load_jobs_for_circuit(
+                resolved, self.working_dir
+            )
+            return jobs, observations, unreadable
         except Exception as e:
             logger.warning("Failed to load persisted jobs for %s: %s", resolved, e)
             return None
@@ -637,9 +737,7 @@ class JobRegistry:
         resolved = self._claim_circuit_load(circuit_path)
         if resolved is None:
             return
-        loaded = self._read_persisted_jobs(resolved)
-        if loaded is not None:
-            self._apply_loaded_jobs(*loaded)
+        self._apply_read(resolved, self._read_persisted_jobs(resolved))
 
     async def ensure_loaded_for_async(self, circuit_path: Path) -> None:
         """Loop-safe ``ensure_loaded_for``: offload the read, apply on the loop.
@@ -655,8 +753,7 @@ class JobRegistry:
         applied = False
         try:
             loaded = await asyncio.to_thread(self._read_persisted_jobs, resolved)
-            if loaded is not None:
-                self._apply_loaded_jobs(*loaded)
+            self._apply_read(resolved, loaded)
             applied = True
         finally:
             # The claim goes in before the cancellable read; if that read is
@@ -666,6 +763,16 @@ class JobRegistry:
             # the claim, matching the sync path.
             if not applied:
                 self._loaded_circuits.discard(resolved)
+
+    def _apply_read(self, resolved: Path, loaded: tuple[list, list, list] | None) -> None:
+        """Apply a circuit's read; give its claim back when a record of it
+        could not be read now, so the next call reads the circuit again."""
+        if loaded is None:
+            return
+        jobs, observations, unreadable = loaded
+        self._apply_loaded_jobs(jobs, observations)
+        if unreadable:
+            self._loaded_circuits.discard(resolved)
 
     def _apply_loaded_jobs(
         self,
@@ -686,7 +793,14 @@ class JobRegistry:
                 )
             if restarted:
                 self.persist_job(experiment)
-        self.observations.extend(observations)
+        # A circuit is read again while one of its records cannot be read
+        # (``_apply_read``), so an observation already held is not added twice.
+        held = {(item.get("code"), item.get("detail")) for item in self.observations}
+        for observation in observations:
+            key = (observation.get("code"), observation.get("detail"))
+            if key not in held:
+                self.observations.append(observation)
+                held.add(key)
 
     async def preload_recent(self, max_circuits: int = 10) -> int:
         """Eager-load persisted jobs for the ``max_circuits`` most recently

@@ -213,8 +213,18 @@ returns all of it:
   selects, or all fields when it is unset. The rows come in the same page
   object as on MCP, with `returned == total` and neither `truncated` nor
   `next_cursor`, since there is no further page.
-- `jobs(list)` returns every circuit group. `jobs(cancel)` returns its kill
-  receipts, which neither interface pages.
+- `jobs(list)` returns every circuit group, each with the same
+  `unreadable_jobs` as on MCP when a job's record exists and could not be
+  read. `jobs(cancel)` returns its kill receipts, which neither interface
+  pages.
+- Every method that names a job by id raises `ApiCallError` with code
+  `job_record_unreadable`, as MCP replies, when the job's record exists and
+  could not be read. Every result of a job another process runs carries the
+  same `job_record_unreadable` observation as the MCP reply when its fresh
+  read failed: an operation's in its `observations`, and a raw or log read's
+  (`load_raw`, `measurements`, `device_op_points`) in the result's
+  `observations`; a refusal of the whole call ends with the same words, in
+  the exception's notes for a raw or log read.
 
 If assembling a complete result fails after the submission, `ApiCallError`
 contains the original receipt and control token.
@@ -549,7 +559,9 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   `raw_names_disagree` for a job's run whose raw spells subcircuit members
   otherwise than its deck was read, and `saves_not_stored` for a job's run
   whose results hold nothing for a `.save` entry (with the entries it could
-  not check). It is empty for a whole result.
+  not check), and `job_record_unreadable` for a job another process runs
+  whose record could not be read now, so the case was read by the status last
+  read. It is empty for a whole result.
   `measurements` and `device_op_points` return a
   `LogResult`, a plain `dict` that has the same `observations` for the log it
   read; `measurements` refuses a run whose measurements were not read, with
@@ -752,6 +764,11 @@ functions take complex `H`, and axes are real.
   `analyze_disturbance_response`, `analyze_timing_between`, `analyze_periodic`,
   `analyze_thd`, `analyze_tone`, `compute_signal_stats`,
   `time_weighted_quantiles`, `compute_measurement_stats`.
+  `analyze_pulse_response` and `analyze_disturbance_response` take
+  `event_time`, `band`, `band_pct` and `band_of` and return the fields of the
+  `transient_response` row they compute (`mcp_surface.md`, Appendix A.2),
+  less `signal`, `event_from` and `next_event_time`, which the recipe adds
+  from its `input`.
 - `no_number_reasons(table, name)` gives, for each step of a measurement of
   the table `Api.measurements()` returns, why it has no number: the name of
   the row field that gives the reason (`failed_measurements`, `unreadable`,

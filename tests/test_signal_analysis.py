@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from typing import Any
 
 import numpy as np
@@ -439,7 +440,7 @@ class TestAnalyzePulseResponse:
         result = analyze_pulse_response(t, y)
         assert result["direction"] == "rising"
         assert result["overshoot_pct"] == pytest.approx(expected_overshoot, rel=0.05)
-        assert result["steady_state_value"] == pytest.approx(1.0, abs=0.02)
+        assert result["final_value"] == pytest.approx(1.0, abs=0.02)
 
     def test_overdamped_no_overshoot(self):
         t, y = _second_order_step(zeta=2.0, wn=2 * math.pi * 100, t_end=0.1)
@@ -479,7 +480,7 @@ class TestAnalyzePulseResponse:
         t, y = _linear_edge(1e-3, 2e-3, 0.0, 1.0)
         result = analyze_pulse_response(t, y, initial_value=0.0, final_value=1.0)
         assert result["initial_value"] == 0.0
-        assert result["steady_state_value"] == 1.0
+        assert result["final_value"] == 1.0
 
     def test_never_settles(self):
         # A signal that keeps oscillating without decay
@@ -498,7 +499,7 @@ class TestAnalyzePulseResponse:
         y_step = 1.0 - np.exp(-500 * t_step) * np.cos(2 * np.pi * 500 * t_step)
         t = np.concatenate([t_pre, t_step])
         y = np.concatenate([y_pre, y_step])
-        result = analyze_pulse_response(t, y, settling_tolerance_pct=2.0)
+        result = analyze_pulse_response(t, y, band_pct=2.0)
         assert result["settling_time"] is not None
         assert 0 < result["settling_time"] < 11e-3
 
@@ -512,9 +513,7 @@ class TestAnalyzePulseResponse:
         tau = 100e-9
         t = np.arange(0.0, 2e-6, 60e-9)
         y = 1.0 - np.exp(-t / tau)
-        result = analyze_pulse_response(
-            t, y, initial_value=0.0, final_value=1.0, settling_tolerance_pct=2.0
-        )
+        result = analyze_pulse_response(t, y, initial_value=0.0, final_value=1.0, band_pct=2.0)
         analytic = tau * math.log(50)  # ~391.2 ns
         st = result["settling_time"]
         assert st is not None
@@ -527,9 +526,7 @@ class TestAnalyzePulseResponse:
         tau = 100e-9
         t = np.arange(0.0, 2e-6, 1e-9)
         y = 1.0 - np.exp(-t / tau)
-        result = analyze_pulse_response(
-            t, y, initial_value=0.0, final_value=1.0, settling_tolerance_pct=2.0
-        )
+        result = analyze_pulse_response(t, y, initial_value=0.0, final_value=1.0, band_pct=2.0)
         assert result["settling_time"] == pytest.approx(tau * math.log(50), rel=0.01)
         assert not any("coarse" in w.lower() for w in result["warnings"])
 
@@ -561,7 +558,7 @@ class TestAnalyzePulseResponse:
         raising."""
         t, y = _second_order_step(zeta=0.05, wn=2 * math.pi * 1000, t_end=2e-3, n=2001)
         result = analyze_pulse_response(t, y)
-        assert result["steady_state_value"] == pytest.approx(float(y[-1]), abs=1e-9)
+        assert result["final_value"] == pytest.approx(float(y[-1]), abs=1e-9)
         assert any("final_value" in w for w in result["warnings"])
 
     def test_both_ends_noisy_surfaces_warnings_not_raises(self):
@@ -661,7 +658,7 @@ class TestAnalyzePulseResponse:
     def test_invalid_tolerance(self):
         t, y = _linear_edge(1e-3, 2e-3, 0.0, 1.0)
         with pytest.raises(ValueError, match="must be positive"):
-            analyze_pulse_response(t, y, settling_tolerance_pct=-1.0)
+            analyze_pulse_response(t, y, band_pct=-1.0)
 
     @pytest.mark.parametrize("tolerance_pct", [2.0, 0.5])
     def test_first_order_settling_time_matches_analytic(self, tolerance_pct: float):
@@ -672,7 +669,7 @@ class TestAnalyzePulseResponse:
         t = t0 + np.linspace(0.0, 10 * tau, 10001)
         y = 1.0 - np.exp(-(t - t0) / tau)
         result = analyze_pulse_response(
-            t, y, initial_value=0.0, final_value=1.0, settling_tolerance_pct=tolerance_pct
+            t, y, initial_value=0.0, final_value=1.0, band_pct=tolerance_pct
         )
         assert result["settling_time"] == pytest.approx(
             tau * math.log(100 / tolerance_pct), rel=1e-6
@@ -1674,63 +1671,195 @@ class TestAnalyzeTone:
 
 
 class TestDisturbanceResponse:
-    """LDO/PMIC load-transient metrics: droop/overshoot vs a baseline and
-    recovery time to a settle band."""
+    """A disturbance read from the level before its event: the deviation from
+    that level, and the times, counted from the event, at which the signal
+    last leaves a band around the final level and around the level before.
+    Every expected value is worked out by hand from the record."""
 
     @staticmethod
     def _dip(center=1.5e-3, half=0.5e-3, depth=0.1, base=3.3):
-        # Triangular droop from `base`, reaching base-depth at `center`,
+        # Triangular dip from `base`, reaching base-depth at `center`,
         # fully recovered outside [center-half, center+half].
         t = np.linspace(0, 5e-3, 5001)
         tri = np.clip(1 - np.abs(t - center) / half, 0, 1)
-        y = base - depth * tri
-        return t, y
+        return t, base - depth * tri
 
-    def test_droop_recovery(self):
+    def test_a_disturbance_that_returns(self):
         t, y = self._dip()
-        r = analyze_disturbance_response(t, y, settle_band_pct=1.0)
-        assert r["baseline"] == pytest.approx(3.3, abs=1e-9)
-        assert r["baseline_source"] == "auto_leading_window"
-        assert r["max_droop"] == pytest.approx(0.1, abs=2e-4)
-        assert r["max_overshoot"] == pytest.approx(0.0, abs=1e-9)
-        assert r["min_time"] == pytest.approx(1.5e-3, abs=2e-6)
-        # 1% band = 0.033; excursion re-enters just before 1.835 ms.
-        assert r["recovery_time"] == pytest.approx(1.835e-3, abs=5e-5)
-        assert not r["warnings"]
+        r = analyze_disturbance_response(t, y, event_time=1e-3, band=0.033)
+        assert r["event_time"] == 1e-3
+        assert r["level_before"] == pytest.approx(3.3, abs=1e-12)
+        assert r["final_value"] == pytest.approx(3.3, abs=1e-12)
+        assert r["deviation"] == pytest.approx(0.1, abs=1e-12)
+        assert r["undershoot"] == pytest.approx(0.1, abs=1e-12)
+        assert r["overshoot"] == pytest.approx(0.0, abs=1e-12)
+        assert r["deviation_time"] == pytest.approx(1.5e-3, abs=1e-12)
+        assert r["band"] == 0.033
+        assert r["band_pct"] is None and r["band_of"] is None
+        # The triangle is back within 0.033 of 3.3 at 0.33 of its depth,
+        # 1.835 ms into the record: 0.835 ms after the event.
+        assert r["recovery_time"] == pytest.approx(0.835e-3, rel=1e-9)
+        assert r["settling_time"] == pytest.approx(0.835e-3, rel=1e-9)
+        assert r["quality"] == []
 
-    def test_recovery_time_is_measured_from_window_start(self):
-        # The same dip on an axis starting at 2 ms: the 1% band (0.033 V) is
-        # re-entered where the triangle is back to 0.33 of its depth, 1.835 ms
-        # after the window start.
+    def test_the_default_band_is_two_percent_of_the_deviation(self):
         t, y = self._dip()
-        r = analyze_disturbance_response(t + 2e-3, y, settle_band_pct=1.0)
-        assert r["recovery_time"] == pytest.approx(1.835e-3, rel=1e-6)
+        r = analyze_disturbance_response(t, y, event_time=1e-3)
+        assert r["band"] == pytest.approx(0.002, rel=1e-9)
+        assert (r["band_pct"], r["band_of"]) == (2.0, "deviation")
+        # Within 0.002 of 3.3 again at 0.02 of the depth: 1.99 ms.
+        assert r["settling_time"] == pytest.approx(0.99e-3, rel=1e-9)
 
-    def test_explicit_baseline(self):
-        t, y = self._dip(base=3.3)
-        r = analyze_disturbance_response(t, y, baseline=3.30, settle_band=0.05)
-        assert r["baseline_source"] == "explicit"
-        assert r["settle_band"] == pytest.approx(0.05)
+    def test_a_rise_is_a_deviation(self):
+        t, y = self._dip(depth=-0.05)
+        r = analyze_disturbance_response(t, y, event_time=1e-3, band=0.01)
+        assert r["overshoot"] == pytest.approx(0.05, abs=1e-12)
+        assert r["undershoot"] == 0.0
+        assert r["deviation"] == pytest.approx(0.05, abs=1e-12)
+        assert r["deviation_time"] == pytest.approx(1.5e-3, abs=1e-12)
 
-    def test_never_recovers(self):
-        # Steps down at 1 ms and stays low → still outside the band at t_end.
-        t = np.linspace(0, 5e-3, 5001)
-        y = np.where(t < 1e-3, 3.3, 3.2)
-        r = analyze_disturbance_response(t, y, settle_band_pct=1.0)
+    def test_levels_are_weighted_by_time(self):
+        """Few samples before the event, a thousand in the 1 us edge, three
+        after: the final level of [190 us, 200 us] is 0.9, where a mean of the
+        last tenth of the samples is pulled up by the edge's."""
+        t = np.concatenate(
+            [[0, 50e-6, 100e-6], 100e-6 + np.arange(1, 1001) * 1e-9, [150e-6, 200e-6]]
+        )
+        y = np.interp(t, [0, 100e-6, 101e-6], [1.0, 1.0, 0.9])
+        r = analyze_disturbance_response(t, y, event_time=100e-6)
+        assert r["level_before"] == pytest.approx(1.0, abs=1e-12)
+        assert r["final_value"] == pytest.approx(0.9, abs=1e-12)
+        assert r["deviation"] == pytest.approx(0.1, abs=1e-12)
+        # Inside 0.9 + 0.002 from 0.02 us before the edge ends.
+        assert r["settling_time"] == pytest.approx(0.98e-6, rel=1e-6)
         assert r["recovery_time"] is None
-        assert any("never" in w.lower() or "recover" in w.lower() for w in r["warnings"])
+        assert "not_in_band_at_end" in r["quality"]
 
-    def test_no_excursion_beyond_band(self):
-        # Tiny 5 mV dip stays inside a 1% (33 mV) band the whole time.
-        t, y = self._dip(depth=0.005)
-        r = analyze_disturbance_response(t, y, settle_band_pct=1.0)
-        assert r["recovery_time"] == 0.0
-        assert "no_excursion_beyond_band" in r["quality"]
+    def test_no_deviation(self):
+        t = np.linspace(0, 1e-3, 1001)
+        r = analyze_disturbance_response(t, np.full_like(t, 1.8), event_time=0.5e-3)
+        assert r["deviation"] == 0.0
+        assert r["settling_time"] is None and r["recovery_time"] is None
+        assert r["quality"] == ["no_deviation"]
 
-    def test_zero_baseline_undefined_band(self):
-        # Signal centered on 0 with no absolute band → band tolerance ~0.
-        t = np.linspace(0, 5e-3, 5001)
-        y = 0.01 * np.sin(2 * np.pi * 1e3 * t)
-        r = analyze_disturbance_response(t, y, baseline=0.0)
-        assert r["recovery_time"] is None
-        assert "recovery_band_undefined_baseline_zero" in r["quality"]
+    def test_a_band_of_the_final_level(self):
+        t, y = self._dip()
+        r = analyze_disturbance_response(t, y, event_time=1e-3, band_pct=1, band_of="final_value")
+        assert r["band"] == pytest.approx(0.033, rel=1e-9)
+        assert r["recovery_time"] == pytest.approx(0.835e-3, rel=1e-9)
+
+    @pytest.mark.parametrize(
+        ("kwargs", "message"),
+        [
+            ({"band": 0.01, "band_pct": 1}, "give `band` or `band_pct`, not both"),
+            ({"band": 0.01, "band_of": "final_value"}, "`band_of` applies to `band_pct` only"),
+            ({"band_of": "step"}, "band_of 'step' applies to mode 'step'"),
+            ({"band": -1}, "band must be positive"),
+        ],
+    )
+    def test_a_band_that_cannot_be_read_is_refused(self, kwargs, message):
+        t, y = self._dip()
+        with pytest.raises(ValueError, match=re.escape(message)):
+            analyze_disturbance_response(t, y, event_time=1e-3, **kwargs)
+
+    def test_a_percent_of_a_final_level_of_zero_is_refused(self):
+        t = np.linspace(0, 1e-3, 1001)
+        y = np.interp(t, [0, 0.5e-3, 0.6e-3], [1.0, 1.0, 0.0])
+        with pytest.raises(
+            ValueError, match="the final value is 0, so a percent of it is no band"
+        ):
+            analyze_disturbance_response(
+                t, y, event_time=0.5e-3, band_pct=1, band_of="final_value"
+            )
+
+    def test_an_event_at_the_window_start_is_refused(self):
+        t, y = self._dip()
+        with pytest.raises(ValueError, match=r"at or after the event at 0 s; start the window"):
+            analyze_disturbance_response(t, y, event_time=0.0)
+
+    def test_an_event_before_the_window_is_refused(self):
+        t, y = self._dip()
+        with pytest.raises(ValueError, match=r"event_time -0.001 s is outside the window"):
+            analyze_disturbance_response(t, y, event_time=-1e-3)
+
+    def test_a_tail_that_still_rings_gives_no_settling_time(self):
+        """A 100 kHz ring decaying with a 109 us time constant: inside the
+        0.05 band from about 75 us after the event, but still about 0.04 in
+        amplitude over the last 10 us, a spread near 0.03, above a tenth of the
+        0.2 deviation."""
+        t = np.linspace(0, 200e-6, 20001)
+        after = np.clip(t - 100e-6, 0, None)
+        y = np.where(
+            t < 100e-6,
+            1.0,
+            0.9 + 0.1 * np.exp(-after / 109e-6) * np.cos(2 * np.pi * 100e3 * after),
+        )
+        r = analyze_disturbance_response(t, y, event_time=100e-6, band=0.05)
+        assert r["settling_time"] is None
+        assert "settling_final_value_from_noisy_tail" in r["quality"]
+
+    def test_a_window_that_ends_just_after_settling_gives_no_settling_time(self):
+        """The record ends at 2.2 us; the recovery ramp reaches 0.948 at 1.96 us,
+        0.24 us before the end: under 1.5 trailing tenths (0.315 us) of the span
+        after the event."""
+        t = np.arange(0, 22001) * 1e-10
+        y = np.interp(t, [0, 0.1e-6, 1e-6, 2e-6], [1.0, 1.0, 0.9, 0.95])
+        r = analyze_disturbance_response(t, y, event_time=0.1e-6)
+        assert r["deviation"] == pytest.approx(0.1, abs=1e-12)
+        assert r["settling_time"] is None
+        assert "settling_dwell_near_window_end" in r["quality"]
+
+    def test_a_level_before_that_still_ramps_is_flagged(self):
+        t = np.linspace(0, 200e-6, 20001)
+        ramping = np.interp(t, [0, 100e-6, 101e-6], [0.0, 1.0, 0.8])
+        r = analyze_disturbance_response(t, ramping, event_time=100e-6)
+        # The mean of the ramp over [90 us, 100 us]; its spread there, 0.1/sqrt(12),
+        # is above a tenth of the 0.15 deviation.
+        assert r["level_before"] == pytest.approx(0.95, abs=1e-9)
+        assert r["deviation"] == pytest.approx(0.15, abs=1e-9)
+        assert "level_before_not_settled" in r["quality"]
+        assert any("9e-05 s to 0.0001 s" in w for w in r["warnings"])
+        flat = np.interp(t, [0, 100e-6, 101e-6], [1.0, 1.0, 0.8])
+        r = analyze_disturbance_response(t, flat, event_time=100e-6)
+        assert "level_before_not_settled" not in r["quality"]
+
+
+class TestPulseResponseFromAnEvent:
+    """A step read from an event: the initial level is the level before it and
+    the settling time counts from it."""
+
+    def test_settling_counts_from_the_event(self):
+        t = np.linspace(0, 10e-3, 10001)
+        y = np.interp(t, [0, 2e-3, 3e-3], [0.0, 0.0, 1.0])
+        r = analyze_pulse_response(t, y, event_time=2e-3)
+        assert r["event_time"] == 2e-3
+        assert r["initial_value"] == pytest.approx(0.0, abs=1e-12)
+        assert r["final_value"] == pytest.approx(1.0, abs=1e-12)
+        assert (r["band"], r["band_pct"], r["band_of"]) == (pytest.approx(0.02), 2.0, "step")
+        # 0.98 of the way up the 1 ms ramp: 0.98 ms after the event.
+        assert r["settling_time"] == pytest.approx(0.98e-3, rel=1e-9)
+
+    def test_no_event_counts_from_the_first_sample(self):
+        t = np.linspace(0, 10e-3, 10001)
+        y = np.interp(t, [0, 2e-3, 3e-3], [0.0, 0.0, 1.0])
+        r = analyze_pulse_response(t, y)
+        assert r["event_time"] == 0.0
+        assert r["settling_time"] == pytest.approx(2.98e-3, rel=1e-9)
+
+    def test_an_absolute_band_and_a_band_of_the_final_level(self):
+        t = np.linspace(0, 10e-3, 10001)
+        y = np.interp(t, [0, 2e-3, 3e-3], [0.0, 0.0, 2.0])
+        r = analyze_pulse_response(t, y, event_time=2e-3, band=0.1)
+        assert (r["band"], r["band_pct"], r["band_of"]) == (0.1, None, None)
+        assert r["settling_time"] == pytest.approx(0.95e-3, rel=1e-9)
+        r = analyze_pulse_response(t, y, event_time=2e-3, band_pct=10, band_of="final_value")
+        assert r["band"] == pytest.approx(0.2, rel=1e-12)
+        assert r["settling_time"] == pytest.approx(0.9e-3, rel=1e-9)
+
+    def test_a_percent_of_a_final_level_of_zero_is_refused(self):
+        t = np.linspace(0, 10e-3, 10001)
+        y = np.interp(t, [0, 2e-3, 3e-3], [1.0, 1.0, 0.0])
+        with pytest.raises(
+            ValueError, match="the final value is 0, so a percent of it is no band"
+        ):
+            analyze_pulse_response(t, y, event_time=2e-3, band_pct=1, band_of="final_value")

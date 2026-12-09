@@ -266,16 +266,17 @@ class LTSpiceMCPError(Exception):
         self.suggestions: list[dict[str, Any]] = suggestions or []
         self.show_hint: bool = show_hint
         self.python_route: bool = python_route
-        #: How the call that failed read an 8-bit circuit file, when it read
-        #: one (:func:`state_reading_on`); the message is followed by it.
+        #: How the call that failed read an 8-bit circuit file, or a job's
+        #: status as last read, when it did (:func:`state_reading_on`); the
+        #: message is followed by it.
         self.reading: str | None = None
 
 
 def state_reading_on(exc: BaseException, statement: str | None) -> None:
     """Make ``exc``, a failure of a call that read a circuit file as 8-bit
-    text, say so: an MCP caller reads ``statement`` after the message
-    (:func:`caller_message`), a Python caller in the exception's notes. Once,
-    and not when the message already says it."""
+    text or a job's status as last read, say so: an MCP caller reads
+    ``statement`` after the message (:func:`caller_message`), a Python caller
+    in the exception's notes. Once, and not when the message already says it."""
     if (
         statement is None
         or not isinstance(exc, LTSpiceMCPError)
@@ -387,6 +388,34 @@ class JobNotFoundError(ResultError):
     """No job with the requested id exists in the job store."""
 
     code = "job_not_found"
+
+
+class JobRecordUnreadableError(ResultError):
+    """A job's record exists in the store and could not be read now: another
+    process holds it open on Windows (a parallel server or a virus scanner,
+    past the reader's retries), the file's permissions refuse it elsewhere, or
+    it is not JSON text (cut short). Never reported as a
+    job that is not found: the job exists. ``experiment_store._read_job_record``
+    is the one place that tells absent, read and unreadable apart.
+
+    ``transient`` says whether asking again can succeed (the record was held
+    open) or the record itself is damaged.
+    """
+
+    code = "job_record_unreadable"
+
+    def __init__(self, job_id: str, reason: str, *, transient: bool) -> None:
+        advice = (
+            "Ask again in a moment."
+            if transient
+            else "It stays unreadable until the file is repaired or can be read."
+        )
+        super().__init__(
+            f"The record of job {job_id} exists but could not be read: {reason}. {advice}"
+        )
+        self.job_id = job_id
+        self.reason = reason
+        self.transient = transient
 
 
 class ResultFileNotFoundError(ResultError):
@@ -531,6 +560,11 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
     ResultError: (
         'Verify the run reached a terminal state with jobs (action:"status", job_id:...), '
         "and read signals with analyze_results."
+    ),
+    JobRecordUnreadableError: (
+        "The job exists. A record another process held open reads again in a "
+        'moment: send the same call again, or jobs with action:"status" and this '
+        "job_id. A damaged or refused record stays unreadable until repaired."
     ),
     ResultFileNotFoundError: (
         "Check the file's name and folder against the path the message gives, "

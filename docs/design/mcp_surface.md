@@ -214,6 +214,7 @@ Codes by kind of failure:
 | `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(kind="results")` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
 | `no_axis` | the selected plot is a table (an operating point, `.tf` or `.pz` result), so it has no sweep axis to query at |
 | `job_not_found` | no job with that `job_id` or `request_id` |
+| `job_record_unreadable` | the job's record exists and could not be read: on Windows another process holds it open past the reader's retries (`retryable`; ask again in a moment); elsewhere the file's permissions refuse it; or it is not JSON text, as a record cut short is. The message names the job and the reason. Never reported as `job_not_found`; a replay of the job's `request_id` gives it with `commit_state: "committed"` and runs nothing |
 | `invalid_cursor` | a page cursor did not decode, or was minted for another listing, view or request, or for a file that has changed since; the `hint` says to send back the cursor the same tool returned, or the message names the argument to change |
 | `idempotency_conflict` | a `request_id` was reused for a different payload |
 | `request_gate_busy` | another submission holds that `request_id`; retry with the same id |
@@ -326,8 +327,34 @@ written in another code page is spelled otherwise. Every reply of `inspect`,
 states the reading once in `observations`, in the words of
 `encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
 (kind `provenance`) where observations are objects, as a string where they are
-strings. A name that matches nothing in such a file is refused with the names
-as read.
+strings. A refusal of a name the caller gives that holds a character outside
+ASCII and matches nothing in such a file, or in a results header read the
+same way, keeps its own text (its route, any "Did you mean" and the names as
+read) and adds that the name may be spelled otherwise here
+(`encoding.unmatched_name_note`). An ASCII name reads the same in every code
+page, so its refusal is the one an ASCII file gives.
+
+**A status read from an old record.** A job another process runs is re-read
+from its record by every call that resolves it by id: `jobs`,
+`analyze_results`, `inspect(kind="results")`, `plot_waveform` and a replay of
+`run_experiments`. When that read fails because the record exists and cannot
+be read now, the call answers from the job as last read, its status and runs,
+and states once in `observations` a `job_record_unreadable` observation (kind
+`coverage`) naming the job and why: the status and runs shown, and what the
+call read by them (which cases it read and which it named as not finished),
+are the last ones read. A call over two jobs names only the one whose record
+it could not read. A refusal of the whole call (`plot_waveform` refusing a case
+as still running) ends with the same words; a refusal of one `inspect` query
+or one case of `analyze_results` keeps its own text, and the reply's
+observation covers it. The words come from one place
+(`job_registry.unread_record_observations`) and `observations` is never cut,
+so a reply the presenter cuts keeps the statement. A job this process runs is
+answered from memory, and a job last read as finished is not re-read, since
+its owner writes nothing after a finished status: neither carries the
+statement. A later call whose read succeeds carries none, nor does a wait
+whose last read succeeds; any other call that met the refusal keeps the
+statement even if it read the record later, since part of its answer was read
+by the old status.
 
 **Findings shape** (lint, layout, quality):
 `{rule_id, severity, ok, evidence, at {file, line? | x, y?}, subject}`. `at`
@@ -1480,11 +1507,18 @@ the echoed `action`:
   even once the child is terminal. §3.1 covers selection and replay.
 - `list` returns a page of circuit groups
   `{path, exists, last_activity, status_counts, interrupted_job_ids,
-  recent_jobs, recent_jobs_total}`; with no filter, the recently touched
+  recent_jobs, recent_jobs_total, unreadable_jobs?}`; with no filter, the recently touched
   circuits. `interrupted_job_ids` lists the circuit's jobs with status
   `interrupted`. `recent_jobs` gives at most 5 of the circuit's jobs, newest
   activity first, each `{job_id, status, request_id, simulator,
   simulator_notes?, finished_at}`, and `recent_jobs_total` counts them all.
+  `unreadable_jobs?` names each job of the circuit whose record exists and
+  could not be read now, `{job_id, reason}`; such a job is in neither
+  `recent_jobs` nor the counts.
+- A job another process runs is re-read from its record by every call that
+  names it. When that read fails, the reply shows the status last read and an
+  observation `job_record_unreadable` says it is not current ("A status read
+  from an old record" in section 2).
 - `runs` returns the job's `RunRecord` rows, read from its record when the
   call is made, with the job's `status`, `progress` and `simulator` (with any
   `simulator_notes`) at that moment. They
@@ -3280,8 +3314,8 @@ allows them; non-reducible recipes reject `reduce` and `spec` at validation.
 every category. A multi-field or keyed recipe requires it for `spec`, which is
 one verdict on one number; when given, it also restricts `reduce` to that
 field. Without it, `reduce` covers every field or key, one row per field and
-statistic. Two names for one number (`edges`' `rise_time` and `fall_time`, a
-disturbance's `deviation` and `undershoot`) are reduced once. An edge is
+statistic. Two names for one number (`edges`' `rise_time` and `fall_time`)
+are reduced once. An edge is
 reduced under the direction its row measured, and the others under the first
 name. A scalar recipe takes no `field`, since it has one number.
 
@@ -3303,7 +3337,7 @@ it, and reported when the caller names it.
 | `edges` | tran | `signal` | `levels?`, `edge?`, `window?` |
 | `timing` | tran | `from{signal, edge, level}`, `to{...}` | `nth?`, `window?` |
 | `periodic` | tran | `signal` | `window?`; period, frequency, duty cycle |
-| `transient_response` | tran | `signal`, `mode: "step"\|"disturbance"` | `input` is required for `disturbance` and rejected for `step`; `window?` |
+| `transient_response` | tran | `signal`, `mode: "step"\|"disturbance"` | `input?`, `event_time?` (one is required for `disturbance`), `band?` / `band_pct?` (not both; default `band_pct` 2), `band_of?`, `window?`. The event (`metrics.event_reading`) is `event_time` when given, else the first edge of `input` in the window: the edges are its monotonic runs swinging at least half its largest, each measured by its part inside the window (flat samples or a reversal under 1% of the largest swing inside a run, shorter than the run on either side, do not end it), and the event is when the first has moved 1% of its swing beyond its ripple (the swing of a run of the other sign directly before it, under half its own). The edges are read from the record's start, so an edge begun before the window is seen whole. An `input` constant over the window, a first edge whose event lies at or before the window's start, or an `event_time` outside the window is refused. The window is not moved, and the reading ends where the input's next edge after the event starts (`next_event_time`, with a warning). `level_before` and `final_value` are means weighted by time over the last tenth of the span before and after the event; `deviation` is the larger of `undershoot` and `overshoot` from `level_before`, at `deviation_time`. `settling_time` and `recovery_time` count from `event_time` to the last exit from `final_value ± band` and `level_before ± band`; a time is left out with `deviation_inside_band` (never leaves), `not_in_band_at_end`, `settling_final_value_from_noisy_tail` or `settling_dwell_near_window_end` in `quality`, `no_deviation` says the signal did not move after the event (so a band of the deviation is no band), and `level_before_not_settled` flags a level read off a moving signal. `band_of` is `deviation` (default) or `final_value` for `disturbance`, `step` (default) or `final_value` for `step`. In step mode with neither `input` nor `event_time`, the levels are the means of the first and last tenth of the window's samples and the time counts from the window start (`event_from: "window_start"`). Each row states its own `band`, so runs are compared with an absolute `band` |
 | `thd` | tran | `signal` | `fundamental_hz?`, `harmonics?` (default 7, held to 50), `window?` |
 | `tone` | tran | `signal`, exactly one of `frequency_hz` / `frequency_param` | `frequency_param` names a parameter whose value at the step read (its `.step` value) or else the case's assignment is that run's frequency; a run with neither is refused. `window?`; cut to the whole periods of `frequency_hz` that fit from the window's first sample and resampled by linear interpolation onto evenly spaced times, as `thd` does by default, so samples weigh by time. `amplitude` (peak, signal unit), `phase_deg` in (-180, 180] for `dc + amplitude*sin(2*pi*f*t + phase_deg)` with `t` the run's own time from zero, `sin_component`, `cos_component`, `dc`, plus `t_start`, `t_end`, `n_cycles`. Reducible leaves: `amplitude`, `phase_deg`, `dc`, `sin_component`, `cos_component`; a spread of `phase_deg` that straddles 180 degrees reduces the wrapped value, the components do not wrap. A ratio `A/B` (or `1/A`) is the phasor of `A` over that of `B` over the same whole periods: `amplitude` is the gain, `phase_deg` the shift, the components the quotient's real and imaginary parts, and there is no `dc`; a denominator with no component at the frequency is refused as singular, and one with under 1e-3 of its peak there is warned of |
 | `time_steps` | tran | — | reads the time axis, so no `signal`; `threshold_s?`, `window?`. Per run and per step: `points`, `min_step` and `min_step_at` (where it starts), `max_step`, `median_step`, `zero_steps` (pairs of stored points at one time, never a step), `t_start`, `t_end`; with `threshold_s`, `steps_below`, `first_below_at`, `last_below_at`. `stored` is `services.stored_time_points`' answer: `accepted`, `reduced` (LTspice XVII under waveform compression), `print_step` (ngspice under `.options interp`, read from the deck and the option cards ngspice reads, `ngspice_driver.read_option_cards`) or `not_checked` (LTspice 26, an unknown build or simulator, an unread card, or a run saved from a `.tran` start time), and every answer but `accepted` adds a `time_steps_coverage` observation (kind `coverage`) to the reply. ngspice stores no step it rejected (measured with `.options acct`); for LTspice that is not established. Reducible leaves: `min_step`, `median_step`, `max_step`, `points`, `zero_steps`, and `steps_below` with `threshold_s` |

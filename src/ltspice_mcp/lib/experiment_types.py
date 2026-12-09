@@ -434,3 +434,9 @@ class ExperimentJob:
     #: about this load, not about the job, so it is never serialized: a record
     #: read again later reconciles nothing and reports False.
     restart_reconciled: bool = field(default=False, repr=False)
+    #: Set on the copy a refresh hands back when it could not read the record
+    #: of a job another process runs (``JobRegistry.refresh_foreign_job``):
+    #: why. The status is then the last one read, and every reply of the job
+    #: says so. A fact about one read, so never serialized and never kept in
+    #: the registry.
+    record_unread: str | None = field(default=None, repr=False, compare=False)

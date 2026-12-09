@@ -9,7 +9,7 @@ window holds in memory, which is not what the file holds: LTspice never reads
 a sheet again once it is open, and a sheet replaced through the bridge is not
 written to disk.
 
-Three things about the bridge shape this client, each observed on 26.1.1 and
+Four things about the bridge shape this client, each observed on 26.1.1 and
 kept with the suite's recordings of the bridge (``docs/TESTING.md``, "An open
 window and the bridge"):
 
@@ -32,6 +32,14 @@ window and the bridge"):
 - **An LTspice-backed tool answers in JSON text whose values are strings**
   (``"unchanged": "true"``), and a failure is either a result marked as an
   error or a JSON-RPC error. Both arrive here as ``BridgeError``.
+- **It can list an LTspice that has ended.** An ended LTspice leaves behind
+  the file that tells the bridge where to reach it, and once another program
+  has its process id the bridge lists it as running and refuses an attach to
+  it. It was also seen to spend about 2 s trying such a port, on starting and
+  on the attach, which is not recorded. An LTspice running a deck in batch
+  mode was not listed while it ran. So ``OpenWindows`` asks the bridge only
+  while an LTspice that can be a window runs, and takes a listed instance for
+  a window only where its process is one.
 
 The bridge is third-party code on a path that can hold an edit lock, so a
 session is bounded as a whole: past its deadline the process is ended, which
@@ -57,6 +65,8 @@ from ltspice_mcp.lib import hidden_desktop
 from ltspice_mcp.lib.simulator_env import simulator_environment
 
 BRIDGE_NAME = "ltspice-mcp-bridge.exe"
+LTSPICE_PROGRAM = "LTspice.exe"
+"""The program the bridge stands beside, which an LTspice window runs."""
 
 DEFAULT_TIMEOUT_S = 5.0
 """How long one session may take in all. A session that finds a window is a
@@ -103,7 +113,7 @@ def bridge_command(executable: str | os.PathLike[str]) -> list[str] | None:
     bridge = Path(executable).with_name(BRIDGE_NAME)
     if not bridge.is_file():
         return None
-    nowhere = bridge.with_name("launch-disabled-by-ltspice-mcp") / "LTspice.exe"
+    nowhere = bridge.with_name("launch-disabled-by-ltspice-mcp") / LTSPICE_PROGRAM
     return [str(bridge), "--ltspice-path", str(nowhere)]
 
 

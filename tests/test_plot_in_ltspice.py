@@ -52,11 +52,11 @@ from tests._ltspice_window import (
     FrameWhoseSheetChangesAsItAsks,
     a_window,
     as_ltspice_reads,
-    fake_command,
     follow_open_window_referral,
     put_windows,
     read_world,
     sha256_ltspice_shows,
+    stand_in,
     write_world,
 )
 from tests.conftest import (
@@ -793,6 +793,25 @@ async def test_a_sheet_that_was_open_before_it_had_results_is_closed_and_opened_
 
 
 @pytest.mark.usefixtures("quick_to_tell")
+async def test_an_ended_ltspice_listed_first_is_not_taken_for_the_window_with_the_sheet(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path
+):
+    """Taken for a window, it was asked first, and its refusal stopped the
+    showing though a window had the sheet open."""
+    sheet = a_sheet(work_dir)
+    a_job_of(state_no_sim, sheet, work_dir)
+    world = tmp_path / "world.json"
+    put_windows(state_no_sim, world, [a_window(pid=7, ended=True), holding(sheet)])
+
+    data = await plot_the_job(state_no_sim)
+
+    shown = data["ltspice"]
+    assert shown["shown"] is True
+    assert shown["pid"] == PID
+    assert read_world(world)["windows"][1]["with_results"] == [str(sheet)]
+
+
+@pytest.mark.usefixtures("quick_to_tell")
 async def test_a_sheet_the_window_was_handed_is_closed_past_ltspices_question(
     state_no_sim: SessionState, work_dir: Path, tmp_path: Path
 ):
@@ -916,8 +935,8 @@ async def test_a_sheet_changed_before_ltspice_asks_is_not_closed(
     changed = as_ltspice_reads(sheet).replace("SYMATTR Value 1k", "SYMATTR Value 5k")
     world = tmp_path / "world.json"
     write_world(world, [holding(sheet, unsaved=[str(sheet)])])
-    state_no_sim.open_windows = OpenWindows(
-        fake_command(world),
+    state_no_sim.open_windows = stand_in(
+        world,
         timeout=LIVENESS_S,
         frame=FrameWhoseSheetChangesAsItAsks(world, sheet, changed),
     )
@@ -1127,7 +1146,7 @@ async def test_a_sheets_plot_settings_are_locked_for_their_write_and_no_longer(
     world = tmp_path / "world.json"
     write_world(world, [a_window()])
     frame = FrameThatLooksAtALock(world, settings)
-    state_no_sim.open_windows = OpenWindows(fake_command(world), timeout=LIVENESS_S, frame=frame)
+    state_no_sim.open_windows = stand_in(world, timeout=LIVENESS_S, frame=frame)
     held_for_the_write: list[bool] = []
     write_beside = plot_settings.write_beside
 

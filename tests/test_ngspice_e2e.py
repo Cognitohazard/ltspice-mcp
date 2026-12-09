@@ -1512,3 +1512,87 @@ async def test_simulator_draws_give_each_sample_ngspice_draws_of_its_own(
         assert every["2m", sample][0] == pytest.approx(2 * every["1m", sample][0], rel=1e-9)
         assert every["2m", sample][1] == every["1m", sample][1]
     assert alone == {("1m", 1): every["1m", 1]}
+
+
+#: A 1.8 V regulator whose load steps from 1 mA to 100 mA in 1 us at 100 us.
+#: VSENSE carries the load current, as ngspice saves no current-source current.
+_LDO_LOAD_STEP = """* LDO 3.3 V in, 1.8 V out, 2.2 uF output, 22 pF feed-forward, load step
+.param COUT=2.2u RESR=10m
+.param R1=100k R2=100k CFF=22p
+VIN in 0 DC 3.3 AC 0
+VREF ref 0 DC 0.9
+EEA ea 0 ref fbi 100
+REA ea eaf 1k
+CEA eaf 0 159.15p
+BG gx 0 V = max(0, min(V(in), V(in) - 1.25 - V(eaf)))
+RO gx gate 1k
+CG gate 0 79.6p
+MP out gate in in PPASS W=20000u L=10u
+.model PPASS PMOS LEVEL=1 VTO=-0.7 KP=100u LAMBDA=0.05
+R1 out fb {R1}
+CFF out fb {CFF}
+R2 fb 0 {R2}
+VINJ fbi fb DC 0
+COUT out esr {COUT}
+RESR esr 0 {RESR}
+VSENSE out ld DC 0
+ILOAD ld 0 PULSE(1m 100m 100u 1u 1u 1 2)
+.tran 10n 300u 0 10n
+.end
+"""
+
+
+async def test_a_load_step_is_read_from_the_level_before_it(
+    ngspice_state: SessionState, work_dir: Path
+):
+    """The regulator's output, read through the load current: the values were
+    read off ngspice's raw record independently of the server. The output
+    rests 17.35 mV low after the step, more than the band around its level
+    before, so it does not recover to that level."""
+    net = _write(work_dir, "ldo_load_step.cir", _LDO_LOAD_STEP)
+    receipt = await _run_one(ngspice_state, "ng-ldo-load-step", net)
+    disturbance = {
+        "metric": "transient_response",
+        "signal": "V(out)",
+        "mode": "disturbance",
+        "input": "I(VSENSE)",
+    }
+    step = {"metric": "transient_response", "signal": "V(out)", "mode": "step"}
+    data = await _analyze(
+        ngspice_state,
+        receipt["job_id"],
+        [
+            {"key": "dip", **disturbance},
+            {"key": "from_50u", **disturbance, "window": {"start": "50u"}},
+            {"key": "short", **disturbance, "window": {"end": "101u"}},
+            {"key": "of_final", **disturbance, "band_pct": 1, "band_of": "final_value"},
+            {"key": "step", **step, "input": "I(VSENSE)", "window": {"start": "50u"}},
+        ],
+        include={"fields": ["value"]},
+    )
+    assert "failures" not in data, data["failures"]
+    rows = {key: entry["values"][0]["value"] for key, entry in data["results"].items()}
+    for key in ("dip", "from_50u"):
+        row = rows[key]
+        assert row["event_time"] == pytest.approx(100.0e-6, abs=0.02e-6)
+        assert row["level_before"] == pytest.approx(1.80906, abs=1e-5)
+        assert row["final_value"] == pytest.approx(1.79171, abs=1e-5)
+        assert row["deviation"] == pytest.approx(17.35e-3, abs=0.01e-3)
+        assert row["undershoot"] == row["deviation"]
+        assert row["band"] == pytest.approx(0.347e-3, abs=0.001e-3)
+        assert row["settling_time"] == pytest.approx(7.9e-6, abs=0.1e-6)
+        assert row["recovery_time"] is None
+        assert "not_in_band_at_end" in row["quality"]
+    # Cut 1 us after the step: the dip in the window is 11.66 mV below the
+    # level before, and the output enters the band too near the end of the
+    # window for its final level to support a settling time.
+    short = rows["short"]
+    assert short["deviation"] == pytest.approx(11.66e-3, abs=0.01e-3)
+    assert short["settling_time"] is None
+    assert "settling_dwell_near_window_end" in short["quality"]
+    of_final = rows["of_final"]
+    assert of_final["band"] == pytest.approx(17.92e-3, abs=0.01e-3)
+    assert of_final["settling_time"] is None and of_final["recovery_time"] is None
+    assert "deviation_inside_band" in of_final["quality"]
+    assert rows["step"]["event_from"] == "input"
+    assert rows["step"]["settling_time"] == pytest.approx(7.89e-6, abs=0.05e-6)

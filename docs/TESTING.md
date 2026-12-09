@@ -383,6 +383,7 @@ These tests run on any machine, without LTspice:
 |`test_recorded_ltspice_sheet_save.py`|the sheet each build writes on save (line endings, encoding, record order), and that `asc_document` reads it, writes it back byte-identical, and formats a record as the build does|
 |`test_recorded_ltspice_drawing.py`|what each build draws for a sheet: the ground triangle at each orientation and text size, where part text lands and how high it is, a text holding a backslash, a WINDOW line short of its justification or size, a hidden or moved window, a flag named GND, where a net label's text goes, on a wire and on a part's pin, a port's outline, the text the scene leaves out, and the suite's own sheets drawn with its stand-in symbols|
 |`test_recorded_ltspice_plot_settings.py`|the plot settings file each build saves (encoding and line endings, pane order, the Log line) and what each build displays for a file the server wrote|
+|`test_recorded_ltspice_servo_bench.py`|that each loop-gain bench listing of the guide is the deck both builds ran; the conductance each build puts across a capacitor and an inductor, at the operating point and in an AC analysis; that the bench reads an amplifier's gain and phase margin and holds a divider tap at its closed-loop point, and what the old servo values read; and the same listings live on ngspice|
 |`test_build_benchmark.py`|the benchmark's net reading of every sheet it builds, pin by pin; the fourth node of a transistor drawn with three pins; and that each export matches the benchmark's reference circuit|
 |`test_log_condition_grid.py`|which condition each recorded log line states, through the rules of its build, the reader, the decoded log, the summary by path and by job, the run rows and the Python API, the rules a producer with no recording reads with, and `classify_line`; every rule a recording matches is a cell's; and the same routes live on ngspice|
 |`test_step_value_grid.py`|which step each recorded `.step` value names, through the log's step rows, the decoded raw, `steps_with`, the step selector of `analyze_results`, `plot_waveform` and `run_experiments`, and the Python API|
@@ -761,11 +762,33 @@ The recording also covers:
   LTspice on the visible desktop. The opt-in tier starts it on a separate
   desktop, and the in-view start is tested only for the command line and flags
   it passes to Windows.
+- **The file an ended LTspice leaves behind** (`bridge-lists-an-ended-ltspice`).
+  A running LTspice keeps a file that tells the bridge where to reach it, and
+  an LTspice that is ended keeps it there. The recorder ends the LTspice it
+  started with no document and records that the file is left and that the
+  bridge does not list it. It then starts a program of its own and puts that
+  program's process id in the file, as Windows does when it hands the freed id
+  to another process. The bridge then lists the ended LTspice as a window and
+  refuses to attach to it.
+- **An LTspice running a deck in batch mode** (`bridge-never-lists-a-batch-run`).
+  The recorder runs a deck as the server runs every simulation (`-Run -b`) and
+  asks the bridge for its instances every 0.25 s until the run ends. The
+  bridge did not list it on any of those asks, and once the run had ended no
+  file for the bridge was left. The recording does not show whether such a
+  file exists while the run lasts, since it was looked for only after the run
+  ended, nor how long the run took, beyond its lasting for more than one ask.
+  So `OpenWindows` asks the bridge only while an LTspice that is not running
+  a deck in batch mode runs, and attaches only to a listed window whose
+  process is such an LTspice. The server's own exports (`-netlist`) carry no
+  `-b`, and whether the bridge lists one is not recorded, so they are counted
+  as LTspice that can be a window.
 
-One behaviour is not recorded. LTspice 26.1.1 stops responding permanently
+Two behaviours are not recorded. LTspice 26.1.1 stops responding permanently
 when it is given a document that contains a NUL character. The client refuses
 to send such text (`replace_design_text`), and the test checks that it is
-never sent.
+never sent. And the bridge was seen to spend about 2 s trying the port of an
+ended LTspice whose process id another program has, each time it starts and
+on an attach to it; no code depends on how long that takes.
 
 The bridge recording also contains LTspice's own reading of results files. The
 recorder passes every results file in the main recordings' `raw` group, from

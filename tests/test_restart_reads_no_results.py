@@ -213,7 +213,7 @@ async def test_a_stopped_sample_found_on_first_use_keeps_no_digest(
         record = json.loads(job.store_path.read_text(encoding="utf-8"))
         assert "result_digest" not in record["cases"][1]
         await boot.state.settled()
-        jobs, _ = experiment_store.load_jobs_for_circuit(circuit.resolve(), work_dir)
+        jobs, _, _ = experiment_store.load_jobs_for_circuit(circuit.resolve(), work_dir)
         (reloaded,) = [item for item in jobs if item.job_id == job.job_id]
         assert [case.result_digest for case in reloaded.cases] == ["d" * 64, None]
     finally:

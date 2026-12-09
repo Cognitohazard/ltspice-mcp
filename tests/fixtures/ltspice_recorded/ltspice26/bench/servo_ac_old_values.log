@@ -1,0 +1,18 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\servo_ac_old_values.cir
+Start Time: Thu Jan 15 00:00:00 2026
+solver = Normal
+Maximum thread count: 1
+tnom = 27
+temp = 27
+method = trap
+Warning: Capacitor CFB has large value 1.000e+12 F. By default LTspice adds a parallel resistor = 1/(C * 1e-12) = 1.000e+00 Ohm.
+         To avoid this, define parallel resistance Rpar for this capacitor, or add '.options gfarad=0' to the circuit.
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.000 seconds.
+Total iterations: 4
+
+Files loaded:
+C:\recording\servo_ac_old_values.cir
+C:\recording\servo_dut.lib
+

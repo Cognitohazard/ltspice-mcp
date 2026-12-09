@@ -152,6 +152,7 @@ from ltspice_mcp.lib.result_observations import (
 )
 from ltspice_mcp.lib.signal_analysis import (
     THD_HARMONICS_CAP,
+    BandOf,
     UnorderedAxisError,
     analyze_disturbance_response,
     analyze_edge,
@@ -160,8 +161,10 @@ from ltspice_mcp.lib.signal_analysis import (
     analyze_thd,
     analyze_timing_between,
     analyze_tone,
+    checked_event,
     compute_measurement_stats,
     compute_signal_stats,
+    event_at_window_start,
     time_weighted_quantiles,
     window_and_clean,
     window_span,
@@ -1785,12 +1788,17 @@ async def pulse_response(
     step: int,
     state: SessionState,
     *,
+    before: float | None = None,
     initial_value: float | None = None,
     final_value: float | None = None,
-    settling_tolerance_pct: float = 2.0,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> MetricValue:
-    axis, wave = await load_real_signal(source, signal, step, state)
-    t, y, _ = apply_window(axis, wave, t_start, t_end)
+    """:func:`analyze_pulse_response` over ``signal`` in the window, on the
+    samples before ``before`` when it is given."""
+    t, y = await _windowed_signal(source, signal, t_start, t_end, step, state, before)
     data = await run_metric(
         source,
         state,
@@ -1799,7 +1807,10 @@ async def pulse_response(
         y,
         initial_value=initial_value,
         final_value=final_value,
-        settling_tolerance_pct=settling_tolerance_pct,
+        event_time=event_time,
+        band=band,
+        band_pct=band_pct,
+        band_of=band_of,
     )
     data["signal"] = signal
     return await relay_solve_failures(source, data, state)
@@ -1813,24 +1824,198 @@ async def disturbance_response(
     step: int,
     state: SessionState,
     *,
-    baseline: float | None = None,
-    settle_band: float | None = None,
-    settle_band_pct: float = 2.0,
+    before: float | None = None,
+    event_time: float | None = None,
+    band: float | None = None,
+    band_pct: float | None = None,
+    band_of: BandOf | None = None,
 ) -> MetricValue:
-    axis, wave = await load_real_signal(source, signal, step, state)
-    t, y, _ = apply_window(axis, wave, t_start, t_end)
+    """:func:`analyze_disturbance_response` over ``signal`` in the window, on
+    the samples before ``before`` when it is given."""
+    t, y = await _windowed_signal(source, signal, t_start, t_end, step, state, before)
     data = await run_metric(
         source,
         state,
         analyze_disturbance_response,
         t,
         y,
-        baseline=baseline,
-        settle_band=settle_band,
-        settle_band_pct=settle_band_pct,
+        event_time=event_time,
+        band=band,
+        band_pct=band_pct,
+        band_of=band_of,
     )
     data["signal"] = signal
     return await relay_solve_failures(source, data, state)
+
+
+async def _windowed_signal(
+    source: services.AnalysisSource,
+    signal: str,
+    t_start: str | None,
+    t_end: str | None,
+    step: int,
+    state: SessionState,
+    before: float | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    axis, wave = await load_real_signal(source, signal, step, state)
+    t, y, _ = apply_window(axis, wave, t_start, t_end)
+    if before is not None:
+        kept = t < before
+        t, y = t[kept], y[kept]
+    return t, y
+
+
+#: An edge of an input is an event when it swings at least this fraction of the
+#: input's largest edge in the window, so ripple on a step is not one.
+_EVENT_SWING_FRACTION = 0.5
+#: An event's time is when its input has moved this fraction of the edge's swing.
+_EVENT_MOVED_FRACTION = 0.01
+#: Two times this close, as a fraction of the window's span, are one time: far
+#: below any simulator's time step, above the rounding of a time read as text.
+_SAME_TIME_FRACTION = 1e-9
+
+
+@dataclass(frozen=True)
+class EventReading:
+    """Where a transient reading starts and ends.
+
+    ``time`` is the event (``None``: the first sample of the window, a step
+    reading with no event), ``source`` where it came from. ``next_time`` is the
+    input's next event after it, and ``next_start`` the time its edge starts:
+    the reading uses only the samples before ``next_start``."""
+
+    time: float | None
+    source: Literal["input", "event_time", "window_start"]
+    next_time: float | None = None
+    next_start: float | None = None
+
+
+def _input_events(t: np.ndarray, x: np.ndarray, start: float) -> list[tuple[float, float]]:
+    """The events of an input whose edges reach past ``start`` (the window's
+    first sample), as ``(time the edge starts, time of the event)``. ``t`` and
+    ``x`` run from the record's start, so an edge that began before the window
+    is seen whole.
+
+    An edge is a monotonic run of the input. A pause inside it shorter than the
+    run on either side (flat samples, or a reversal under 1% of the largest
+    run's swing) does not end it. An edge is an event when its swing is at
+    least half the largest edge's in the window, each measured by its part
+    inside the window. Its time is when it has moved 1% of its swing beyond its
+    ripple, the swing of a run of the other sign directly before it and under
+    half its swing, so the ripple's own rise at the start of the edge
+    does not time it.
+    """
+    sign = np.sign(np.diff(x))
+    breaks = np.flatnonzero(np.diff(sign) != 0) + 1
+    starts = np.concatenate(([0], breaks))
+    ends = np.concatenate((breaks, [len(sign)]))
+    first = int(np.searchsorted(t, start))
+    # From a few runs before the one the window opens in: enough for the run
+    # before an edge and a pause inside it.
+    keep = max(int(np.searchsorted(starts, first, side="right")) - 4, 0)
+    segments = [
+        [int(s), int(e), int(sign[s])] for s, e in zip(starts[keep:], ends[keep:], strict=True)
+    ]
+
+    def swing(run: list[int]) -> float:
+        return abs(float(x[run[1]] - x[run[0]]))
+
+    def duration(run: list[int]) -> float:
+        return float(t[run[1]] - t[run[0]])
+
+    def in_window(run: list[int]) -> float:
+        """The swing of the part of a run inside the window: an edge begun
+        before it counts for the window by what it still moves there, so a
+        slow tail settling into the window is not an edge of it."""
+        if run[2] == 0 or run[1] <= first:
+            return 0.0
+        return abs(float(x[run[1]] - x[max(run[0], first)]))
+
+    largest = max((in_window(seg) for seg in segments), default=0.0)
+    if largest == 0.0:
+        return []
+    runs: list[list[int]] = []
+    for seg in segments:
+        if len(runs) >= 2 and seg[2] != 0:
+            before, pause = runs[-2], runs[-1]
+            if (
+                before[2] == seg[2]
+                and (pause[2] == 0 or swing(pause) < _EVENT_MOVED_FRACTION * largest)
+                and duration(pause) < min(duration(before), duration(seg))
+            ):
+                runs.pop()
+                before[1] = seg[1]
+                continue
+        runs.append(seg)
+
+    largest = max(in_window(run) for run in runs)
+    events: list[tuple[float, float]] = []
+    for i, run in enumerate(runs):
+        s, e, direction = run
+        size = swing(run)
+        if in_window(run) < _EVENT_SWING_FRACTION * largest:
+            continue
+        previous = runs[i - 1] if i else None
+        ripple = (
+            swing(previous)
+            if previous is not None
+            and previous[2] == -direction
+            and swing(previous) < _EVENT_SWING_FRACTION * size
+            else 0.0
+        )
+        level = min(ripple + _EVENT_MOVED_FRACTION * size, size)
+        moved = (x[s : e + 1] - x[s]) * direction
+        k = int(np.argmax(moved >= level))
+        frac = (level - moved[k - 1]) / (moved[k] - moved[k - 1])
+        events.append((float(t[s]), float(t[s + k - 1] + frac * (t[s + k] - t[s + k - 1]))))
+    return events
+
+
+def event_reading(
+    t: np.ndarray | None,
+    x: np.ndarray | None,
+    input_name: str | None,
+    event_time: float | None,
+    window_start: float | None = None,
+) -> EventReading:
+    """The event a transient reading counts from, and where the reading ends.
+
+    The one answer to "when is the event": ``event_time`` when given, else the
+    first event of the input ``x`` (sampled at ``t``, from the record's start
+    to the window's end) whose edge reaches into the window that starts at
+    ``window_start`` (``t[0]`` when ``None``). The input's next event after it
+    ends the reading. With neither there is no event: the reading counts from
+    the window start.
+    """
+    if x is None or t is None:
+        if event_time is None:
+            return EventReading(None, "window_start")
+        return EventReading(event_time, "event_time")
+    start = float(t[0]) if window_start is None else window_start
+    events = _input_events(t, x, start)
+    if not events:
+        raise ResultError(
+            f"input {input_name!r} is constant over the window; pass event_time or name "
+            "the source that steps"
+        )
+    if event_time is None:
+        first_time = events[0][1]
+        if first_time <= start:
+            # The edge began before the window and had made its event by the
+            # window's first sample.
+            raise ResultError(str(event_at_window_start(start, first_time)))
+        reading = EventReading(first_time, "input")
+    else:
+        try:
+            reading = EventReading(checked_event(t[t >= start], event_time), "event_time")
+        except ValueError as e:
+            raise ResultError(str(e)) from e
+    assert reading.time is not None
+    after = reading.time + _SAME_TIME_FRACTION * float(t[-1] - start)
+    for edge_start, time in events:
+        if edge_start > after:
+            return replace(reading, next_time=time, next_start=edge_start)
+    return reading
 
 
 async def transient_response(
@@ -1839,39 +2024,41 @@ async def transient_response(
     step: int,
     state: SessionState,
 ) -> MetricValue:
-    """Step-settling or disturbance-recovery metrics off a transient trace.
-
-    In ``disturbance`` mode with no window start, the window opens at the
-    largest transition of the named reference input — the load step itself —
-    and the value says so, because a recovery time measured from the start of
-    the run answers a different question than the one that was asked.
-    """
+    """Step-settling or disturbance metrics off a transient trace, read from
+    the event :func:`event_reading` finds."""
     t_start, t_end = window_bounds(recipe.window)
-    reference_observation: str | None = None
-    if recipe.mode == "disturbance":
-        assert recipe.input is not None
-        raw = await services.load_raw(source, state)
-        reference = services.resolve_signal(raw, recipe.input)
-        if t_start is None:
-            axis = guarded_axis(raw, step)
-            wave = reference.wave(raw, step)
-            if np.iscomplexobj(wave) or len(wave) < 2:
-                raise ResultError(
-                    "The disturbance reference input must be a real trace "
-                    "with at least two samples."
-                )
-            edge_index = int(np.argmax(np.abs(np.diff(wave)))) + 1
-            t_start = spice_text(float(axis[edge_index]))
-            reference_observation = (
-                f"Disturbance window starts at {t_start}s, the largest transition "
-                f"in reference input {reference.name!r}."
-            )
+    event_time = parse_time(spice_text(recipe.event_time), "event_time")
+    t_in = x_in = window_start = None
+    if recipe.input:
+        in_axis, in_wave = await load_real_signal(source, recipe.input, step, state)
+        window_start = float(apply_window(in_axis, in_wave, t_start, t_end)[0][0])
+        # The input from the record's start, so an edge begun before the
+        # window is seen whole.
+        t_in, x_in, _ = apply_window(in_axis, in_wave, None, t_end)
+    reading = await asyncio.to_thread(
+        event_reading, t_in, x_in, recipe.input, event_time, window_start
+    )
+    common: dict[str, Any] = {
+        "before": reading.next_start,
+        "event_time": reading.time,
+        "band": recipe.band,
+        "band_pct": recipe.band_pct,
+        "band_of": recipe.band_of,
+    }
     if recipe.mode == "step":
-        data = await pulse_response(source, recipe.signal, t_start, t_end, step, state)
+        data = await pulse_response(source, recipe.signal, t_start, t_end, step, state, **common)
     else:
-        data = await disturbance_response(source, recipe.signal, t_start, t_end, step, state)
-    if reference_observation is not None:
-        data.setdefault("warnings", []).append(reference_observation)
+        data = await disturbance_response(
+            source, recipe.signal, t_start, t_end, step, state, **common
+        )
+    data["event_from"] = reading.source
+    if reading.next_time is not None:
+        data["next_event_time"] = reading.next_time
+        data.setdefault("warnings", []).append(
+            f"The input {recipe.input!r} has its next event at {reading.next_time:.12g} s, so the "
+            "reading ends where that edge starts. To read that event, pass "
+            f"event_time={reading.next_time:.12g} or a window that starts after this one's edge."
+        )
     return data
 
 

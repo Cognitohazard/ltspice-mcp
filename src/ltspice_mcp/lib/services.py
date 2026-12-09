@@ -91,6 +91,7 @@ from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
     read_in_plot,
+    unmatched_signals_note,
     why_not,
 )
 from ltspice_mcp.state import SessionState
@@ -726,11 +727,17 @@ async def resolve_experiment_run(
     run_index: int | None = None,
     case_id: str | None = None,
     require_raw: bool = True,
+    other_raw: OtherRawKind | None = None,
 ) -> RunContext:
     """Resolve a case of an experiment job that can be read (``case_unreadable``)."""
     job = await resolve_job_async(job_id, state)
     return await experiment_run_context(
-        job, state, run_index=run_index, case_id=case_id, require_raw=require_raw
+        job,
+        state,
+        run_index=run_index,
+        case_id=case_id,
+        require_raw=require_raw,
+        other_raw=other_raw,
     )
 
 
@@ -1806,7 +1813,8 @@ def signal_refused(raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead) -
         else f" Available signals: {_available_signals(raw)}."
     )
     return ResultError(
-        why_not(read, signal, raw.header, listed=listed),
+        why_not(read, signal, raw.header, listed=listed)
+        + unmatched_signals_note(raw.header, {signal: read}),
         show_hint=read.refused not in ("expression", "noise_pair"),
         python_route=read.refused == "expression",
     )
@@ -1904,10 +1912,13 @@ def collect_recent_circuits(working_dir: Path) -> list[dict[str, Any]]:
         raw_path = entry.get("path")
         if not isinstance(raw_path, str):
             continue
-        jobs, _ = experiment_store.load_jobs_for_circuit(Path(raw_path), working_dir)
+        jobs, _, unreadable = experiment_store.load_jobs_for_circuit(Path(raw_path), working_dir)
         summary = summarize_circuit_jobs(Path(raw_path), jobs)
         circuits.append(
             {
+                # Jobs that exist and are not in the counts: their record
+                # could not be read now.
+                **({"unreadable_jobs": unreadable} if unreadable else {}),
                 "path": raw_path,
                 "exists": summary.exists,
                 "total_jobs": summary.total_jobs,

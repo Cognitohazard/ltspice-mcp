@@ -387,9 +387,14 @@ async def test_micro_signs_are_one_observation_per_file_when_no_misreading_reade
 
 
 class FakeXVII(FakeSim):
-    """An LTspice XVII install: the executable name is the build's identity."""
+    """An LTspice XVII install: the executable name is the build's identity.
 
-    spice_exe: typing.ClassVar[list[str]] = ["C:\\Program Files\\LTC\\LTspiceXVII\\XVIIx64.exe"]
+    The program does not exist, so its name is all that can show the build. At
+    a path LTspice XVII installs to, it exists on some machines, and then its
+    version resource shows the build and is part of the evidence a reply names.
+    """
+
+    spice_exe: typing.ClassVar[list[str]] = ["C:\\fake\\LTC\\LTspiceXVII\\XVIIx64.exe"]
 
 
 @pytest.mark.parametrize("codec", ["utf-8", "utf-8-sig"])

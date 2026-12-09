@@ -1115,6 +1115,34 @@ model = ["lib/native_log_tables.py", "lib/runner_base.py"]
 # LTspice implements none of the three; the recordings are what it says instead.
 inputs = ["log/sens.cir", "log/pz.cir", "log/disto.cir"]
 
+# ---------------------------------------------------------------- the loop-gain bench
+
+[behaviour.capacitor-leak]
+summary = "The conductance a build puts across a capacitor, by capacitance: at the operating point under its defaults and under .options gfarad=0, and in an AC analysis under its defaults."
+model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
+# Each capacitor sits alone across its own source, from 1 uF to 1 TF, so the
+# current of the source is the conductance across the capacitor.
+inputs = ["bench/capacitor_leak.cir", "bench/capacitor_leak_gfarad0.cir", "bench/capacitor_leak_ac.cir"]
+
+[behaviour.inductor-damping]
+summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. A transient is not recorded."
+model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
+inputs = ["bench/inductor_damping.cir", "bench/inductor_damping_off.cir"]
+
+[behaviour.servo-bench]
+summary = "The guide's DC servo for an open-loop AC measurement, as the guide prints it, on each build's defaults: the open-loop AC bench, single ended and balanced, around an amplifier of gain 1000 and one pole; the operating-point bench around a regulator whose servo closes on a 64k divider tap; and the open-loop AC bench with the servo values the guide printed before (1 TH, 1 TF)."
+model = ["assets/guide/bench-craft.md"]
+# Each deck but servo_ac_old_values is a listing of the guide rendered with
+# the values in tests/test_recorded_ltspice_servo_bench.py, which checks the
+# listing against the deck. servo_dut.lib holds both amplifiers.
+inputs = [
+    "bench/servo_ac.cir",
+    "bench/servo_ac_balanced.cir",
+    "bench/servo_op_regulator.cir",
+    "bench/servo_ac_old_values.cir",
+]
+extra = ["bench/servo_dut.lib"]
+
 # ---------------------------------------------------------------- the install
 
 [behaviour.library-roots]
@@ -1165,6 +1193,16 @@ evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/reader/: what the r
 summary = "That an LTspice started with no document is offered to the bridge as a window, with no document open and none in front."
 model = ["lib/ltspice_window.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the two facts noted before 'one window is open', from an LTspice started on a desktop of its own with a settings file and no document. Started with no arguments at all it did the same; that was looked at and is not in the recording, which names a settings file so as not to run on the recording user's own."
+
+[behaviour.bridge-lists-an-ended-ltspice]
+summary = "That an LTspice that was ended leaves behind the file that tells the bridge where to reach it; that the bridge does not list it while no process has its process id; and that once another program has that id the bridge lists it as a window, refuses an attach to it, and is then detached with no LTspice."
+model = ["lib/ltspice_window.py", "lib/ltspice_bridge.py"]
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the fact and the three calls noted after 'it has no document open and none in front', from the LTspice that fact was recorded of, ended, and a program the recorder started holding its process id in that file. LTspice 26.1.1 was also seen to spend about 2 s trying the ended LTspice's port each time the bridge starts and on the attach; that was measured and is not in the recording."
+
+[behaviour.bridge-never-lists-a-batch-run]
+summary = "That an LTspice running a deck in batch mode (-Run -b, as the server runs every simulation) is not listed by the bridge on any of the asks made every 0.25 s while it runs, and that once the run has ended it has left no file that tells the bridge where to reach it. Not shown: whether such a file exists during the run (it was looked for only after the run ended), and how long the run took (only that it lasted for more than one ask)."
+model = ["lib/ltspice_window.py"]
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the call noted 'an LTspice running a deck in batch mode' and the fact after it, from a deck run on a desktop of its own with a settings file, the bridge asked for its instances every 0.25 s until the run ended."
 
 [behaviour.sheet-results-command]
 summary = "What the window's frame shows and what a sheet's Visible Traces command does: panes are titled with their files' names; the command opens the results beside a sheet that had them when it was opened and not ones put there afterwards; with those results open it shows a dialog to pick traces from; the number the build's sheet menu gives the command; and what a results pane does: it goes on holding the run it read when its file is replaced, closes without a question and without saving plot settings when told to, a trace added by hand or not, and holds the file as it is now once opened again from the sheet; that of two panes of one title, the first the frame lists is the one in front, for results files and for sheets; and that the sheet menu's Visible Traces item is turned off while the sheet in front knows of no results."
