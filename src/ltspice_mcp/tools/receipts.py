@@ -994,10 +994,21 @@ class _FindingsLeftOut:
 
     @property
     def reserve(self) -> int:
-        """What ``circuit_checks.not_shown`` takes at most: every rule's count."""
+        """What a cut of the findings adds at most: every rule's count in
+        ``circuit_checks.not_shown``, and the sentence of the hint."""
         if len(self.findings) < 2:
             return 0
-        return estimate_tokens({"not_shown": {"counts": self._counts(self.findings)}})
+        total = len(self.findings)
+        return estimate_tokens(
+            {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
+        )
+
+    @staticmethod
+    def _said(left_out: int, total: int) -> str:
+        return (
+            f"{left_out} of {total} circuit-check findings not shown; "
+            "verify_circuit reports all."
+        )
 
     @staticmethod
     def _counts(findings: Sequence[Mapping[str, Any]]) -> dict[str, int]:
@@ -1016,12 +1027,7 @@ class _FindingsLeftOut:
         reply["circuit_checks"]["not_shown"] = {
             "counts": self._counts(self.findings[shown:])
         }
-        said = (
-            f"{left_out} of {entry.total} circuit-check findings are not in this reply "
-            "(counts by rule in circuit_checks.not_shown): verify_circuit on the circuit's "
-            "file reports them in full and can be read on, and the Python API's "
-            "run_experiments and jobs results hold all of them."
-        )
+        said = self._said(left_out, entry.total)
         hint = reply.get("hint")
         reply["hint"] = f"{said} {hint}" if isinstance(hint, str) and hint else said
 

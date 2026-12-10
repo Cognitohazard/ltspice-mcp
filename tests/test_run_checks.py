@@ -34,6 +34,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import circuit_checks, experiment_store
 from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
+from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.sheet_findings import RULES
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -387,11 +388,8 @@ async def test_a_run_reads_staged_includes_where_verify_circuit_reads_one_file(
 # ---------------------------------------------------------------------------
 
 
-async def test_many_findings_are_cut_and_say_where_they_all_are(
-    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
-    fake_simulator(monkeypatch)
-    state = _state(config)
+def _many_findings_sheet(state: SessionState, project_dir: Path) -> Path:
+    """A sheet of 306 open pins, with its export installed."""
     for symbol in _BENCHMARK.glob("*.asy"):
         shutil.copy(symbol, project_dir / symbol.name)
     sheet = project_dir / "rlc_line.asc"
@@ -406,9 +404,16 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
         encoding="latin-1",
     )
     install_fixed_exporter(state, netlist_text(sheet))
-    # The least the receipt can be, one finding with the words on the rest,
-    # fits this target, so the reply is within it.
-    data = await _run(state, sheet, budget=600, request_id="many-findings")
+    return sheet
+
+
+async def test_many_findings_are_cut_and_say_where_they_all_are(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    sheet = _many_findings_sheet(state, project_dir)
+    data = await _run(state, sheet, budget=500, request_id="many-findings")
     findings = data["circuit_checks"]["findings"]
     cut = data["cut"]["/circuit_checks/findings"]
     assert cut["total"] == 306
@@ -421,9 +426,8 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     )
     assert "budget_not_met" not in json.dumps(data)
     hint = data["hint"]
-    assert hint.startswith(f"{306 - len(findings)} of 306 circuit-check findings are not")
-    assert "verify_circuit on the circuit's file" in hint
-    assert "Python API" in hint
+    assert hint.startswith(f"{306 - len(findings)} of 306 circuit-check findings not shown")
+    assert "verify_circuit reports all." in hint
     record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
     (source,) = record["sources"]
     assert len(source["checks"]["findings"]) == 306
@@ -434,6 +438,27 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     )
     assert len(api["circuit_checks"]["findings"]) == 306
     assert "cut" not in api
+
+
+# 500 is the least budget run_experiments takes.
+@pytest.mark.parametrize("budget", range(500, 901, 25))
+async def test_a_cut_receipt_is_within_its_target_or_holds_one_finding(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch, budget: int
+):
+    """At every target, the receipt is within it, or it holds the one finding
+    a cut keeps and says the target was not met; never both over its target
+    with more, nor saying so while within it."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    sheet = _many_findings_sheet(state, project_dir)
+    data = await _run(state, sheet, budget=budget, request_id=f"many-findings-{budget}")
+    size = estimate_tokens(data)
+    not_met = "budget_not_met" in json.dumps(data)
+    if not_met:
+        assert len(data["circuit_checks"]["findings"]) == 1
+        assert size > budget
+    else:
+        assert size <= budget
 
 
 # ---------------------------------------------------------------------------
