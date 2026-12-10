@@ -3075,10 +3075,10 @@ _OPEN_SHEET_PROPERTIES: dict[str, Any] = {
 }
 
 #: Where a listed document's window differs from its file: at most
-#: ``_DIFFERENCE_ENTRIES_LIMIT`` entries a side, made so in ``_design_row``.
+#: ``_DIFFERENCE_ENTRIES_LIMIT`` entries a side, made so in ``_design_row``,
+#: whose ``difference_referral`` names the call that reads every one.
 _LISTED_DIFFERENCE: dict[str, Any] = {
-    side: {**LTSPICE_DIFFERENCE_ENTRIES[side], CUT: NEVER}
-    for side in ("only_in_window", "only_in_file")
+    side: LTSPICE_DIFFERENCE_ENTRIES[side] for side in ("only_in_window", "only_in_file")
 }
 
 #: The ``open_in_ltspice`` kind's payload: the documents open, or, for a query
@@ -3220,7 +3220,11 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
     "members": {
         "type": "array",
         CUT: rows("reference", "terminal"),
-        "items": {"type": "object"},
+        "items": {
+            "type": "object",
+            "properties": {"reference": {"type": "string"}, "terminal": {"type": "integer"}},
+            "required": ["reference", "terminal"],
+        },
         "description": "net on a netlist: every card terminal on the node.",
     },
     "labels": {
@@ -3233,7 +3237,11 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
     "pins": {
         "type": "array",
         CUT: rows("reference", "pin"),
-        "items": {"type": "object"},
+        "items": {
+            "type": "object",
+            "properties": {"reference": {"type": "string"}, "pin": {"type": "string"}},
+            "required": ["reference", "pin"],
+        },
         "description": "net on a sheet: every pin on the trace.",
     },
     "coordinates": {
@@ -3244,13 +3252,28 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
     },
     "components": {
         "type": "array",
-        CUT: rows("reference", "subcircuit"),
-        "items": {"type": "object"},
+        # A part inside a subcircuit also carries its subcircuit path, which
+        # names it in entries_not_shown beside its reference.
+        CUT: rows("reference"),
+        "items": {
+            "type": "object",
+            "properties": {
+                "reference": {"type": "string"},
+                "subcircuit": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+            },
+            "required": ["reference"],
+        },
     },
     "instances": {
         "type": "array",
         CUT: rows("instance"),
-        "items": {"type": "object"},
+        "items": {
+            "type": "object",
+            "properties": {
+                "instance": {"type": "array", "items": {"type": "string"}, CUT: NEVER}
+            },
+            "required": ["instance"],
+        },
         "description": "hierarchy: every selected instance.",
     },
     "inputs": {
@@ -3262,7 +3285,11 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
     "results": {
         "type": "array",
         CUT: rows("name", "source_path"),
-        "items": {"type": "object"},
+        "items": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "source_path": {"type": "string"}},
+            "required": ["name", "source_path"],
+        },
         "description": "model: every model found.",
     },
     "pins_by_rotation": {
@@ -3276,19 +3303,11 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
     },
 }
 
-_LIST_ITEM: dict[str, Any] = {"type": "array", "items": {}}
-
-#: The ``capabilities`` report's lists: each the server's own vocabulary, or
-#: one entry per simulator, configured path or detected thing.
+#: The ``capabilities`` report's lists: what went wrong at startup, and the
+#: sandbox (null when none is set).
 _CAPABILITIES_DATA_PROPERTIES: dict[str, Any] = {
-    name: {**_LIST_ITEM, CUT: NEVER}
-    for name in (
-        "dialects",
-        "diagnostics",
-        "simulator_families",
-        "symbol_paths",
-        "missing",
-    )
+    "diagnostics": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+    "allowed_paths": {"type": ["array", "null"], "items": {"type": "string"}, CUT: NEVER},
 }
 
 #: Every list an entry's ``data`` may hold, of every kind, in the order a
@@ -3577,7 +3596,8 @@ def _entry_identity(name: str, index: int, row: Any) -> dict[str, Any]:
     """What names an entry of the list ``name`` in ``entries_not_shown``."""
     keys = (_DATA_PROPERTIES.get(name) or {}).get(CUT)
     if isinstance(keys, Mapping) and isinstance(row, Mapping):
-        return {key: row[key] for key in keys.get("rows", ()) if key in row}
+        named = (*keys.get("rows", ()), "subcircuit")
+        return {key: row[key] for key in named if key in row}
     return {"index": index}
 
 
@@ -3617,7 +3637,7 @@ def _old_page_fields(
     data = entry["data"]
     if paged is None:
         collections = {
-            name: dict(counts)
+            name: {"truncated": False, **counts}
             for name, counts in ((entry.get("page") or {}).get("collections") or {}).items()
         }
     else:
@@ -3734,7 +3754,30 @@ def _say_how_to_read_on(
             groups, bound=_NOT_SHOWN_BOUND_TOKENS, field="entries_not_shown", entries="entries"
         )
 
+    # The presenter builds the reply once per step of its fit, and a step
+    # changes the cut of one list: an entry whose cut is as before is
+    # annotated as before, so its fields are kept by the cut they follow from.
+    made: dict[tuple[Any, ...], dict[str, Any]] = {}
+
     def annotate(
+        node: dict[str, Any],
+        cut: Mapping[str, ListCut],
+        stored: StoredAnswer | None,
+        paged: str | None,
+    ) -> None:
+        key = (
+            tuple(sorted((p, c.total, c.returned, c.offset, c.next) for p, c in cut.items())),
+            paged,
+            None if stored is None else stored.id,
+        )
+        if key in made:
+            node.clear()
+            node.update(made[key])
+            return
+        annotate_afresh(node, cut, stored, paged)
+        made[key] = dict(node)
+
+    def annotate_afresh(
         node: dict[str, Any],
         cut: Mapping[str, ListCut],
         stored: StoredAnswer | None,

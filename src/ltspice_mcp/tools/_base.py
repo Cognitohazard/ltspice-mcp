@@ -1538,6 +1538,10 @@ ALWAYS_PRESENT: dict[str, dict[str, Kept]] = {
         "png": Kept("False: verify_circuit cannot draw a PNG here; missing and remedy say why."),
         "persist_jobs": Kept("False: job records are not kept on disk ([state] persist_jobs)."),
         "in_sandbox": Kept("False: a sandbox is set and this open document is outside it."),
+        "instance": Kept(
+            "A hierarchy row's instance path: [] is the top level, which names "
+            "the row as any other path does."
+        ),
         "allowed_paths": Kept(
             "The sandbox, null when none is set: asked for by name with "
             "fields=['allowed_paths'] after a config edit, where an absent key "

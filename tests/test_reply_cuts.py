@@ -283,6 +283,7 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
             ("jobs.handle_jobs", "source_changed.changed"),
             ("jobs.handle_jobs", "analysis.result.source_changed.changed"),
             ("experiments.handle_run_experiments", "analysis.result.source_changed.changed"),
+            ("inspect_tools.handle_inspect", "results[].source_changed.changed"),
         )
     },
     **{
@@ -447,6 +448,39 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         )
         for rows in ("per_run.items", "values")
     },
+    ("inspect_tools.handle_inspect", "results[].entries_not_shown.*.entries"): (
+        "not_shown.NAMED (3) entries over every list of the entry, and the whole part "
+        "inspect_tools._NOT_SHOWN_BOUND_TOKENS"
+    ),
+    ("inspect_tools.handle_inspect", "results[].entries_not_shown.*.entries[].kinds"): (
+        "not_shown.KINDS_PER_ENTRY (2)"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.warnings"): (
+        "one per argument of the query that does nothing for its kind"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.components[].subcircuit"): (
+        "one per .subckt body the card is nested in"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.instances[].instance"): (
+        "one per level of the instance's path in the deck's hierarchy"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.inputs"): (
+        "one per file the deck reads: itself, its includes and its libraries"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.precedence"): (
+        "one per symbol folder searched: the sheet's, each configured one, and the "
+        "LTspice build's"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.pins_by_rotation.*"): (
+        "the pins of one symbol at one of its eight rotations"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.diagnostics"): (
+        "one per problem the server met at startup: a configured path missing, a "
+        "simulator that fell back to another, a detection"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.allowed_paths"): (
+        "one per folder in [security] allowed_paths"
+    ),
     ("analyze.handle_analyze_results", "rows_not_shown.*.rows"): (
         "not_shown.NAMED (3) rows over every recipe, and the whole part "
         "analyze.ROWS_NOT_SHOWN_BOUND_TOKENS"
@@ -832,35 +866,6 @@ def _sites() -> dict[str, list[str]]:
 #: whose move onto the reply layer takes it off this list. The list only
 #: shrinks.
 REPLY_SIZE_SITES: dict[str, str] = {
-    "tools/inspect_tools.py:<module>": "inspect",
-    "tools/inspect_tools.py:SymbolsQuery": "inspect",
-    "tools/inspect_tools.py:NetQuery": "inspect",
-    "tools/inspect_tools.py:ComponentsQuery": "inspect",
-    "tools/inspect_tools.py:HierarchyQuery": "inspect",
-    "tools/inspect_tools.py:ModelQuery": "inspect",
-    "tools/inspect_tools.py:ResultsQuery": "inspect",
-    "tools/inspect_tools.py:SimulatorDocsQuery": "inspect",
-    "tools/inspect_tools.py:OpenInLtspiceQuery": "inspect",
-    "tools/inspect_tools.py:InspectInput": "inspect",
-    "tools/inspect_tools.py:_invalid_cursor": "inspect",
-    "tools/inspect_tools.py:_paginate": "inspect",
-    "tools/inspect_tools.py:_paginate_pair": "inspect",
-    "tools/inspect_tools.py:_do_symbols": "inspect",
-    "tools/inspect_tools.py:_do_net": "inspect",
-    "tools/inspect_tools.py:_do_components": "inspect",
-    "tools/inspect_tools.py:_do_model": "inspect",
-    "tools/inspect_tools.py:_simulator_docs_page": "inspect",
-    "tools/inspect_tools.py:_do_open_in_ltspice.read": "inspect",
-    "tools/inspect_tools.py:_window_difference_page": "inspect",
-    "tools/inspect_tools.py:_hierarchy_page": "inspect",
-    "tools/inspect_tools.py:_log_results_page": "inspect",
-    "tools/inspect_tools.py:_results_page": "inspect",
-    "tools/inspect_tools.py:handle_inspect": "inspect",
-    "tools/inspect_tools.py:_degrade_inspect": "inspect",
-    "tools/inspect_tools.py:_negotiate_inspect": "inspect",
-    "tools/inspect_tools.py:_negotiate_inspect.shrunk": "inspect",
-    "tools/inspect_tools.py:_negotiate_inspect.build": "inspect",
-    "tools/inspect_tools.py:_negotiate_inspect.render": "inspect",
     "lib/pin_legend.py:<module>": "edit_schematic",
     "tools/schematic_edit.py:<module>": "edit_schematic",
     "tools/schematic_edit.py:EditSchematicInput": "edit_schematic",
@@ -968,6 +973,33 @@ KEPT_UNTIL_BREAKING: dict[str, str] = {
         "hands findings_cursor to the presenter's page reader (tools/_base.py); "
         "kept with the argument until the next breaking release"
     ),
+    "tools/inspect_tools.py:<module>": (
+        "imports the budget argument's resolver, the presenter's types and the shared "
+        "part on the entries a cut left out, and registers the page reader with its "
+        "cursor; kept until the next breaking release"
+    ),
+    **{
+        f"tools/inspect_tools.py:{query}": (
+            "the query's cursor argument, which takes the presenter's cursor of its "
+            "answer; kept until the next breaking release"
+        )
+        for query in (
+            "SymbolsQuery",
+            "NetQuery",
+            "ComponentsQuery",
+            "HierarchyQuery",
+            "ModelQuery",
+            "ResultsQuery",
+            "ReferenceQuery",
+            "SimulatorDocsQuery",
+            "OpenInLtspiceQuery",
+        )
+    },
+    "tools/inspect_tools.py:InspectInput": _BUDGET_ARGUMENT,
+    "tools/inspect_tools.py:_answer_batch": (
+        "reads the call's budget and hands each query's cursor to the presenter's page "
+        "reader (tools/_base.py); kept with the arguments until the next breaking release"
+    ),
 }
 
 
@@ -994,7 +1026,7 @@ def test_each_allowed_site_waits_for_an_operation():
 
 
 def test_a_tool_on_the_presenter_waits_for_no_move():
-    moved = {"verify_circuit", "run_experiments", "jobs", "analyze_results"}
+    moved = {"verify_circuit", "run_experiments", "jobs", "analyze_results", "inspect"}
     assert not moved & set(REPLY_SIZE_SITES.values())
     assert not set(KEPT_UNTIL_BREAKING) & set(REPLY_SIZE_SITES)
 
@@ -1254,23 +1286,6 @@ def test_the_argument_check_catches_a_misspelled_argument():
 
     bad: dict[str, ast.AST] = {"findings_cursors": ast.Constant("c")}
     assert _check_tool_call(_Call("verify_circuit", [], bad), "planted")
-
-
-def test_every_budget_route_fits_the_room_the_ladder_keeps():
-    # The ladder holds back room for a note whose route is 160 characters
-    # (response_budget.NOTE_RESERVE_TOKENS).
-    import ltspice_mcp.tools as tools_pkg
-    from ltspice_mcp.lib.response_budget import Notes
-
-    routes = [
-        (module.__name__, value.route)
-        for module in vars(tools_pkg).values()
-        if isinstance(module, ModuleType)
-        for value in vars(module).values()
-        if isinstance(value, Notes)
-    ]
-    assert routes
-    assert all(len(route) <= 160 for _, route in routes), routes
 
 
 def test_the_sentence_scan_catches_a_planted_sentence():

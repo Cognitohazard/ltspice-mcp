@@ -518,6 +518,10 @@ def _fit(
     current = whole(keep)
     if current <= target:
         return keep
+    # Over the target with every list at one entry, no count of any list
+    # fits: each list is only held at one entry, with no search, so a reply
+    # of many answers is sized once per list rather than once per step.
+    hopeless = whole({p: min(1, count) for p, count in keep.items()}) > target
     settled: set[str] = set()
     while True:
         open_lists = [
@@ -530,11 +534,11 @@ def _fit(
             key=lambda p: len(json.dumps(sources[p][: keep[p]], default=str)),
         )
         settled.add(largest)
-        best = _largest(
+        best = None if hopeless else _largest(
             lambda count, at=largest: bare({**keep, at: count}) + reserve <= target,
             keep[largest] - 1,
         )
-        if best is None and apart:
+        if best is None and apart and not hopeless:
             most = _largest(
                 lambda count, at=largest: bare({**keep, at: count}) <= target, keep[largest] - 1
             )
@@ -1085,6 +1089,14 @@ def _present_lists(
     answer's ``cut`` names its lists relative to its root. ``counts``, when
     given, is the count of each list the reply keeps, decided already."""
     owners = {pointer: _owner(pointer, placed) for pointer in [*sources, *(fixed or {})]}
+
+    def owner_of(pointer: str) -> _Placed:
+        # Each list's owner is found once: a reply of many answers is built
+        # once per step of the fit, and a scan of every answer per list and
+        # step grows with the square of the answers.
+        if pointer not in owners:
+            owners[pointer] = _owner(pointer, placed)
+        return owners[pointer]
     caps = {pointer: cap for part in placed for pointer, cap in part.caps.items()}
     apart = {pointer: bound for part in placed for pointer, bound in part.apart.items()}
 
@@ -1134,7 +1146,7 @@ def _present_lists(
             mine = {
                 _relative(pointer, root): entry
                 for pointer, entry in made.items()
-                if owners.get(pointer, _owner(pointer, placed)) is part
+                if owner_of(pointer) is part
             }
             node["cut"] = {pointer: entry.as_reply() for pointer, entry in mine.items()}
             if part.stored is not None:

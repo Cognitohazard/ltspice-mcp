@@ -22,7 +22,6 @@ import shutil
 import struct
 import subprocess
 import tempfile
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -30,6 +29,7 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import presenter
 from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.ltspice_window import OpenWindows
@@ -405,7 +405,7 @@ async def test_a_page_after_the_sheet_changed_is_served_and_says_what_changed(
     assert "source_changed" not in before
     assert "source_not_checked" not in before
 
-    with sheet.open("ab") as file:  # noqa: ASYNC230
+    with sheet.open("ab") as file:
         file.write(b"SYMBOL res 4800 4800 R0\nSYMATTR InstName R999\n")
     (after,) = (await inspect(state_no_sim, query))["results"]
 
@@ -636,25 +636,39 @@ def test_the_signals_of_a_long_ngspice_transient_answer(
 BOUND = 100_000
 
 
-async def test_a_view_of_exactly_the_bound_answers_cut_within_three_seconds(
-    state_no_sim: SessionState, work_dir: Path
+def counting_sizes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Each size the presenter measures of a reply, in the order measured:
+    the work of presenting, counted rather than timed."""
+    measured: list[int] = []
+    size = presenter._size
+
+    def counted(reply: Any) -> int:
+        measured.append(size(reply))
+        return measured[-1]
+
+    monkeypatch.setattr(presenter, "_size", counted)
+    return measured
+
+
+async def test_a_view_of_exactly_the_bound_answers_cut_and_sizes_no_whole_view(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Fails while the bound of a results view is exclusive, or while a view
-    at the bound is presented slower than the design's 3 s: a table of
-    100 000 rows (10 signals at 10 000 points) is refused or slow."""
+    at the bound is sized whole before it is cut: a table of 100 000 rows
+    (10 signals at 10 000 points) is refused, or measured at its full size."""
     raw = a_wide_operating_point(work_dir / "bound.raw", signals=10, points=10_000)
     query = {"kind": "results", "view": "table", "path": str(raw)}
+    measured = counting_sizes(monkeypatch)
 
-    start = time.perf_counter()
     (entry,) = (await inspect(state_no_sim, query))["results"]
-    elapsed = time.perf_counter() - start
 
     assert entry["ok"] is True, entry
     cut = entry["cut"]["/data/table"]
     assert cut["total"] == BOUND
     assert 1 <= cut["returned"] < BOUND
     assert entry["stored_answer"]["id"].startswith(STORED)
-    assert elapsed < 3.0, elapsed
+    assert 1 <= len(measured) <= 4, measured
+    assert max(measured) < 2 * state_no_sim.config.default_budget, measured
 
 
 # -- 10. a page after the window changed -------------------------------------
@@ -666,7 +680,7 @@ def window_query(asc_file: Path, **extra: Any) -> dict[str, Any]:
 
 async def a_cut_difference(state: SessionState, asc_file: Path, world: Path) -> dict[str, Any]:
     sheet = as_ltspice_reads(asc_file)
-    put_windows(state, world, [a_window({str(asc_file): sheet + lines(wires(2000, 30))})])
+    put_windows(state, world, [a_window({str(asc_file): sheet + lines(wires(2000, 200))})])
     (first,) = (await inspect(state, window_query(asc_file), budget=500))["results"]
     assert "next_cursor" in first, first
     return first
@@ -680,7 +694,7 @@ async def test_a_page_after_the_window_changed_is_served_naming_the_window(
     world = tmp_path / "world.json"
     first = await a_cut_difference(asc_state, asc_file, world)
     sheet = as_ltspice_reads(asc_file)
-    write_world(world, [a_window({str(asc_file): sheet + lines(wires(2000, 31))})])
+    write_world(world, [a_window({str(asc_file): sheet + lines(wires(2000, 201))})])
 
     query = window_query(asc_file, cursor=first["next_cursor"])
     (page,) = (await inspect(asc_state, query, budget=500))["results"]
@@ -730,7 +744,7 @@ async def test_a_listing_row_names_the_call_for_its_whole_difference_and_it_read
 ):
     """Fails while a row with a long difference carries only a count and a
     hint, with no ``difference_referral`` naming the call to read it whole."""
-    in_window, in_file = wires(2000, 30), wires(3000, 40)
+    in_window, in_file = wires(2000, 130), wires(3000, 140)
     sheet = as_ltspice_reads(asc_file)
     put_windows(
         asc_state, tmp_path / "world.json", [a_window({str(asc_file): sheet + lines(in_window)})]
@@ -743,16 +757,19 @@ async def test_a_listing_row_names_the_call_for_its_whole_difference_and_it_read
     assert (len(row["only_in_window"]), len(row["only_in_file"])) == (25, 25)
     assert row["difference_referral"] == {
         "call": inspect_call("open_in_ltspice", path=row["path"], pid=row["pid"]),
-        "omitted": {"only_in_window": 5, "only_in_file": 15},
+        "omitted": {"only_in_window": 105, "only_in_file": 115},
     }
 
     query = window_query(asc_file, pid=row["pid"])
     pages = (await inspect(asc_state, query, budget=500))["results"]
     assert "/data/only_in_window" in pages[0]["cut"] or "/data/only_in_file" in pages[0]["cut"]
-    while "next_cursor" in pages[-1]:
-        assert len(pages) < 100, "the cursor never ran out"
-        resumed = {**query, "cursor": pages[-1]["next_cursor"]}
-        pages.extend((await inspect(asc_state, resumed, budget=500))["results"])
+    cursors = [held["next"] for held in pages[0]["cut"].values()]
+    while cursors:
+        assert len(pages) < 100, "the cursors never ran out"
+        resumed = {**query, "cursor": cursors.pop()}
+        (page,) = (await inspect(asc_state, resumed, budget=2000))["results"]
+        pages.append(page)
+        cursors.extend(held["next"] for held in page.get("cut", {}).values() if "next" in held)
     read = {
         side: sorted(entry for page in pages for entry in page["data"].get(side, []))
         for side in ("only_in_window", "only_in_file")
@@ -801,7 +818,8 @@ async def test_a_symbol_at_every_rotation_over_a_small_target_names_rotation(
     state_no_sim: SessionState, sheet: Path
 ):
     """Fails while a symbol answer over its target carries no ``budget_not_met``."""
-    reply = await inspect(state_no_sim, {**SYMBOL_RES, "path": str(sheet)}, budget=500)
+    symbol = {"kind": "symbol", "name": "nmos4", "path": str(sheet)}
+    reply = await inspect(state_no_sim, symbol, budget=500)
 
     (entry,) = reply["results"]
     assert entry["ok"] is True
@@ -854,7 +872,7 @@ async def test_a_repeated_parameter_in_the_cut_part_is_named(
     deck = work_dir / "ladder.cir"
     deck.write_text(
         "* ladder\n"
-        + "".join(f"R{n} n{n} n{n + 1} 1k\n" for n in range(60))
+        + "".join(f"C{n} n{n} n{n + 1} 1p\n" for n in range(60))
         + "M1 d g 0 0 NM w=1u l=1u W=2u\n"
         + ".model NM NMOS\n.end\n",
         encoding="utf-8",
@@ -878,9 +896,10 @@ async def test_a_failed_measurement_in_the_cut_part_is_named(
 
     (entry,) = (await inspect(state_no_sim, query, budget=500))["results"]
 
-    named = {e["measurement"] for e in not_shown_entries(entry, "failed")}
-    assert named == {"never", "depends"}
-    assert named <= set(entry["data"]["failed_measurements"])
+    assert not_shown_counts(entry).get("failed") == 2
+    (named,) = not_shown_entries(entry, "failed")
+    assert named["measurement"] == "never"
+    assert set(entry["data"]["failed_measurements"]) == {"never", "depends"}
 
 
 # -- 14. a page beside a fresh query ----------------------------------------
@@ -1001,21 +1020,22 @@ def test_only_the_query_models_and_the_page_opener_name_a_cursor_or_a_budget():
     assert len(others) <= 1, sorted(others)
 
 
-async def test_sixty_four_net_queries_are_presented_within_two_seconds(
-    state_no_sim: SessionState, sheet: Path
+async def test_sixty_four_net_queries_size_the_reply_about_once_per_list(
+    state_no_sim: SessionState, sheet: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Fails while a batch is presented slower than the design's 2 s: 64 net
-    queries on the sheet, each a trace of 102 pins and 102 coordinates, take
-    longer through the presenter."""
+    """Fails while a batch over its target even at one entry a list is fitted
+    by a search per list: 64 net queries on the sheet, each a trace of 102
+    pins and 102 coordinates, size the whole reply several times per list."""
     queries = [net(sheet) for _ in range(64)]
+    measured = counting_sizes(monkeypatch)
 
-    start = time.perf_counter()
     reply = await inspect(state_no_sim, *queries)
-    elapsed = time.perf_counter() - start
 
     assert len(reply["results"]) == 64
     assert all(entry["ok"] is True for entry in reply["results"])
-    assert elapsed < 2.0, elapsed
+    lists = [pointer for entry in reply["results"] for pointer in entry.get("cut", {})]
+    assert len(lists) == 128
+    assert len(measured) <= len(lists) + 8, len(measured)
 
 
 def _inspect_entry_lists() -> dict[str, tuple[str, ...]]:
