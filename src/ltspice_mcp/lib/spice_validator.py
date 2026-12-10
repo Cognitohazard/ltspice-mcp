@@ -1282,14 +1282,17 @@ def _definitions_read(
     return _DefinitionsRead([card for card in every if id(card) in own], every, found)
 
 
+def _subcircuit_calls(cards: Iterable[SpiceCard]) -> Iterator[tuple[SpiceCard, str]]:
+    """Each card of ``cards`` that calls a subcircuit, with the model token
+    it calls, as the bias pass reads instances (:func:`_iter_instances`)."""
+    for card, inst, _terminals in _iter_instances(list(cards)):
+        if inst.ref[:1].upper() == "X" and inst.model:
+            yield card, inst.model
+
+
 def _called(cards: Iterable[SpiceCard]) -> set[str]:
-    """The model token of every instance card of ``cards``, as definitions
-    are keyed: each subcircuit they may call."""
-    return {
-        line.model.casefold()
-        for card in cards
-        if card.kind == "instance" and (line := read_instance(card)) is not None and line.model
-    }
+    """Each subcircuit ``cards`` call, as definitions are keyed."""
+    return {model.casefold() for _card, model in _subcircuit_calls(cards)}
 
 
 def _included_name(card: SpiceCard) -> str | None:
@@ -1339,9 +1342,8 @@ def _not_read(reading: _BiasReading) -> dict[str, int]:
     """The subcircuits a card of the deck calls whose body ``reading`` takes
     as tying every port to ground, each with the line of its first caller."""
     called: dict[str, tuple[str, int]] = {}
-    for card, inst, _terminals in _iter_instances(reading.deck):
-        if inst.ref[:1].upper() == "X" and inst.model:
-            called.setdefault(inst.model.lower(), (inst.model, card.line_start))
+    for card, model in _subcircuit_calls(reading.deck):
+        called.setdefault(model.lower(), (model, card.line_start))
     return {
         name: line
         for key, (name, line) in called.items()

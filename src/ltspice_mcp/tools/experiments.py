@@ -1452,27 +1452,28 @@ def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
     return [(included.staged_path, included.text, included.codec) for included in staged.includes]
 
 
-def _case_includes(staged: Any, variant: Any) -> list[tuple[Path, str, str]] | None:
-    """The includes a case reads when it wrote its own copy of one that
-    differs from the staged file in what is connected (``connectivity_of``),
-    each copy in the place of the file it copies; None when what the case
-    reads connects as the staged includes do. Blocking."""
+def _case_includes(staged: Any, variant: Any) -> tuple[list[tuple[Path, str, str]], bool]:
+    """The includes a case reads, each copy it wrote in the place of the file
+    it copies and under the copy's own path, as the case's deck names it;
+    and whether a copy differs from the staged file in what is connected
+    (``connectivity_of``). Blocking."""
     copies = {origin: copy for copy, origin in variant.copied_from}
     names = _copy_names(variant)
     read = [
-        (included, copy.read_bytes().decode(included.codec) if copy is not None else None)
+        (included, copy, copy.read_bytes().decode(included.codec) if copy is not None else None)
         for included in staged.includes
         for copy in [copies.get(included.staged_path.resolve())]
     ]
-    if all(
-        text is None or connectivity_of(text, names) == connectivity_of(included.text)
-        for included, text in read
-    ):
-        return None
+    differs = any(
+        text is not None and connectivity_of(text, names) != connectivity_of(included.text)
+        for included, _copy, text in read
+    )
     return [
-        (included.staged_path, included.text if text is None else text, included.codec)
-        for included, text in read
-    ]
+        (included.staged_path, included.text, included.codec)
+        if copy is None or text is None
+        else (copy, text, included.codec)
+        for included, copy, text in read
+    ], differs
 
 
 def _copy_names(variant: Any) -> dict[str, str]:
@@ -1515,15 +1516,13 @@ def _check_cases(
     Blocking."""
     base = connectivity_of(staged.text)
     for variant in materialized:
-        case_includes = _case_includes(staged, variant)
+        case_includes, differs = _case_includes(staged, variant)
         if (
             every_case
-            or case_includes is not None
+            or differs
             or connectivity_of(variant.text, _copy_names(variant)) != base
         ):
-            checks.add_case(
-                variant.case_id, variant.text, case_includes or _include_snapshots(staged)
-            )
+            checks.add_case(variant.case_id, variant.text, case_includes)
     checks.settle([variant.case_id for variant in materialized])
     return checks
 

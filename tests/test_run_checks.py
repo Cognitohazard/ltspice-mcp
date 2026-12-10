@@ -55,12 +55,8 @@ _BLOCKS = _RECORDED / "inputs" / "blocks"
 
 _LDO_OPEN_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo_open.net"
 _LDO_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo.net"
-_NEEDS_RECORDING = (
-    "needs the recorded export of ldo_open.asc (inputs/cases.toml, run-checks-ldo)"
-)
-_NEEDS_CLEAN_RECORDING = (
-    "needs the recorded export of ldo.asc (inputs/cases.toml, run-checks-ldo)"
-)
+_NEEDS_RECORDING = "needs the recorded export of ldo_open.asc (inputs/cases.toml, run-checks-ldo)"
+_NEEDS_CLEAN_RECORDING = "needs the recorded export of ldo.asc (inputs/cases.toml, run-checks-ldo)"
 
 # A stand-in for LTspice's export of ldo_open.asc, so that a run of the
 # sheet goes on. No expected value reads it.
@@ -220,9 +216,7 @@ async def test_a_run_reports_the_floating_net_of_the_open_pin_s_resistor(ldo_ope
     of the node between Resr and Cout, placed on Resr's pin 2; no dangling
     node for the open pin's node, which the floating pin already names."""
     state, sheet = ldo_open
-    install_fixed_exporter(
-        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
-    )
+    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
     data = await _run(state, sheet)
     (floating,) = data["circuit_checks"]["findings"][2:]
     assert data["circuit_checks"]["findings"][:2] == _open_pin_and_wire_end(sheet)
@@ -260,8 +254,28 @@ async def test_a_clean_sheet_s_run_has_no_circuit_checks(
     [
         ("ltspice26", "vcvs_stage_drawn", "out", ["RL.1"], "RL out N001 10k", 5, 496, 176, "RL"),
         ("ltspice17", "vcvs_stage_drawn", "out", ["RL.1"], "RL out N001 10k", 4, 496, 176, "RL"),
-        ("ltspice26", "vccs_stage_drawn", "vdd", ["G1.-"], "G1 N001 vdd in 0 1m", 3, 320, 176, "G1"),
-        ("ltspice17", "vccs_stage_drawn", "vdd", ["G1.-"], "G1 N001 vdd in 0 1m", 2, 320, 176, "G1"),
+        (
+            "ltspice26",
+            "vccs_stage_drawn",
+            "vdd",
+            ["G1.-"],
+            "G1 N001 vdd in 0 1m",
+            3,
+            320,
+            176,
+            "G1",
+        ),
+        (
+            "ltspice17",
+            "vccs_stage_drawn",
+            "vdd",
+            ["G1.-"],
+            "G1 N001 vdd in 0 1m",
+            2,
+            320,
+            176,
+            "G1",
+        ),
     ],
 )
 async def test_a_label_only_pin_is_a_dangling_node_at_its_pin(
@@ -402,7 +416,9 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     assert "next" not in cut
     assert data["circuit_checks"]["not_shown"] == {"counts": {"floating_pin": 306 - len(findings)}}
     assert "stored_answer" not in data
-    assert not any(state.store.results_dir.rglob("*")) if state.store.results_dir.exists() else True
+    assert (
+        not any(state.store.results_dir.rglob("*")) if state.store.results_dir.exists() else True
+    )
     assert "budget_not_met" not in json.dumps(data)
     hint = data["hint"]
     assert hint.startswith(f"{306 - len(findings)} of 306 circuit-check findings are not")
@@ -466,7 +482,8 @@ async def test_a_block_s_own_sheet_is_stated_not_checked(
     sheet = project_dir / "top.asc"
     shutil.copy(_BLOCKS / "top.asc", sheet)
     install_fixed_exporter(
-        state, "* top\nV1 in 0 1\nXX1 in out blk\nR3 out 0 10k\n.subckt blk a b\nR1 a b 1k\n.ends\n.op\n.end\n"
+        state,
+        "* top\nV1 in 0 1\nXX1 in out blk\nR3 out 0 10k\n.subckt blk a b\nR1 a b 1k\n.ends\n.op\n.end\n",
     )
     data = await _run(state, sheet)
     (row,) = [
@@ -760,9 +777,7 @@ async def test_suppress_leaves_a_circuit_check_out(ldo_open):
 @pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_suppressing_the_open_pin_does_not_bring_back_its_node_s_dangling_node(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(
-        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
-    )
+    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
     data = await _run(state, sheet, suppress=["floating_pin"])
     assert [row["rule_id"] for row in data["circuit_checks"]["findings"]] == [
         "dangling_wire_end",
@@ -935,9 +950,7 @@ async def test_a_value_variation_checks_the_deck_once(
         return deck_findings(*args, **kwargs)
 
     monkeypatch.setattr(circuit_checks, "deck_findings", counted)
-    data = await _run(
-        state, deck, variations=[{"kind": "assign", "assign": {"C1": ["1n", "2n"]}}]
-    )
+    data = await _run(state, deck, variations=[{"kind": "assign", "assign": {"C1": ["1n", "2n"]}}])
     assert len(data["runs"]["items"]) == 2
     assert len(calls) == 1
     assert "circuit_checks" not in data
@@ -953,9 +966,7 @@ async def test_a_value_variation_in_an_include_checks_the_deck_once(
     state = _state(config)
     (project_dir / "p.inc").write_text(".param rv=1k\n", encoding="utf-8")
     deck = project_dir / "d.cir"
-    deck.write_text(
-        "* d\n.include p.inc\nV1 in 0 1\nR1 in 0 {rv}\n.op\n.end\n", encoding="utf-8"
-    )
+    deck.write_text("* d\n.include p.inc\nV1 in 0 1\nR1 in 0 {rv}\n.op\n.end\n", encoding="utf-8")
     calls: list[int] = []
     deck_findings = circuit_checks.deck_findings
 
@@ -1033,6 +1044,41 @@ async def test_a_finding_some_cases_have_is_one_finding_naming_them_whatever_car
     assert sorted(finding["evidence"]["cases"]) == sorted(
         row["case_id"] for row in data["runs"]["items"]
     )
+
+
+async def test_a_case_reads_its_include_copy_where_its_deck_names_it(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The include, named before the deck's own definition of s, defines s
+    through a resistor; ngspice keeps that first one, so net a-b is grounded
+    in every case. Each case reads its own copy of the include, and a case
+    that calls u is checked on its own: its copy is read where its deck's
+    card names it, so only node c, which u leaves floating, is reported."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    (project_dir / "p.inc").write_text(
+        ".param rv=1k\n.subckt s p\nR1 p 0 {rv}\n.ends\n", encoding="utf-8"
+    )
+    deck = project_dir / "d.cir"
+    deck.write_text(
+        "* d\n.include p.inc\n.subckt s p\nC9 p 0 1n\n.ends\n"
+        "C1 a 0 1n\nR2 a b 1k\nX1 b s\nC2 c 0 1n\nX2 c t\n"
+        ".subckt t p\nR9 p 0 1k\n.ends\n.subckt u p\nC8 p 0 1n\n.ends\n.op\n.end\n",
+        encoding="utf-8",
+    )
+    data = await _run(
+        state,
+        deck,
+        lint="warn",
+        variations=[
+            {"kind": "assign", "assign": {"rv": ["1k", "2k"]}},
+            {"kind": "assign", "assign": {"X2@model": ["t", "u"]}},
+        ],
+    )
+    assert len(data["runs"]["items"]) == 4
+    findings = data["circuit_checks"]["findings"]
+    assert [(f["rule_id"], f["evidence"]["nodes"]) for f in findings] == [("floating_net", ["c"])]
+    assert len(findings[0]["evidence"]["cases"]) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -1143,9 +1189,7 @@ async def test_verify_circuit_finds_what_the_run_finds_on_the_sheet(ldo_open):
 @pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_verify_circuit_finds_the_run_s_deck_findings_on_the_sheet(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(
-        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
-    )
+    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
     data = await _run(state, sheet)
     verified = await dispatched(
         state, "verify_circuit", path=str(sheet), checks=["layout", "quality", "export"]
@@ -1199,9 +1243,7 @@ async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_expo
     placed by the export's line, and the floating net is placed at the first
     pin that maps, Cout.1."""
     state, sheet = ldo_open
-    install_fixed_exporter(
-        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
-    )
+    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
     text = sheet.read_text(encoding="latin-1")
     sheet.write_text(
         text.replace("SYMBOL res 672 224 R0", "SYMBOL myres 672 224 R0"), encoding="latin-1"
@@ -1217,9 +1259,7 @@ async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_expo
 @pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_value_sweep_reports_the_floating_net_once(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(
-        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
-    )
+    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
     data = await _run(
         state, sheet, variations=[{"kind": "assign", "assign": {"Resr": [0.5, 1, 2]}}]
     )

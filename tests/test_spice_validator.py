@@ -941,7 +941,9 @@ class TestBiasTopologyReadsOnlyWhatItCan:
     def test_a_definition_in_an_include_is_read(self, tmp_path):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
 
-        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
+        cards = lex(
+            "* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n"
+        ).cards
         grounded = ((tmp_path / "sub.lib", ".subckt mysub p\nR1 p 0 1k\n.ends\n", "utf-8"),)
         assert validate_netlist_bias_topology(cards, LTSPICE_READER, includes=grounded) == []
         assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == {}
@@ -950,7 +952,6 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         open_body = ((tmp_path / "sub.lib", ".subckt mysub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
         issues = validate_netlist_bias_topology(cards, LTSPICE_READER, includes=open_body)
         assert [issue["line"] for issue in issues] == [3]
-
 
     @pytest.mark.parametrize("include_first", [False, True], ids=["deck_first", "include_first"])
     @pytest.mark.parametrize(
@@ -988,6 +989,45 @@ class TestBiasTopologyReadsOnlyWhatItCan:
             [{"nodes": ["a", "b"]}] if takes_the_include else []
         )
         assert found.not_read == {}
+
+    def test_a_call_with_a_stray_word_after_its_parameters_reads_the_include(self, tmp_path):
+        """The bias pass reads an instance card that has a word left after
+        its parameters, so the include's definition it calls is read too."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        cards = lex(
+            "* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b sub w=1 foo\n.op\n.end\n"
+        ).cards
+        open_body = ((tmp_path / "sub.lib", ".subckt sub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        found = floating_nets(cards, LTSPICE_READER, open_body)
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["a", "b"]}]
+
+    def test_only_the_include_definitions_the_deck_reaches_are_read(self, tmp_path, monkeypatch):
+        """The deck calls top, which calls mid, which leaves the net
+        floating: both are read, two calls from the deck. The library's
+        unused definition is never lexed."""
+        from ltspice_mcp.lib import spice_validator
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        lexed: list[str] = []
+        real_lex = spice_validator.lex
+
+        def recorded(text: str, *args, **kwargs):
+            lexed.append(text)
+            return real_lex(text, *args, **kwargs)
+
+        monkeypatch.setattr(spice_validator, "lex", recorded)
+        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b top\n.op\n.end\n").cards
+        library = (
+            ".subckt unused p\nR7 p 0 1k\n.ends\n"
+            ".subckt top p\nX9 p mid\n.ends\n"
+            ".subckt mid p\nC9 p 0 1n\n.ends\n"
+        )
+        found = floating_nets(cards, LTSPICE_READER, ((tmp_path / "sub.lib", library, "utf-8"),))
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["a", "b"]}]
+        assert any("mid" in text for text in lexed)
+        assert not any("unused" in text for text in lexed)
 
     def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
         """The bias pass takes such a body as tying every port to ground, so
