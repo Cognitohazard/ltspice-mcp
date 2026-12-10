@@ -38,6 +38,7 @@ from ltspice_mcp.tools.jobs import (
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
+    job_done,
     make_experiment_job,
     read_page_entry,
     recorded_fixture_simulator,
@@ -791,6 +792,11 @@ async def _grid_receipt(
     if budget is not None:
         payload["budget"] = budget
     _is_error, data = await submit_experiment(state, payload)
+    if data["status"] != "completed":
+        # The call's own wait can end before a slow runner finishes the job:
+        # wait for the job, then replay its request_id for the finished receipt.
+        assert await job_done(state, state.all_jobs[data["job_id"]])
+        _is_error, data = await submit_experiment(state, payload)
     assert data["status"] == "completed", data["hint"]
     assert data["completeness"]["produced"] == cases
     return data
