@@ -18,7 +18,7 @@ from ltspice_mcp.lib.deck_staging import (
     card_sections,
     is_absolute_reference,
     library_read,
-    resolve_reference,
+    locate_reference,
     scan_include_references,
     unreadable_references,
 )
@@ -26,7 +26,13 @@ from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_n
 from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
-from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
+from ltspice_mcp.lib.simulator import (
+    DEFAULT_FAMILY,
+    LtspiceLibrary,
+    SearchPath,
+    family_for,
+    run_ngbehavior,
+)
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
@@ -146,6 +152,9 @@ class _LintContext:
     # Who reads the deck: the run's Producer (``services.deck_producer``), or
     # the family's reader of no known build.
     reader: Producer = _NO_READER
+    # Where the LTspice that runs finds a bare name (``locate_reference``).
+    library: LtspiceLibrary | None = None
+    search_path: SearchPath | None = None
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -162,7 +171,7 @@ class _LintContext:
         the mode the run passes (``simulator.run_ngbehavior``)."""
         if self.family == "ngspice":
             return LibraryReader("ngspice", run_ngbehavior(mode=self.ngbehavior))
-        return LibraryReader(self.family)
+        return LibraryReader(self.family, library=self.library, search_path=self.search_path)
 
     @functools.cached_property
     def reached_models(self) -> _ReachedModels:
@@ -939,6 +948,30 @@ def _lib_read_nothing_ngspice(
     ]
 
 
+def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding]:
+    """An include or library card whose file the server did not find, and
+    which no other rule refuses: the model check did not cover what that
+    file declares, so model-missing reports nothing for the deck."""
+    return [
+        _finding(
+            context,
+            rule,
+            line=reference.card.line_start,
+            file=reference.path,
+            subject=reference.raw_path,
+            evidence={
+                "directive": reference.card.body,
+                "reason": reference.read.unread,
+                "not_checked": (
+                    "the models this file declares: model-missing reported nothing for the deck"
+                ),
+            },
+        )
+        for reference in context.reached_models.unread_libraries
+        if reference.read.rule_id is None and reference.read.unread is not None
+    ]
+
+
 def _model_missing(
     context: _LintContext,
     rule: LintRule,
@@ -1039,9 +1072,11 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
     inside a staged file — and for direct calls that pass no snapshots. It is
     bounded by the depth staging itself stages to
     (``DEFAULT_INCLUDE_DEPTH``): a chain shallow enough for staging to accept
-    must not lint as missing. Disk resolution goes through deck staging's
-    ``resolve_reference`` so the linter cannot read a different file than the
-    one staging staged.
+    must not lint as missing. Which file a reference names is deck staging's
+    ``locate_reference`` so the linter cannot read a different file than the
+    one staging staged. A reference to a file it does not find leaves the
+    walk incomplete: which models that file declares is not known
+    (``include-not-read``).
 
     ``unread`` lists each include or library card in a live file that cannot
     be split into parts: which file it names is not known, so neither are the
@@ -1100,9 +1135,15 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         if depth >= DEFAULT_INCLUDE_DEPTH:
             return
         for reference in scan_include_references(
-            cards, source, family=reader.family, depth=context_depth
+            cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
-            dependency = resolve_reference(source.parent, reference.raw_path)
+            located = locate_reference(
+                source,
+                reference.raw_path,
+                reader,
+                deck=None if source == context.path else context.path,
+            )
+            dependency = located.path or located.first
             try:
                 resolved = dependency.resolve(strict=False)
             except OSError:
@@ -1117,7 +1158,11 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 continue
             if not resolved.is_file():
                 staged_only = False
-                missing = library_read(reference, None, reader)
+                missing = library_read(reference, None, reader, located)
+                if missing.rule_id is None:
+                    # No rule refuses the card, and the models the file
+                    # declares are not known.
+                    complete = False
                 unread_libraries.append(
                     _UnreadLibrary(
                         source, reference.card, reference.raw_path, missing, reference.section
@@ -1746,6 +1791,9 @@ RULES: tuple[LintRule, ...] = (
     # XVII runs it under a name the server does not spell the same way.
     LintRule("node-control-byte-ltspice", "warning", _node_control_byte_ltspice, family="ltspice"),
     LintRule("model-missing", "blocking", _model_missing),
+    # A warning: the run goes on, and the simulator may find the file in a
+    # folder of its own; model-missing says nothing for such a deck.
+    LintRule("include-not-read", "warning", _include_not_read),
     # One rule per validate_netlist_arity check, each at the disposition its
     # declared severity names, so suppressing one never silences another.
     *(
@@ -1867,6 +1915,8 @@ def lint_deck(
     codec: str = "utf-8",
     cp1252_reader: str | None = None,
     reader: Producer | None = None,
+    library: LtspiceLibrary | None = None,
+    search_path: SearchPath | None = None,
 ) -> list[LintFinding]:
     """Run all unsuppressed rules and return fixable findings only.
 
@@ -1877,7 +1927,9 @@ def lint_deck(
     (``StagedFile.codec``); ``cp1252_reader`` is the evidence that the
     session's LTspice reads decks as cp1252 (``services.cp1252_ltspice``).
     ``reader`` is who will read the deck (``services.deck_producer``); None
-    reads it as the family's reader of no known build.
+    reads it as the family's reader of no known build. ``library`` and
+    ``search_path`` are, for LTspice, where the build that runs finds a bare
+    name (``deck_staging.locate_reference``).
     """
     suppressed = set(suppress)
     family = family_for(dialect, simulator) or DEFAULT_FAMILY
@@ -1893,6 +1945,8 @@ def lint_deck(
         cp1252_reader=cp1252_reader,
         definitions=definition_rule(reader or Producer(family, None, None)),
         reader=reader or Producer(family, None, None),
+        library=library,
+        search_path=search_path,
     )
     findings: list[LintFinding] = []
     for rule in RULES:

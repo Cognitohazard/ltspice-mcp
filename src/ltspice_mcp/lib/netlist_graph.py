@@ -99,7 +99,7 @@ from ltspice_mcp.lib.deck_staging import (
     card_sections,
     closure_depth,
     library_read,
-    resolve_reference,
+    locate_reference,
     scan_include_references,
 )
 from ltspice_mcp.lib.device_names import fold_name, path_text
@@ -165,7 +165,7 @@ SYMMETRIC_TWO_TERMINAL: frozenset[str] = frozenset({"R", "C", "L"})
 # section a directive names, whether a ``.lib`` inside a library declares a
 # section, and where a target resolves are not restated here: they are
 # ``deck_staging``'s (``scan_include_references``, ``card_sections``,
-# ``resolve_reference``), imported rather than mirrored, because a second copy
+# ``locate_reference``), imported rather than mirrored, because a second copy
 # of those rules is how this module came to read a library's ``.lib tt``
 # section declaration as an include of a file named ``tt``.
 _MAX_INCLUDE_DEPTH = 3
@@ -866,8 +866,10 @@ def parse_netlist_graph(
     if structural:
         raise NetlistGraphError("malformed netlist: " + "; ".join(structural))
 
-    registry = _SubcktRegistry(reader=reader)
     directory = base_dir if base_dir is not None else source.parent if source else None
+    registry = _SubcktRegistry(
+        reader=reader, deck=directory / (source or Path("<netlist>")).name if directory else None
+    )
     _collect_subckts(
         cards,
         origin=source or (directory or Path()) / "<netlist>",
@@ -926,6 +928,8 @@ class _SubcktRegistry:
 
     #: Who reads the deck (``parse_netlist_graph``).
     reader: SemanticProfile
+    #: The deck, for a reference in a file it includes (``locate_reference``).
+    deck: Path | None = None
     subckts: dict[str, SubcktDef] = field(default_factory=dict)
     #: Every definition, in reading order: the definition, its source (the
     #: deck's own is ``<inline>``), and the scope it is defined in.
@@ -1078,14 +1082,16 @@ def _collect_subckts(
         # and include readers raise on an unreadable reference only.
         for _card, error in unreadable_cards(card for card in cards if card.kind == "directive"):
             raise error
-        sections = card_sections(cards, origin, closure_depth(depth))
+        library_reader = registry.reader.library_reader
+        sections = card_sections(cards, origin, closure_depth(depth), reader=library_reader)
         references = {
             id(found.card): found
             for found in scan_include_references(
                 cards,
                 origin,
-                family=registry.reader.library_reader.family,
+                family=library_reader.family,
                 depth=closure_depth(depth),
+                reader=library_reader,
             )
         }
     except SpiceLexError as exc:
@@ -1231,7 +1237,13 @@ def _follow_include(
     # `C:\...\standard.mos` — the spelling LTspice's own netlister writes — as a
     # relative name and hang it off base_dir, producing a path that exists
     # nowhere and a missing-include finding for a file staging just staged.
-    path = resolve_reference(base_dir, target)
+    located = locate_reference(
+        base_dir / Path(source or "<netlist>").name,
+        target,
+        registry.reader.library_reader,
+        deck=None if source is None else registry.deck,
+    )
+    path = located.path or located.first
     if include_resolver is not None:
         # Gate the open BEFORE any read: a denied include contributes nothing and
         # its bytes are never touched — the sandbox property the tool layer
@@ -1252,7 +1264,7 @@ def _follow_include(
     seen.add(selected)
     if not path.is_file():
         # What the reader reads instead, and why it is nothing.
-        why = library_read(reference, None, registry.reader.library_reader).unread
+        why = library_read(reference, None, registry.reader.library_reader, located).unread
         return missing(why or "not found")
     try:
         stored = read_stored_deck(path, root=False)

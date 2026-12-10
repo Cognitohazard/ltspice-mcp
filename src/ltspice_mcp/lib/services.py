@@ -1445,8 +1445,9 @@ def session_reader(state: SessionState) -> SemanticProfile:
     """Who reads a deck the session checks without running it
     (``verify_circuit``, ``inspect``'s net query): the family a
     ``run_experiments`` call with no override would run it on, that family's
-    executable (``deck_producer``), and ngspice's mode. Blocking: call off
-    the loop.
+    executable (``deck_producer``), ngspice's mode, and for LTspice where
+    that build finds a bare name (``ltspice_library_of``,
+    ``ltspice_search_path_of``). Blocking: call off the loop.
 
     A family with no reader profile (QSPICE, Xyce), or none detected, is read
     as LTspice reads a deck, as every deck was before the readers were told
@@ -1454,7 +1455,13 @@ def session_reader(state: SessionState) -> SemanticProfile:
     is in force: that is the family's own answer (``definitions_of``), which
     for QSPICE and Xyce is not recorded."""
     from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile
-    from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
+    from ltspice_mcp.lib.simulator import (
+        DEFAULT_FAMILY,
+        family_for,
+        ltspice_library_of,
+        ltspice_search_path_of,
+        run_ngbehavior,
+    )
 
     detected = family_for(None, state.default_simulator)
     family = detected
@@ -1475,6 +1482,8 @@ def session_reader(state: SessionState) -> SemanticProfile:
             if detected is not None and detected != family
             else None
         ),
+        library=ltspice_library_of(simulator),
+        search_path=ltspice_search_path_of(simulator, state.config.ltspice_ini),
     )
 
 

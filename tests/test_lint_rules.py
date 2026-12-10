@@ -189,6 +189,12 @@ _SEED_CASES = [
         "LTspice",
     ),
     (
+        "include-not-read",
+        "* t\n.include standard.bjt\nQ1 c b 0 2N3904\n.op\n.end\n",
+        None,
+        "LTspice",
+    ),
+    (
         "suffix-mega-milli",
         "V1 in 0 1\nR1 in 0 1M\n.op\n.end\n",
         None,

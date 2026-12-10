@@ -235,6 +235,8 @@ from ltspice_mcp.lib.simulator import (
     current_ngbehavior,  # noqa: TID251 - shows the session's configured mode
     dialect_for_simulator_name,
     family_refusal,
+    ltspice_library_of,
+    ltspice_search_path_of,
     run_ngbehavior,
     selector_pattern,
     simulator_family,
@@ -2531,6 +2533,9 @@ def _hierarchy_page(q: HierarchyQuery, state: SessionState) -> dict[str, Any]:
     profile = SemanticProfile.of(
         services.deck_producer(state, family, simulator),
         run_ngbehavior(simulator, q.ngbehavior) if family == "ngspice" else None,
+        # Where that LTspice finds a bare name, with or without a sandbox.
+        library=ltspice_library_of(simulator),
+        search_path=ltspice_search_path_of(simulator, state.config.ltspice_ini),
     )
     sandbox = state.allowed_paths()
     hierarchy = load_hierarchy(

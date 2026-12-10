@@ -548,6 +548,7 @@ FROZEN_ERROR_CODES = (
     "late_simulator_exit",
     "lf_integrator",
     "library_error",
+    "library_file_read",
     "lint_blocked",
     "live_data_file",
     "live_include",

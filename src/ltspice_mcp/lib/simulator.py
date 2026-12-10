@@ -6,6 +6,7 @@ import platform
 import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Final
 
@@ -576,6 +577,177 @@ def simulator_library_roots(simulator_class: type | None) -> list[Path]:
         for root in found
         if not any(other != root and root.is_relative_to(other) for other in found)
     ]
+
+
+#: Where each LTspice generation keeps its model library, as the last parts
+#: of the folder's path, recorded on LTspice 26 and LTspice XVII
+#: (``library.root`` of each build's manifest under
+#: ``tests/fixtures/ltspice_recorded``; a test holds the two to each other).
+#: Compared with the last parts of a root, so a Wine prefix
+#: (``drive_c/users/<u>/AppData/...``) and WSL (``/mnt/c/Users/<u>/...``)
+#: match as Windows does.
+LIBRARY_PLACE: Final[dict[str, tuple[str, ...]]] = {
+    "current": ("AppData", "Local", "LTspice", "lib"),
+    "xvii": ("Documents", "LTspiceXVII", "lib"),
+}
+
+#: The settings file each LTspice generation keeps in ``%APPDATA%``, which
+#: holds its ``LibrarySearchPath`` (the recorder reads the same files).
+SETTINGS_FILE: Final[dict[str, str]] = {"current": "LTspice.ini", "xvii": "LTspiceXVII.ini"}
+
+
+@dataclass(frozen=True)
+class LtspiceLibrary:
+    """The model library of the LTspice an executable is (``ltspice_library_of``).
+
+    ``build`` is the build as a reader names it (``LTspice 26``,
+    ``LTspice XVII``), None when the executable shows none. ``root`` is the
+    one ``lib`` folder searched for a bare name, None when none was found or
+    none could be chosen. ``others`` are the other library folders found,
+    which staging still admits and the lookup never searches. ``unplaced``
+    are the libraries found when the build's own place is not recorded: one
+    is taken as ``root``, more than one leaves ``root`` None and a bare name
+    that would come from a library is refused.
+    """
+
+    build: str | None
+    root: Path | None
+    others: tuple[Path, ...] = ()
+    unplaced: tuple[Path, ...] = ()
+
+
+def _ends_with(path: Path, tail: tuple[str, ...]) -> bool:
+    parts = [part.casefold() for part in PureWindowsPath(str(path)).parts]
+    return len(parts) >= len(tail) and parts[-len(tail) :] == [part.casefold() for part in tail]
+
+
+def _holds_library(root: Path) -> bool:
+    return (root / "sub").is_dir() or (root / "cmp").is_dir()
+
+
+def ltspice_library_of(simulator_class: type | None) -> LtspiceLibrary | None:
+    """The library of the LTspice build ``simulator_class`` launches, or None
+    for a class that is not LTspice. Blocking: it may read the program file.
+
+    The build is the one the program itself shows (``which_ltspice``, as
+    ``generation_of`` asks it). Its library is the root of
+    ``simulator_library_roots`` that stands at the build's recorded place
+    (``LIBRARY_PLACE``); every other root is in ``others``. For a program
+    whose build is not shown, or LTspice IV, whose library's place is not
+    recorded, the one root holding a ``sub`` or ``cmp`` folder is taken; with
+    more than one none is, and ``unplaced`` names them.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path, which_ltspice
+
+    if not is_ltspice(simulator_class):
+        return None
+    found = which_ltspice(executable_path(simulator_class), None)
+    generation = found.generation if found is not None else None
+    build: str | None = None
+    if found is not None:
+        build = {"xvii": "LTspice XVII", "iv": "LTspice IV"}.get(found.generation) or (
+            f"LTspice {found.major}" if found.major is not None else None
+        )
+    roots = tuple(simulator_library_roots(simulator_class))
+    place = LIBRARY_PLACE.get(generation or "")
+    if place is not None:
+        placed = [root for root in roots if _ends_with(root, place)]
+        root = placed[0] if placed else None
+        return LtspiceLibrary(build, root, tuple(other for other in roots if other != root))
+    libraries = tuple(root for root in roots if _holds_library(root))
+    if len(libraries) == 1:
+        (root,) = libraries
+        return LtspiceLibrary(build, root, tuple(o for o in roots if o != root), libraries)
+    return LtspiceLibrary(build, None, roots, libraries)
+
+
+@dataclass(frozen=True)
+class SearchPath:
+    """LTspice's own ``LibrarySearchPath`` setting, as the server could read
+    it (``ltspice_search_path_of``).
+
+    ``ini`` is the settings file, None when where it is was not established
+    (Wine, an LTspice whose build is not shown). ``value`` is the setting as
+    written, None when the file could not be read; ``disabled`` whether
+    ``LibrarySearchPathDisabled`` reads true. How several folders are written
+    in one value is not recorded, so the folders are not read from it.
+    """
+
+    ini: Path | None
+    value: str | None = None
+    disabled: bool = False
+
+    @property
+    def readable(self) -> bool:
+        return self.value is not None
+
+    @property
+    def in_force(self) -> bool:
+        """The file was read, and the setting names something and is not
+        switched off."""
+        return self.value is not None and bool(self.value.strip()) and not self.disabled
+
+
+def _settings_values(raw: bytes, keys: Iterable[str]) -> dict[str, list[str]]:
+    """Every value of ``keys`` in an LTspice settings file, in any section
+    (which section holds them is not recorded). UTF-16LE when the file opens
+    with its byte order mark, else the ANSI code page."""
+    if raw.startswith(b"\xff\xfe"):
+        text = raw[2:].decode("utf-16-le", "replace")
+    else:
+        text = raw.decode("mbcs" if sys.platform == "win32" else "cp1252", "replace")
+    wanted = {key.casefold(): key for key in keys}
+    found: dict[str, list[str]] = {key: [] for key in keys}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip().casefold() in wanted:
+            found[wanted[key.strip().casefold()]].append(value.strip())
+    return found
+
+
+def ltspice_search_path_of(simulator_class: type | None, ini: Path | None) -> SearchPath | None:
+    """LTspice's ``LibrarySearchPath`` for the build ``simulator_class``
+    launches, or None for a class that is not LTspice. Blocking.
+
+    ``ini`` (``[simulator] ltspice_ini``) names the settings file when set.
+    Otherwise it is the build's file (``SETTINGS_FILE``) in ``%APPDATA%``:
+    the environment's on Windows, the Windows user's through interop on WSL.
+    Under Wine where the prefix keeps it is not established, so it is not
+    read. A value written more than once, differently, is kept as written
+    (``in_force``), since which one LTspice reads is not known.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path, which_ltspice
+
+    if not is_ltspice(simulator_class):
+        return None
+    if ini is None:
+        found = which_ltspice(executable_path(simulator_class), None)
+        name = SETTINGS_FILE.get(found.generation) if found is not None else None
+        appdata: Path | None = None
+        if name is not None:
+            if sys.platform == "win32":
+                appdata = Path(os.environ["APPDATA"]) if os.environ.get("APPDATA") else None
+            else:
+                from ltspice_mcp.lib import wsl
+
+                appdata = wsl.windows_env_path("APPDATA") if wsl.is_wsl() else None
+        if appdata is None or name is None:
+            return SearchPath(None)
+        ini = appdata / name
+    try:
+        raw = ini.read_bytes()
+    except OSError:
+        # Missing too: what LTspice searches without its settings file is
+        # not recorded.
+        return SearchPath(ini)
+    values = _settings_values(raw, ("LibrarySearchPath", "LibrarySearchPathDisabled"))
+    paths = values["LibrarySearchPath"]
+    disabled = values["LibrarySearchPathDisabled"]
+    return SearchPath(
+        ini,
+        value=paths[0] if len(set(paths)) == 1 else "; ".join(paths),
+        disabled=bool(disabled) and all(v.casefold() == "true" for v in disabled),
+    )
 
 
 def symbol_library_for(symbol_paths: Sequence[Path], ltspice: type | None) -> SymbolLibrary:
