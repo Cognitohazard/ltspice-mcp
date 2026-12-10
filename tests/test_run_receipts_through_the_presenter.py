@@ -24,6 +24,7 @@ import jsonschema
 import pytest
 
 from ltspice_mcp.lib import now, recent
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.said_once import SHORTENS
@@ -558,9 +559,9 @@ async def test_no_note_claims_completeness_while_a_cut_is_present(
         said = _said(data)
         for claim in _CLAIMS_OF_COMPLETENESS:
             assert claim not in said, (name, claim)
-        for entry in data["cut"].values():
-            if "next" in entry:
-                assert entry["next"] in data["hint"], name
+        # The way back is the page call, named once; the cursor is the cut entry's.
+        if any("next" in entry for entry in data["cut"].values()):
+            assert PAGE_CALL in data["hint"], name
 
 
 @pytest.mark.asyncio

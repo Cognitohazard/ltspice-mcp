@@ -27,6 +27,7 @@ import pytest
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import presenter
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
@@ -125,7 +126,7 @@ async def test_a_first_reply_the_reminder_takes_over_the_target_is_cut(config, w
     assert entry["returned"] == len(first["findings"]) < FEW
     # It says how to read the rest.
     assert first["stored_answer"]["path"] in first["hint"]
-    assert "findings_cursor=" in first["hint"]
+    assert PAGE_CALL in first["hint"]
 
 
 async def test_a_first_reply_that_is_an_error_carries_the_reminder_once(config, work_dir):

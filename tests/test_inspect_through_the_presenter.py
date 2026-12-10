@@ -31,7 +31,7 @@ import pytest
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import presenter
-from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, inspect_call
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.lib.presenter import Answer, present_many
@@ -206,8 +206,9 @@ async def test_a_first_query_over_the_target_is_cut_and_stored_and_its_neighbour
         "truncated": True,
         "collections": {"components": {"total": PARTS, "returned": k, "truncated": True}},
     }
-    resume = {"queries": [{**components(sheet), "cursor": c}]}
-    assert call_to_continue("inspect", resume) in data["hint"]
+    # The hint names the page call once; the cursor stays in the cut entry.
+    assert data["hint"].count(PAGE_CALL) == 1
+    assert c not in data["hint"]
     for entry, query in ((second, net(sheet)), (third, SYMBOL_RES)):
         assert "cut" not in entry
         (alone,) = (await inspect(state_no_sim, query))["results"]
@@ -342,10 +343,8 @@ async def test_the_last_page_of_pins_cut_alone_claims_no_coordinates_cursor(
     (last,) = (await inspect(state, net(sheet, cursor=first["next_cursor"])))["results"]
 
     assert "next_cursor" not in last
-    hint = last["data"]["hint"]
-    assert "Every pin is read." in hint
-    assert "Coordinates continue from the first reply's" not in hint
-    assert "Where the first reply cut the coordinates" in hint
+    # The first reply sent the coordinates whole: the page names no cut of them.
+    assert "coordinates" not in last["data"].get("hint", "")
 
 
 async def test_a_results_limit_is_the_rows_sent_with_or_without_a_target(
@@ -1136,7 +1135,8 @@ async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordi
         pytest.fail("no target cuts both the pins and the coordinates")
     coordinates_next = first["cut"]["/data/coordinates"]["next"]
     assert first["next_cursor"] == first["cut"]["/data/pins"]["next"]
-    assert coordinates_next in first["data"]["hint"]
+    assert coordinates_next not in first["data"]["hint"]
+    assert first["data"]["hint"].count(PAGE_CALL) == 1
 
     pages = [first]
     while "next_cursor" in pages[-1]:
@@ -1146,8 +1146,8 @@ async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordi
     pins = [row for page in pages for row in page["data"].get("pins", [])]
     assert len(pins) == PINS
     assert (
-        "Every pin is read. Where the first reply cut the coordinates, they continue "
-        "from its cut['/data/coordinates'].next."
+        "Every pin is read. The coordinates continue from the first reply's "
+        "cut['/data/coordinates'].next."
     ) in pages[-1]["data"]["hint"]
 
     coordinates = list(first["data"]["coordinates"])
@@ -1190,7 +1190,7 @@ def test_only_the_query_models_and_the_page_opener_name_a_cursor_or_a_budget():
         for scope in scopes
         if scope not in ("<module>", "InspectInput") and not scope.endswith("Query")
     }
-    assert others <= {"_answer_batch"}, sorted(others)
+    assert others <= {"_answer_batch", "_page_of_any_tool"}, sorted(others)
 
 
 async def test_sixty_four_net_queries_size_the_reply_about_once_per_list(

@@ -258,6 +258,21 @@ A page leaves out `items` when it is empty and `truncated` when it is
 false, as every reply leaves out a field that says nothing; `total` and
 `returned` are always there.
 
+**Reading on.** One call reads a page of any cut reply:
+`inspect(queries=[{"kind": "page", "cursor": <a cut entry's next>}])`
+(Python: `api.inspect(..., raw_page=True)`). Its entry is `{index, kind:
+"page", ok, tool, reply}`: `tool` names the tool whose reply the page is of,
+and `reply` is the page in that tool's output schema. A stored answer's page
+is read from the stored answer; a job's run rows and circuit-check findings
+are read from the job's record, the run rows keeping the `run_fields` the
+cursor carries (a cursor issued before they travelled with it shows every
+field, and its page says so). Pages of several tools and fresh queries batch
+in one call under one size target. Each cut reply's hint names this call
+once, and the cursor stays in its `cut` entry. The arguments each tool took
+before (`findings_cursor`, `continue`, a query's `cursor`, `jobs` with
+`cursor`) still read the same pages. An `edit_schematic` view cursor is not
+a page cursor: the call refuses it and names `view_cursors`.
+
 **Channels.** `observations`, `warnings` and `failures` are separate channels
 and are never merged. `observations` are structured facts about the data and
 the solve, such as relayed simulator errors, non-finite or extreme values and
@@ -2734,7 +2749,9 @@ returns, which are never cut.
     `spice://capabilities/{family}`); job persistence
     (`persist_jobs`); the sandbox (allowed_paths, null when none is set);
     `tool_profile`; the tool listing this session was served
-    (`tool_listing`); limits; linter_version; the startup diagnostics
+    (`tool_listing`); limits (`limits.inspect_page_size`, holding only when no size target is set,
+    is the most entries of a list an inspect reply sends: with a target, a reply holds as many
+    as fit it); linter_version; the startup diagnostics
     (`diagnostics`), which show whether the server started degraded; and
     `render: {png, missing, reason, remedy}` (whether verify_circuit can
     make the PNG it inlines and, if not, whether `resvg-py` cannot be

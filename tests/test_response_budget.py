@@ -19,6 +19,7 @@ import jsonschema
 import pytest
 
 from ltspice_mcp.lib import response_budget
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
 from ltspice_mcp.tools import receipts as receipts_mod
@@ -878,7 +879,7 @@ class TestReceiptFloor:
         assert len(large["analysis"]["result"]["source_hashes"]) == 1
         assert large["analysis"]["result"]["coverage"]["runs_analyzed"] == 64
         assert _observation(large, "budget_truncated") is None
-        assert 'jobs(action="runs"' in large["hint"]
+        assert large["hint"].count(PAGE_CALL) == 1
 
         # The cursor is the route back to every row, in order.
         seen = [row["case_id"] for row in large["runs"]["items"]]
@@ -1092,8 +1093,17 @@ class TestInspectBudget:
 
         # The floor: every list held at one row, which no target goes under.
         least = await _inspect(state_no_sim, batch, budget=response_budget.BUDGET_MIN_TOKENS)
-        floor = response_budget.estimate_tokens(least)
         assert _observation(least, "budget_not_met") is not None
+        # The floor is that reply without the words saying it is over its
+        # target, which a reply that meets its target does not carry.
+        floor = response_budget.estimate_tokens(
+            {
+                **least,
+                "observations": [
+                    o for o in least["observations"] if o.get("code") != "budget_not_met"
+                ],
+            }
+        )
         for budget in range(full - 1, response_budget.BUDGET_MIN_TOKENS, -(full // 8)):
             data = await _inspect(state_no_sim, batch, budget=budget)
             if budget >= floor:
@@ -1339,4 +1349,5 @@ async def test_a_budget_cuts_a_reference_lookup_and_says_how_to_read_on(
     assert cut["data"]["total_matches"] == full["total_matches"]
     # Best-first ordering survives the cut: what is left out is the tail.
     assert cut["data"]["matches"] == full["matches"][: len(cut["data"]["matches"])]
-    assert cut["next_cursor"] in cut["data"]["hint"]
+    assert cut["next_cursor"] not in cut["data"]["hint"]
+    assert cut["data"]["hint"].count(PAGE_CALL) == 1

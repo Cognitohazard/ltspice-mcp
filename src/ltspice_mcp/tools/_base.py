@@ -327,6 +327,22 @@ class _PageReader:
     ]
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck]
+    series: presenter.Series | None
+
+
+#: The page of a record a cursor names, as its kind's reader gives it: read
+#: from the record now, at the cursor's place, to the call's target.
+RecordReader = Callable[
+    [presenter.RecordAt, SessionState, int | None], Awaitable[presenter.Answer]
+]
+
+
+@dataclass(frozen=True)
+class _RecordKind:
+    """What reads a kind of record (:func:`register_record_reader`)."""
+
+    tool: str
+    page: RecordReader
 
 
 @dataclass(frozen=True)
@@ -336,11 +352,11 @@ class RecordPage:
     (:func:`register_record_reader`)."""
 
     at: presenter.RecordAt
-    page: Callable[..., Awaitable[dict[str, Any]]]
+    page: RecordReader
 
 
 _PAGE_READERS: dict[str, _PageReader] = {}
-_RECORD_READERS: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {}
+_RECORD_READERS: dict[str, _RecordKind] = {}
 
 
 def _check_stamps(stored: presenter.StoredAnswer) -> presenter.SourceCheck:
@@ -358,6 +374,7 @@ def register_page_reader(
     ],
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None = None,
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck] = _check_stamps,
+    series: presenter.Series | None = None,
 ) -> None:
     """Register, once at import, what a page of ``tool``'s stored answers
     needs: its output ``schema``; ``gone``, how to get a fresh answer when the
@@ -365,21 +382,23 @@ def register_page_reader(
     answer, said when a source changed; ``annotate(stored)``, the tool's words
     about a cut and the lists kept apart (``presenter.present``); ``caps``,
     the most entries a list's page holds at a target; ``sources(stored)``,
-    whether the files the answer was computed from are as they were. The last
-    three run off the loop."""
+    whether the files the answer was computed from are as they were; ``series``,
+    how the tool redraws the samples its schema declares a series. The
+    annotate, caps and sources functions run off the loop."""
     if tool in _PAGE_READERS:
         raise RuntimeError(f"a page reader for {tool!r} is already registered")
-    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources)
+    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources, series)
 
 
-def register_record_reader(kind: str, *, page: Callable[..., Awaitable[dict[str, Any]]]) -> None:
-    """Register, once at import, ``page``: the function that gives a page of a
-    record of ``kind`` from where a cursor reads on. The record is read, as
+def register_record_reader(kind: str, *, tool: str, page: RecordReader) -> None:
+    """Register, once at import, ``page``: the function that gives the page
+    of a record of ``kind`` a cursor names, as an answer of ``tool``, from
+    the cursor alone (``page(at, state, target)``). The record is read, as
     it stands, by ``page``; :func:`read_page` gives it with the cursor's
     place (:class:`RecordPage`)."""
     if kind in _RECORD_READERS:
         raise RuntimeError(f"a record reader for {kind!r} is already registered")
-    _RECORD_READERS[kind] = page
+    _RECORD_READERS[kind] = _RecordKind(tool, page)
 
 
 async def read_page(
@@ -415,7 +434,7 @@ async def read_page(
         if isinstance(found, presenter.Unread):
             return found
         if isinstance(found, presenter.RecordAt):
-            return RecordPage(found, _RECORD_READERS[found.record.kind])
+            return RecordPage(found, _RECORD_READERS[found.record.kind].page)
         stored, pointer, offset = found
         reader = _PAGE_READERS[stored.tool]
         annotate, apart = reader.annotate(stored)
@@ -436,6 +455,52 @@ async def read_page(
         )
 
     return await asyncio.to_thread(opened)
+
+
+@dataclass(frozen=True)
+class AnyPage:
+    """The page a cursor of any tool names (:func:`read_any_page`): the tool
+    whose reply it is a page of, the page as an answer to place, and how that
+    tool redraws a series."""
+
+    tool: str
+    answer: presenter.Answer
+    series: presenter.Series | None = None
+
+
+#: How a caller gets a fresh answer for a stored answer whose tool its file
+#: no longer names.
+_GONE_ANY = "Send the call that gave the cursor again for a fresh answer."
+
+
+async def read_any_page(cursor: str, state: SessionState, *, target: int | None) -> AnyPage:
+    """The page ``cursor`` names, whichever tool gave it, as the page call
+    reads it: a stored answer's page as its tool's reader places it, or a
+    record's page as its kind's reader gives it, from the cursor alone.
+    ``InvalidCursorError`` for anything else: an ``edit_schematic`` view
+    cursor is named as one, and a gone stored answer says how its tool gives
+    a fresh answer."""
+    found = await read_page(cursor, state, target=target)
+    if isinstance(found, RecordPage):
+        kind = _RECORD_READERS[found.at.record.kind]
+        return AnyPage(kind.tool, await kind.page(found.at, state, target))
+    if isinstance(found, presenter.Answer):
+        return AnyPage(found.tool, found, _PAGE_READERS[found.tool].series)
+    if found.why == "not_a_cursor" and presenter.is_view_cursor(cursor):
+        raise InvalidCursorError(
+            f"{cursor[:40]!r} is an edit_schematic view cursor, not a page cursor; "
+            "pass it to edit_schematic as view_cursors.",
+            show_hint=False,
+        )
+    reader = _PAGE_READERS.get(found.tool)
+    raise presenter.refused(
+        cursor, found, returned_by="any tool", gone=_GONE_ANY if reader is None else reader.gone
+    )
+
+
+def page_schema_of(tool: str) -> Mapping[str, Any]:
+    """The schema a page of ``tool``'s reply is in: its page reader's."""
+    return _PAGE_READERS[tool].schema
 
 
 def page_answer(
@@ -479,37 +544,6 @@ async def present_pages(
         ttl_hours=0,
         over=over,
         series=series,
-    )
-    return shown.reply
-
-
-async def record_page(
-    data: dict[str, Any],
-    pointer: str,
-    offset: int,
-    record: presenter.Record,
-    *,
-    target: int | None,
-    annotate: presenter.Annotate | None = None,
-    over: presenter.Over | None = None,
-    apart: Mapping[str, int] | None = None,
-) -> dict[str, Any]:
-    """One page of a list the server keeps in a record, as the reply to send:
-    ``data`` is the complete answer read from the record now, cut from
-    ``offset`` to ``target``. Nothing is stored; sizing a large table is slow,
-    so it runs off the loop."""
-    cap = ROWS_WITHOUT_TARGET if target is None and not in_automatic_door() else None
-    shown = await asyncio.to_thread(
-        presenter.present_record_page,
-        reply_payload(data),
-        pointer,
-        offset,
-        record,
-        target=target,
-        annotate=annotate,
-        over=over,
-        cap=cap,
-        apart=apart,
     )
     return shown.reply
 

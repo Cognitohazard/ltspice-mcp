@@ -35,9 +35,9 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
 )
-from ltspice_mcp.lib import experiment_store, recent, response_budget, services
+from ltspice_mcp.lib import experiment_store, presenter, recent, response_budget, services
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_to_continue
 from ltspice_mcp.lib.experiment_runner import (
     ExperimentCancellationError,
     IdempotencyConflictError,
@@ -56,7 +56,14 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_simulator import job_simulator
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.pagination import unpaged
-from ltspice_mcp.lib.presenter import ListCut, RecordAt, SourceCheck, StoredAnswer
+from ltspice_mcp.lib.presenter import (
+    Answer,
+    ListCut,
+    RecordAt,
+    RecordRead,
+    SourceCheck,
+    StoredAnswer,
+)
 from ltspice_mcp.lib.recovery_records import RecoveryError
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.sheet_results import (
@@ -74,6 +81,7 @@ from ltspice_mcp.tools._base import (
     OUTCOME_SCHEMA,
     PAGE_OF_SCHEMA,
     REPEATABLE_CHANGE_ANNOTATIONS,
+    ROWS_WITHOUT_TARGET,
     SOURCE_CHANGED_SCHEMA,
     SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
@@ -82,6 +90,7 @@ from ltspice_mcp.tools._base import (
     failure_text,
     failures_schema,
     format_response,
+    in_automatic_door,
     outcome_of,
     page_answer,
     page_schema,
@@ -89,11 +98,11 @@ from ltspice_mcp.tools._base import (
     present_pages,
     presented,
     read_page,
-    record_page,
     record_page_of,
     register_page_reader,
     register_record_reader,
     registry,
+    reply_payload,
     resolve_response_budget,
     safe_path,
     say_over_target,
@@ -101,7 +110,9 @@ from ltspice_mcp.tools._base import (
 from ltspice_mcp.tools.experiments import attached_analysis_callback
 from ltspice_mcp.tools.receipts import (
     CASE_FAILURE_SCHEMA,
+    CHECK_ROWS,
     DELIVERY,
+    JOB_CHECKS,
     JOB_RUNS,
     JOB_SIMULATOR_NOTES_SCHEMA,
     JOB_SIMULATOR_SCHEMA,
@@ -116,12 +127,14 @@ from ltspice_mcp.tools.receipts import (
     RUNS_PAGE_ROWS,
     RUNS_PAGE_SCHEMA,
     ReceiptSnapshot,
+    checks_record,
     finalize_receipt,
     receipt_parts,
     render_jobs_receipt_snapshot,
     render_runs_envelope,
     resolve_run_fields,
     run_rows_record,
+    say_which_findings,
     say_which_rows,
     snapshot_receipt,
     snapshot_receipt_live,
@@ -863,8 +876,7 @@ def _say_which_groups(
     ]
     if entry.next is not None:
         said.append(
-            "Read the next with "
-            + call_to_continue("jobs", {"action": "list", "cursor": entry.next})
+            f"Read the next with {PAGE_CALL}"
             + (
                 f"; the complete list is in {stored.path} under 'answer'."
                 if stored is not None
@@ -1504,12 +1516,9 @@ async def evaluate_jobs(args: JobsInput, state: SessionState) -> JobsEvaluation:
                     "not kept ([state] persist_jobs = false), so no wait here can see it "
                     "change: the wait returned at once.",
                 )
-        # A runs page carries no observations, so it skips the progress reads.
-        snapshot = (
-            snapshot_receipt(job, state)
-            if isinstance(args, JobsRunsInput)
-            else await snapshot_receipt_live(job, state)
-        )
+        if isinstance(args, JobsRunsInput):
+            return _runs_evaluation(args, job, state)
+        snapshot = await snapshot_receipt_live(job, state)
         return JobsEvaluation(
             args=args,
             snapshot=snapshot,
@@ -1813,8 +1822,10 @@ async def _present_jobs(
         )
     if isinstance(args, JobsRunsInput):
         if runs_from is not None:
-            return await runs_from.page(args, evaluation, runs_from.at, budget.tokens)
-        return await _runs_page(args, evaluation, None, budget.tokens)
+            page = await _rows_of_cursor(args, evaluation, runs_from, state, budget.tokens)
+        else:
+            page = await _run_rows(evaluation, None, budget.tokens)
+        return await present_pages([page], target=budget.tokens, over=say_over_target)
     if isinstance(args, (JobsStatusInput, JobsWaitInput, JobsResumeInput)):
         served = frozenset(state.tool_dispatch)
         return await present_job_answer(
@@ -1856,7 +1867,7 @@ async def _list_page(args: JobsListInput, state: SessionState) -> dict[str, Any]
     page_limit = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)[0]
     found = await read_page(args.cursor, state, target=target, cap=page_limit)
     page = page_answer(found, args.cursor, tool="jobs")
-    assert page.page is not None
+    assert isinstance(page.page, presenter.PageOf)
     if page.page.stored.answer.get("action") != "list" or page.page.pointer != _LIST_ROWS:
         raise InvalidCursorError(
             f"{args.cursor[:40]!r} is not a cursor jobs(action='list') returned: pass a "
@@ -1874,42 +1885,150 @@ async def _runs_cursor(args: JobsRunsInput, state: SessionState) -> RecordPage:
     return record_page_of(found, args.cursor, kind=JOB_RUNS)
 
 
-async def _runs_page(
+async def _rows_of_cursor(
     args: JobsRunsInput,
     evaluation: JobsEvaluation,
-    runs_from: RecordAt | None,
+    runs_from: RecordPage,
+    state: SessionState,
     target: int | None,
-) -> dict[str, Any]:
-    """One page of a job's run rows, read from its record now and cut as rows
-    from the cursor's offset."""
+) -> Answer:
+    """The page the old ``cursor`` argument of ``jobs(action="runs")`` reads:
+    its own checks, then the rows of the job the call already read
+    (:func:`_run_rows`, as the page call reads them). The call names the job,
+    which must be the cursor's, and its ``run_fields`` decide which fields
+    each row keeps, over those the cursor carries."""
     assert evaluation.snapshot is not None
     job_id = evaluation.snapshot.job_id
+    at = runs_from.at
+    if at.record.key != job_id:
+        raise InvalidCursorError(
+            f"This cursor reads the run rows of job {at.record.key!r}, not {job_id!r}: pass "
+            f"it with job_id={at.record.key!r}."
+        )
+    record = run_rows_record(job_id, args.run_fields)
+    return await _run_rows(evaluation, replace(at, record=record, carried=True), target)
+
+
+async def _read_run_rows(at: RecordAt, state: SessionState, target: int | None) -> Answer:
+    """The page a run-rows cursor names, from the cursor alone: the job it
+    names, read now, with the fields the cursor carries. The record reader of
+    ``job_runs``; the page it gives is :func:`_run_rows`', as for the
+    ``cursor`` argument of ``jobs(action="runs")``."""
+    fields = at.record.fields
+    args = JobsRunsInput(
+        action="runs", job_id=at.record.key, run_fields=None if fields is None else list(fields)
+    )
+    evaluation = _runs_evaluation(args, await _resolve_jobs_target(args, state), state)
+    return await _run_rows(evaluation, at, target)
+
+
+def _runs_evaluation(args: JobsRunsInput, job: Any, state: SessionState) -> JobsEvaluation:
+    """A job read for its run rows: its record as it stands. A runs page
+    carries no observations, so it skips the progress reads."""
+    snapshot = snapshot_receipt(job, state)
+    return JobsEvaluation(
+        args=args,
+        snapshot=snapshot,
+        job_id=snapshot.job_id,
+        request_id=snapshot.request_id,
+        status=snapshot.status,
+    )
+
+
+async def _run_rows(
+    evaluation: JobsEvaluation, at: RecordAt | None, target: int | None
+) -> Answer:
+    """One page of a job's run rows, read from its record now, from the
+    cursor's offset (none: from the first row), each row keeping the fields
+    of the evaluation's ``run_fields``: the one answer to which rows a
+    run-rows cursor gives."""
+    assert evaluation.snapshot is not None
+    assert isinstance(evaluation.args, JobsRunsInput)
+    run_fields = evaluation.args.run_fields
+    job_id = evaluation.snapshot.job_id
     data = render_jobs_data(evaluation)
-    offset = 0
-    if runs_from is not None:
-        key, offset = runs_from.record.key, runs_from.offset
-        if key != job_id or (offset and offset >= data["total"]):
-            refused = (
-                f"This cursor reads the run rows of job {key!r}, not {job_id!r}: pass it "
-                f"with job_id={key!r}."
-                if key != job_id
-                else f"This cursor starts at run row {offset + 1}, and job {job_id} has "
-                f"{data['total']}: pass a cut entry's next unchanged."
-            )
-            raise InvalidCursorError(refused)
+    offset = 0 if at is None else at.offset
+    if offset and offset >= data["total"]:
+        raise InvalidCursorError(
+            f"This cursor starts at run row {offset + 1}, and job {job_id} has "
+            f"{data['total']}: pass a cut entry's next unchanged."
+        )
     # The facts of every row are read off the loop: a job can hold many rows.
     annotate, apart = await asyncio.to_thread(
-        say_which_rows, evaluation.snapshot, args.run_fields, offset
-    )
-    return await record_page(
-        data,
-        RUNS_PAGE_ROWS,
+        say_which_rows,
+        evaluation.snapshot,
+        run_fields,
         offset,
-        run_rows_record(job_id),
-        target=target,
-        annotate=annotate,
-        apart=apart,
-        over=say_over_target,
+        carried=at is None or at.carried,
+    )
+    return Answer(
+        "",
+        JOBS_OUTPUT_SCHEMA,
+        "jobs",
+        {},
+        annotate,
+        {RUNS_PAGE_ROWS: run_rows_record(job_id, run_fields)},
+        None,
+        apart,
+        page=RecordRead(reply_payload(data), RUNS_PAGE_ROWS, offset, _rows_cap(target)),
+    )
+
+
+def _rows_cap(target: int | None) -> int | None:
+    """The most rows a page from a job's record holds: none past the target
+    when there is one, :data:`ROWS_WITHOUT_TARGET` over MCP when there is none."""
+    return ROWS_WITHOUT_TARGET if target is None and not in_automatic_door() else None
+
+
+async def _read_circuit_findings(
+    at: RecordAt, state: SessionState, target: int | None
+) -> Answer:
+    """The page a circuit-findings cursor names: the findings of the job's
+    circuits as its record holds them, from the cursor's offset. The record
+    reader of ``job_checks``."""
+    args = JobsRunsInput(action="runs", job_id=at.record.key)
+    snapshot = _runs_evaluation(args, await _resolve_jobs_target(args, state), state).snapshot
+    assert snapshot is not None
+    findings = list((snapshot.circuit_checks or {}).get("findings") or ())
+    if at.offset >= len(findings):
+        raise InvalidCursorError(
+            f"This cursor starts at circuit-check finding {at.offset + 1}, and job "
+            f"{snapshot.job_id} has {len(findings)}: pass a cut entry's next unchanged."
+        )
+    annotate, apart = say_which_findings(findings, snapshot.job_id)
+    # The job's status as a status reply states it, and its findings: none of
+    # the rest of that reply, which the page call is not asked for.
+    data = {
+        "action": "status",
+        "outcome": snapshot.outcome,
+        "job_id": snapshot.job_id,
+        "request_id": snapshot.request_id,
+        "job_type": "experiment",
+        "status": snapshot.status,
+        "analysis_status": snapshot.analysis_status,
+        "completeness": snapshot.completeness,
+        # Counted, not listed: the page is of the findings.
+        "runs": {
+            "total": len(snapshot.runs_by_key),
+            "returned": 0,
+            "hint": (
+                call_to_continue("jobs", {"action": "runs", "job_id": snapshot.job_id})
+                + " reads the run rows."
+            ),
+        },
+        "circuit_checks": {"findings": findings},
+    }
+    finalize_receipt(data)
+    return Answer(
+        "",
+        JOBS_OUTPUT_SCHEMA,
+        "jobs",
+        {},
+        annotate,
+        {CHECK_ROWS: checks_record(snapshot.job_id)},
+        None,
+        apart,
+        page=RecordRead(reply_payload(data), CHECK_ROWS, at.offset, _rows_cap(target)),
     )
 
 
@@ -1926,4 +2045,5 @@ register_page_reader(
     caps=lambda stored, target: {_LIST_ROWS: JOBS_PAGE_LIMIT},
     sources=lambda stored: SourceCheck(),
 )
-register_record_reader(JOB_RUNS, page=_runs_page)
+register_record_reader(JOB_RUNS, tool="jobs", page=_read_run_rows)
+register_record_reader(JOB_CHECKS, tool="jobs", page=_read_circuit_findings)

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from ltspice_mcp.errors import compact_validation_error
 from ltspice_mcp.lib import analysis_snapshot, experiment_store, now, recent, store
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.experiment_runner import ExperimentRunRequest, cancel_receipt_row
 from ltspice_mcp.lib.experiment_types import (
     AnalysisStage,
@@ -640,7 +641,8 @@ class TestActionShapesAndTokenSecrecy:
             assert 1 <= runs["returned"] < 60
             assert runs["total"] == 60
             assert runs["next_cursor"] == data["cut"]["/runs/items"]["next"]
-            assert runs["next_cursor"] in data["hint"]
+            assert runs["next_cursor"] not in data["hint"]
+            assert data["hint"].count(PAGE_CALL) == 1
             # The counts are in 'progress'; the hint does not restate them.
             assert "remaining" not in data["hint"]
 

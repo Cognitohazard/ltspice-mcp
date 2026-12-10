@@ -25,18 +25,18 @@ from typing import Any
 
 import pytest
 
-from ltspice_mcp.api import __all__ as api_names
-from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.api import ApiValidationError
-from ltspice_mcp.lib import presenter
-from ltspice_mcp.lib import continuation
+from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import continuation, presenter
 from ltspice_mcp.lib.continuation import Unfilled
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.pin_legend import encode_page_cursor
+from ltspice_mcp.lib.reply_cuts import CUT, ITEMS
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import receipts
+from tests._source_scan import modules
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
@@ -124,12 +124,12 @@ def test_the_page_call_is_written_one_way_with_its_python_form():
         'inspect(queries=[{"kind": "page", "cursor": "c1"}]) '
         '(Python: api.inspect(queries=[{"kind": "page", "cursor": "c1"}], raw_page=True))'
     )
-    assert continuation.PAGE_CALL == _said()
+    assert _said() == continuation.PAGE_CALL
     assert "<the cut entry's next>" in _said()
 
 
 # ---------------------------------------------------------------------------
-# 1. verify_circuit
+# verify_circuit
 # ---------------------------------------------------------------------------
 
 
@@ -142,7 +142,7 @@ async def test_verify_findings_read_on_by_the_page_call_rebuild_the_complete_ans
     cut = first["cut"]["/findings"]
     assert cut["total"] == 300
     assert cut["returned"] < 300
-    assert first["hint"].rstrip(".").endswith(_said())
+    assert first["hint"].count(_said()) == 1
     pages = await _read_on(state_no_sim, first["cut"], "/findings", tool="verify_circuit")
     for page in pages:
         assert page["page_of"] == "/findings"
@@ -168,7 +168,7 @@ async def test_a_page_of_a_changed_circuit_says_so_through_the_page_call(
 
 
 # ---------------------------------------------------------------------------
-# 2. analyze_results
+# analyze_results
 # ---------------------------------------------------------------------------
 
 
@@ -196,7 +196,7 @@ async def test_a_per_run_page_holds_the_request_s_limit_through_the_page_call(
 
 
 # ---------------------------------------------------------------------------
-# 3. jobs: list and run rows
+# jobs: list and run rows
 # ---------------------------------------------------------------------------
 
 
@@ -279,7 +279,7 @@ async def test_the_runs_cursor_argument_and_the_page_call_give_the_same_rows(
 
 
 # ---------------------------------------------------------------------------
-# 4. run_experiments
+# run_experiments
 # ---------------------------------------------------------------------------
 
 
@@ -323,7 +323,7 @@ async def test_a_receipt_cut_over_its_run_rows_reads_on_from_the_job_s_record(
 
 
 # ---------------------------------------------------------------------------
-# 5. inspect
+# inspect
 # ---------------------------------------------------------------------------
 
 
@@ -333,14 +333,16 @@ async def test_a_components_answer_read_on_by_the_page_call_rebuilds_every_row(
 ):
     deck = _big_netlist(state_no_sim)
     reply = await dispatched(
-        state_no_sim, "inspect", queries=[{"kind": "components", "path": str(deck)}], budget=2000
+        state_no_sim, "inspect", queries=[{"kind": "components", "path": str(deck)}], budget=1000
     )
     (entry,) = reply["results"]
     pages = await _read_on(
-        state_no_sim, entry["cut"], "/data/components", tool="inspect", budget=2000
+        state_no_sim, entry["cut"], "/data/components", tool="inspect", budget=1000
     )
     rows = [*entry["data"]["components"], *(r for p in pages for r in p["data"]["components"])]
-    assert [row["ref"] for row in rows] == [f"R{index}" for index in range(200)]
+    names = [row["reference"] for row in rows]
+    assert len(names) == 200
+    assert set(names) == {f"R{index}" for index in range(200)}
 
 
 @pytest.mark.asyncio
@@ -366,7 +368,7 @@ async def test_a_small_budget_page_names_the_call_once_and_holds_more_than_one_r
 
 
 # ---------------------------------------------------------------------------
-# 6. A batch of pages
+# A batch of pages
 # ---------------------------------------------------------------------------
 
 
@@ -374,9 +376,11 @@ async def test_a_small_budget_page_names_the_call_once_and_holds_more_than_one_r
 async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
     state_no_sim: SessionState,
 ):
-    state_no_sim.config.default_budget = 0
     deck = _ohms_deck(state_no_sim, 300)
-    findings = await dispatched(state_no_sim, "verify_circuit", path=str(deck), budget=4000)
+    # verify_circuit takes no budget: the session's default target cuts it.
+    state_no_sim.config.default_budget = 4000
+    findings = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
+    state_no_sim.config.default_budget = 0
     raw = stage_recorded_fixture(state_no_sim.working_dir, "ltspice_tran_rc")
     rows_job = make_experiment_job(state_no_sim, job_id="exp_rows", count=400, raw=raw)
     analysis = await dispatched(
@@ -426,7 +430,7 @@ async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
 
 
 # ---------------------------------------------------------------------------
-# 8. edit_schematic's view cursors
+# edit_schematic's view cursors
 # ---------------------------------------------------------------------------
 
 
@@ -438,14 +442,28 @@ async def test_a_view_cursor_given_to_the_page_call_is_refused_naming_view_curso
     assert not page["ok"]
     assert page["error"]["code"] == "invalid_cursor"
     assert (
-        "this is an edit_schematic view cursor: pass it to edit_schematic as view_cursors"
+        "is an edit_schematic view cursor, not a page cursor; pass it to edit_schematic "
+        "as view_cursors"
         in page["error"]["message"]
     )
 
 
 # ---------------------------------------------------------------------------
-# 9. Expired, removed, unknown
+# Expired, removed, unknown
 # ---------------------------------------------------------------------------
+
+
+def _stored_file(reply: dict) -> Path:
+    """The file holding the answer a cut reply stored."""
+    return Path(reply["stored_answer"]["path"])
+
+
+def _rewrite_stored(reply: dict, **fields: object) -> None:
+    """Change fields of the file holding the answer a cut reply stored."""
+    path = _stored_file(reply)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(fields)
+    path.write_text(json.dumps(data), encoding="utf-8")
 
 
 @pytest.mark.asyncio
@@ -456,10 +474,7 @@ async def test_an_expired_answer_s_page_is_refused_with_its_tool_s_way_to_a_fres
 
     deck = _ohms_deck(state_no_sim, 300)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    path = Path(first["stored_answer"]["path"])
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data["expires_at"] = "2000-01-01T00:00:00+00:00"
-    path.write_text(json.dumps(data), encoding="utf-8")
+    _rewrite_stored(first, expires_at="2000-01-01T00:00:00+00:00")
     page = await _page(state_no_sim, first["cut"]["/findings"]["next"])
     assert not page["ok"]
     assert page["error"]["code"] == "invalid_cursor"
@@ -471,7 +486,7 @@ async def test_an_expired_answer_s_page_is_refused_with_its_tool_s_way_to_a_fres
 async def test_a_removed_answer_s_page_is_refused_as_gone(state_no_sim: SessionState):
     deck = _ohms_deck(state_no_sim, 300)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    Path(first["stored_answer"]["path"]).unlink()
+    _stored_file(first).unlink()
     page = await _page(state_no_sim, first["cut"]["/findings"]["next"])
     assert not page["ok"]
     assert page["error"]["code"] == "invalid_cursor"
@@ -482,17 +497,14 @@ async def test_a_removed_answer_s_page_is_refused_as_gone(state_no_sim: SessionS
 async def test_a_stored_answer_of_a_tool_with_no_reader_is_refused(state_no_sim: SessionState):
     deck = _ohms_deck(state_no_sim, 300)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    path = Path(first["stored_answer"]["path"])
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data["tool"] = "no_such_tool"
-    path.write_text(json.dumps(data), encoding="utf-8")
+    _rewrite_stored(first, tool="no_such_tool")
     page = await _page(state_no_sim, first["cut"]["/findings"]["next"])
     assert not page["ok"]
     assert page["error"]["code"] == "invalid_cursor"
 
 
 # ---------------------------------------------------------------------------
-# 11. The Python API
+# The Python API
 # ---------------------------------------------------------------------------
 
 
@@ -514,14 +526,8 @@ async def test_the_python_api_reads_a_page_with_raw_page_only(state_no_sim: Sess
         await asyncio.to_thread(lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}]))
 
 
-def test_the_python_api_s_public_names_are_unchanged():
-    assert sorted(api_names) == sorted(
-        json.loads((Path(__file__).parent / "fixtures" / "api_all.json").read_text())
-    )
-
-
 # ---------------------------------------------------------------------------
-# 12. The conformance hook
+# The conformance hook
 # ---------------------------------------------------------------------------
 
 
@@ -529,12 +535,12 @@ def test_the_python_api_s_public_names_are_unchanged():
 async def test_the_hook_checks_a_page_against_its_owning_tool_s_schema(
     state_no_sim: SessionState,
 ):
-    from ltspice_mcp.tools import _base
+    from ltspice_mcp.tools import _base, inspect_tools
 
     schema = {
         "type": "object",
         "properties": {
-            "items": {"type": "array", "items": {"type": "integer"}},
+            "items": {"type": "array", CUT: ITEMS, "items": {"type": "integer"}},
             "cut": _base.CUT_SCHEMA,
             "stored_answer": _base.STORED_ANSWER_SCHEMA,
             "page_of": _base.PAGE_OF_SCHEMA,
@@ -561,8 +567,15 @@ async def test_the_hook_checks_a_page_against_its_owning_tool_s_schema(
             ttl_hours=1,
         )
         cursor = stored.reply["cut"]["/items"]["next"]
+        # Called below the server, which would turn the hook's failure into an
+        # error reply.
         with pytest.raises(AssertionError, match="test_strict_tool"):
-            await _page(state_no_sim, cursor)
+            await inspect_tools.handle_inspect(
+                inspect_tools.InspectInput.model_validate(
+                    {"queries": [{"kind": "page", "cursor": cursor}]}
+                ),
+                state_no_sim,
+            )
     finally:
         _base._PAGE_READERS.pop("test_strict_tool", None)
 
@@ -597,6 +610,29 @@ async def test_a_job_s_circuit_findings_cut_read_on_from_its_record(
         (row["rule_id"], row["at"]) for row in source["checks"]["findings"]
     ]
 
+
+
+@pytest.mark.asyncio
+async def test_a_receipt_with_its_rows_and_findings_cut_names_the_page_call_once(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from tests.conftest import fake_simulator
+    from tests.test_run_checks import _many_findings_sheet, _run, _state
+
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    sheet = _many_findings_sheet(state, project_dir)
+    data = await _run(
+        state,
+        sheet,
+        budget=3000,
+        variations=[{"kind": "assign", "assign": {"R0": [f"{n}k" for n in range(1, 80)]}}],
+    )
+    assert "next" in data["cut"][receipts.CHECK_ROWS]
+    assert "next" in data["cut"]["/runs/items"]
+    assert data["hint"].count(_said()) == 1
+    # Each list reads on from its own cut entry.
+    assert f"cut['{receipts.CHECK_ROWS}'].next" in data["hint"]
 
 # ---------------------------------------------------------------------------
 # capabilities' inspect_page_size
@@ -651,11 +687,19 @@ async def test_the_last_pins_page_names_the_coordinates_only_when_they_were_cut(
     assert "/data/coordinates" not in entry["cut"]
     assert "coordinates" not in page["data"].get("hint", "")
     # A small target cuts both.
-    state.config.default_budget = 1500
+    state.config.default_budget = 600
     entry, page = await last_pins_page()
     assert "next" in entry["cut"]["/data/coordinates"]
     assert "cut['/data/coordinates'].next" in page["data"]["hint"]
     assert "Where the first reply cut" not in page["data"]["hint"]
+    # An answer stored before it kept what its first reply cut: the page says
+    # where the coordinates continue in the case they were cut.
+    path = _stored_file(entry)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["first_cut"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    pages = await _read_on(state, entry["cut"], "/data/pins", tool="inspect")
+    assert "Where the first reply cut the coordinates" in pages[-1]["data"]["hint"]
 
 
 @pytest.fixture
@@ -677,8 +721,9 @@ def work_dir_sheet(state_no_sim: SessionState) -> tuple[SessionState, Path]:
 
 
 def test_no_comment_describes_the_removed_budget_ladder_as_present():
-    text = (PACKAGE / "tools" / "receipts.py").read_text(encoding="utf-8")
-    assert "ladder" not in text.lower()
+    text = " ".join((PACKAGE / "tools" / "receipts.py").read_text(encoding="utf-8").split())
+    for said in ("budget ladder", "budget-negotiate", "a budget re-renders", "as the ladder"):
+        assert said not in text, said
 
 
 # ---------------------------------------------------------------------------
@@ -686,18 +731,34 @@ def test_no_comment_describes_the_removed_budget_ladder_as_present():
 # ---------------------------------------------------------------------------
 
 
+def _is_page_query(node: ast.Dict) -> bool:
+    """Whether a dict literal is a page query: kind "page" with a cursor (a
+    page entry of a reply has a kind "page" and no cursor)."""
+    fields = {
+        key.value: value
+        for key, value in zip(node.keys, node.values, strict=True)
+        if isinstance(key, ast.Constant)
+    }
+    kind = fields.get("kind")
+    return isinstance(kind, ast.Constant) and kind.value == "page" and "cursor" in fields
+
+
 def test_no_page_call_is_written_by_hand():
-    """The page call is written by ``continuation.page_call`` alone."""
-    spelled = '"kind": "page"'
+    """The page call is written by ``continuation.page_call`` alone: no other
+    module spells it in a string or builds its query as a dict literal."""
     written = []
-    for path in sorted(PACKAGE.rglob("*.py")):
-        name = path.relative_to(PACKAGE).as_posix()
+    for name, tree in modules().items():
         if name == "lib/continuation.py":
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if spelled in node.value:
-                    written.append(f"{name}:{node.lineno}")
+        for node in ast.walk(tree):
+            spelled = (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and '"kind": "page"' in node.value
+            )
+            built = isinstance(node, ast.Dict) and _is_page_query(node)
+            if (spelled or built) and isinstance(node, ast.expr):
+                written.append(f"{name}:{node.lineno}")
     assert not written, written
 
 

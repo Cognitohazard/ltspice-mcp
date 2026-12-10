@@ -54,7 +54,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
@@ -71,6 +71,7 @@ from ltspice_mcp.lib.presenter import (
     Annotate,
     Answer,
     ListCut,
+    PageOf,
     Series,
     SourceStamp,
     StoredAnswer,
@@ -3880,18 +3881,6 @@ _SERIES_KEYS = ("x", "series")
 #: How each list this tool cuts is said on the page object that holds it.
 _PAGED = ("/per_run/items", "/missing_cases/items", "/fail_cases/items")
 
-#: The call that reads the rest of a cut reply: a cut entry's next, with the
-#: reply's result_set_id.
-_READ_ON = call_to_continue(
-    "analyze_results",
-    {
-        "continue": {
-            "result_set_id": Unfilled("result_set_id"),
-            "cursor": Unfilled("a cut entry's next"),
-        }
-    },
-)
-
 _THINNED_WARNING = (
     "Inline series thinned to {shown} of {total} points per signal, keeping each "
     "bucket's minimum and maximum, to fit the reply. analyze_results with "
@@ -3907,7 +3896,7 @@ def _say_how_to_read_fail_cases(entry: ListCut) -> str | None:
     if entry.next is None:
         # Cut with no cursor: the answer was not kept.
         return not_sent({"failing cases": entry.after}, kept=False)
-    return f"{entry.after} more failing case(s); read them with {_READ_ON}."
+    return f"{entry.after} more failing case(s); read them with {PAGE_CALL}."
 
 
 def answer_caps(
@@ -4036,7 +4025,7 @@ def say_what_was_cut(
         if read_on is not None:
             reply["cursor"] = read_on
             reply["next"] = {"result_set_id": reply["result_set_id"], "cursor": read_on}
-            sentence = f"This reply is cut: read the rest with {_READ_ON}."
+            sentence = f"This reply is cut: read the rest with {PAGE_CALL}."
             hint = reply.get("hint")
             reply["hint"] = f"{sentence} {hint}" if hint else sentence
 
@@ -4828,7 +4817,7 @@ async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.Call
         cursor = args.include.per_run.cursor
     target = resolve_response_budget(args.budget, state).tokens
     page = page_answer(await read_page(cursor, state, target=target), cursor, tool=TOOL)
-    assert page.page is not None
+    assert isinstance(page.page, PageOf)
     _refuse_another_request(args, page.page.stored)
     return format_response(
         await present_pages([page], target=target, over=say_over_target, series=SERIES)
@@ -4875,6 +4864,7 @@ register_page_reader(
     # Read over the whole stored answer, off the loop (``read_page``).
     annotate=lambda stored: say_what_was_cut(stored.answer),
     caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
+    series=SERIES,
 )
 
 

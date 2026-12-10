@@ -203,14 +203,14 @@ def test_the_form_most_matches_carry_is_the_one_shared():
 async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim: SessionState):
     """Fails if a page of a cut answer held a name the first reply's
     ``shared_fields`` cannot resolve, or did not say where to read it."""
-    query = _reference("window", 20)
+    query = _reference("signal", 50)
     reply = await dispatched(state_no_sim, "inspect", queries=[query])
     (first,) = reply["results"]
-    assert "/data/matches" in first["cut"], "the default target no longer cuts 20 matches"
+    assert "/data/matches" in first["cut"], "the default target no longer cuts 50 matches"
     # shared_fields is never cut: the first reply fits its target with it.
     assert not [o for o in reply.get("observations", []) if o.get("code") == "budget_not_met"]
     shared = first["data"]["shared_fields"]
-    whole, _ = search_branches("window", limit=20)
+    whole, _ = search_branches("signal", limit=50)
 
     matches = list(first["data"]["matches"])
     cursor = first["cut"]["/data/matches"].get("next")

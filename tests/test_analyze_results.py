@@ -28,6 +28,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.experiment_types import (
     Completeness,
     ExperimentCase,
@@ -1842,7 +1843,7 @@ async def test_truncated_fail_cases_names_the_route_to_the_rest(
     fail_cases = data["results"]["vout"]["spec"]["fail_cases"]
     assert fail_cases["truncated"] is True
     # Beside the flag, where a caller holding the cut list looks for the rest.
-    assert "continue" in fail_cases["hint"]
+    assert PAGE_CALL in fail_cases["hint"]
     rest = await _analyze_request(
         state_no_sim,
         {

@@ -6,9 +6,9 @@ attached analysis — so the shape lives here rather than in either tool.
 
 The order of operations matters and is the reason ``ReceiptSnapshot`` exists.
 The coordinator mutates jobs only on the event loop, so ``snapshot_receipt``
-copies every job-derived fact synchronously; the renderers below then page,
-project and budget-negotiate over that detached value as often as the ladder
-needs, without ever observing a later job transition.
+copies every job-derived fact synchronously; the renderers below then render
+and project that detached value, and the presenter cuts the answer to its
+target off the loop, without ever observing a later job transition.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from ltspice_mcp.lib import not_shown, services
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.circuit_checks import rows_of
-from ltspice_mcp.lib.continuation import call_to_continue
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
     ACTIVE_CASE_STATUSES,
@@ -763,8 +763,8 @@ CHECK_ROWS = "/circuit_checks/findings"
 CHECKS_NOT_SHOWN = "/circuit_checks/not_shown"
 
 #: The kind of record circuit-check findings are held in: the job's own
-#: record, which holds every finding, so a cut of them stores nothing. No
-#: tool reads it by a cursor.
+#: record, which holds every finding, so a cut of them stores nothing; the
+#: page call reads on from it (``jobs``' record reader).
 JOB_CHECKS = "job_checks"
 
 
@@ -773,9 +773,13 @@ def checks_record(job_id: str) -> Record:
     return Record(JOB_CHECKS, job_id)
 
 
-def run_rows_record(job_id: str) -> Record:
-    """The record a job's run rows are read back from: ``jobs(action="runs")``."""
-    return Record(JOB_RUNS, job_id)
+def run_rows_record(job_id: str, run_fields: Sequence[str] | None = None) -> Record:
+    """The record a job's run rows are read back from, with the fields each
+    row keeps (``run_fields``, None for every field), which its cursors carry
+    so a page read from a cursor alone keeps the rows the caller saw."""
+    return Record(
+        JOB_RUNS, job_id, None if run_fields is None else tuple(run_fields), projected=True
+    )
 
 
 # The attached analysis is an answer of analyze_results: the receipt presents
@@ -937,7 +941,7 @@ def _say_where_the_runs_are(
         if not table:
             table.append(RowFacts.of(rows()))
         facts = table[0]
-        record = run_rows_record(job_id) if job_id is not None else None
+        record = run_rows_record(job_id, run_fields) if job_id is not None else None
         # A receipt with no job names every failed case in its failures.
         statuses = job_id is not None
 
@@ -953,7 +957,7 @@ def _say_where_the_runs_are(
             runs["next_cursor"] = entry.next
             if entry.next is None:
                 return
-            said = [_the_rest_of_the_rows(entry, job_id, run_fields, stored)]
+            said = [_the_rest_of_the_rows(entry, job_id, stored)]
             if job_id is None:
                 # Rows with no job are stored, and no tool's cursor argument
                 # reads a stored receipt: the stored file is the way to them.
@@ -968,7 +972,7 @@ def _say_where_the_runs_are(
                 said.append(hint)
             reply["hint"] = " ".join(said)
 
-        checks = _say_which_findings_are_left_out(_answer)
+        checks = _say_which_findings_are_left_out(_answer, kept=job_id is not None)
 
         def annotate_both(
             reply: dict[str, Any], cut: Mapping[str, ListCut], stored: Any, paged: str | None
@@ -991,6 +995,9 @@ class _FindingsLeftOut:
     how many of each rule were left out, and where every one is read."""
 
     findings: Sequence[Mapping[str, Any]]
+    #: Whether the findings are kept in a job's record, which the page call
+    #: reads on from; a receipt that names no job has none.
+    kept: bool = True
 
     @property
     def reserve(self) -> int:
@@ -1003,12 +1010,13 @@ class _FindingsLeftOut:
             {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
         )
 
-    @staticmethod
-    def _said(left_out: int, total: int) -> str:
-        return (
-            f"{left_out} of {total} circuit-check findings not shown; "
-            "verify_circuit reports all."
-        )
+    def _said(self, left_out: int, total: int) -> str:
+        if not self.kept:
+            return (
+                f"{left_out} of {total} circuit-check findings not shown; "
+                "verify_circuit reports all."
+            )
+        return f"{left_out} of {total} circuit-check findings not shown; read on with {PAGE_CALL}."
 
     @staticmethod
     def _counts(findings: Sequence[Mapping[str, Any]]) -> dict[str, int]:
@@ -1018,8 +1026,10 @@ class _FindingsLeftOut:
         entry = cut.get(CHECK_ROWS)
         if entry is None:
             return
-        # No tool reads this record by a cursor: the rest is named below.
-        reply["cut"][CHECK_ROWS].pop("next", None)
+        if not self.kept:
+            # No record holds them, and no call reads a stored receipt: the
+            # rest is named below.
+            reply["cut"][CHECK_ROWS].pop("next", None)
         shown = entry.offset + entry.returned
         left_out = entry.total - shown
         if left_out <= 0:
@@ -1027,20 +1037,27 @@ class _FindingsLeftOut:
         reply["circuit_checks"]["not_shown"] = {
             "counts": self._counts(self.findings[shown:])
         }
-        said = self._said(left_out, entry.total)
         hint = reply.get("hint")
+        if isinstance(hint, str) and PAGE_CALL in hint:
+            # The run rows' sentence names the page call: a hint names it once.
+            said = (
+                f"{left_out} of {entry.total} circuit-check findings not shown; read them "
+                f"from cut['{CHECK_ROWS}'].next with the call that reads the run rows."
+            )
+        else:
+            said = self._said(left_out, entry.total)
         reply["hint"] = f"{said} {hint}" if isinstance(hint, str) and hint else said
 
 
-def _say_which_findings_are_left_out(answer: Mapping[str, Any]) -> _FindingsLeftOut:
+def _say_which_findings_are_left_out(
+    answer: Mapping[str, Any], *, kept: bool = True
+) -> _FindingsLeftOut:
     checks = answer.get("circuit_checks")
     findings = checks.get("findings") if isinstance(checks, Mapping) else None
-    return _FindingsLeftOut(findings if isinstance(findings, list) else [])
+    return _FindingsLeftOut(findings if isinstance(findings, list) else [], kept)
 
 
-def _the_rest_of_the_rows(
-    entry: ListCut, job_id: str | None, run_fields: list[str] | None, stored: Any = None
-) -> str:
+def _the_rest_of_the_rows(entry: ListCut, job_id: str | None, stored: Any = None) -> str:
     """The one sentence a reply cut short of a job's run rows says of the
     rest, on a receipt and a runs page alike. An answer that names no job has
     no record: its rest is in the stored answer."""
@@ -1048,9 +1065,7 @@ def _the_rest_of_the_rows(
     if job_id is None:
         where = f" in {stored.path}" if stored is not None else ""
         return f"{left}; the complete receipt is{where} under 'answer'."
-    read_on = call_to_continue("jobs", {"action": "runs", "job_id": job_id, "cursor": entry.next})
-    same = " with the same run_fields" if run_fields else ""
-    return f"{left}; read them from the job's record with {read_on}{same}."
+    return f"{left}; read them from the job's record with {PAGE_CALL}."
 
 
 def _attached_answer(
@@ -1100,7 +1115,7 @@ def receipt_parts(
 
     return JobAnswerParts(
         rows=RUN_ROWS,
-        record=run_rows_record,
+        record=lambda job_id: run_rows_record(job_id, run_fields),
         annotate=_say_where_the_runs_are(run_fields, whole),
         attached=_attached_answer(snapshot, analysis_fields),
         series=analyze.SERIES,
@@ -1333,8 +1348,8 @@ class ReceiptSnapshot:
     The coordinator mutates jobs only on the event loop.  Constructing this
     value is deliberately synchronous, and every mutable leaf is detached from
     the job before control can return to the loop.  Presentation can therefore
-    page, project, and budget-negotiate repeatedly without observing a later
-    job transition.
+    render, project and cut it off the loop without observing a later job
+    transition.
     """
 
     job_id: str
@@ -1404,8 +1419,8 @@ class ReceiptSnapshot:
 
     @functools.cached_property
     def rendered_failures(self) -> tuple[dict[str, Any], ...]:
-        """The failure rows, collapsed once: a budget re-renders the receipt
-        once per limit it tries, and no limit changes these."""
+        """The failure rows, collapsed once: every rendering of the receipt
+        reads the same rows."""
         return tuple(_render_failures(self.failures, self.path_denied_hint))
 
 
@@ -1516,8 +1531,8 @@ def _render_failures(
 
     A case failure carries a ~20-line log excerpt in its message, and a sweep
     or Monte Carlo that fails for one reason fails that way in every case — a
-    hundred cases is a hundred copies of the same kilobyte in a channel the
-    budget ladder is forbidden to trim. Rows sharing a ``(code, message)`` key
+    hundred cases is a hundred copies of the same kilobyte in a list the
+    presenter never cuts. Rows sharing a ``(code, message)`` key
     therefore become one row naming its cases, exactly as the log reader
     already collapses a repeated diagnostic within one log.
 
@@ -2111,8 +2126,19 @@ def render_runs_envelope(
 RUNS_PAGE_ROWS = "/items"
 
 
+#: What a page read from a run-rows cursor that carries no row projection
+#: says: such a cursor was written before the projection travelled in it.
+FIELDS_NOT_CARRIED = (
+    "This cursor is from before run_fields travelled with it; every field is shown."
+)
+
+
 def say_which_rows(
-    snapshot: ReceiptSnapshot, run_fields: list[str] | None, offset: int
+    snapshot: ReceiptSnapshot,
+    run_fields: list[str] | None,
+    offset: int,
+    *,
+    carried: bool = True,
 ) -> tuple[
     Callable[[dict[str, Any], Mapping[str, ListCut], Any, str | None], None], dict[str, int]
 ]:
@@ -2120,9 +2146,11 @@ def say_which_rows(
     cut: its page fields set from the cut, which rows it holds, that they were
     read from the job's record as it stands now, what the rows after it carry
     (``runs_not_shown``), and the call that reads on; and the bound
-    ``runs_not_shown`` reserves of the target for a page from ``offset``."""
+    ``runs_not_shown`` reserves of the target for a page from ``offset``.
+    ``carried`` False says the page was read from a cursor that carried no
+    row projection (:data:`FIELDS_NOT_CARRIED`)."""
     job_id = snapshot.job_id
-    record = run_rows_record(job_id)
+    record = run_rows_record(job_id, run_fields)
     facts = RowFacts.of(list(snapshot.runs_by_key.values()))
 
     def annotate(
@@ -2141,8 +2169,10 @@ def say_which_rows(
         ]
         if reply.get("status") not in TERMINAL_STATUSES:
             said.append("A row of a job still running may change between pages.")
+        if not carried:
+            said.append(FIELDS_NOT_CARRIED)
         if entry.next is not None:
-            said.append(_the_rest_of_the_rows(entry, job_id, run_fields))
+            said.append(_the_rest_of_the_rows(entry, job_id))
             left_out = facts.not_shown(entry.offset + entry.returned, record)
             if left_out:
                 reply["runs_not_shown"] = left_out
@@ -2157,9 +2187,35 @@ def say_which_rows(
 NOT_SHOWN_BOUND_TOKENS: int = not_shown.worst_bound(
     _kind_vocabulary(),
     identity={"case_id": "c" * 48, "run_index": 999_999},
-    cursor=record_cursor(Record(JOB_RUNS, "j" * 48), 999_999),
+    cursor=record_cursor(run_rows_record("j" * 48), 999_999),
     field="runs_not_shown",
     entries="runs",
     group=_RUNS_GROUP,
     folded=False,
 )
+
+
+def say_which_findings(
+    findings: Sequence[Mapping[str, Any]], job_id: str
+) -> tuple[
+    Callable[[dict[str, Any], Mapping[str, ListCut], Any, str | None], None], dict[str, int]
+]:
+    """The words a page of a job's circuit-check findings carries: which
+    findings it holds, that they were read from the job's record, how many of
+    each rule come after it and the call that reads on; and what those words
+    take at most, reserved of the target."""
+    words = _FindingsLeftOut(findings)
+
+    def annotate(
+        reply: dict[str, Any], cut: Mapping[str, ListCut], _stored: Any, _paged: str | None
+    ) -> None:
+        entry = cut.get(CHECK_ROWS)
+        if entry is None:
+            return
+        reply["hint"] = (
+            f"Circuit-check findings {entry.offset + 1} to {entry.offset + entry.returned} "
+            f"of {entry.total} of job {job_id}, read from its record."
+        )
+        words.annotate(reply, cut)
+
+    return annotate, ({CHECKS_NOT_SHOWN: words.reserve} if words.reserve else {})
