@@ -212,7 +212,8 @@ returns all of it:
   are derived from that snapshot. Every row has the fields `run_fields`
   selects, or all fields when it is unset. The rows come in the same page
   object as on MCP, with `returned == total` and neither `truncated` nor
-  `next_cursor`, since there is no further page.
+  `next_cursor`, since there is no further page. `circuit_checks` holds every
+  finding, with no `not_shown`.
 - `jobs(list)` returns every circuit group, each with the same
   `unreadable_jobs` as on MCP when a job's record exists and could not be
   read. `jobs(cancel)` returns its kill receipts, which neither interface

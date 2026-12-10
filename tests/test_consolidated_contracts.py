@@ -680,7 +680,10 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # refused without them. Measured 17,652.
     # The recipe pointer is now built by the one helper that writes inspect
     # calls, with JSON quoting. Measured 17,656.
-    "run_experiments": 17656,
+    # Raised by about 180 characters for the sentence saying what each run
+    # reports of its circuits (circuit_checks), and the suppress field naming
+    # those rules too. Measured 17,838.
+    "run_experiments": 17838,
     # Five actions, each advertised as its own branch: one flat property list
     # could not say which action takes which field, so it said nothing and the
     # server decided after the fact. Stating it costs roughly 2.3 KB more.
