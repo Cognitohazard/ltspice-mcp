@@ -2206,7 +2206,7 @@ def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
     table a session that would refuse it hands out. The ``limit`` closest
     matches are the whole answer; a reply too long for its target cuts them
     with a cursor. A field entry two matches of one tool share is given once,
-    in ``shared_fields`` (``shared_view``).
+    in ``shared_fields``, and named in each match (``shared_view``).
     """
     if q.query is None:
         return {
@@ -3014,19 +3014,17 @@ _REFERENCE_FIELD_ENTRY_SCHEMA: dict[str, Any] = {
 }
 
 #: A match's field: its entry, or, for an entry two matches of its tool carry
-#: alike, a stub naming it in ``data.shared_fields`` of the reply that gives
-#: the matches (the first reply, for a page of them).
+#: alike, its name, which names the entry in ``data.shared_fields`` of the
+#: reply that gives the matches (the first reply, for a page of them).
 _REFERENCE_FIELD_SCHEMA: dict[str, Any] = {
     "anyOf": [
         _REFERENCE_FIELD_ENTRY_SCHEMA,
         {
-            "type": "object",
+            "type": "string",
             "description": (
-                "A field entry this match shares with another match of its tool: "
-                "read it in data.shared_fields[tool][name] of the first reply."
+                "The name of an entry given once, in data.shared_fields[tool] of the "
+                "first reply: two or more matches of this tool carry it alike."
             ),
-            "properties": {"name": {"type": "string"}, "shared": {"const": True}},
-            "required": ["name", "shared"],
         },
     ]
 }
@@ -3061,7 +3059,7 @@ _REFERENCE_DATA_PROPERTIES: dict[str, Any] = {
         },
         "description": (
             "Each field entry two or more matches of one tool carry alike, by tool and "
-            "name; each such match lists it in its place as {name, shared: true}."
+            "name; each such match lists the name, a string, in its place."
         ),
     },
     "matches": {
@@ -3719,17 +3717,18 @@ _EVERY_PIN_READ = (
 )
 
 _SHARED_IN_FIRST_REPLY = (
-    "A field given as {name, shared: true} is in data.shared_fields[tool][name] "
-    "of the first reply; a page does not repeat it."
+    "A field given as a bare name is in data.shared_fields[tool][name] of the "
+    "first reply; a page does not repeat it."
 )
 
 
 def _holds_a_shared_stub(held: ListCut, whole: Mapping) -> bool:
     """Whether the matches a page of a reference answer holds list a field
-    as a stub of ``data.shared_fields``, which the page leaves out."""
+    by its name alone, naming an entry of ``data.shared_fields``, which the
+    page leaves out."""
     matches = (whole.get("data") or {}).get("matches") or []
     return any(
-        field.get("shared")
+        isinstance(field, str)
         for match in matches[held.offset : held.offset + held.returned]
         for field in match.get("fields") or ()
     )

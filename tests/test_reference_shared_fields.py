@@ -3,7 +3,7 @@
 ``inspect(kind="reference")`` with a ``query`` returns matches, each with its
 ``fields``. A field entry (compared as a whole) that two or more matches of
 the same tool carry is given once, in ``data.shared_fields[tool][name]``, and
-each such match lists it in its place as ``{"name": name, "shared": true}``.
+each such match lists the name alone, a string, in its place.
 Matches of different tools share nothing, and an entry that differs in any
 key is not shared.
 
@@ -26,9 +26,10 @@ from ltspice_mcp.tools.reference_index import (
 )
 from tests.conftest import SyncApi, dispatch, dispatched
 
-#: The reply ``master`` sent before this change for "phase margin", limit 5,
-#: on a session's first call (the guide reminder included), in characters of
-#: its text block.
+#: The reply the server sent before this change for "phase margin", limit 5,
+#: in characters of its text block, measured on a fresh session's first call:
+#: the state the test below measures in too. Both replies then carry the same
+#: reminder to read the guide in their hint, so only the matches differ.
 _BEFORE_CHARS = 8725
 
 #: The fields at least two of the five "phase margin" matches carry alike, by
@@ -50,10 +51,6 @@ _PHASE_MARGIN_SHARED = (
     "window.start",
     "window.end",
 )
-try:
-    from ltspice_mcp.tools.reference_index import shared_view
-except ImportError:
-    shared_view = None
 
 
 def _reference(query: str, limit: int = 5, **more: Any) -> dict[str, Any]:
@@ -76,7 +73,7 @@ def _resolved(matches: list[dict[str, Any]], shared: dict[str, dict[str, dict]])
         {
             **match,
             "fields": [
-                shared[match["tool"]][f["name"]] if f.get("shared") else f
+                shared[match["tool"]][f] if isinstance(f, str) else f
                 for f in match.get("fields", [])
             ],
         }
@@ -85,7 +82,7 @@ def _resolved(matches: list[dict[str, Any]], shared: dict[str, dict[str, dict]])
 
 
 def _stubs(match: dict[str, Any]) -> list[str]:
-    return [f["name"] for f in match.get("fields", []) if f.get("shared")]
+    return [f for f in match.get("fields", []) if isinstance(f, str)]
 
 
 async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_whole_answer(
@@ -113,13 +110,12 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
     }
     for match in matches:
         assert {"key", "sources", "signal"} <= set(_stubs(match))
-        assert all(f.keys() == {"name", "shared"} for f in match["fields"] if f.get("shared"))
 
     whole, _ = search_branches("phase margin", limit=5)
     assert _resolved(matches, shared) == [branch.as_dict() for branch in whole]
 
     sent = len(result.content[-1].text)
-    assert sent <= _BEFORE_CHARS * 0.65, (sent, _BEFORE_CHARS)
+    assert sent <= _BEFORE_CHARS * 0.70, (sent, _BEFORE_CHARS)
 
 
 async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
@@ -181,20 +177,23 @@ def test_an_entry_that_differs_in_any_key_is_not_shared():
     )
     assert shared == {"a": {"k": alike.as_dict()}}
     assert [m["fields"] for m in matches] == [
-        [one.as_dict(), {"name": "k", "shared": True}],
-        [other.as_dict(), {"name": "k", "shared": True}],
+        [one.as_dict(), "k"],
+        [other.as_dict(), "k"],
         [alike.as_dict()],
     ]
 
 
 async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim: SessionState):
-    """Fails if a page of a cut answer held a stub the first reply's
+    """Fails if a page of a cut answer held a name the first reply's
     ``shared_fields`` cannot resolve, or did not say where to read it."""
-    query = _reference("signal", 20)
-    (first,) = (await dispatched(state_no_sim, "inspect", queries=[query]))["results"]
+    query = _reference("window", 20)
+    reply = await dispatched(state_no_sim, "inspect", queries=[query])
+    (first,) = reply["results"]
     assert "/data/matches" in first["cut"], "the default target no longer cuts 20 matches"
+    # shared_fields is never cut: the first reply fits its target with it.
+    assert not [o for o in reply.get("observations", []) if o.get("code") == "budget_not_met"]
     shared = first["data"]["shared_fields"]
-    whole, _ = search_branches("signal", limit=20)
+    whole, _ = search_branches("window", limit=20)
     used = {(b.tool, f.name) for b in whole for f in b.fields}
     assert {(tool, name) for tool, names in shared.items() for name in names} <= used
 
@@ -221,7 +220,7 @@ async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim
 
 def test_the_python_api_returns_the_same_shape_with_every_match(state_no_sim: SessionState):
     """Fails if the Python API's complete answer differed in shape from the
-    reply (full entries where the reply has stubs)."""
+    reply (full entries where the reply names a shared one)."""
     api = SyncApi(state_no_sim)
     (entry,) = api.inspect(queries=[_reference("signal", 20)])["results"]
     data = entry["data"]

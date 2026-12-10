@@ -923,8 +923,8 @@ def shared_view(
 
     A field entry (``FieldEntry.as_dict()``, compared as a whole) that two or
     more matches of one tool carry is given once, in the second value under
-    its tool and name, and each such match lists ``{"name": name, "shared":
-    True}`` in its place. Matches of different tools share nothing, and an
+    its tool and name, and each such match lists the name, a string, in its
+    place. Matches of different tools share nothing, and an
     entry that differs in any key (a default, a description) is not shared.
     Where one tool's matches carry a name in more than one form, the form
     most of them carry is shared (the first met on a tie) and each other form
@@ -945,12 +945,12 @@ def shared_view(
     shared: dict[str, dict[str, dict[str, Any]]] = {}
     shown: list[dict[str, Any]] = []
     for entry, table in zip(matches, tables, strict=True):
-        fields: list[dict[str, Any]] = []
+        fields: list[dict[str, Any] | str] = []
         for field in table:
             place = (entry.tool, field["name"])
             if chosen.get(place) == json.dumps(field, sort_keys=True):
                 shared.setdefault(entry.tool, {})[field["name"]] = field
-                fields.append({"name": field["name"], "shared": True})
+                fields.append(field["name"])
             else:
                 fields.append(field)
         shown.append({**entry.as_dict(), "fields": fields})
