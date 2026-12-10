@@ -1,5 +1,7 @@
 """Pre-flight validation of SPICE directives — Layer A blocklist."""
 
+import itertools
+
 import pytest
 
 from ltspice_mcp.errors import NetlistError
@@ -1061,6 +1063,50 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         assert found.not_read == {}
         assert [issue["evidence"] for issue in found.issues] == (
             [{"nodes": ["x", "y"]}] if floats else []
+        )
+
+    @pytest.mark.parametrize("depth", [2, 3], ids=["an_include_of_an_include", "one_level_deeper"])
+    @pytest.mark.parametrize(
+        ("family", "program", "kept"),
+        [
+            ("ngspice", None, "first"),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", "last"),
+            ("ltspice", "LTspice 26.1.1 for Windows", None),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last", "ltspice26_refuses_both"],
+    )
+    def test_an_include_named_by_an_include_stands_where_its_card_does(
+        self, tmp_path, family, program, kept, depth
+    ):
+        """The deck names a.lib before its own definition of s, which ties
+        its port to ground; a.lib names the next file relative to itself,
+        and the last file of the chain defines s through a capacitor only.
+        That definition stands where a.lib's card does, before the deck's:
+        a reader that keeps the first takes it, one that keeps the last takes
+        the deck's. A file that names itself is read once."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        names = ["a.lib", "b.lib", "c.lib"][:depth]
+        texts = {
+            name: f'.include "{after}"\n.include "{name}"\n'
+            for name, after in itertools.pairwise(names)
+        }
+        texts[names[-1]] = ".subckt s p\nC9 p 0 1n\n.ends\n"
+        # The deepest file first: where a file stands is its card's place.
+        snapshots = tuple(
+            (tmp_path / name, texts[name], "utf-8") for name in reversed(names)
+        )
+        text = (
+            f'* main\n.include "{tmp_path / "a.lib"}"\n.subckt s p\nR1 p 0 1k\n.ends\n'
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        )
+        found = floating_nets(lex(text).cards, _profile(family, program), snapshots)
+        if kept is None:
+            assert (found.issues, found.not_read) == ([], {"s": text.splitlines().index("X1 y s") + 1})
+            return
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["x", "y"]}] if kept == "first" else []
         )
 
     def test_a_body_with_a_card_that_cannot_be_read_is_named(self):

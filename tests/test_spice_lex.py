@@ -2055,13 +2055,18 @@ def test_a_directive_is_named_the_same_whether_or_not_it_can_be_split(
     assert directive_head(unread) == directive_head(read)
 
 
-class TestSubcktBlockTexts:
-    """A library's outermost ``.SUBCKT`` blocks, found line by line as the
-    lexer reads lines, so a reader lexes only the definitions it takes."""
+def subckt_block_texts(text: str) -> list[tuple[str | None, str]]:
+    from ltspice_mcp.lib.spice_lex import library_parts
+
+    return [(part.name, part.text) for part in library_parts(text) if not part.include]
+
+
+class TestLibraryParts:
+    """A library's outermost ``.SUBCKT`` blocks and the lines naming other
+    files, found line by line as the lexer reads lines, so a reader lexes
+    only the definitions it takes and knows where each named file stands."""
 
     def test_each_outermost_block_with_its_name(self):
-        from ltspice_mcp.lib.spice_lex import subckt_block_texts
-
         text = (
             "* lib\n.model d1 D\n.SUBCKT Outer a b\n.subckt inner p\nR1 p 0 1\n.ends inner\n"
             "X1 a b inner\n+ extra=1\n.ENDS Outer\nR9 x 0 1\n.subckt two q\nC1 q 0 1n\n.ends\n"
@@ -2076,13 +2081,25 @@ class TestSubcktBlockTexts:
         ]
 
     def test_a_control_block_opens_no_definition(self):
-        from ltspice_mcp.lib.spice_lex import subckt_block_texts
-
         text = ".control\n.subckt fake p\n.endc\n.subckt real p\nR1 p 0 1\n.ends\n"
         assert subckt_block_texts(text) == [("real", ".subckt real p\nR1 p 0 1\n.ends\n")]
 
+    def test_a_line_naming_a_file_is_a_part_where_it_stands(self):
+        from ltspice_mcp.lib.spice_lex import LibraryPart, library_parts
+
+        text = (
+            '.subckt a p\nR1 p 0 1\n.ends\n.include "b.lib"\n'
+            ".subckt c p\n.include inner.lib\n.ends\n.LIB d.lib tt\n"
+        )
+        assert library_parts(text) == [
+            LibraryPart("a", ".subckt a p\nR1 p 0 1\n.ends\n"),
+            LibraryPart(None, '.include "b.lib"\n', include=True),
+            LibraryPart("c", ".subckt c p\n.include inner.lib\n.ends\n"),
+            LibraryPart(None, ".LIB d.lib tt\n", include=True),
+        ]
+
     def test_the_blocks_lex_as_the_whole_text_lexes_them(self):
-        from ltspice_mcp.lib.spice_lex import lex, subckt_block_texts
+        from ltspice_mcp.lib.spice_lex import lex
 
         text = ".subckt a p q\nR1 p q 1k\n+ tc=1\n.ends\n* between\n.subckt b p\nX1 p a\n.ends b\n"
         whole = [

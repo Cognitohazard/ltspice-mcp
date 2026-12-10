@@ -160,6 +160,10 @@ _PLAIN_LEX: dict[str, str] = {
         "the subcircuit definitions of the staged included files; the deck itself is "
         "lex_deck's. What LTspice reads past an included file's .END is not recorded"
     ),
+    "lib/spice_validator.py:_definitions_read.definitions": (
+        "one line of a staged included file that names another file, read for the "
+        "path it names; the deck itself is lex_deck's"
+    ),
     "lib/deck_prep.py:_read_export": (
         "an LTspice export scrubbed for ngspice's parser: every card loses .backanno "
         "and the section sign, read or not, which changes nothing either simulator reads"

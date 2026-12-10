@@ -38,7 +38,7 @@ from ltspice_mcp.lib.spice_lex import (
     SubcktDefinitions,
     directive_head,
     lex,
-    subckt_block_texts,
+    library_parts,
     subckt_definitions,
     tokenize_body,
     unreadable_cards,
@@ -1247,44 +1247,67 @@ def _definitions_read(
 
     Only an include's ``.SUBCKT`` blocks are taken: its other cards belong to
     no scope of the deck, and no issue is reported inside an include. An
-    include's definitions stand where the deck's card that names it is, as a
-    simulator that reads the file in its place reads them, so a reader that
-    keeps the first or the last of two definitions takes the one it would;
-    an include no card of the deck names (one an include names) stands after
-    the deck. Only the definitions the deck calls are taken, and those they
-    call: a model library can define thousands the deck never reads."""
-    blocks = [(path, subckt_block_texts(text)) for path, text, _codec in includes]
+    include's definitions stand where the card that names it stands, in the
+    deck or in the include that names it, as a simulator that reads each file
+    in its place reads them, so a reader that keeps the first or the last of
+    two definitions takes the one it would; an include no card names stands
+    after the deck. Only the definitions the deck calls are taken, and those
+    they call: a model library can define thousands the deck never reads."""
+    files = [(path, library_parts(text)) for path, text, _codec in includes]
     called = _called(cards)
     taken: dict[tuple[int, int], list[SpiceCard]] = {}
     grown = True
     while grown:
         grown = False
-        for file_at, (_file, defined) in enumerate(blocks):
-            for block_at, (name, block) in enumerate(defined):
-                if (file_at, block_at) in taken or (name is not None and name not in called):
+        for file_at, (_file, parts) in enumerate(files):
+            for part_at, part in enumerate(parts):
+                if (
+                    part.include
+                    or (file_at, part_at) in taken
+                    or (part.name is not None and part.name not in called)
+                ):
                     continue
-                taken[file_at, block_at] = lexed = lex(block).cards
+                taken[file_at, part_at] = lexed = lex(part.text).cards
                 called |= _called(lexed)
                 grown = True
-    pending = [
-        (file, [card for block_at in range(len(defined)) for card in taken.get((file_at, block_at), [])])
-        for file_at, (file, defined) in enumerate(blocks)
-    ]
-    ordered: list[SpiceCard] = []
-    for card in cards:
-        ordered.append(card)
-        named = _included_path(card)
-        at = next(
+    placed: set[int] = set()
+
+    def named_file(card: SpiceCard, folder: Path) -> int | None:
+        named = _included_path(card, folder)
+        if named is None:
+            return None
+        return next(
             (
-                i
-                for i, (file, _) in enumerate(pending)
-                if named is not None and same_location(named, file)
+                at
+                for at, (file, _parts) in enumerate(files)
+                if at not in placed and same_location(named, file)
             ),
             None,
         )
+
+    def definitions(file_at: int) -> Iterator[SpiceCard]:
+        # Taken before it is read, so a file that names itself or an
+        # include it stands in is not read twice.
+        placed.add(file_at)
+        file, parts = files[file_at]
+        for part_at, part in enumerate(parts):
+            if not part.include:
+                yield from taken.get((file_at, part_at), [])
+                continue
+            for card in lex(part.text).cards:
+                child = named_file(card, file.parent)
+                if child is not None:
+                    yield from definitions(child)
+
+    ordered: list[SpiceCard] = []
+    for card in cards:
+        ordered.append(card)
+        at = named_file(card, Path())
         if at is not None:
-            ordered.extend(pending.pop(at)[1])
-    ordered.extend(card for _file, definitions in pending for card in definitions)
+            ordered.extend(definitions(at))
+    for at in range(len(files)):
+        if at not in placed:
+            ordered.extend(definitions(at))
     every, found = _cards_read(ordered, reader)
     own = {id(card) for card in cards}
     return _DefinitionsRead([card for card in every if id(card) in own], every, found)
@@ -1303,11 +1326,12 @@ def _called(cards: Iterable[SpiceCard]) -> set[str]:
     return {model.casefold() for _card, model in _subcircuit_calls(cards)}
 
 
-def _included_path(card: SpiceCard) -> Path | None:
-    """The file an ``.include`` or ``.lib`` card of a staged deck names, as
-    staging resolves it (``resolve_reference``): a staged deck names each
-    include by its whole path. None for any other card, and for a relative
-    path, which a staged deck does not write."""
+def _included_path(card: SpiceCard, folder: Path) -> Path | None:
+    """The file an ``.include`` or ``.lib`` card names, as staging resolves
+    it (``resolve_reference``) against ``folder``, the folder of the file
+    that holds the card; None for any other card, and for a relative path
+    with no folder (``Path()``): a staged deck names each include by its
+    whole path, and an include names another relative to itself."""
     if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
         return None
     try:
@@ -1316,7 +1340,7 @@ def _included_path(card: SpiceCard) -> Path | None:
         )
     except (SpiceLexError, ValueError):
         return None
-    named = resolve_reference(Path(), reference.raw_path)
+    named = resolve_reference(folder, reference.raw_path)
     return named if named.is_absolute() else None
 
 
