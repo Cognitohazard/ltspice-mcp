@@ -566,6 +566,9 @@ class JobAnswerParts:
     route: Callable[[str], tuple[str, ...]]
     #: That sentence once the session was sent it in full.
     short_route: str
+    #: The other lists of the answer the job's record holds, by pointer, each
+    #: with its record, by job id.
+    other_records: Callable[[str], Mapping[str, presenter.Record]] = lambda _job_id: {}
 
 
 def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str = "") -> None:
@@ -687,7 +690,11 @@ def _present_job_answer(
             tool,
             {"request_id": data.get("request_id")},
             annotate=annotate,
-            records={parts.rows: parts.record(job_id)} if named else None,
+            records=(
+                {parts.rows: parts.record(job_id), **parts.other_records(job_id)}
+                if named
+                else None
+            ),
             caps=caps,
             apart=apart,
         )
@@ -705,8 +712,9 @@ def _present_job_answer(
         over=say_over_target,
         series=parts.series,
     )
-    # Every list of a job's own answer it may cut is its run rows, read from
-    # the record; an answer that names no job has none, so its rows are stored.
+    # Every list of a job's own answer it may cut is held by the job's record
+    # (its run rows, its circuits' findings); an answer that names no job has
+    # none, so its rows are stored.
     assert shown.stored is None or not named, "a job's answer cut a list not a record"
     return shown.reply, planned
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, get_args
@@ -24,6 +25,7 @@ from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib import not_shown, services
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
+from ltspice_mcp.lib.circuit_checks import rows_of
 from ltspice_mcp.lib.continuation import call_to_continue
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
@@ -512,6 +514,87 @@ JOB_SIMULATOR_NOTES_SCHEMA: dict[str, Any] = {
 }
 
 
+#: What a run's mechanical checks found of the circuits it submits
+#: (``lib/circuit_checks.py``): one list of findings, each naming its
+#: circuit, so the presenter can cut it as it cuts the run rows, and the
+#: parts no check could read.
+CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "The sheet rules and deck checks run on each circuit at submission, as "
+        "verify_circuit runs them. findings: each names its circuit; cases names the "
+        "cases a finding holds in when a variation changes what is connected. "
+        "not_checked: what a check could not read, with the way to make it run. "
+        "not_shown: present when findings were left out of this reply, how many of "
+        "each rule."
+    ),
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                **FINDING_SCHEMA,
+                "properties": {
+                    **FINDING_SCHEMA["properties"],
+                    "circuit": {"type": "string"},
+                    "evidence": {
+                        "type": "object",
+                        "properties": {
+                            "cases": {"type": "array", "items": {"type": "string"}, CUT: NEVER}
+                        },
+                    },
+                },
+                "required": ["circuit", *FINDING_SCHEMA["required"]],
+            },
+            CUT: FINDING_LIST_CUT,
+        },
+        "not_checked": {
+            "type": "array",
+            # One row per circuit and reason: the request bounds it.
+            CUT: NEVER,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "circuit": {"type": "string"},
+                    "check": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "detail": {"type": "string"},
+                    "remedy": {"type": "string"},
+                    "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                    "symbols": {
+                        "type": "array",
+                        CUT: NEVER,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "symbol": {"type": "string"},
+                                "parts": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    CUT: NEVER,
+                                },
+                            },
+                            "required": ["symbol", "parts"],
+                        },
+                    },
+                    "subcircuits": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                },
+                "required": ["circuit", "check", "reason", "detail"],
+            },
+        },
+        "not_shown": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {"type": "integer", "minimum": 1},
+                }
+            },
+            "required": ["counts"],
+        },
+    },
+}
+
+
 RUN_EXPERIMENTS_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -531,6 +614,7 @@ RUN_EXPERIMENTS_OUTPUT_SCHEMA: dict[str, Any] = {
         "dialect": {"type": ["string", "null"]},
         "analysis_status": {"type": "string"},
         "outcome": OUTCOME_SCHEMA,
+        "circuit_checks": CIRCUIT_CHECKS_SCHEMA,
         "source": {
             "type": "array",
             # One entry per circuit the request names: the request bounds it.
@@ -656,6 +740,22 @@ RUN_ROWS = "/runs/items"
 #: The kind of record run rows are read back from: the job's own record,
 #: which holds every row, so a cut of them stores nothing.
 JOB_RUNS = "job_runs"
+
+#: Where a receipt's circuit-check findings are, as the presenter names a list.
+CHECK_ROWS = "/circuit_checks/findings"
+
+#: Where a receipt says how many findings of each rule a cut left out.
+CHECKS_NOT_SHOWN = "/circuit_checks/not_shown"
+
+#: The kind of record circuit-check findings are held in: the job's own
+#: record, which holds every finding, so a cut of them stores nothing. No
+#: tool reads it by a cursor.
+JOB_CHECKS = "job_checks"
+
+
+def checks_record(job_id: str) -> Record:
+    """The record of a job's circuit-check findings."""
+    return Record(JOB_CHECKS, job_id)
 
 
 def run_rows_record(job_id: str) -> Record:
@@ -853,10 +953,68 @@ def _say_where_the_runs_are(
                 said.append(hint)
             reply["hint"] = " ".join(said)
 
+        checks = _say_which_findings_are_left_out(_answer)
+
+        def annotate_both(
+            reply: dict[str, Any], cut: Mapping[str, ListCut], stored: Any, paged: str | None
+        ) -> None:
+            annotate(reply, cut, stored, paged)
+            checks.annotate(reply, cut)
+
         reserve = facts.reserve(1, record, statuses=statuses)
-        return annotate, ({"runs_not_shown": reserve} if reserve else {})
+        apart = {"runs_not_shown": reserve} if reserve else {}
+        if checks.reserve:
+            apart[CHECKS_NOT_SHOWN] = checks.reserve
+        return annotate_both, apart
 
     return for_job
+
+
+@dataclass(frozen=True)
+class _FindingsLeftOut:
+    """The words a receipt adds when its circuit-check findings are cut:
+    how many of each rule were left out, and where every one is read."""
+
+    findings: Sequence[Mapping[str, Any]]
+
+    @property
+    def reserve(self) -> int:
+        """What ``circuit_checks.not_shown`` takes at most: every rule's count."""
+        if len(self.findings) < 2:
+            return 0
+        return estimate_tokens({"not_shown": {"counts": self._counts(self.findings)}})
+
+    @staticmethod
+    def _counts(findings: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+        return dict(Counter(str(one["rule_id"]) for one in findings))
+
+    def annotate(self, reply: dict[str, Any], cut: Mapping[str, ListCut]) -> None:
+        entry = cut.get(CHECK_ROWS)
+        if entry is None:
+            return
+        # No tool reads this record by a cursor: the rest is named below.
+        reply["cut"][CHECK_ROWS].pop("next", None)
+        shown = entry.offset + entry.returned
+        left_out = entry.total - shown
+        if left_out <= 0:
+            return
+        reply["circuit_checks"]["not_shown"] = {
+            "counts": self._counts(self.findings[shown:])
+        }
+        said = (
+            f"{left_out} of {entry.total} circuit-check findings are not in this reply "
+            "(counts by rule in circuit_checks.not_shown): verify_circuit on the circuit's "
+            "file reports them in full and can be read on, and the Python API's "
+            "run_experiments and jobs results hold all of them."
+        )
+        hint = reply.get("hint")
+        reply["hint"] = f"{said} {hint}" if isinstance(hint, str) and hint else said
+
+
+def _say_which_findings_are_left_out(answer: Mapping[str, Any]) -> _FindingsLeftOut:
+    checks = answer.get("circuit_checks")
+    findings = checks.get("findings") if isinstance(checks, Mapping) else None
+    return _FindingsLeftOut(findings if isinstance(findings, list) else [])
 
 
 def _the_rest_of_the_rows(
@@ -927,6 +1085,7 @@ def receipt_parts(
         series=analyze.SERIES,
         route=measurements_routes,
         short_route=_SHORT_MEASUREMENTS_ROUTE,
+        other_records=lambda job_id: {CHECK_ROWS: checks_record(job_id)},
     )
 
 
@@ -1164,6 +1323,9 @@ class ReceiptSnapshot:
     control_token: str | None
     sources: tuple[SourceRecord | dict[str, Any], ...]
     lint: tuple[dict[str, Any], ...]
+    circuit_checks: dict[str, list[dict[str, Any]]]
+    """What the run's checks found of each circuit, in request order
+    (:func:`circuit_checks_of`): ``findings`` and ``not_checked``."""
     runs_by_key: dict[tuple[str, int], dict[str, Any]]
     native_by_key: dict[tuple[str, int], NativeCaseRecord]
     completeness: Completeness
@@ -1255,6 +1417,7 @@ def render_receipt_snapshot(
         **snapshot.simulator.fields(),
         "dialect": snapshot.dialect,
         "outcome": snapshot.outcome,
+        "circuit_checks": copy.deepcopy(snapshot.circuit_checks),
         "source": [
             _source_payload(source, provenance=provenance)
             if isinstance(source, SourceRecord)
@@ -1772,6 +1935,7 @@ def snapshot_receipt(
                 ]
             )
         ),
+        circuit_checks=circuit_checks_of(job),
         runs_by_key=runs_by_key,
         native_by_key=native_by_key,
         completeness=copy.deepcopy(job.completeness),
@@ -1802,6 +1966,28 @@ def snapshot_receipt(
             else None
         ),
     )
+
+
+def circuit_checks_of(job: ExperimentJob) -> dict[str, list[dict[str, Any]]]:
+    """Every finding and ``not_checked`` row of the job's circuits, each
+    naming its circuit, in the order the request names the circuits: what
+    each source record stores, or the job for a circuit that failed before it
+    was staged (``circuit_checks.rows_of``)."""
+    stored: dict[str, Mapping[str, Any] | None] = {
+        source.circuit: source.checks for source in job.sources
+    }
+    stored.update(job.unstaged_checks)
+    order = list(dict.fromkeys(case.circuit for case in job.cases))
+    order.extend(circuit for circuit in stored if circuit not in order)
+    findings: list[dict[str, Any]] = []
+    not_checked: list[dict[str, Any]] = []
+    for circuit in order:
+        if circuit not in stored:
+            continue
+        found, rows = rows_of(circuit, stored[circuit])
+        findings.extend(found)
+        not_checked.extend(rows)
+    return copy.deepcopy({"findings": findings, "not_checked": not_checked})
 
 
 async def snapshot_receipt_live(

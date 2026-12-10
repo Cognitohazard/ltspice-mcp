@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
@@ -502,7 +503,8 @@ class SheetPlaces:
         the card the validator reports that is on the finding's node, else the
         first pin on it; with only the file when no pin of the sheet is on it
         (a node inside a block's subcircuit, a part whose symbol was not
-        found), the export's line then giving the place."""
+        found, a sheet that could not be read), the export's line and the
+        reference of the card the validator reports then giving the place."""
         nodes = _nodes_of(issue.issue)
         on = self.pins_on(nodes)
         line = issue.issue.get("line")
@@ -526,6 +528,9 @@ class SheetPlaces:
         if isinstance(line, int):
             evidence["export_line"] = line
         refs = list(dict.fromkeys(pin.reference for pin in on))
+        if not refs and card.split():
+            refs = [card.split()[0]]
+            evidence["refs"] = refs
         return finding(
             rule_id=issue.rule_id,
             severity=issue.severity,
@@ -743,7 +748,7 @@ def run_checks(
         assert resolver is not None
         try:
             read = sheet_findings_of(sheet, source, resolver, RUN_SHEET_RULES | OPEN_PIN_RULES)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, NetlistError) as exc:
             checks.not_checked.append(
                 _not_checked(
                     "sheet_rules",

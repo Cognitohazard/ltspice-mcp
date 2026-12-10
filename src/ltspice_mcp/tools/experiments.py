@@ -630,8 +630,9 @@ class RunExperimentsInput(ToolInput):
     suppress: list[str] = Field(
         default_factory=list,
         description=(
-            "Lint rule_ids to drop, taken from the rule_id of a finding already "
-            "reported. Narrower than lint:'warn': everything else still blocks."
+            "Lint or circuit-check rule_ids to drop, taken from the rule_id of a "
+            "finding already reported. Narrower than lint:'warn': everything else "
+            "still blocks."
         ),
     )
     allow_live_includes: bool = Field(
@@ -685,7 +686,10 @@ class RunExperimentsInput(ToolInput):
         "numbers rather than reasoning it out. Quick runs return results inline; "
         "longer ones return a receipt to follow with 'jobs'. Every job is recorded "
         "on disk; pass your own request_id to make a retry replay the same job "
-        "instead of running a new one."
+        "instead of running a new one. Each run also reports, with their places, a "
+        "sheet's open pins and loose wire ends and the deck's dangling nodes and "
+        "floating nets (circuit_checks); they never stop it. Drawing rules and the "
+        "syntax check are verify_circuit's."
     ),
     input_model=RunExperimentsInput,
     annotations=NEW_WORK_ANNOTATIONS,

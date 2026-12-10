@@ -1,0 +1,1 @@
+`verify_circuit` no longer reports a floating net through a subcircuit whose definition is in an included file it does not read; it states the subcircuit it did not read instead (`subcircuit_not_read`), since that subcircuit may tie its port to ground.
