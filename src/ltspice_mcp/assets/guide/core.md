@@ -22,8 +22,7 @@ heading is refused, listing the section's headings.
   for jobs that outlive a call. You may also make a quick one-off ngspice run
   yourself and read its raw with `analyze_results` (a `path` source) or
   `api.load_raw(path)`.
-- Check a new deck with `verify_circuit` and `checks: ["syntax"]` before a
-  sweep.
+- `verify_circuit` checks syntax and what a run reports in `circuit_checks`.
 - On LTspice, put each scalar you need in the deck as a `.meas` and read it
   back with the `measurements` recipe. On ngspice, read the trace with a
   recipe instead (see the rules below). Use the other recipes for what `.meas`
