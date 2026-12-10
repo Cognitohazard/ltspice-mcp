@@ -387,8 +387,8 @@ async def read_page(
     state: SessionState,
     *,
     target: int | None,
-    # A caller's explicit page limit (the jobs list's ``limit``, or an
-    # inspect results ``limit``), which holds the page whatever the target.
+    # Only for the old ``cursor`` argument of ``jobs(action="list")``, whose
+    # call's ``limit`` holds the page; it leaves with that argument.
     cap: int | None = None,
 ) -> presenter.Answer | RecordPage | presenter.Unread:
     """What a cursor reads, decoded once and read by the reader of what it
@@ -2022,6 +2022,17 @@ class RegisteredTool:
 _READ_AS_WINDOWS_1252 = "read_as_windows_1252"
 
 
+def reading_observation(statement: str) -> dict[str, str]:
+    """The observation that states an 8-bit reading (``statement``, from
+    ``encoding``), as every reply that carries one states it."""
+    return {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
+
+
+def is_reading_observation(note: object) -> bool:
+    """Whether ``note`` is the observation of an 8-bit reading."""
+    return isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
+
+
 def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     """``payload``, a reply of ``tool``, with what the call says of how it read
     in its ``observations``, each once: the statement of the call's 8-bit
@@ -2045,9 +2056,7 @@ def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     said = [note if isinstance(note, str) else str(note.get("detail")) for note in kept]
     statements: list[dict[str, Any]] = list(unread_record_observations())
     if (reading := eight_bit_statement()) is not None:
-        statements.insert(
-            0, {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": reading}
-        )
+        statements.insert(0, reading_observation(reading))
     added = [
         note["detail"] if as_text else note
         for note in statements
@@ -2069,11 +2078,7 @@ def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str
     """``target``, an answer rebuilt from a record after the call that read the
     circuit, with the reading statement ``source``, that call's reply, made
     (:func:`state_reading`)."""
-    stated = [
-        note
-        for note in source.get("observations") or []
-        if isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
-    ]
+    stated = [note for note in source.get("observations") or [] if is_reading_observation(note)]
     if not stated:
         return target
     return {**target, "observations": [*(target.get("observations") or []), *stated]}

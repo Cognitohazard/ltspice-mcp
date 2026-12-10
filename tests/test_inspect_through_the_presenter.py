@@ -405,13 +405,8 @@ async def test_a_page_after_the_sheet_changed_is_served_and_says_what_changed(
     assert "source_changed" not in before
     assert "source_not_checked" not in before
 
-    edited = await dispatched(
-        state_no_sim,
-        "edit_schematic",
-        path=str(sheet),
-        ops=[{"op": "add_component", "reference": "R999", "symbol": "res", "x": 4800, "y": 4800}],
-    )
-    assert "SYMATTR InstName R999" in sheet.read_text(encoding="utf-8"), edited  # noqa: ASYNC240
+    with sheet.open("ab") as file:  # noqa: ASYNC230
+        file.write(b"SYMBOL res 4800 4800 R0\nSYMATTR InstName R999\n")
     (after,) = (await inspect(state_no_sim, query))["results"]
 
     assert after["ok"] is True

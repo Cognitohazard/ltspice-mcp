@@ -30,7 +30,7 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -354,6 +354,27 @@ def recording_eight_bit_reads() -> Iterator[bool]:
     finally:
         _SHEET_EXPORTS.reset(exports)
         _EIGHT_BIT_READS.reset(token)
+
+
+@contextmanager
+def recording_reads_apart() -> Iterator[Callable[[], str | None]]:
+    """Record apart the 8-bit reads of one part of a call, such as one query
+    of a batch, inside the call's own record.
+
+    Yields a function returning the statement of this part's reads, or None.
+    Inside, a refusal (:func:`unmatched_name_note`) sees this part's reads.
+    On exit the part's reads join the call's record, which states them once.
+    """
+    outer = _EIGHT_BIT_READS.get()
+    mine: dict[str | None, set[str]] = {}
+    token = _EIGHT_BIT_READS.set(mine)
+    try:
+        yield lambda: _eight_bit_statement(set().union(*mine.values())) if mine else None
+    finally:
+        _EIGHT_BIT_READS.reset(token)
+        if outer is not None:
+            for path, parts in mine.items():
+                outer.setdefault(path, set()).update(parts)
 
 
 def exported_from_sheet(path: str | Path) -> None:
