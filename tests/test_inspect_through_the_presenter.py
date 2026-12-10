@@ -15,6 +15,7 @@ or through the Python API's methods over the same session.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import os
 import random
@@ -41,7 +42,13 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools
 from tests._ltspice_recorded import recorded
 from tests._ltspice_window import PID, a_window, as_ltspice_reads, put_windows, write_world
-from tests.conftest import FIXTURES_DIR, LIVENESS_S, SyncApi, dispatched, make_experiment_job
+from tests.conftest import (
+    FIXTURES_DIR,
+    LIVENESS_S,
+    SyncApi,
+    dispatched,
+    make_experiment_job,
+)
 from tests.test_inspect_open_in_ltspice import lines, wires
 from tests.test_presenter_fit_property import _over_only_at_its_floor
 
@@ -255,9 +262,42 @@ async def test_a_failed_query_is_sent_whole_beside_two_cut_ones_that_keep_their_
         assert entry["ok"] is True
         assert "/data/components" in entry["cut"]
         assert entry["data"]["detail"] == "full"
+    # Neither is cut while the other could be cut further: one of the two is
+    # held at one row, and the other keeps the most rows that fit beside it.
+    kept = sorted(entry["cut"]["/data/components"]["returned"] for entry in (first, third))
+    assert kept[0] == 1, kept
+    assert estimate_tokens(reply) <= 2000
+    assert not over_target(reply)
     assert reply["outcome"] == "partial"
     assert reply["error_count"] == 1
     assert "1 of 3 queries failed" in reply["hint"]
+
+
+async def test_a_short_list_beside_a_cut_one_leaves_the_cut_one_the_rows_that_fit(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while the size search stops when the reply with every list at one
+    row is over the target: two repeated references held at one cost their
+    ``cut`` entry, more than the row left out, so that measure is over targets
+    many components fit, and one component is sent with no statement that
+    the target was not met."""
+    deck = work_dir / "repeats.cir"
+    cards = "".join(f"R{n} n{n} n{n + 1} 1k\n" for n in range(200))
+    deck.write_text(f"* repeats\n{cards}R5 x y 1k\nR7 x y 1k\n.end\n", encoding="ascii")
+    query = {"kind": "components", "path": str(deck)}
+    kept = []
+    for budget in range(650, 901, 50):
+        reply = await inspect(state_no_sim, query, budget=budget)
+        (entry,) = reply["results"]
+        count = len(entry["data"]["components"])
+        assert len(entry["data"]["repeated_references"]) == 2, budget
+        assert not over_target(reply), budget
+        assert estimate_tokens(reply) <= budget, budget
+        kept.append(count)
+    # Each 50 tokens more keeps more rows; the most that fit, less the bound
+    # reserved for the note on the rows left out (``presenter._fit``).
+    assert kept[0] > 1, kept
+    assert all(smaller < larger for smaller, larger in itertools.pairwise(kept)), kept
 
 
 # -- 4. no target -----------------------------------------------------------
@@ -283,6 +323,26 @@ async def test_with_no_target_each_list_is_held_to_its_page_size_and_stored(
     assert "next" in pins
     assert len(trace["data"]["coordinates"]) == COORDINATES
     assert over_target(reply) == []
+
+
+async def test_the_last_page_of_pins_cut_alone_claims_no_coordinates_cursor(
+    config: ServerConfig, sheet: Path
+):
+    """Fails while the last page of a net's pins says the coordinates continue
+    from the first reply's cut when that reply sent them whole: the cut entry
+    it names does not exist."""
+    state = SessionState.create(dataclasses.replace(config, default_budget=0), available={})
+    (first,) = (await inspect(state, net(sheet)))["results"]
+    assert set(first["cut"]) == {"/data/pins"}
+    assert len(first["data"]["coordinates"]) == COORDINATES
+
+    (last,) = (await inspect(state, net(sheet, cursor=first["next_cursor"])))["results"]
+
+    assert "next_cursor" not in last
+    hint = last["data"]["hint"]
+    assert "Every pin is read." in hint
+    assert "Coordinates continue from the first reply's" not in hint
+    assert "Where the first reply cut the coordinates" in hint
 
 
 async def test_a_results_limit_is_the_rows_sent_with_or_without_a_target(
@@ -573,6 +633,34 @@ def test_a_view_over_the_bound_is_refused_with_fixes_that_each_work(
     )
     (value,) = analysed["results"]["v"]["values"]
     assert value["value"]["value"] == 1.5
+
+
+def test_a_view_of_a_jobs_case_over_the_bound_names_only_fixes_that_work(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Fails while the refusal of a job's view offers to pick one case with
+    ``case_id``: a job's view reads one case's files whichever is named, so the
+    same view of a named case is refused again, with the same offer."""
+    raw = a_wide_operating_point(work_dir / "wide.raw")
+    job = make_experiment_job(state_no_sim, job_id="exp_wide", count=2, raw=raw)
+    api = SyncApi(state_no_sim)
+    view = {"kind": "results", "view": "table", "job_id": job.job_id}
+
+    for named in ({}, {"case_id": job.cases[1].case_id}):
+        (refused,) = api.inspect(queries=[{**view, **named}])["results"]
+        assert refused["error"]["code"] == "view_too_large"
+        message = refused["error"]["message"]
+        assert "case_id" not in message, message
+        for fix in ("prefix", "analyze_results", "api.load_raw"):
+            assert fix in message, fix
+    # The fixes it names answer for a job's case.
+    (narrowed,) = api.inspect(queries=[{**view, "prefix": "V(a"}])["results"]
+    assert narrowed["ok"] is True, narrowed
+    analysed = api.analyze_results(
+        sources=[{"job_id": job.job_id, "label": "wide"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(a)"}],
+    )
+    assert {value["value"]["value"] for value in analysed["results"]["v"]["values"]} == {1.5}
 
 
 #: A ``.tran`` deck for ngspice whose raw holds more than 100 000 points (a
@@ -945,6 +1033,90 @@ async def test_the_eight_bit_reading_is_said_once_and_kept_with_the_stored_answe
     assert "read_as_windows_1252" not in json.dumps(page_reply)
 
 
+def label_in_eight_bits(sheet: Path) -> None:
+    """Label the net of the sheet's first flag "café", written in Windows-1252."""
+    first = next(line for line in sheet.read_bytes().splitlines() if line.startswith(b"FLAG"))
+    x, y = first.split()[1:3]
+    sheet.write_bytes(sheet.read_bytes() + b"FLAG " + x + b" " + y + b" caf\xe9\n")
+
+
+async def test_the_eight_bit_reading_is_said_by_each_query_of_one_sheet(
+    state_no_sim: SessionState, sheet: Path
+):
+    """Fails while the queries of one call share the sheet read once and only
+    the first records the reading: the second query's refusal of a name does
+    not say the sheet was read as Windows-1252, as the same query alone does."""
+    label_in_eight_bits(sheet)
+    found = net(sheet, at="caf\u00e9")
+    missing = net(sheet, at="na\u00efve")
+
+    (alone,) = (await inspect(state_no_sim, missing))["results"]
+    _, second = (await inspect(state_no_sim, found, missing))["results"]
+
+    assert alone["ok"] is False
+    assert "Windows-1252" in alone["error"]["message"]
+    assert second["ok"] is False
+    assert second["error"]["message"] == alone["error"]["message"]
+
+
+@pytest.mark.parametrize("tool", ["inspect", "verify_circuit"])
+async def test_a_page_of_a_path_the_sandbox_now_refuses_is_refused_by_the_sandbox(
+    state_no_sim: SessionState, work_dir: Path, tool: str
+):
+    """Fails while a page whose path is the one its answer was stored for,
+    now outside ``[security] allowed_paths``, is refused as asked for another
+    file, which tells the caller to send the same path again and names no
+    sandbox."""
+    deck = work_dir / "ohms.cir"
+    cards = "".join(f"R{n} a 0 {n + 1}\u03a9\n" for n in range(400))
+    deck.write_bytes(f"* ohms\n{cards}.end\n".encode())
+    if tool == "inspect":
+        query = {"kind": "components", "path": str(deck)}
+        (entry,) = (await inspect(state_no_sim, query, budget=500))["results"]
+        arguments = {"queries": [{**query, "cursor": entry["next_cursor"]}], "budget": 500}
+    else:
+        first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
+        cursor = first["cut"]["/findings"]["next"]
+        arguments = {"path": str(deck), "findings_cursor": cursor}
+    elsewhere = work_dir / "elsewhere"
+    elsewhere.mkdir()
+    sandboxed = SessionState.create(
+        dataclasses.replace(state_no_sim.config, allowed_paths=[elsewhere]), available={}
+    )
+
+    reply = await dispatched(sandboxed, tool, **arguments)
+
+    refused = reply["results"][0]["error"] if tool == "inspect" else reply
+    assert refused["code"] == "path_denied", refused
+    assert "give the path it was returned for" not in json.dumps(reply)
+
+
+async def test_a_page_of_symbols_names_a_library_subfolder_a_symbol_was_added_to(
+    config: ServerConfig, work_dir: Path
+):
+    """Fails while a symbols answer's sources are its folders unstamped: every
+    page says they could not be checked ("unreadable"), and a symbol added to
+    a library's subfolder is never named."""
+    library = work_dir / "lib"
+    deep = library / "sub" / "deeper"
+    deep.mkdir(parents=True)
+    for index in range(413):
+        (deep / f"part{index:03d}.asy").write_text("Version 4\nSymbolType CELL\n")
+    state = SessionState.create(dataclasses.replace(config, symbol_paths=[library]), available={})
+    query = {"kind": "symbols"}
+    (first,) = (await inspect(state, query, budget=500))["results"]
+    paged = {**query, "cursor": cursor_of(first, "/data/symbols")}
+
+    (before,) = (await inspect(state, paged, budget=500))["results"]
+    (deep / "added.asy").write_text("Version 4\nSymbolType CELL\n")
+    (after,) = (await inspect(state, paged, budget=500))["results"]
+
+    assert "source_not_checked" not in before, before.get("source_not_checked")
+    assert "source_changed" not in before
+    assert "source_not_checked" not in after
+    assert after["source_changed"]["changed"] == [str(deep)]
+
+
 # -- 16. the net's old next_cursor --------------------------------------------
 
 
@@ -971,8 +1143,8 @@ async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordi
     pins = [row for page in pages for row in page["data"].get("pins", [])]
     assert len(pins) == PINS
     assert (
-        "Every pin is read. Coordinates continue from the first reply's "
-        "cut['/data/coordinates'].next."
+        "Every pin is read. Where the first reply cut the coordinates, they continue "
+        "from its cut['/data/coordinates'].next."
     ) in pages[-1]["data"]["hint"]
 
     coordinates = list(first["data"]["coordinates"])

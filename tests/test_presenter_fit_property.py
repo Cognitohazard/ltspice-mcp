@@ -30,6 +30,10 @@ from ltspice_mcp.lib.store import Store
 #: different list longer, whose cursors and notes differ by a few tokens.
 MONOTONE_TOLERANCE = 40
 
+#: How far, in estimated tokens, a cut entry's counts and cursor can move
+#: when one more entry is kept.
+CURSOR_SLACK = 8
+
 
 def _schema(names: list[str]) -> dict[str, Any]:
     return {
@@ -151,3 +155,38 @@ def test_a_page_is_over_its_target_only_when_its_floor_is(seed: int, tmp_path: P
 
     whole = estimate_tokens(answer[longest][offset:])
     _over_only_at_its_floor(shown, rng, whole // 4, whole + 200)
+
+
+def test_a_short_list_whose_cut_would_lengthen_the_reply_leaves_the_long_one_searched(
+    tmp_path: Path,
+):
+    """Fails while the size search stops when the reply with every list at one
+    entry is over the target: a two-entry list held at one costs its ``cut``
+    entry, more than the entry it leaves out, so that measure is over targets
+    that many entries of the long list fit, and the long list is sent at one
+    entry. The search holds a list at one entry only where that shortens the
+    reply, and keeps the most entries of the long list that fit."""
+    long = [{"entry": index, "pad": "p" * 40} for index in range(200)]
+    short = [{"e": 0}, {"e": 1}]
+    answer, schema = {"long": long, "short": short}, _schema(["long", "short"])
+    floor = estimate_tokens(_shown(answer, schema, 1, tmp_path))
+    kept = []
+    for target in range(floor, estimate_tokens(answer), 60):
+        shown = present(
+            answer,
+            schema,
+            target=target,
+            tool="t",
+            snapshot={},
+            store=Store(tmp_path),
+            ttl_hours=1,
+        ).reply
+        count = len(shown["long"])
+        assert shown["short"] == short, target
+        assert estimate_tokens(shown) <= target, target
+        # One more entry, its cut entry and cursor as they stand: the real
+        # ones at that count differ by a few tokens.
+        one_more = {**shown, "long": long[: count + 1]}
+        assert estimate_tokens(one_more) > target - CURSOR_SLACK, (target, count)
+        kept.append(count)
+    assert kept == sorted(kept) and kept[-1] > 10 * kept[0], kept

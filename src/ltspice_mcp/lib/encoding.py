@@ -356,6 +356,37 @@ def recording_eight_bit_reads() -> Iterator[bool]:
         _EIGHT_BIT_READS.reset(token)
 
 
+#: The 8-bit reads of some work, by file (None for text read from no file):
+#: the parts of the circuit each held (:func:`note_reading`).
+EightBitReads = dict[str | None, set[str]]
+
+
+@contextmanager
+def keeping_reads() -> Iterator[EightBitReads]:
+    """Record apart the 8-bit reads of the work inside, and yield them, so
+    what keeps that work's result (a memo of a file read once per call) can
+    record them again where the result is used (:func:`note_reads`). On exit
+    they join the record they were made inside."""
+    outer = _EIGHT_BIT_READS.get()
+    mine: EightBitReads = {}
+    token = _EIGHT_BIT_READS.set(mine)
+    try:
+        yield mine
+    finally:
+        _EIGHT_BIT_READS.reset(token)
+        if outer is not None:
+            note_reads(mine, into=outer)
+
+
+def note_reads(reads: EightBitReads, *, into: EightBitReads | None = None) -> None:
+    """Record ``reads`` (:func:`keeping_reads`) in ``into``, or in the record
+    of the current call or part of it."""
+    record = _EIGHT_BIT_READS.get() if into is None else into
+    if record is not None:
+        for path, parts in reads.items():
+            record.setdefault(path, set()).update(parts)
+
+
 @contextmanager
 def recording_reads_apart() -> Iterator[Callable[[], str | None]]:
     """Record apart the 8-bit reads of one part of a call, such as one query
@@ -365,16 +396,8 @@ def recording_reads_apart() -> Iterator[Callable[[], str | None]]:
     Inside, a refusal (:func:`unmatched_name_note`) sees this part's reads.
     On exit the part's reads join the call's record, which states them once.
     """
-    outer = _EIGHT_BIT_READS.get()
-    mine: dict[str | None, set[str]] = {}
-    token = _EIGHT_BIT_READS.set(mine)
-    try:
+    with keeping_reads() as mine:
         yield lambda: _eight_bit_statement(set().union(*mine.values())) if mine else None
-    finally:
-        _EIGHT_BIT_READS.reset(token)
-        if outer is not None:
-            for path, parts in mine.items():
-                outer.setdefault(path, set()).update(parts)
 
 
 def exported_from_sheet(path: str | Path) -> None:

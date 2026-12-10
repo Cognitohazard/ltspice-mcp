@@ -2860,10 +2860,13 @@ the entries left out carry (a missing symbol, a repeated parameter, a failed
 measurement, an unreadable value), each with a cursor to its row. The old
 `next_cursor` is the cursor of the first cut list, on a sheet net its pins;
 its coordinates' cursor is in the hint, and the last page of pins says where
-they continue. A query with a `cursor` reads a page of the stored answer:
-its kind, and every field but `cursor` and `limit`, must be the query that
-gave the cursor, each path compared as a location, or the page is refused as
-`invalid_cursor` naming the field that differs. A page is always served
+they continue where the first reply cut them. A query with a `cursor` reads
+a page of the stored answer: its kind, and every field but `cursor` (and a
+`results` view's `limit`, which holds the page's rows), must be the query
+that gave the cursor, each path compared as a location, or the page is
+refused as `invalid_cursor` naming the field that differs. A `reference`
+lookup's `limit` picks which matches the answer holds, so it is part of the
+query. A page is always served
 until the stored answer expires: `source_changed` names each file read
 (a sheet, a deck and the files it reads, a model library, a symbol folder, a
 results file, a vendor document) or open window that changed since, and

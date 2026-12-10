@@ -480,3 +480,24 @@ async def test_capabilities_say_whether_ltspice_is_started_on_request(
     assert await reported() == {"available": True}
     put_windows(asc_state, world, [], start=FakeStart(world))
     assert await reported() == {"available": True, "starts_ltspice": True}
+
+
+async def test_a_page_of_the_list_asked_after_a_window_copy_was_edited_says_the_list_changed(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """A row says whether a window's copy differs from its file; a page after
+    that copy was edited in the window, with the file and the documents open
+    unchanged, says the documents open changed."""
+    world = tmp_path / "world.json"
+    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(120)}
+    designs[str(asc_file)] = as_ltspice_reads(asc_file)
+    put_windows(asc_state, world, [a_window(designs)])
+    first = await ask(asc_state, budget=_SMALL)
+    assert "next_cursor" in first
+    designs[str(asc_file)] += lines(wires(2000, 1))
+    write_world(world, [a_window(designs)])
+
+    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
+
+    assert later["ok"] is True, later
+    assert later["source_changed"]["changed"] == ["the documents open in LTspice"]

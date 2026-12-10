@@ -654,8 +654,15 @@ def refuse_another_source(
     """Refuse a page of ``stored`` asked with ``path`` when the answer was
     stored for another file (its snapshot's ``path``). The two are compared as
     locations, however each is spelled, never as text. ``argument`` names the
-    cursor argument in the refusal; ``again`` says how to start over."""
-    named = sandboxed(path, state)
+    cursor argument in the refusal; ``again`` says how to start over. A path
+    the sandbox refuses is refused as such (``PathSecurityError``), with the
+    sandbox's guidance: sending it again would not help."""
+    try:
+        named: Path | None = safe_path(path, state)
+    except PathSecurityError:
+        raise
+    except (LTSpiceMCPError, OSError, ValueError):
+        named = None
     stored_for = stored.snapshot.get("path")
     if (
         named is None

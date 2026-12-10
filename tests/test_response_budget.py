@@ -1282,10 +1282,17 @@ class TestInspectBudget:
         batch = [{"kind": "components", "path": str(path)} for _ in range(3)]
         full = response_budget.estimate_tokens(await _inspect(state_no_sim, batch))
 
+        # The floor: every list held at one row, which no target goes under.
+        least = await _inspect(state_no_sim, batch, budget=response_budget.BUDGET_MIN_TOKENS)
+        floor = response_budget.estimate_tokens(least)
+        assert _observation(least, "budget_not_met") is not None
         for budget in range(full - 1, response_budget.BUDGET_MIN_TOKENS, -(full // 8)):
             data = await _inspect(state_no_sim, batch, budget=budget)
-            fits = response_budget.estimate_tokens(data) <= budget
-            assert fits or _observation(data, "budget_not_met") is not None, budget
+            if budget >= floor:
+                assert response_budget.estimate_tokens(data) <= budget, budget
+                assert _observation(data, "budget_not_met") is None, budget
+            else:
+                assert _observation(data, "budget_not_met") is not None, budget
             assert all(item["data"]["components"] for item in data["results"]), budget
             assert any("cut" in item for item in data["results"]), budget
         # Just under the whole reply, the three cut answers fit it together.

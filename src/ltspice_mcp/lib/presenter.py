@@ -148,11 +148,12 @@ UNSTAMPED: Final = (-1, -1, -1, -1)
 
 
 def stamp_sources(paths: Iterable[str | Path]) -> tuple[SourceStamp, ...]:
-    """The stamp of each of ``paths`` that is a file now: taken before an
-    answer is computed from them, so a change made while it is computed is
-    seen by its pages. A path that is no file is not stamped; a file whose
-    stamp cannot be read is kept as :data:`UNSTAMPED`, so its pages say they
-    did not check it."""
+    """The stamp of each of ``paths`` that is a file or folder now: taken
+    before an answer is computed from them, so a change made while it is
+    computed is seen by its pages. A folder's stamp moves when an entry is
+    added, removed or renamed in it. A path that is not there is not stamped;
+    one whose stamp cannot be read is kept as :data:`UNSTAMPED`, so its pages
+    say they did not check it."""
     stamps: list[SourceStamp] = []
     for path in dict.fromkeys(str(path) for path in paths):
         stamp = content_stamp(path)
@@ -518,12 +519,19 @@ def _fit(
     current = whole(keep)
     if current <= target:
         return keep
-    # Over the target with every list at one entry, before the fields sized
-    # apart (which can shrink as entries are kept, while the rest only
-    # grows), no count of any list fits: each list is only held at one
-    # entry, with no search, so a reply of many answers is sized once per
-    # list rather than once per step.
-    hopeless = bare({p: min(1, count) for p, count in keep.items()}) > target
+    # Over the target with every list at the least the search would cut it
+    # to (one entry, or whole where a cut makes the reply no shorter), before
+    # the fields sized apart (which can shrink as entries are kept, while the
+    # rest only grows), no count of any list fits: each list is only held at
+    # one entry, with no search, so a reply of many answers is sized once
+    # per list rather than once per step.
+    floor, least = dict(keep), bare(keep)
+    for pointer, count in keep.items():
+        if count > 1:
+            size = bare({**floor, pointer: 1})
+            if size < least:
+                floor[pointer], least = 1, size
+    hopeless = least > target
     settled: set[str] = set()
     while True:
         open_lists = [

@@ -113,6 +113,7 @@ import dataclasses
 import difflib
 import functools
 import hashlib
+import os
 import sys
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
@@ -167,6 +168,9 @@ from ltspice_mcp.lib.deck_nodes import settled_node_kind
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.encoding import (
+    EightBitReads,
+    keeping_reads,
+    note_reads,
     read_circuit_text,
     recording_reads_apart,
     unmatched_name_note,
@@ -325,9 +329,9 @@ class TraceNetInput(ToolInput):
 #: the digest of the bytes it was read from: the queries of one call on one sheet
 #: read and parse it once. ``handle_inspect`` sets it for the call; with none
 #: set, every read is a fresh one.
-_SHEETS_READ: ContextVar[dict[tuple[str, object], tuple[Sheet, str]] | None] = ContextVar(
-    "_SHEETS_READ", default=None
-)
+_SHEETS_READ: ContextVar[
+    dict[tuple[str, object], tuple[Sheet, str, EightBitReads]] | None
+] = ContextVar("_SHEETS_READ", default=None)
 
 
 async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
@@ -344,8 +348,15 @@ async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
         return await asyncio.to_thread(read_sheet_file, path, resolver)
     key = (str(path), await asyncio.to_thread(stamps.file_stamp, str(path)))
     if key not in memo:
-        memo[key] = await asyncio.to_thread(read_sheet_file, path, resolver)
-    return memo[key]
+        with keeping_reads() as reads:
+            sheet, digest = await asyncio.to_thread(read_sheet_file, path, resolver)
+        memo[key] = (sheet, digest, reads)
+        return sheet, digest
+    sheet, digest, reads = memo[key]
+    # Each query that uses the sheet read it, as the first did: its 8-bit
+    # reading is recorded for that query too.
+    note_reads(reads)
+    return sheet, digest
 
 
 @declare_output_schema(
@@ -1386,10 +1397,11 @@ def _do_capabilities(
 
 def _symbols_payload(
     resolver: SymbolResolver, name_filter: str | None
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """The folders the sheet's lookups search, in their order, and the names
-    each offers (``SymbolResolver.listing``), the first folder's file of a name
-    standing for it; immutable I/O.
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """The folders the sheet's lookups search, in their order, the names each
+    offers (``SymbolResolver.listing``), the first folder's file of a name
+    standing for it, and every folder the listing read, a library's
+    subfolders included, whose entries a page checks; immutable I/O.
 
     The sheet's own folder (when a ``path`` is given) leads, then configured
     project libraries, then the LTspice build's own, each folder once however
@@ -1397,10 +1409,20 @@ def _symbols_payload(
     """
     prec_report: list[dict[str, Any]] = []
     names: list[str] = []
+    read: list[str] = []
     seen_names: set[str] = set()
     filt = name_filter.lower() if name_filter else None
     for path, tier, files in resolver.listing():
-        prec_report.append({"dir": str(path), "tier": tier, "exists": path.is_dir()})
+        exists = path.is_dir()
+        prec_report.append({"dir": str(path), "tier": tier, "exists": exists})
+        if exists:
+            # A library is read to its depth (``symbol_files``), the sheet's
+            # own folder alone.
+            read.extend(
+                [str(path)]
+                if tier == "schematic-local"
+                else (folder for folder, _dirs, _files in os.walk(path))
+            )
         for asy in files:
             stem = asy.stem
             if stem in seen_names:
@@ -1410,13 +1432,13 @@ def _symbols_payload(
                 continue
             names.append(stem)
     names.sort(key=str.lower)
-    return prec_report, names
+    return prec_report, names, read
 
 
 async def _do_symbols(q: SymbolsQuery, state: SessionState) -> dict[str, Any]:
     asc_path = safe_path(q.path, state) if q.path is not None else None
     resolver = state.symbols.for_sheet(asc_path)
-    prec_report, names = await asyncio.to_thread(_symbols_payload, resolver, q.filter)
+    prec_report, names, read = await asyncio.to_thread(_symbols_payload, resolver, q.filter)
 
     page = _whole(names)
     return {
@@ -1428,7 +1450,8 @@ async def _do_symbols(q: SymbolsQuery, state: SessionState) -> dict[str, Any]:
             "filter": q.filter,
         },
         "page": _page_meta(page, "symbols"),
-        "_source": [str(found) for found, _tier, _files in resolver.listing()],
+        # A symbol added to or removed from any folder read moves its stamp.
+        "_source": read,
     }
 
 
@@ -2409,21 +2432,39 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
         )
     if hints:
         data["hint"] = " ".join(hints)
-    # The documents listed, which a page of a stored listing asks LTspice for again.
-    listing = _listing_digest([row["pid"], row["path"], row["version"]] for row in rows)
+    # The documents listed, and the window copies the rows were read against,
+    # which a page of a stored listing asks LTspice for again.
+    texts = sorted({d.path for d in page["items"] if d.text is not None})
+    listing = _listing_digest(page["items"])
     return {
         "data": data,
         "page": _page_meta(page, "designs"),
-        "_window": {"listing": listing},
+        "_window": {"listing": listing, "texts": texts},
         # The files the rows were read against, so a page sees one that changed.
         "_source": files_read,
     }
 
 
-def _listing_digest(listed: Iterable[Sequence[Any]]) -> str:
-    """One digest of the documents LTspice lists, by pid, path and version:
-    what a stored listing keeps of them, whatever their number."""
-    return canonical_hash(sorted([*entry] for entry in listed))
+def _text_digest(text: str) -> str:
+    """The digest of a window's copy of a document."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _listing_digest(listed: Iterable[OpenDesign]) -> str:
+    """One digest of the documents LTspice lists, by pid, path, version and
+    the digest of each window copy that was read: what a stored listing keeps
+    of them, whatever their number."""
+    return canonical_hash(
+        sorted(
+            [
+                design.pid,
+                design.path,
+                design.version,
+                None if design.text is None else _text_digest(design.text),
+            ]
+            for design in listed
+        )
+    )
 
 
 def _held_by(holding: Sequence[OpenSheet]) -> str:
@@ -2480,7 +2521,7 @@ async def _window_difference_page(
     window = {
         "pid": sheet.pid,
         "path": str(target),
-        "sha256": hashlib.sha256(sheet.text.encode("utf-8")).hexdigest(),
+        "sha256": _text_digest(sheet.text),
     }
     if difference is None:
         return {"data": data, "_window": window, "_source": [str(target)]}
@@ -2796,9 +2837,9 @@ def _bounded_rows(query: ResultsQuery, rows: Sequence[dict[str, Any]]) -> dict[s
     counted before a row is built."""
     count = len(rows)
     if count > RESULTS_VIEW_ROWS_BOUND:
+        # A job's view reads one case's files whichever case is named, so
+        # naming a case is no fix.
         fixes = _NARROWER_VIEW.get(query.view, _NARROWER_SIGNALS)
-        if query.job_id is not None:
-            fixes = f"{fixes[:-1]}, or pick one case with `case_id`."
         raise _QueryError(
             "view_too_large",
             f"The {query.view} view holds {count:,} rows, more than the {RESULTS_VIEW_ROWS_BOUND:,} "
@@ -3639,10 +3680,13 @@ _NARROWER: dict[str, str] = {
     "net": "No narrower query of one net can be asked: read on with the cursor.",
 }
 
-#: What a last page of a sheet net's pins adds, where the first reply cut its
-#: coordinates too: their cursor is in that reply's cut.
+#: What a last page of a sheet net's pins adds where the answer has
+#: coordinates. Whether the first reply cut them is decided by that reply's
+#: fit, after the answer is stored, and no page holds it: the sentence says
+#: where they continue in the case they were cut.
 _EVERY_PIN_READ = (
-    "Every pin is read. Coordinates continue from the first reply's cut['/data/coordinates'].next."
+    "Every pin is read. Where the first reply cut the coordinates, they continue "
+    "from its cut['/data/coordinates'].next."
 )
 
 
@@ -3933,8 +3977,9 @@ def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceChec
     Blocking: asks the bridge once."""
     try:
         if "listing" in window:
-            _count, designs = windows.designs()
-            now = _listing_digest([design.pid, design.path, design.version] for design in designs)
+            texts = set(window.get("texts") or ())
+            _count, designs = windows.designs(lambda spelled: spelled in texts)
+            now = _listing_digest(designs)
             if now == window["listing"]:
                 return SourceCheck()
             return SourceCheck(
@@ -3950,7 +3995,7 @@ def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceChec
     else:
         if not held:
             reason, why = "window_closed", f"no window of LTspice process {pid} has it open now"
-        elif hashlib.sha256(held[0].text.encode("utf-8")).hexdigest() == window["sha256"]:
+        elif _text_digest(held[0].text) == window["sha256"]:
             return SourceCheck()
         else:
             named = f"the window of LTspice process {pid} holding {path}"
