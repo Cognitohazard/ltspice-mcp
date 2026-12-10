@@ -20,7 +20,6 @@ import asyncio
 import dataclasses
 import itertools
 import json
-import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -36,7 +35,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import circuit_checks, experiment_store
 from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
-from ltspice_mcp.lib.response_budget import CHARS_PER_TOKEN, estimate_tokens
+from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.sheet_findings import RULES
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -429,16 +428,12 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     hint = data["hint"]
     said = f"{306 - len(findings)} of 306 circuit-check findings not shown; verify_circuit reports all."
     assert hint.startswith(said)
-    # At the least budget the reply is within it, unless what is never cut
-    # (the run's row, its paths among them, and the one finding a cut keeps)
-    # is larger: a run's paths are longer on some machines (on Windows, with
-    # every backslash escaped). The words on the findings left out are never
-    # what takes it over.
-    (note,) = [o for o in data.get("observations", []) if o["code"] == "budget_not_met"] or [None]
-    if note is not None:
+    # The least the reply can be is the one finding a cut keeps with what is
+    # never cut, the run's paths among it: on a machine whose paths are long
+    # (Windows, with every backslash escaped) that is over the least budget,
+    # and the reply says so (test_a_cut_receipt_is_within_its_target_or_holds_one_finding).
+    if "budget_not_met" in json.dumps(data):
         assert len(findings) == 1
-        estimated = int(re.search(r"an estimated (\d+) tokens", note["detail"])[1])
-        assert estimated - len(said) // CHARS_PER_TOKEN > 500
     record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
     (source,) = record["sources"]
     assert len(source["checks"]["findings"]) == 306

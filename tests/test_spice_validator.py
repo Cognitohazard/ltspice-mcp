@@ -974,7 +974,8 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         from ltspice_mcp.lib.spice_validator import floating_nets
 
         own = ".subckt s p\nR1 p 0 1k\n.ends\n"
-        include = ".include other.lib\n"
+        # A staged deck names each include by its whole path.
+        include = f'.include "{tmp_path / "other.lib"}"\n'
         body = "C1 a 0 1n\nR2 a b 1k\nX1 b s\n.op\n.end\n"
         text = "* main\n" + (include + own if include_first else own + include) + body
         cards = lex(text).cards
@@ -1042,12 +1043,14 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         self, tmp_path, family, program, floats
     ):
         """Folders a and b each hold a lib.inc defining s: a's ties its port
-        to ground, b's does not. The deck names a's first; each card takes
-        its own file's definition, whatever order the snapshots come in."""
+        to ground, b's does not. The deck names a's first, each by its whole
+        path as a staged deck does; each card takes its own file's
+        definition, whatever order the snapshots come in."""
         from ltspice_mcp.lib.spice_validator import floating_nets
 
         cards = lex(
-            "* main\n.include a/lib.inc\n.include b/lib.inc\n"
+            f'* main\n.include "{tmp_path / "a" / "lib.inc"}"\n'
+            f'.include "{tmp_path / "b" / "lib.inc"}"\n'
             "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
         ).cards
         snapshots = (

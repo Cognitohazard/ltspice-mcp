@@ -1272,8 +1272,8 @@ async def _prepare_circuit(
             staged,
             deck.semantic_profile,
             args.suppress,
-            None,
-            reader,
+            None,  # deck_missing: a deck was staged
+            reader,  # stands_in_for, when the run's reader has no profile
         )
         source.checks = checks.record()
         # A recoverable run records its cards' sources by the hierarchy

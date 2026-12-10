@@ -22,13 +22,14 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import Path, PurePath, PureWindowsPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
-from ltspice_mcp.lib.deck_staging import scan_include_references
+from ltspice_mcp.lib.deck_staging import resolve_reference, scan_include_references
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.format import parse_spice_value
+from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
     SpiceCard,
@@ -1252,7 +1253,7 @@ def _definitions_read(
     an include no card of the deck names (one an include names) stands after
     the deck. Only the definitions the deck calls are taken, and those they
     call: a model library can define thousands the deck never reads."""
-    blocks = [(_tail_parts(path), subckt_block_texts(text)) for path, text, _codec in includes]
+    blocks = [(path, subckt_block_texts(text)) for path, text, _codec in includes]
     called = _called(cards)
     taken: dict[tuple[int, int], list[SpiceCard]] = {}
     grown = True
@@ -1272,12 +1273,12 @@ def _definitions_read(
     ordered: list[SpiceCard] = []
     for card in cards:
         ordered.append(card)
-        named = _included_parts(card)
+        named = _included_path(card)
         at = next(
             (
                 i
                 for i, (file, _) in enumerate(pending)
-                if named and file[len(file) - len(named) :] == named
+                if named is not None and same_location(named, file)
             ),
             None,
         )
@@ -1302,30 +1303,21 @@ def _called(cards: Iterable[SpiceCard]) -> set[str]:
     return {model.casefold() for _card, model in _subcircuit_calls(cards)}
 
 
-def _included_parts(card: SpiceCard) -> tuple[str, ...]:
-    """The path an ``.include`` or ``.lib`` card of a deck names, as the
-    include scanner reads it, in parts (:func:`_tail_parts`); empty for any
-    other card. A staged deck names each include by its whole staged path."""
+def _included_path(card: SpiceCard) -> Path | None:
+    """The file an ``.include`` or ``.lib`` card of a staged deck names, as
+    staging resolves it (``resolve_reference``): a staged deck names each
+    include by its whole path. None for any other card, and for a relative
+    path, which a staged deck does not write."""
     if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
-        return ()
+        return None
     try:
         (reference,) = scan_include_references(
             [card], Path(), family=None, exists=lambda _path: False
         )
     except (SpiceLexError, ValueError):
-        return ()
-    return _tail_parts(PureWindowsPath(reference.raw_path))
-
-
-def _tail_parts(path: PurePath) -> tuple[str, ...]:
-    """The parts of ``path`` after its anchor and any leading ``.`` or
-    ``..``, so a card's path matches the end of the staged file's: a WSL
-    staged path (``/mnt/c/...``) is named in its deck by its Windows
-    spelling (``C:\\...``), which a Windows path reading splits alike."""
-    parts = path.parts[1:] if path.anchor else path.parts
-    while parts and parts[0] in {".", ".."}:
-        parts = parts[1:]
-    return tuple(parts)
+        return None
+    named = resolve_reference(Path(), reference.raw_path)
+    return named if named.is_absolute() else None
 
 
 @dataclass(frozen=True)
