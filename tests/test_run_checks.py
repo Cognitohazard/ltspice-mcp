@@ -392,7 +392,9 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
         encoding="latin-1",
     )
     install_fixed_exporter(state, netlist_text(sheet))
-    data = await _run(state, sheet, budget=500, request_id="many-findings")
+    # The least the receipt can be, one finding with the words on the rest,
+    # fits this target, so the reply is within it.
+    data = await _run(state, sheet, budget=600, request_id="many-findings")
     findings = data["circuit_checks"]["findings"]
     cut = data["cut"]["/circuit_checks/findings"]
     assert cut["total"] == 306
@@ -401,6 +403,7 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     assert data["circuit_checks"]["not_shown"] == {"counts": {"floating_pin": 306 - len(findings)}}
     assert "stored_answer" not in data
     assert not any(state.store.results_dir.rglob("*")) if state.store.results_dir.exists() else True
+    assert "budget_not_met" not in json.dumps(data)
     hint = data["hint"]
     assert hint.startswith(f"{306 - len(findings)} of 306 circuit-check findings are not")
     assert "verify_circuit on the circuit's file" in hint
