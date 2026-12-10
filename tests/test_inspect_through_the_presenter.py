@@ -248,8 +248,8 @@ def test_reading_on_from_the_cut_rebuilds_the_list_the_api_returns(
 async def test_a_failed_query_is_sent_whole_beside_two_cut_ones_that_keep_their_detail(
     state_no_sim: SessionState, sheet: Path, work_dir: Path
 ):
-    """Fails while the budget ladder answers a tight target by lowering
-    ``detail`` to "list" instead of cutting the full rows."""
+    """A tight target cuts the full rows; it does not lower ``detail`` to
+    "list"."""
     missing = {"kind": "net", "path": str(work_dir / "missing.asc"), "at": "R1.1"}
     reply = await inspect(
         state_no_sim, components(sheet), missing, components(sheet, prefix="R"), budget=2000

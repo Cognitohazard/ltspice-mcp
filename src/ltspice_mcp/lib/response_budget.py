@@ -34,8 +34,8 @@ BUDGET_MIN_TOKENS = 500
 # reads once, not what every session should pay for on the wire.
 BUDGET_DESCRIPTION = (
     "Approximate response-token cap (compact characters / 4, minimum 500). "
-    "Presentation only: facts are never cut. Omitted, the server's default "
-    "applies. Ladder: guide section 'tools'."
+    "Omitted, the server's default applies. Facts are never cut. Cutting and "
+    "reading on: guide section 'tools'."
 )
 
 

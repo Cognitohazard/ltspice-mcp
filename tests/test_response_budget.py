@@ -114,8 +114,8 @@ _SURFACE_RECIPES: list[dict[str, Any]] = [
 
 
 # Fractions of an undegraded response's own size, spanning a met budget down
-# past the floor. A rung that only misbehaves partway down the ladder is
-# invisible to a floor-only probe, so every walk in this file covers the spread.
+# past the floor. A cut that only misbehaves partway down is invisible to a
+# floor-only probe, so every walk in this file covers the spread.
 _WALK_DIVISORS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64)
 
 
@@ -183,7 +183,7 @@ class TestAnalysisBudget:
         is a ceiling, not a rendering mode.
 
         The server's own default is switched off here so 'absent' means what it
-        says — with it on, a large default response is trimmed at rung 0 and the
+        says — with it on, a large default response is cut to the default and the
         two are legitimately different (TestServerDefaultBudget covers that)."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         state_no_sim.config.default_budget = 0
@@ -252,7 +252,7 @@ class TestAnalysisBudget:
         assert data["failures"], "a failing recipe's record is a fact, not presentation"
         assert data["coverage"]["runs_requested"] == 1
         assert data["coverage"]["runs_analyzed"] == 1
-        # A cut is said by cut, not by a ladder's note; the identity echo is a
+        # A cut is said by cut, not by a budget_truncated note; the identity echo is a
         # list like any other, cut to what fits and never below one entry.
         assert _observation(data, "budget_truncated") is None
         assert data["source_hashes"]
@@ -281,8 +281,8 @@ class TestAnalysisBudget:
     async def test_every_budget_in_the_walk_stays_inside_the_schema(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """The ladder has no rung that can emit something this tool's own schema
-        rejects — walked from a met budget down to the floor."""
+        """No budget yields a reply this tool's own schema rejects — walked from
+        a met budget down to the floor."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         plain = await _analysis(state_no_sim, raw, include={"per_run": {"limit": 45}})
         for budget in _budget_walk(response_budget.estimate_tokens(plain)):
@@ -385,9 +385,9 @@ class TestAnalysisBudget:
     async def test_a_spec_heavy_call_shrinks_its_fail_cases(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """spec.fail_cases used to sit at a fixed cap the ladder never touched,
-        so a call whose size driver was its failing cases had nothing to give and
-        degraded to budget_not_met. The page shrinks; the fail COUNT does not."""
+        """A call whose size is mostly its failing cases is cut in spec.fail_cases
+        rather than going out over budget_not_met. The page shrinks; the fail
+        COUNT does not."""
         state_no_sim.config.default_budget = 0
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         plain = await _spec_analysis(state_no_sim, raw)
@@ -424,11 +424,10 @@ class TestAnalysisBudget:
     async def test_several_row_surfaces_share_the_budget_instead_of_each_taking_it(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """The shrink rung measured the rows every surface showed as one pool,
-        and the count it afforded became each surface's own cap, so three
-        recipes' value lists each took the whole allowance: the response came
-        back budget_not_met, telling the caller to narrow a request whose
-        smaller page would have fitted."""
+        """Three recipes' value lists share one budget: each is cut so that the
+        reply fits, rather than each taking the whole allowance and the reply
+        coming back budget_not_met for a request whose smaller page would have
+        fitted."""
         state_no_sim.config.default_budget = 0
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         full = response_budget.estimate_tokens(
@@ -436,7 +435,7 @@ class TestAnalysisBudget:
         )
 
         # A sixth of the whole is below the floor now that the identity echo
-        # keeps one entry where the trim rung emptied it.
+        # keeps one entry of its list where it once was emptied.
         for divisor in (2, 3, 4):
             budget = full // divisor
             data = await _analysis(state_no_sim, raw, recipes=_SURFACE_RECIPES, budget=budget)
@@ -445,7 +444,7 @@ class TestAnalysisBudget:
             assert all(entry.get("values") for entry in data["results"].values()), budget
 
     async def test_a_budget_below_the_floor_is_refused_at_the_edge(self):
-        """Not a silent clamp: a number the ladder could never negotiate is a
+        """Not a silent clamp: a number no cut could ever meet is a
         request error, so the caller learns the floor instead of guessing."""
         with pytest.raises(Exception, match="greater than or equal to 500"):
             AnalyzeResultsInput.model_validate(
@@ -506,11 +505,10 @@ async def _jobs(state: SessionState, **values: Any) -> dict[str, Any]:
 class TestServerDefaultBudget:
     """The budget that runs when the caller sets none.
 
-    The ladder used to be entirely opt-in, and opting in requires already
-    knowing the response is too big — which a caller learns by receiving it. The
-    server therefore applies its own budget, but only at rung 0: that rung
-    removes empty presentation blocks and the identity echo, and nothing else,
-    so it can cut no fact and revoke no detail the caller asked for.
+    Opting in to a budget requires already knowing the response is too big —
+    which a caller learns by receiving it. The server therefore applies its own
+    target, which cuts lists and no fact, and revokes no detail the caller asked
+    for.
     """
 
     async def test_a_large_default_response_is_cut_with_a_cursor(
@@ -527,7 +525,7 @@ class TestServerDefaultBudget:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """The same number from the config or the call gives the same reply:
-        there is no rung for the default to stop at."""
+        the default is the same target, not a milder one."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         state_no_sim.config.default_budget = 500
         defaulted = await _analysis(state_no_sim, raw, include={"per_run": {"limit": 20}})
@@ -589,10 +587,9 @@ def _thinning_warnings(entry: dict[str, Any]) -> list[str]:
 
 @pytest.mark.asyncio
 class TestWaveformSamplesFitTheBudget:
-    """An inline waveform's samples were the one part of a reply no rung could
-    reduce, so five traces of a 221-point transient came back several times
-    over the budget. The samples are already a bounded min/max decimation, so
-    the ladder thins them further to fit, keeping each bucket's extremes."""
+    """Five traces of a 221-point transient fit the budget: the samples, a
+    bounded min/max decimation, are thinned further to fit, keeping each
+    bucket's extremes."""
 
     async def test_the_server_default_thins_an_unsized_waveform_to_fit(
         self, state_no_sim: SessionState, work_dir: Path
@@ -722,7 +719,7 @@ class TestJobsBudget:
         assert cursor is None
         assert seen == expected
 
-    async def test_rows_keep_their_keys_at_every_rung(
+    async def test_rows_keep_their_keys_at_every_budget(
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """A budget shrinks the page, never a row: a produced run's paths
@@ -897,7 +894,7 @@ class TestReceiptFloor:
     async def test_a_recipe_failing_on_every_run_is_one_counted_row(
         self, state_with_sim: SessionState, grid_deck: Path
     ):
-        """Failures are a fact channel no rung trims, so a failure per run kept
+        """Failures are a fact channel no budget cuts, so a failure per run kept
         the floor growing with the job: a signal no run carries is one message
         per run, identical but for ``where``. It is one reason, so one row,
         counted — on the receipt and on analyze_results over the job alike."""
@@ -947,10 +944,9 @@ class TestReceiptFloor:
     async def test_a_budget_the_rows_can_share_keeps_as_many_as_fit(
         self, state_with_sim: SessionState, grid_deck: Path
     ):
-        """The shrink rung's estimate counts every surface's rows but caps each
-        surface at the one limit it returns, so for a receipt with several row
-        surfaces it priced a page that cut nothing as one that fit. The rung
-        settles on a measured page instead."""
+        """A receipt with several row surfaces keeps as many rows as fit its
+        budget, measured on the reply itself rather than priced as one page
+        that cuts nothing."""
         budget = 6000
 
         data = await _grid_receipt(state_with_sim, grid_deck, 24, budget)
@@ -1024,7 +1020,7 @@ async def _inspect(state: SessionState, queries: list[dict[str, Any]], **extra: 
 
 
 def test_the_api_automatic_door_gets_no_server_default(state_no_sim: SessionState, work_dir: Path):
-    """The interface that promises complete results runs no presentation ladder.
+    """The interface that promises complete results gets no server default target.
 
     It refuses ``budget`` outright, so a response degraded there would route the
     caller at the one field that interface rejects — and its promise of complete
@@ -1235,10 +1231,10 @@ def _assert_object_rows(rows: list[Any], within: set[str], *, where: str) -> Non
 
 @pytest.mark.asyncio
 class TestRowsKeepTheirShape:
-    """A row is an object at every rung of the ladder.
+    """A row is an object at every budget.
 
-    The ladder once carried a rung that re-rendered row surfaces positionally —
-    a column list plus arrays of values — so a row's shape depended on how tight
+    Row surfaces were once re-rendered positionally under a tight budget — a
+    column list plus arrays of values — so a row's shape depended on how tight
     the budget was. That made the caller branch on the shape of what came back,
     so it was removed before 0.6.0. A smaller response now comes from a smaller
     page, which pages on through the same cursors.
@@ -1247,9 +1243,9 @@ class TestRowsKeepTheirShape:
     async def test_analysis_rows_stay_objects_at_every_budget(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """Swept rather than spot-checked: the deepest rung shrinks the page to
-        a row or two, and it was the budgets ABOVE the floor that rendered a
-        wide page positionally."""
+        """Swept rather than spot-checked: the floor cuts the page to a row or
+        two, and it was the budgets ABOVE the floor that rendered a wide page
+        positionally."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         include = {"per_run": {"limit": 45}}
         plain = await _analysis(state_no_sim, raw, include=include)
@@ -1266,7 +1262,7 @@ class TestRowsKeepTheirShape:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """The row surface beside per_run — a spec's failing cases — keeps its
-        shape too, at every budget the ladder can be handed."""
+        shape too, at every budget."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         plain = await _spec_analysis(state_no_sim, raw)
         keys = set(plain["results"]["vout"]["spec"]["fail_cases"]["items"][0])
