@@ -952,6 +952,43 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         assert [issue["line"] for issue in issues] == [3]
 
 
+    @pytest.mark.parametrize("include_first", [False, True], ids=["deck_first", "include_first"])
+    @pytest.mark.parametrize(
+        ("family", "program", "kept"),
+        [
+            ("ngspice", None, "first"),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", "last"),
+            ("ltspice", "LTspice 26.1.1 for Windows", None),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last", "ltspice26_refuses_both"],
+    )
+    def test_a_subcircuit_the_deck_and_an_include_both_define_is_read_in_card_order(
+        self, tmp_path, family, program, kept, include_first
+    ):
+        """The deck defines s tying its port to ground through a resistor; the
+        include defines s again, through a capacitor only. The include's
+        definition stands where its card is: a reader that keeps the last
+        definition takes the include's body when the include card comes
+        later, the deck's when it comes first."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        own = ".subckt s p\nR1 p 0 1k\n.ends\n"
+        include = ".include other.lib\n"
+        body = "C1 a 0 1n\nR2 a b 1k\nX1 b s\n.op\n.end\n"
+        text = "* main\n" + (include + own if include_first else own + include) + body
+        cards = lex(text).cards
+        snapshot = ((tmp_path / "other.lib", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        found = floating_nets(cards, _profile(family, program), snapshot)
+        x1 = text.splitlines().index("X1 b s") + 1
+        if kept is None:
+            assert (found.issues, found.not_read) == ([], {"s": x1})
+            return
+        takes_the_include = (kept == "last") != include_first
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["a", "b"]}] if takes_the_include else []
+        )
+        assert found.not_read == {}
+
     def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
         """The bias pass takes such a body as tying every port to ground, so
         the subcircuit is named among those it did not read, as one defined

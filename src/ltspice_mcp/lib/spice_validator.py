@@ -22,13 +22,15 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Literal
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
+from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.spice_lex import (
+    INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     SpiceLexErrorCategory,
@@ -1242,16 +1244,49 @@ def _definitions_read(
     """The deck's cards and the definitions its staged includes hold.
 
     Only an include's ``.SUBCKT`` blocks are taken: its other cards belong to
-    no scope of the deck, and no issue is reported inside an include."""
-    included = [
-        card
-        for _path, text, _codec in includes
-        for card in lex(text).cards
-        if card.kind in ("subckt", "ends") or card.scope
+    no scope of the deck, and no issue is reported inside an include. An
+    include's definitions stand where the deck's card that names it is, as a
+    simulator that reads the file in its place reads them, so a reader that
+    keeps the first or the last of two definitions takes the one it would;
+    an include no card of the deck names (one an include names) stands after
+    the deck."""
+    pending = [
+        (
+            path.name,
+            [
+                card
+                for card in lex(text).cards
+                if card.kind in ("subckt", "ends") or card.scope
+            ],
+        )
+        for path, text, _codec in includes
     ]
-    every, found = _cards_read([*cards, *included], reader)
+    ordered: list[SpiceCard] = []
+    for card in cards:
+        ordered.append(card)
+        name = _included_name(card)
+        at = next((i for i, (file, _) in enumerate(pending) if file == name), None)
+        if at is not None:
+            ordered.extend(pending.pop(at)[1])
+    ordered.extend(card for _file, definitions in pending for card in definitions)
+    every, found = _cards_read(ordered, reader)
     own = {id(card) for card in cards}
     return _DefinitionsRead([card for card in every if id(card) in own], every, found)
+
+
+def _included_name(card: SpiceCard) -> str | None:
+    """The file name an ``.include`` or ``.lib`` card of a deck names, as the
+    include scanner reads it (staging writes the card and the file it names
+    alike); None for any other card."""
+    if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
+        return None
+    try:
+        (reference,) = scan_include_references(
+            [card], Path(), family=None, exists=lambda _path: False
+        )
+    except (SpiceLexError, ValueError):
+        return None
+    return PurePath(reference.raw_path).name
 
 
 @dataclass(frozen=True)
