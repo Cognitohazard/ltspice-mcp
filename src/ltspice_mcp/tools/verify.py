@@ -2538,9 +2538,7 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
 #: The call that settles the window's copy of the checked sheet, once the
 #: user has chosen. The reply names the sheet and not its sha256, which the
 #: open_in_ltspice query gives.
-_SETTLE_THIS_PATH = open_window_call(
-    "this path", sha256_from_open_in_ltspice("this path"), "'save'|'discard'"
-)
+_SETTLE_THIS_PATH = open_window_call("this path", sha256_from_open_in_ltspice("this path"), None)
 
 
 def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:

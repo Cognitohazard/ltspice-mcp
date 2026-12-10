@@ -26,7 +26,7 @@ from ltspice_mcp.lib import not_shown, services
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.circuit_checks import rows_of
-from ltspice_mcp.lib.continuation import PAGE_CALL
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
     ACTIVE_CASE_STATUSES,
@@ -180,8 +180,9 @@ _FAILURE_CODE_HINTS: dict[str, str] = {
         "net query to trace connectivity, or read the netlist directly."
     ),
     "missing_model": (
-        'Use inspect with a model query (mode:"search") to fuzzy-match against '
-        "the simulator's own libraries, or add a .lib/.include for it to the deck."
+        f"{inspect_call('model', mode='search', query=Unfilled('model name'))} "
+        "fuzzy-matches it against the simulator's own libraries, or add a "
+        ".lib/.include for it to the deck."
     ),
     "missing_include": (
         "The deck names an .include or .lib file the simulator could not open. "
@@ -1466,8 +1467,9 @@ def render_receipt_snapshot(
         "warnings": run_warnings,
         "artifacts": list(snapshot.artifacts),
         "hint": (
-            f"Experiment {snapshot.job_id} is still running; use jobs(wait) with this "
-            "job_id to continue waiting."
+            f"Experiment {snapshot.job_id} is still running; "
+            f"{mcp_call('jobs', {'action': 'wait', 'job_id': snapshot.job_id})} "
+            "continues waiting."
             if snapshot.status not in TERMINAL_STATUSES
             else _terminal_hint(snapshot)
         ),

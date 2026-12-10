@@ -37,7 +37,7 @@ from ltspice_mcp.errors import (
 )
 from ltspice_mcp.lib import experiment_store, recent, response_budget, services
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.continuation import PAGE_CALL, call_to_continue
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_to_continue, mcp_call
 from ltspice_mcp.lib.experiment_runner import (
     ExperimentCancellationError,
     IdempotencyConflictError,
@@ -562,6 +562,9 @@ _KILL_RECEIPT_SCHEMA: dict[str, Any] = {
 # A circuit group is a discovery row, not a job listing: it names enough recent
 # jobs to get back to one whose id was lost, and reports the true count so a
 # caller can tell a short list from a complete one.
+#: The call that reads one job, as a reply names it.
+_JOB_STATUS_CALL = mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('job_id')})
+
 _RECENT_JOBS_CAP = 5
 
 _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
@@ -584,8 +587,8 @@ _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
             CUT: rows("job_id"),
             "description": (
                 "The circuit's experiment jobs, newest activity first, capped at "
-                f"{_RECENT_JOBS_CAP}. These job_ids are what jobs(status)/"
-                "analyze_results address."
+                f"{_RECENT_JOBS_CAP}. These job_ids are what {_JOB_STATUS_CALL} "
+                "and analyze_results address."
             ),
             "items": {
                 "type": "object",
@@ -607,8 +610,8 @@ _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
             "description": (
                 "Jobs of this circuit whose record is there and could not be read now "
                 "(another process held it open, or it cannot be parsed), with why. "
-                "They are not in recent_jobs or the counts; jobs(status) with the "
-                "job_id asks again."
+                f"They are not in recent_jobs or the counts; {_JOB_STATUS_CALL} "
+                "asks again."
             ),
             "items": {
                 "type": "object",
@@ -1611,7 +1614,7 @@ def render_jobs_data(
                     else f"Persisted job summary for {evaluation.circuit}."
                 )
                 + " Each group's recent_jobs names the job_ids to address with "
-                "jobs(status) or analyze_results; recent_jobs_total says how "
+                f"{_JOB_STATUS_CALL} or analyze_results; recent_jobs_total says how "
                 "many were left out."
             ),
         }

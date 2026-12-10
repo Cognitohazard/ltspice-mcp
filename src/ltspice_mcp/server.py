@@ -40,7 +40,12 @@ from ltspice_mcp.resources import (
     resource_template_of,
 )
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools._base import RegisteredTool, failure_text, recovery_hint
+from ltspice_mcp.tools._base import (
+    RegisteredTool,
+    failure_text,
+    recovery_hint,
+    reply_payload,
+)
 from ltspice_mcp.tools.reference_index import validation_error_detail
 
 # Tool argument keys that carry a circuit file path.
@@ -345,6 +350,36 @@ def get_client_capabilities() -> types.ClientCapabilities | None:
     return _client_capabilities.get()
 
 
+#: The ``structuredContent`` of a failure the server raised and turned into a
+#: result (:func:`_tool_error`): an argument refusal, a raised failure, or an
+#: unclassified one. A failure an enveloped tool reports is its envelope's
+#: ``error`` object instead, held to that tool's own output schema.
+TOOL_ERROR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "error": {"type": "string", "minLength": 1, "description": "What went wrong."},
+        "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The failure's code, which a client branches on.",
+        },
+        "hint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The recovery step for this kind of failure.",
+        },
+        "suggestions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "object"},
+            "description": "Ranked candidates for what the call meant.",
+        },
+    },
+    "required": ["error", "code"],
+    "additionalProperties": False,
+}
+
+
 def _tool_error(
     error: str,
     *,
@@ -361,14 +396,13 @@ def _tool_error(
 
     The structured content carries what the caller acts on: the ``code`` a
     client branches on, the message, ranked ``suggestions`` to parse rather
-    than regex, and the recovery ``hint``. The text block is that content
-    serialized (``_with_serialized_text``).
+    than regex, and the recovery ``hint`` (``TOOL_ERROR_SCHEMA``). It leaves
+    out a field that says nothing, as every reply does (``reply_payload``).
+    The text block is that content serialized (``_with_serialized_text``).
     """
-    structured: dict[str, Any] = {"error": error, "code": code}
-    if suggestions:
-        structured["suggestions"] = suggestions
-    if hint:
-        structured["hint"] = hint
+    structured = reply_payload(
+        {"error": error, "code": code, "suggestions": suggestions, "hint": hint}
+    )
     return types.CallToolResult(content=[], structured_content=structured, is_error=True)
 
 

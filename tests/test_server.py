@@ -458,6 +458,21 @@ class TestServerDispatch:
         assert data["hint"]
         assert text_json(result) == data
 
+    async def test_a_raised_failure_with_no_suggestions_leaves_the_field_out(
+        self, state_no_sim: SessionState
+    ):
+        """Guards the error result against keeping ``suggestions: []``: a
+        failure raised with no ranked suggestions sends no such field, since
+        an empty list says nothing."""
+        result = await call_tool(
+            fake_request_context(state_no_sim),
+            call_tool_params("plot_waveform", {"path": "missing.raw"}),
+        )
+        data = result.structured_content
+        assert data is not None
+        assert data["code"] == "result_file_not_found"
+        assert set(data) == {"error", "code", "hint"}
+
     async def test_an_unclassified_failure_carries_the_internal_error_code(
         self, state_no_sim: SessionState
     ):

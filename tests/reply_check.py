@@ -20,7 +20,9 @@ from types import ModuleType
 import jsonschema
 import pytest
 
+from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
+from tests.call_check import calls_refused
 
 # ---------------------------------------------------------------------------
 # Output-schema conformance hook
@@ -478,6 +480,36 @@ def _hold_to_contract(contract: tuple[str, typing.Any] | None, sc) -> None:
         )
 
 
+#: The fields of a ``run_code`` reply that hold what the snippet produced:
+#: its text is the snippet's, not the server's.
+_SNIPPET_TEXT = frozenset({("stdout",), ("stderr",), ("result",), ("error", "traceback_tail")})
+
+
+def _strings(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, str]]:
+    """Every string in ``value``, with its path."""
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(item, (*path, key))
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _strings(item, (*path, index))
+
+
+def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tuple, str]]) -> None:
+    """Every call a text names is one its tool takes."""
+    for path, text in texts:
+        if tool == "run_code" and path in _SNIPPET_TEXT:
+            continue
+        refused = calls_refused(text)
+        if refused:
+            _violation(
+                f"{tool or 'a reply'}: the text at {_dotted(path)} names a call its tool "
+                "does not take: " + "; ".join(refused)
+            )
+
+
 def check_reply(
     tool: str | None,
     reply: typing.Any,
@@ -500,6 +532,7 @@ def check_reply(
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)
     _hold_pages_to_their_tools(reply)
+    hold_calls_to_their_tools(tool, _strings(reply))
     _hold_to_contract(contract, reply)
 
 
@@ -615,7 +648,7 @@ def _check_the_api_exit() -> Iterator[None]:
     page among them), every ``ApiCallError`` payload it raises, and the
     result ``wait`` returns, which it sets ``timed_out`` on after its jobs
     result was built."""
-    from ltspice_mcp.api._exceptions import ApiCallError
+    from ltspice_mcp.api._exceptions import ApiCallError, ApiValidationError
     from ltspice_mcp.api._methods import ApiMethodsMixin, _CataloguedMethod
 
     original_run = _CataloguedMethod._run
@@ -627,6 +660,17 @@ def _check_the_api_exit() -> Iterator[None]:
             result = original_run(self, as_sent, args, kwargs)
         except ApiCallError as exc:
             _check_api_reply(self.__name__, exc.payload)
+            raise
+        except (LTSpiceMCPError, ApiValidationError) as exc:
+            if not _stand_in:
+                said = [str(exc), *getattr(exc, "__notes__", ())]
+                hold_calls_to_their_tools(
+                    self.__name__,
+                    (
+                        (("message",) if i == 0 else ("notes", i - 1), text)
+                        for i, text in enumerate(said)
+                    ),
+                )
             raise
         _check_api_reply(self.__name__, result)
         return result
@@ -642,3 +686,81 @@ def _check_the_api_exit() -> Iterator[None]:
     yield
     _CataloguedMethod._run = original_run
     ApiMethodsMixin.wait = original_wait  # type: ignore[method-assign]
+
+
+# ---------------------------------------------------------------------------
+# What an MCP call answers
+# ---------------------------------------------------------------------------
+
+
+@functools.cache
+def _tool_error_contract() -> tuple[str, typing.Any]:
+    from ltspice_mcp.server import TOOL_ERROR_SCHEMA
+
+    return "a failure the server raised", jsonschema.Draft202012Validator(TOOL_ERROR_SCHEMA)
+
+
+def canonical_tool(name: str) -> str:
+    """The registered name of the tool served under ``name``."""
+    from ltspice_mcp.tools import get_tools
+
+    return get_tools()[1][name].definition.name
+
+
+def _hold_text_to_the_data(tool: str, result: typing.Any) -> None:
+    """The last content block is the reply's one text block, and its text is
+    ``structuredContent`` serialized as ``server._with_serialized_text``
+    writes it."""
+    from mcp import types
+    from pydantic_core import to_json
+
+    texts = [index for index, block in enumerate(result.content) if block.type == "text"]
+    if texts != [len(result.content) - 1]:
+        _violation(
+            f"{tool}: the reply's text block is not its one last content block "
+            f"(text blocks at {texts} of {len(result.content)})."
+        )
+    block = result.content[-1]
+    assert isinstance(block, types.TextContent)
+    if block.text != to_json(result.structured_content, fallback=str).decode():
+        _violation(f"{tool}: the reply's text block is not its structuredContent serialized.")
+
+
+def check_mcp_reply(name: str, result: typing.Any, *, door: str) -> None:
+    """Hold one ``CallToolResult`` of the tool served as ``name`` to the rules:
+    a failure the server raised to ``TOOL_ERROR_SCHEMA``, any other reply to
+    the tool's registered output schema, and its text block to its data."""
+    tool = canonical_tool(name)
+    counted[door, tool] += 1
+    sc = result.structured_content
+    if sc is None:
+        _violation(f"{tool}: the reply carries no structuredContent, and the tool declares one.")
+    raised = bool(result.is_error) and isinstance(sc.get("error"), str)
+    check_reply(
+        tool,
+        sc,
+        door=door,
+        contract=_tool_error_contract() if raised else registered_contract(tool),
+    )
+    _hold_text_to_the_data(tool, result)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _check_the_mcp_exit() -> Iterator[None]:
+    """Check every result ``server.call_tool`` answers, after the guide
+    reminder and the text block are added: a success, an enveloped failure,
+    or a failure the server raised and turned into a result."""
+    from ltspice_mcp import server
+
+    original = server._answer_tool_call
+
+    @functools.wraps(original)
+    async def checked(ctx, params):
+        result = await original(ctx, params)
+        if not _stand_in:
+            check_mcp_reply(params.name, result, door="mcp")
+        return result
+
+    server._answer_tool_call = checked
+    yield
+    server._answer_tool_call = original

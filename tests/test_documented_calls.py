@@ -23,14 +23,18 @@ same rule, so the call a reply names is one the server accepts.
 
 from __future__ import annotations
 
+import ast
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from ltspice_mcp.errors import ERROR_HINTS
 from ltspice_mcp.lib.continuation import PAGE_CALL, call_to_continue, page_call
-from tests.call_check import _TOOLS, _checked, _ShortForm
+from ltspice_mcp.server import _ARGUMENT_HINT, GUIDE_REMINDER
+from tests._source_scan import modules
+from tests.call_check import _TOOLS, _checked, _ShortForm, calls_refused
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "src" / "ltspice_mcp" / "assets" / "guide"
@@ -206,3 +210,83 @@ def test_a_short_form_is_held_to_the_fields_it_names(text: str):
     why = _checked(name, text)
     assert why is not None
     assert "cursor" in why
+
+
+@pytest.mark.parametrize(
+    ("text", "refused"),
+    [
+        ("Read it with jobs(status) first.", ["jobs(status)"]),
+        ("In Python: api.jobs(status).", []),
+        ('Then inspect(queries=[{"kind": "symbol", "name": ...}]).', []),
+        (PAGE_CALL, []),
+        ('jobs(action="status", id="exp_1") reads it.', ['jobs(action="status", id="exp_1")']),
+    ],
+    ids=["shorthand", "python form", "short form", "page call", "a field jobs does not take"],
+)
+def test_the_calls_a_text_names_are_held_to_what_the_tool_takes(text: str, refused: list[str]):
+    assert [why.partition("): ")[0] + ")" for why in calls_refused(text)] == refused
+
+
+def test_a_placeholder_in_a_field_held_to_a_pattern_stands_for_its_value():
+    """``simulator`` takes a selector held to a pattern, which no sample
+    string matches: its placeholder is a value the call elides."""
+    text = 'inspect(queries=[{"kind": "hierarchy", "path": <path>, "simulator": <simulator>}])'
+    assert calls_refused(text) == []
+
+
+
+def test_a_placeholder_in_a_list_stands_for_a_value_of_its_items():
+    """A point given as two placeholders is two coordinates, not two
+    strings."""
+    text = 'inspect(queries=[{"kind": "net", "path": <sheet>, "at": [<x>, <y>]}])'
+    assert calls_refused(text) == []
+def _recovery_hints() -> Iterator[tuple[str, str]]:
+    """Each recovery hint a failure can carry, by where it is kept: each
+    entry of ``errors.ERROR_HINTS``, the argument hint as each tool's refusal
+    gives it, and the read-the-guide reminder."""
+    for error_type, hint in ERROR_HINTS.items():
+        yield f"ERROR_HINTS[{error_type.__name__}]", hint
+    for tool in _TOOLS:
+        yield f"_ARGUMENT_HINT for {tool}", _ARGUMENT_HINT.format(tool=tool)
+    yield "GUIDE_REMINDER", GUIDE_REMINDER
+
+
+@pytest.mark.parametrize(("where", "hint"), list(_recovery_hints()), ids=lambda value: value)
+def test_each_recovery_hint_names_calls_the_tools_take(where: str, hint: str):
+    # Checked once each here, whether or not a test raises its failure.
+    assert calls_refused(hint) == []
+
+
+#: A call written in prose, a field and its value with no call around them:
+#: ``action:"status"`` or ``job_id:...``. A hint names a call in the form the
+#: tool takes (``lib/continuation.mcp_call``).
+_PROSE_CALL = re.compile(r'\b[a-z_]+:(?:"|\.\.\.)')
+
+
+def _docstrings(tree: ast.AST) -> set[int]:
+    """The ids of the docstring constants in ``tree``."""
+    found: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                found.add(id(body[0].value))
+    return found
+
+
+def _prose_calls() -> Iterator[str]:
+    for name, tree in modules().items():
+        docstrings = _docstrings(tree)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in docstrings
+                and _PROSE_CALL.search(node.value)
+            ):
+                yield f"src/ltspice_mcp/{name}:{node.lineno}: {node.value[:100]!r}"
+
+
+def test_no_text_writes_a_call_in_prose():
+    found = list(_prose_calls())
+    assert not found, "Write these calls with lib/continuation.mcp_call:\n" + "\n".join(found)

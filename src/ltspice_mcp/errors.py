@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
 _MAX_VALIDATION_ERRORS = 6
@@ -548,32 +548,35 @@ class InvalidCursorError(LTSpiceMCPError):
 # PathSecurityError is handled separately: its hint is the session's sandbox
 # guidance, which reads the sandbox as it stands at the call.
 ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
-    SimulationError: ("Use inspect with a capabilities query to verify simulator availability."),
+    SimulationError: f"Verify simulator availability with {inspect_call('capabilities')}.",
     NetlistError: (
         "Use verify_circuit to lint the file, or inspect its components — "
         "or read the netlist directly."
     ),
     JobNotFoundError: (
-        'Use jobs with action:"list" to see known jobs — the id may be '
+        f"{mcp_call('jobs', {'action': 'list'})} lists the known jobs — the id may be "
         "mistyped, evicted, or from a previous server session."
     ),
     ResultError: (
-        'Verify the run reached a terminal state with jobs (action:"status", job_id:...), '
+        "Verify the run reached a terminal state with "
+        f"{mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('job_id')})}, "
         "and read signals with analyze_results."
     ),
     JobRecordUnreadableError: (
         "The job exists. A record another process held open reads again in a "
-        'moment: send the same call again, or jobs with action:"status" and this '
-        "job_id. A damaged or refused record stays unreadable until repaired."
+        "moment: send the same call again, or "
+        f"{mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('this job_id')})}. "
+        "A damaged or refused record stays unreadable until repaired."
     ),
     ResultFileNotFoundError: (
         "Check the file's name and folder against the path the message gives, "
-        "or read a run this server made by its job_id instead (jobs with "
-        'action:"list" lists them).'
+        "or read a run this server made by its job_id instead "
+        f"({mcp_call('jobs', {'action': 'list'})} lists them)."
     ),
     LibraryError: (
-        'Use inspect with a model query (mode:"search") to find the part in the '
-        "simulator's own libraries, or add .lib/.include directives to the netlist."
+        "Find the part in the simulator's own libraries with "
+        f"{inspect_call('model', mode='search', query=Unfilled('part'))}, "
+        "or add .lib/.include directives to the netlist."
     ),
     RecipeInvalidError: (
         "Correct the recipe and send the call again; "

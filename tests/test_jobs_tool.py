@@ -966,7 +966,7 @@ class TestReceiptSnapshotCoherence:
             "error": None,
             "observations": [],
         }
-        assert "jobs(wait)" in old_receipt["hint"]
+        assert 'jobs(action="wait"' in old_receipt["hint"]
 
         new_rows = new_receipt["runs"]["items"]
         assert sum(row["status"] == "produced" for row in new_rows) == 1
@@ -989,7 +989,7 @@ class TestReceiptSnapshotCoherence:
             for item in new_receipt["analysis"]["observations"]
         )
         assert new_receipt["analysis"]["error"] is None
-        assert "jobs(wait)" not in new_receipt["hint"]
+        assert 'jobs(action="wait"' not in new_receipt["hint"]
 
     async def test_restart_hint_carries_both_recovery_routes(
         self,
@@ -1042,7 +1042,7 @@ class TestReceiptSnapshotCoherence:
         assert snapshot.completeness.produced == 0
         assert rendered["runs"]["items"][0]["status"] == "queued"
         assert rendered["outcome"] == "in_progress"
-        assert "jobs(wait)" in rendered["hint"]
+        assert 'jobs(action="wait"' in rendered["hint"]
 
     async def test_jobs_runs_and_receipt_share_one_canonical_inventory(
         self,

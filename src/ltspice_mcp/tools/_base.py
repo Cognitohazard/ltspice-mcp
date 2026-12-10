@@ -28,6 +28,7 @@ from ltspice_mcp.errors import (
 )
 from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said_once
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
 from ltspice_mcp.lib.job_registry import (
@@ -1034,7 +1035,7 @@ def sha256_from_open_in_ltspice(sheet: str) -> str:
 
 
 def open_window_call(
-    sheet: str, sha256: str, choice: str, *, window_pid: str | None = None
+    sheet: str, sha256: str, choice: str | None, *, window_pid: str | None = None
 ) -> str:
     """The ``edit_schematic`` call that saves or drops an LTspice window's copy
     of a sheet once the user has chosen, as every reply that sends its reader
@@ -1045,15 +1046,19 @@ def open_window_call(
     (``expected_sha256_required``): each argument it needs is written out,
     ``sheet`` saying where the reply gives the sheet's path and ``sha256``
     where its reader finds that sha256. ``choice`` is the ``open_window``
-    value as the call is to be written (``'save'``, ``'discard'``, or
-    ``'save'|'discard'``); ``window_pid`` says which window's process, for a
-    save where several windows hold different copies.
+    value, ``"save"`` or ``"discard"``, or None for the reader to choose;
+    ``window_pid`` says which window's process, for a save where several
+    windows hold different copies. Written by ``continuation.mcp_call``.
     """
-    pid = f", window_pid=<{window_pid}>" if window_pid is not None else ""
-    return (
-        f"edit_schematic(path=<{sheet}>, ops=[], expected_sha256=<{sha256}>, "
-        f"open_window={choice}{pid})"
-    )
+    arguments: dict[str, Any] = {
+        "path": Unfilled(sheet),
+        "ops": [],
+        "expected_sha256": Unfilled(sha256),
+        "open_window": Unfilled("save or discard") if choice is None else choice,
+    }
+    if window_pid is not None:
+        arguments["window_pid"] = Unfilled(window_pid)
+    return mcp_call("edit_schematic", arguments)
 
 
 def window_difference(on_disk: bytes, window_text: str, *, entries: int = 0) -> dict[str, Any]:

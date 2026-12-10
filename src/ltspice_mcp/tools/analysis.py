@@ -1321,7 +1321,7 @@ _ALONE_NOTE = (
     "The plot is not tied to the sheet, so clicking a net there does not plot it, "
     "because LTspice opened the sheet before it had results and has unsaved changes "
     "to it. Ask the user whether to keep those changes, then call "
-    + open_window_call("this sheet", sha256_from_open_in_ltspice("this sheet"), "'save'|'discard'")
+    + open_window_call("this sheet", sha256_from_open_in_ltspice("this sheet"), None)
     + ". After 'discard', showing this run again ties the plot; after 'save', the "
     "sheet holds their changes, so run it again and show that run."
 )

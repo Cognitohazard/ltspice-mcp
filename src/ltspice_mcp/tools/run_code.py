@@ -44,6 +44,7 @@ from ltspice_mcp.code_worker import (
     empty_reply,
 )
 from ltspice_mcp.lib.background import BackgroundTasks
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.proc_kill import reap_process_group
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
 from ltspice_mcp.state import SessionState
@@ -73,6 +74,10 @@ _IN_SCOPE = (
 #: The longest a snippet runs; a larger timeout_s is served at it, not refused.
 RUN_CODE_TIMEOUT_CAP_S = 600.0
 
+#: The calls a reply names to follow the jobs a snippet started.
+_WAIT_CALL = mcp_call("jobs", {"action": "wait", "job_id": Unfilled("job_id")})
+_LIST_CALL = mcp_call("jobs", {"action": "list"})
+
 
 class RunCodeInput(ToolInput, NotedModel):
     code: str = Field(
@@ -88,7 +93,7 @@ class RunCodeInput(ToolInput, NotedModel):
         description=(
             f"Wall-clock bound in seconds, held to {RUN_CODE_TIMEOUT_CAP_S:g}; a wait on a "
             "run ends just before it, naming the job, which keeps running. A run longer "
-            "than this belongs to api.run_experiments(wait=False) and jobs(wait)."
+            f"than this belongs to api.run_experiments(wait=False) and {_WAIT_CALL}."
         ),
     )
     reset: bool = Field(
@@ -169,7 +174,7 @@ RUN_CODE_OUTPUT_SCHEMA: dict[str, Any] = {
             "type": ["object", "null"],
             "description": (
                 "Set on the first call after a worker was replaced: jobs the previous "
-                "worker owned read as interrupted in jobs(list)."
+                f"worker owned read as interrupted in {_LIST_CALL}."
             ),
             "properties": {
                 "previous_pid": {"type": ["integer", "null"]},
@@ -196,10 +201,10 @@ _EOF: dict[str, Any] = {"op": "eof"}
 
 _TIMEOUT_HINT = (
     f"Interrupted at timeout_s (max {RUN_CODE_TIMEOUT_CAP_S:g}). A simulation longer than "
-    "that: api.run_experiments(wait=False) then jobs(wait) or api.wait(job_id)."
+    f"that: api.run_experiments(wait=False) then {_WAIT_CALL} or api.wait(job_id)."
 )
 _RESTART_HINT = (
-    "The worker was restarted; jobs the previous one owned read as interrupted in jobs(list)."
+    f"The worker was restarted; jobs the previous one owned read as interrupted in {_LIST_CALL}."
 )
 _MEMORY_HINT = (
     "Hold less at once (one step's traces, a window of the samples, a file read in "

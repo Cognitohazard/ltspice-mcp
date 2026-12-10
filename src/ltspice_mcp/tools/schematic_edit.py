@@ -1522,11 +1522,11 @@ _SENT_SHA256 = "the expected_sha256 this call sent"
 #: The same for the reply to a commit: its own sha256 is the file's, which a
 #: window left showing the sheet as it was differs from.
 _REPLY_SHA256 = "this reply's sha256"
-_SAVE, _DISCARD = "'save'", "'discard'"
+_SAVE, _DISCARD = "save", "discard"
 _WINDOW_REMEDY = (
     "Ask the user whether to keep the changes in their LTspice window; "
     f"{_DIFFERENCE_IN_ONE} Then call "
-    f"{open_window_call('this path', _SENT_SHA256, f'{_SAVE}|{_DISCARD}')}, "
+    f"{open_window_call('this path', _SENT_SHA256, None)}, "
     "'save' to keep them or 'discard' to drop them, read the sheet again, and resubmit."
 )
 _WINDOWS_REMEDY = (
@@ -1542,7 +1542,7 @@ _WINDOWS_REMEDY = (
 #: the file's sha256, which the call quotes.
 _DRY_RUN_WINDOW_CALL = (
     "Ask the user whether to keep the changes in their LTspice window; then "
-    f"{open_window_call('this path', _REPLY_SHA256, f'{_SAVE}|{_DISCARD}')} "
+    f"{open_window_call('this path', _REPLY_SHA256, None)} "
     "saves or drops the window's copy."
 )
 _DRY_RUN_WINDOWS_CALL = (

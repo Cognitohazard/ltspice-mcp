@@ -152,3 +152,64 @@ def test_a_broken_result_of_the_python_api_is_refused(state_no_sim: SessionState
 
     with refused_reply("jobs: structuredContent violates its declared output_schema"):
         SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)
+
+
+async def test_every_tool_reaches_the_mcp_exit(state_no_sim: SessionState):
+    """A call of each served tool is checked where ``server.call_tool``
+    answers it. Each is refused for its arguments, the first of them with
+    the guide reminder added to its hint, and each is held to the shape of a
+    failure the server raised."""
+    before = Counter(reply_check.counted)
+
+    for tool in state_no_sim.tool_dispatch:
+        result = await dispatch(state_no_sim, tool, {"__not_an_argument__": 1})
+        assert (result.structured_content or {})["code"] == "invalid_arguments"
+
+    checked = Counter(reply_check.counted)
+    checked.subtract(before)
+    assert {tool: checked["mcp", tool] for tool in state_no_sim.tool_dispatch} == dict.fromkeys(
+        state_no_sim.tool_dispatch, 1
+    )
+
+
+async def test_an_enveloped_failure_is_held_to_its_tools_schema(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A run_experiments receipt that reports a refusal is a failure in the
+    tool's envelope (its ``error`` an object), held to run_experiments'
+    schema, not to the closed shape of a failure the server raised."""
+    deck = work_dir / "rc.net"
+    deck.write_text("* rc\nR1 in out 1k\nC1 out 0 1n\n.end\n", encoding="utf-8")
+    before = Counter(reply_check.counted)
+
+    result = await dispatch(state_no_sim, "run_experiments", {"circuits": [{"path": str(deck)}]})
+
+    assert result.is_error
+    assert isinstance((result.structured_content or {})["error"], dict)
+    assert reply_check.counted["mcp", "run_experiments"] == before["mcp", "run_experiments"] + 1
+
+
+async def test_a_raised_failure_that_keeps_an_empty_field_is_refused(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
+):
+    """With the field rule taken off the error result, a raised failure with
+    no suggestions sends ``suggestions: []``, which the MCP exit refuses."""
+    from ltspice_mcp import server
+
+    monkeypatch.setattr(server, "reply_payload", lambda data: data)
+
+    with refused_reply(r"fields that say nothing \(suggestions\)"):
+        await dispatch(state_no_sim, "plot_waveform", {"path": "missing.raw"})
+
+
+async def test_a_reply_whose_text_is_not_its_data_is_refused(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
+):
+    """With the serialized text left off, a reply has no text block, which
+    the MCP exit refuses."""
+    from ltspice_mcp import server
+
+    monkeypatch.setattr(server, "_with_serialized_text", lambda result: result)
+
+    with refused_reply("not its one last content block"):
+        await dispatch(state_no_sim, "inspect", {"queries": [{"kind": "guide"}]})

@@ -181,8 +181,14 @@ def _branch(schema: dict[str, Any], root: dict[str, Any], kind: str) -> dict[str
 
 
 def _sample(schema: dict[str, Any], root: dict[str, Any]) -> Any:
-    """A value of the type ``schema`` takes."""
+    """A value of the type ``schema`` takes: an enum's first member, or
+    ``_Elided`` for a string held to a pattern, which no sample can be sure
+    to match."""
     schema = _resolved(schema, root)
+    if schema.get("enum"):
+        return schema["enum"][0]
+    if "pattern" in schema:
+        return _Elided
     kinds = schema.get("type")
     if isinstance(kinds, str) and kinds in _SAMPLES:
         return _SAMPLES[kinds]
@@ -211,7 +217,10 @@ def _typed(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = Non
         }
     if isinstance(value, list):
         items = _branch(schema, root, "array").get("items", {})
-        return [_typed(item, items, root) for item in value]
+        return [
+            _sample(items, root) if item is _Placeholder else _typed(item, items, root)
+            for item in value
+        ]
     return value
 
 
@@ -303,3 +312,55 @@ def _checked(tool: str, text: str) -> str | None:
     if call.short:
         raise _ShortForm
     return None
+
+
+#: Where a call a text names starts: a registered tool's name and ``(``, not
+#: after a word character or a dot, so ``api.jobs(...)`` is not read.
+_CALL_START = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(_TOOLS))) + r")\(")
+_OPENS = {"(": ")", "[": "]", "{": "}"}
+
+
+def _call_end(text: str, start: int) -> int | None:
+    """The index of the ``)`` that closes the call whose ``(`` is at
+    ``start``: brackets counted outside JSON strings and ``<placeholders>``,
+    or None when the text ends first."""
+    closing: list[str] = []
+    index = start
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            index += 1
+            while index < len(text) and text[index] != '"':
+                index += 2 if text[index] == "\\" else 1
+        elif char == "<" and (placeholder := _PLACEHOLDER.match(text, index)):
+            index = placeholder.end() - 1
+        elif char in _OPENS:
+            closing.append(_OPENS[char])
+        elif closing and char == closing[-1]:
+            closing.pop()
+            if not closing:
+                return index
+        index += 1
+    return None
+
+
+def calls_refused(text: str) -> list[str]:
+    """Each call ``text`` names that the tool does not take, with why: a span
+    ``tool(...)`` whose name is a registered tool. A short form passes when
+    every field it names is one the tool takes."""
+    if "(" not in text:
+        return []
+    refused: list[str] = []
+    for match in _CALL_START.finditer(text):
+        end = _call_end(text, match.end() - 1)
+        if end is None:
+            refused.append(f"{text[match.start() :][:80]}: the call is not closed")
+            continue
+        tool, arguments = match.group(1), text[match.end() : end]
+        try:
+            why = _checked(tool, arguments)
+        except _ShortForm:
+            continue
+        if why is not None:
+            refused.append(f"{tool}({arguments}): {why}")
+    return refused
