@@ -1035,6 +1035,13 @@ PAGE_CALL_SITES: dict[str, str] = {
 }
 
 
+def test_nothing_waits_for_a_breaking_release():
+    # The old ways of reading on are gone: every function that still names a
+    # cursor or a budget is either the call's target, the page call or the
+    # schematic editor's views.
+    assert not KEPT_UNTIL_BREAKING
+
+
 def test_only_the_reply_layer_knows_about_reply_size():
     sites = _sites()
     allowed = REPLY_SIZE_SITES.keys() | KEPT_UNTIL_BREAKING.keys() | PAGE_CALL_SITES.keys()

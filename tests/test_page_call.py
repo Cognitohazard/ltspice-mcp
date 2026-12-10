@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -526,6 +527,24 @@ async def test_the_python_api_reads_a_page_with_raw_page_only(state_no_sim: Sess
         await asyncio.to_thread(lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}]))
 
 
+@pytest.mark.asyncio
+async def test_the_python_api_refuses_a_removed_continuation_argument_naming_the_page_call(
+    state_no_sim: SessionState,
+):
+    deck = _ohms_deck(state_no_sim, 3)
+    api = SyncApi(state_no_sim)
+    with pytest.raises(
+        ApiValidationError,
+        match=re.escape(
+            "'findings_cursor' was removed: read a later page with "
+            'inspect(queries=[{"kind": "page", "cursor": <the cut entry\'s next>}])'
+        ),
+    ):
+        await asyncio.to_thread(
+            lambda: api.verify_circuit(path=str(deck), findings_cursor="x", raw_page=True)
+        )
+
+
 # ---------------------------------------------------------------------------
 # The conformance hook
 # ---------------------------------------------------------------------------
@@ -598,6 +617,9 @@ async def test_a_job_s_circuit_findings_cut_read_on_from_its_record(
     data = await _run(state, sheet, budget=500, request_id="many-findings-paged")
     pointer = receipts.CHECK_ROWS
     cut = data["cut"][pointer]
+    # The run rows are whole: the findings' sentence names the page call on
+    # its own, with no run-rows sentence beside it.
+    assert "/runs/items" not in data["cut"]
     assert cut["total"] == 306
     assert "next" in cut
     assert data["hint"].count(_said()) == 1
