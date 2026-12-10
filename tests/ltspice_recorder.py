@@ -69,7 +69,7 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
@@ -371,6 +371,13 @@ class Case:
     so a case can ask what a relative path in a deck is relative to: the
     deck's folder or the folder the build was started in. By default the
     build starts in the deck's folder.
+
+    ``library`` maps a probe file to write into the build's own model library
+    (a path under it: ``sub/ltmcp_probe_a.lib``) to the input it is copied
+    from, so a case can ask where the build looks for a name. Such a case
+    writes outside its own directory, so it runs only with the consent of the
+    person at the machine, and every file it writes is removed again
+    (``probes_in_library``).
     """
 
     case_id: str
@@ -390,6 +397,7 @@ class Case:
     plot: str = ""
     steps: tuple[tuple[str, str], ...] = ()
     cwd: str = ""
+    library: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def copies(self) -> dict[str, str]:
@@ -526,6 +534,7 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
                 plot=entry.get("plot", ""),
                 steps=tuple(_step(entry["id"], step) for step in entry.get("steps", ())),
                 cwd=entry.get("cwd", ""),
+                library={str(k): str(v) for k, v in entry.get("library", {}).items()},
             )
         )
     seen: set[str] = set()
@@ -550,7 +559,128 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
         for name in case.copies:
             if not (inputs / name).is_file():
                 raise RecorderError(f"{case.case_id}: missing input {name}")
+        for destination, name in case.library.items():
+            library_destination(case.case_id, destination)
+            if not (inputs / name).is_file():
+                raise RecorderError(f"{case.case_id}: missing input {name}")
     return CaseFile(behaviours=behaviours, cases=tuple(cases))
+
+
+# --------------------------------------------------------------------------
+# Probe files in a build's library
+# --------------------------------------------------------------------------
+
+#: The name every file the recorder writes into a library starts with, so
+#: one left behind by a killed run is found (``leftover_probes``) and no
+#: file of the build's own is ever named.
+PROBE_PREFIX = "ltmcp_probe_"
+
+#: The folders of a library a probe may be written in, besides ``lib`` itself.
+PROBE_FOLDERS = ("sub", "cmp")
+
+
+def library_destination(case_id: str, destination: str) -> PurePosixPath:
+    """``destination`` of a case's ``library`` key, refused unless it is a
+    file named ``ltmcp_probe_*`` in ``lib``, or under ``lib/sub`` or
+    ``lib/cmp``, written as a relative path that never leaves them."""
+    path = PurePosixPath(destination)
+    if (
+        "\\" in destination
+        or path.is_absolute()
+        or PurePath(destination).is_absolute()
+        or any(part in ("", ".", "..") for part in destination.split("/"))
+        or (len(path.parts) > 1 and path.parts[0] not in PROBE_FOLDERS)
+        or not all(part.startswith(PROBE_PREFIX) for part in path.parts[1:-1])
+        or not path.name.startswith(PROBE_PREFIX)
+    ):
+        raise RecorderError(
+            f"{case_id}: library destination {destination!r} must be a file named "
+            f"{PROBE_PREFIX}* in lib, lib/sub or lib/cmp (a folder made for it is "
+            f"named {PROBE_PREFIX}* too)"
+        )
+    return path
+
+
+def leftover_probes(root: Path) -> list[Path]:
+    """Every file or folder named ``ltmcp_probe_*`` in the library ``root``:
+    what an earlier run that was stopped part way left behind."""
+    return sorted(path for path in root.rglob(f"{PROBE_PREFIX}*"))
+
+
+def library_writes(cases: Iterable[Case], root: Path | None) -> list[str]:
+    """Each file the ``library`` cases would write, by its full path, for
+    the person at the machine to confirm."""
+    shown = str(root) if root is not None else "<the build's library, not found>"
+    return [
+        f"{case.case_id}: {shown}{os.sep}{PurePath(destination)}"
+        for case in cases
+        for destination in case.library
+    ]
+
+
+@contextlib.contextmanager
+def probes_in_library(
+    case: Case, inputs: Path, root: Path | None
+) -> Iterator[dict[str, list[str]]]:
+    """Write ``case``'s probe files into the library ``root`` for the ``with``
+    block, and remove them when it ends, however it ends.
+
+    Nothing is written when any destination already exists. A file is
+    removed only while it still holds the bytes written; one that does not
+    is left and listed under ``left``. Folders made for a probe are removed
+    once empty. The record names each file as written in the case
+    (``sub/ltmcp_probe_a.lib``).
+    """
+    record: dict[str, list[str]] = {"written": [], "removed": [], "left": []}
+    if not case.library:
+        yield record
+        return
+    if root is None:
+        raise RecorderError(f"{case.case_id}: the build's library was not found")
+    plan = [
+        (
+            destination,
+            root.joinpath(*library_destination(case.case_id, destination).parts),
+            (inputs / name).read_bytes(),
+        )
+        for destination, name in case.library.items()
+    ]
+    present = [str(target) for _, target, _ in plan if target.exists() or target.is_symlink()]
+    if present:
+        raise RecorderError(
+            f"{case.case_id}: will not write over {', '.join(present)}; nothing was written"
+        )
+    written: list[tuple[str, Path, str]] = []
+    made: list[Path] = []
+    try:
+        for destination, target, data in plan:
+            missing = [
+                parent
+                for parent in reversed(target.parents)
+                if parent.is_relative_to(root) and parent != root and not parent.exists()
+            ]
+            for folder in missing:
+                folder.mkdir()
+                made.append(folder)
+            with target.open("xb") as handle:
+                written.append((destination, target, sha256_bytes(data)))
+                handle.write(data)
+            record["written"].append(destination)
+        yield record
+    finally:
+        for destination, target, digest in reversed(written):
+            try:
+                same = sha256_bytes(target.read_bytes()) == digest
+            except OSError:
+                same = False
+            if same:
+                target.unlink()
+                record["removed"].append(destination)
+            else:
+                record["left"].append(destination)
+        for folder in reversed(made):
+            with contextlib.suppress(OSError):
+                folder.rmdir()
 
 
 def _step(case_id: str, step: Mapping[str, str]) -> tuple[str, str]:
@@ -1942,6 +2072,7 @@ def record_build(
     timeout: float = 120.0,
     progress: Any = None,
     notice: Callable[[str], None] | None = None,
+    library_consent: Callable[[Sequence[str]], bool] | None = None,
 ) -> dict[str, Any]:
     """Record every applicable case on ``build`` into ``out / build.label``.
 
@@ -1952,6 +2083,12 @@ def record_build(
     from the list leaves no file behind. ``notice`` is told each update
     prompt a window case answered No, with what it said; a recording made
     past one is otherwise the same.
+
+    A case that writes the build's library (``Case.library``) runs only when
+    ``library_consent``, shown every file such cases would write, agrees;
+    otherwise those cases are left out and stay unrecorded. Before any runs,
+    a probe file an earlier run left in the library stops the recording, and
+    is named for the person at the machine to remove.
 
     The settings defaults of a recording are every default its cases' runs
     wrote back, the first value for a key standing (``merged_defaults``), on
@@ -1967,6 +2104,25 @@ def record_build(
         if case.applies_to(build)
         and (not only or any(fnmatch.fnmatch(case.case_id, pattern) for pattern in only))
     ]
+    writing = [case for case in selected if case.library]
+    if writing:
+        library_root = build.library_root
+        if library_consent is None or not library_consent(library_writes(writing, library_root)):
+            selected = [case for case in selected if not case.library]
+            if progress is not None:
+                progress(
+                    f"{build.label}: left out {len(writing)} case(s) that write the "
+                    "build's library, which were not agreed to"
+                )
+        else:
+            if library_root is None:
+                raise RecorderError(f"{build.label}: the build's library was not found")
+            leftover = leftover_probes(library_root)
+            if leftover:
+                raise RecorderError(
+                    f"{build.label}: an earlier recording left probe files in the "
+                    f"library; remove them and record again: {', '.join(map(str, leftover))}"
+                )
     # Ahead of anything being removed: a run refused here loses no recording.
     cleanup = work_root is None
     root = Path(tempfile.mkdtemp(prefix="ltspice-recording-")) if work_root is None else work_root
@@ -1996,7 +2152,15 @@ def record_build(
         for case in selected:
             if progress is not None:
                 progress(f"{build.label}: {case.case_id}")
-            result = run_case(build, case, inputs, root, timeout=timeout, desktop=desktop)
+            with probes_in_library(case, inputs, build.library_root) as probes:
+                result = run_case(build, case, inputs, root, timeout=timeout, desktop=desktop)
+            if case.library:
+                result.entry["library"] = {k: v for k, v in probes.items() if v}
+                if probes["left"] and notice is not None:
+                    notice(
+                        f"{build.label}: {case.case_id}: changed after it was written, so "
+                        f"left in the library: {', '.join(probes['left'])}"
+                    )
             for said in result.dismissed:
                 shown = "; ".join(line.strip() for line in said.splitlines() if line.strip())
                 if notice is not None:
@@ -2247,6 +2411,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--work-dir", type=Path, help="run cases here instead of a temp dir")
     parser.add_argument("--timeout", type=float, default=120.0, help="seconds per case")
     parser.add_argument(
+        "--write-library",
+        action="store_true",
+        help="agree to the cases that write probe files into each build's library "
+        "(each file is listed first, and removed after its case)",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="record into a temporary directory and compare with --out instead of writing it",
@@ -2260,6 +2430,19 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def tell(line: str) -> None:
         print(line, flush=True)
+
+    def consent(files: Sequence[str]) -> bool:
+        """The person at the machine agrees to each file written into a
+        library: by --write-library, or by answering at the prompt."""
+        print("These cases write a file into the build's library, and remove it after:")
+        for line in files:
+            print(f"  {line}")
+        if args.write_library:
+            return True
+        if not sys.stdin.isatty():
+            print("Not agreed (pass --write-library to agree); these cases are left out.")
+            return False
+        return input("Write these files? [y/N] ").strip().casefold() in ("y", "yes")
 
     status = 0
     for build in builds:
@@ -2278,6 +2461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 timeout=args.timeout,
                 progress=tell,
                 notice=tell,
+                library_consent=consent,
             )
             print(f"{build.label}: recorded {len(manifest['cases'])} cases")
             continue
@@ -2290,6 +2474,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 work_root=args.work_dir,
                 timeout=args.timeout,
                 notice=tell,
+                library_consent=consent,
             )
             differences = compare(
                 args.out / build.label, Path(scratch) / build.label, only=args.only

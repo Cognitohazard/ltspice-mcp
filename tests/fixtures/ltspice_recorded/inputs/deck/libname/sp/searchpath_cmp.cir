@@ -1,0 +1,9 @@
+* .include standard.bjt with a standard.bjt in the Library Search Path folder
+.include standard.bjt
+V1 vcc 0 5
+RC vcc c 1k
+RB vcc b 430k
+Q1 c b 0 2N3904
+.op
+.meas op ic FIND Ic(Q1)
+.end

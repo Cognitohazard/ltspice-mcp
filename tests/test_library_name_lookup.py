@@ -705,3 +705,16 @@ class TestReplies:
         assert "model-missing" not in rules
         assert rules["include-not-read"]["severity"] == "warning"
         assert "is beside it" in rules["include-not-read"]["evidence"]["reason"]
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_each_build_looks_for_a_bare_name_where_its_recording_shows(build: str):
+    """Waits for the recording of where each build looks for a name
+    (``deck-library-names``); until then every entry is empty, and a bare
+    name is read from beside its card only."""
+    behaviour = rec.CASES.behaviours["deck-library-names"]
+    if behaviour.pending:
+        pytest.skip(f"deck-library-names is not recorded yet: {behaviour.pending}")
+    library = ltspice_library_of(rec.launcher(build))
+    assert library is not None and library.build is not None
+    assert BARE_NAME_SEARCH[library.build] is not None, build

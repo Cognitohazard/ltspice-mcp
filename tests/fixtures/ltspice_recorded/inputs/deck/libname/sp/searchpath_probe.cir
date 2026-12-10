@@ -1,0 +1,7 @@
+* a bare .lib of a probe in lib/sub (1k) and in the Library Search Path folder (2k)
+.lib ltmcp_probe_h.lib
+I1 0 a 1m
+X1 a ltmcp_load
+.op
+.meas op va FIND V(a)
+.end
