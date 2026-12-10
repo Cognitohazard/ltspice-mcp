@@ -110,6 +110,7 @@ SIZE: dict[str, float] = {
     "legend_column": 0.3,
 }
 
+
 #: Plot height of each panel: equal for every panel of one chart.
 def panel_height(n_panels: int) -> int:
     """Plot-area height of each panel of a chart of ``n_panels``."""
@@ -178,7 +179,7 @@ class Roles:
     by: Literal["point", "signal"] = "point"
 
 
-def _numeric(value: Any) -> float | None:
+def numeric(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int | float):
@@ -205,7 +206,7 @@ def sweep_order(points: Sequence[Mapping[str, Any]]) -> tuple[str, list[int]] | 
     if len(differ) != 1:
         return None
     name = differ[0]
-    numbers = [_numeric(values.get(name)) if name in values else None for values in points]
+    numbers = [numeric(values.get(name)) if name in values else None for values in points]
     if any(number is None for number in numbers):
         return None
     if len(set(numbers)) != len(numbers):
@@ -300,7 +301,7 @@ def series_roles(series: Sequence[SeriesKey], palette: str = "auto") -> Roles:
 MINUS = "−"
 
 
-def _signed(text: str) -> str:
+def signed(text: str) -> str:
     """``text`` with its minus sign as U+2212, and no sign on a zero."""
     if text.startswith("-"):
         body = text[1:]
@@ -323,9 +324,7 @@ def linear_ticks(lo: float, hi: float, target: int = 5) -> list[float]:
 
 def _multiple_ticks(lo: float, hi: float, base: float, factors: Sequence[int]) -> list[float]:
     span = hi - lo
-    step = next(
-        (base * m for m in factors if span / (base * m) <= 8), base * factors[-1]
-    )
+    step = next((base * m for m in factors if span / (base * m) <= 8), base * factors[-1])
     first = math.ceil(lo / step - 1e-9)
     last = math.floor(hi / step + 1e-9)
     return [0.0 if k == 0 else k * step for k in range(first, last + 1)]
@@ -361,13 +360,12 @@ def tick_labels(ticks: Sequence[float], unit: str | None = None) -> tuple[list[s
     decimals = 6
     for d in range(7):
         if all(
-            abs(float(f"{t / scale:.{d}f}") * scale - t) <= 1e-9 * max(abs(t), step)
-            for t in ticks
+            abs(float(f"{t / scale:.{d}f}") * scale - t) <= 1e-9 * max(abs(t), step) for t in ticks
         ):
             decimals = d
             break
     suffix = "" if unit else prefix
-    labels = [_signed(f"{t / scale:.{decimals}f}") + (suffix if t else "") for t in ticks]
+    labels = [signed(f"{t / scale:.{decimals}f}") + (suffix if t else "") for t in ticks]
     return labels, prefix
 
 
@@ -391,10 +389,7 @@ def log_minor_ticks(lo: float, hi: float) -> list[float]:
     first = math.floor(math.log10(lo))
     last = math.ceil(math.log10(hi))
     return [
-        v
-        for k in range(first, last + 1)
-        for m in range(2, 10)
-        if lo <= (v := m * 10.0**k) <= hi
+        v for k in range(first, last + 1) for m in range(2, 10) if lo <= (v := m * 10.0**k) <= hi
     ]
 
 
@@ -403,7 +398,7 @@ def log_label(value: float) -> str:
     if value == 0 or not math.isfinite(value):
         return "0" if value == 0 else ""
     scale, prefix = si_prefix(abs(value))
-    return _signed(f"{value / scale:g}") + prefix
+    return signed(f"{value / scale:g}") + prefix
 
 
 def axis_title(name: str, unit: str | None, prefix: str = "") -> str:
@@ -431,7 +426,7 @@ def format_value(value: float, unit: str, digits: int) -> str:
     scale, prefix = si_prefix(abs(value))
     scaled = value / scale
     decimals = max(0, digits - 1 - math.floor(math.log10(abs(scaled)) + 1e-12))
-    return f"{_signed(_trimmed(f'{scaled:.{decimals}f}'))} {prefix}{unit}".rstrip()
+    return f"{signed(_trimmed(f'{scaled:.{decimals}f}'))} {prefix}{unit}".rstrip()
 
 
 def column_format(values: Sequence[float], unit: str, *, decimals: int | None = None):
@@ -441,11 +436,11 @@ def column_format(values: Sequence[float], unit: str, *, decimals: int | None = 
     finite = [abs(v) for v in values if math.isfinite(v)]
     if decimals is not None or not finite:
         fixed = 1 if decimals is None else decimals
-        return lambda v: _signed(f"{v:.{fixed}f}") + unit
+        return lambda v: signed(f"{v:.{fixed}f}") + unit
     top = max(finite)
     scale, prefix = si_prefix(top) if top else (1.0, "")
     places = max(0, 3 - math.floor(math.log10(top / scale) + 1e-12)) if top else 0
-    return lambda v: f"{_signed(f'{v / scale:.{places}f}')} {prefix}{unit}"
+    return lambda v: f"{signed(f'{v / scale:.{places}f}')} {prefix}{unit}"
 
 
 # ---------------------------------------------------------------------------
@@ -454,18 +449,106 @@ def column_format(values: Sequence[float], unit: str, *, decimals: int | None = 
 
 # Advance widths of DejaVu Sans, the widest face the static image falls back
 # to, in 1/2048 em: a width measured with it is never short of the face drawn.
-_ADVANCE = dict(
+_ADVANCE: dict[str, int] = dict(
     zip(
         " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`"
         "abcdefghijklmnopqrstuvwxyz{|}~",
         (
-            651, 821, 942, 1716, 1303, 1946, 1597, 563, 799, 799, 1024, 1716, 651, 739, 651,
-            690, 1303, 1303, 1303, 1303, 1303, 1303, 1303, 1303, 1303, 1303, 690, 690, 1716,
-            1716, 1716, 1087, 2048, 1401, 1405, 1430, 1577, 1294, 1178, 1587, 1540, 604, 604,
-            1343, 1141, 1767, 1532, 1612, 1235, 1612, 1423, 1300, 1251, 1499, 1401, 2025,
-            1403, 1251, 1403, 799, 690, 799, 1716, 1024, 1024, 1255, 1300, 1126, 1300, 1260,
-            721, 1300, 1298, 569, 569, 1186, 569, 1995, 1298, 1253, 1300, 1300, 842, 1067,
-            803, 1298, 1212, 1675, 1212, 1212, 1075, 1303, 690, 1303, 1716,
+            651,
+            821,
+            942,
+            1716,
+            1303,
+            1946,
+            1597,
+            563,
+            799,
+            799,
+            1024,
+            1716,
+            651,
+            739,
+            651,
+            690,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            1303,
+            690,
+            690,
+            1716,
+            1716,
+            1716,
+            1087,
+            2048,
+            1401,
+            1405,
+            1430,
+            1577,
+            1294,
+            1178,
+            1587,
+            1540,
+            604,
+            604,
+            1343,
+            1141,
+            1767,
+            1532,
+            1612,
+            1235,
+            1612,
+            1423,
+            1300,
+            1251,
+            1499,
+            1401,
+            2025,
+            1403,
+            1251,
+            1403,
+            799,
+            690,
+            799,
+            1716,
+            1024,
+            1024,
+            1255,
+            1300,
+            1126,
+            1300,
+            1260,
+            721,
+            1300,
+            1298,
+            569,
+            569,
+            1186,
+            569,
+            1995,
+            1298,
+            1253,
+            1300,
+            1300,
+            842,
+            1067,
+            803,
+            1298,
+            1212,
+            1675,
+            1212,
+            1212,
+            1075,
+            1303,
+            690,
+            1303,
+            1716,
         ),
         strict=True,
     )

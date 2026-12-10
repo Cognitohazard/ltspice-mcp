@@ -68,15 +68,17 @@ def point_identity(
     )
 
 
+def value_text(value: Any) -> str:
+    """One value as a label writes it: a number in its shortest general form
+    (``1e-07``), anything else as it is."""
+    return f"{value:g}" if isinstance(value, (int, float)) else f"{value}"
+
+
 def values_text(values: Mapping[str, Any]) -> str:
-    """``name=value`` for each of ``values``, joined by ``;``: a number in its
-    shortest general form (``1e-07``), anything else as it is. How a label
-    and a CSV's ``step_value`` column write a step's values or a case's
-    assignments."""
-    return ";".join(
-        f"{key}={value:g}" if isinstance(value, (int, float)) else f"{key}={value}"
-        for key, value in values.items()
-    )
+    """``name=value`` for each of ``values``, joined by ``;``, each value as
+    :func:`value_text` writes it. How a label and a CSV's ``step_value``
+    column write a step's values or a case's assignments."""
+    return ";".join(f"{key}={value_text(value)}" for key, value in values.items())
 
 
 #: Most assignments a label names. Past this many that differ among the cases
@@ -158,6 +160,28 @@ def point_label(
     elif step_index is not None:
         parts.append(f"step {step_index}")
     return f"{signal} [{';'.join(parts)}]" if parts else signal
+
+
+def legend_parts(
+    *,
+    run_index: int | None = None,
+    assignments: Mapping[str, Any] | None = None,
+    step_values: Mapping[str, Any] | None = None,
+    step_index: int | None = None,
+) -> list[str]:
+    """What a chart's legend writes of a point to tell it from the others
+    drawn, one part per quantity: ``iload 1m``, ``r 2154``, ``step 3``. It
+    takes what :func:`point_label` takes, except that a case its assignments
+    do not tell apart is named by its run index (``run 3``), since a chart
+    draws no case id. A chart joins the parts with ``; ``."""
+    parts: list[str] = []
+    if run_index is not None:
+        parts.append(f"run {run_index}")
+    for values in (assignments, step_values):
+        parts.extend(f"{key} {value_text(value)}" for key, value in (values or {}).items())
+    if not step_values and step_index is not None:
+        parts.append(f"step {step_index}")
+    return parts
 
 
 #: The ``steps`` a run row and a chart's ``cases[]`` carry.

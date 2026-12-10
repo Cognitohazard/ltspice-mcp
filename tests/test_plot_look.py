@@ -44,7 +44,6 @@ from tests import _ltspice_recorded as rec
 from tests.conftest import SyncApi
 from tests.test_plot_waveform import _ui_caps, _widget_spec
 
-
 _SVG = "{http://www.w3.org/2000/svg}"
 _FREQ = np.logspace(1, 7, 601)
 
@@ -68,7 +67,8 @@ _LOADS = {"100m": 500e3, "1m": 20e3, "30m": 200e3, "3m": 50e3, "10m": 100e3}
 def _write_ac(path: Path, traces: dict[str, np.ndarray]) -> None:
     from spicelib.raw.raw_write import RawWrite, Trace
 
-    writer = RawWrite(plot_name="AC Analysis")
+    # Fast access interleaves a complex axis wrongly in spicelib's writer.
+    writer = RawWrite(plot_name="AC Analysis", fastacces=False)
     writer.add_trace(
         Trace("frequency", _FREQ.astype(complex), whattype="frequency", numerical_type="complex")
     )
@@ -232,7 +232,9 @@ def _of_class(root: ET.Element, tag: str, cls: str) -> list[ET.Element]:
 
 
 def _roles(spec: dict[str, Any]) -> list[dict[str, Any]]:
-    return [series["role"] for panel in spec["panels"] for series in panel["series"]]
+    """Each series' role, from the first panel (the panels of a Bode pair draw
+    the same series)."""
+    return [series["role"] for series in spec["panels"][0]["series"]]
 
 
 def _legend_labels(spec: dict[str, Any]) -> list[str]:
@@ -253,8 +255,17 @@ def _chart_words(spec: dict[str, Any], root: ET.Element) -> list[str]:
 
 
 async def _analyze(state: SessionState, source: dict, recipe: dict) -> dict[str, Any]:
+    """analyze_results over ``source`` with ``recipe``, each row's value whole
+    (``include.fields`` naming it), as a mark row returns it."""
     reply = await handle_analyze_results(
-        AnalyzeResultsInput.model_validate({"sources": [source], "recipes": [recipe]}), state
+        AnalyzeResultsInput.model_validate(
+            {
+                "sources": [source],
+                "recipes": [recipe],
+                "include": {"fields": ["case_id", "assignments", "value"]},
+            }
+        ),
+        state,
     )
     assert reply.structured_content is not None
     return reply.structured_content
@@ -548,7 +559,9 @@ class TestStabilityMarks:
         assert len(data["marks"]) == 5
         for row in data["marks"]:
             assert row["key"] == "pm" and row["metric"] == "stability"
-            assert row["value"] == by_case[row["case_id"]]["value"]
+            said = by_case[row["case_id"]]["value"]
+            # Warnings are said once in the reply's observations.
+            assert row["value"] == {k: v for k, v in said.items() if k != "warnings"}
 
         spec = _blob(data)
         root = _svg(spec)
@@ -702,7 +715,8 @@ class TestStepMarks:
     ):
         raw = work_dir / "load_step.raw"
         _write_tran(raw, _T, {"V(out)": _LOAD_STEP})
-        mark = {**_STEP_MARK, "window": {"end": "11.5u"}}
+        # The level read at the end still moves by more than 0.1 % there.
+        mark = {**_STEP_MARK, "band_pct": 0.1, "window": {"end": "11.5u"}}
         data = await _plot(state_no_sim, path=str(raw), signals=["V(out)"], marks=[mark])
         assert {"key": "ld", "mark": "settling", "reason": "not_in_band_at_end"} in data[
             "marks_not_drawn"
@@ -823,7 +837,8 @@ class TestSteepEdge:
         def px(t: float) -> float:
             return x0 + (t - _T[0]) / (_T[-1] - _T[0]) * width
 
-        edge = [y for x, y in points if px(10e-6) - 1 <= x <= px(11e-6) + 1]
+        # The edge itself, up to the minimum at 11 us; the recovery after it rises.
+        edge = [y for x, y in points if px(10e-6) <= x <= px(11e-6)]
         assert len(edge) > 10
         # Pixel y grows downward: the falling edge never climbs back.
         assert all(b - a >= -0.5 for a, b in pairwise(edge))

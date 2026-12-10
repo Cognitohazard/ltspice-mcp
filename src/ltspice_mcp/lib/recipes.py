@@ -802,9 +802,24 @@ class PlotSpan(StrictModel):
 class PlotRecipe(VariableRecipe):
     metric: Literal["plot"]
     signals: list[str] = Field(min_length=1, max_length=32)
-    title: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=120)
     log_x: bool | None = None
     span: PlotSpan | None = None
+    palette: Literal["auto", "blue", "spectrum", "distinct"] = Field(
+        default="auto",
+        description=(
+            "Line colours, as plot_waveform's palette: auto, or blue, spectrum or "
+            "distinct when the user asks for those colours."
+        ),
+    )
+
+    @field_validator("palette", mode="before")
+    @classmethod
+    def _palette_named(cls, value: Any) -> Any:
+        allowed = ("auto", "blue", "spectrum", "distinct")
+        if value not in allowed:
+            raise ValueError(f"palette must be one of {', '.join(allowed)}")
+        return value
 
 
 Recipe: TypeAlias = Annotated[

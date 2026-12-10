@@ -2245,13 +2245,13 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        an.build_plot_file,
+        functools.partial(
+            an.build_plot_file, title=recipe.title, palette=recipe.palette
+        ),
         raw,
-        run.source.raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
         pending,
-        recipe.title or f"{run.source.raw.stem} — {analysis_type}",
     )
     return (
         {
@@ -2262,6 +2262,7 @@ async def _plot(
                 "bytes": None,
             },
             "series_count": facts["series_count"],
+            "palette": facts["palette"],
             **point_identity(
                 run.source,
                 steps[0][0] if len(steps) == 1 else None,

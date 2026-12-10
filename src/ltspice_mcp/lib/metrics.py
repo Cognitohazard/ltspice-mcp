@@ -51,7 +51,7 @@ from ltspice_mcp.lib.ac_analysis import (
     compute_resonances,
     compute_return_loss,
     compute_roll_off,
-    compute_stability_metrics,
+    compute_stability_metrics,  # noqa: TID251 - the stability recipe
     find_crossings_any_quantity,
     gain_at_frequencies,
     integrate_noise,
@@ -154,7 +154,7 @@ from ltspice_mcp.lib.signal_analysis import (
     THD_HARMONICS_CAP,
     BandOf,
     UnorderedAxisError,
-    analyze_disturbance_response,
+    analyze_disturbance_response,  # noqa: TID251 - the transient_response recipe
     analyze_edge,
     analyze_periodic,
     analyze_pulse_response,

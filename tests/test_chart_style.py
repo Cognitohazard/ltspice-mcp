@@ -9,9 +9,11 @@ colour is checked for each kind of chart it tells apart.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,6 +23,7 @@ import pytest
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import chart_style as cs
 from ltspice_mcp.lib.chart_style import SeriesKey, series_roles
+from tests._source_scan import PACKAGE
 
 _VECTORS = json.loads(
     (Path(__file__).parent / "fixtures" / "chart_ticks.json").read_text(encoding="utf-8")
@@ -108,9 +111,9 @@ class TestTokens:
         lightness = [_oklab(c)[0] for c in blue]
         # Light to dark on a light ground, dark to light on a dark one.
         direction = -1 if theme == "light" else 1
-        assert all(direction * (b - a) > 0 for a, b in zip(lightness, lightness[1:], strict=False))
+        assert all(direction * (b - a) > 0 for a, b in itertools.pairwise(lightness))
         five = [lightness[i] for i in _FIVE]
-        assert all(abs(b - a) >= 0.06 for a, b in zip(five, five[1:], strict=False))
+        assert all(abs(b - a) >= 0.06 for a, b in itertools.pairwise(five))
         hues = [_hue(blue[i]) for i in _FIVE]
         assert max(hues) - min(hues) <= 40
         lightest = blue[0] if theme == "light" else blue[-1]
@@ -124,9 +127,9 @@ class TestTokens:
         unwrapped = [hues[0]]
         for h in hues[1:]:
             unwrapped.append(h if h <= unwrapped[-1] + 1 else h - 360)
-        assert all(b < a for a, b in zip(unwrapped, unwrapped[1:], strict=False))
+        assert all(b < a for a, b in itertools.pairwise(unwrapped))
         five = [spectrum[i] for i in _FIVE]
-        assert all(_delta_e(a, b) >= 13 for a, b in zip(five, five[1:], strict=False))
+        assert all(_delta_e(a, b) >= 13 for a, b in itertools.pairwise(five))
         assert _delta_e(spectrum[0], spectrum[8]) >= 25
 
     def test_font_stacks(self):
@@ -148,7 +151,9 @@ class TestTicks:
         assert prefix == "µ"
         assert len(set(labels)) == len(labels)
         for tick, label in zip(ticks, labels, strict=True):
-            assert float(label.replace("−", "-")) * 1e-6 == pytest.approx(tick, rel=1e-9, abs=1e-18)
+            assert float(label.replace("−", "-")) * 1e-6 == pytest.approx(
+                tick, rel=1e-9, abs=1e-18
+            )
 
     @pytest.mark.parametrize("vector", _VECTORS["log"], ids=lambda v: v["about"])
     def test_log_labels(self, vector: dict):
@@ -307,7 +312,9 @@ class TestSeriesRoles:
         assert 'palette="auto"' in message
 
     def test_an_unknown_palette_is_refused_with_the_four(self):
-        with pytest.raises(ResultError, match="palette must be one of auto, blue, spectrum, distinct"):
+        with pytest.raises(
+            ResultError, match="palette must be one of auto, blue, spectrum, distinct"
+        ):
             series_roles(_points("r", ["1", "2"]), "rainbow")
 
 
@@ -326,3 +333,12 @@ class TestText:
         assert cs.format_value(1.98e-6, "s", 4) == "1.98 µs"
         fmt = cs.column_format([44.2e3, 271.7e3], "Hz")
         assert [fmt(v) for v in (44.2e3, 271.7e3)] == ["44.2 kHz", "271.7 kHz"]
+
+
+class TestOneSourceOfColour:
+    @pytest.mark.parametrize("module", ["lib/plot_html.py", "lib/plot_svg.py"])
+    def test_a_renderer_keeps_no_colour_of_its_own(self, module: str):
+        # Every colour comes from chart_style's tokens, so the renderings and
+        # the themes cannot drift apart.
+        source = (PACKAGE / module).read_text(encoding="utf-8")
+        assert not re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", source)
