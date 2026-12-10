@@ -646,16 +646,20 @@ def test_a_placement_that_describes_this_calls_outcome_is_never_shortened():
 
 
 @pytest.mark.asyncio
-async def test_a_receipt_over_its_target_names_only_the_lists_its_own_cut_names(
+async def test_a_receipt_over_its_target_names_every_list_cut_by_its_pointer(
     state_with_sim: SessionState, grid_deck: Path
 ):
-    """The note that a reply missed its target names the lists the reply's own
-    ``cut`` names, not those its attached analysis cut."""
+    """The note that a reply missed its target names every list cut, the
+    receipt's own and its attached analysis's, each by its pointer in the
+    reply."""
     receipt = await _grid_receipt(state_with_sim, grid_deck, 64, 600)
     data = await _jobs(state_with_sim, action="status", job_id=receipt["job_id"], budget=600)
 
     (note,) = _observations(data, "budget_not_met")
     assert note["detail"].endswith(
-        "Cut: /runs/items holds 1 of 64. runs_not_shown, which is never cut, is part of "
-        "what the target could not hold."
+        "Cut: /runs/items holds 1 of 64; /analysis/result/results/v_100u/values holds 1 "
+        "of 64; /analysis/result/results/v_500u/values holds 1 of 64; "
+        "/analysis/result/results/v_900u/values holds 1 of 64; "
+        "/analysis/result/source_hashes holds 1 of 64. runs_not_shown, which is never "
+        "cut, is part of what the target could not hold."
     ), note["detail"]

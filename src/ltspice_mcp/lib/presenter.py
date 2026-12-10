@@ -518,10 +518,12 @@ def _fit(
     current = whole(keep)
     if current <= target:
         return keep
-    # Over the target with every list at one entry, no count of any list
-    # fits: each list is only held at one entry, with no search, so a reply
-    # of many answers is sized once per list rather than once per step.
-    hopeless = whole({p: min(1, count) for p, count in keep.items()}) > target
+    # Over the target with every list at one entry, before the fields sized
+    # apart (which can shrink as entries are kept, while the rest only
+    # grows), no count of any list fits: each list is only held at one
+    # entry, with no search, so a reply of many answers is sized once per
+    # list rather than once per step.
+    hopeless = bare({p: min(1, count) for p, count in keep.items()}) > target
     settled: set[str] = set()
     while True:
         open_lists = [
