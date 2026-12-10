@@ -505,17 +505,17 @@ def test_a_store_held_over_its_limit_says_so_once_per_sweep_interval(
     assert len(events) == 1
 
 
-def test_a_file_that_could_not_be_stamped_is_said_not_checked(tmp_path: Path):
+def test_a_file_that_could_not_be_stamped_is_said_not_checked():
     """Guards against a page calling a source unchanged when its stamp could
-    not be read when the answer was computed, so nothing was compared."""
-    folder = tmp_path / "not_a_file"
-    folder.mkdir()
-    stamps = stamp_sources([folder])
-    assert [path for path, *_ in stamps] == [str(folder)]
+    not be read when the answer was computed, so nothing was compared. The
+    null device is neither a file nor a folder on any platform."""
+    device = os.devnull
+    stamps = stamp_sources([device])
+    assert [path for path, *_ in stamps] == [device]
     fields = source_fields(check_stamps(stamps), "Send it again.")
     assert "source_changed" not in fields
     assert fields["source_not_checked"]["reason"] == "unreadable"
-    assert str(folder) in fields["source_not_checked"]["detail"]
+    assert device in fields["source_not_checked"]["detail"]
     assert fields["source_not_checked"]["detail"].endswith("Send it again.")
 
 

@@ -519,19 +519,36 @@ def _fit(
     current = whole(keep)
     if current <= target:
         return keep
-    # Over the target with every list at the least the search would cut it
-    # to (one entry, or whole where a cut makes the reply no shorter), before
-    # the fields sized apart (which can shrink as entries are kept, while the
-    # rest only grows), no count of any list fits: each list is only held at
-    # one entry, with no search, so a reply of many answers is sized once
-    # per list rather than once per step.
-    floor, least = dict(keep), bare(keep)
-    for pointer, count in keep.items():
-        if count > 1:
-            size = bare({**floor, pointer: 1})
-            if size < least:
-                floor[pointer], least = 1, size
-    hopeless = least > target
+    # Over the target with every list at one entry, before the fields sized
+    # apart (which can shrink as entries are kept, while the rest only grows),
+    # no count of any list is searched: each list is only held at one entry
+    # where that shortens the reply, so a reply of many answers is sized once
+    # per list rather than once per step. A short list's cut can lengthen the
+    # reply, so the lists as held then can fit after all: the search runs
+    # from the start.
+    first = dict(keep)
+    if bare({pointer: min(count, 1) for pointer, count in keep.items()}) > target:
+        held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True)
+        if bare(held) > target:
+            return held
+    return _cut_lists(sources, first, current, target, bare, whole, apart, reserve, False)
+
+
+def _cut_lists(
+    sources: Mapping[str, list[Any]],
+    keep: dict[str, int],
+    current: int,
+    target: int,
+    bare: Callable[[Mapping[str, int]], int],
+    whole: Callable[[Mapping[str, int]], int],
+    apart: Mapping[str, int],
+    reserve: int,
+    hopeless: bool,
+) -> dict[str, int]:
+    """The cut :func:`_fit` describes, from ``keep`` (sized ``current``);
+    ``hopeless`` holds each list at one entry, where that shortens the reply,
+    with no search."""
+    keep = dict(keep)
     settled: set[str] = set()
     while True:
         open_lists = [
@@ -580,6 +597,8 @@ def _fit(
         size = whole({**keep, largest: 1})
         if size < current:
             keep[largest], current = 1, size
+
+
 
 
 def _largest(fits: Callable[[int], bool], most: int) -> int | None:
