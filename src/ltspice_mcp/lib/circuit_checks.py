@@ -725,20 +725,24 @@ class CircuitChecks:
         """Check one case's staged deck, with the includes it reads, and add
         each finding it has that the circuit's deck has not, naming the cases
         it holds for; a finding of the circuit's deck it lacks is noted for
-        :meth:`settle`."""
+        :meth:`settle`. Two findings are one fact when they name the same
+        rule, line and nodes (:func:`_fact`): a case's card can name another
+        model or value at the same place."""
         if self.deck is None:
             return
         rows, not_read = self.deck.rows(text, includes)
         for name, line in not_read.items():
             self.not_read.setdefault(name, line)
+        facts = {_fact(one) for one in rows}
+        base = {_fact(held) for held in self.base}
         for index, held in enumerate(self.base):
-            if _without_cases(held) not in rows:
+            if _fact(held) not in facts:
                 self.lacking.setdefault(index, []).append(case_id)
         for one in rows:
-            if any(_without_cases(held) == one for held in self.base):
+            if _fact(one) in base:
                 continue
             for held in self.findings:
-                if _same_but_cases(held, one):
+                if "cases" in held["evidence"] and _fact(held) == _fact(one):
                     held["evidence"]["cases"].append(case_id)
                     break
             else:
@@ -761,34 +765,36 @@ class CircuitChecks:
         self.lacking = {}
 
 
-def _without_cases(one: dict[str, Any]) -> dict[str, Any]:
-    """``one`` without the cases it names."""
-    if "cases" not in one.get("evidence", {}):
-        return one
-    evidence = {key: value for key, value in one["evidence"].items() if key != "cases"}
-    return {**one, "evidence": evidence}
+def _fact(one: Mapping[str, Any]) -> tuple[Any, ...]:
+    """What makes a deck finding one fact across the cases of a run: its
+    rule, its line (of the deck, or of a sheet's export) and its nodes."""
+    evidence = one.get("evidence", {})
+    line = one.get("at", {}).get("line", evidence.get("export_line"))
+    return (one["rule_id"], line, tuple(_nodes_of({"evidence": evidence})))
 
 
-def connectivity_of(text: str) -> tuple[tuple[str, str], ...]:
+def connectivity_of(
+    text: str, copies: Mapping[str, str] | None = None
+) -> tuple[tuple[str, str], ...]:
     """What of a deck a variation can change that can change what the deck
     checks find: each instance's model token (for an ``X`` instance it names
     the subcircuit, and so which ports reach ground) and each ``.include`` or
     ``.lib`` card. A case whose deck differs from its circuit's here is
     checked on its own (:meth:`CircuitChecks.add_case`); a value or a
-    parameter changes no node and no card that joins them."""
+    parameter changes no node and no card that joins them. ``copies`` maps
+    the file name of each include a case copied to the name of the file it
+    copies, so a card pointed at the copy reads as the card it was: what the
+    copy holds is compared on its own."""
     read: list[tuple[str, str]] = []
     for card in lex_deck(text).cards:
         if card.kind == "instance" and (line := read_instance(card)) is not None:
             read.append((line.ref.casefold(), (line.model or "").casefold()))
         elif card.kind == "directive" and directive_head(card)[:4] in (".inc", ".lib"):
-            read.append(("", card_as_written(card)))
+            written = card_as_written(card)
+            for copy, origin in (copies or {}).items():
+                written = written.replace(copy, origin)
+            read.append(("", written))
     return tuple(read)
-
-
-def _same_but_cases(held: dict[str, Any], one: dict[str, Any]) -> bool:
-    """Whether ``held``, a finding of some cases only, is ``one`` but for the
-    cases it names."""
-    return "cases" in held["evidence"] and _without_cases(held) == one
 
 
 def run_checks(

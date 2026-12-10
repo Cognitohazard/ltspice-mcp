@@ -808,6 +808,98 @@ async def test_a_value_variation_checks_the_deck_once(
     assert "circuit_checks" not in data
 
 
+async def test_a_value_variation_in_an_include_checks_the_deck_once(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Each case reads its own copy of the include whose parameter it
+    varies; the copy connects as the staged include does, so the deck is
+    checked once."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    (project_dir / "p.inc").write_text(".param rv=1k\n", encoding="utf-8")
+    deck = project_dir / "d.cir"
+    deck.write_text(
+        "* d\n.include p.inc\nV1 in 0 1\nR1 in 0 {rv}\n.op\n.end\n", encoding="utf-8"
+    )
+    calls: list[int] = []
+    deck_findings = circuit_checks.deck_findings
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return deck_findings(*args, **kwargs)
+
+    monkeypatch.setattr(circuit_checks, "deck_findings", counted)
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"rv": ["1k", "2k", "3k"]}}]
+    )
+    assert len(data["runs"]["items"]) == 3
+    assert len(calls) == 1
+    assert "circuit_checks" not in data
+
+
+_TWO_GROUNDED = """\
+* a dangling node through either subcircuit
+V1 in 0 1
+R1 in 0 1k
+X1 in d s1
+.subckt s1 a b
+Ra a 0 1k
+Rb b 0 1k
+.ends
+.subckt s2 a b
+Ra a 0 2k
+Rb b 0 2k
+.ends
+.op
+.end
+"""
+
+
+async def test_a_finding_every_case_has_is_one_finding_whatever_card_names_it(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Swapping the subcircuit X1 calls changes the card that names node d,
+    not the fact: d dangles in every case, so it is one finding that names
+    no case."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "grounded.cir"
+    deck.write_text(_TWO_GROUNDED, encoding="utf-8")
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X1@model": ["s1", "s2"]}}]
+    )
+    (finding,) = data["circuit_checks"]["findings"]
+    assert finding["rule_id"] == "dangling_node"
+    assert finding["evidence"]["node"] == "d"
+    assert "cases" not in finding["evidence"]
+
+
+async def test_a_finding_some_cases_have_is_one_finding_naming_them_whatever_card_names_it(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The circuit's deck calls s1, which grounds node d; the two cases call
+    s2 and s3, which do not: one floating net names both cases, though each
+    case's card names another subcircuit."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "grounded.cir"
+    deck.write_text(
+        "* a floating net through two subcircuits\nX1 d s1\nR5 d e 1k\nC5 e 0 1n\n"
+        ".subckt s1 b\nRb b 0 1k\n.ends\n.subckt s2 b\nCb b 0 1n\n.ends\n"
+        ".subckt s3 b\nCb b 0 2n\n.ends\n.op\n.end\n",
+        encoding="utf-8",
+    )
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X1@model": ["s2", "s3"]}}]
+    )
+    (finding,) = data["circuit_checks"]["findings"]
+    assert finding["rule_id"] == "floating_net"
+    assert finding["evidence"]["nodes"] == ["d", "e"]
+    assert sorted(finding["evidence"]["cases"]) == sorted(
+        row["case_id"] for row in data["runs"]["items"]
+    )
+
+
 # ---------------------------------------------------------------------------
 # Every delivery, every door, every later read
 # ---------------------------------------------------------------------------

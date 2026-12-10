@@ -1321,7 +1321,8 @@ async def _prepare_circuit(
                 if (
                     native is not None
                     or case_includes is not None
-                    or await asyncio.to_thread(connectivity_of, variant.text) != base_connectivity
+                    or await asyncio.to_thread(connectivity_of, variant.text, _copy_names(variant))
+                    != base_connectivity
                 ):
                     await asyncio.to_thread(
                         checks.add_case,
@@ -1455,13 +1456,14 @@ def _case_includes(staged: Any, variant: Any) -> list[tuple[Path, str, str]] | N
     each copy in the place of the file it copies; None when what the case
     reads connects as the staged includes do. Blocking."""
     copies = {origin: copy for copy, origin in variant.copied_from}
+    names = _copy_names(variant)
     read = [
         (included, copy.read_bytes().decode(included.codec) if copy is not None else None)
         for included in staged.includes
         for copy in [copies.get(included.staged_path.resolve())]
     ]
     if all(
-        text is None or connectivity_of(text) == connectivity_of(included.text)
+        text is None or connectivity_of(text, names) == connectivity_of(included.text)
         for included, text in read
     ):
         return None
@@ -1469,6 +1471,12 @@ def _case_includes(staged: Any, variant: Any) -> list[tuple[Path, str, str]] | N
         (included.staged_path, included.text if text is None else text, included.codec)
         for included, text in read
     ]
+
+
+def _copy_names(variant: Any) -> dict[str, str]:
+    """The file name of each include the case copied, to the name of the
+    staged file it copies (``connectivity_of``)."""
+    return {copy.name: origin.name for copy, origin in variant.copied_from}
 
 
 def _run_checks(
