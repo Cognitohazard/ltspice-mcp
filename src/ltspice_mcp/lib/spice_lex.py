@@ -1315,6 +1315,36 @@ def lex(netlist_text: str, *, title: bool = False) -> LexResult:
     return LexResult(cards=cards, warnings=warnings)
 
 
+def subckt_block_texts(text: str) -> list[tuple[str | None, str]]:
+    """The outermost ``.SUBCKT`` blocks of a library's ``text``, from the
+    opener's line to its ``.ENDS`` line, each with its name as definitions
+    are keyed (None where the opener names none): what a reader that needs a
+    few definitions of a large library lexes, where :func:`lex` of the whole
+    file would take seconds. A line opens or closes a block as :func:`lex`
+    reads it, and none does inside an opaque region (``.control``)."""
+    blocks: list[tuple[str | None, list[str]]] = []
+    depth = 0
+    open_region: str | None = None
+    for raw_line in text.splitlines(keepends=True):
+        stripped = raw_line.lstrip()
+        head = _line_directive_head(stripped)
+        if open_region is not None:
+            if head == _OPAQUE_REGIONS[open_region]:
+                open_region = None
+        elif head in _OPAQUE_REGIONS:
+            open_region = head
+        elif head == ".subckt":
+            if depth == 0:
+                name = _extract_subckt_name(stripped.rstrip())
+                blocks.append((name.casefold() if name else None, []))
+            depth += 1
+        if depth:
+            blocks[-1][1].append(raw_line)
+        if open_region is None and head == ".ends" and depth:
+            depth -= 1
+    return [(name, "".join(lines)) for name, lines in blocks]
+
+
 def _read_cards(cards: list[SpiceCard], *, title: bool) -> list[SpiceCard]:
     """The cards a simulator reads of ``lex``'s cards: not the title, which
     ``cards`` opens with when ``title``, nor a card after a top-level ``.END``.

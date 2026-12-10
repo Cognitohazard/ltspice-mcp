@@ -37,6 +37,7 @@ from ltspice_mcp.lib.spice_lex import (
     SubcktDefinitions,
     directive_head,
     lex,
+    subckt_block_texts,
     subckt_definitions,
     tokenize_body,
     unreadable_cards,
@@ -1249,17 +1250,24 @@ def _definitions_read(
     simulator that reads the file in its place reads them, so a reader that
     keeps the first or the last of two definitions takes the one it would;
     an include no card of the deck names (one an include names) stands after
-    the deck."""
+    the deck. Only the definitions the deck calls are taken, and those they
+    call: a model library can define thousands the deck never reads."""
+    blocks = [(path.name, subckt_block_texts(text)) for path, text, _codec in includes]
+    called = _called(cards)
+    taken: dict[tuple[int, int], list[SpiceCard]] = {}
+    grown = True
+    while grown:
+        grown = False
+        for file_at, (_file, defined) in enumerate(blocks):
+            for block_at, (name, block) in enumerate(defined):
+                if (file_at, block_at) in taken or (name is not None and name not in called):
+                    continue
+                taken[file_at, block_at] = lexed = lex(block).cards
+                called |= _called(lexed)
+                grown = True
     pending = [
-        (
-            path.name,
-            [
-                card
-                for card in lex(text).cards
-                if card.kind in ("subckt", "ends") or card.scope
-            ],
-        )
-        for path, text, _codec in includes
+        (file, [card for block_at in range(len(defined)) for card in taken.get((file_at, block_at), [])])
+        for file_at, (file, defined) in enumerate(blocks)
     ]
     ordered: list[SpiceCard] = []
     for card in cards:
@@ -1272,6 +1280,16 @@ def _definitions_read(
     every, found = _cards_read(ordered, reader)
     own = {id(card) for card in cards}
     return _DefinitionsRead([card for card in every if id(card) in own], every, found)
+
+
+def _called(cards: Iterable[SpiceCard]) -> set[str]:
+    """The model token of every instance card of ``cards``, as definitions
+    are keyed: each subcircuit they may call."""
+    return {
+        line.model.casefold()
+        for card in cards
+        if card.kind == "instance" and (line := read_instance(card)) is not None and line.model
+    }
 
 
 def _included_name(card: SpiceCard) -> str | None:

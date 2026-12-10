@@ -2053,3 +2053,46 @@ def test_a_directive_is_named_the_same_whether_or_not_it_can_be_split(
         tokenize_body(unread.body)
 
     assert directive_head(unread) == directive_head(read)
+
+
+class TestSubcktBlockTexts:
+    """A library's outermost ``.SUBCKT`` blocks, found line by line as the
+    lexer reads lines, so a reader lexes only the definitions it takes."""
+
+    def test_each_outermost_block_with_its_name(self):
+        from ltspice_mcp.lib.spice_lex import subckt_block_texts
+
+        text = (
+            "* lib\n.model d1 D\n.SUBCKT Outer a b\n.subckt inner p\nR1 p 0 1\n.ends inner\n"
+            "X1 a b inner\n+ extra=1\n.ENDS Outer\nR9 x 0 1\n.subckt two q\nC1 q 0 1n\n.ends\n"
+        )
+        assert subckt_block_texts(text) == [
+            (
+                "outer",
+                ".SUBCKT Outer a b\n.subckt inner p\nR1 p 0 1\n.ends inner\n"
+                "X1 a b inner\n+ extra=1\n.ENDS Outer\n",
+            ),
+            ("two", ".subckt two q\nC1 q 0 1n\n.ends\n"),
+        ]
+
+    def test_a_control_block_opens_no_definition(self):
+        from ltspice_mcp.lib.spice_lex import subckt_block_texts
+
+        text = ".control\n.subckt fake p\n.endc\n.subckt real p\nR1 p 0 1\n.ends\n"
+        assert subckt_block_texts(text) == [("real", ".subckt real p\nR1 p 0 1\n.ends\n")]
+
+    def test_the_blocks_lex_as_the_whole_text_lexes_them(self):
+        from ltspice_mcp.lib.spice_lex import lex, subckt_block_texts
+
+        text = ".subckt a p q\nR1 p q 1k\n+ tc=1\n.ends\n* between\n.subckt b p\nX1 p a\n.ends b\n"
+        whole = [
+            (card.kind, card.body)
+            for card in lex(text).cards
+            if card.kind in ("subckt", "ends") or card.scope
+        ]
+        parts = [
+            (card.kind, card.body)
+            for _name, block in subckt_block_texts(text)
+            for card in lex(block).cards
+        ]
+        assert parts == whole
