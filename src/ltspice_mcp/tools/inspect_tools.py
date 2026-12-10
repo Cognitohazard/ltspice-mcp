@@ -1121,7 +1121,7 @@ def _whole_pair(primary: Sequence[Any], secondary: Sequence[Any]) -> dict[str, A
 #: repeat its total, its returned count, and (where one exists) its truncation
 #: flag. Declared beside the handlers that emit them so a collector recomputing
 #: those counters cannot drift from what a page actually carries.
-COLLECTION_COUNTERS: dict[str, tuple[str, str, str | None]] = {
+COLLECTION_COUNTERS: dict[str, tuple[str | None, str, str | None]] = {
     "symbols": ("total", "returned", None),
     "members": ("total_members", "returned", None),
     "pins": ("total_pins", "returned", None),
@@ -1131,6 +1131,9 @@ COLLECTION_COUNTERS: dict[str, tuple[str, str, str | None]] = {
     "results": ("total", "returned", None),
     "docs": ("total", "returned", None),
     "sections": ("total", "returned", None),
+    # A lookup's total counts every branch matched, beyond its limit: a cut
+    # of the matches changes only what was sent.
+    "matches": (None, "returned", None),
 }
 
 
@@ -2211,7 +2214,7 @@ def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
         )
     elif total > len(matches):
         data["hint"] = (
-            f"{total} branches matched; the {len(matches)} closest are shown. "
+            f"{total} branches matched; 'limit' took the {len(matches)} closest. "
             "Raise 'limit' or narrow the query."
         )
     return {"data": data}
@@ -3660,7 +3663,8 @@ def _old_page_fields(
         counters = COLLECTION_COUNTERS.get(name)
         if counters is not None:
             total, returned, truncated = counters
-            data[total] = held.total
+            if total is not None:
+                data[total] = held.total
             data[returned] = held.returned
             if truncated is not None:
                 data[truncated] = held.left_out
