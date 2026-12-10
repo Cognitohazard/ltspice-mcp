@@ -76,6 +76,7 @@ from ltspice_mcp.lib.presenter import (
     join_pointer,
     not_sent,
     resolve_pointer,
+    say_where_the_rest_is,
     split_pointer,
     stamp_sources,
     stored_cursor,
@@ -3828,20 +3829,14 @@ _PAGED = ("/per_run/items", "/missing_cases/items", "/fail_cases/items")
 
 _THINNED_WARNING = (
     "Inline series thinned to {shown} of {total} points per signal, keeping each "
-    "bucket's minimum and maximum, to fit the reply. analyze_results with "
-    "budget {whole} sends every point, and format 'csv' writes every sample to a file."
+    "bucket's minimum and maximum, to fit the reply."
 )
 
-
-def _say_how_to_read_fail_cases(entry: ListCut) -> str | None:
-    """What a cut ``spec.fail_cases`` says beside its counts: the call that
-    reads the rest, or why none does."""
-    if not entry.left_out:
-        return None
-    if entry.next is None:
-        # Cut with no cursor: the answer was not kept.
-        return not_sent({"failing cases": entry.after}, kept=False)
-    return f"{entry.after} more failing case(s); read them with {PAGE_CALL}."
+#: Where every point of a thinned series is: the ``rest`` of its cut entry.
+_THINNED_REST = (
+    "analyze_results with budget {whole} sends every point, and format 'csv' writes "
+    "every sample to a file."
+)
 
 
 def answer_caps(
@@ -3941,20 +3936,27 @@ def say_what_was_cut(
                 if isinstance(page, dict):
                     page = _owned(reply, holder)
                     page["returned"] = entry.returned
-                    if pointer.endswith("/fail_cases/items"):
-                        said = _say_how_to_read_fail_cases(entry)
-                        if said:
-                            page["hint"] = said
-                        else:
-                            page.pop("hint", None)
-                    elif entry.left_out and entry.next is None:
-                        page["hint"] = not_sent({"entries": entry.after}, kept=False)
+                    fail_cases = pointer.endswith("/fail_cases/items")
+                    if fail_cases:
+                        page.pop("hint", None)
+                    if entry.left_out and entry.next is None:
+                        # Cut with no cursor: the answer was not kept.
+                        name = "failing cases" if fail_cases else "entries"
+                        rest = not_sent({name: entry.after}, kept=False)
+                        say_where_the_rest_is(reply, pointer, entry, rest)
+                    elif fail_cases and entry.left_out:
+                        page["hint"] = (
+                            f"{entry.after} more failing case(s); read them with {PAGE_CALL}."
+                        )
             elif keys[-2:-1] == ["value"] and keys[-1] in _SERIES_KEYS:
-                # A series thinned: said once on its recipe.
+                # A series thinned: what was done said once on its recipe, and
+                # where every point is on its cut entry.
+                if entry.next is None:
+                    say_where_the_rest_is(
+                        reply, pointer, entry, _THINNED_REST.format(whole=whole_size())
+                    )
                 recipe = _owned(reply, join_pointer(keys[:2]))
-                said = _THINNED_WARNING.format(
-                    shown=entry.returned, total=entry.total, whole=whole_size()
-                )
+                said = _THINNED_WARNING.format(shown=entry.returned, total=entry.total)
                 warnings = list(recipe.get("warnings", []))
                 if not any(text.startswith("Inline series thinned") for text in warnings):
                     recipe["warnings"] = [*warnings, said]

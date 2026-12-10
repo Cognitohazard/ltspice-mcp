@@ -48,7 +48,13 @@ from ltspice_mcp.lib.log_types import given_no_value
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.pagination import page_of
 from ltspice_mcp.lib.points import STEPS_SCHEMA, steps_shown
-from ltspice_mcp.lib.presenter import Answer, ListCut, Record, record_cursor
+from ltspice_mcp.lib.presenter import (
+    Answer,
+    ListCut,
+    Record,
+    record_cursor,
+    say_where_the_rest_is,
+)
 from ltspice_mcp.lib.projection import (
     absent_path_warnings,
     keep_plan,
@@ -957,19 +963,22 @@ def _say_where_the_runs_are(
             runs["returned"] = entry.returned
             if entry.next is None:
                 return
-            said = [_the_rest_of_the_rows(entry, job_id, stored)]
+            said: list[str] = []
             if job_id is None:
                 # Rows with no job are stored, and no page reader reads a
                 # stored receipt: the stored file is the way to them.
-                runs["hint"] = said[0]
-                reply["cut"][RUN_ROWS].pop("next", None)
+                rest = _the_rest_of_the_rows(entry, job_id, stored)
+                say_where_the_rest_is(reply, RUN_ROWS, entry, rest)
+            else:
+                said.append(_the_rest_of_the_rows(entry, job_id, stored))
             left_out = facts.not_shown(entry.offset + entry.returned, record, statuses=statuses)
             if left_out:
                 reply["runs_not_shown"] = left_out
             hint = reply.get("hint")
             if isinstance(hint, str) and hint:
                 said.append(hint)
-            reply["hint"] = " ".join(said)
+            if said:
+                reply["hint"] = " ".join(said)
 
         checks = _say_which_findings_are_left_out(_answer, kept=job_id is not None)
 
@@ -1025,10 +1034,6 @@ class _FindingsLeftOut:
         entry = cut.get(CHECK_ROWS)
         if entry is None:
             return
-        if not self.kept:
-            # No record holds them, and no call reads a stored receipt: the
-            # rest is named below.
-            reply["cut"][CHECK_ROWS].pop("next", None)
         shown = entry.offset + entry.returned
         left_out = entry.total - shown
         if left_out <= 0:
@@ -1036,6 +1041,11 @@ class _FindingsLeftOut:
         reply["circuit_checks"]["not_shown"] = {
             "counts": self._counts(self.findings[shown:])
         }
+        if not self.kept:
+            # No record holds them, and no call reads a stored receipt: the
+            # cut entry says where they are.
+            say_where_the_rest_is(reply, CHECK_ROWS, entry, self._said(left_out, entry.total))
+            return
         hint = reply.get("hint")
         if isinstance(hint, str) and PAGE_CALL in hint:
             # The run rows' sentence names the page call: a hint names it once.

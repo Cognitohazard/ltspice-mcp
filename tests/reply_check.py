@@ -208,18 +208,19 @@ def _own_sayings(nodes: typing.Iterable[dict], key: str) -> Iterator[str]:
 
 def cut_entries_without_a_way_on(
     value: typing.Any, path: tuple = (), around: tuple[dict, ...] = ()
-) -> Iterator[tuple]:
+) -> Iterator[tuple[tuple, str]]:
     """Every ``cut`` entry that leaves entries out after the ones it holds
-    and gives no way to read them, with its path.
+    and gives no way to read them, or says where they are twice, with its
+    path and what it lacks.
 
     An entry with a ``next`` is read on with the page call, so a hint must
-    name that call. An entry without one has no page to read: its answer's
-    ``stored_answer`` says why no copy was kept, or a hint or a warning other
-    than the page-call sentence says where the rest is (a series thinned to
-    fit names the call that sends every point; a receipt with no job names
-    where its runs are). The page-call sentence does not count for such an
-    entry: it asks for a ``next`` the entry does not have. Either text may
-    sit in the object that holds ``cut``, inside it, or around it.
+    name that call. An entry without one has no page to read: it says where
+    the rest is in its own ``rest`` (a series thinned to fit names the call
+    that sends every point; a receipt with no job names its stored file), or
+    its answer's ``stored_answer`` says why no copy was kept. A hint or a
+    warning elsewhere does not stand in for either, and none repeats an
+    entry's ``rest``. A hint may sit in the object that holds ``cut``,
+    inside it, or around it.
 
     Design principle "Every check reports what's not covered" (``docs/DESIGN.md``):
     a list cut short says how to read the rest.
@@ -234,15 +235,21 @@ def cut_entries_without_a_way_on(
                 value["stored_answer"].get("not_kept")
             )
             for pointer, entry in cut.items():
-                if not isinstance(entry, dict) or entry.get("offset", 0) + entry.get(
-                    "returned", 0
-                ) >= entry.get("total", 0):
+                if not isinstance(entry, dict):
+                    continue
+                rest = entry.get("rest")
+                if isinstance(rest, str) and any(rest in text for text in said):
+                    yield (*path, "cut", pointer), "its rest is said again in a hint or a warning"
+                if entry.get("offset", 0) + entry.get("returned", 0) >= entry.get("total", 0):
                     continue
                 if entry.get("next"):
                     if not any(NAMES_THE_PAGE_CALL in text for text in hints):
-                        yield (*path, "cut", pointer)
-                elif not (not_kept or any(NAMES_THE_PAGE_CALL not in text for text in said)):
-                    yield (*path, "cut", pointer)
+                        yield (*path, "cut", pointer), "no hint names the page call"
+                elif not (rest or not_kept):
+                    yield (
+                        (*path, "cut", pointer),
+                        "it has no next, no rest and no stored_answer.not_kept",
+                    )
         for key, item in value.items():
             if isinstance(item, (dict, list)):
                 yield from cut_entries_without_a_way_on(item, (*path, key), (*around, value))
@@ -432,13 +439,13 @@ def _hold_cut_lists_to_a_way_on(tool: str | None, sc) -> None:
             "short and the reply gives no way to read the rest: a cut entry or a cursor "
             "in its reply item, or a hint beside the flag or the count."
         )
-    stranded = next(cut_entries_without_a_way_on(sc), None)
-    if stranded is not None:
+    found = next(cut_entries_without_a_way_on(sc), None)
+    if found is not None:
+        where, why = found
         _violation(
-            f"{tool or 'a reply'}: {_dotted(stranded)} leaves entries out "
-            "and the reply gives no way to read them: each such cut entry needs its next "
-            "(or a stored_answer saying why none was kept), and the reply a hint that "
-            "names the page call."
+            f"{tool or 'a reply'}: the cut entry {_dotted(where)}: {why}. An entry that "
+            "leaves entries out needs its next, with a hint that names the page call; or "
+            "its rest, said nowhere else; or a stored_answer saying why no copy was kept."
         )
 
 

@@ -83,12 +83,14 @@ _MISSING: Any = object()
 @dataclass(frozen=True)
 class ListCut:
     """What a reply holds of one list: ``returned`` entries from ``offset``,
-    of ``total``, and the cursor (``next``) for the entries after them."""
+    of ``total``, and the cursor (``next``) for the entries after them, or,
+    where no cursor reads them, where they are (``rest``)."""
 
     total: int
     returned: int
     offset: int = 0
     next: str | None = None
+    rest: str | None = None
 
     @property
     def after(self) -> int:
@@ -103,13 +105,24 @@ class ListCut:
 
     def as_reply(self) -> dict[str, Any]:
         """The ``cut`` entry a reply carries, without the fields that say
-        nothing: no ``offset`` on a first reply, no ``next`` on the last page."""
+        nothing: no ``offset`` on a first reply, no ``next`` on the last page,
+        no ``rest`` where a cursor reads on."""
         entry: dict[str, Any] = {"total": self.total, "returned": self.returned}
         if self.offset:
             entry["offset"] = self.offset
         if self.next is not None:
             entry["next"] = self.next
+        if self.rest is not None:
+            entry["rest"] = self.rest
         return entry
+
+
+def say_where_the_rest_is(reply: dict[str, Any], pointer: str, entry: ListCut, rest: str) -> None:
+    """Write ``reply``'s cut entry at ``pointer`` as one no cursor reads on
+    from, carrying ``rest``: where the entries it left out are. The one
+    writer of ``rest``; an annotation that knows why a list has no cursor
+    calls it, and says it nowhere else in the reply."""
+    reply["cut"][pointer] = replace(entry, next=None, rest=rest).as_reply()
 
 
 @dataclass(frozen=True)

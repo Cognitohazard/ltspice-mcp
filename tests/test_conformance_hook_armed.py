@@ -104,9 +104,9 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
 
 
 @pytest.mark.parametrize(
-    ("drop_hint", "drop_next"),
-    [(True, True), (True, False), (False, True)],
-    ids=["hint and next", "hint", "next"],
+    ("drop_hint", "drop_next", "warning"),
+    [(True, True, False), (True, False, False), (False, True, False), (True, True, True)],
+    ids=["hint and next", "hint", "next", "next, with a warning"],
 )
 async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
     state_no_sim: SessionState,
@@ -114,12 +114,15 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
     monkeypatch: pytest.MonkeyPatch,
     drop_hint: bool,
     drop_next: bool,
+    warning: bool,
 ):
     """A cut entry that leaves entries out gives its next, and the reply a
     hint that names the page call. With the hint, each next, or both left
     off, a real analysis of a real raw, cut to the smallest budget, emits a
     cut with no way on, and the hook must refuse it. A hint that names only
-    the page call is no way on for an entry with no next to pass it."""
+    the page call is no way on for an entry with no next to pass it, and
+    neither is a warning that says something else: only the entry's own
+    rest or a stored_answer saying why no copy was kept is."""
     said = analyze_mod.say_what_was_cut
 
     def without_the_way_on(whole: Any) -> Any:
@@ -129,28 +132,64 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
             annotate(reply, *rest)
             if drop_hint:
                 reply.pop("hint", None)
+            if warning:
+                reply["warnings"] = ["The sources were read in the order given."]
             for entry in (reply.get("cut") or {}).values():
+                entry.pop("rest", None)
                 if drop_next:
                     entry.pop("next", None)
 
         return forgetful, apart
 
     monkeypatch.setattr(analyze_mod, "say_what_was_cut", without_the_way_on)
+
+    with refused_reply("the cut entry"):
+        await _analyze_cut_to_the_smallest_budget(work_dir, state_no_sim)
+
+
+async def test_hook_rejects_a_cut_entry_whose_rest_is_said_again(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An entry no cursor reads on from says where its rest is in its own
+    rest, and nowhere else: a reply that also puts that text in its hint
+    says one thing twice, and the hook must refuse it."""
+    said = analyze_mod.say_what_was_cut
+
+    def said_twice(whole: Any) -> Any:
+        annotate, apart = said(whole)
+
+        def repeated(reply: dict[str, Any], *rest: Any) -> None:
+            annotate(reply, *rest)
+            where = "The rest is in the stored answer under 'answer'."
+            for entry in (reply.get("cut") or {}).values():
+                entry.pop("next", None)
+                entry["rest"] = where
+            reply["hint"] = where
+
+        return repeated, apart
+
+    monkeypatch.setattr(analyze_mod, "say_what_was_cut", said_twice)
+
+    with refused_reply("its rest is said again in a hint or a warning"):
+        await _analyze_cut_to_the_smallest_budget(work_dir, state_no_sim)
+
+
+async def _analyze_cut_to_the_smallest_budget(work_dir: Path, state: SessionState) -> None:
+    """A real analysis of a real raw whose per-run rows are cut, as a reply
+    to 60 sources at the smallest budget is."""
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
     recipe = {"key": "vout", "metric": "value", "expr": "V(out)", "at": "900u"}
-
-    with refused_reply("leaves entries out"):
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {
-                    "sources": [{"path": str(raw), "label": f"d{index}"} for index in range(60)],
-                    "recipes": [recipe],
-                    "include": {"per_run": True},
-                    "budget": 500,
-                }
-            ),
-            state_no_sim,
-        )
+    await handle_analyze_results(
+        AnalyzeResultsInput.model_validate(
+            {
+                "sources": [{"path": str(raw), "label": f"d{index}"} for index in range(60)],
+                "recipes": [recipe],
+                "include": {"per_run": True},
+                "budget": 500,
+            }
+        ),
+        state,
+    )
 
 
 async def test_hook_rejects_a_count_of_what_was_left_out_with_no_way_on(

@@ -818,6 +818,13 @@ CUT_SCHEMA: dict[str, Any] = {
                 "type": "string",
                 "description": "The cursor for the entries after these; absent on the last.",
             },
+            "rest": {
+                "type": "string",
+                "description": (
+                    "Present on an entry that leaves entries out and has no next: where "
+                    "the rest is."
+                ),
+            },
         },
         "required": ["total", "returned"],
     },
