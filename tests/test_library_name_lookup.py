@@ -21,6 +21,7 @@ import pytest
 from spicelib.simulators.ltspice_simulator import LTspice
 
 import ltspice_mcp.lib.wsl as wsl_mod
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.deck_staging import (
     BARE_NAME_SEARCH,
     UNDECIDED_READER,
@@ -39,6 +40,7 @@ from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.lint_rules import lint_deck
 from ltspice_mcp.lib.netlist_graph import parse_netlist_graph
+from ltspice_mcp.lib.services import session_reader
 from ltspice_mcp.lib.simulator import (
     LIBRARY_PLACE,
     LtspiceLibrary,
@@ -49,9 +51,11 @@ from ltspice_mcp.lib.simulator import (
 )
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import lex_deck
+from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools.inspect_tools import InspectInput, evaluate_inspect
 from tests import _ltspice_recorded as rec
 from tests._stand_in_pe import stand_in_windows_program
-from tests.conftest import stand_in_program
+from tests.conftest import stand_in_program, submit_experiment
 
 #: An order of the test's own: beside the card, then the library's ``sub``,
 #: then its ``cmp``. Not any build's.
@@ -682,6 +686,30 @@ class TestReplies:
         (entry,) = [item for item in staged.manifest if item.live]
         assert entry.reason is not None and "is beside it" in entry.reason
 
+    def test_a_live_name_the_server_refused_says_which_file_is_not_known(
+        self, tmp_path: Path, lib: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setitem(
+            BARE_NAME_SEARCH, "LTspice 26", BareNameSearch(GIVEN.order, library_first=True)
+        )
+        _write(lib / "sub" / "amp.lib", AMP)
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.op\n.end\n")
+        _write(deck.parent / "amp.lib", AMP)
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            None,
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        assert ".lib amp.lib\n" in staged.staged_deck.read_text()
+        (live,) = [o for o in staged.observations if o["code"] == "live_include"]
+        assert live["detail"].startswith("Which file 'amp.lib' names is not known, so the card")
+
     def test_a_lib_path_whose_first_word_is_a_library_file_names_where_it_was_found(
         self, tmp_path: Path, lib: Path, given_order: BareNameSearch
     ):
@@ -698,7 +726,11 @@ class TestReplies:
                 library=LtspiceLibrary("LTspice 26", lib),
             )
 
-        assert f"'standard.bjt' alone names a file ({found})" in str(refused.value)
+        message = str(refused.value)
+        assert f"'standard.bjt' alone names a file ({found})" in message
+        # Left live, LTspice would read the whole text as one name, which the
+        # server found no file for either, so the live option is not offered.
+        assert "allow_live_includes" not in message
 
     def test_an_include_not_read_is_a_warning_and_the_model_check_stands_down(
         self, tmp_path: Path, lib: Path
@@ -732,3 +764,83 @@ def test_each_build_looks_for_a_bare_name_where_its_recording_shows(build: str):
     library = ltspice_library_of(rec.launcher(build))
     assert library is not None and library.build is not None
     assert BARE_NAME_SEARCH[library.build] is not None, build
+
+
+class TestEntryPoints:
+    """Each tool that reads a deck asks the build the session runs for its
+    library: a missing bare name names that build's library as not searched,
+    where a reader given no library says it was not looked up."""
+
+    @pytest.fixture
+    def session(
+        self, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[SessionState, Path]:
+        """A session running LTspice 26, and the library it keeps in the user profile."""
+        home = work_dir / "home"
+        library = home / "AppData" / "Local" / "LTspice" / "lib"
+        (library / "sub").mkdir(parents=True)
+        # expanduser reads USERPROFILE on Windows and HOME elsewhere.
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+        program = stand_in_windows_program(
+            work_dir / "programs" / "ADI" / "LTspice.exe", "26.0.2.0"
+        )
+        # Named as spicelib's class is: the run's dialect is read from the name.
+        family = type("LTspice", (LTspice,), {"spice_exe": []})
+        family.create_from(str(program))
+        return SessionState.create(config, {"ltspice": family}, []), library.resolve()
+
+    @pytest.fixture
+    def deck(self, work_dir: Path) -> Path:
+        return _write(
+            work_dir / "d.cir", "* d\nV1 in 0 1\nR1 in 0 1k\n.lib NoSuch.lib\n.op\n.end\n"
+        )
+
+    @staticmethod
+    def _not_searched(library: Path) -> str:
+        return f"LTspice 26's library ({library}): where LTspice 26 looks for a bare name"
+
+    async def test_run_experiments_stages_against_the_library_of_the_build_it_runs(
+        self, session: tuple[SessionState, Path], deck: Path
+    ):
+        state, library = session
+        is_error, data = await submit_experiment(
+            state,
+            {
+                "request_id": "library",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+                "lint": "off",
+            },
+        )
+
+        assert not is_error
+        (failure,) = data["failures"]
+        assert failure["code"] == "include_unstaged"
+        assert self._not_searched(library) in failure["message"]
+
+    async def test_the_inspect_hierarchy_reads_with_the_library_of_the_build_it_names(
+        self, session: tuple[SessionState, Path], deck: Path
+    ):
+        state, library = session
+        reply = await evaluate_inspect(
+            InspectInput.model_validate(
+                {"queries": [{"kind": "hierarchy", "path": str(deck), "simulator": "ltspice"}]}
+            ),
+            state,
+        )
+
+        (result,) = reply["results"]
+        assert self._not_searched(library) in result["error"]["message"]
+
+    def test_verify_reads_with_the_library_of_the_session_build(
+        self, session: tuple[SessionState, Path]
+    ):
+        # verify_circuit's compare and export check read every deck with this
+        # reader; a comparison reply carries no include's reason to assert on.
+        state, library = session
+
+        reader = session_reader(state)
+
+        assert reader.library == LtspiceLibrary("LTspice 26", library)

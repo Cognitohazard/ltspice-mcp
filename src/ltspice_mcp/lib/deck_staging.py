@@ -537,7 +537,9 @@ def stage_deck(
                                 + (
                                     ", or pass allow_live_includes: true to let LTspice "
                                     "search its own folders when it runs"
-                                    if located.simulator_searches and located.refused is None
+                                    if located.simulator_searches
+                                    and located.refused is None
+                                    and reference.first_word is None
                                     else ""
                                 )
                                 + ".",
@@ -577,7 +579,12 @@ def stage_deck(
                             "code": "live_include",
                             "kind": "provenance",
                             "detail": (
-                                f"The server did not find {reference.raw_path!r}, so the card "
+                                (
+                                    f"Which file {reference.raw_path!r} names is not known"
+                                    if located.refused is not None
+                                    else f"The server did not find {reference.raw_path!r}"
+                                )
+                                + ", so the card "
                                 "is left as written and LTspice searches its own folders for "
                                 "it when it runs; which file it reads, and its content, are "
                                 "not known."
