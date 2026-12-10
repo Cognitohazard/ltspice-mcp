@@ -121,16 +121,16 @@ def build_look(
     legend: dict[str, Any] = {"rows": rows}
     not_drawn: list[dict[str, Any]] = []
     if readings:
-        unit = next((unit_of.get(r.signal) for r in readings), None)
-        by_point, heads, not_drawn = cells(readings, unit)
+        by_series, heads, not_drawn = cells(readings, unit_of)
         legend["columns"] = heads
-        blank = [NO_CELL for _ in heads]
         for row in rows:
-            row["cells"] = by_point.get(row["point"], blank)
+            key = (series[row["series"][0]].signal, row["point"])
+            row["cells"] = by_series.get(key, [""] * len(heads))
     elif roles.palette == "many":
         noun = series[0].noun if series else "cases"
+        many = f"{len(points)} {noun}" if len(points) > 1 else f"{len(series)} signals"
         legend["rows"] = [
-            {"label": f"{len(points)} {noun}", "role": {"scale": "many", "step": 0},
+            {"label": many, "role": {"scale": "many", "step": 0},
              "series": list(range(len(series)))}
         ]  # fmt: skip
     for row in legend["rows"]:
@@ -152,9 +152,6 @@ def build_look(
         series=list(series),
         readings=list(readings),
     )
-
-
-NO_CELL = cs.NO_VALUE
 
 
 def subtitle_lines(
@@ -239,7 +236,16 @@ def mark_columns(
     if metric == "stability":
         return ["Phase margin", "Crossover"]
     band = band_text(value, asked, unit).replace(" of final", "")
+    if _step_mode(asked):
+        return ["Peak", "Overshoot", f"Settling ({band})"]
     return ["Minimum", "Deviation", f"Settling ({band})"]
+
+
+def _step_mode(asked: Mapping[str, Any]) -> bool:
+    """Whether a transient_response recipe reads a step response, whose value
+    gives a peak and an overshoot in percent rather than an extreme and a
+    deviation."""
+    return asked.get("mode") == "step"
 
 
 def band_text(value: Mapping[str, Any], asked: Mapping[str, Any], unit: str | None) -> str:
@@ -251,12 +257,20 @@ def band_text(value: Mapping[str, Any], asked: Mapping[str, Any], unit: str | No
     pct = value.get("band_pct")
     if pct is None:
         return "±" + cs.format_value(float(value.get("band") or 0.0), unit or "", 4)
-    return f"±{pct:g} % " + ("of deviation" if value.get("band_of") == "deviation" else "of final")
+    of = {"deviation": "of deviation", "step": "of step"}.get(
+        str(value.get("band_of")), "of final"
+    )
+    return f"±{pct:g} % {of}"
 
 
 def _extreme(value: Mapping[str, Any]) -> tuple[str, str] | None:
-    """The fields of the deviation's extreme: the minimum when the deviation
-    is an undershoot, else the maximum; None when the recipe returned none."""
+    """The fields of the response's extreme: a step response's peak; a
+    disturbance's minimum when the deviation is an undershoot, else its
+    maximum; None when the recipe returned none."""
+    if "peak_value" in value:
+        if value.get("peak_value") is not None and value.get("peak_time") is not None:
+            return "peak_value", "peak_time"
+        return None
     if (
         value.get("deviation_time") is not None
         and value.get("deviation_time") == value.get("max_time")
@@ -269,6 +283,8 @@ def _extreme(value: Mapping[str, Any]) -> tuple[str, str] | None:
 
 
 def _signed_deviation(value: Mapping[str, Any], extreme: str) -> float | None:
+    if extreme == "peak_value":
+        return None
     deviation = value.get("deviation")
     if deviation is None:
         return None
@@ -288,97 +304,139 @@ def _reason(value: Mapping[str, Any] | None, failure: str | None, codes: Sequenc
 
 
 def cells(
-    readings: Sequence[Reading], unit: str | None
-) -> tuple[dict[Hashable, list[str]], list[str], list[dict[str, Any]]]:
-    """The legend cells of each point, the column heads, and each element not
-    drawn. Readings are of one recipe each; every number of a column shares a
-    prefix and decimals."""
-    by_point: dict[Hashable, list[str]] = {}
+    readings: Sequence[Reading], unit_of: Mapping[str, str | None]
+) -> tuple[dict[tuple[str, Hashable], list[str]], list[str], list[dict[str, Any]]]:
+    """The legend cells of each series (by signal and point), the column
+    heads, and each element not drawn. A recipe's columns are filled on the
+    rows of its own signal and left empty on the others; every number of a
+    column shares a prefix and decimals, in its signal's unit. With more than
+    one recipe each head names its recipe's signal (or its key, where two
+    recipes read one signal)."""
+    keys = list(dict.fromkeys(r.key for r in readings))
+    of_keys = {key: [r for r in readings if r.key == key] for key in keys}
+    signals = [of_keys[key][0].signal for key in keys]
+    tags = signals if len(set(signals)) == len(signals) else keys
+    by_series: dict[tuple[str, Hashable], list[str]] = {(r.signal, r.point): [] for r in readings}
     heads: list[str] = []
     not_drawn: list[dict[str, Any]] = []
-    keys = list(dict.fromkeys(r.key for r in readings))
-    for key in keys:
-        of_key = [r for r in readings if r.key == key]
-        metric = of_key[0].metric
+    for key, tag in zip(keys, tags, strict=True):
+        of_key = of_keys[key]
+        unit = unit_of.get(of_key[0].signal)
         first = next((r.value for r in of_key if r.value), {})
-        heads += mark_columns(metric, first, of_key[0].asked, unit)
-        if metric == "stability":
-            freqs = [
-                float(pm["frequency_hz"])
-                for r in of_key
-                if r.value
-                for pm in r.value.get("phase_margins") or ()
-                if pm.get("frequency_hz") is not None
+        named = mark_columns(of_key[0].metric, first, of_key[0].asked, unit)
+        filled, missed = _key_cells(key, of_key, unit)
+        not_drawn += missed
+        for series_key, row in by_series.items():
+            row.extend(filled.get(series_key, [""] * len(named)))
+        heads += [f"{head} · {tag}" for head in named] if len(keys) > 1 else named
+    return by_series, heads, not_drawn
+
+
+def _key_cells(
+    key: str, of_key: Sequence[Reading], unit: str | None
+) -> tuple[dict[tuple[str, Hashable], list[str]], list[dict[str, Any]]]:
+    """One recipe's cells at each of its readings, and its elements not drawn."""
+    filled: dict[tuple[str, Hashable], list[str]] = {}
+    not_drawn: list[dict[str, Any]] = []
+    if of_key[0].metric == "stability":
+        freqs = [
+            float(pm["frequency_hz"])
+            for r in of_key
+            if r.value
+            for pm in r.value.get("phase_margins") or ()
+            if pm.get("frequency_hz") is not None
+        ]
+        hz = cs.column_format(freqs, "Hz")
+        for r in of_key:
+            margins = [
+                pm
+                for pm in ((r.value or {}).get("phase_margins") or ())
+                if pm.get("frequency_hz") is not None and pm.get("margin_deg") is not None
             ]
-            hz = cs.column_format(freqs, "Hz")
-            for r in of_key:
-                margins = [
-                    pm
-                    for pm in ((r.value or {}).get("phase_margins") or ())
-                    if pm.get("frequency_hz") is not None and pm.get("margin_deg") is not None
+            if margins:
+                filled[(r.signal, r.point)] = [
+                    ", ".join(cs.signed(f"{pm['margin_deg']:.1f}") + "°" for pm in margins),
+                    ", ".join(hz(float(pm["frequency_hz"])) for pm in margins),
                 ]
-                if margins:
-                    by_point.setdefault(r.point, []).extend(
-                        [
-                            ", ".join(
-                                cs.signed(f"{pm['margin_deg']:.1f}") + "°" for pm in margins
-                            ),
-                            ", ".join(hz(float(pm["frequency_hz"])) for pm in margins),
-                        ]
-                    )
-                else:
-                    by_point.setdefault(r.point, []).extend([cs.NO_VALUE, cs.NO_VALUE])
-                    not_drawn.append(
-                        {
-                            "point": r.point,
-                            "key": key,
-                            "mark": "crossover",
-                            "reason": _reason(r.value, r.failure, ()),
-                            **({"detail": r.failure} if r.failure else {}),
-                        }
-                    )
+            else:
+                filled[(r.signal, r.point)] = [cs.NO_VALUE, cs.NO_VALUE]
+                not_drawn.append(_not_drawn(r, key, "crossover", ()))
+        return filled, not_drawn
+    levels: list[float] = []
+    devs: list[float] = []
+    settles: list[float] = []
+    for r in of_key:
+        v = r.value or {}
+        ext = _extreme(v)
+        if ext is not None:
+            levels.append(float(v[ext[0]]))
+            dev = _signed_deviation(v, ext[0])
+            if dev is not None:
+                devs.append(dev)
+        if v.get("settling_time") is not None:
+            settles.append(float(v["settling_time"]))
+    level = cs.column_format(levels, unit or "")
+    dev_fmt = cs.column_format(devs, unit or "")
+    settle_fmt = cs.column_format(settles, "s")
+    for r in of_key:
+        v = r.value or {}
+        ext = _extreme(v)
+        row: list[str] = []
+        if ext is None:
+            row += [cs.NO_VALUE, cs.NO_VALUE]
+            not_drawn.append(_not_drawn(r, key, "extreme", ()))
         else:
-            mins: list[float] = []
-            devs: list[float] = []
-            settles: list[float] = []
-            for r in of_key:
-                v = r.value or {}
-                ext = _extreme(v)
-                if ext is not None:
-                    mins.append(float(v[ext[0]]))
-                    dev = _signed_deviation(v, ext[0])
-                    if dev is not None:
-                        devs.append(dev)
-                if v.get("settling_time") is not None:
-                    settles.append(float(v["settling_time"]))
-            level = cs.column_format(mins, unit or "")
-            dev_fmt = cs.column_format(devs, unit or "")
-            settle_fmt = cs.column_format(settles, "s")
-            for r in of_key:
-                v = r.value or {}
-                ext = _extreme(v)
-                row: list[str] = []
-                if ext is None:
-                    row += [cs.NO_VALUE, cs.NO_VALUE]
-                    not_drawn.append(_not_drawn(r, key, "extreme", ()))
-                else:
-                    row.append(level(float(v[ext[0]])))
-                    dev = _signed_deviation(v, ext[0])
-                    row.append(cs.NO_VALUE if dev is None else dev_fmt(dev))
-                if v.get("settling_time") is None:
-                    row.append(cs.NO_VALUE)
-                    not_drawn.append(
-                        _not_drawn(
-                            r,
-                            key,
-                            "settling",
-                            ("not_in_band_at_end", "deviation_inside_band", "no_deviation"),
-                        )
-                    )
-                else:
-                    row.append(settle_fmt(float(v["settling_time"])))
-                by_point.setdefault(r.point, []).extend(row)
-    return by_point, heads, not_drawn
+            row.append(level(float(v[ext[0]])))
+            row.append(_second_cell(v, ext[0], dev_fmt))
+        if v.get("settling_time") is None:
+            row.append(cs.NO_VALUE)
+            not_drawn.append(
+                _not_drawn(
+                    r,
+                    key,
+                    "settling",
+                    ("not_in_band_at_end", "deviation_inside_band", "no_deviation"),
+                )
+            )
+        else:
+            row.append(settle_fmt(float(v["settling_time"])))
+        filled[(r.signal, r.point)] = row
+    return filled, not_drawn
+
+
+def _second_cell(value: Mapping[str, Any], extreme: str, dev_fmt: Any) -> str:
+    """A step response's overshoot in percent, or a disturbance's signed
+    deviation."""
+    if extreme == "peak_value":
+        pct = value.get("overshoot_pct")
+        return cs.NO_VALUE if pct is None else f"{float(pct):.1f} %"
+    dev = _signed_deviation(value, extreme)
+    return cs.NO_VALUE if dev is None else dev_fmt(dev)
+
+
+#: The mark element a drawn mark shows, by the recipe field it is drawn from,
+#: as ``marks_not_drawn`` names it.
+ELEMENT_OF_FIELD = {
+    "phase_margins": "crossover",
+    "min_value": "extreme",
+    "max_value": "extreme",
+    "peak_value": "extreme",
+    "settling_time": "settling",
+    "event_time": "event",
+    "band": "band",
+}
+
+
+def outside(mark: dict[str, Any], lo: float, hi: float) -> bool:
+    """Whether ``mark`` lies outside the drawn x range ``[lo, hi]``; a band
+    that starts inside it is cut at ``hi`` instead (in place)."""
+    if mark["type"] == "band":
+        if float(mark["x0"]) > hi:
+            return True
+        mark["x1"] = min(float(mark["x1"]), hi)
+        return False
+    xs = [float(mark[k]) for k in ("x", "x0", "x1") if mark.get(k) is not None]
+    return any(x < lo or x > hi for x in xs)
 
 
 def _not_drawn(r: Reading, key: str, mark: str, codes: Sequence[str]) -> dict[str, Any]:
@@ -415,6 +473,7 @@ def stability_marks(
                 "field": "phase_margins",
                 "point": reading.point,
                 "signal": reading.signal,
+                "key": reading.key,
             }
             if row == "magnitude":
                 marks.append({"type": "dot", "x": float(f), "y": 0.0, **common})
@@ -440,7 +499,12 @@ def transient_marks(
     marks: list[dict[str, Any]] = []
     for reading, role in readings:
         v = reading.value or {}
-        common = {"role": role, "point": reading.point, "signal": reading.signal}
+        common = {
+            "role": role,
+            "point": reading.point,
+            "signal": reading.signal,
+            "key": reading.key,
+        }
         event = v.get("event_time")
         if event is not None:
             marks.append(
@@ -469,16 +533,19 @@ def transient_marks(
                 text = cs.format_value(y, unit or "", 5)
                 if dev is not None:
                     text += f" ({cs.format_value(dev, unit or '', 4)})"
+                elif ext[0] == "peak_value" and v.get("overshoot_pct") is not None:
+                    text += f" ({float(v['overshoot_pct']):.1f} % overshoot)"
                 dot["label"] = text
             marks.append(dot)
-        if labelled and v.get("level_before") is not None:
+        before = "initial_value" if "peak_value" in v else "level_before"
+        if labelled and v.get(before) is not None:
             marks.append(
                 {
                     "type": "level",
-                    "y": float(v["level_before"]),
+                    "y": float(v[before]),
                     "at": "start",
-                    "label": cs.format_value(float(v["level_before"]), unit or "", 5),
-                    "field": "level_before",
+                    "label": cs.format_value(float(v[before]), unit or "", 5),
+                    "field": before,
                     **common,
                 }
             )

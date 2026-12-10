@@ -334,6 +334,12 @@ class TestText:
         fmt = cs.column_format([44.2e3, 271.7e3], "Hz")
         assert [fmt(v) for v in (44.2e3, 271.7e3)] == ["44.2 kHz", "271.7 kHz"]
 
+    def test_a_column_rounding_up_to_the_next_prefix_takes_that_prefix(self):
+        assert cs.column_format([999.96e3], "Hz")(999.96e3) == "1.000 MHz"
+
+    def test_a_column_without_a_unit_ends_with_its_number(self):
+        assert cs.column_format([3.1964], "")(3.1964) == "3.196"
+
 
 class TestOneSourceOfColour:
     @pytest.mark.parametrize("module", ["lib/plot_html.py", "lib/plot_svg.py"])

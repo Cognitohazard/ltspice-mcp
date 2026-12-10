@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from ltspice_mcp.errors import ResultError
+from ltspice_mcp.lib.chart_style import Palette, palette_named
 from ltspice_mcp.lib.continuation import Unfilled, inspect_call
 from ltspice_mcp.lib.format import format_spice_value
 from ltspice_mcp.lib.models import StrictModel
@@ -805,7 +806,7 @@ class PlotRecipe(VariableRecipe):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     log_x: bool | None = None
     span: PlotSpan | None = None
-    palette: Literal["auto", "blue", "spectrum", "distinct"] = Field(
+    palette: Palette = Field(
         default="auto",
         description=(
             "Line colours, as plot_waveform's palette: auto, or blue, spectrum or "
@@ -816,10 +817,7 @@ class PlotRecipe(VariableRecipe):
     @field_validator("palette", mode="before")
     @classmethod
     def _palette_named(cls, value: Any) -> Any:
-        allowed = ("auto", "blue", "spectrum", "distinct")
-        if value not in allowed:
-            raise ValueError(f"palette must be one of {', '.join(allowed)}")
-        return value
+        return palette_named(value)
 
 
 Recipe: TypeAlias = Annotated[

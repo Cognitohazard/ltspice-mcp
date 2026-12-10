@@ -927,3 +927,160 @@ def _assert_no_overlap(root: ET.Element) -> None:
         for b, tb in boxes[i + 1 :]:
             overlap = a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
             assert not overlap, (ta, tb)
+
+
+def _write_tran_typed(
+    path: Path, t: np.ndarray, traces: dict[str, tuple[str, np.ndarray]]
+) -> None:
+    """A transient results file whose traces each carry their own type
+    (``voltage`` or ``current``), so each reads in its own unit."""
+    from spicelib.raw.raw_write import RawWrite, Trace
+
+    writer = RawWrite(plot_name="Transient Analysis")
+    writer.add_trace(Trace("time", t, whattype="time"))
+    for name, (kind, values) in traces.items():
+        writer.add_trace(Trace(name, values, whattype=kind))
+    writer.save(path)
+
+
+class TestMarksBelongToTheirSignal:
+    async def test_a_stability_mark_fills_only_the_rows_of_its_signal(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raw = work_dir / "two.raw"
+        _write_ac(raw, {"V(loop)": _loop(1e5), "V(out)": _loop(4e5)})
+        data = await _plot(
+            state_no_sim, path=str(raw), signals=["V(loop)", "V(out)"], marks=[_PM_MARK]
+        )
+        cells = {row["label"]: row["cells"] for row in _blob(data)["legend"]["rows"]}
+        assert cells["V(out)"] == ["", ""]
+        (row,) = data["marks"]
+        margin = row["value"]["phase_margin_worst_deg"]
+        assert cells["V(loop)"][0] == cs.signed(f"{margin:.1f}") + "°"
+
+    async def test_each_recipe_prints_its_values_in_its_own_signals_unit(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raw = work_dir / "load_step.raw"
+        # 48.6 mA before the event, a dip to -55 mA (103.6 mA below it), 50 mA after.
+        current = 0.05 - (3.3014 - _LOAD_STEP)
+        _write_tran_typed(
+            raw, _T, {"V(out)": ("voltage", _LOAD_STEP), "I(L1)": ("current", current)}
+        )
+        marks = [_STEP_MARK, {**_STEP_MARK, "key": "il", "signal": "I(L1)", "band_pct": 50}]
+        data = await _plot(state_no_sim, path=str(raw), signals=["V(out)", "I(L1)"], marks=marks)
+        legend = _blob(data)["legend"]
+        assert legend["columns"][:2] == ["Minimum · V(out)", "Deviation · V(out)"]
+        assert legend["columns"][3:5] == ["Minimum · I(L1)", "Deviation · I(L1)"]
+        cells = {row["label"]: row["cells"] for row in legend["rows"]}
+        assert cells["V(out)"][3:] == ["", "", ""]
+        assert cells["I(L1)"][:3] == ["", "", ""]
+        assert cells["I(L1)"][3] == "−55.00 mA"
+        assert cells["I(L1)"][4] == "−103.6 mA"
+        assert cells["V(out)"][0] == "3.196 V"
+
+
+class TestMarksInTheWindowDrawn:
+    async def test_a_crossover_beyond_the_frequencies_drawn_is_listed_not_drawn(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        job = await _five_loads(state_no_sim, work_dir)
+        data = await _plot(
+            state_no_sim,
+            job_id=job,
+            runs="all",
+            signals=["V(loop)"],
+            marks=[_PM_MARK],
+            t_end="10k",
+        )
+        root = _svg(_blob(data))
+        assert not _of_class(root, "circle", "mark-dot")
+        assert not _of_class(root, "line", "mark-bar")
+        rows = data["marks_not_drawn"]
+        assert len(rows) == 5
+        assert {(r["key"], r["mark"], r["reason"]) for r in rows} == {
+            ("pm", "crossover", "outside_window")
+        }
+
+    async def test_a_step_mark_reads_the_window_drawn(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raw = work_dir / "load_step.raw"
+        _write_tran(raw, _T, {"V(out)": _LOAD_STEP})
+        # Drawn to 11.5 us, mid-recovery: the level read at the window's end is
+        # not the 3.3014 V the whole run settles to.
+        data = await _plot(
+            state_no_sim, path=str(raw), signals=["V(out)"], marks=[_STEP_MARK], t_end="11.5u"
+        )
+        said = _rows(
+            await _analyze(
+                state_no_sim, {"path": str(raw)}, {**_STEP_MARK, "window": {"end": "11.5u"}}
+            ),
+            "ld",
+        )
+        (row,) = data["marks"]
+        assert row["value"]["final_value"] == said[0]["value"]["final_value"]
+        assert row["value"]["final_value"] < 3.29
+
+
+class TestMarksOverCasesThatLackTheSignal:
+    async def test_a_case_without_the_marked_signal_is_listed_not_refused(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        await _job(
+            state_no_sim,
+            work_dir,
+            "exp_lacks",
+            [
+                (
+                    {"r": "1"},
+                    lambda p: _write_tran(p, _T, {"V(out)": _LOAD_STEP, "V(x)": _LOAD_STEP}),
+                ),
+                ({"r": "2"}, lambda p: _write_tran(p, _T, {"V(x)": _LOAD_STEP})),
+            ],
+        )
+        data = await _plot(
+            state_no_sim,
+            job_id="exp_lacks",
+            runs="all",
+            signals=["V(out)", "V(x)"],
+            marks=[_STEP_MARK],
+        )
+        assert [r["case_id"] for r in data["marks"]] == ["case-0000"]
+        lacking = [r for r in data["marks_not_drawn"] if r["case_id"] == "case-0001"]
+        assert lacking and {r["reason"] for r in lacking} == {"recipe_failed"}
+        assert all("V(out)" in r["detail"] for r in lacking)
+
+
+class TestStepResponseMarks:
+    async def test_a_step_response_marks_its_peak_and_overshoot(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raw = work_dir / "step.raw"
+        step = np.interp(_T, [0, 5e-6, 6e-6, 8e-6, 40e-6], [0.0, 0.0, 1.2, 1.0, 1.0])
+        _write_tran(raw, _T, {"V(out)": step})
+        mark = {"key": "st", "metric": "transient_response", "signal": "V(out)", "mode": "step"}
+        data = await _plot(state_no_sim, path=str(raw), signals=["V(out)"], marks=[mark])
+        (row,) = data["marks"]
+        value = row["value"]
+        assert value["peak_value"] == pytest.approx(1.2, rel=1e-3)
+        assert "marks_not_drawn" not in data
+        spec = _blob(data)
+        assert spec["legend"]["columns"][:2] == ["Peak", "Overshoot"]
+        (legend_row,) = spec["legend"]["rows"]
+        assert legend_row["cells"][1] == f"{value['overshoot_pct']:.1f} %"
+        (dot,) = _of_class(_svg(spec), "circle", "mark-dot")
+        assert float(dot.get("data-x", "nan")) == value["peak_time"]
+        assert float(dot.get("data-y", "nan")) == value["peak_value"]
+
+
+class TestManySignals:
+    async def test_ten_signals_in_one_panel_are_counted_as_signals(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raw = work_dir / "nodes.raw"
+        t = np.linspace(0.0, 1e-3, 101)
+        names = [f"V(n{k})" for k in range(10)]
+        _write_tran(raw, t, {name: np.sin(t * 1e4) + k for k, name in enumerate(names)})
+        data = await _plot(state_no_sim, path=str(raw), signals=names)
+        assert _legend_labels(_blob(data)) == ["10 signals"]

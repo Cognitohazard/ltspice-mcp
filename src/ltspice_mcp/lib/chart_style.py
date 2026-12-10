@@ -127,6 +127,15 @@ Scale = Literal["blue", "spectrum", "distinct", "many"]
 Palette = Literal["auto", "blue", "spectrum", "distinct"]
 PALETTES: tuple[str, ...] = ("auto", "blue", "spectrum", "distinct")
 
+
+def palette_named(value: Any) -> Any:
+    """``value`` when it names a palette; else a ValueError naming the four,
+    for an argument's validator."""
+    if value not in PALETTES:
+        raise ValueError(f"palette must be one of {', '.join(PALETTES)}")
+    return value
+
+
 #: How many colours each named scale has.
 _SCALE_SIZE: dict[str, int] = {"blue": 9, "spectrum": 9, "distinct": 8}
 
@@ -437,10 +446,12 @@ def column_format(values: Sequence[float], unit: str, *, decimals: int | None = 
     if decimals is not None or not finite:
         fixed = 1 if decimals is None else decimals
         return lambda v: signed(f"{v:.{fixed}f}") + unit
-    top = max(finite)
+    # Rounded to four digits first, so 999.96 kHz takes the prefix of the
+    # 1.000 MHz it prints as.
+    top = float(f"{max(finite):.4g}")
     scale, prefix = si_prefix(top) if top else (1.0, "")
     places = max(0, 3 - math.floor(math.log10(top / scale) + 1e-12)) if top else 0
-    return lambda v: f"{signed(f'{v / scale:.{places}f}')} {prefix}{unit}"
+    return lambda v: f"{signed(f'{v / scale:.{places}f}')} {prefix}{unit}".rstrip()
 
 
 # ---------------------------------------------------------------------------

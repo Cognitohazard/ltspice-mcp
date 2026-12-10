@@ -163,8 +163,11 @@ The legend becomes a table of those values, one row per point. The reply's
 `marks` holds each recipe's row at each point drawn, in the `analyze_results`
 value shape, and `marks_not_drawn` names each element a recipe returned no
 value for, with the recipe's reason (`always_below_unity`,
-`not_in_band_at_end`, `recipe_failed` with the failure, and so on); that
-element's legend cell shows `—`. With a `stability` mark, AC corner markers
+`not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
+value lies outside the x range drawn (`outside_window`); a legend cell with no
+value shows `—`. A `transient_response` mark with no `window` of its own reads
+the window drawn (`t_start`, `t_end`), and each recipe's columns are filled on
+the rows of its own signal, in that signal's unit. With a `stability` mark, AC corner markers
 are drawn only when `annotate` is passed.
 
 An eighth tool, `run_code`, is always registered and is served unless the

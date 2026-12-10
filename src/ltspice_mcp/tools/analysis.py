@@ -111,6 +111,7 @@ from ltspice_mcp.lib.recipes import (
     StabilityRecipe,
     StepSelector,
     TransientResponseRecipe,
+    Window,
     dormant_pointer,
 )
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
@@ -1226,6 +1227,9 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
     labels = look_words.series_labels(look.series)
     first = 0
     x_end = max(float(t.x[-1]) for _, traces in plot.groups for t in traces)
+    x_lo = min(float(np.nanmin(t.x)) for _, traces in plot.groups for t in traces if len(t.x))
+    x_hi = max(float(np.nanmax(t.x)) for _, traces in plot.groups for t in traces if len(t.x))
+    outside: dict[tuple[Any, str, str], None] = {}
     for rows, traces in plot.groups:
         reduced: list[tuple[str, np.ndarray, list[np.ndarray]]] = []
         for t in traces:
@@ -1259,12 +1263,19 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
             ) if kind in ("db", "deg") else []
             if kind is None:
                 marks += look_words.transient_marks(tran, row["unit"], x_end, labelled=labelled)
+            kept = []
             for mark in marks:
+                if "point" in mark and look_words.outside(mark, x_lo, x_hi):
+                    element = look_words.ELEMENT_OF_FIELD.get(mark.get("field", ""), "mark")
+                    outside[(mark["point"], mark["key"], element)] = None
+                    continue
                 if "point" in mark:
                     key = (mark.pop("signal", None), mark["point"])
                     if key in index_of:
                         mark["series"] = index_of[key]
                     mark.update(_point_fields(mark.pop("point")))
+                kept.append(mark)
+            marks = kept
             if marks:
                 panel["marks"] = marks
             panels.append(panel)
@@ -1284,6 +1295,11 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         "series_count": sum(len(p["series"]) for p in panels),
         "points_per_series": points_per_series,
         "downsampled": downsampled,
+        # Each mark element whose value lies outside the x range drawn.
+        "marks_outside": [
+            {"point": point, "key": key, "mark": element, "reason": "outside_window"}
+            for point, key, element in outside
+        ],
     }
     return spec, facts
 
@@ -1543,9 +1559,7 @@ class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, N
     @field_validator("palette", mode="before")
     @classmethod
     def _palette_named(cls, value: Any) -> Any:
-        if value not in chart_style.PALETTES:
-            raise ValueError(f"palette must be one of {', '.join(chart_style.PALETTES)}")
-        return value
+        return chart_style.palette_named(value)
 
     def annotates(self) -> bool:
         """Whether corner markers are drawn: as ``annotate`` says, except that
@@ -2309,9 +2323,10 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 CUT: ITEMS,
                 "description": (
                     "Each mark element not drawn because its recipe returned no value "
-                    "for it (crossover, extreme or settling), with the recipe's reason: "
+                    "for it (crossover, extreme, settling, event or band), with the recipe's reason: "
                     "always_below_unity, flat_at_unity, not_in_band_at_end, "
-                    "deviation_inside_band, no_deviation, not_returned, or recipe_failed "
+                    "deviation_inside_band, no_deviation, not_returned, outside_window "
+                    "(the value lies outside the x range drawn), or recipe_failed "
                     "with the failure in detail."
                 ),
                 "items": {
@@ -3261,12 +3276,29 @@ async def _mark_readings(
         return []
     from ltspice_mcp.tools.analyze import _adapter_value  # pyright: ignore[reportPrivateUsage]
 
+    window = {
+        edge: value
+        for edge, value in (("start", args.t_start), ("end", args.t_end))
+        if value is not None
+    }
     readings: list[look_words.Reading] = []
     for mark in args.marks:
+        if window and isinstance(mark, TransientResponseRecipe) and mark.window is None:
+            # A step response is read over the window drawn, as an
+            # analyze_results recipe with that window reads it.
+            mark = mark.model_copy(update={"window": Window.model_validate(window)})
         asked = mark.model_dump(mode="json")
         of_mark: list[look_words.Reading] = []
-        for (source, raw), case in zip(chart.read, chart.cases, strict=True):
-            signal = services.resolve_signal(raw, mark.signal).name
+        # The signal's name as the chart draws it, from a case that has it;
+        # a case that lacks it gets a failure row.
+        signal = mark.signal
+        for _source, raw in chart.read:
+            try:
+                signal = services.resolve_signal(raw, mark.signal).name
+                break
+            except LTSpiceMCPError:
+                continue
+        for (source, _raw), case in zip(chart.read, chart.cases, strict=True):
             for step in case.steps:
                 point = (case.case_id, case.run_index, step)
                 try:
@@ -3605,7 +3637,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         "marks": _mark_rows(readings, chart),
         "marks_not_drawn": [
             {**_point_named(row["point"], chart), **{k: v for k, v in row.items() if k != "point"}}
-            for row in look.not_drawn
+            for row in [*look.not_drawn, *facts["marks_outside"]]
         ],
         "observations": observations,
     }
