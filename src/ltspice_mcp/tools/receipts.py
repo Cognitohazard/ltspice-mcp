@@ -558,7 +558,20 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "circuit": {"type": "string"},
                     "check": {"type": "string"},
-                    "reason": {"type": "string"},
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "symbol_not_found",
+                            "sheet_unreadable",
+                            "block_sheets_not_checked",
+                            "export_failed",
+                            "staging_failed",
+                            "read_as_ltspice",
+                            "subcircuit_not_read",
+                            "check_failed",
+                            "not_recorded",
+                        ],
+                    },
                     "detail": {"type": "string"},
                     "remedy": {"type": "string"},
                     "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},

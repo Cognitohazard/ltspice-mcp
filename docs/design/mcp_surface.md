@@ -1389,7 +1389,8 @@ symbols?, subcircuits?}`:
 | `deck_checks` | `export_failed`, `staging_failed` | no deck was staged; the circuit's failure row says why |
 | `deck_checks` | `read_as_ltspice` | a QSPICE or Xyce run, whose reading is not recorded |
 | `deck_checks` | `subcircuit_not_read` | an instance calls a subcircuit defined in no file the check read; no floating net is reported through it |
-| `circuit_checks` | `not_recorded` | a job recorded before runs checked their circuits |
+| `circuit_checks` | `check_failed` | a check raised: the row gives the error, the server logs a `circuit_check_failed` event, and the run goes on |
+| `circuit_checks` | `not_recorded` | a job recorded before runs checked their circuits, or a circuit such a job did not stage |
 
 The findings and rows are stored on the job's source record (or on the job,
 for a circuit that failed before staging), so every delivery (`wait`,

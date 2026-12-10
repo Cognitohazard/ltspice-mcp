@@ -6,6 +6,7 @@ import asyncio
 import copy
 import secrets
 import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal
@@ -83,6 +84,7 @@ from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.lint_rules import RULES_BY_ID, lint_deck, linter_version
 from ltspice_mcp.lib.native_inputs import NativeCaseValidator
 from ltspice_mcp.lib.native_records import NativeCaseRecord
+from ltspice_mcp.lib.observability import emit_circuit_check_failed
 from ltspice_mcp.lib.pdk_native import (
     NGBEHAVIOR,
     NativeCaseError,
@@ -636,8 +638,8 @@ class RunExperimentsInput(ToolInput):
         default_factory=list,
         description=(
             "Lint or circuit-check rule_ids to drop, taken from the rule_id of a "
-            "finding already reported. Narrower than lint:'warn': everything else "
-            "still blocks."
+            "finding already reported. Narrower than lint:'warn': every other "
+            "blocking lint finding still blocks; a circuit check never blocks."
         ),
     )
     allow_live_includes: bool = Field(
@@ -1260,6 +1262,9 @@ async def _prepare_circuit(
         # the export read, and the staged deck as the run's reader reads it
         # (a QSPICE or Xyce deck as LTspice reads one, which they say).
         checks = await asyncio.to_thread(
+            _checked,
+            circuit_id,
+            source_path,
             _run_checks,
             state,
             source_path,
@@ -1315,22 +1320,16 @@ async def _prepare_circuit(
                 staged.staged_deck.parent,
             )
             native_validator = NativeCaseValidator(staged, paths.staging_root)
-            base_connectivity = await asyncio.to_thread(connectivity_of, staged.text)
-            for variant in materialized:
-                case_includes = await asyncio.to_thread(_case_includes, staged, variant)
-                if (
-                    native is not None
-                    or case_includes is not None
-                    or await asyncio.to_thread(connectivity_of, variant.text, _copy_names(variant))
-                    != base_connectivity
-                ):
-                    await asyncio.to_thread(
-                        checks.add_case,
-                        variant.case_id,
-                        variant.text,
-                        case_includes or _include_snapshots(staged),
-                    )
-            checks.settle([variant.case_id for variant in materialized])
+            checks = await asyncio.to_thread(
+                _checked,
+                circuit_id,
+                source_path,
+                _check_cases,
+                checks,
+                staged,
+                materialized,
+                native is not None,
+            )
             source.checks = checks.record()
             lineage_root = (
                 await asyncio.to_thread(Store(state.working_dir).run_dir, job_id, simulator)
@@ -1403,6 +1402,9 @@ async def _prepare_circuit(
             # still checked on the bytes the export read.
             exported = runnable is not None or sheet is None
             checks = await asyncio.to_thread(
+                _checked,
+                circuit_id,
+                source_path,
                 _run_checks,
                 state,
                 source_path,
@@ -1477,6 +1479,53 @@ def _copy_names(variant: Any) -> dict[str, str]:
     """The file name of each include the case copied, to the name of the
     staged file it copies (``connectivity_of``)."""
     return {copy.name: origin.name for copy, origin in variant.copied_from}
+
+
+def _checked(
+    circuit_id: str,
+    source_path: Path,
+    check: Callable[..., CircuitChecks],
+    *args: Any,
+) -> CircuitChecks:
+    """The one place a run calls its checks of a circuit: ``check(*args)``,
+    or, should it raise, a ``check_failed`` row in their place, with the
+    error logged. A check that fails never stops the run. Blocking."""
+    try:
+        return check(*args)
+    except Exception as exc:
+        emit_circuit_check_failed(circuit_id, source_path, exc)
+        failed = CircuitChecks()
+        failed.not_checked.append(
+            {
+                "check": "circuit_checks",
+                "reason": "check_failed",
+                "detail": "The checks of this circuit stopped on an error, so none is "
+                f"reported: {type(exc).__name__}: {exc}",
+            }
+        )
+        return failed
+
+
+def _check_cases(
+    checks: CircuitChecks, staged: Any, materialized: Sequence[Any], every_case: bool
+) -> CircuitChecks:
+    """``checks`` with each case of ``materialized`` checked on its own that
+    reads what is connected otherwise than its circuit's deck does (every
+    case, when ``every_case``: a ``pdk_native`` case's deck is the profile's).
+    Blocking."""
+    base = connectivity_of(staged.text)
+    for variant in materialized:
+        case_includes = _case_includes(staged, variant)
+        if (
+            every_case
+            or case_includes is not None
+            or connectivity_of(variant.text, _copy_names(variant)) != base
+        ):
+            checks.add_case(
+                variant.case_id, variant.text, case_includes or _include_snapshots(staged)
+            )
+    checks.settle([variant.case_id for variant in materialized])
+    return checks
 
 
 def _run_checks(

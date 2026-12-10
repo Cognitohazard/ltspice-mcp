@@ -599,6 +599,49 @@ async def test_a_qspice_deck_is_checked_as_ltspice_reads_it_and_says_so(
     ]
 
 
+@pytest.mark.parametrize("raising_call", [1, 2], ids=["circuit_s_deck", "a_case_s_deck"])
+async def test_a_check_that_raises_is_stated_and_the_run_goes_on(
+    config: ServerConfig,
+    project_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raising_call: int,
+):
+    """A guard: no real input is known that makes a check raise, so the
+    deck checks are made to raise on the circuit's deck, or on the deck of a
+    case checked on its own. The run goes on and says the checks of the
+    circuit did not run."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "bodies.cir"
+    deck.write_text(_TWO_BODIES, encoding="utf-8")
+    calls: list[int] = []
+    deck_findings = circuit_checks.deck_findings
+
+    def raises(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if len(calls) == raising_call:
+            raise RuntimeError("a check went wrong")
+        return deck_findings(*args, **kwargs)
+
+    monkeypatch.setattr(circuit_checks, "deck_findings", raises)
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X1@model": ["s1", "s2"]}}]
+    )
+    assert {row["status"] for row in data["runs"]["items"]} == {"produced"}
+    assert "failures" not in data
+    assert data["circuit_checks"] == {
+        "not_checked": [
+            {
+                "circuit": "bodies",
+                "check": "circuit_checks",
+                "reason": "check_failed",
+                "detail": "The checks of this circuit stopped on an error, so none is "
+                "reported: RuntimeError: a check went wrong",
+            }
+        ]
+    }
+
+
 # ---------------------------------------------------------------------------
 # What a request changes, and what it does not
 # ---------------------------------------------------------------------------
