@@ -20,6 +20,7 @@ import asyncio
 import dataclasses
 import itertools
 import json
+import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -35,7 +36,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import circuit_checks, experiment_store
 from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
-from ltspice_mcp.lib.response_budget import estimate_tokens
+from ltspice_mcp.lib.response_budget import CHARS_PER_TOKEN, estimate_tokens
 from ltspice_mcp.lib.sheet_findings import RULES
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -425,10 +426,19 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     assert (
         not any(state.store.results_dir.rglob("*")) if state.store.results_dir.exists() else True
     )
-    assert "budget_not_met" not in json.dumps(data)
     hint = data["hint"]
-    assert hint.startswith(f"{306 - len(findings)} of 306 circuit-check findings not shown")
-    assert "verify_circuit reports all." in hint
+    said = f"{306 - len(findings)} of 306 circuit-check findings not shown; verify_circuit reports all."
+    assert hint.startswith(said)
+    # At the least budget the reply is within it, unless what is never cut
+    # (the run's row, its paths among them, and the one finding a cut keeps)
+    # is larger: a run's paths are longer on some machines (on Windows, with
+    # every backslash escaped). The words on the findings left out are never
+    # what takes it over.
+    (note,) = [o for o in data.get("observations", []) if o["code"] == "budget_not_met"] or [None]
+    if note is not None:
+        assert len(findings) == 1
+        estimated = int(re.search(r"an estimated (\d+) tokens", note["detail"])[1])
+        assert estimated - len(said) // CHARS_PER_TOKEN > 500
     record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
     (source,) = record["sources"]
     assert len(source["checks"]["findings"]) == 306
@@ -728,8 +738,12 @@ async def test_the_receipt_is_what_it_was_plus_circuit_checks(
         _DANGLING.replace(".op\n", ".param temp=50\n.step param temp list 0 50\n.op\n"),
         encoding="utf-8",
     )
-    checked = await _run(_state(config), deck, lint=lint, request_id="as-before")
+    first = _state(config)
+    checked = await _run(first, deck, lint=lint, request_id="as-before")
     assert checked["circuit_checks"]["findings"]
+    # The job's own writes end before its folder is taken away, or Windows
+    # refuses to remove a folder a write is still filling.
+    await first.settled()
     shutil.rmtree(config.working_dir / ".ltspice-mcp")
     monkeypatch.setattr(experiments, "run_checks", lambda **_: circuit_checks.CircuitChecks())
     before = await _run(_state(config), deck, lint=lint, request_id="as-before")
