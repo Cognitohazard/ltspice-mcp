@@ -219,10 +219,7 @@ class TestEachToolCallEmitsOne:
         calls = {
             "run_experiments": ({"circuits": [{"path": "rc.cir"}]}, "submission_failed"),
             "jobs": ({"action": "status", "job_id": "no-such-job"}, "job_not_found"),
-            "analyze_results": (
-                {"continue": {"result_set_id": "no-such-set", "cursor": "x"}},
-                "invalid_cursor",
-            ),
+            "analyze_results": ({}, "invalid_arguments"),
             "inspect": ({"queries": [], "continue": "x"}, "invalid_arguments"),
             "edit_schematic": (
                 {
@@ -324,12 +321,7 @@ class TestEventNamesWhatACallSet:
                 "budget": 4000,
             },
         )
-        await dispatch(
-            state_no_sim,
-            "analyze_results",
-            {"continue": {"result_set_id": "rs_1", "cursor": "c"}},
-        )
-        first, resumed = _events(events_caplog)
+        (first,) = _events(events_caplog)
         assert _names(first) == (
             [
                 "budget",
@@ -353,11 +345,6 @@ class TestEventNamesWhatACallSet:
             ],
             ["recipes.metric=plot", "recipes.metric=value", "recipes[metric=value].reduce=mean"],
         )
-        # The continuation is named by its wire name, ``continue``.
-        assert _names(resumed) == (
-            ["continue", "continue.cursor", "continue.result_set_id"],
-            [],
-        )
 
     async def test_inspect_kinds_and_their_paging(
         self, state_no_sim: SessionState, events_caplog: pytest.LogCaptureFixture
@@ -369,10 +356,11 @@ class TestEventNamesWhatACallSet:
             "inspect",
             {
                 "queries": [
-                    {"kind": "simulator_docs", "name": "MEAS-REFERENCE.md", "cursor": "c"},
-                    {"kind": "hierarchy", "path": "x.cir", "simulator": "ngspice", "cursor": "c"},
-                    {"kind": "net", "path": "a.asc", "at": [16, 32], "cursor": "c"},
-                    {"kind": "symbols", "cursor": "c"},
+                    {"kind": "simulator_docs", "name": "MEAS-REFERENCE.md"},
+                    {"kind": "hierarchy", "path": "x.cir", "simulator": "ngspice"},
+                    {"kind": "net", "path": "a.asc", "at": [16, 32]},
+                    {"kind": "symbols"},
+                    {"kind": "page", "cursor": "c"},
                     # Refused by its own validation, it is still a use: its
                     # kind and the fields it declares.
                     {"kind": "hierarchy", "path": "y.cir", "cursor": "c"},
@@ -383,19 +371,17 @@ class TestEventNamesWhatACallSet:
         assert _names(event) == (
             [
                 "queries",
-                "queries[kind=hierarchy].cursor",
                 "queries[kind=hierarchy].path",
                 "queries[kind=hierarchy].simulator",
                 "queries[kind=net].at",
-                "queries[kind=net].cursor",
                 "queries[kind=net].path",
-                "queries[kind=simulator_docs].cursor",
+                "queries[kind=page].cursor",
                 "queries[kind=simulator_docs].name",
-                "queries[kind=symbols].cursor",
             ],
             [
                 "queries.kind=hierarchy",
                 "queries.kind=net",
+                "queries.kind=page",
                 "queries.kind=simulator_docs",
                 "queries.kind=symbols",
             ],
@@ -407,7 +393,7 @@ class TestEventNamesWhatACallSet:
         await dispatch(
             state_no_sim,
             "jobs",
-            {"action": "runs", "job_id": "exp_1", "run_fields": ["status"], "cursor": "c"},
+            {"action": "runs", "job_id": "exp_1", "run_fields": ["status"]},
         )
         await dispatch(
             state_no_sim,
@@ -421,7 +407,7 @@ class TestEventNamesWhatACallSet:
             },
         )
         runs, edit = _events(events_caplog)
-        assert _names(runs) == (["action", "cursor", "job_id", "run_fields"], ["action=runs"])
+        assert _names(runs) == (["action", "job_id", "run_fields"], ["action=runs"])
         assert edit["choices"] == ["ops.op=add_component", "ops.op=remove_component"]
         assert "ops[op=add_component].reference" in edit["fields"]
         assert "ops[op=remove_component].reference" in edit["fields"]
@@ -479,13 +465,13 @@ class TestEventNamesWhatACallSet:
                     "group_by": ["Zq7group"],
                 },
             ),
-            ("analyze_results", {"continue": {"result_set_id": "Zq7job", "cursor": "Zq7cursor"}}),
             ("jobs", {"action": "status", "job_id": "Zq7job"}),
             (
                 "inspect",
                 {
                     "queries": [
-                        {"kind": "simulator_docs", "name": "Zq7doc", "cursor": "Zq7cursor"},
+                        {"kind": "simulator_docs", "name": "Zq7doc"},
+                        {"kind": "page", "cursor": "Zq7cursor"},
                         {"kind": "net", "path": "Zq7path.asc", "at": "Zq7ref.A"},
                     ]
                 },

@@ -1736,13 +1736,13 @@ def _refusal(text: str, returned_by: str) -> str:
     )
     if text.startswith("o:"):
         said += (
-            " Offset cursors from earlier releases are not read; the same call with no "
-            "cursor starts again from the first entry."
+            " Offset cursors from earlier releases are not read; the call that gave it, "
+            "sent again, starts from the first entry."
         )
     elif is_view_cursor(text):
         said += (
-            " View cursors from earlier releases are not read; the same call with no "
-            "cursor starts again from the first entry."
+            " View cursors from earlier releases are not read; the call that gave it, "
+            "sent again, starts from the first entry."
         )
     return said
 

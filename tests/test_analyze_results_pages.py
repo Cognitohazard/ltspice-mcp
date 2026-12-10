@@ -2,8 +2,8 @@
 
 A cut reply's lists are read on one page at a time, from the stored answer.
 A page holds the entries of its list, the ``page`` that says which list it
-is of and where it starts, the ``stored_answer`` it reads and the cursor
-for what follows, and nothing the first reply already gave: so its entries
+is of and where it starts, the ``stored_answer`` it reads and the ``cut``
+entry for what follows, and nothing the first reply already gave: so its entries
 take most of its size, and reading a list takes few calls.
 """
 
@@ -18,6 +18,7 @@ import pytest
 from ltspice_mcp.lib.presenter import resolve_pointer
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.state import SessionState
+from tests.conftest import read_page_entry
 from tests.test_analyze_results_through_the_presenter import _analyze, _job
 
 #: The least share of a page's size its own list's entries take, when the
@@ -25,7 +26,9 @@ from tests.test_analyze_results_through_the_presenter import _analyze, _job
 PAGE_SHARE = 0.5
 
 
-async def _read_every_list(state: SessionState, first: dict[str, Any]) -> dict[str, dict]:
+async def _read_every_list(
+    state: SessionState, first: dict[str, Any], **arguments: Any
+) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for pointer, entry in first.get("cut", {}).items():
         if "next" not in entry:
@@ -33,9 +36,7 @@ async def _read_every_list(state: SessionState, first: dict[str, Any]) -> dict[s
         cursor, calls, read, share = entry["next"], 1, entry["returned"], 1.0
         size = estimate_tokens(resolve_pointer(first, pointer))
         while cursor:
-            page = await _analyze(
-                state, {"continue": {"result_set_id": first["result_set_id"], "cursor": cursor}}
-            )
+            page = await read_page_entry(state, cursor, **arguments)
             calls += 1
             entries = resolve_pointer(page, pointer)
             read += len(entries)
@@ -82,7 +83,7 @@ async def test_a_grouped_spec_with_rows_reads_on_in_few_pages(
             "budget": 1500,
         },
     )
-    _within_bounds(await _read_every_list(state_no_sim, first), 1500)
+    _within_bounds(await _read_every_list(state_no_sim, first, budget=1500), 1500)
 
 
 @pytest.mark.asyncio

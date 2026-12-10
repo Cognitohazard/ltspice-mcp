@@ -67,6 +67,7 @@ from tests.conftest import (
     fake_artifact_paths,
     fake_simulator,
     job_done,
+    read_page_entry,
     recorded_fixture_simulator,
     replaying_simulator,
     resolve_local_ref,
@@ -636,8 +637,9 @@ class TestTerminalReceiptHint:
         )
         assert data["completeness"]["expanded"] == 55
         runs = data["runs"]
-        assert runs["truncated"] is True
         cut = data["cut"]["/runs/items"]
+        assert cut["total"] == runs["total"] == 55
+        assert "next" in cut
         assert cut["returned"] == runs["returned"] >= 1
         assert data["hint"].startswith(
             f"{55 - runs['returned']} of 55 run rows are not in this reply; read them "
@@ -3437,21 +3439,13 @@ class TestAttachedAnalysis:
         )
         result = first["analysis"]["result"]
         page = result["results"]["summary"]["per_run"]
-        assert page["returned"] == 1 and page["next_cursor"] is not None
+        rows = "/results/summary/per_run/items"
+        assert page["returned"] == 1 and "next" in result["cut"][rows]
         assert set(page["items"][0]) == {"value"}
         assert any(isinstance(value, (dict, list)) for value in page["items"][0]["value"].values())
 
-        continuation = AnalyzeResultsInput.model_validate(
-            {
-                "continue": {
-                    "result_set_id": result["result_set_id"],
-                    "cursor": page["next_cursor"],
-                }
-            }
-        )
-        continued = await analyze_mod.handle_analyze_results(continuation, state_with_sim)
-        assert continued.structured_content is not None
-        continued_page = continued.structured_content["results"]["summary"]["per_run"]
+        continued = await read_page_entry(state_with_sim, result["cut"][rows]["next"])
+        continued_page = continued["results"]["summary"]["per_run"]
         assert set(continued_page["items"][0]) == {"value"}
         assert continued_page["items"][0] == page["items"][0]
         assert any(
@@ -3473,22 +3467,9 @@ class TestAttachedAnalysis:
                 state_with_sim,
             )
         )
-        changed_cursor = changed["analysis"]["result"]["results"]["summary"]["per_run"][
-            "next_cursor"
-        ]
-        changed_page = await analyze_mod.handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {
-                    "continue": {
-                        "result_set_id": changed["analysis"]["result"]["result_set_id"],
-                        "cursor": changed_cursor,
-                    }
-                }
-            ),
-            state_with_sim,
-        )
-        assert changed_page.structured_content is not None
-        (row,) = changed_page.structured_content["results"]["summary"]["per_run"]["items"]
+        changed_cursor = changed["analysis"]["result"]["cut"][rows]["next"]
+        changed_page = await read_page_entry(state_with_sim, changed_cursor)
+        (row,) = changed_page["results"]["summary"]["per_run"]["items"]
         assert set(row) == {"case_id"} or set(row) - {"value"} == {"case_id"}
 
     async def test_budget_answer_reconstructs_values_independent_of_requested_page(
@@ -3564,20 +3545,9 @@ class TestAttachedAnalysis:
         rows = list(answer_result["results"]["vout"]["per_run"]["items"])
         entry = answer_result["cut"].get("/results/vout/per_run/items")
         while entry is not None and "next" in entry:
-            page = await analyze_mod.handle_analyze_results(
-                AnalyzeResultsInput.model_validate(
-                    {
-                        "continue": {
-                            "result_set_id": answer_result["result_set_id"],
-                            "cursor": entry["next"],
-                        }
-                    }
-                ),
-                state_with_sim,
-            )
-            assert page.structured_content is not None
-            rows.extend(page.structured_content["results"]["vout"]["per_run"]["items"])
-            entry = page.structured_content["cut"]["/results/vout/per_run/items"]
+            page = await read_page_entry(state_with_sim, entry["next"])
+            rows.extend(page["results"]["vout"]["per_run"]["items"])
+            entry = page["cut"]["/results/vout/per_run/items"]
         assert rows == expected
 
     async def test_successful_analysis_does_not_report_partial(

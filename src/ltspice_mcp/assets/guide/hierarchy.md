@@ -79,10 +79,9 @@ lists any that differ. The reader's rules were established for `hsa`,
 `kiltpsa` and `""` (native SPICE), spelled in lower case as ngspice reads
 them. In another mode the query answers only when ngspice confirms every
 value, and refuses `gnd`; an instance edit or a recoverable run is refused in
-such a mode. A cursor
-works only with the same files, unchanged, and the same mode and filters as
-the query that returned it; otherwise the query fails with `invalid_cursor`.
-After an edit, start a new query.
+such a mode. A page of a cut answer is read from the stored answer and names
+in `source_changed` each file that changed since. After an edit, start a new
+query.
 
 ## Measuring a nested device
 

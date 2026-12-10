@@ -26,6 +26,7 @@ from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     submit_experiment,
 )
@@ -78,7 +79,7 @@ def _named(data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 
 
 async def _row_by_cursor(state: SessionState, job_id: str, cursor: str) -> dict[str, Any]:
-    page = await _jobs(state, action="runs", job_id=job_id, cursor=cursor)
+    page = await read_page_entry(state, cursor)
     return page["items"][0]
 
 
@@ -206,7 +207,7 @@ async def test_no_target_keeps_a_cap_of_50_rows(state_no_sim: SessionState, deli
     pointer = "/items" if delivery == "runs" else "/runs/items"
     cut = data["cut"][pointer]
     assert (cut["total"], cut["returned"]) == (120, 50)
-    page = await _jobs(state_no_sim, action="runs", job_id=job.job_id, cursor=cut["next"])
+    page = await read_page_entry(state_no_sim, cut["next"])
     assert page["cut"]["/items"]["offset"] == 50
     assert page["cut"]["/items"]["returned"] == 50
 
@@ -277,7 +278,6 @@ async def test_a_routing_failure_receipt_is_presented_like_every_receipt(
     assert data["stored_answer"]["path"] in data["hint"]
     # No tool reads a stored receipt by cursor: the reply offers none.
     assert "next" not in cut
-    assert "next_cursor" not in data["runs"]
 
 
 @pytest.mark.asyncio
@@ -306,18 +306,6 @@ async def test_a_routing_failure_leaves_the_failed_runs_to_its_failures(
     assert "runs_not_shown" not in data
     assert "cursor" not in data["hint"].split("complete receipt")[0]
     assert experiment_runner is not None
-
-
-@pytest.mark.asyncio
-async def test_an_offset_cursor_of_an_earlier_release_says_how_to_start_again(
-    state_no_sim: SessionState,
-):
-    job = make_experiment_job(state_no_sim, job_id="exp_old_cursor", count=3)
-    for action in ("runs", "list"):
-        extra = {"job_id": job.job_id} if action == "runs" else {}
-        data = await _jobs(state_no_sim, action=action, cursor="o:50", **extra)
-        assert data["error"]["code"] == "invalid_cursor"
-        assert "no cursor starts again" in data["error"]["message"], action
 
 
 @pytest.mark.asyncio

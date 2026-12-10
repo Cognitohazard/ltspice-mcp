@@ -3,15 +3,11 @@
     "analyze_results": [
       "all_steps",
       "budget",
-      "continue",
-      "continue.cursor",
-      "continue.result_set_id",
       "group_by",
       "include",
       "include.fields",
       "include.outliers",
       "include.per_run",
-      "include.per_run.cursor",
       "include.per_run.limit",
       "include.provenance",
       "include.signals_available",
@@ -200,7 +196,6 @@
       "case_ids",
       "circuit",
       "control_token",
-      "cursor",
       "job_id",
       "limit",
       "request_id",
@@ -257,7 +252,6 @@
       "analyze.include.fields",
       "analyze.include.outliers",
       "analyze.include.per_run",
-      "analyze.include.per_run.cursor",
       "analyze.include.per_run.limit",
       "analyze.include.signals_available",
       "analyze.other_raw",
@@ -327,7 +321,6 @@
       "compare.reference",
       "compare.rtol",
       "export_to",
-      "findings_cursor",
       "in_ltspice",
       "path",
       "render",
@@ -340,6 +333,8 @@
   },
   "retired": {
     "analyze_results": {
+      "continue": null,
+      "include.per_run.cursor": null,
       "sources[].log_path": "sources[].path",
       "sources[].raw_path": "sources[].path"
     },
@@ -347,9 +342,18 @@
       "save_open_window": "open_window",
       "target": "path"
     },
+    "jobs": {
+      "cursor": null
+    },
     "plot_waveform": {
       "format": null,
       "raw_file": "path"
+    },
+    "run_experiments": {
+      "analyze.include.per_run.cursor": null
+    },
+    "verify_circuit": {
+      "findings_cursor": null
     }
   }
 }

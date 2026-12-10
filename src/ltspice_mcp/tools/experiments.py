@@ -326,26 +326,7 @@ class AnalysisPerRun(analyze.CappedPerRunLimit):
     # The limit and its cap are analyze_results' own, never a copy of its
     # number: the attached block is handed straight to that tool, so a bound
     # this schema held to and the tool's could not drift apart.
-    cursor: str | None = Field(
-        default=None,
-        description=(
-            "Refused when set: nothing has been paged at submission. Page the "
-            "finished analysis with analyze_results."
-        ),
-    )
-
-    @field_validator("cursor")
-    @classmethod
-    def _nothing_paged_yet(cls, value: str | None) -> str | None:
-        # Refused here rather than after every run, when the analysis would
-        # decode it and fail: fixing the block then changes the request, so
-        # the retry would run every case again.
-        if value is not None:
-            raise ValueError(
-                "an attached analysis has no page to resume at submission; leave "
-                "cursor unset and page the finished analysis with analyze_results"
-            )
-        return value
+    pass
 
 
 class AnalysisInclude(NotedModel):
@@ -528,6 +509,12 @@ class RunExperimentsInput(ToolInput):
             payload["execution"].pop("results_beside_sheet", None)
         if self.analyze is not None and self.analyze.other_raw is None:
             payload["analyze"].pop("other_raw", None)
+        # include.per_run took a cursor, always null at submission, when
+        # requests with per_run were recorded: their bytes carry it.
+        if self.analyze is not None:
+            per_run = (payload["analyze"].get("include") or {}).get("per_run")
+            if isinstance(per_run, dict):
+                per_run["cursor"] = None
         # A random entry's sample_start came after random requests were
         # recorded; at its default it starts the samples where they always did.
         # A pdk_native entry keeps its sample_start: it had the field from its
@@ -1619,6 +1606,12 @@ def _attached_analysis_payload(job_id: str, request: dict[str, Any]) -> dict[str
     }
     include = request.get("include")
     if include is not None:
+        # The recorded request keeps include.per_run's cursor key, always
+        # null (strip_presentation); analyze_results no longer takes it.
+        include = copy.deepcopy(include)
+        per_run = include.get("per_run")
+        if isinstance(per_run, dict):
+            per_run.pop("cursor", None)
         payload["include"] = include
     return payload
 

@@ -91,7 +91,7 @@ starting a session.
   closes or its process exits. In `run_code` that process is the worker, so a
   worker restart interrupts the jobs it owned. `api.run_experiments(wait=False, detach=True)`
   hands the job to an owner process of its own, so it outlives yours;
-  `api.wait(job_id)` or `jobs(action="wait", job_id=...)` reads it from anywhere.
+  `api.wait(job_id)` or `jobs(action="wait", job_id=<job_id>)` reads it from anywhere.
 - To open a sheet's run in LTspice, pass
   `execution={"results_beside_sheet": True}`: the results are copied beside
   the `.asc`, or a netlist, under its name as the runs finish, instead of copying them with
@@ -224,8 +224,8 @@ The `measurements` recipe reads the whole log. It gives statistics over every
 step, or with `step` or `all_steps` each step's row with its `step_values`
 (guide section 'tools'). A source whose `path` is a `.log` does not look for a
 RAW beside the log, and in a request that also has RAW recipes, a malformed
-RAW fails only those recipes. Guide section 'tools' covers when a page cursor stops working because
-a file changed, and a timeout while `analyze_results` first reads its sources.
+RAW fails only those recipes. Guide section 'tools' covers what a page says when a file changed
+since its answer was computed, and a timeout while `analyze_results` first reads its sources.
 
 ### Keeping one run's numbers in a file
 
@@ -302,7 +302,7 @@ Import these from `ltspice_mcp.api`. They take arrays and return dicts.
 ## Controls that exist only on the wire
 
 `budget` and `execution.wait_s` are dropped, with a warning in the result, and
-a paging argument (`cursor`, `continue` and the like) raises
+a paging argument (a `page` query's `cursor`, `view_cursors`) raises
 `ApiValidationError`. With `raw_page=True`, a call accepts them and returns
 exactly one page, as the tool would.
 

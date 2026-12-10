@@ -397,7 +397,9 @@ _BUILD_NAMES = {"ltspice26": "LTspice 26", "ltspice17": "LTspice XVII"}
 def _decoded(cell: Cell, build: str) -> dict[str, Any] | None:
     """The cell's ``decoded`` entry for ``build``: that build reads other text
     than the server from the stored file."""
-    return next((entry for entry in cell.extra.get("decoded", ()) if entry["build"] == build), None)
+    return next(
+        (entry for entry in cell.extra.get("decoded", ()) if entry["build"] == build), None
+    )
 
 
 @pytest.mark.parametrize(("build", "case_id"), _runs())

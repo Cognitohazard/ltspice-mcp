@@ -23,14 +23,11 @@ from typing import Any
 #: The name the Python form calls the API by, as ``run_code`` binds it.
 _API = "api."
 
-#: Argument names that page a reply rather than say what to compute.
-_PAGING_NAMES = frozenset({"cursor", "continuation", "continue", "view_cursors"})
-
-
 def is_paging_argument(name: str) -> bool:
-    """Whether an argument by this name pages a reply: the Python API takes
-    one only with ``raw_page=True``, since it reads every page itself."""
-    return name in _PAGING_NAMES or name.endswith(("_cursor", "_cursors"))
+    """Whether an argument by this name pages a reply (``cursor``, an
+    ``edit_schematic`` ``view_cursors``): the Python API takes one only with
+    ``raw_page=True``, since it reads every page itself."""
+    return name == "cursor" or name.endswith(("_cursor", "_cursors"))
 
 
 @dataclass(frozen=True)

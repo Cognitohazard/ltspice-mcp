@@ -129,7 +129,7 @@ def _inspected(item: dict[str, Any]) -> tuple[list[str], list[list[str]]]:
     step the measurements whose value there it marks ``failed``."""
     assert item["ok"], item
     rows = item["data"]["measurements"]
-    assert len(rows) == item["page"]["total"]  # the whole log on one page
+    assert "cut" not in item  # the whole log in one reply
     steps = max(row["value_index"] for row in rows) + 1
     marked = [
         [row["measurement"] for row in rows if row["value_index"] == step and row.get("failed")]
@@ -475,7 +475,7 @@ async def test_inspect_marks_each_value_ltspice_printed_failed(
     (item,) = page["results"]
     assert item["ok"], item
     rows = item["data"]["measurements"]
-    assert len(rows) == item["page"]["total"]
+    assert "cut" not in item
     for row in rows:
         name = row["measurement"].lower()
         printed = name in whole or (name, row["value_index"]) in rows_printed

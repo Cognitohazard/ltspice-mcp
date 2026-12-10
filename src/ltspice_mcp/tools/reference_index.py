@@ -52,6 +52,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.errors import compact_validation_error
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.model_fields import (
     accepted_annotation,
     constraint_label,
@@ -992,10 +993,21 @@ RENAMED_ARGUMENTS: dict[str, dict[str, str]] = {
     "edit_schematic": {"target": "path", "save_open_window": "open_window"},
 }
 
+#: Why a continuation argument is gone: the page call reads on any cut reply.
+_READ_A_LATER_PAGE = f"read a later page with {PAGE_CALL}"
+
 #: Arguments a tool removed with nothing in their place, keyed as
 #: ``RENAMED_ARGUMENTS``, with the reason a call that still sends one is told.
 REMOVED_ARGUMENTS: dict[str, dict[str, str]] = {
     "plot_waveform": {"format": "a reply's text block is always its JSON"},
+    "verify_circuit": {"findings_cursor": _READ_A_LATER_PAGE},
+    "analyze_results": {
+        "continue": _READ_A_LATER_PAGE,
+        "include.per_run.cursor": _READ_A_LATER_PAGE,
+    },
+    "jobs": {"cursor": _READ_A_LATER_PAGE},
+    "run_experiments": {"analyze.include.per_run.cursor": _READ_A_LATER_PAGE},
+    "inspect": {"queries[].cursor": _READ_A_LATER_PAGE},
 }
 
 

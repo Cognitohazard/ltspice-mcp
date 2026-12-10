@@ -400,7 +400,7 @@ async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionS
         replayed=True,
         head_job_id=job.job_id,
     )
-    reply = await jobs_module._present_jobs(args, evaluation, None, state_no_sim)
+    reply = await jobs_module._present_jobs(args, evaluation, state_no_sim)
     assert "path" in reply["source"][0]
 
 

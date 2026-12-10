@@ -200,14 +200,16 @@ returns all of it:
   `failures` places that explain it.
 - `verify_circuit` returns every finding. The MCP tool sends them all when
   its reply fits the reply target, and otherwise stores the complete answer
-  and cuts the findings, read on with `findings_cursor`; the method takes
-  `findings_cursor` only with `raw_page=True`.
+  and cuts the findings, read on with the page call
+  (`inspect(queries=[{"kind": "page", "cursor": ...}])`), which the method
+  reads only with `raw_page=True`.
 - `edit_schematic` applies the batch once and returns its views whole. The
   views are built inside the edit from the sheet it wrote, whose hash is the
   returned `sha256`, so a later edit by another session cannot appear in them.
   `dry_run` returns full views the same way and writes nothing.
-- `inspect` computes each query's answer once and returns it whole: no
-  cursor is followed, so no source can change between pages.
+- `inspect` computes each query's answer once and returns it whole, so no
+  source can change between pages; a `page` query is read only with
+  `raw_page=True`.
 - `run_experiments`, `jobs(status|wait)` and `jobs(runs)` return one
   consistent snapshot of the job. The snapshot contains the rows keyed by
   `(case_id, run_index)`, status, completeness, `outcome`, `failures`,
@@ -215,8 +217,8 @@ returns all of it:
   error and observations, all read at the same moment. `outcome` and `hint`
   are derived from that snapshot. Every row has the fields `run_fields`
   selects, or all fields when it is unset. The rows come in the same page
-  object as on MCP, with `returned == total` and neither `truncated` nor
-  `next_cursor`, since there is no further page. `circuit_checks` holds every
+  object as on MCP, with `returned == total` and no `cut`, since there is no
+  further page. `circuit_checks` holds every
   finding, with no `not_shown`.
 - `jobs(list)` returns every circuit group, each with the same
   `unreadable_jobs` as on MCP when a job's record exists and could not be
@@ -477,9 +479,10 @@ Default (automatic) mode **drops** the two presentation controls, `budget`
 and `execution.wait_s`, and lists each dropped field in the result's
 `warnings`. Neither is part of a request's idempotency fingerprint, so an MCP
 call replayed through the API with them attached is the same request. It
-**rejects** any of the operation's own fields, at any depth, named `cursor`,
-`continuation`, `continue` or `view_cursors` or ending in `_cursor` or
-`_cursors`, with an `ApiValidationError` that names `raw_page=True` as the fix.
+**rejects** any of the operation's own paging fields, at any depth, named
+`cursor` or `view_cursors` or ending in `_cursor` or `_cursors` (a `page`
+query's `cursor` of `inspect`, `edit_schematic`'s `view_cursors`), with an
+`ApiValidationError` that names `raw_page=True` as the fix.
 A key that is the caller's own data, such as a parameter named `budget` or
 `bias_cursor` in an `assign` variation, is not a control and passes as
 written. It never changes
@@ -744,11 +747,10 @@ missing RAW fails only the RAW recipes. A result set's manifest records, for
 each source,
 whether its RAW, log and console files existed and a hash of each one's
 content, so an empty file is distinguishable from a missing one. A new call
-reads a changed source again. A continuation (`continue` with a
-`result_set_id`) refuses a source whose RAW, log or console file changed or
-appeared since the result set recorded it (the `analyze_results` section of
-`docs/design/mcp_surface.md` lists the changes that a check of file metadata
-cannot detect). Under `include.provenance`, each source reports
+reads a changed source again. A page of a cut answer reads no source: it
+names in `source_changed` each source whose file changed since the answer
+was computed (the `analyze_results` section of `docs/design/mcp_surface.md`
+lists the changes that a check of file metadata cannot detect). Under `include.provenance`, each source reports
 `explicit_dialect`, the dialect the caller passed, separately from
 `producing_dialect`, the simulator the records show produced the files.
 In a whole-log row, the dialect of the producing simulator can be absent.
