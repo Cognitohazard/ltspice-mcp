@@ -62,9 +62,12 @@ R1 = (
 )
 
 
-async def ask(state: SessionState, **query: Any) -> dict[str, Any]:
+async def ask(state: SessionState, budget: int | None = None, **query: Any) -> dict[str, Any]:
     queries = [{"kind": "open_in_ltspice", **query}]
-    result = await handle_inspect(InspectInput(queries=queries), state)  # type: ignore[arg-type]
+    result = await handle_inspect(
+        InspectInput(queries=queries, budget=budget),  # type: ignore[arg-type]
+        state,
+    )
     data = result.structured_content
     assert data is not None
     jsonschema.Draft202012Validator(inspect_tools._OUTPUT_SCHEMA).validate(data)
@@ -210,66 +213,14 @@ def a_sheet_and_a_window_far_apart(
         file.write(lines(in_file).encode("ascii"))
 
 
-async def read_in_full(state: SessionState, **query: Any) -> list[dict[str, Any]]:
-    """Every page of an open_in_ltspice query naming a sheet, following next_cursor."""
-    pages = [await ask(state, **query)]
-    while "next_cursor" in pages[-1]:
-        assert len(pages) < 100, "the cursor never ran out"
-        pages.append(await ask(state, **query, cursor=pages[-1]["next_cursor"]))
-    return pages
-
-
-async def test_every_entry_of_a_long_difference_is_read_through_the_call_its_hint_names(
-    asc_state: SessionState, asc_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """The list names 25 entries a side and counts the rest. The call its hint
-    names, given the row's path and pid, pages through every one of them."""
-    in_window, in_file = wires(2000, 30), wires(3000, 40)
-    a_sheet_and_a_window_far_apart(
-        asc_state, asc_file, tmp_path / "world.json", in_window, in_file
-    )
-
-    (row,) = (await ask(asc_state))["data"]["designs"]
-    assert row["difference_omitted"] == (30 - 25) + (40 - 25)
-    assert row["hint"] == difference_in_full(window="this pid")
-    # A page smaller than either side, so both sides take several pages.
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 7)
-    pages = await read_in_full(asc_state, path=row["path"], pid=row["pid"])
-
-    assert all(page["ok"] for page in pages), pages
-    assert len(pages) == 6
-    for page in pages:
-        data = page["data"]
-        assert (data["path"], data["pid"], data["version"]) == (str(asc_file), PID, "26.1.1")
-        assert data["sha256"] == row["sha256"] == digest(asc_file)
-        assert data["differs_from_file"] is True
-        assert data["difference"] == row["difference"]
-    read = {
-        side: [entry for page in pages for entry in page["data"].get(side, [])]
-        for side in ("only_in_window", "only_in_file")
-    }
-    assert read == {"only_in_window": sorted(in_window), "only_in_file": sorted(in_file)}
-    assert pages[0]["page"] == {
-        "total": 70,
-        "returned": 14,
-        "truncated": True,
-        "collections": {
-            "only_in_window": {"total": 30, "returned": 7, "truncated": True},
-            "only_in_file": {"total": 40, "returned": 7, "truncated": True},
-        },
-    }
-
-
 def test_the_python_api_reads_a_long_difference_whole_in_one_call(
-    asc_state: SessionState, asc_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
 ):
-    """``Api.inspect`` follows the cursor itself, as for every other paged kind."""
+    """``Api.inspect`` returns the complete answer, as for every other kind."""
     in_window, in_file = wires(2000, 30), wires(3000, 40)
     a_sheet_and_a_window_far_apart(
         asc_state, asc_file, tmp_path / "world.json", in_window, in_file
     )
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 7)
-
     collected = SyncApi(asc_state).inspect(
         queries=[{"kind": "open_in_ltspice", "path": str(asc_file)}]
     )
@@ -306,24 +257,6 @@ async def test_a_sheet_open_in_two_windows_is_read_in_the_one_pid_names(
     assert "next_cursor" not in chosen
     assert neither["error"]["code"] == "sheet_not_open"
     assert f"open in process {PID}, {PID + 1}: pass one as pid" in neither["error"]["message"]
-
-
-async def test_a_page_asked_after_the_window_changed_is_refused(
-    asc_state: SessionState, asc_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """The cursor carries offsets into the difference it was minted for; a page
-    of a different one would skip or repeat entries, so it is refused."""
-    world = tmp_path / "world.json"
-    sheet = as_ltspice_reads(asc_file)
-    put_windows(asc_state, world, [a_window({str(asc_file): sheet + lines(wires(2000, 10))})])
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 4)
-    first = await ask(asc_state, path=str(asc_file))
-    write_world(world, [a_window({str(asc_file): sheet + lines(wires(2000, 11))})])
-
-    later = await ask(asc_state, path=str(asc_file), cursor=first["next_cursor"])
-
-    assert later["ok"] is False
-    assert later["error"]["code"] == "invalid_cursor"
 
 
 async def test_a_sheet_whose_window_holds_the_file_says_so_and_lists_nothing(
@@ -463,48 +396,48 @@ async def test_a_bridge_that_does_not_answer_fails_the_query(
     assert "did not answer within 1 s" in item["error"]["message"]
 
 
-@pytest.mark.parametrize("extra", [41, 0])
+#: The smallest target a call may ask for, under which a long listing is cut.
+_SMALL = 500
+
+
+@pytest.mark.parametrize("count", [120, 3])
 async def test_every_open_document_is_read_by_following_the_cursor(
-    asc_state: SessionState,
-    asc_file: Path,
-    tmp_path: Path,
-    extra: int,
-    monkeypatch: pytest.MonkeyPatch,
+    asc_state: SessionState, asc_file: Path, tmp_path: Path, count: int
 ):
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 3)
-    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(3 + extra)}
+    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(count)}
     put_windows(asc_state, tmp_path / "world.json", [a_window(designs)])
 
-    pages = [await ask(asc_state)]
+    pages = [await ask(asc_state, budget=_SMALL)]
     while "next_cursor" in pages[-1]:
-        assert len(pages) < 100, "the cursor never ran out"
-        pages.append(await ask(asc_state, cursor=pages[-1]["next_cursor"]))
+        assert len(pages) < count, "the cursor never ran out"
+        pages.append(await ask(asc_state, budget=_SMALL, cursor=pages[-1]["next_cursor"]))
 
     assert all(page["ok"] for page in pages), pages
-    assert len(pages[0]["data"]["designs"]) == 3
-    assert {page["data"]["total"] for page in pages} == {3 + extra}
+    assert (len(pages) > 1) == (count > 3)
+    assert {page["data"]["total"] for page in pages} == {count}
     read = [row["path"] for page in pages for row in page["data"]["designs"]]
     assert read == list(designs)
 
 
-async def test_a_page_of_the_list_asked_after_a_document_opened_is_refused(
-    asc_state: SessionState, asc_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+async def test_a_page_of_the_list_asked_after_a_document_opened_says_the_list_changed(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
 ):
-    """The cursor carries an offset into the documents it was minted for: one
-    opened or closed in between would shift the rest, so the page is refused."""
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 3)
+    """A page reads the listing stored when its cursor was given, so a
+    document opened in between shifts no row; the page says the documents
+    open changed. A cursor no reply gave is refused."""
     world = tmp_path / "world.json"
-    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(5)}
+    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(120)}
     put_windows(asc_state, world, [a_window(designs)])
-    first = await ask(asc_state)
+    first = await ask(asc_state, budget=_SMALL)
     designs[str(asc_file.with_name("late.net"))] = "* late\n"
     write_world(world, [a_window(designs)])
 
-    later = await ask(asc_state, cursor=first["next_cursor"])
+    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
     forged = await ask(asc_state, cursor="x")
 
-    assert later["ok"] is False
-    assert later["error"]["code"] == "invalid_cursor"
+    assert later["ok"] is True, later
+    assert later["source_changed"]["changed"] == ["the documents open in LTspice"]
+    assert later["data"]["designs"][0]["path"] == list(designs)[len(first["data"]["designs"])]
     assert forged["error"]["code"] == "invalid_cursor"
 
 

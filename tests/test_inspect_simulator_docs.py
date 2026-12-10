@@ -80,10 +80,11 @@ def state(config: ServerConfig, tmp_path_factory: pytest.TempPathFactory) -> Ses
     return SessionState.create(config, available={"fake": simulator})
 
 
-async def ask(state: SessionState, **query: Any) -> dict[str, Any]:
-    result = await handle_inspect(
-        InspectInput.model_validate({"queries": [{"kind": "simulator_docs", **query}]}), state
-    )
+async def ask(state: SessionState, budget: int | None = None, **query: Any) -> dict[str, Any]:
+    arguments: dict[str, Any] = {"queries": [{"kind": "simulator_docs", **query}]}
+    if budget is not None:
+        arguments["budget"] = budget
+    result = await handle_inspect(InspectInput.model_validate(arguments), state)
     data = result.structured_content
     assert data is not None
     jsonschema.Draft202012Validator(inspect_tools._OUTPUT_SCHEMA).validate(data)
@@ -148,29 +149,43 @@ async def test_a_document_with_windows_line_ends_and_no_front_matter_reads_the_s
     ]
 
 
-async def test_a_long_document_is_paged_at_a_heading(
-    state: SessionState, monkeypatch: pytest.MonkeyPatch
-):
-    whole = (await ask(state, name="MEAS-REFERENCE.md"))["data"]["sections"]
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 3)
+#: The smallest target a call may ask for, under which ``LONG`` is cut.
+_SMALL = 500
 
-    first = await ask(state, name="MEAS-REFERENCE.md")
-    assert first["data"]["returned"] == 3
-    assert first["data"]["total"] == 4
-    assert first["next_cursor"] is not None
-    rest = await ask(state, name="MEAS-REFERENCE.md", cursor=first["next_cursor"])
-
-    assert "next_cursor" not in rest
-    assert first["data"]["sections"] + rest["data"]["sections"] == whole
+#: A document of 40 sections, longer than one reply holds under ``_SMALL``.
+LONG = "# Long\n\n" + "".join(
+    f"## Part {n}\n\n{'Text of this part. ' * 8}\n\n" for n in range(40)
+)
 
 
-async def test_a_cursor_into_one_document_does_not_open_another(
-    state: SessionState, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    first = await ask(state, name="MEAS-REFERENCE.md")
+@pytest.fixture
+def long_state(config: ServerConfig, tmp_path_factory: pytest.TempPathFactory) -> SessionState:
+    root = tmp_path_factory.mktemp("install")
+    simulator = an_install(root)
+    (root / "LTspice" / "reference" / "LONG.md").write_text(LONG, encoding="utf-8")
+    return SessionState.create(config, available={"fake": simulator})
 
-    item = await ask(state, name="keys.md", cursor=first["next_cursor"])
+
+async def test_a_long_document_is_cut_at_a_heading(long_state: SessionState):
+    whole = (await ask(long_state, name="LONG.md"))["data"]["sections"]
+    assert len(whole) == 41
+
+    pages = [await ask(long_state, budget=_SMALL, name="LONG.md")]
+    assert pages[0]["data"]["total"] == 41
+    while "next_cursor" in pages[-1]:
+        assert len(pages) < 41, "the cursor never ran out"
+        pages.append(
+            await ask(long_state, budget=_SMALL, name="LONG.md", cursor=pages[-1]["next_cursor"])
+        )
+
+    assert len(pages) > 1
+    assert [section for page in pages for section in page["data"]["sections"]] == whole
+
+
+async def test_a_cursor_into_one_document_does_not_open_another(long_state: SessionState):
+    first = await ask(long_state, budget=_SMALL, name="LONG.md")
+
+    item = await ask(long_state, budget=_SMALL, name="keys.md", cursor=first["next_cursor"])
 
     assert item["ok"] is False
     assert item["error"]["code"] == "invalid_cursor"
