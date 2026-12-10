@@ -24,10 +24,11 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from ltspice_mcp.errors import NetlistError
+from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
@@ -35,8 +36,8 @@ from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView
 from ltspice_mcp.lib.sheet_findings import (
     findings as _sheet_rules,  # noqa: TID251 - this module is the one reader of the sheet rules
 )
-from ltspice_mcp.lib.spice_lex import SpiceCard, directive_head, lex_deck
-from ltspice_mcp.lib.spice_lex_views import card_as_written, read_instance
+from ltspice_mcp.lib.spice_lex import SpiceCard, lex_deck
+from ltspice_mcp.lib.spice_lex_views import read_instance
 from ltspice_mcp.lib.spice_validator import (
     IncludeSnapshot,
     floating_nets,  # noqa: TID251 - this module is the one reader of the deck checks
@@ -778,23 +779,32 @@ def connectivity_of(
 ) -> tuple[tuple[str, str], ...]:
     """What of a deck a variation can change that can change what the deck
     checks find: each instance's model token (for an ``X`` instance it names
-    the subcircuit, and so which ports reach ground) and each ``.include`` or
-    ``.lib`` card. A case whose deck differs from its circuit's here is
-    checked on its own (:meth:`CircuitChecks.add_case`); a value or a
-    parameter changes no node and no card that joins them. ``copies`` maps
-    the file name of each include a case copied to the name of the file it
-    copies, so a card pointed at the copy reads as the card it was: what the
-    copy holds is compared on its own."""
-    read: list[tuple[str, str]] = []
-    for card in lex_deck(text).cards:
-        if card.kind == "instance" and (line := read_instance(card)) is not None:
-            read.append((line.ref.casefold(), (line.model or "").casefold()))
-        elif card.kind == "directive" and directive_head(card)[:4] in (".inc", ".lib"):
-            written = card_as_written(card)
-            for copy, origin in (copies or {}).items():
-                written = written.replace(copy, origin)
-            read.append(("", written))
+    the subcircuit, and so which ports reach ground) and each file and
+    section an ``.include`` or ``.lib`` card names. A case whose deck
+    differs from its circuit's here is checked on its own
+    (:meth:`CircuitChecks.add_case`); a value or a parameter changes no node
+    and no card that joins them. ``copies`` maps the file name of each
+    include a case copied to the name of the file it copies, so a card
+    pointed at the copy reads as the card it was: what the copy holds is
+    compared on its own."""
+    cards = lex_deck(text).cards
+    read = [
+        (line.ref.casefold(), (line.model or "").casefold())
+        for card in cards
+        if card.kind == "instance" and (line := read_instance(card)) is not None
+    ]
+    for reference in scan_include_references(cards, Path(), family=None, exists=_no_file):
+        path = PurePath(reference.raw_path)
+        named = (copies or {}).get(path.name)
+        written = str(path.with_name(named)) if named is not None else reference.raw_path
+        read.append((reference.head, f"{written} {reference.section or ''}"))
     return tuple(read)
+
+
+def _no_file(_path: Path) -> bool:
+    """Whether a file is there, asked of no file: an include is told by its
+    text, not by what the disk holds."""
+    return False
 
 
 def run_checks(
