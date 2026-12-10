@@ -3284,7 +3284,7 @@ async def _mark_readings(
     readings: list[look_words.Reading] = []
     for mark in args.marks:
         if window and isinstance(mark, TransientResponseRecipe) and mark.window is None:
-            # A step response is read over the window drawn, as an
+            # A transient response is read over the window drawn, as an
             # analyze_results recipe with that window reads it.
             mark = mark.model_copy(update={"window": Window.model_validate(window)})
         asked = mark.model_dump(mode="json")
