@@ -186,34 +186,6 @@ def decode_page_cursor(cursor: str, kind: str) -> int:
     return offset
 
 
-def encode_pair_cursor(kind: str, offsets: tuple[int, int]) -> str:
-    """Opaque cursor for a view paging TWO collections under one token.
-
-    The body key differs from the single-offset cursor's (``offsets`` vs
-    ``offset``), so handing either decoder the other's cursor raises rather than
-    silently dropping an offset — a dropped second offset would re-serve the
-    same rows forever.
-    """
-    return encode_cursor({"kind": kind, "offsets": [offsets[0], offsets[1]]})
-
-
-def decode_pair_cursor(cursor: str, kind: str) -> tuple[int, int]:
-    """Recover both resume offsets from ``cursor``; validate it belongs to ``kind``."""
-    try:
-        body = decode_cursor(cursor)
-        c_kind = body["kind"]
-        first, second = (int(value) for value in body["offsets"])
-    except (CursorError, KeyError, TypeError, ValueError) as exc:
-        raise PageCursorError(f"malformed page cursor: {cursor!r}") from exc
-    if c_kind != kind:
-        raise PageCursorError(
-            f"cursor is for view {c_kind!r}, not {kind!r}; use the page's own next_cursor"
-        )
-    if first < 0 or second < 0:
-        raise PageCursorError(f"invalid page cursor: {cursor!r}")
-    return first, second
-
-
 def _window(items: Sequence[Any], offset: int, limit: int) -> dict[str, Any]:
     """One page of ``items`` from ``offset``, plus ``end`` — where the next starts.
 
@@ -243,11 +215,7 @@ def paginate_view(
 ) -> dict[str, Any]:
     """Slice ``items`` into a ``{items, total, returned, truncated, next_cursor}``
     page. ``cursor`` resumes a prior page (its offset must belong to ``kind``).
-
-    ``primary_truncated`` repeats ``truncated`` so both paginators report each
-    collection's own exhaustion beside it under one name: a reader of either
-    page can ask "does THIS collection continue?" without first knowing which
-    paginator produced it.
+    ``primary_truncated`` repeats ``truncated``.
     """
     offset = decode_page_cursor(cursor, kind) if cursor else 0
     window = _window(items, offset, limit)
@@ -258,43 +226,4 @@ def paginate_view(
         "truncated": window["truncated"],
         "primary_truncated": window["truncated"],
         "next_cursor": encode_page_cursor(kind, window["end"]) if window["truncated"] else None,
-    }
-
-
-def paginate_pair(
-    primary: Sequence[Any],
-    secondary: Sequence[Any],
-    kind: str,
-    *,
-    cursor: str | None = None,
-    limit: int = DEFAULT_PAGE_SIZE,
-    secondary_limit: int = DEFAULT_PAGE_SIZE,
-) -> dict[str, Any]:
-    """Page two collections of ONE item under a single resumption token.
-
-    Each collection advances by its own offset — both ride in the cursor — so
-    successive pages repeat neither, and neither is capped at its first page.
-    ``truncated`` and ``next_cursor`` cover the pair: a cursor is minted while
-    *either* collection has more, which keeps "page until next_cursor is absent"
-    the correct stop rule. Each collection's own exhaustion is reported beside it
-    (``primary_truncated`` / ``secondary_truncated``) so the caller can tell which
-    one continues — the pair-level ``truncated`` cannot say.
-    """
-    first_offset, second_offset = decode_pair_cursor(cursor, kind) if cursor else (0, 0)
-    first = _window(primary, first_offset, limit)
-    second = _window(secondary, second_offset, secondary_limit)
-    truncated = first["truncated"] or second["truncated"]
-    return {
-        "items": first["items"],
-        "total": first["total"],
-        "returned": first["returned"],
-        "primary_truncated": first["truncated"],
-        "secondary_items": second["items"],
-        "secondary_total": second["total"],
-        "secondary_returned": second["returned"],
-        "secondary_truncated": second["truncated"],
-        "truncated": truncated,
-        "next_cursor": (
-            encode_pair_cursor(kind, (first["end"], second["end"])) if truncated else None
-        ),
     }

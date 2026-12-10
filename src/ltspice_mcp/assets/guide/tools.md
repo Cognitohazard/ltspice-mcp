@@ -368,8 +368,10 @@ estimated tokens (compact characters / 4, minimum 500). It is the reply's
 target. If you omit it, the server's default (`[analysis] default_budget`,
 4000 tokens) is the target. With the config value set to `0` and no `budget`
 there is no target: a reply is sent whole, except that a reply about a job
-holds at most 50 run rows, and an `analyze_results` reply at most a `per_run`
-page's `limit` (50 by default) and 100 entries of each other list it can cut.
+holds at most 50 run rows, an `analyze_results` reply at most a `per_run`
+page's `limit` (50 by default) and 100 entries of each other list it can cut,
+and an `inspect` entry at most a results view's `limit` (100 at most), 500
+coordinates of a sheet net and 100 entries of each other list.
 The Python API returns every row.
 
 `run_experiments` and `jobs` cut a reply over its target by run rows, whole
@@ -410,6 +412,21 @@ again. `rows_not_shown` names, per recipe, the rows left out that carry a fact
 (`failed_measurements`, `unreadable`, `diagnostics.<code>`, ...), up to 3 of
 them with a cursor that starts at each. A receipt's attached analysis is cut
 the same way, beside the run rows, and read on with `analyze_results`.
+
+### A cut inspect answer
+
+`inspect` answers each query whole and cuts the batch over its target
+together, whole entries from the end of each list. Each cut entry carries
+`cut`, `stored_answer` and a `data.hint` that gives, for each list cut, the
+same query with that list's `next` as its `cursor`, then the argument that
+asks for less (`prefix`, `detail="list"`, `filter`, `name`, ...).
+`entries_not_shown` names the problems in the rows left out (a missing
+symbol, a repeated parameter, a failed measurement), each with a cursor to its
+row. Send a cursor with the query that gave it: another path or argument is
+refused. A page is sliced from the stored answer; it says `source_changed`
+when the file or open window it read changed since, and `source_not_checked`
+when that could not be checked. A guide section or a symbol at every rotation
+is never cut: ask for one `heading` or one `rotation`.
 
 An inline `waveform` too long for the reply is drawn again at fewer points
 first, each bucket keeping its minimum and maximum, never below 32 points:
