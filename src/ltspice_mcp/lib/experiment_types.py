@@ -353,6 +353,10 @@ class SourceRecord:
     simulator: str = ""
     dialect: str | None = None
     lint_findings: list[dict[str, Any]] = field(default_factory=list)
+    #: What the run's checks found of the circuit at submission
+    #: (``circuit_checks.CircuitChecks.record``). None on a record written
+    #: before runs checked their circuits.
+    checks: dict[str, Any] | None = None
 
 
 @dataclass
@@ -421,6 +425,10 @@ class ExperimentJob:
     observations: list[dict[str, Any]] = field(default_factory=list)
     artifacts: list[dict[str, Any]] = field(default_factory=list)
     analysis: AnalysisStage = field(default_factory=AnalysisStage)
+    #: What the run's checks found of each circuit that failed before its deck
+    #: was staged, so it has no source record (an export that failed), by
+    #: circuit id (``circuit_checks.CircuitChecks.record``).
+    unstaged_checks: dict[str, dict[str, Any]] = field(default_factory=dict)
     owner_pid: int = field(default_factory=os.getpid)
     #: The pid and start marker of the owning process, as the record read back
     #: held them: what tells that process from a later one given the same pid.

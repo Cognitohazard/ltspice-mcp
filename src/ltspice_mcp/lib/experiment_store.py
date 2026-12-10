@@ -250,6 +250,8 @@ def serialize_job(job: ExperimentJob) -> dict[str, Any]:
                 "simulator": source.simulator,
                 "dialect": source.dialect,
                 "lint_findings": source.lint_findings,
+                # Written only when recorded, as simulator_selector is.
+                **({"checks": source.checks} if source.checks is not None else {}),
             }
         )
 
@@ -294,6 +296,7 @@ def serialize_job(job: ExperimentJob) -> dict[str, Any]:
         artifacts=job.artifacts,
         analysis=analysis,
         recovery=job.recovery.to_record() if job.recovery is not None else None,
+        **({"unstaged_checks": job.unstaged_checks} if job.unstaged_checks else {}),
     )
 
 
@@ -422,6 +425,7 @@ def _source_record(data: dict[str, Any]) -> SourceRecord:
         simulator=str(data.get("simulator", "")),
         dialect=data.get("dialect"),
         lint_findings=list(data.get("lint_findings") or []),
+        checks=checks if isinstance(checks := data.get("checks"), dict) else None,
     )
 
 
@@ -661,6 +665,9 @@ def deserialize_job(
         owner_start=owner_start_of(data),
         recovery=(
             JobRecovery.from_record(data["recovery"]) if data.get("recovery") is not None else None
+        ),
+        unstaged_checks=(
+            dict(unstaged) if isinstance(unstaged := data.get("unstaged_checks"), dict) else {}
         ),
     )
     _validate_recovery_job(job)

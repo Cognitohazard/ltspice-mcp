@@ -39,6 +39,12 @@ from ltspice_mcp.lib import (
     response_budget,
 )
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.circuit_checks import (
+    BLOCKING_RULES,
+    CircuitChecks,
+    connectivity_of,
+    run_checks,
+)
 from ltspice_mcp.lib.continuation import Unfilled
 from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
 from ltspice_mcp.lib.deck_staging import (
@@ -180,6 +186,9 @@ class _CircuitPreparation:
     cases: list[ExperimentCase]
     source: SourceRecord | None
     lint_findings: list[dict[str, Any]]
+    #: What the run's checks found of a circuit that failed before its deck
+    #: was staged, which has no source record to hold it.
+    unstaged_checks: dict[str, Any] | None = None
 
 
 class ExperimentCircuit(StrictModel):
@@ -795,6 +804,7 @@ async def handle_run_experiments(
         async def stage_decks() -> StagedDecks:
             cases: list[ExperimentCase] = []
             sources: list[SourceRecord] = []
+            unstaged_checks: dict[str, dict[str, Any]] = {}
             preparations = await asyncio.gather(
                 *(
                     _prepare_circuit(circuit_input, args, state, simulator, job_id, reader)
@@ -810,6 +820,8 @@ async def handle_run_experiments(
                 lint_by_circuit[preparation.circuit_id] = preparation.lint_findings
                 if preparation.source is not None:
                     sources.append(preparation.source)
+                if preparation.unstaged_checks is not None:
+                    unstaged_checks[preparation.circuit_id] = preparation.unstaged_checks
                 id_note = id_notes.get(preparation.circuit_id)
                 for case in preparation.cases:
                     case.run_index = len(cases)
@@ -822,7 +834,7 @@ async def handle_run_experiments(
                     "completeness_mismatch",
                     f"Prepared {len(cases)} cases but variation expansion declared {projected}",
                 )
-            return StagedDecks(cases=cases, sources=sources)
+            return StagedDecks(cases=cases, sources=sources, unstaged_checks=unstaged_checks)
 
         analysis_request = args.strip_presentation()["analyze"]
         # Identified once, before the request gate and after every cheap check
@@ -1117,6 +1129,8 @@ async def _prepare_circuit(
     mode = run_ngbehavior(simulator, NGBEHAVIOR if native is not None else None)
     expected_count = projected_case_count(circuit_id, args.variations)
     runnable: Path | None = None
+    sheet: bytes | None = None
+    checks: CircuitChecks | None = None
     expanded: list[ExpandedCase] | None = None
     source: SourceRecord | None = None
     findings: list[dict[str, Any]] = []
@@ -1125,7 +1139,9 @@ async def _prepare_circuit(
         if not await asyncio.to_thread(source_path.is_file):
             raise FileNotFoundError(f"Circuit file not found: {source_path}")
         await state.note_recent_circuit(source_path)
-        runnable = await resolve_runnable_netlist(source_path, state, simulator=simulator)
+        resolved = await resolve_runnable_netlist(source_path, state, simulator=simulator)
+        sheet = resolved.sheet
+        runnable = resolved.path
         paths = await asyncio.to_thread(
             resolve_experiment_paths,
             state.working_dir,
@@ -1231,6 +1247,20 @@ async def _prepare_circuit(
             family=reader.family,
             record_source_lineage=native is not None or args.execution.recoverable,
         )
+        # The mechanical checks of what runs, whatever 'lint' is: the sheet
+        # the export read, and the staged deck as the run's reader reads it
+        # (a QSPICE or Xyce deck as LTspice reads one, which they say).
+        checks = await asyncio.to_thread(
+            _run_checks,
+            state,
+            source_path,
+            sheet,
+            staged,
+            deck.semantic_profile
+            or SemanticProfile.of(Producer("ltspice", None, None), None, definitions_of=reader),
+            args.suppress,
+        )
+        source.checks = checks.record()
         # A recoverable run records its cards' sources by the hierarchy
         # reader's rules; refuse before any case exists, as other recovery
         # refusals do, rather than fail each case.
@@ -1250,7 +1280,10 @@ async def _prepare_circuit(
             for finding in findings
             if RULES_BY_ID[finding["rule_id"]].disposition == "blocking"
         ]
-        if args.lint == "block" and blocking:
+        stopped = [
+            finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
+        ]
+        if args.lint == "block" and (blocking or stopped):
             _append_terminal_cases(
                 cases,
                 circuit_id=circuit_id,
@@ -1260,7 +1293,8 @@ async def _prepare_circuit(
                 status="skipped",
                 code="lint_blocked",
                 message=(
-                    f"{len(blocking)} blocking lint finding(s) prevented simulator submission"
+                    f"{len(blocking) + len(stopped)} blocking lint finding(s) prevented "
+                    "simulator submission"
                 ),
                 observations=observations,
                 expanded_cases=expanded,
@@ -1273,6 +1307,15 @@ async def _prepare_circuit(
                 staged.staged_deck.parent,
             )
             native_validator = NativeCaseValidator(staged, paths.staging_root)
+            base_connectivity = await asyncio.to_thread(connectivity_of, staged.text)
+            for variant in materialized:
+                if native is not None or (
+                    await asyncio.to_thread(connectivity_of, variant.text) != base_connectivity
+                ):
+                    await asyncio.to_thread(
+                        checks.add_case, variant.case_id, variant.text, _include_snapshots(staged)
+                    )
+            source.checks = checks.record()
             lineage_root = (
                 await asyncio.to_thread(Store(state.working_dir).run_dir, job_id, simulator)
                 if args.execution.recoverable
@@ -1339,6 +1382,26 @@ async def _prepare_circuit(
         ValueError,
     ) as exc:
         code, message = _circuit_error(exc, source_path)
+        if checks is None:
+            # Failed before the checks ran: a sheet whose export failed is
+            # still checked on the bytes the export read.
+            exported = runnable is not None or sheet is None
+            checks = await asyncio.to_thread(
+                _run_checks,
+                state,
+                source_path,
+                sheet,
+                None,
+                None,
+                args.suppress,
+                (
+                    ("staging_failed", "No deck was staged, so the deck checks did not run.")
+                    if exported
+                    else ("export_failed", "The export failed, so the deck checks did not run.")
+                ),
+            )
+        if source is not None:
+            source.checks = checks.record()
         _append_terminal_cases(
             cases,
             circuit_id=circuit_id,
@@ -1362,6 +1425,34 @@ async def _prepare_circuit(
         cases=cases,
         source=source,
         lint_findings=findings,
+        unstaged_checks=checks.record() if source is None and checks is not None else None,
+    )
+
+
+def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
+    """The staged closure's own snapshots, as the lint and the checks read them."""
+    return [(included.staged_path, included.text, included.codec) for included in staged.includes]
+
+
+def _run_checks(
+    state: SessionState,
+    source_path: Path,
+    sheet: bytes | None,
+    staged: Any,
+    reader: SemanticProfile | None,
+    suppress: list[str],
+    deck_missing: tuple[str, str] | None = None,
+) -> CircuitChecks:
+    """``circuit_checks.run_checks`` on one circuit of a run. Blocking."""
+    return run_checks(
+        source=source_path,
+        sheet=sheet,
+        deck=staged.text if staged is not None else None,
+        includes=_include_snapshots(staged) if staged is not None else [],
+        reader=reader,
+        resolver=state.symbols.for_sheet(source_path) if sheet is not None else None,
+        suppress=suppress,
+        deck_missing=deck_missing,
     )
 
 

@@ -35,6 +35,7 @@ from ltspice_mcp.lib.sheet_findings import (
     findings as _sheet_rules,  # noqa: TID251 - this module is the one reader of the sheet rules
 )
 from ltspice_mcp.lib.spice_lex import SpiceCard, lex_deck
+from ltspice_mcp.lib.spice_lex_views import read_instance
 from ltspice_mcp.lib.spice_validator import (
     IncludeSnapshot,
     subcircuits_not_read,
@@ -688,6 +689,22 @@ class CircuitChecks:
             else:
                 one["evidence"]["cases"] = [case_id]
                 self.findings.append(one)
+
+
+def connectivity_of(text: str) -> tuple[tuple[str, str], ...]:
+    """What of a deck a variation can change that can change what the deck
+    checks find: each instance's model token (for an ``X`` instance it names
+    the subcircuit, and so which ports reach ground) and each ``.include`` or
+    ``.lib`` card. A case whose deck differs from its circuit's here is
+    checked on its own (:meth:`CircuitChecks.add_case`); a value or a
+    parameter changes no node and no card that joins them."""
+    read: list[tuple[str, str]] = []
+    for card in lex_deck(text).cards:
+        if card.kind == "instance" and (line := read_instance(card)) is not None:
+            read.append((line.ref.casefold(), (line.model or "").casefold()))
+        elif card.kind == "directive" and card.body.lstrip()[:4].casefold() in (".inc", ".lib"):
+            read.append(("", card.body.strip()))
+    return tuple(read)
 
 
 def _same_but_cases(held: dict[str, Any], one: dict[str, Any]) -> bool:

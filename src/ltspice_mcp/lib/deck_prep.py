@@ -31,6 +31,7 @@ import os
 import shutil
 import uuid
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from ltspice_mcp.config import (
@@ -185,24 +186,52 @@ async def _export_copy(
         raise SimulationError(f"Auto-export of {asc_path.name} produced no .net file") from e
 
 
+async def _read_sheet_locked(asc_path: Path) -> bytes:
+    """A sheet's bytes, read under its circuit lock, so an edit in progress
+    is all in them or not at all."""
+    async with circuit_file_lock(asc_path):
+        return await asyncio.to_thread(asc_path.read_bytes)
+
+
 async def stage_sheet_copy(asc_path: Path, dest: Path) -> tuple[Path, str | None]:
     """``stage_sheet`` for a sheet that may be being edited: its bytes are read
     under its circuit lock, so an edit in progress is all in the copy or not at
     all, and its folder is staged after the lock is released."""
-    async with circuit_file_lock(asc_path):
-        data = await asyncio.to_thread(asc_path.read_bytes)
+    data = await _read_sheet_locked(asc_path)
     return await asyncio.to_thread(stage_sheet, asc_path, dest, data)
+
+
+@dataclass(frozen=True)
+class RunnableDeck:
+    """The deck a run reads, and for a sheet the bytes its export read, which
+    the run's checks read too (``circuit_checks.run_checks``). An export that
+    failed keeps its error, which :attr:`path` raises, so the sheet's bytes
+    still reach the checks."""
+
+    sheet: bytes | None
+    deck: Path | None = None
+    failure: SimulationError | None = None
+
+    @property
+    def path(self) -> Path:
+        """The deck's path; raises the export's error when it failed."""
+        if self.failure is not None:
+            raise self.failure
+        assert self.deck is not None
+        return self.deck
 
 
 async def _export_schematic(
     asc_path: Path, state: SessionState, simulator: type | None
-) -> tuple[str, bytes]:
-    """Export the caller's sheet at ``asc_path`` from a copy staged in the store.
+) -> tuple[bytes, tuple[str, bytes] | SimulationError]:
+    """Export the caller's sheet at ``asc_path`` from a copy staged in the store:
+    the sheet's bytes it read, and the stem and bytes of the deck, or the
+    error of an export that failed.
 
     A run writes nothing beside the caller's files: LTspice writes the deck it
     exports to ``<stem>.net`` beside the sheet, where it would replace a
     netlist the author keeps under that name. The copy carries the files of
-    the sheet's folder its export reads (``stage_sheet_copy``). The staging
+    the sheet's folder its export reads (``stage_sheet``). The staging
     folder is this call's alone and is removed after.
     """
     ltspice_cls = _exporter(asc_path, state, simulator)
@@ -210,19 +239,24 @@ async def _export_schematic(
         f"{sanitize_stem(asc_path.stem) or 'sheet'}.{uuid.uuid4().hex[:12]}"
     )
     try:
-        staged, note = await stage_sheet_copy(asc_path, staging)
+        sheet = await _read_sheet_locked(asc_path)
+        staged, note = await asyncio.to_thread(stage_sheet, asc_path, staging, sheet)
         if note:
             logger.warning(note)
-        return await _export_copy(staged, ltspice_cls, state, simulator)
+        try:
+            return sheet, await _export_copy(staged, ltspice_cls, state, simulator)
+        except SimulationError as exc:
+            return sheet, exc
     finally:
         await asyncio.to_thread(shutil.rmtree, staging, True)
 
 
 async def resolve_runnable_netlist(
     netlist_path: Path, state: SessionState, simulator: type | None = None
-) -> Path:
+) -> RunnableDeck:
     """The deck a run of ``netlist_path`` reads: the path itself, or for an
-    ``.asc`` its export. The path is one the caller resolved and admitted.
+    ``.asc`` its export, with the sheet's bytes the export read. The path is
+    one the caller resolved and admitted.
 
     spicelib's ``SpiceEditor`` (used by the sweep / Monte Carlo runners)
     rejects ``.asc`` schematics — it expects the ``^*`` netlist comment
@@ -242,7 +276,7 @@ async def resolve_runnable_netlist(
     cannot read LTspice's netlist dialect (``simulator.asc_export_refusal``).
     """
     if not is_asc(netlist_path):
-        return netlist_path
+        return RunnableDeck(None, netlist_path)
     from ltspice_mcp.lib.simulator import asc_export_refusal
 
     refusal = asc_export_refusal(simulator or state.default_simulator)
@@ -250,8 +284,13 @@ async def resolve_runnable_netlist(
         raise SimulationError(
             f"{netlist_path.name} is an .asc schematic. {refusal}", show_hint=False
         )
-    stem, data = await _export_schematic(netlist_path, state, simulator)
-    return await asyncio.to_thread(_stage_deck_snapshot, state.store, stem, data)
+    sheet, exported = await _export_schematic(netlist_path, state, simulator)
+    if isinstance(exported, SimulationError):
+        return RunnableDeck(sheet, failure=exported)
+    stem, data = exported
+    return RunnableDeck(
+        sheet, await asyncio.to_thread(_stage_deck_snapshot, state.store, stem, data)
+    )
 
 
 #: What a sheet's folder holds that LTspice reads when it exports the sheet: the

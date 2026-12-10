@@ -35,7 +35,7 @@ async def test_the_ngspice_deck_goes_straight_into_the_store(
     install_fixed_exporter(state_no_sim, _EXPORT)
     sheet = _schematic(project_dir)
 
-    deck = await resolve_runnable_netlist(sheet, state_no_sim, simulator=NGspiceSimulator)
+    deck = (await resolve_runnable_netlist(sheet, state_no_sim, simulator=NGspiceSimulator)).path
 
     assert deck.parent == state_no_sim.store.exports_dir
     assert deck.name.startswith("amp-ngspice.run-")
@@ -69,7 +69,7 @@ async def test_the_ngspice_scrub_changes_only_instance_names_and_backanno(
     install_fixed_exporter(state_no_sim, export, encoding=codec)
     sheet = _schematic(project_dir)
 
-    deck = await resolve_runnable_netlist(sheet, state_no_sim, simulator=NGspiceSimulator)
+    deck = (await resolve_runnable_netlist(sheet, state_no_sim, simulator=NGspiceSimulator)).path
 
     assert deck.read_bytes() == export.replace(".backanno\n", "").replace(
         "R§Load in 0", "RLoad in 0"
@@ -84,8 +84,8 @@ async def test_one_deck_content_is_one_snapshot(state_no_sim: SessionState, proj
     install_fixed_exporter(state_no_sim, _EXPORT)
     sheet = _schematic(project_dir)
 
-    first = await resolve_runnable_netlist(sheet, state_no_sim)
-    second = await resolve_runnable_netlist(sheet, state_no_sim)
+    first = (await resolve_runnable_netlist(sheet, state_no_sim)).path
+    second = (await resolve_runnable_netlist(sheet, state_no_sim)).path
 
     assert first == second
     assert first.read_bytes() == _EXPORT.encode("utf-8")
@@ -99,7 +99,7 @@ async def test_a_schematic_name_a_store_path_cannot_carry_is_folded(
     install_fixed_exporter(state_no_sim, _EXPORT)
     sheet = _schematic(project_dir, "My Amp (v2).asc")
 
-    deck = await resolve_runnable_netlist(sheet, state_no_sim)
+    deck = (await resolve_runnable_netlist(sheet, state_no_sim)).path
 
     assert deck.parent == state_no_sim.store.exports_dir
     assert deck.name.startswith("my-amp-v2.run-")
@@ -138,3 +138,28 @@ def test_the_record_of_a_renamed_part_takes_a_crlf_decks_line_breaks(tmp_path: P
     )
     assert data == text.encode(codec)
     assert exported_names(lex(text).cards) == {"rload": "R§Load"}
+
+
+@pytest.mark.asyncio
+async def test_a_sheet_export_hands_on_the_bytes_it_read_even_when_it_fails(
+    state_no_sim: SessionState, project_dir: Path
+):
+    """A run checks the sheet the export read; an export that fails still
+    hands its bytes on, and raises its error where the deck is asked for."""
+    from ltspice_mcp.errors import SimulationError
+
+    sheet = _schematic(project_dir)
+    install_fixed_exporter(state_no_sim, _EXPORT)
+    exported = await resolve_runnable_netlist(sheet, state_no_sim)
+    assert exported.sheet == b"Version 4\n"
+
+    class Refusing:
+        @classmethod
+        def create_netlist(cls, *_args, **_kwargs):
+            raise RuntimeError("LTspice could not open the sheet")
+
+    state_no_sim.available_simulators["ltspice"] = Refusing
+    failed = await resolve_runnable_netlist(sheet, state_no_sim)
+    assert failed.sheet == b"Version 4\n"
+    with pytest.raises(SimulationError, match=r"Auto-exporting amp\.asc to a netlist failed"):
+        _ = failed.path
