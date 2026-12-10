@@ -1155,7 +1155,9 @@ def test_inspect_reference_answers_through_the_same_handler(
     assert entry["ok"] is True, entry
     top = entry["data"]["matches"][0]
     assert (top["tool"], top["name"]) == ("analyze_results", "stability")
-    assert {field["name"] for field in top["fields"]} >= {"key", "signal", "reduce"}
+    # A field two matches share is named by a string (data.shared_fields).
+    names = {field if isinstance(field, str) else field["name"] for field in top["fields"]}
+    assert names >= {"key", "signal", "reduce"}
 
 
 async def test_a_wait_on_a_job_nothing_here_can_change_answers_at_once(

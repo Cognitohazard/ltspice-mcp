@@ -1,4 +1,4 @@
-"""Contracts for the caller-set response budget and its degradation ladder.
+"""Contracts for the caller-set response budget.
 
 Four claims are worth a test each and are the reason this file exists: a
 budget never costs the caller a fact, a budget never changes what a result IS,
@@ -8,7 +8,6 @@ experiment receipt costs the same however many cases the job ran.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import copy
 import json
@@ -20,7 +19,6 @@ import jsonschema
 import pytest
 
 from ltspice_mcp.lib import response_budget
-from ltspice_mcp.lib.response_budget import Rung
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
 from ltspice_mcp.tools import receipts as receipts_mod
@@ -45,78 +43,6 @@ from tests.conftest import (
     submit_experiment,
 )
 from tests.test_analyze_results import _analyze
-
-# Every rung-0 allowlist the package declares, paired with the schema node whose
-# keys it names. Listed rather than derived, because the pairing is the point:
-# the coverage test below fails on any `_TRIM_*` constant declared anywhere in
-# the package that is not here, so a new allowlist cannot slip in unpinned.
-_TRIM_ALLOWLISTS: list[tuple[Any, str, dict[str, Any]]] = []
-
-
-def _declared_trim_allowlists() -> set[tuple[str, str]]:
-    """Every module-level ``_TRIM_*`` name assigned anywhere in the package,
-    as ``(module, name)``. Read off the source with ``ast`` so nothing has to
-    be imported for its constants to be seen."""
-    package = Path(response_budget.__file__).resolve().parents[1]
-    declared: set[tuple[str, str]] = set()
-    for path in sorted(package.rglob("*.py")):
-        relative = path.relative_to(package.parent).with_suffix("")
-        module = ".".join(relative.parts)
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, ast.AnnAssign):
-                targets = [node.target]
-            else:
-                continue
-            declared.update(
-                (module, target.id)
-                for target in targets
-                if isinstance(target, ast.Name) and target.id.startswith("_TRIM_")
-            )
-    return declared
-
-
-class TestRungZeroAllowlists:
-    """Rung 0 against the schemas it edits.
-
-    It is the one rung that exempts content, so its keys are declared as data
-    and checked here rather than reasoned about at the call site. A ``REMOVE``
-    key must be optional — deleting a required key would make the emission fail
-    the tool's own schema — and so must an ``EMPTY`` key, a block the rung
-    empties of content, because the reply then leaves the empty block out.
-    """
-
-    @pytest.mark.parametrize(
-        ("module", "name", "schema"),
-        _TRIM_ALLOWLISTS,
-        ids=[
-            f"{module.__name__.rsplit('.', 1)[-1]}.{name}" for module, name, _ in _TRIM_ALLOWLISTS
-        ],
-    )
-    def test_key_classification_matches_the_schema(self, module, name, schema):
-        keys = getattr(module, name)
-        assert keys, f"{name} is empty; delete it rather than declaring a no-op allowlist"
-        required = set(schema.get("required", ()))
-        for key in keys:
-            assert key in schema["properties"], f"{name} names {key!r}, absent from the schema"
-            assert key not in required, f"{name} would leave out required key {key!r}"
-            if "_EMPTY_" in name:
-                kind = schema["properties"][key].get("type")
-                assert kind in ("array", "object"), f"{name} empties {key!r}, which holds no block"
-
-    def test_every_declared_allowlist_is_pinned(self):
-        """The fail-closed half: a rung-0 list declared anywhere in the package
-        and not listed above is an exemption nothing checks.
-
-        Discovered from the source rather than from a list of modules: the
-        receipt's allowlist lives in ``receipts``, which no tool registers in,
-        so a hand-kept module list is exactly what would miss the next one.
-        """
-        assert _declared_trim_allowlists() == {
-            (module.__name__, name) for module, name, _ in _TRIM_ALLOWLISTS
-        }
-
 
 # A .step AC sweep: 45 attributed rows off one raw, which is the shape a budget
 # has anything to say about.
@@ -188,8 +114,8 @@ _SURFACE_RECIPES: list[dict[str, Any]] = [
 
 
 # Fractions of an undegraded response's own size, spanning a met budget down
-# past the floor. A rung that only misbehaves partway down the ladder is
-# invisible to a floor-only probe, so every walk in this file covers the spread.
+# past the floor. A cut that only misbehaves partway down is invisible to a
+# floor-only probe, so every walk in this file covers the spread.
 _WALK_DIVISORS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64)
 
 
@@ -227,136 +153,22 @@ def _stable(data: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The ladder's primitives
+# The measure and the hint
 # ---------------------------------------------------------------------------
 
 
-class TestLadderPrimitives:
-    def test_estimate_is_the_serializer_over_four(self):
-        payload = {"a": [1, 2, 3], "b": "xyz"}
-        expected = len(json.dumps(payload, separators=(",", ":"))) // 4
-        assert response_budget.estimate_tokens(payload) == expected
+def test_estimate_is_the_serializer_over_four():
+    payload = {"a": [1, 2, 3], "b": "xyz"}
+    expected = len(json.dumps(payload, separators=(",", ":"))) // 4
+    assert response_budget.estimate_tokens(payload) == expected
 
-    def test_fit_limit_never_grows_and_never_reaches_zero(self):
-        rows = [{"a": "x" * 40} for _ in range(20)]
-        rung = Rung(level=response_budget.RUNG_SHRINK, budget=500, measured=0)
-        generous = response_budget.RowMeasure.of([rows], page=0)
-        assert generous.fit_limit(20, rung) == 20
-        starved = response_budget.RowMeasure.of([rows], page=100_000)
-        assert starved.fit_limit(20, rung) == 1
 
-    def test_a_limit_is_priced_on_every_surface_it_caps(self):
-        surface = [{"a": "x" * 30} for _ in range(10)]
-        rows = response_budget.estimate_tokens(surface)
-        fixed = 100
-        apart = response_budget.RowMeasure.of([surface] * 3, page=fixed + 3 * rows)
-        pooled = response_budget.RowMeasure.of([surface * 3], page=fixed + 3 * rows)
-        # Room for half of every surface's rows, and not one row more.
-        room = 3 * rows // 2 + 1
-        rung = Rung(
-            level=response_budget.RUNG_SHRINK,
-            budget=fixed + room + response_budget.NOTE_RESERVE_TOKENS,
-            measured=0,
-        )
-        assert apart.affordable(rung) == 5
-        # One pool of thirty rows affords fifteen, which as each surface's own
-        # cap cuts none of them: the budget's rows, three times over.
-        assert pooled.affordable(rung) > 10
+def test_append_hint_preserves_the_route_and_deduplicates_detail():
+    data = {"hint": "keep me"}
+    response_budget.append_hint(data, "continue here")
+    response_budget.append_hint(data, "continue here")
 
-    def test_largest_fitting_lands_on_a_limit_it_saw_fit(self):
-        seen: list[int] = []
-
-        def fits_up_to(bound: int):
-            def fits(limit: int) -> bool:
-                seen.append(limit)
-                return limit <= bound
-
-            return fits
-
-        assert response_budget.largest_fitting(50, fits_up_to(17)) == 17
-        assert 17 in seen
-        assert response_budget.largest_fitting(50, fits_up_to(99)) == 50
-        # Nothing fits: the floor, which is the one limit it may return unseen.
-        assert response_budget.largest_fitting(50, fits_up_to(-1), floor=1) == 1
-
-    def test_rung_zero_empties_only_the_blocks_it_names(self):
-        container = {"named": [1, 2], "kept": [1]}
-        response_budget.apply_trim(container, ("named",))
-        assert container["kept"] == [1]
-        assert container["named"] == []
-
-    def test_rung_zero_reports_only_what_it_emptied_of_content(self):
-        """A block that was already empty carried nothing, so it is not reported as cut."""
-        container = {"named": [1, 2], "already": []}
-        emptied = response_budget.apply_trim(container, ("named", "already"))
-        assert emptied == ["named"]
-        assert response_budget.apply_trim(container, ("named",)) == []
-
-    def test_a_trim_that_emptied_nothing_is_not_a_degraded_response(self):
-        """The note says presentation was reduced; with nothing removed it
-        would be false, and its route would send the caller after nothing."""
-        tidied = response_budget.Negotiated(
-            data={"observations": []},
-            rung=Rung(level=response_budget.RUNG_TRIM, budget=600, measured=900),
-            estimate=900,
-            max_rung=response_budget.RUNG_TRIM,
-        )
-        response_budget.attach_notes(tidied, response_budget.Notes(cut="cut", route="route"))
-        assert tidied.data["observations"] == []
-
-        cut = Rung(level=response_budget.RUNG_TRIM, budget=600, measured=900, cut=["echo"])
-        emptied = response_budget.Negotiated(
-            data={"observations": []},
-            rung=cut,
-            estimate=900,
-            max_rung=response_budget.RUNG_TRIM,
-        )
-        notes = response_budget.Notes(cut="cut", route="raise budget", default_route="see rows")
-        response_budget.attach_notes(emptied, notes)
-        (note,) = emptied.data["observations"]
-        assert "Emptied: echo." in note["detail"]
-        # The caller set no budget, so the note sends them to none.
-        assert note["detail"].endswith("see rows")
-        assert "raise budget" not in note["detail"]
-
-    def test_notes_extend_observations_rather_than_replacing_them(self):
-        """A budget cuts presentation, so it may never overwrite a fact channel
-        a tool already filled — the epilogue appends, on every tool."""
-        rung = Rung(level=response_budget.RUNG_SHRINK, budget=600, measured=99_999)
-        result = response_budget.Negotiated(
-            data={"observations": [{"code": "prior"}], "hint": "keep me"},
-            rung=rung,
-            estimate=99_999,
-        )
-        notes = response_budget.Notes(cut="cut", route="route")
-        response_budget.attach_notes(result, notes)
-        codes = [o["code"] for o in result.data["observations"]]
-        assert codes == ["prior", "budget_truncated", "budget_not_met"]
-        # The note is structured content already; a hint copy would repeat it.
-        assert result.data["hint"] == "keep me"
-
-    def test_append_hint_preserves_the_route_and_deduplicates_detail(self):
-        data = {"hint": "keep me"}
-        response_budget.append_hint(data, "continue here")
-        response_budget.append_hint(data, "continue here")
-
-        assert data["hint"] == "keep me continue here"
-
-    async def test_ladder_terminates_and_reports_a_budget_it_cannot_meet(self):
-        """A budget under the floor gets the floor, not an endless descent."""
-        rungs: list[int] = []
-
-        async def render(rung: Rung) -> dict[str, Any]:
-            rungs.append(rung.level)
-            return {"failures": ["x" * 4000]}
-
-        result = await response_budget.negotiate(1, render)
-        assert rungs == list(response_budget.LADDER)
-        assert result.met is False
-        assert result.rung.level == response_budget.RUNG_SHRINK
-        assert (
-            "could not be met" in response_budget.not_met_observation(result.rung, 999)["detail"]
-        )
+    assert data["hint"] == "keep me continue here"
 
 
 # ---------------------------------------------------------------------------
@@ -371,7 +183,7 @@ class TestAnalysisBudget:
         is a ceiling, not a rendering mode.
 
         The server's own default is switched off here so 'absent' means what it
-        says — with it on, a large default response is trimmed at rung 0 and the
+        says — with it on, a large default response is cut to the default and the
         two are legitimately different (TestServerDefaultBudget covers that)."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         state_no_sim.config.default_budget = 0
@@ -440,7 +252,7 @@ class TestAnalysisBudget:
         assert data["failures"], "a failing recipe's record is a fact, not presentation"
         assert data["coverage"]["runs_requested"] == 1
         assert data["coverage"]["runs_analyzed"] == 1
-        # A cut is said by cut, not by a ladder's note; the identity echo is a
+        # A cut is said by cut, not by a budget_truncated note; the identity echo is a
         # list like any other, cut to what fits and never below one entry.
         assert _observation(data, "budget_truncated") is None
         assert data["source_hashes"]
@@ -469,8 +281,8 @@ class TestAnalysisBudget:
     async def test_every_budget_in_the_walk_stays_inside_the_schema(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """The ladder has no rung that can emit something this tool's own schema
-        rejects — walked from a met budget down to the floor."""
+        """No budget yields a reply this tool's own schema rejects — walked from
+        a met budget down to the floor."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         plain = await _analysis(state_no_sim, raw, include={"per_run": {"limit": 45}})
         for budget in _budget_walk(response_budget.estimate_tokens(plain)):
@@ -573,9 +385,9 @@ class TestAnalysisBudget:
     async def test_a_spec_heavy_call_shrinks_its_fail_cases(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """spec.fail_cases used to sit at a fixed cap the ladder never touched,
-        so a call whose size driver was its failing cases had nothing to give and
-        degraded to budget_not_met. The page shrinks; the fail COUNT does not."""
+        """A call whose size is mostly its failing cases is cut in spec.fail_cases
+        rather than going out over budget_not_met. The page shrinks; the fail
+        COUNT does not."""
         state_no_sim.config.default_budget = 0
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         plain = await _spec_analysis(state_no_sim, raw)
@@ -612,11 +424,10 @@ class TestAnalysisBudget:
     async def test_several_row_surfaces_share_the_budget_instead_of_each_taking_it(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """The shrink rung measured the rows every surface showed as one pool,
-        and the count it afforded became each surface's own cap, so three
-        recipes' value lists each took the whole allowance: the response came
-        back budget_not_met, telling the caller to narrow a request whose
-        smaller page would have fitted."""
+        """Three recipes' value lists share one budget: each is cut so that the
+        reply fits, rather than each taking the whole allowance and the reply
+        coming back budget_not_met for a request whose smaller page would have
+        fitted."""
         state_no_sim.config.default_budget = 0
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         full = response_budget.estimate_tokens(
@@ -624,7 +435,7 @@ class TestAnalysisBudget:
         )
 
         # A sixth of the whole is below the floor now that the identity echo
-        # keeps one entry where the trim rung emptied it.
+        # keeps one entry of its list where it once was emptied.
         for divisor in (2, 3, 4):
             budget = full // divisor
             data = await _analysis(state_no_sim, raw, recipes=_SURFACE_RECIPES, budget=budget)
@@ -633,7 +444,7 @@ class TestAnalysisBudget:
             assert all(entry.get("values") for entry in data["results"].values()), budget
 
     async def test_a_budget_below_the_floor_is_refused_at_the_edge(self):
-        """Not a silent clamp: a number the ladder could never negotiate is a
+        """Not a silent clamp: a number no cut could ever meet is a
         request error, so the caller learns the floor instead of guessing."""
         with pytest.raises(Exception, match="greater than or equal to 500"):
             AnalyzeResultsInput.model_validate(
@@ -694,11 +505,10 @@ async def _jobs(state: SessionState, **values: Any) -> dict[str, Any]:
 class TestServerDefaultBudget:
     """The budget that runs when the caller sets none.
 
-    The ladder used to be entirely opt-in, and opting in requires already
-    knowing the response is too big — which a caller learns by receiving it. The
-    server therefore applies its own budget, but only at rung 0: that rung
-    removes empty presentation blocks and the identity echo, and nothing else,
-    so it can cut no fact and revoke no detail the caller asked for.
+    Opting in to a budget requires already knowing the response is too big —
+    which a caller learns by receiving it. The server therefore applies its own
+    target, which cuts lists and no fact, and revokes no detail the caller asked
+    for.
     """
 
     async def test_a_large_default_response_is_cut_with_a_cursor(
@@ -715,7 +525,7 @@ class TestServerDefaultBudget:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """The same number from the config or the call gives the same reply:
-        there is no rung for the default to stop at."""
+        the default is the same target, not a milder one."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         state_no_sim.config.default_budget = 500
         defaulted = await _analysis(state_no_sim, raw, include={"per_run": {"limit": 20}})
@@ -777,10 +587,9 @@ def _thinning_warnings(entry: dict[str, Any]) -> list[str]:
 
 @pytest.mark.asyncio
 class TestWaveformSamplesFitTheBudget:
-    """An inline waveform's samples were the one part of a reply no rung could
-    reduce, so five traces of a 221-point transient came back several times
-    over the budget. The samples are already a bounded min/max decimation, so
-    the ladder thins them further to fit, keeping each bucket's extremes."""
+    """Five traces of a 221-point transient fit the budget: the samples, a
+    bounded min/max decimation, are thinned further to fit, keeping each
+    bucket's extremes."""
 
     async def test_the_server_default_thins_an_unsized_waveform_to_fit(
         self, state_no_sim: SessionState, work_dir: Path
@@ -910,7 +719,7 @@ class TestJobsBudget:
         assert cursor is None
         assert seen == expected
 
-    async def test_rows_keep_their_keys_at_every_rung(
+    async def test_rows_keep_their_keys_at_every_budget(
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """A budget shrinks the page, never a row: a produced run's paths
@@ -1085,7 +894,7 @@ class TestReceiptFloor:
     async def test_a_recipe_failing_on_every_run_is_one_counted_row(
         self, state_with_sim: SessionState, grid_deck: Path
     ):
-        """Failures are a fact channel no rung trims, so a failure per run kept
+        """Failures are a fact channel no budget cuts, so a failure per run kept
         the floor growing with the job: a signal no run carries is one message
         per run, identical but for ``where``. It is one reason, so one row,
         counted — on the receipt and on analyze_results over the job alike."""
@@ -1135,10 +944,9 @@ class TestReceiptFloor:
     async def test_a_budget_the_rows_can_share_keeps_as_many_as_fit(
         self, state_with_sim: SessionState, grid_deck: Path
     ):
-        """The shrink rung's estimate counts every surface's rows but caps each
-        surface at the one limit it returns, so for a receipt with several row
-        surfaces it priced a page that cut nothing as one that fit. The rung
-        settles on a measured page instead."""
+        """A receipt with several row surfaces keeps as many rows as fit its
+        budget, measured on the reply itself rather than priced as one page
+        that cuts nothing."""
         budget = 6000
 
         data = await _grid_receipt(state_with_sim, grid_deck, 24, budget)
@@ -1212,7 +1020,7 @@ async def _inspect(state: SessionState, queries: list[dict[str, Any]], **extra: 
 
 
 def test_the_api_automatic_door_gets_no_server_default(state_no_sim: SessionState, work_dir: Path):
-    """The interface that promises complete results runs no presentation ladder.
+    """The interface that promises complete results gets no server default target.
 
     It refuses ``budget`` outright, so a response degraded there would route the
     caller at the one field that interface rejects — and its promise of complete
@@ -1423,10 +1231,10 @@ def _assert_object_rows(rows: list[Any], within: set[str], *, where: str) -> Non
 
 @pytest.mark.asyncio
 class TestRowsKeepTheirShape:
-    """A row is an object at every rung of the ladder.
+    """A row is an object at every budget.
 
-    The ladder once carried a rung that re-rendered row surfaces positionally —
-    a column list plus arrays of values — so a row's shape depended on how tight
+    Row surfaces were once re-rendered positionally under a tight budget — a
+    column list plus arrays of values — so a row's shape depended on how tight
     the budget was. That made the caller branch on the shape of what came back,
     so it was removed before 0.6.0. A smaller response now comes from a smaller
     page, which pages on through the same cursors.
@@ -1435,9 +1243,9 @@ class TestRowsKeepTheirShape:
     async def test_analysis_rows_stay_objects_at_every_budget(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """Swept rather than spot-checked: the deepest rung shrinks the page to
-        a row or two, and it was the budgets ABOVE the floor that rendered a
-        wide page positionally."""
+        """Swept rather than spot-checked: the floor cuts the page to a row or
+        two, and it was the budgets ABOVE the floor that rendered a wide page
+        positionally."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         include = {"per_run": {"limit": 45}}
         plain = await _analysis(state_no_sim, raw, include=include)
@@ -1454,7 +1262,7 @@ class TestRowsKeepTheirShape:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """The row surface beside per_run — a spec's failing cases — keeps its
-        shape too, at every budget the ladder can be handed."""
+        shape too, at every budget."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
         plain = await _spec_analysis(state_no_sim, raw)
         keys = set(plain["results"]["vout"]["spec"]["fail_cases"]["items"][0])

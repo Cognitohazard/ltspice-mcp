@@ -1450,7 +1450,10 @@ async def test_reference_search_returns_ranked_branches_with_their_fields(
     assert (top["tool"], top["name"]) == ("analyze_results", "stability")
     assert "phase margin" in top["summary"].lower()
     assert "stability" in top["call"]
-    fields = {field["name"]: field for field in top["fields"]}
+    # Every match takes 'signal', so it is given once, in shared_fields, and
+    # each match names it.
+    assert "signal" in top["fields"]
+    fields = data["shared_fields"]["analyze_results"]
     assert fields["signal"]["required"] is True
     assert fields["signal"]["type"] == "string"
     # A reference lookup reads nothing off disk, so it has no page to resume.

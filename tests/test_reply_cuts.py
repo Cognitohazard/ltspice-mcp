@@ -1134,7 +1134,7 @@ def test_the_scan_catches_a_planted_mention():
         "def measure(rows, cursor=None):\n"
         "    return rows\n"
         "def trim(data):\n"
-        "    return response_budget.apply_trim(data, ['a'])\n"
+        "    return response_budget.estimate_tokens(data)\n"
         "def shape():\n"
         "    return page_schema()\n"
         "def read(query):\n"

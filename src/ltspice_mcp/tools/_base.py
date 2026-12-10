@@ -2369,10 +2369,9 @@ registry = ToolRegistry()
 
 
 class ResponseBudget(NamedTuple):
-    """The budget one call negotiates against, and how far its ladder may go."""
+    """The budget one call's reply is presented to."""
 
     tokens: int | None
-    max_rung: int = response_budget.RUNG_SHRINK
 
 
 _AUTOMATIC_DOOR: contextvars.ContextVar[bool] = contextvars.ContextVar(
@@ -2405,21 +2404,17 @@ def in_automatic_door() -> bool:
 def resolve_response_budget(explicit: int | None, state: SessionState) -> ResponseBudget:
     """Resolve one call's budget: the caller's, else the server's default.
 
-    An explicit budget is the caller's decision and runs the full ladder. Absent
-    one, the server's ``[analysis] default_budget`` applies at the trim rung
-    ONLY. That asymmetry is the whole safety argument: rung 0 removes empty
-    presentation blocks and the identity echo and nothing else, so it can cut no
-    fact and revoke no detail the caller asked for, while rung 1 revokes opt-ins
-    — doing that unasked would silently answer a different question.
+    An explicit budget is the caller's decision. Absent one, the server's
+    ``[analysis] default_budget`` applies.
 
     The tools that advertise ``budget`` consult this, and so does a tool on the
     presenter that has none (:func:`reply_target`); ``0`` disables it and
     restores the fully undegraded default response.
 
     The API's automatic mode gets no default at all. That mode promises complete
-    results and refuses ``budget`` outright, so a presentation ladder there would
+    results and refuses ``budget`` outright, so a default target there would
     both contradict the promise and leave the caller no way to lift it — the
-    ladder's own route text would send them at the field the interface rejects.
+    reply's own route text would send them at the field the interface rejects.
     """
     if explicit is not None:
         return ResponseBudget(explicit)
@@ -2428,7 +2423,7 @@ def resolve_response_budget(explicit: int | None, state: SessionState) -> Respon
     default = state.config.default_budget
     if default <= 0:
         return ResponseBudget(None)
-    return ResponseBudget(default, response_budget.RUNG_TRIM)
+    return ResponseBudget(default)
 
 
 # ---------------------------------------------------------------------------
