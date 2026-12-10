@@ -36,7 +36,7 @@ from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.lib.presenter import Answer, present_many
 from ltspice_mcp.lib.reply_cuts import schema_lists
-from ltspice_mcp.lib.response_budget import estimate_tokens
+from ltspice_mcp.lib.response_budget import BUDGET_MIN_TOKENS, estimate_tokens
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools
@@ -285,8 +285,11 @@ async def test_a_short_list_beside_a_cut_one_leaves_the_cut_one_the_rows_that_fi
     cards = "".join(f"R{n} n{n} n{n + 1} 1k\n" for n in range(200))
     deck.write_text(f"* repeats\n{cards}R5 x y 1k\nR7 x y 1k\n.end\n", encoding="ascii")
     query = {"kind": "components", "path": str(deck)}
+    # The least the reply is cut to: one component and both references, its
+    # size set by the deck's path, so the targets are measured from it.
+    floor = estimate_tokens(await inspect(state_no_sim, query, budget=BUDGET_MIN_TOKENS))
     kept = []
-    for budget in range(650, 901, 50):
+    for budget in range(floor + 20, floor + 271, 50):
         reply = await inspect(state_no_sim, query, budget=budget)
         (entry,) = reply["results"]
         count = len(entry["data"]["components"])
