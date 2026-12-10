@@ -1,4 +1,4 @@
-"""Contracts for the caller-set response budget and its degradation ladder.
+"""Contracts for the caller-set response budget.
 
 Four claims are worth a test each and are the reason this file exists: a
 budget never costs the caller a fact, a budget never changes what a result IS,
@@ -8,7 +8,6 @@ experiment receipt costs the same however many cases the job ran.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import copy
 import json
@@ -20,7 +19,6 @@ import jsonschema
 import pytest
 
 from ltspice_mcp.lib import response_budget
-from ltspice_mcp.lib.response_budget import Rung
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
 from ltspice_mcp.tools import receipts as receipts_mod
@@ -45,78 +43,6 @@ from tests.conftest import (
     submit_experiment,
 )
 from tests.test_analyze_results import _analyze
-
-# Every rung-0 allowlist the package declares, paired with the schema node whose
-# keys it names. Listed rather than derived, because the pairing is the point:
-# the coverage test below fails on any `_TRIM_*` constant declared anywhere in
-# the package that is not here, so a new allowlist cannot slip in unpinned.
-_TRIM_ALLOWLISTS: list[tuple[Any, str, dict[str, Any]]] = []
-
-
-def _declared_trim_allowlists() -> set[tuple[str, str]]:
-    """Every module-level ``_TRIM_*`` name assigned anywhere in the package,
-    as ``(module, name)``. Read off the source with ``ast`` so nothing has to
-    be imported for its constants to be seen."""
-    package = Path(response_budget.__file__).resolve().parents[1]
-    declared: set[tuple[str, str]] = set()
-    for path in sorted(package.rglob("*.py")):
-        relative = path.relative_to(package.parent).with_suffix("")
-        module = ".".join(relative.parts)
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, ast.AnnAssign):
-                targets = [node.target]
-            else:
-                continue
-            declared.update(
-                (module, target.id)
-                for target in targets
-                if isinstance(target, ast.Name) and target.id.startswith("_TRIM_")
-            )
-    return declared
-
-
-class TestRungZeroAllowlists:
-    """Rung 0 against the schemas it edits.
-
-    It is the one rung that exempts content, so its keys are declared as data
-    and checked here rather than reasoned about at the call site. A ``REMOVE``
-    key must be optional — deleting a required key would make the emission fail
-    the tool's own schema — and so must an ``EMPTY`` key, a block the rung
-    empties of content, because the reply then leaves the empty block out.
-    """
-
-    @pytest.mark.parametrize(
-        ("module", "name", "schema"),
-        _TRIM_ALLOWLISTS,
-        ids=[
-            f"{module.__name__.rsplit('.', 1)[-1]}.{name}" for module, name, _ in _TRIM_ALLOWLISTS
-        ],
-    )
-    def test_key_classification_matches_the_schema(self, module, name, schema):
-        keys = getattr(module, name)
-        assert keys, f"{name} is empty; delete it rather than declaring a no-op allowlist"
-        required = set(schema.get("required", ()))
-        for key in keys:
-            assert key in schema["properties"], f"{name} names {key!r}, absent from the schema"
-            assert key not in required, f"{name} would leave out required key {key!r}"
-            if "_EMPTY_" in name:
-                kind = schema["properties"][key].get("type")
-                assert kind in ("array", "object"), f"{name} empties {key!r}, which holds no block"
-
-    def test_every_declared_allowlist_is_pinned(self):
-        """The fail-closed half: a rung-0 list declared anywhere in the package
-        and not listed above is an exemption nothing checks.
-
-        Discovered from the source rather than from a list of modules: the
-        receipt's allowlist lives in ``receipts``, which no tool registers in,
-        so a hand-kept module list is exactly what would miss the next one.
-        """
-        assert _declared_trim_allowlists() == {
-            (module.__name__, name) for module, name, _ in _TRIM_ALLOWLISTS
-        }
-
 
 # A .step AC sweep: 45 attributed rows off one raw, which is the shape a budget
 # has anything to say about.
@@ -227,136 +153,22 @@ def _stable(data: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The ladder's primitives
+# The measure and the hint
 # ---------------------------------------------------------------------------
 
 
-class TestLadderPrimitives:
-    def test_estimate_is_the_serializer_over_four(self):
-        payload = {"a": [1, 2, 3], "b": "xyz"}
-        expected = len(json.dumps(payload, separators=(",", ":"))) // 4
-        assert response_budget.estimate_tokens(payload) == expected
+def test_estimate_is_the_serializer_over_four():
+    payload = {"a": [1, 2, 3], "b": "xyz"}
+    expected = len(json.dumps(payload, separators=(",", ":"))) // 4
+    assert response_budget.estimate_tokens(payload) == expected
 
-    def test_fit_limit_never_grows_and_never_reaches_zero(self):
-        rows = [{"a": "x" * 40} for _ in range(20)]
-        rung = Rung(level=response_budget.RUNG_SHRINK, budget=500, measured=0)
-        generous = response_budget.RowMeasure.of([rows], page=0)
-        assert generous.fit_limit(20, rung) == 20
-        starved = response_budget.RowMeasure.of([rows], page=100_000)
-        assert starved.fit_limit(20, rung) == 1
 
-    def test_a_limit_is_priced_on_every_surface_it_caps(self):
-        surface = [{"a": "x" * 30} for _ in range(10)]
-        rows = response_budget.estimate_tokens(surface)
-        fixed = 100
-        apart = response_budget.RowMeasure.of([surface] * 3, page=fixed + 3 * rows)
-        pooled = response_budget.RowMeasure.of([surface * 3], page=fixed + 3 * rows)
-        # Room for half of every surface's rows, and not one row more.
-        room = 3 * rows // 2 + 1
-        rung = Rung(
-            level=response_budget.RUNG_SHRINK,
-            budget=fixed + room + response_budget.NOTE_RESERVE_TOKENS,
-            measured=0,
-        )
-        assert apart.affordable(rung) == 5
-        # One pool of thirty rows affords fifteen, which as each surface's own
-        # cap cuts none of them: the budget's rows, three times over.
-        assert pooled.affordable(rung) > 10
+def test_append_hint_preserves_the_route_and_deduplicates_detail():
+    data = {"hint": "keep me"}
+    response_budget.append_hint(data, "continue here")
+    response_budget.append_hint(data, "continue here")
 
-    def test_largest_fitting_lands_on_a_limit_it_saw_fit(self):
-        seen: list[int] = []
-
-        def fits_up_to(bound: int):
-            def fits(limit: int) -> bool:
-                seen.append(limit)
-                return limit <= bound
-
-            return fits
-
-        assert response_budget.largest_fitting(50, fits_up_to(17)) == 17
-        assert 17 in seen
-        assert response_budget.largest_fitting(50, fits_up_to(99)) == 50
-        # Nothing fits: the floor, which is the one limit it may return unseen.
-        assert response_budget.largest_fitting(50, fits_up_to(-1), floor=1) == 1
-
-    def test_rung_zero_empties_only_the_blocks_it_names(self):
-        container = {"named": [1, 2], "kept": [1]}
-        response_budget.apply_trim(container, ("named",))
-        assert container["kept"] == [1]
-        assert container["named"] == []
-
-    def test_rung_zero_reports_only_what_it_emptied_of_content(self):
-        """A block that was already empty carried nothing, so it is not reported as cut."""
-        container = {"named": [1, 2], "already": []}
-        emptied = response_budget.apply_trim(container, ("named", "already"))
-        assert emptied == ["named"]
-        assert response_budget.apply_trim(container, ("named",)) == []
-
-    def test_a_trim_that_emptied_nothing_is_not_a_degraded_response(self):
-        """The note says presentation was reduced; with nothing removed it
-        would be false, and its route would send the caller after nothing."""
-        tidied = response_budget.Negotiated(
-            data={"observations": []},
-            rung=Rung(level=response_budget.RUNG_TRIM, budget=600, measured=900),
-            estimate=900,
-            max_rung=response_budget.RUNG_TRIM,
-        )
-        response_budget.attach_notes(tidied, response_budget.Notes(cut="cut", route="route"))
-        assert tidied.data["observations"] == []
-
-        cut = Rung(level=response_budget.RUNG_TRIM, budget=600, measured=900, cut=["echo"])
-        emptied = response_budget.Negotiated(
-            data={"observations": []},
-            rung=cut,
-            estimate=900,
-            max_rung=response_budget.RUNG_TRIM,
-        )
-        notes = response_budget.Notes(cut="cut", route="raise budget", default_route="see rows")
-        response_budget.attach_notes(emptied, notes)
-        (note,) = emptied.data["observations"]
-        assert "Emptied: echo." in note["detail"]
-        # The caller set no budget, so the note sends them to none.
-        assert note["detail"].endswith("see rows")
-        assert "raise budget" not in note["detail"]
-
-    def test_notes_extend_observations_rather_than_replacing_them(self):
-        """A budget cuts presentation, so it may never overwrite a fact channel
-        a tool already filled — the epilogue appends, on every tool."""
-        rung = Rung(level=response_budget.RUNG_SHRINK, budget=600, measured=99_999)
-        result = response_budget.Negotiated(
-            data={"observations": [{"code": "prior"}], "hint": "keep me"},
-            rung=rung,
-            estimate=99_999,
-        )
-        notes = response_budget.Notes(cut="cut", route="route")
-        response_budget.attach_notes(result, notes)
-        codes = [o["code"] for o in result.data["observations"]]
-        assert codes == ["prior", "budget_truncated", "budget_not_met"]
-        # The note is structured content already; a hint copy would repeat it.
-        assert result.data["hint"] == "keep me"
-
-    def test_append_hint_preserves_the_route_and_deduplicates_detail(self):
-        data = {"hint": "keep me"}
-        response_budget.append_hint(data, "continue here")
-        response_budget.append_hint(data, "continue here")
-
-        assert data["hint"] == "keep me continue here"
-
-    async def test_ladder_terminates_and_reports_a_budget_it_cannot_meet(self):
-        """A budget under the floor gets the floor, not an endless descent."""
-        rungs: list[int] = []
-
-        async def render(rung: Rung) -> dict[str, Any]:
-            rungs.append(rung.level)
-            return {"failures": ["x" * 4000]}
-
-        result = await response_budget.negotiate(1, render)
-        assert rungs == list(response_budget.LADDER)
-        assert result.met is False
-        assert result.rung.level == response_budget.RUNG_SHRINK
-        assert (
-            "could not be met" in response_budget.not_met_observation(result.rung, 999)["detail"]
-        )
+    assert data["hint"] == "keep me continue here"
 
 
 # ---------------------------------------------------------------------------

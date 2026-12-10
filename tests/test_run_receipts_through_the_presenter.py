@@ -610,16 +610,13 @@ async def test_a_list_page_is_cut_to_the_calls_budget(
     assert second["items"][0] != first["items"][0]
 
 
-def test_a_presenters_over_target_note_names_its_cut_where_a_ladders_names_none():
-    """Two writers of budget_not_met: the presenter's reply names what it
-    cut; a ladder's reply has a floor and no cut, so it names none."""
+def test_a_presenters_over_target_note_names_its_cut():
+    """The presenter's budget_not_met names what the reply holds of each list it cut."""
     from ltspice_mcp.lib import response_budget as rb
 
     cut = rb.over_target_observation(900, 600, {"/runs/items": (1, 16)})
-    floor = rb.not_met_observation(rb.Rung(level=rb.RUNG_SHRINK, budget=600, measured=900), 900)
-    assert cut["code"] == floor["code"] == "budget_not_met"
+    assert cut["code"] == "budget_not_met"
     assert "/runs/items holds 1 of 16" in cut["detail"]
-    assert "Cut:" not in floor["detail"] and "fully degraded" in floor["detail"]
 
 
 @pytest.mark.asyncio

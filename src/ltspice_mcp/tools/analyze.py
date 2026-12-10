@@ -337,7 +337,7 @@ class Failure:
     @functools.cached_property
     def reason(self) -> tuple[str, str, str]:
         """What a collapsed failure row groups this one under, read once: a
-        budget assembles the same failures once per rung it tries."""
+        reply may read the same failures more than once."""
         return (self.code, self.stage, diagnostic_collapse_key(self.message))
 
     def wire(self, served: Collection[str] | None = None) -> dict[str, Any]:
@@ -397,7 +397,7 @@ def _collapse_failures(
 
     A recipe that fails one way fails that way on every run — a signal no run
     carries is one message per run, identical but for ``where`` — so a wide
-    sweep returned a row per run in a channel the budget ladder may never trim.
+    sweep returned a row per run in a channel a budget may never cut.
     Rows sharing ``(code, stage, message)`` therefore become one row naming its
     places, the way the experiment receipt already collapses case failures.
 

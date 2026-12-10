@@ -474,7 +474,6 @@ FROZEN_ERROR_CODES = (
     "attached_analysis_not_rendered",
     "batch_job_error",
     "budget_not_met",
-    "budget_truncated",
     "cancel_failed",
     "cancel_not_authorized",
     "cancel_unavailable",
