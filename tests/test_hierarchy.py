@@ -365,7 +365,7 @@ async def test_discovery_to_real_device_operating_point(
     from ltspice_mcp.config import ServerConfig
     from ltspice_mcp.lib.simulator import detect_simulators
     from ltspice_mcp.state import SessionState
-    from tests.conftest import terminal_experiment
+    from tests.conftest import inspect_whole, terminal_experiment
     from tests.test_ngspice_e2e import _analyze
 
     if backend == "ngspice" and shutil.which("ngspice") is None:
@@ -403,7 +403,9 @@ async def test_discovery_to_real_device_operating_point(
     query = {"simulator": backend}
     if backend == "ngspice":
         query["ngbehavior"] = ngbehavior
-    discovered = await _inspect(state, path, **query)
+    discovered = await inspect_whole(
+        state, {"kind": "hierarchy", "path": str(path), "simulator": "ltspice", **query}
+    )
     assert discovered["ok"], discovered
     rows = {tuple(row["instance"]): row for row in discovered["data"]["instances"]}
     # LTspice has no ngspice mode, and a reply leaves the null out.

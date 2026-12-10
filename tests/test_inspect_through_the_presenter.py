@@ -575,17 +575,17 @@ def test_a_view_over_the_bound_is_refused_with_fixes_that_each_work(
     assert value["value"]["value"] == 1.5
 
 
-#: A ``.tran`` deck for ngspice whose raw holds 100 009 points (``interp``
-#: writes one every 1 ns from 0 to 100.008 us) of 5 traces: the nodes a, b,
-#: c, d and the branch current of V1, beside the time axis.
+#: A ``.tran`` deck for ngspice whose raw holds more than 100 000 points (a
+#: step of at most 1 ns from 0 to 100.008 us) of 5 traces: the nodes a, b, c,
+#: d and the branch current of V1, beside the time axis. ``.options interp``
+#: is left out: under it ngspice writes a few points past its header's count.
 LONG_TRAN_DECK = """* long transient
 V1 a 0 SIN(0 1 10k)
 R1 a b 1k
 R2 b c 1k
 R3 c d 1k
 C1 d 0 1n
-.options interp
-.tran 1n 100.008u
+.tran 1n 100.008u 0 1n
 .end
 """
 LONG_TRAN_POINTS, LONG_TRAN_VARIABLES = 100_009, 6
@@ -601,7 +601,8 @@ def test_the_signals_of_a_long_ngspice_transient_answer(
     state_no_sim: SessionState, work_dir: Path
 ):
     """Fails while a results view counts the raw's points against the bound of
-    its rows: the signals view of a 100 009-point transient is refused."""
+    its rows: the signals view of a transient of over 100 000 points
+    is refused."""
     deck = work_dir / "long.cir"
     deck.write_text(LONG_TRAN_DECK, encoding="ascii")
     raw = work_dir / "long.raw"
@@ -625,7 +626,8 @@ def test_the_signals_of_a_long_ngspice_transient_answer(
     assert points >= LONG_TRAN_POINTS
 
     (entry,) = SyncApi(state_no_sim).inspect(
-        queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
+        # A raw ngspice writes with ``-r`` names no writer, so the query names it.
+        queries=[{"kind": "results", "view": "signals", "path": str(raw), "dialect": "ngspice"}]
     )["results"]
 
     assert entry["ok"] is True, entry
