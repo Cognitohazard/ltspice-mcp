@@ -5,5 +5,4 @@ Vcc vcc 0 15
 Vee vee 0 -15
 X1 in out vcc vee out level2
 .op
-.meas op vout find V(out)
 .end

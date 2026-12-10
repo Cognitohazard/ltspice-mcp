@@ -4,7 +4,6 @@ V1 in 0 1
 Vcc vcc 0 15
 Vee vee 0 -15
 .op
-.meas op vout find V(out)
 .lib UniversalOpAmp2.lib
 .backanno
 .end

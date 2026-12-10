@@ -1,0 +1,6 @@
+* an initial condition that is a number and names no node
+V1 a 0 1
+R1 a 0 1k
+.ic 1
+.op
+.end

@@ -5,7 +5,6 @@ V1 in 0 1
 Vcc vcc 0 15
 Vee vee 0 -15
 .op
-.meas op vout find V(out)
 * Library below included based on ModelFile attribute of instance X§U1 (C:\Users\user\AppData\Local\LTspice\lib\sym\OpAmps\UniversalOpAmp2.asy)
 .lib UniversalOpAmp2.lib
 .backanno

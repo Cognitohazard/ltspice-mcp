@@ -203,7 +203,6 @@ extra = [
     "run_checks/res.asy",
     "run_checks/voltage.asy",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.export-boilerplate]
 summary = "The lines the netlister adds to every export: the header comments, .backanno, a parameterless default model per device class, and the .lib of the build's own standard.* files."
@@ -1503,11 +1502,10 @@ inputs = [
 keep = ["log", "raw"]
 
 [behaviour.log-line-error]
-summary = "Two faults of a deck that XVII should report as an error on a line followed by an explanation that names no unknown parameter or directive, which only the last of XVII's line-error rules takes: a model of a type LTspice does not have, and a behavioural source whose expression has an operator with no operand. Each fault has a deck of its own, since a fault may stop the run. What the cells declare is a prediction, which the recording settles."
+summary = "Faults of a deck for the last of XVII's line-error rules, which takes an error on a line whose explanation names no unknown parameter or directive: a model of a type LTspice does not have, a behavioural source whose expression has an operator with no operand, and an initial condition with no node or with no value. Each fault has a deck of its own, since a fault may stop the run. Of these, XVII writes an error on a line only for the initial condition with no node; it ignores the model's type and stops at the other two with a fatal error."
 model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:classify", "lib/log_conditions.py:rules_for", "lib/log_conditions.py:run_diagnostics", "lib/log_conditions.py:decoded_run_diagnostics", "lib/log_parser.py:classify_line"]
-inputs = ["log/cond_grid_line_error_expression.cir", "log/cond_grid_line_error_model_type.cir"]
+inputs = ["log/cond_grid_line_error_expression.cir", "log/cond_grid_line_error_ic_no_node.cir", "log/cond_grid_line_error_ic_no_value.cir", "log/cond_grid_line_error_model_type.cir"]
 keep = ["log"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.step-value-grid]
 summary = "The cells of the step-value grid (at the end of this file) that no other recording fills: a .step of each sweep (list, linear, decade, octave) over each thing a deck steps (a parameter, the temperature, a model parameter, a source), alone, two nested and three nested, with the names spelled in each case; and a negative value, zero and a value of more than six digits, in a run that keeps its step values in its log and in one that keeps them in its raw. Each cell is what the recording of each build shows."
@@ -1660,7 +1658,6 @@ inputs = [
     "log/meas_grid_tran_step_find_value.cir",
 ]
 keep = ["log"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.step-temp-upper-case]
 summary = "How the log and the raw name a temperature stepped as TEMP in upper case, beside raw/step_temp, which writes temp."
@@ -5318,12 +5315,25 @@ model = { states = "missing_model", text = { ltspice26 = 'Undefined model "dx"' 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_line_error_model_type"]
 [grid.log-condition.cell.items]
-model_type = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "mq", ltspice17 = "Error on line 4 : .model mq" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows a model of a type LTspice does not have; the recording settles the line each build writes and the rule that takes it." }
+model_type = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "Expected model definition here." }, refused = { ltspice17 = 'XVII writes Unknown model type "frobnitz" -- ignored, which no rule takes, and runs the deck.' }, on = { ltspice26 = { rule = "deck_error.lt26.1" } } }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_ic_no_node"]
+[grid.log-condition.cell.items]
+line = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "syntax error", ltspice17 = "Error on line 4 : .ic 1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } } }
+explanation = { states = "simulator_error", text = { ltspice17 = "Error: .ic syntax error." }, refused = { ltspice26 = "LTspice 26 writes the card and a caret under the error." }, on = { ltspice17 = { rule = "simulator_error.lt-ng" } } }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_ic_no_value"]
+[grid.log-condition.cell.items]
+value = { form = "deck_error", phase = "deck", text = { ltspice26 = "Expected expression here.", ltspice17 = "Trouble parsing initial condition value for V(a)" }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } } }
+syntax = { states = "deck_error", text = { ltspice26 = "syntax error" }, refused = { ltspice17 = "XVII stops at the value." }, on = { ltspice26 = { rule = "deck_error.lt26.1" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_line_error_expression"]
 [grid.log-condition.cell.items]
-expression = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "b1", ltspice17 = "Error on line 4 : b1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows an expression with an operator and no operand; the recording settles the line each build writes and the rule that takes it." }
+expression = { form = "deck_error", phase = "deck", text = { ltspice26 = "Expected expression here.", ltspice17 = "Fatal Error: -- Grammatical Error --" }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } } }
+unknown_parameter = { form = "unknown_instance_parameter", phase = "deck", states = "unknown_instance_parameter", text = { ltspice26 = "Unknown parameter" }, refused = { ltspice17 = "XVII stops at the expression." }, on = { ltspice26 = { rule = "unknown_instance_parameter.lt26" } } }
 
 [[grid.log-condition.cell]]
 cases = ["deck/element_grid_nothing_v"]

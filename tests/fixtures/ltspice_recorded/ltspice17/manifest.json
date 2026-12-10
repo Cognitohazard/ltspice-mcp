@@ -12597,13 +12597,13 @@
       "exit_code": 0,
       "inputs": {
         "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
-        "libsearch/include_beside.cir": "a250ef9ca3032cfd13188ecd584c0be3f5a8175514694fac561c651a8a175ca7"
+        "libsearch/include_beside.cir": "e34057f318d91dad8604633a1a1be6866061cc2c0225a4c03705f4bcdb279b9f"
       },
       "kind": "run",
       "outputs": {
         "libsearch/include_beside.log": {
-          "bytes": 1151,
-          "sha256": "5e201bdce7669105a553e913f21e1ef79bfc98914383f8f29ed41df889e69e74"
+          "bytes": 1072,
+          "sha256": "fee962dd54f28e89eef0cf57c8c687df0498cc885cfa58d36e9cbb24bba0bcde"
         },
         "libsearch/include_beside.raw": {
           "bytes": 1200,
@@ -12629,7 +12629,7 @@
       ],
       "exit_code": 1,
       "inputs": {
-        "libsearch/include_cmp.cir": "361c3e8f3370d01685292d45861f53b379fc0332230879d9d358810fa2d391db"
+        "libsearch/include_cmp.cir": "50142bdb91d9ab513faec685c069bdec83f83b1c1c0067de2bfbc60cb7f37b3e"
       },
       "kind": "run",
       "outputs": {
@@ -12656,7 +12656,7 @@
       ],
       "exit_code": 1,
       "inputs": {
-        "libsearch/include_folder_spelled.cir": "bed96268a0368f7b9655f4096cb63bed34c0372fe7a66df406abf754d8150f12"
+        "libsearch/include_folder_spelled.cir": "6c08e2ff8fafe73726ddf58ca7acf7ae0f42da4de9584edfd823815042bc856b"
       },
       "kind": "run",
       "outputs": {
@@ -12683,7 +12683,7 @@
       ],
       "exit_code": 1,
       "inputs": {
-        "libsearch/include_missing.cir": "f5b874b3f4c1e6ae946aa4761a310dc9b9ba8d9cca51ad157f524446e9f4a481"
+        "libsearch/include_missing.cir": "d26820b97029c93801dd7ea6ac8ad33e5d02bd5c46f66e57b81e376c62a1473d"
       },
       "kind": "run",
       "outputs": {
@@ -12710,13 +12710,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/include_other_case.cir": "b24d9c82f87ac2ed4b3c0b1a36cff9b53ee6e0f5b54e0c46a7d8a3ea0f978550"
+        "libsearch/include_other_case.cir": "364740c366b3ae9c7a654ed264c53bdaf728516dfaac36aa4187856d6ab5c4e3"
       },
       "kind": "run",
       "outputs": {
         "libsearch/include_other_case.log": {
-          "bytes": 1146,
-          "sha256": "c28e8f0908ee89fb9a3879a76e1cdef76c93334ef99d5cb53da152bd2d7caead"
+          "bytes": 1067,
+          "sha256": "c206df7ace7de0f68f29b0cda6ed3762b198535f8646d88cee918f4d714e8d56"
         },
         "libsearch/include_other_case.raw": {
           "bytes": 1190,
@@ -12742,13 +12742,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/include_sub.cir": "d8721ce56a4517849ba2ec2670a43b92b794782baa6add53b82b1675ee286f91"
+        "libsearch/include_sub.cir": "9a0f171e014382d47e68b8eef130bc97bd651538ed88b32eb98a0015be696e90"
       },
       "kind": "run",
       "outputs": {
         "libsearch/include_sub.log": {
-          "bytes": 1139,
-          "sha256": "232e80ed0e3292d4507ef245e50a08a2921c16e69c5c594b6c3dd2522943c2ea"
+          "bytes": 1060,
+          "sha256": "049169ef4ca500b880562a143425d143f459397ecc26af856ff55e7e690cd586"
         },
         "libsearch/include_sub.raw": {
           "bytes": 1176,
@@ -12774,7 +12774,7 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/include_sub_and_cmp.cir": "134aed09428aa4f1f6401eda985ef4a718a2555896a91841e3b9e93d78e1e300",
+        "libsearch/include_sub_and_cmp.cir": "f5e49d7798fa83f7974ec6aec4b494d59d73a993b8fe21c9aac97811628867df",
         "libsearch/probe_cmp.lib": "d5ff9422a16e32032e0d768ec538859cb43c6b4b3d6f372a7ba65fb33121467d",
         "libsearch/probe_sub.lib": "506f4bbedf27726b9f964c859eada92e8364f6438eaf4b48be7c9b154e32d204"
       },
@@ -12785,8 +12785,8 @@
       },
       "outputs": {
         "libsearch/include_sub_and_cmp.log": {
-          "bytes": 537,
-          "sha256": "e59a5885e1c214d3c258a39a375150453d640826267eb28bd14e44c695468ab1"
+          "bytes": 458,
+          "sha256": "243d7962ea241e621c80dfd4313fccd33f6648c3943b117ef73fd25e51c01441"
         },
         "libsearch/include_sub_and_cmp.raw": {
           "bytes": 846,
@@ -12813,13 +12813,13 @@
       "exit_code": 0,
       "inputs": {
         "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
-        "libsearch/lib_beside.cir": "4ba6d511ba8756cfec4da665b578a33cd6375c7078756c8c77fa26ba56afac2e"
+        "libsearch/lib_beside.cir": "e045563c3b527fa0874b7bae72ef1ad9b6b6bf709e7bd7ed1b7c722b82fd5691"
       },
       "kind": "run",
       "outputs": {
         "libsearch/lib_beside.log": {
-          "bytes": 1147,
-          "sha256": "1767c0680e3939d798fefb7b6243d56da3e598b1b04d767f1afad0a8f0930ea9"
+          "bytes": 1068,
+          "sha256": "17cd248cfef7bb431d2edc82bafb610c3a758149509310e2e37a8f321cc04bf4"
         },
         "libsearch/lib_beside.raw": {
           "bytes": 1192,
@@ -12845,13 +12845,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/lib_cmp.cir": "56bca78b6cb9d59a99a37c979a632649014851b4808168f825a6dd89cd45fbaf"
+        "libsearch/lib_cmp.cir": "2a3cf0e9176ad92874ac76cbe14aaac02ab7da00393e1a06c9091d203f0a156c"
       },
       "kind": "run",
       "outputs": {
         "libsearch/lib_cmp.log": {
-          "bytes": 906,
-          "sha256": "c2dbea6033ef9ee5c6dc44f158cae48a38d2397c3cd0968d2d2ac297839d4a09"
+          "bytes": 829,
+          "sha256": "f1b0fb60d8a3429dcc3855b884c8e3d34cb68465caebd12a03fcfb0c58b97562"
         },
         "libsearch/lib_cmp.raw": {
           "bytes": 902,
@@ -12877,7 +12877,7 @@
       ],
       "exit_code": 1,
       "inputs": {
-        "libsearch/lib_folder_spelled.cir": "9e5b8fc9c14d9ffc88f31e2d6e1db9283ab13d7c830cb8fff745e97f226a0a17"
+        "libsearch/lib_folder_spelled.cir": "d5d7c9e8a95309be46e9ce7808066cab98c2b24e237a3dec387e38e2d29da590"
       },
       "kind": "run",
       "outputs": {
@@ -12904,7 +12904,7 @@
       ],
       "exit_code": 1,
       "inputs": {
-        "libsearch/lib_missing.cir": "4740abf325b9d6237589429d0c348f39b5e1ad86b51efb82c7a0b725837cac06"
+        "libsearch/lib_missing.cir": "29b56a97ee06f6b78064fa78f0d0461cf672e74a4787a4eab815dba6cbc3a8fc"
       },
       "kind": "run",
       "outputs": {
@@ -12931,13 +12931,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/lib_other_case.cir": "8c4f4214577196102714c2edf5052c5c358e2305bd21f0be547e0f59d8688366"
+        "libsearch/lib_other_case.cir": "3be5243106944d8ccbf458af016b35b3a2356ab213809e1402d98c36c8399c10"
       },
       "kind": "run",
       "outputs": {
         "libsearch/lib_other_case.log": {
-          "bytes": 1142,
-          "sha256": "50e8dd92a14f91cd6bead805ccc90f92493521cedcddbedd2b3f7016d405feda"
+          "bytes": 1063,
+          "sha256": "f1d88e5a997c812d2c626c8450c516bceac00eac65b4b0976343469e0e231a16"
         },
         "libsearch/lib_other_case.raw": {
           "bytes": 1182,
@@ -12963,13 +12963,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/lib_sub.cir": "a5673cc646d43c5113c0edaec9263d1886ecc24a05008f7316bca729d059d6e8"
+        "libsearch/lib_sub.cir": "fcce17a23cb5ded31f55138597c8bd95641c1096f2e6ef98d7c7e2ea2438f6c6"
       },
       "kind": "run",
       "outputs": {
         "libsearch/lib_sub.log": {
-          "bytes": 1135,
-          "sha256": "fc06ead082e825ac8ad71dbc3dec717e777b5c9c242580bd6998f2ea023086f2"
+          "bytes": 1056,
+          "sha256": "7073e47cfe1480c1c3a24c7b8fe0f93a8c418b2039af2d2308977609b6826b8a"
         },
         "libsearch/lib_sub.raw": {
           "bytes": 1168,
@@ -12995,7 +12995,7 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/lib_sub_and_cmp.cir": "ac07b0b0083ae8e62710acbd2d447866e04dc3afd88507817bde9e1792dcda02",
+        "libsearch/lib_sub_and_cmp.cir": "1283026db7729cee791b65d494ede7b69ed0930a77deb17caed0e27b2b950204",
         "libsearch/probe_cmp.lib": "d5ff9422a16e32032e0d768ec538859cb43c6b4b3d6f372a7ba65fb33121467d",
         "libsearch/probe_sub.lib": "506f4bbedf27726b9f964c859eada92e8364f6438eaf4b48be7c9b154e32d204"
       },
@@ -13006,8 +13006,8 @@
       },
       "outputs": {
         "libsearch/lib_sub_and_cmp.log": {
-          "bytes": 533,
-          "sha256": "cd88f6bb0abfb259f653b215e3cf701a545524a3e19cdb3e95b9136c0ac9086e"
+          "bytes": 454,
+          "sha256": "4a0679a8777f19bb25bddb7e2c1e0cc8a263e4e9c8288dfb3075d8e39440af07"
         },
         "libsearch/lib_sub_and_cmp.raw": {
           "bytes": 838,
@@ -13034,13 +13034,13 @@
       "exit_code": 0,
       "inputs": {
         "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
-        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+        "libsearch/nested_bare.cir": "63e50e0bfabb37ffdf9ed5011d940e39a779a9e1f1d6d1744ed3878db8700bd7"
       },
       "kind": "run",
       "outputs": {
         "libsearch/nested_bare.log": {
-          "bytes": 1136,
-          "sha256": "5da4e958e4246019b901e2a3828f3ee4091d16cef1132e8f5e1ca0aeb81d5b84"
+          "bytes": 1057,
+          "sha256": "daf3859cc4e166d517ebd2c5e9410f1b6f947970c01b097a4ed2c85cfc93fd18"
         },
         "libsearch/nested_bare.raw": {
           "bytes": 1170,
@@ -13069,13 +13069,13 @@
         "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
         "libsearch/nested/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
         "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
-        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+        "libsearch/nested_bare.cir": "63e50e0bfabb37ffdf9ed5011d940e39a779a9e1f1d6d1744ed3878db8700bd7"
       },
       "kind": "run",
       "outputs": {
         "libsearch/nested_bare_beside_both.log": {
-          "bytes": 851,
-          "sha256": "f30fd3d924fb047aca3ddb86f3d812a9d438338b379df8367eb97755c0414f79"
+          "bytes": 772,
+          "sha256": "783228260bd0509de81a5f53bd9a48e0d160d4086f0f00502533b6548db1133d"
         },
         "libsearch/nested_bare_beside_both.raw": {
           "bytes": 940,
@@ -13103,13 +13103,13 @@
       "inputs": {
         "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
         "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
-        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+        "libsearch/nested_bare.cir": "63e50e0bfabb37ffdf9ed5011d940e39a779a9e1f1d6d1744ed3878db8700bd7"
       },
       "kind": "run",
       "outputs": {
         "libsearch/nested_bare_beside_deck.log": {
-          "bytes": 1136,
-          "sha256": "5da4e958e4246019b901e2a3828f3ee4091d16cef1132e8f5e1ca0aeb81d5b84"
+          "bytes": 1057,
+          "sha256": "daf3859cc4e166d517ebd2c5e9410f1b6f947970c01b097a4ed2c85cfc93fd18"
         },
         "libsearch/nested_bare_beside_deck.raw": {
           "bytes": 1170,
@@ -13137,13 +13137,13 @@
       "inputs": {
         "libsearch/nested/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
         "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
-        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+        "libsearch/nested_bare.cir": "63e50e0bfabb37ffdf9ed5011d940e39a779a9e1f1d6d1744ed3878db8700bd7"
       },
       "kind": "run",
       "outputs": {
         "libsearch/nested_bare_beside_included.log": {
-          "bytes": 851,
-          "sha256": "f30fd3d924fb047aca3ddb86f3d812a9d438338b379df8367eb97755c0414f79"
+          "bytes": 772,
+          "sha256": "783228260bd0509de81a5f53bd9a48e0d160d4086f0f00502533b6548db1133d"
         },
         "libsearch/nested_bare_beside_included.raw": {
           "bytes": 940,
@@ -13168,13 +13168,13 @@
       ],
       "exit_code": 0,
       "inputs": {
-        "libsearch/opamp_sheet.asc": "679a8bd820f0990f546f14082d902add1c33055c4fa4d95c2aaeb753bb0eb437"
+        "libsearch/opamp_sheet.asc": "56b940a48d728adc2a3dd5d2dbaf6d7cb7d983ebd3c21e0bf16842a89685a160"
       },
       "kind": "netlist",
       "outputs": {
         "libsearch/opamp_sheet.net": {
-          "bytes": 266,
-          "sha256": "1c66dc6c5067ea269ef543e549af981a76b60924d75025f6640c28bb957208df"
+          "bytes": 239,
+          "sha256": "c2b83a3596ac29d304d7c66e0bf21fb66821014fefa705ee8af57d7c4c4423b5"
         }
       },
       "reported_build": null,
@@ -13238,6 +13238,116 @@
         "log/cond_grid_dc_fallback_later.raw": {
           "bytes": 1132,
           "sha256": "884c20e58a39e88733e84b9eaa27fb9f7c6a1e4a2128d7cf71f7442bd0bf682a"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/cond_grid_line_error_expression": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_expression.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/cond_grid_line_error_expression.cir": "8bf294b2ad2f1a2ff2d4c1d26915c8e8ca686205c89d0f9e511b6481398ced43"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_expression.log": {
+          "bytes": 254,
+          "sha256": "b6b9f2177307da4e6284415281e69a21ad1316132780a5dfb771bac7168d6808"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/cond_grid_line_error_ic_no_node": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_ic_no_node.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/cond_grid_line_error_ic_no_node.cir": "1244787eefcd25e85547d8ed9d83020374eebb0cb3a1ea0756835927b04a612c"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_ic_no_node.log": {
+          "bytes": 452,
+          "sha256": "aae5f78e7bcf7ee4cbda27b26127f03233f36d20afe49e8ae3c3497b1a662c76"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/cond_grid_line_error_ic_no_value": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_ic_no_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/cond_grid_line_error_ic_no_value.cir": "bccad0822307aa195f43a7b16871b04f36054bf2ab98e876124ccfee80dd6794"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_ic_no_value.log": {
+          "bytes": 264,
+          "sha256": "6f28d935f32e782fcd54022c9c23e1ab1b0177e67356193e40016762f721d016"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/cond_grid_line_error_model_type": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_model_type.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/cond_grid_line_error_model_type.cir": "3b6a0b6fea718322a455a456087fb91350ad7f26143fdc9c95bef9c3f6165f7d"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_model_type.log": {
+          "bytes": 426,
+          "sha256": "159a6b6816f6ac92a4e2805d4aded8cce63ab913e955b70f3de335ce1f535f6b"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -14978,6 +15088,34 @@
         ".raw"
       ]
     },
+    "log/meas_grid_dc_step_find_value": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_dc_step_find_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_dc_step_find_value.cir": "2353ef8503120df6ea766edfd28c37b1761ce621dce547ee33af370d09f3ccc2"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_dc_step_find_value.log": {
+          "bytes": 392,
+          "sha256": "f1ae0a2b1694fbb6da9bd129e5e89850f0648ad9d2d9d3200ee25b31a93c0ecb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "log/meas_grid_dc_step_step_outcomes": {
       "behaviour": "log-meas-grid",
       "command": [
@@ -14997,6 +15135,35 @@
         "log/meas_grid_dc_step_step_outcomes.log": {
           "bytes": 1978,
           "sha256": "9dc515dd5ee0ca767542fbc48f2130e118dd30b72d3dae5ab38b334b58b1656f"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".log.raw",
+        ".raw"
+      ]
+    },
+    "log/meas_grid_dc_step_trig_targ": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_dc_step_trig_targ.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_dc_step_trig_targ.cir": "106fed92724ca7c1ea1e641a29b2e6fd5488a48a655f29cbdff8939c47315831"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_dc_step_trig_targ.log": {
+          "bytes": 522,
+          "sha256": "731ab71bc319bb54ed88472f3bb108af242fd7e02cbdf34fcf52d94665796310"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -17343,6 +17510,35 @@
         "log/meas_grid_tran_step_find_failed.log": {
           "bytes": 484,
           "sha256": "f958c62d59b42b279d34cb8d78a635d7bf044bb5501889517e3861f0e6aa3534"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "log/meas_grid_tran_step_find_value": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_tran_step_find_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_tran_step_find_value.cir": "e834a8f3083ffddf97fc077717f5651ba67e83a9426cc9dfb07406f9bc8e68e8"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_tran_step_find_value.log": {
+          "bytes": 457,
+          "sha256": "dfdec0b661b41fdd4bbe776f437593cd07def98ebd6801c5c17915b05e37fcb3"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -24467,6 +24663,68 @@
         ".log",
         ".op.raw",
         ".raw"
+      ]
+    },
+    "run_checks/ldo": {
+      "behaviour": "run-checks-ldo",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/ldo.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "run_checks/cap.asy": "2348597c264a72825968f439f93584ab15495dad1e7cf6def28555a758962f68",
+        "run_checks/e.asy": "0a0ad08a9ed79940218bfafea1374386e6051e65d449daea118ca82d89622ee8",
+        "run_checks/ldo.asc": "7a1d5a0ff101de1f956d88842f7113d25c952180188233be4961b51d1e5f27f7",
+        "run_checks/pmos4.asy": "024453c74931109a848475e440bed334b390428a136685da3a121814291961be",
+        "run_checks/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "run_checks/voltage.asy": "a137d222313315d3537974197ce5d29de0cd389424c202486914ec99943309c4"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "run_checks/ldo.net": {
+          "bytes": 446,
+          "sha256": "b75433b9d7c4207ac0a3e9265a462a2a3b0233dce0f262d5c0710459663bbc36"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "run_checks/ldo_open": {
+      "behaviour": "run-checks-ldo",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/ldo_open.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "run_checks/cap.asy": "2348597c264a72825968f439f93584ab15495dad1e7cf6def28555a758962f68",
+        "run_checks/e.asy": "0a0ad08a9ed79940218bfafea1374386e6051e65d449daea118ca82d89622ee8",
+        "run_checks/ldo_open.asc": "19ec2ad30c76d904a80b435043d120c9e04f8805ffb3fe314e966ccd1ce8529c",
+        "run_checks/pmos4.asy": "024453c74931109a848475e440bed334b390428a136685da3a121814291961be",
+        "run_checks/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "run_checks/voltage.asy": "a137d222313315d3537974197ce5d29de0cd389424c202486914ec99943309c4"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "run_checks/ldo_open.net": {
+          "bytes": 453,
+          "sha256": "7f76a926551f76734ce6d6f3d19d0accf28d2f3bea58ad6c64d39463f51a88af"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
       ]
     },
     "save/built": {

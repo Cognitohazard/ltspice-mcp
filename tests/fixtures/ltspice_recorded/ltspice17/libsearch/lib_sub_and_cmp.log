@@ -2,8 +2,6 @@ Circuit: * a bare .lib name of a file in both lib/sub (gain 3) and lib/cmp (gain
 
 Ignoring empty pin current: Ix(1:1)
 Direct Newton iteration for .op point succeeded.
-.meas op vout find v(out)
-  Error: FIND can not be evaluated over an interval.
 
 Date: Thu Jan 15 00:00:00 2026
 Total elapsed time: 0.000 seconds.

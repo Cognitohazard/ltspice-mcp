@@ -23,8 +23,6 @@ Cbx:      0.00e+00
 Ft:       3.79e+08
 
 
-.meas op ic find ic(q1)
-  Error: FIND can not be evaluated over an interval.
 
 Date: Thu Jan 15 00:00:00 2026
 Total elapsed time: 0.000 seconds.

@@ -30,8 +30,6 @@ Req:     1.00e-12    1.00e-12
 CAP:     0.00e+00    0.00e+00
 
 
-.meas op vout find v(out)
-  Error: FIND can not be evaluated over an interval.
 
 Date: Thu Jan 15 00:00:00 2026
 Total elapsed time: 0.000 seconds.

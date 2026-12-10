@@ -8,8 +8,6 @@ Ignoring empty pin current: Ix(1:2)
 Ignoring empty pin current: Ix(1:3)
 Ignoring empty pin current: Ix(1:4)
 Direct Newton iteration for .op point succeeded.
-.meas op vout find v(out)
-  Error: FIND can not be evaluated over an interval.
 
 Date: Thu Jan 15 00:00:00 2026
 Total elapsed time: 0.000 seconds.
