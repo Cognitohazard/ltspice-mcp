@@ -101,7 +101,12 @@ from ltspice_mcp.lib.recipes import (
 )
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
 from ltspice_mcp.lib.said_once import Delivery
-from ltspice_mcp.lib.services import cp1252_ltspice, deck_producer, session_ltspice_builds
+from ltspice_mcp.lib.services import (
+    cp1252_ltspice,
+    deck_producer,
+    session_ltspice_builds,
+    stand_in_reader,
+)
 from ltspice_mcp.lib.sheet_results import NotPlaced, check_request
 from ltspice_mcp.lib.simulator import (
     SIMULATOR_SELECTOR_PATTERN,
@@ -688,7 +693,8 @@ class RunExperimentsInput(ToolInput):
         "on disk; pass your own request_id to make a retry replay the same job "
         "instead of running a new one. Each run also reports a sheet's open pins and "
         "loose wire ends and the deck's dangling nodes and floating nets, with their "
-        "places (circuit_checks); they never stop it."
+        "places (circuit_checks); they never stop it. Drawing rules and the syntax "
+        "check are verify_circuit's."
     ),
     input_model=RunExperimentsInput,
     annotations=NEW_WORK_ANNOTATIONS,
@@ -1259,8 +1265,7 @@ async def _prepare_circuit(
             source_path,
             sheet,
             staged,
-            deck.semantic_profile
-            or SemanticProfile.of(Producer("ltspice", None, None), None, definitions_of=reader),
+            deck.semantic_profile or await asyncio.to_thread(stand_in_reader, state, reader),
             args.suppress,
         )
         source.checks = checks.record()
@@ -1312,12 +1317,19 @@ async def _prepare_circuit(
             native_validator = NativeCaseValidator(staged, paths.staging_root)
             base_connectivity = await asyncio.to_thread(connectivity_of, staged.text)
             for variant in materialized:
-                if native is not None or (
-                    await asyncio.to_thread(connectivity_of, variant.text) != base_connectivity
+                case_includes = await asyncio.to_thread(_case_includes, staged, variant)
+                if (
+                    native is not None
+                    or case_includes is not None
+                    or await asyncio.to_thread(connectivity_of, variant.text) != base_connectivity
                 ):
                     await asyncio.to_thread(
-                        checks.add_case, variant.case_id, variant.text, _include_snapshots(staged)
+                        checks.add_case,
+                        variant.case_id,
+                        variant.text,
+                        case_includes or _include_snapshots(staged),
                     )
+            checks.settle([variant.case_id for variant in materialized])
             source.checks = checks.record()
             lineage_root = (
                 await asyncio.to_thread(Store(state.working_dir).run_dir, job_id, simulator)
@@ -1435,6 +1447,28 @@ async def _prepare_circuit(
 def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
     """The staged closure's own snapshots, as the lint and the checks read them."""
     return [(included.staged_path, included.text, included.codec) for included in staged.includes]
+
+
+def _case_includes(staged: Any, variant: Any) -> list[tuple[Path, str, str]] | None:
+    """The includes a case reads when it wrote its own copy of one that
+    differs from the staged file in what is connected (``connectivity_of``),
+    each copy in the place of the file it copies; None when what the case
+    reads connects as the staged includes do. Blocking."""
+    copies = {origin: copy for copy, origin in variant.copied_from}
+    read = [
+        (included, copy.read_bytes().decode(included.codec) if copy is not None else None)
+        for included in staged.includes
+        for copy in [copies.get(included.staged_path.resolve())]
+    ]
+    if all(
+        text is None or connectivity_of(text) == connectivity_of(included.text)
+        for included, text in read
+    ):
+        return None
+    return [
+        (included.staged_path, included.text if text is None else text, included.codec)
+        for included, text in read
+    ]
 
 
 def _run_checks(

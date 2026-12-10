@@ -1152,7 +1152,10 @@ async def test_a_part_no_rule_can_read_counts_as_connected(state_no_sim, work_di
     data = await _run(state_no_sim, path=str(deck), checks=["syntax", "quality"])
 
     found = [(f["rule_id"], f["at"].get("line")) for f in data["findings"]]
-    assert found == [("unreadable_card", line)], found
+    # A subcircuit whose body the deck checks could not read is named, at
+    # the card that calls it, as one defined nowhere is.
+    not_read = [("subcircuit_not_read", 5)] if "through a subcircuit" in case else []
+    assert found == [("unreadable_card", line), *not_read], found
 
 
 async def test_a_directive_no_rule_can_read_connects_nothing(state_no_sim, work_dir):

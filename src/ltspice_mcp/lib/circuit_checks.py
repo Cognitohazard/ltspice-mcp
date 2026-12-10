@@ -35,11 +35,11 @@ from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView
 from ltspice_mcp.lib.sheet_findings import (
     findings as _sheet_rules,  # noqa: TID251 - this module is the one reader of the sheet rules
 )
-from ltspice_mcp.lib.spice_lex import SpiceCard, lex_deck
-from ltspice_mcp.lib.spice_lex_views import read_instance
+from ltspice_mcp.lib.spice_lex import SpiceCard, directive_head, lex_deck
+from ltspice_mcp.lib.spice_lex_views import card_as_written, read_instance
 from ltspice_mcp.lib.spice_validator import (
     IncludeSnapshot,
-    subcircuits_not_read,
+    floating_nets,  # noqa: TID251 - this module is the one reader of the deck checks
     validate_netlist_bias_topology,  # noqa: TID251 - this module is the one reader of the deck checks
     validate_netlist_dangling_nodes,  # noqa: TID251 - this module is the one reader of the deck checks
     validate_netlist_directive_refs,
@@ -380,13 +380,17 @@ def deck_findings(
     snapshots a run reads; ``verify_circuit`` reads one file and passes
     none)."""
     issues: list[DeckIssue] = []
-    wanted = list(rules)
-    for rule_id in wanted:
+    not_read: dict[str, int] = {}
+    for rule_id in rules:
         severity, validate = NETLIST_RULES[rule_id]
-        issues.extend(
-            DeckIssue(rule_id, severity, issue) for issue in validate(cards, reader, includes)
-        )
-    not_read = subcircuits_not_read(cards, reader, includes) if "floating_net" in wanted else {}
+        if rule_id == "floating_net":
+            # The floating nets and the subcircuits they did not read come
+            # from one reading of the deck and its includes.
+            found = floating_nets(cards, reader, includes)
+            found_issues, not_read = found.issues, found.not_read
+        else:
+            found_issues = validate(cards, reader, includes)
+        issues.extend(DeckIssue(rule_id, severity, issue) for issue in found_issues)
     return DeckCheck(issues, not_read)
 
 
@@ -407,26 +411,40 @@ def netlist_findings(
     return [*rows, *not_read_findings(check.not_read, path)]
 
 
-def not_read_findings(not_read: Mapping[str, int], path: Path) -> list[dict[str, Any]]:
+def not_read_findings(
+    not_read: Mapping[str, int], path: Path, callers: Mapping[int, str] | None = None
+) -> list[dict[str, Any]]:
     """``verify_circuit``'s statement of each subcircuit whose body the deck
     checks did not read, at the first card that calls it: it reads the one
-    file it is given, where a run reads the deck's staged includes too."""
-    return [
-        finding(
-            rule_id="subcircuit_not_read",
-            severity="observation",
-            at={"file": str(path), "line": line},
-            subject=name,
-            evidence={
-                "detail": (
-                    f"The definition of {name} is in no file this check read, so no floating "
-                    "net is reported through it: it may tie any of its ports to ground."
-                ),
-                "subcircuit": name,
-            },
+    file it is given, where a run reads the deck's staged includes too. For
+    a sheet's export, ``callers`` gives the reference of the card on each
+    line of the export: the finding is then on the sheet ``path`` and names
+    that reference, with the export's line."""
+    rows = []
+    for name, line in not_read.items():
+        evidence: dict[str, Any] = {
+            "detail": (
+                f"The definition of {name} is in no file this check read, so no floating "
+                "net is reported through it: it may tie any of its ports to ground."
+            ),
+            "subcircuit": name,
+        }
+        at: dict[str, Any] = {"file": str(path), "line": line}
+        if callers is not None:
+            at = {"file": str(path)}
+            evidence["export_line"] = line
+            if (ref := callers.get(line)) is not None:
+                evidence["refs"] = [ref]
+        rows.append(
+            finding(
+                rule_id="subcircuit_not_read",
+                severity="observation",
+                at=at,
+                subject=name,
+                evidence=evidence,
+            )
         )
-        for name, line in not_read.items()
-    ]
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -559,9 +577,15 @@ def export_findings(
     sheet ``view`` (whose sheet rules found ``found``) as a run places them,
     with the subcircuits whose body was not read stated, since it reads the
     export alone."""
-    check = deck_findings(lex_deck(export_text).cards, reader)
+    cards = lex_deck(export_text).cards
+    check = deck_findings(cards, reader)
     rows = sheet_deck_findings(SheetPlaces.of(sheet, export_text, view, found), check)
-    return [*rows, *not_read_findings(check.not_read, sheet)]
+    callers = {
+        card.line_start: line.ref
+        for card in cards
+        if card.kind == "instance" and (line := read_instance(card)) is not None
+    }
+    return [*rows, *not_read_findings(check.not_read, sheet, callers)]
 
 
 # ---------------------------------------------------------------------------
@@ -570,7 +594,8 @@ def export_findings(
 
 _SYMBOL_REMEDY = (
     "Put {files} beside the sheet or in [schematic] symbol_paths "
-    '(LTSPICE_MCP_SYMBOL_PATHS); inspect(kind="capabilities") lists the folders searched.'
+    '(LTSPICE_MCP_SYMBOL_PATHS); inspect(queries=[{{"kind": "capabilities"}}]) lists the '
+    "folders searched."
 )
 
 
@@ -662,30 +687,55 @@ class CircuitChecks:
     """What a run's checks found of one circuit, after suppression: the
     findings and the rows saying what was not checked, each without its
     circuit, which the job's source record names. ``deck`` is how a case's
-    own deck is read (:meth:`add_case`), and ``base`` what the circuit's deck
-    gave; None and empty when there was no deck."""
+    own deck is read (:meth:`add_case`), ``base`` what the circuit's deck
+    gave (the very rows of ``findings``), and ``not_read`` the subcircuits
+    whose body the deck checks did not read; None and empty when there was
+    no deck."""
 
     findings: list[dict[str, Any]] = field(default_factory=list)
     not_checked: list[dict[str, Any]] = field(default_factory=list)
     deck: DeckReading | None = None
     base: list[dict[str, Any]] = field(default_factory=list)
+    not_read: dict[str, int] = field(default_factory=dict)
+    #: The cases checked on their own that lack each finding of ``base``, by
+    #: its index there.
+    lacking: dict[int, list[str]] = field(default_factory=dict)
 
     def record(self) -> dict[str, Any]:
         """What the job's source record stores."""
+        not_checked = copy.deepcopy(self.not_checked)
+        if self.not_read:
+            not_checked.append(
+                _not_checked(
+                    "deck_checks",
+                    "subcircuit_not_read",
+                    f"The definition of {', '.join(self.not_read)} is in no file the run "
+                    "reads, so no floating net is reported through it: it may tie any of "
+                    "its ports to ground.",
+                    subcircuits=list(self.not_read),
+                )
+            )
         return {
             "version": RECORD_VERSION,
             "findings": copy.deepcopy(self.findings),
-            "not_checked": copy.deepcopy(self.not_checked),
+            "not_checked": not_checked,
         }
 
     def add_case(self, case_id: str, text: str, includes: Sequence[IncludeSnapshot] = ()) -> None:
-        """Check one case's staged deck, and add each finding it has that the
-        circuit's deck has not, naming the cases it holds for."""
+        """Check one case's staged deck, with the includes it reads, and add
+        each finding it has that the circuit's deck has not, naming the cases
+        it holds for; a finding of the circuit's deck it lacks is noted for
+        :meth:`settle`."""
         if self.deck is None:
             return
-        rows, _not_read = self.deck.rows(text, includes)
+        rows, not_read = self.deck.rows(text, includes)
+        for name, line in not_read.items():
+            self.not_read.setdefault(name, line)
+        for index, held in enumerate(self.base):
+            if _without_cases(held) not in rows:
+                self.lacking.setdefault(index, []).append(case_id)
         for one in rows:
-            if one in self.base:
+            if any(_without_cases(held) == one for held in self.base):
                 continue
             for held in self.findings:
                 if _same_but_cases(held, one):
@@ -694,6 +744,29 @@ class CircuitChecks:
             else:
                 one["evidence"]["cases"] = [case_id]
                 self.findings.append(one)
+
+    def settle(self, case_ids: Sequence[str]) -> None:
+        """Name, on each finding of the circuit's deck that a case checked on
+        its own lacks, the cases of ``case_ids`` it holds for, and drop one
+        that holds for none."""
+        dropped: list[int] = []
+        for index, cases in self.lacking.items():
+            held = [case for case in case_ids if case not in cases]
+            if held:
+                self.base[index]["evidence"]["cases"] = held
+            else:
+                dropped.append(index)
+        gone = {id(self.base[index]) for index in dropped}
+        self.findings = [one for one in self.findings if id(one) not in gone]
+        self.lacking = {}
+
+
+def _without_cases(one: dict[str, Any]) -> dict[str, Any]:
+    """``one`` without the cases it names."""
+    if "cases" not in one.get("evidence", {}):
+        return one
+    evidence = {key: value for key, value in one["evidence"].items() if key != "cases"}
+    return {**one, "evidence": evidence}
 
 
 def connectivity_of(text: str) -> tuple[tuple[str, str], ...]:
@@ -707,17 +780,15 @@ def connectivity_of(text: str) -> tuple[tuple[str, str], ...]:
     for card in lex_deck(text).cards:
         if card.kind == "instance" and (line := read_instance(card)) is not None:
             read.append((line.ref.casefold(), (line.model or "").casefold()))
-        elif card.kind == "directive" and card.body.lstrip()[:4].casefold() in (".inc", ".lib"):
-            read.append(("", card.body.strip()))
+        elif card.kind == "directive" and directive_head(card)[:4] in (".inc", ".lib"):
+            read.append(("", card_as_written(card)))
     return tuple(read)
 
 
 def _same_but_cases(held: dict[str, Any], one: dict[str, Any]) -> bool:
-    """Whether ``held`` is ``one`` but for the cases it names."""
-    if "cases" not in held["evidence"]:
-        return False
-    evidence = {key: value for key, value in held["evidence"].items() if key != "cases"}
-    return {**held, "evidence": evidence} == one
+    """Whether ``held``, a finding of some cases only, is ``one`` but for the
+    cases it names."""
+    return "cases" in held["evidence"] and _without_cases(held) == one
 
 
 def run_checks(
@@ -774,9 +845,8 @@ def run_checks(
     assert reader is not None
     places = SheetPlaces.of(source, deck, view, found) if sheet is not None else None
     checks.deck = DeckReading(source, reader, places, suppressed)
-    base, not_read = checks.deck.rows(deck, includes)
-    checks.base = copy.deepcopy(base)
-    checks.findings.extend(base)
+    checks.base, checks.not_read = checks.deck.rows(deck, includes)
+    checks.findings.extend(checks.base)
     if reader.stands_in:
         checks.not_checked.append(
             _not_checked(
@@ -784,17 +854,6 @@ def run_checks(
                 "read_as_ltspice",
                 "The deck checks read the deck as LTspice reads it: how this simulator "
                 "reads it is not recorded.",
-            )
-        )
-    if not_read:
-        checks.not_checked.append(
-            _not_checked(
-                "deck_checks",
-                "subcircuit_not_read",
-                f"The definition of {', '.join(not_read)} is in no file the run reads, "
-                "so no floating net is reported through it: it may tie any of its ports "
-                "to ground.",
-                subcircuits=list(not_read),
             )
         )
     return checks

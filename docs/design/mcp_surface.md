@@ -2659,10 +2659,13 @@ beside an amplifier's triangle is not in the part.
 The `quality` check of a sheet whose export ran also runs the deck checks
 on the export, placed on the sheet as a run places them (§3.1, "What a run
 checks"), and a sheet finding's evidence carries the rule's facts (`pin`,
-`label`, `node`, `pins`, ...). On a netlist, the check reads the one file: a
-subcircuit defined only in an include is stated as a `subcircuit_not_read`
-observation at the line that calls it, and no floating net is reported
-through it, where a run reads the staged include.
+`label`, `node`, `pins`, ...). The check reads the one file: a subcircuit
+defined only in an include, or whose body holds a card no rule can read, is
+stated as a `subcircuit_not_read` observation, and no floating net is
+reported through it, where a run reads the staged include. On a netlist it
+is at the line that calls it; on a sheet it is on the sheet, with the
+calling reference in `evidence.refs` and the export's line in
+`evidence.export_line`.
 
 Findings are sent whole when the reply fits the target, however many a rule
 has; the check returns every finding, in the order the checks found them,

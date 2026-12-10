@@ -952,6 +952,21 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         assert [issue["line"] for issue in issues] == [3]
 
 
+    def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
+        """The bias pass takes such a body as tying every port to ground, so
+        the subcircuit is named among those it did not read, as one defined
+        nowhere is."""
+        from ltspice_mcp.lib.spice_validator import floating_nets, subcircuits_not_read
+
+        cards = lex(
+            "* main\nC1 a 0 1n\nR2 a b 1k\nX1 b s\n"
+            ".subckt s p\nR1 p q w={a+b\nC9 q 0 1n\n.ends\n.op\n.end\n"
+        ).cards
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"s": 4}
+        assert floating_nets(cards, LTSPICE_READER).not_read == {"s": 4}
+
+
 class TestIssuesNameTheirNodes:
     def test_a_dangling_node_names_its_node(self):
         issues = validate_netlist_dangling_nodes(

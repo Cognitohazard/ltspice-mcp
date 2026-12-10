@@ -521,8 +521,9 @@ JOB_SIMULATOR_NOTES_SCHEMA: dict[str, Any] = {
 CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "description": (
-        "The sheet rules and deck checks run on each circuit at submission, as "
-        "verify_circuit runs them. findings: each names its circuit; cases names the "
+        "The open pins and loose wire ends of each sheet and the dangling nodes and "
+        "floating nets of each deck, checked at submission; the drawing rules and the "
+        "syntax check are verify_circuit's, not run here. findings: each names its circuit; cases names the "
         "cases a finding holds in when a variation changes what is connected. "
         "not_checked: what a check could not read, with the way to make it run. "
         "not_shown: present when findings were left out of this reply, how many of "

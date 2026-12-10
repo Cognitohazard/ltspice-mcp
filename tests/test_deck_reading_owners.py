@@ -156,6 +156,10 @@ _PLAIN_LEX: dict[str, str] = {
         "every card of an original capture by line; only lines the hierarchy "
         "(lex_deck) resolved are looked up"
     ),
+    "lib/spice_validator.py:_definitions_read": (
+        "the subcircuit definitions of the staged included files; the deck itself is "
+        "lex_deck's. What LTspice reads past an included file's .END is not recorded"
+    ),
     "lib/deck_prep.py:_read_export": (
         "an LTspice export scrubbed for ngspice's parser: every card loses .backanno "
         "and the section sign, read or not, which changes nothing either simulator reads"
@@ -604,7 +608,7 @@ _REFERENCE_KEYS: dict[str, str] = {
     "lib/netlist_diff.py:read_deck.read": (
         "reads one scope's cards, by span, into that scope's own table"
     ),
-    "lib/export_nets.py:exported_pin_nodes": (
+    "lib/export_nets.py:exported_pins": (
         "reads only the top level's cards (iter_by_kind with scope=())"
     ),
 }

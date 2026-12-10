@@ -1478,6 +1478,21 @@ def session_reader(state: SessionState) -> SemanticProfile:
     )
 
 
+def stand_in_reader(state: SessionState, reads: Producer) -> SemanticProfile:
+    """Who reads a deck that ``reads``, a family with no reader profile
+    (QSPICE, Xyce), will run: LTspice, as :func:`session_reader` reads such a
+    deck, with ``reads``'s own answer for which definition of a subcircuit
+    defined twice is in force. The profile says it stands in. Blocking."""
+    from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.simulator import DEFAULT_FAMILY
+
+    return SemanticProfile.of(
+        deck_producer(state, DEFAULT_FAMILY, state.available_simulators.get(DEFAULT_FAMILY)),
+        None,
+        definitions_of=reads,
+    )
+
+
 def deck_producer(state: SessionState, family: str | None, simulator: type | None) -> Producer:
     """Who will read a deck run on ``simulator`` of ``family``: the family,
     the build the latest run on the same executable reported

@@ -97,9 +97,10 @@ def _size(data: dict[str, Any], work_dir: Path) -> int:
 #: A finished 10-case sweep's receipt, with no analysis attached: the job, its
 #: source and completeness, and a row per case with its assignment, its raw
 #: and log paths and the LTspice build it ran on. Its log is clean, so a row
-#: carries no diagnostics. The ten rows are most of it (4146 characters when
-#: pinned).
-_SWEEP_RECEIPT_CHARS = 4300
+#: carries no diagnostics. The ten rows are most of it. The deck leaves its
+#: input node open, so the receipt also carries the run's circuit checks: a
+#: dangling node and a floating net (4940 characters when pinned).
+_SWEEP_RECEIPT_CHARS = 5100
 
 #: analyze_results' reply for one value recipe over the same ten runs, grouped
 #: by the swept part: the overall mean, one mean per group, and a digest per

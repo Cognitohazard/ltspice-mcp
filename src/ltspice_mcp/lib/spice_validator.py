@@ -1254,6 +1254,48 @@ def _definitions_read(
     return _DefinitionsRead([card for card in every if id(card) in own], every, found)
 
 
+@dataclass(frozen=True)
+class _BiasReading:
+    """What the bias pass reads of a deck: its own cards (``deck``), every
+    card it reads (``every``, with the definitions of its staged includes),
+    its ``.GLOBAL`` nodes, and the grounded ports of each subcircuit
+    (:func:`_subckt_internal_grounds`), where one whose body was not read is
+    :data:`_EVERY_PORT` or absent."""
+
+    deck: list[SpiceCard]
+    every: list[SpiceCard]
+    global_nodes: set[str]
+    subckt_grounds: dict[str, frozenset[int]]
+
+
+def _bias_reading(
+    cards: list[SpiceCard], reader: SemanticProfile, includes: Iterable[IncludeSnapshot]
+) -> _BiasReading:
+    """Read the deck ``cards`` and its staged ``includes`` once for the bias
+    pass and for :func:`subcircuits_not_read`, so both answer from one
+    reading."""
+    read = _definitions_read(cards, reader, includes)
+    global_nodes = _scan_global_nodes(read.deck)
+    subckt_grounds = _subckt_internal_grounds(
+        read.every, global_nodes, reader, (key[1] for key in read.found.unsettled)
+    )
+    return _BiasReading(read.deck, read.every, global_nodes, subckt_grounds)
+
+
+def _not_read(reading: _BiasReading) -> dict[str, int]:
+    """The subcircuits a card of the deck calls whose body ``reading`` takes
+    as tying every port to ground, each with the line of its first caller."""
+    called: dict[str, tuple[str, int]] = {}
+    for card, inst, _terminals in _iter_instances(reading.deck):
+        if inst.ref[:1].upper() == "X" and inst.model:
+            called.setdefault(inst.model.lower(), (inst.model, card.line_start))
+    return {
+        name: line
+        for key, (name, line) in called.items()
+        if reading.subckt_grounds.get(key, _EVERY_PORT) is _EVERY_PORT
+    }
+
+
 def subcircuits_not_read(
     cards: list[SpiceCard],
     reader: SemanticProfile,
@@ -1262,20 +1304,32 @@ def subcircuits_not_read(
     """The subcircuits an instance of the deck calls whose body the bias
     pass did not read, each with the line of the first card that calls it,
     in that order: defined in no file it read (the deck and ``includes``),
-    or defined twice where ``reader`` keeps no definition in force.
+    defined twice where ``reader`` keeps no definition in force, or with a
+    header or a body card that cannot be split into parts.
     :func:`validate_netlist_bias_topology` takes each as tying every port to
     ground, so it finds nothing through it.
     """
-    read = _definitions_read(cards, reader, includes)
-    defined: set[str] = set()
-    for card in read.every:
-        if card.kind == "subckt" and card.name:
-            defined.add(card.name.lower())
-    called: dict[str, tuple[str, int]] = {}
-    for card, inst, _terminals in _iter_instances(read.deck):
-        if inst.ref[:1].upper() == "X" and inst.model:
-            called.setdefault(inst.model.lower(), (inst.model, card.line_start))
-    return {name: line for key, (name, line) in called.items() if key not in defined}
+    return _not_read(_bias_reading(cards, reader, includes))
+
+
+@dataclass(frozen=True)
+class FloatingNets:
+    """The bias pass's issues of a deck and the subcircuits it did not read
+    (:func:`subcircuits_not_read`), from one reading."""
+
+    issues: list[dict[str, object]]
+    not_read: dict[str, int]
+
+
+def floating_nets(
+    cards: list[SpiceCard],
+    reader: SemanticProfile,
+    includes: Iterable[IncludeSnapshot] = (),
+) -> FloatingNets:
+    """:func:`validate_netlist_bias_topology` and :func:`subcircuits_not_read`
+    of one deck, reading it and its includes once."""
+    reading = _bias_reading(cards, reader, includes)
+    return FloatingNets(_bias_issues(reading, reader), _not_read(reading))
 
 
 def validate_netlist_bias_topology(
@@ -1309,12 +1363,14 @@ def validate_netlist_bias_topology(
     hold are read as the deck's own. A subcircuit whose body is read nowhere
     is a sink on every port (:func:`subcircuits_not_read` names them).
     """
-    read = _definitions_read(cards, reader, includes)
-    cards, every = read.deck, read.every
-    global_nodes = _scan_global_nodes(cards)
-    subckt_grounds = _subckt_internal_grounds(
-        every, global_nodes, reader, (key[1] for key in read.found.unsettled)
-    )
+    return _bias_issues(_bias_reading(cards, reader, includes), reader)
+
+
+def _bias_issues(reading: _BiasReading, reader: SemanticProfile) -> list[dict[str, object]]:
+    """The floating-net issues of the deck ``reading`` holds
+    (:func:`validate_netlist_bias_topology`)."""
+    cards, every = reading.deck, reading.every
+    global_nodes, subckt_grounds = reading.global_nodes, reading.subckt_grounds
     # .GLOBAL is name-scoping, not a ground reference: a global is a sink only
     # where it actually reaches node 0 somewhere in the deck. A floating
     # global rail stays a normal node so it can be flagged.

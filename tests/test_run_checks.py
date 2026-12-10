@@ -33,10 +33,11 @@ from spicelib.simulators.qspice_simulator import Qspice
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import circuit_checks, experiment_store
-from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES, sheet_findings_of
+from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
 from ltspice_mcp.lib.sheet_findings import RULES
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
+from tests._asc_ops import apply_ops
 from tests._fake_netlister import install_fixed_exporter, netlist_text
 from tests.conftest import (
     LIVENESS_S,
@@ -52,6 +53,8 @@ _RUN_CHECKS = _RECORDED / "inputs" / "run_checks"
 _BENCHMARK = _RECORDED / "inputs" / "benchmark"
 _BLOCKS = _RECORDED / "inputs" / "blocks"
 
+_LDO_OPEN_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo_open.net"
+_LDO_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo.net"
 _NEEDS_RECORDING = (
     "needs the recorded export of ldo_open.asc (inputs/cases.toml, run-checks-ldo)"
 )
@@ -211,14 +214,14 @@ async def test_a_run_reports_the_open_pin_and_the_loose_wire_end_of_its_sheet(ld
     assert data["outcome"] == "complete"
 
 
-@pytest.mark.skip(reason=_NEEDS_RECORDING)
+@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_run_reports_the_floating_net_of_the_open_pin_s_resistor(ldo_open):
     """On LTspice's own export, the sheet's two findings and the floating net
     of the node between Resr and Cout, placed on Resr's pin 2; no dangling
     node for the open pin's node, which the floating pin already names."""
     state, sheet = ldo_open
     install_fixed_exporter(
-        state, (_RECORDED / "ltspice26" / "run_checks" / "ldo_open.net").read_text()
+        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
     )
     data = await _run(state, sheet)
     (floating,) = data["circuit_checks"]["findings"][2:]
@@ -234,13 +237,13 @@ async def test_a_run_reports_the_floating_net_of_the_open_pin_s_resistor(ldo_ope
     assert data["runs"]["items"][0]["status"] == "produced"
 
 
-@pytest.mark.skip(reason=_NEEDS_CLEAN_RECORDING)
+@pytest.mark.skipif(not _LDO_RECORDING.exists(), reason=_NEEDS_CLEAN_RECORDING)
 async def test_a_clean_sheet_s_run_has_no_circuit_checks(
     config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     fake_simulator(monkeypatch)
     state = _state(config)
-    install_fixed_exporter(state, (_RECORDED / "ltspice26" / "run_checks" / "ldo.net").read_text())
+    install_fixed_exporter(state, _LDO_RECORDING.read_bytes().decode("utf-8"))
     sheet = _sheet(project_dir, "ldo")
     data = await _run(state, sheet)
     assert "circuit_checks" not in data
@@ -280,8 +283,11 @@ async def test_a_label_only_pin_is_a_dangling_node_at_its_pin(
     fake_simulator(monkeypatch)
     state = _state(config)
     sheet = _sheet(project_dir, sheet_name, _BENCHMARK)
-    exported = (_RECORDED / build / "benchmark" / f"{sheet_name}.net").read_text()
-    install_fixed_exporter(state, exported)
+    # The recording's own bytes, CRLF included: XVII wrote cp1252, 26 UTF-8.
+    codec = "cp1252" if build == "ltspice17" else "utf-8"
+    recorded = _RECORDED / build / "benchmark" / f"{sheet_name}.net"
+    exported = recorded.read_bytes().decode(codec)
+    install_fixed_exporter(state, exported, encoding=codec)
     data = await _run(state, sheet)
     (finding,) = data["circuit_checks"]["findings"]
     assert finding["rule_id"] == "dangling_node"
@@ -432,8 +438,8 @@ async def test_a_symbol_the_session_has_not_is_stated_and_its_pins_are_not_guess
             "nothing of the pins of Resr. LTspice found it, since the export ran.",
             "symbols": [{"symbol": "myres", "parts": ["Resr"]}],
             "remedy": "Put myres.asy beside the sheet or in [schematic] symbol_paths "
-            '(LTSPICE_MCP_SYMBOL_PATHS); inspect(kind="capabilities") lists the folders '
-            "searched.",
+            '(LTSPICE_MCP_SYMBOL_PATHS); inspect(queries=[{"kind": "capabilities"}]) lists '
+            "the folders searched.",
         }
     ]
     # Resr's pins are not known, so the wire end on its pin 2 meets nothing
@@ -574,10 +580,11 @@ async def test_each_finding_names_its_circuit_in_request_order(
     second = await _run(
         state, {"path": str(open_), "id": "open"}, {"path": str(clean), "id": "clean"}
     )
+    # The deck findings read the stand-in exports, so only the sheet's are held.
     for data in (first, second):
-        assert {row["circuit"] for row in data["circuit_checks"]["findings"]} == {"open"}
+        assert {row["circuit"] for row in _sheet_rows(data)} == {"open"}
         assert "not_checked" not in data["circuit_checks"]
-    assert first["circuit_checks"] == second["circuit_checks"]
+    assert _sheet_rows(first) == _sheet_rows(second)
 
 
 @pytest.mark.parametrize("lint", ["off", "warn"])
@@ -615,11 +622,11 @@ async def test_suppress_leaves_a_circuit_check_out(ldo_open):
     assert [row["rule_id"] for row in _sheet_rows(data)] == ["dangling_wire_end"]
 
 
-@pytest.mark.skip(reason=_NEEDS_RECORDING)
+@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_suppressing_the_open_pin_does_not_bring_back_its_node_s_dangling_node(ldo_open):
     state, sheet = ldo_open
     install_fixed_exporter(
-        state, (_RECORDED / "ltspice26" / "run_checks" / "ldo_open.net").read_text()
+        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
     )
     data = await _run(state, sheet, suppress=["floating_pin"])
     assert [row["rule_id"] for row in data["circuit_checks"]["findings"]] == [
@@ -706,6 +713,74 @@ async def test_a_variation_that_changes_what_is_connected_is_checked_per_case(
         row["case_id"]
         for row in data["runs"]["items"]
         if row.get("assignments", {}).get("X1@model") == "s2"
+    ]
+    assert finding["evidence"]["cases"] == [case_of_s2]
+
+
+async def test_a_finding_of_the_circuit_s_deck_names_the_cases_it_holds_for(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The circuit's own deck calls s2, which leaves the net floating; the
+    case that calls s1 grounds it, so the finding names only the other case."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "bodies.cir"
+    deck.write_text(_TWO_BODIES.replace("X1 b s1", "X1 b s2"), encoding="utf-8")
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X1@model": ["s2", "s1"]}}]
+    )
+    (finding,) = data["circuit_checks"]["findings"]
+    assert finding["rule_id"] == "floating_net"
+    (case_of_s2,) = [
+        row["case_id"]
+        for row in data["runs"]["items"]
+        if row.get("assignments", {}).get("X1@model") == "s2"
+    ]
+    assert finding["evidence"]["cases"] == [case_of_s2]
+
+
+async def test_a_subcircuit_a_case_calls_and_the_run_does_not_read_is_stated(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "bodies.cir"
+    deck.write_text(_TWO_BODIES, encoding="utf-8")
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X1@model": ["s1", "s3"]}}]
+    )
+    rows = data["circuit_checks"]["not_checked"]
+    assert [(row["reason"], row.get("subcircuits")) for row in rows] == [
+        ("subcircuit_not_read", ["s3"])
+    ]
+
+
+async def test_a_case_s_own_include_copy_is_what_its_checks_read(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A variation of a card in an include writes the case its own copy of
+    the include; the case whose copy calls s2 leaves the net floating."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    (project_dir / "bodies.lib").write_text(
+        ".subckt s1 p\nR1 p 0 1k\n.ends\n.subckt s2 p\nC9 p 0 1n\n.ends\n"
+        ".subckt top p\nX2 p s1\n.ends\n",
+        encoding="utf-8",
+    )
+    deck = project_dir / "outer.cir"
+    deck.write_text(
+        "* outer\n.include bodies.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b top\n.op\n.end\n",
+        encoding="utf-8",
+    )
+    data = await _run(
+        state, deck, variations=[{"kind": "assign", "assign": {"X2@model": ["s1", "s2"]}}]
+    )
+    (finding,) = data["circuit_checks"]["findings"]
+    assert finding["rule_id"] == "floating_net"
+    (case_of_s2,) = [
+        row["case_id"]
+        for row in data["runs"]["items"]
+        if row.get("assignments", {}).get("X2@model") == "s2"
     ]
     assert finding["evidence"]["cases"] == [case_of_s2]
 
@@ -814,15 +889,17 @@ async def test_a_receipt_nothing_cuts_carries_no_cut_and_no_count(ldo_open):
 
 
 async def test_edit_schematic_s_sheet_rules_find_what_the_run_finds(ldo_open):
+    """An op-less edit lists every finding of the sheet as preexisting."""
     state, sheet = ldo_open
     data = await _run(state, sheet)
-    checked = sheet_findings_of(
-        sheet.read_bytes(), sheet, state.symbols.for_sheet(sheet), RUN_SHEET_RULES
-    )
-    assert [(f.rule, [list(p) for p in f.points]) for f in checked.findings] == [
-        (row["rule_id"], row["evidence"]["coords"]) for row in _sheet_rows(data)
+    edited = await apply_ops(state, sheet, [], return_views=["preexisting"], view_limit=200)
+    rows = [
+        row for row in edited["views"]["preexisting"]["items"] if row["kind"] in RUN_SHEET_RULES
     ]
-
+    assert [(row["kind"], row["message"]) for row in rows] == [
+        (row["rule_id"], row["evidence"]["detail"]) for row in _sheet_rows(data)
+    ]
+    assert rows
 
 
 async def test_verify_circuit_finds_what_the_run_finds_on_the_sheet(ldo_open):
@@ -836,11 +913,11 @@ async def test_verify_circuit_finds_what_the_run_finds_on_the_sheet(ldo_open):
     assert theirs == ours
 
 
-@pytest.mark.skip(reason=_NEEDS_RECORDING)
+@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_verify_circuit_finds_the_run_s_deck_findings_on_the_sheet(ldo_open):
     state, sheet = ldo_open
     install_fixed_exporter(
-        state, (_RECORDED / "ltspice26" / "run_checks" / "ldo_open.net").read_text()
+        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
     )
     data = await _run(state, sheet)
     verified = await dispatched(
@@ -854,14 +931,31 @@ async def test_verify_circuit_finds_the_run_s_deck_findings_on_the_sheet(ldo_ope
     assert theirs == ours
 
 
-@pytest.mark.skip(reason=_NEEDS_RECORDING)
+async def test_verify_circuit_places_a_subcircuit_not_read_on_the_sheet_by_its_caller(ldo_open):
+    """The export's line is no line of the sheet: the finding is on the
+    sheet, names the card that calls the subcircuit, and gives the export's
+    line as evidence."""
+    state, sheet = ldo_open
+    export = _LDO_OPEN_STAND_IN.replace(".model", "XU9 out 0 nowhere\n.model")
+    install_fixed_exporter(state, export)
+    verified = await dispatched(
+        state, "verify_circuit", path=str(sheet), checks=["quality", "export"]
+    )
+    (row,) = [f for f in verified["findings"] if f["rule_id"] == "subcircuit_not_read"]
+    line = export.splitlines().index("XU9 out 0 nowhere") + 1
+    assert row["at"] == {"file": str(sheet)}
+    assert row["evidence"]["export_line"] == line
+    assert row["evidence"]["refs"] == ["XU9"]
+
+
+@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_export(ldo_open):
     """With Resr's symbol not found, the open pin's node is a dangling node
     placed by the export's line, and the floating net is placed at the first
     pin that maps, Cout.1."""
     state, sheet = ldo_open
     install_fixed_exporter(
-        state, (_RECORDED / "ltspice26" / "run_checks" / "ldo_open.net").read_text()
+        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
     )
     text = sheet.read_text(encoding="latin-1")
     sheet.write_text(
@@ -875,11 +969,11 @@ async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_expo
     assert deck[1]["at"] == {"file": str(sheet), "x": 672, "y": 320}
 
 
-@pytest.mark.skip(reason=_NEEDS_RECORDING)
+@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_value_sweep_reports_the_floating_net_once(ldo_open):
     state, sheet = ldo_open
     install_fixed_exporter(
-        state, (_RECORDED / "ltspice26" / "run_checks" / "ldo_open.net").read_text()
+        state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8")
     )
     data = await _run(
         state, sheet, variations=[{"kind": "assign", "assign": {"Resr": [0.5, 1, 2]}}]

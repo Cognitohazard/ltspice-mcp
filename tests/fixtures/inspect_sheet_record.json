@@ -110674,6 +110674,3946 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/run_checks/ldo.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 368,
+      "y": 320
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 384,
+       "y": 320
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 384,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 384,
+      "y": 352
+     },
+     "reference": "Cg",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "10p"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 240,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 256,
+       "y": 128
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 256,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 256,
+      "y": 160
+     },
+     "reference": "Cin",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "1u"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 656,
+      "y": 320
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 672,
+       "y": 320
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 672,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 672,
+      "y": 352
+     },
+     "reference": "Cout",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "10u"
+    },
+    {
+     "bounding_box": {
+      "height": 80,
+      "width": 80,
+      "x": 144,
+      "y": 336
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 192,
+       "y": 336
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 192,
+       "y": 416
+      },
+      {
+       "dir": "left",
+       "name": "P",
+       "order": 3,
+       "x": 144,
+       "y": 352
+      },
+      {
+       "dir": "left",
+       "name": "N",
+       "order": 4,
+       "x": 144,
+       "y": 400
+      }
+     ],
+     "position": {
+      "x": 192,
+      "y": 320
+     },
+     "reference": "E1",
+     "rotation": "R0",
+     "symbol": "e",
+     "value": "1000"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 352,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 400,
+       "y": 96
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 352,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 400,
+       "y": 192
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 400,
+       "y": 144
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 96
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "pmos4",
+     "value": "PMOS_MOD"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 464,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 480,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 480,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 480,
+      "y": 224
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "300k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 464,
+      "y": 336
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 480,
+       "y": 336
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 480,
+       "y": 432
+      }
+     ],
+     "position": {
+      "x": 480,
+      "y": 384
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "100k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 656,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 672,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 672,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 672,
+      "y": 224
+     },
+     "reference": "Resr",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 560,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 576,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 576,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 576,
+      "y": 224
+     },
+     "reference": "Rload",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "10"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 272,
+      "y": 304
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 288,
+       "y": 304
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 288,
+       "y": 400
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 352
+     },
+     "reference": "Ro",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "100k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 144,
+      "y": 64
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 160,
+       "y": 64
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 160,
+       "y": 160
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 112
+     },
+     "reference": "Rsrc",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "0.1"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 32,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 64,
+       "y": 128
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 64,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 64,
+      "y": 160
+     },
+     "reference": "V1",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "5"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 368,
+      "y": 464
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 400,
+       "y": 464
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 400,
+       "y": 528
+      }
+     ],
+     "position": {
+      "x": 400,
+      "y": 496
+     },
+     "reference": "Vinj",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "0 AC 1"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 32,
+      "y": 368
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 64,
+       "y": 368
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 64,
+       "y": 432
+      }
+     ],
+     "position": {
+      "x": 64,
+      "y": 400
+     },
+     "reference": "Vref",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "1.2"
+    }
+   ],
+   "total": 14
+  },
+  "nets": [
+   {
+    "at": "V1.+",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "V1.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Rsrc.1",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Rsrc.2",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Cin.1",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Cin.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "E1.+",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "E1.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "E1.P",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "E1.N",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Ro.1",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Ro.2",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Cg.1",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Cg.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Vref.+",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Vref.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R2.1",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R2.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Vinj.+",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Vinj.-",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Rload.1",
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Rload.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Resr.1",
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Resr.2",
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Cout.1",
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Cout.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "net:vsrc",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "net:vin",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "net:out",
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "net:gate",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "net:eo",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:fbi",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:ref",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:fb",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     624,
+     176
+    ],
+    "coordinates_sha256": "c07444510dc6d839",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 576,
+      "y": 176
+     },
+     "to": {
+      "x": 672,
+      "y": 176
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     672,
+     296
+    ],
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 672,
+      "y": 272
+     },
+     "to": {
+      "x": 672,
+      "y": 320
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 2
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/run_checks/ldo_open.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 368,
+      "y": 320
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 384,
+       "y": 320
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 384,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 384,
+      "y": 352
+     },
+     "reference": "Cg",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "10p"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 240,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 256,
+       "y": 128
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 256,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 256,
+      "y": 160
+     },
+     "reference": "Cin",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "1u"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 656,
+      "y": 320
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 672,
+       "y": 320
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 672,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 672,
+      "y": 352
+     },
+     "reference": "Cout",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "10u"
+    },
+    {
+     "bounding_box": {
+      "height": 80,
+      "width": 80,
+      "x": 144,
+      "y": 336
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 192,
+       "y": 336
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 192,
+       "y": 416
+      },
+      {
+       "dir": "left",
+       "name": "P",
+       "order": 3,
+       "x": 144,
+       "y": 352
+      },
+      {
+       "dir": "left",
+       "name": "N",
+       "order": 4,
+       "x": 144,
+       "y": 400
+      }
+     ],
+     "position": {
+      "x": 192,
+      "y": 320
+     },
+     "reference": "E1",
+     "rotation": "R0",
+     "symbol": "e",
+     "value": "1000"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 352,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 400,
+       "y": 96
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 352,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 400,
+       "y": 192
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 400,
+       "y": 144
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 96
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "pmos4",
+     "value": "PMOS_MOD"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 464,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 480,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 480,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 480,
+      "y": 224
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "300k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 464,
+      "y": 336
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 480,
+       "y": 336
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 480,
+       "y": 432
+      }
+     ],
+     "position": {
+      "x": 480,
+      "y": 384
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "100k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 656,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 672,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 672,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 672,
+      "y": 224
+     },
+     "reference": "Resr",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 560,
+      "y": 176
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 576,
+       "y": 176
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 576,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 576,
+      "y": 224
+     },
+     "reference": "Rload",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "10"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 272,
+      "y": 304
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 288,
+       "y": 304
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 288,
+       "y": 400
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 352
+     },
+     "reference": "Ro",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "100k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 144,
+      "y": 64
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 160,
+       "y": 64
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 160,
+       "y": 160
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 112
+     },
+     "reference": "Rsrc",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "0.1"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 32,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 64,
+       "y": 128
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 64,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 64,
+      "y": 160
+     },
+     "reference": "V1",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "5"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 368,
+      "y": 464
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 400,
+       "y": 464
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 400,
+       "y": 528
+      }
+     ],
+     "position": {
+      "x": 400,
+      "y": 496
+     },
+     "reference": "Vinj",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "0 AC 1"
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 32,
+      "y": 368
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "+",
+       "order": 1,
+       "x": 64,
+       "y": 368
+      },
+      {
+       "dir": "down",
+       "name": "-",
+       "order": 2,
+       "x": 64,
+       "y": 432
+      }
+     ],
+     "position": {
+      "x": 64,
+      "y": 400
+     },
+     "reference": "Vref",
+     "rotation": "R0",
+     "symbol": "voltage",
+     "value": "1.2"
+    }
+   ],
+   "total": 14
+  },
+  "nets": [
+   {
+    "at": "V1.+",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "V1.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Rsrc.1",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Rsrc.2",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Cin.1",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "Cin.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "a08444af0e28e12d",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 3
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "E1.+",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "E1.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "E1.P",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "E1.N",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Ro.1",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Ro.2",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Cg.1",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Cg.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Vref.+",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Vref.-",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "a08444af0e28e12d",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 3
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R2.1",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R2.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Vinj.+",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Vinj.-",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "Rload.1",
+    "coordinates_sha256": "a08444af0e28e12d",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 3
+   },
+   {
+    "at": "Rload.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "Resr.1",
+    "coordinates_sha256": "f1868ac472e9776c",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "Resr",
+      "x": 672,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "Resr.2",
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Cout.1",
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "Cout.2",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "net:vsrc",
+    "coordinates_sha256": "31fe306e087a7ede",
+    "labels": [
+     "vsrc"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 64
+     },
+     {
+      "pin": "+",
+      "reference": "V1",
+      "x": 64,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "76dcb3e4d4ace32c",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "Cg",
+      "x": 384,
+      "y": 384
+     },
+     {
+      "pin": "2",
+      "reference": "Cin",
+      "x": 256,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Cout",
+      "x": 672,
+      "y": 384
+     },
+     {
+      "pin": "-",
+      "reference": "E1",
+      "x": 192,
+      "y": 416
+     },
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 480,
+      "y": 432
+     },
+     {
+      "pin": "2",
+      "reference": "Rload",
+      "x": 576,
+      "y": 272
+     },
+     {
+      "pin": "-",
+      "reference": "V1",
+      "x": 64,
+      "y": 192
+     },
+     {
+      "pin": "-",
+      "reference": "Vref",
+      "x": 64,
+      "y": 432
+     }
+    ],
+    "total_coordinates": 8,
+    "total_pins": 8
+   },
+   {
+    "at": "net:vin",
+    "coordinates_sha256": "9e2f626ccc2556bf",
+    "labels": [
+     "vin"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cin",
+      "x": 256,
+      "y": 128
+     },
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 400,
+      "y": 144
+     },
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 400,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "Rsrc",
+      "x": 160,
+      "y": 160
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 4
+   },
+   {
+    "at": "net:out",
+    "coordinates_sha256": "a08444af0e28e12d",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 3
+   },
+   {
+    "at": "net:gate",
+    "coordinates_sha256": "34a5ceb113cfa1fd",
+    "labels": [
+     "gate"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cg",
+      "x": 384,
+      "y": 320
+     },
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 352,
+      "y": 176
+     },
+     {
+      "pin": "2",
+      "reference": "Ro",
+      "x": 288,
+      "y": 400
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "net:eo",
+    "coordinates_sha256": "916902291863ded7",
+    "labels": [
+     "eo"
+    ],
+    "pins": [
+     {
+      "pin": "+",
+      "reference": "E1",
+      "x": 192,
+      "y": 336
+     },
+     {
+      "pin": "1",
+      "reference": "Ro",
+      "x": 288,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:fbi",
+    "coordinates_sha256": "02a0e4931baec4c8",
+    "labels": [
+     "fbi"
+    ],
+    "pins": [
+     {
+      "pin": "P",
+      "reference": "E1",
+      "x": 144,
+      "y": 352
+     },
+     {
+      "pin": "+",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 464
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:ref",
+    "coordinates_sha256": "9fea6ec687e0edc8",
+    "labels": [
+     "ref"
+    ],
+    "pins": [
+     {
+      "pin": "N",
+      "reference": "E1",
+      "x": 144,
+      "y": 400
+     },
+     {
+      "pin": "+",
+      "reference": "Vref",
+      "x": 64,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:fb",
+    "coordinates_sha256": "42fd1e63428986b6",
+    "labels": [
+     "fb"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 480,
+      "y": 272
+     },
+     {
+      "pin": "1",
+      "reference": "R2",
+      "x": 480,
+      "y": 336
+     },
+     {
+      "pin": "-",
+      "reference": "Vinj",
+      "x": 400,
+      "y": 528
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     616,
+     176
+    ],
+    "coordinates_sha256": "a08444af0e28e12d",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 400,
+      "y": 96
+     },
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 480,
+      "y": 176
+     },
+     {
+      "pin": "1",
+      "reference": "Rload",
+      "x": 576,
+      "y": 176
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 576,
+      "y": 176
+     },
+     "to": {
+      "x": 656,
+      "y": 176
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     672,
+     296
+    ],
+    "coordinates_sha256": "47ea2c4a7ce9a5b9",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cout",
+      "x": 672,
+      "y": 320
+     },
+     {
+      "pin": "2",
+      "reference": "Resr",
+      "x": 672,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 672,
+      "y": 272
+     },
+     "to": {
+      "x": 672,
+      "y": 320
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 2
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/save/built.asc": {
   "components": {
    "rows": [
