@@ -1272,8 +1272,8 @@ def _definitions_read(
                 grown = True
     placed: set[int] = set()
 
-    def named_file(card: SpiceCard, folder: Path) -> int | None:
-        named = _included_path(card, folder)
+    def named_file(card: SpiceCard, holder: Path | None) -> int | None:
+        named = _included_path(card, holder)
         if named is None:
             return None
         return next(
@@ -1295,14 +1295,14 @@ def _definitions_read(
                 yield from taken.get((file_at, part_at), [])
                 continue
             for card in lex(part.text).cards:
-                child = named_file(card, file.parent)
+                child = named_file(card, file)
                 if child is not None:
                     yield from definitions(child)
 
     ordered: list[SpiceCard] = []
     for card in cards:
         ordered.append(card)
-        at = named_file(card, Path())
+        at = named_file(card, None)
         if at is not None:
             ordered.extend(definitions(at))
     for at in range(len(files)):
@@ -1326,21 +1326,28 @@ def _called(cards: Iterable[SpiceCard]) -> set[str]:
     return {model.casefold() for _card, model in _subcircuit_calls(cards)}
 
 
-def _included_path(card: SpiceCard, folder: Path) -> Path | None:
-    """The file an ``.include`` or ``.lib`` card names, as staging resolves
-    it (``resolve_reference``) against ``folder``, the folder of the file
-    that holds the card; None for any other card, and for a relative path
-    with no folder (``Path()``): a staged deck names each include by its
-    whole path, and an include names another relative to itself."""
+def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
+    """The file an ``.include`` or ``.lib`` card names, as staging reads the
+    card (``scan_include_references``, which takes a bare ``.lib name`` in an
+    included file for a section's opener) and resolves its path
+    (``resolve_reference``): in the staged deck when ``holder`` is None, else
+    in the included file ``holder``, against its folder. None for any other
+    card, and for a relative path in the deck: a staged deck names each
+    include by its whole path, and an include names another relative to
+    itself."""
     if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
         return None
     try:
         (reference,) = scan_include_references(
-            [card], Path(), family=None, exists=lambda _path: False
+            [card],
+            holder or Path(),
+            family=None,
+            depth=0 if holder is None else 1,
+            exists=lambda _path: False,
         )
     except (SpiceLexError, ValueError):
         return None
-    named = resolve_reference(folder, reference.raw_path)
+    named = resolve_reference(holder.parent if holder is not None else Path(), reference.raw_path)
     return named if named.is_absolute() else None
 
 

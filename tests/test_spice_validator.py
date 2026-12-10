@@ -1109,6 +1109,26 @@ class TestBiasTopologyReadsOnlyWhatItCan:
             [{"nodes": ["x", "y"]}] if kept == "first" else []
         )
 
+    def test_a_section_opener_in_an_include_names_no_file(self, tmp_path):
+        """a.lib opens a section tt with a bare ``.lib tt``, as staging reads
+        it: it names no file, so the file tt, which defines s through a
+        capacitor and which no card names, stands after the deck. LTspice
+        XVII keeps the last definition, so it takes tt's, and the net
+        floats."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        snapshots = (
+            (tmp_path / "a.lib", ".lib tt\n.param w=1\n.endl tt\n", "utf-8"),
+            (tmp_path / "tt", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),
+        )
+        text = (
+            f'* main\n.include "{tmp_path / "a.lib"}"\n.subckt s p\nR1 p 0 1k\n.ends\n'
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        )
+        xvii = _profile("ltspice", "Linear Technology Corporation LTspice XVII")
+        found = floating_nets(lex(text).cards, xvii, snapshots)
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["x", "y"]}]
+
     def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
         """The bias pass takes such a body as tying every port to ground, so
         the subcircuit is named among those it did not read, as one defined
