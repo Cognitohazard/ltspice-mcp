@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from ltspice_mcp.lib.netlist_graph import canon_ref
 from ltspice_mcp.lib.spice_lex import iter_by_kind, lex_deck
@@ -48,10 +49,22 @@ def exported_name(reference: str, letter: str) -> str:
     return letter + name if letter == "x" or not name.startswith(letter) else name
 
 
-def exported_pin_nodes(
+@dataclass(frozen=True)
+class ExportedPin:
+    """One pin of a sheet's part as an export writes it: the node its card
+    gives the pin, and the line that card starts on."""
+
+    reference: str
+    pin: str
+    node: str
+    line: int
+
+
+def exported_pins(
     export_text: str, parts: Sequence[tuple[str, str, Sequence[str]]]
-) -> dict[tuple[str, str], str]:
-    """Each pin's node in ``export_text``: ``(reference, pin name) -> node``.
+) -> list[ExportedPin]:
+    """Each pin's node in ``export_text``, in the order of the cards, and in
+    SpiceOrder on each card.
 
     ``parts`` are ``(reference, element letter, pin names in SpiceOrder)``. A
     card may hold more nodes than the part has pins (a three-pin MOSFET symbol
@@ -61,18 +74,30 @@ def exported_pin_nodes(
     writes two). A node keeps the spelling the card gives it: LTspice reads
     ``out`` and ``OUT`` as one node and writes each label's own.
     """
-    wanted = {exported_name(reference, letter) for reference, letter, _ in parts}
-    cards = {}
+    wanted = {
+        exported_name(reference, letter): (reference, pins) for reference, letter, pins in parts
+    }
+    found: list[ExportedPin] = []
     # Top-level cards only: a child sheet's parts are inside .subckt bodies.
     # The cards LTspice reads, as every reader of a deck has them: an export's
     # first line is its title.
     for card in iter_by_kind(lex_deck(export_text).cards, "instance", scope=()):
-        if card.name and canon_ref(card.name) in wanted and (line := read_instance(card)):
-            cards[canon_ref(card.name)] = line.nodes
-    nodes: dict[tuple[str, str], str] = {}
-    for reference, letter, pins in parts:
-        found = cards.get(exported_name(reference, letter))
-        if found is None or len(found) < len(pins):
+        part = wanted.get(canon_ref(card.name)) if card.name else None
+        if part is None or (line := read_instance(card)) is None:
             continue
-        nodes.update(((reference, pin), node) for pin, node in zip(pins, found, strict=False))
-    return nodes
+        reference, pins = part
+        if len(line.nodes) < len(pins):
+            continue
+        found.extend(
+            ExportedPin(reference, pin, node, card.line_start)
+            for pin, node in zip(pins, line.nodes, strict=False)
+        )
+    return found
+
+
+def exported_pin_nodes(
+    export_text: str, parts: Sequence[tuple[str, str, Sequence[str]]]
+) -> dict[tuple[str, str], str]:
+    """Each pin's node in ``export_text``: ``(reference, pin name) -> node``
+    (:func:`exported_pins`)."""
+    return {(pin.reference, pin.pin): pin.node for pin in exported_pins(export_text, parts)}

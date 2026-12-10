@@ -819,18 +819,20 @@ def _attr_texts(
 # ---------------------------------------------------------------------------
 
 
-def build_scene(asc_path: Path, resolver: SymbolResolver) -> Scene:
+def build_scene(asc_path: Path, resolver: SymbolResolver, data: bytes | None = None) -> Scene:
     """Parse ``asc_path`` and build a fully-placed :class:`Scene`.
 
     Its symbols are found with ``resolver``, the session's for the sheet
-    (``SymbolLibrary.for_sheet``).
+    (``SymbolLibrary.for_sheet``). ``data`` is the sheet's bytes when the
+    caller already read them (a run reads them under the circuit lock).
     """
     asc_path = Path(asc_path)
 
     # One read: the digest and the parse describe the same bytes, so a peer
     # that commits between them cannot make the reported provenance a hash of
     # something that was never drawn.
-    data = asc_path.read_bytes()
+    if data is None:
+        data = asc_path.read_bytes()
     return scene_of_sheet(
         read_sheet(data, resolver),
         asc_path,

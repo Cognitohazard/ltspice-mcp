@@ -36,7 +36,7 @@ from spicelib.simulators.xyce_simulator import XyceSimulator
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import compact_validation_error
-from ltspice_mcp.lib import raster
+from ltspice_mcp.lib import circuit_checks, raster
 from ltspice_mcp.lib.lint_rules import MEAS_ANGLE_REASON, UNNAMED_EXPORT_WRITER, lint_deck
 from ltspice_mcp.lib.schematic_scene import Scene
 from ltspice_mcp.lib.sheet_findings import Finding
@@ -2336,13 +2336,13 @@ async def test_render_svg(state_no_sim, work_dir, asc_symbols, monkeypatch):
     asc = _write(work_dir, "r.asc", _RES_ASC)
     # render.mode="only" skips every check, so the layout checks must not run.
     calls = {"n": 0}
-    real_sheet_findings = vc.sheet_findings
+    real_sheet_findings = circuit_checks._sheet_rules  # pyright: ignore[reportPrivateUsage]
 
     def _counting(view, rules=None):
         calls["n"] += 1
         return real_sheet_findings(view, rules)
 
-    monkeypatch.setattr(vc, "sheet_findings", _counting)
+    monkeypatch.setattr(circuit_checks, "_sheet_rules", _counting)
     data = await _run(state_no_sim, path=str(asc), render={"mode": "only", "format": "svg"})
     render = data["render"]
     assert render["image_format"] == "svg"
@@ -3011,5 +3011,5 @@ async def test_quality_reads_one_file_so_it_states_an_included_subcircuit_not_re
     not_read = [f for f in findings if f["rule_id"] == "subcircuit_not_read"]
     assert len(not_read) == 1, findings
     assert not_read[0]["severity"] == "observation"
-    assert not_read[0]["evidence"]["subcircuits"] == ["mysub"]
-    assert not_read[0]["at"] == {"file": str(deck)}
+    assert not_read[0]["evidence"]["subcircuit"] == "mysub"
+    assert not_read[0]["at"] == {"file": str(deck), "line": 4}

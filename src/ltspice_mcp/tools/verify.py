@@ -93,10 +93,22 @@ from ltspice_mcp.lib import (
     capabilities,
 )
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.circuit_checks import (
+    OPEN_PIN_RULES,
+    export_findings,
+    netlist_findings,
+    sheet_findings_of,
+)
+from ltspice_mcp.lib.circuit_checks import RULES_OF_CHECK as _RULES_OF_CHECK
+from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
+from ltspice_mcp.lib.circuit_checks import finding as _finding
+from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
+from ltspice_mcp.lib.circuit_checks import symbol_findings as _symbol_findings
 from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
 from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
 from ltspice_mcp.lib.encoding import (
     exported_from_sheet,
+    read_spice_text,
     read_spice_text_with_encoding,
     refused_sheet_mark_note,
 )
@@ -136,17 +148,10 @@ from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_scene import (
     WINDOW_ATTRIBUTES,
     Scene,
-    build_scene,
     sheet_view,
 )
 from ltspice_mcp.lib.services import cp1252_ltspice, session_ltspice_builds, session_reader
-from ltspice_mcp.lib.sheet_findings import (
-    RULES,
-    Finding,
-)
-from ltspice_mcp.lib.sheet_findings import (
-    findings as sheet_findings,
-)
+from ltspice_mcp.lib.sheet_findings import RULES, Finding
 from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for
 from ltspice_mcp.lib.simulator_build import executable_identity, is_cp1252_ltspice_build
 from ltspice_mcp.lib.spice_lex import DefinitionRule, SpiceCard, SpiceLexError, lex_deck
@@ -158,11 +163,6 @@ from ltspice_mcp.lib.spice_lex_ops import (
 from ltspice_mcp.lib.spice_validator import (
     validate_directive_card,
     validate_netlist_arity,
-    validate_netlist_bias_topology,
-    validate_netlist_dangling_nodes,
-    validate_netlist_directive_refs,
-    validate_netlist_duplicate_params,
-    validate_netlist_repeated_references,
 )
 from ltspice_mcp.lib.stored_values import (
     CP1252_BUILD,
@@ -461,12 +461,6 @@ FINDINGS_OMITTED_SCHEMA: dict[str, Any] = {
     },
 }
 
-
-# The sheet rules each check reports, as the registry assigns them.
-_RULES_OF_CHECK: dict[str, tuple[str, ...]] = {
-    check: tuple(rule.rule_id for rule in RULES.values() if rule.check == check)
-    for check in ("symbols", "layout", "quality", "export")
-}
 
 # The attributes the scene lays out, as the notes below name them.
 *_FIRST, _LAST = WINDOW_ATTRIBUTES.values()
@@ -1068,31 +1062,6 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 
-def _finding(
-    *,
-    rule_id: str,
-    severity: str,
-    at: dict[str, Any],
-    subject: str,
-    evidence: Any,
-    ok: bool = False,
-) -> dict[str, Any]:
-    """One finding in the shared shape. ``at`` + ``subject`` are always present.
-
-    ``severity`` names an input condition — ``error`` for a fault that breaks
-    the deck, ``warning`` for a real discrepancy, ``observation`` for a fact the
-    model weighs — never a trust verdict.
-    """
-    return {
-        "rule_id": rule_id,
-        "severity": severity,
-        "ok": ok,
-        "evidence": evidence,
-        "at": at,
-        "subject": subject,
-    }
-
-
 def _failure(
     stage: str, error: str, *, where: str | None = None, remedy: str | None = None
 ) -> dict[str, Any]:
@@ -1248,9 +1217,14 @@ def _analyze_scene(
     Only the rules a requested check reports are run, so a pure render does not
     pay for any.
     """
-    scene = build_scene(asc_path, resolver=state.symbols.for_sheet(asc_path))
     wanted = {rule for check in checks for rule in _RULES_OF_CHECK.get(check, ())}
-    return scene, (sheet_findings(sheet_view(scene), wanted) if wanted else [])
+    if "quality" in checks and "export" in checks:
+        # The export's deck checks leave out a dangling node an open pin names.
+        wanted |= OPEN_PIN_RULES
+    read = sheet_findings_of(
+        asc_path.read_bytes(), asc_path, state.symbols.for_sheet(asc_path), wanted
+    )
+    return read.scene, read.findings
 
 
 def _scratch_dir(state: SessionState, name: str) -> Path:
@@ -1400,37 +1374,6 @@ def _lexed_deck(text: str) -> _LexedDeck:
     return _LexedDeck(
         cards=result.cards,
         notes=[f"netlist lexer: {note}" for note in result.warnings],
-    )
-
-
-def _rule_finding(
-    issue: dict[str, object], path: Path, *, rule_id: str, severity: str
-) -> dict[str, Any]:
-    """A netlist-validator issue in the shared finding shape.
-
-    Every netlist rule reports ``{line, directive, message, suggestion}``, and
-    may add an ``evidence`` mapping, so the conversion is one function rather
-    than one per rule.
-    """
-    detail = str(issue.get("message", ""))
-    suggestion = issue.get("suggestion")
-    if suggestion:
-        detail = f"{detail} {suggestion}"
-    card = str(issue.get("directive", ""))
-    at: dict[str, Any] = {"file": str(path)}
-    line_no = issue.get("line")
-    if isinstance(line_no, int):
-        at["line"] = line_no
-    return _finding(
-        rule_id=rule_id,
-        severity=severity,
-        at=at,
-        subject=card or str(path.name),
-        evidence={
-            "detail": detail,
-            "card": card,
-            **(extra if isinstance(extra := issue.get("evidence"), dict) else {}),
-        },
     )
 
 
@@ -1682,167 +1625,9 @@ def _meas_angle_findings(cards: list[SpiceCard], path: Path) -> list[dict[str, A
     ]
 
 
-# The rules the netlist quality check runs, with the severity this tool
-# attaches to each. Severity names an input condition, never a verdict:
-#
-# ``dangling_node`` is legal SPICE — bias fragments and deliberately
-# unterminated test decks leave nodes open on purpose — so it is a fact the
-# model weighs, matching the ``floating_pin`` observation its .asc sibling
-# reports for the same geometry.
-#
-# The other two are real discrepancies between what the deck says and what it
-# can compute: a directive naming something no element declares resolves to
-# nothing, and a net with no DC path to ground has no defined operating point.
-#
-# ``duplicate_parameter`` is a fact too: an instance giving a parameter twice
-# is read by the simulator one way or another, and which is not known here.
-#
-# ``shared_reference`` is a warning: a value, probe or draw keyed by the
-# reference names more than one device. The sheet finding of the same name
-# reports two parts of a schematic with one reference.
-_NETLIST_QUALITY_RULES: tuple[tuple[str, str, Any], ...] = (
-    ("dangling_node", "observation", validate_netlist_dangling_nodes),
-    ("undefined_reference", "warning", validate_netlist_directive_refs),
-    ("floating_net", "warning", validate_netlist_bias_topology),
-    (
-        "duplicate_parameter",
-        "observation",
-        lambda cards, _reader: validate_netlist_duplicate_params(cards),
-    ),
-    (
-        "shared_reference",
-        "warning",
-        lambda cards, _reader: validate_netlist_repeated_references(cards),
-    ),
-)
-
-
-def _netlist_quality_findings(
-    path: Path, deck: _LexedDeck, reader: SemanticProfile
-) -> list[dict[str, Any]]:
-    """Quality findings over a lexed netlist: nodes wired to one terminal,
-    directives naming something that exists nowhere, nets with no DC path to
-    ground, instances giving a parameter more than once, and one reference on
-    more than one card."""
-    findings: list[dict[str, Any]] = []
-    for rule_id, severity, validate in _NETLIST_QUALITY_RULES:
-        findings.extend(
-            _rule_finding(issue, path, rule_id=rule_id, severity=severity)
-            for issue in validate(deck.cards, reader)
-        )
-    return findings
-
-
 # ---------------------------------------------------------------------------
 # symbols / layout / quality (scene-derived)
 # ---------------------------------------------------------------------------
-
-
-def _sheet_finding(
-    found: Finding,
-    path: Path,
-    *,
-    subject: str | None = None,
-    evidence: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """A sheet finding in the shared shape, called what the registry calls its rule.
-
-    It is at its first point and, unless told otherwise, about its parts (else
-    that point, else the rule), with its detail, parts and points as evidence.
-    """
-    at: dict[str, Any] = {"file": str(path)}
-    if found.points:
-        at["x"], at["y"] = found.points[0]
-    if subject is None:
-        if found.refs:
-            subject = " & ".join(found.refs)
-        elif found.points:
-            subject = f"({found.points[0][0]},{found.points[0][1]})"
-        else:
-            subject = found.rule
-    if evidence is None:
-        evidence = {
-            "detail": found.detail,
-            "refs": list(found.refs),
-            "coords": [list(point) for point in found.points],
-        }
-    return _finding(
-        rule_id=found.rule,
-        severity=RULES[found.rule].severity,
-        at=at,
-        subject=subject,
-        evidence=evidence,
-    )
-
-
-def _symbol_findings(found: list[Finding], path: Path) -> list[dict[str, Any]]:
-    """One finding for each symbol that was not found, naming the parts that use it.
-
-    The sheet rule finds one a part; here they are gathered by symbol, since
-    the remedy is the symbol's.
-    """
-    users: dict[str, list[str]] = {}
-    problems: dict[str, str] = {}
-    for one in found:
-        if one.rule == "unresolved_symbol":
-            users.setdefault(one.facts["symbol"], []).append(one.refs[0])
-            if "problem" in one.facts:
-                problems[one.facts["symbol"]] = one.facts["problem"]
-    not_found = (
-        "drawn as a placeholder box; searched the schematic directory, "
-        "the configured symbol paths, and the stock library"
-    )
-    return [
-        _finding(
-            rule_id="unresolved_symbol",
-            severity=RULES["unresolved_symbol"].severity,
-            at={"file": str(path)},
-            subject=symbol,
-            evidence={
-                "symbol": symbol,
-                "instances": parts,
-                "detail": (
-                    f"drawn as a placeholder box; the symbol file {problems[symbol]}"
-                    if symbol in problems
-                    else not_found
-                ),
-            },
-        )
-        for symbol, parts in sorted(users.items())
-    ]
-
-
-def _label_island_finding(found: Finding, path: Path) -> dict[str, Any]:
-    """A net joined only by labels, as a fact for the model to weigh: whether a
-    given rail is acceptable that way is its call."""
-    return _sheet_finding(
-        found,
-        path,
-        subject=found.facts["net"],
-        evidence={
-            "net": found.facts["net"],
-            "stub_count": len(found.points),
-            "coords": [[x, y] for x, y in found.points],
-            "detail": found.detail,
-        },
-    )
-
-
-def _check_findings(
-    found: list[Finding], path: Path, check: str
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """The findings of the sheet rules ``check`` reports, and their counts by rule."""
-    rows: list[dict[str, Any]] = []
-    total: dict[str, int] = {}
-    for one in found:
-        if one.rule not in _RULES_OF_CHECK[check]:
-            continue
-        total[one.rule] = total.get(one.rule, 0) + 1
-        if one.rule == "label_island":
-            rows.append(_label_island_finding(one, path))
-        else:
-            rows.append(_sheet_finding(one, path))
-    return rows, total
 
 
 def _byte_order_mark_findings(scene: Scene, path: Path) -> list[dict[str, Any]]:
@@ -3072,7 +2857,9 @@ async def evaluate_verify_circuit(
 
     if wanted.get("quality") and deck is not None and kind == "netlist":
         reader = await asyncio.to_thread(session_reader, state)
-        findings.extend(await asyncio.to_thread(_netlist_quality_findings, path, deck, reader))
+        # One file is read: a subcircuit whose body is in an include is stated
+        # not read, where a run reads its staged includes (lib/circuit_checks).
+        findings.extend(await asyncio.to_thread(netlist_findings, path, deck.cards, reader))
         checks_run.append("quality")
 
     # --- scene-derived checks (symbols, layout, quality, dropped wires) -----
@@ -3160,6 +2947,20 @@ async def evaluate_verify_circuit(
                     failures.append(export.failure)
                 elif export.payload.get("netlist"):
                     candidate = Path(export.payload["netlist"])
+                    if wanted.get("quality") and scene is not None:
+                        # The deck checks of the sheet's export, placed on
+                        # the sheet, as a run reports them (lib/circuit_checks).
+                        reader = await asyncio.to_thread(session_reader, state)
+                        findings.extend(
+                            await asyncio.to_thread(
+                                export_findings,
+                                path,
+                                await asyncio.to_thread(read_spice_text, candidate),
+                                sheet_view(scene),
+                                sheet_found,
+                                reader,
+                            )
+                        )
 
         # --- compare ------------------------------------------------------------
         if wanted.get("compare") and reference is not None:

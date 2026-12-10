@@ -1258,23 +1258,24 @@ def subcircuits_not_read(
     cards: list[SpiceCard],
     reader: SemanticProfile,
     includes: Iterable[IncludeSnapshot] = (),
-) -> list[str]:
+) -> dict[str, int]:
     """The subcircuits an instance of the deck calls whose body the bias
-    pass did not read, in the order first called: defined in no file it
-    read (the deck and ``includes``), or defined twice where ``reader``
-    keeps no definition in force. :func:`validate_netlist_bias_topology`
-    takes each as tying every port to ground, so it finds nothing through it.
+    pass did not read, each with the line of the first card that calls it,
+    in that order: defined in no file it read (the deck and ``includes``),
+    or defined twice where ``reader`` keeps no definition in force.
+    :func:`validate_netlist_bias_topology` takes each as tying every port to
+    ground, so it finds nothing through it.
     """
     read = _definitions_read(cards, reader, includes)
     defined: set[str] = set()
     for card in read.every:
         if card.kind == "subckt" and card.name:
             defined.add(card.name.lower())
-    called: dict[str, str] = {}
-    for _card, inst, _terminals in _iter_instances(read.deck):
+    called: dict[str, tuple[str, int]] = {}
+    for card, inst, _terminals in _iter_instances(read.deck):
         if inst.ref[:1].upper() == "X" and inst.model:
-            called.setdefault(inst.model.lower(), inst.model)
-    return [name for key, name in called.items() if key not in defined]
+            called.setdefault(inst.model.lower(), (inst.model, card.line_start))
+    return {name: line for key, (name, line) in called.items() if key not in defined}
 
 
 def validate_netlist_bias_topology(

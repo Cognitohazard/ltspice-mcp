@@ -907,7 +907,7 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         cards = lex(_DEFINED_TWICE).cards
         reader = _profile("ngspice")
         assert validate_netlist_bias_topology(cards, reader) == []
-        assert subcircuits_not_read(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == {}
 
     def test_definition_kept_by_ltspice_xvii_leaves_the_net_floating(self):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
@@ -916,7 +916,7 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         reader = _profile("ltspice", "Linear Technology Corporation LTspice XVII")
         issues = validate_netlist_bias_topology(cards, reader)
         assert [issue["evidence"] for issue in issues] == [{"nodes": ["a", "b"]}]
-        assert subcircuits_not_read(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == {}
 
     @pytest.mark.parametrize(
         "program",
@@ -929,14 +929,14 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         cards = lex(_DEFINED_TWICE).cards
         reader = _profile("ltspice", program)
         assert validate_netlist_bias_topology(cards, reader) == []
-        assert subcircuits_not_read(cards, reader) == ["s"]
+        assert subcircuits_not_read(cards, reader) == {"s": 4}
 
     def test_a_subcircuit_defined_nowhere_is_a_sink_and_is_named(self):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
 
         cards = lex("* main\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
         assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
-        assert subcircuits_not_read(cards, LTSPICE_READER) == ["mysub"]
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"mysub": 4}
 
     def test_a_definition_in_an_include_is_read(self, tmp_path):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
@@ -944,7 +944,7 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
         grounded = ((tmp_path / "sub.lib", ".subckt mysub p\nR1 p 0 1k\n.ends\n", "utf-8"),)
         assert validate_netlist_bias_topology(cards, LTSPICE_READER, includes=grounded) == []
-        assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == {}
         # The body read decides: one that reaches ground only through a
         # capacitor leaves the net floating.
         open_body = ((tmp_path / "sub.lib", ".subckt mysub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
