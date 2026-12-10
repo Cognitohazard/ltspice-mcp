@@ -526,12 +526,11 @@ def _fit(
     # per list rather than once per step. A short list's cut can lengthen the
     # reply, so the lists as held then can fit after all: the search runs
     # from the start.
-    first = dict(keep)
     if bare({pointer: min(count, 1) for pointer, count in keep.items()}) > target:
         held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True)
         if bare(held) > target:
             return held
-    return _cut_lists(sources, first, current, target, bare, whole, apart, reserve, False)
+    return _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, False)
 
 
 def _cut_lists(
@@ -597,8 +596,6 @@ def _cut_lists(
         size = whole({**keep, largest: 1})
         if size < current:
             keep[largest], current = 1, size
-
-
 
 
 def _largest(fits: Callable[[int], bool], most: int) -> int | None:

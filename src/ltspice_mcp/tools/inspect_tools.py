@@ -113,7 +113,6 @@ import dataclasses
 import difflib
 import functools
 import hashlib
-import os
 import sys
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
@@ -1412,17 +1411,8 @@ def _symbols_payload(
     read: list[str] = []
     seen_names: set[str] = set()
     filt = name_filter.lower() if name_filter else None
-    for path, tier, files in resolver.listing():
-        exists = path.is_dir()
-        prec_report.append({"dir": str(path), "tier": tier, "exists": exists})
-        if exists:
-            # A library is read to its depth (``symbol_files``), the sheet's
-            # own folder alone.
-            read.extend(
-                [str(path)]
-                if tier == "schematic-local"
-                else (folder for folder, _dirs, _files in os.walk(path))
-            )
+    for path, tier, files in resolver.listing(read):
+        prec_report.append({"dir": str(path), "tier": tier, "exists": path.is_dir()})
         for asy in files:
             stem = asy.stem
             if stem in seen_names:
