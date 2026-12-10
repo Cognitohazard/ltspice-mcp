@@ -129,6 +129,10 @@ class StoredAnswer:
     #: a page of it (:func:`check_stamps`); ``None`` when its file holds
     #: none, as one written by a release that kept no stamps.
     stamps: tuple[SourceStamp, ...] | None = ()
+    #: The lists the first reply left entries out of, by pointer, as that
+    #: reply's fit decided: kept in its file, never sent, so a page can say
+    #: what the first reply holds; ``None`` when its file holds none.
+    first_cut: tuple[str, ...] | None = ()
 
     def as_reply(self) -> dict[str, Any]:
         """The ``stored_answer`` field a reply carries."""
@@ -271,6 +275,11 @@ class Record:
 
     kind: str
     key: str
+    #: The row projection a cursor of the record carries, written into its
+    #: body when ``projected``: the fields each row keeps, None for every
+    #: field. A page read from the cursor alone keeps the rows the caller saw.
+    fields: tuple[str, ...] | None = None
+    projected: bool = False
 
 
 @dataclass(frozen=True)
@@ -715,6 +724,7 @@ def _store_answer(
             expires_at=expires.isoformat(),
             snapshot=stored.snapshot,
             stamps=[list(stamp) for stamp in stored.stamps or ()],
+            first_cut=list(stored.first_cut or ()),
             answer=stored.answer,
         ),
         mtime=expires.timestamp(),
@@ -828,8 +838,12 @@ def stored_cursor(stored: StoredAnswer, pointer: str, offset: int) -> str | None
 
 
 def record_cursor(record: Record, offset: int) -> str:
-    """The cursor that reads ``record``'s list from ``offset``."""
-    return _encode_body({"record": record.kind, "key": record.key, "offset": offset})
+    """The cursor that reads ``record``'s list from ``offset``, with the row
+    projection of a projected record (``Record.fields``)."""
+    body: dict[str, Any] = {"record": record.kind, "key": record.key, "offset": offset}
+    if record.projected:
+        body["fields"] = None if record.fields is None else list(record.fields)
+    return _encode_body(body)
 
 
 # ---------------------------------------------------------------------------
@@ -854,6 +868,21 @@ class PageOf:
 
 
 @dataclass(frozen=True)
+class RecordRead:
+    """A page of a list the server keeps in a record: ``answer`` is the
+    complete answer read from the record now, as its tool makes it, and the
+    page holds its list at ``pointer`` from ``offset`` on, at most ``cap``
+    entries when given. Every other field of ``answer`` is sent as it is;
+    the list continues by the record cursor of its :class:`Answer`'s
+    ``records``. Read from the start, an answer that fits is sent whole."""
+
+    answer: dict[str, Any]
+    pointer: str
+    offset: int
+    cap: int | None = None
+
+
+@dataclass(frozen=True)
 class Answer:
     """One answer of a reply, with what presenting it needs: where it sits in
     the reply (``root``, a JSON Pointer; ``""`` for the reply itself), the
@@ -862,7 +891,8 @@ class Answer:
     stored). ``annotate``, ``records``, ``caps`` and ``apart`` are as for
     :func:`present`, each named relative to ``root``. With ``page``, the
     answer at ``root`` is that page of a stored answer, which the reply need
-    not hold: :func:`present_many` places it there."""
+    not hold: :func:`present_many` places it there; with a :class:`RecordRead`
+    page, the answer at ``root`` is that page of a record."""
 
     root: str
     schema: Mapping[str, Any]
@@ -872,7 +902,7 @@ class Answer:
     records: Mapping[str, Record] | None = None
     caps: Mapping[str, int] | None = None
     apart: Mapping[str, int] | None = None
-    page: PageOf | None = None
+    page: PageOf | RecordRead | None = None
     #: The files the answer was computed from (:func:`stamp_sources`), kept
     #: with it when it is stored.
     stamps: tuple[SourceStamp, ...] = ()
@@ -1273,6 +1303,9 @@ def present_many(
     """
     placed = _place(answers)
     paged: set[str] = set()
+    # The pages of records read from their start: a reply of these alone
+    # that fits is sent whole.
+    from_start: set[str] = set()
     offsets: dict[str, int] = {}
     page_totals: dict[str, int] = {}
     # Outermost first, so a page inside another answer is placed in the
@@ -1282,6 +1315,20 @@ def present_many(
         if page is None:
             continue
         root = part.answer.root
+        if isinstance(page, RecordRead):
+            whole = resolve_pointer(page.answer, page.pointer)
+            content = _with_lists(page.answer, {page.pointer: whole[page.offset :]})
+            reply = content if root == "" else _with_values(reply, {root: content})
+            pointer = root + page.pointer
+            assert pointer in part.records, f"{pointer} is a record page with no record"
+            offsets[pointer] = page.offset
+            page_totals[pointer] = len(whole)
+            if page.cap is not None:
+                part.caps[pointer] = page.cap
+            paged.add(pointer)
+            if page.offset == 0:
+                from_start.add(pointer)
+            continue
         whole = resolve_pointer(page.stored.answer, page.pointer)
         content = {
             **_with_lists(
@@ -1307,7 +1354,7 @@ def present_many(
     )
     # A capped list is cut whatever the target, so the whole reply, which may
     # hold a list of any length, is sized only when it may be sent as given.
-    if not paged and not capped:
+    if paged <= from_start and not capped:
         whole_reply = with_closing_note(reply)
         size = _size(whole_reply) if target is not None else 0
         if target is None or size <= target:
@@ -1405,6 +1452,15 @@ def present_many(
             if _owner(pointer, placed) is part and pointer not in part.records
         ):
             assert store is not None
+            root = part.answer.root
+            part.stored = replace(
+                part.stored,
+                first_cut=tuple(
+                    _relative(pointer, root)
+                    for pointer, entry in shown.cut.items()
+                    if entry.left_out and _owner(pointer, placed) is part
+                ),
+            )
             try:
                 _store_answer(store, part.stored, ttl_hours, max_stored_mb)
             except OSError as exc:
@@ -1528,25 +1584,15 @@ def present_record_page(
     makes it, so a page carries the record as it stands when it is read.
     Nothing is stored. Every other field of ``answer`` is sent as it is. Read
     from the start, an answer that fits is sent whole, as :func:`present`
-    sends it.
+    sends it. It is :func:`present_many` with this page as its one answer.
     """
-    whole = resolve_pointer(answer, pointer)
-    if offset == 0 and (cap is None or len(whole) <= cap):
-        sent = with_closing_note(answer)
-        size = _size(sent) if target is not None else 0
-        if target is None or size <= target:
-            return Presented(sent, {}, None, size, target)
-    placed = _place([Answer("", {}, "", {}, annotate, {pointer: record}, None, apart)])
-    if cap is not None:
-        placed[0].caps[pointer] = cap
-    return _present_lists(
-        answer,
-        {pointer: whole[offset:]},
-        {pointer: offset},
-        {pointer: len(whole)},
-        placed,
-        target=sys.maxsize if target is None else target,
-        paged={pointer},
+    page = RecordRead(answer, pointer, offset, cap)
+    return present_many(
+        {},
+        [Answer("", {}, "", {}, annotate, {pointer: record}, None, apart, page)],
+        target=target,
+        store=None,
+        ttl_hours=0,
         over=over,
     )
 
@@ -1559,6 +1605,9 @@ class RecordAt:
 
     record: Record
     offset: int
+    #: Whether the cursor carried a row projection (``Record.fields``): a
+    #: record cursor written before projections travelled in it carries none.
+    carried: bool = True
 
 
 @dataclass(frozen=True)
@@ -1572,6 +1621,9 @@ class Unread:
     why: str
     answer_id: str = ""
     detail: str = ""
+    #: The tool whose stored answer it was, when its file still says so (an
+    #: expired answer not yet swept).
+    tool: str = ""
 
 
 NOT_A_CURSOR: Final = Unread("not_a_cursor")
@@ -1598,16 +1650,25 @@ def refused(text: str, unread: Unread, *, returned_by: str, gone: str) -> Invali
 
 def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str]) -> RecordAt | Unread:
     kind, key, offset = body.get("record"), body.get("key"), body.get("offset")
+    fields = body.get("fields")
     if not (
         kind in kinds
         and isinstance(key, str)
         and key
         and type(offset) is int
         and offset >= 0
+        and (
+            fields is None
+            or (isinstance(fields, list) and all(isinstance(name, str) for name in fields))
+        )
     ):
         return NOT_A_CURSOR
     assert isinstance(kind, str)
-    return RecordAt(Record(kind, key), offset)
+    carried = "fields" in body
+    record = Record(
+        kind, key, None if fields is None else tuple(fields), projected=carried
+    )
+    return RecordAt(record, offset, carried)
 
 
 def open_cursor(
@@ -1678,7 +1739,7 @@ def _refusal(text: str, returned_by: str) -> str:
             " Offset cursors from earlier releases are not read; the same call with no "
             "cursor starts again from the first entry."
         )
-    elif _is_view_cursor(text):
+    elif is_view_cursor(text):
         said += (
             " View cursors from earlier releases are not read; the same call with no "
             "cursor starts again from the first entry."
@@ -1686,10 +1747,11 @@ def _refusal(text: str, returned_by: str) -> str:
     return said
 
 
-def _is_view_cursor(text: str) -> bool:
-    """Whether ``text`` is a view cursor of an earlier release: a body naming
-    the view (``kind``) and the offset it resumes at (``offset``, or
-    ``offsets`` for a pair of lists)."""
+def is_view_cursor(text: str) -> bool:
+    """Whether ``text`` is a view cursor: a body naming the view (``kind``)
+    and the offset it resumes at (``offset``, or ``offsets`` for a pair of
+    lists), as ``edit_schematic`` writes its ``view_cursors``
+    (``lib/pin_legend.py``) and earlier releases wrote for other tools."""
     try:
         body = _decode_body(text)
     except CursorError:
@@ -1712,6 +1774,14 @@ def _read_stamps(value: object) -> tuple[SourceStamp, ...] | None:
         and isinstance(entry[0], str)
         and all(type(part) is int for part in entry[1:])
     )
+
+
+def _read_first_cut(value: object) -> tuple[str, ...] | None:
+    """The lists a stored answer's file says its first reply cut: ``None``
+    when it says nothing (a file written before it kept them)."""
+    if not isinstance(value, list):
+        return None
+    return tuple(pointer for pointer in value if isinstance(pointer, str))
 
 
 def _open_stored(
@@ -1742,7 +1812,8 @@ def _open_stored(
     if _expired(data):
         with contextlib.suppress(OSError):
             path.unlink()
-        return Unread("gone", answer_id)
+        tool = data.get("tool")
+        return Unread("gone", answer_id, tool=tool if isinstance(tool, str) else "")
     tool, answer, snapshot = data.get("tool"), data.get("answer"), data.get("snapshot")
     schema = schemas.get(tool) if isinstance(tool, str) else None
     if schema is None or not isinstance(answer, dict):
@@ -1755,6 +1826,7 @@ def _open_stored(
         dict(snapshot) if isinstance(snapshot, dict) else {},
         answer,
         stamps=_read_stamps(data.get("stamps")),
+        first_cut=_read_first_cut(data.get("first_cut")),
     )
     whole = resolve_pointer(answer, pointer, default=None)
     if (

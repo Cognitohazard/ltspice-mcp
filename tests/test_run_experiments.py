@@ -27,6 +27,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ERROR_HINTS, RecipeInvalidError, SimulationError
 from ltspice_mcp.lib import experiment_runner as experiment_runner_mod
 from ltspice_mcp.lib import experiment_store, store, wsl
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_staging import resolve_experiment_paths, sha256_file
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
@@ -640,8 +641,7 @@ class TestTerminalReceiptHint:
         assert cut["returned"] == runs["returned"] >= 1
         assert data["hint"].startswith(
             f"{55 - runs['returned']} of 55 run rows are not in this reply; read them "
-            f'from the job\'s record with jobs(action="runs", job_id="{data["job_id"]}", '
-            f'cursor="{cut["next"]}")'
+            f"from the job's record with {PAGE_CALL}."
         )
 
 

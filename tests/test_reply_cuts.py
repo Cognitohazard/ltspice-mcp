@@ -1022,9 +1022,22 @@ KEPT_UNTIL_BREAKING: dict[str, str] = {
 }
 
 
+#: The page call, the one door that reads a page of any cut reply: its query
+#: takes a cut entry's cursor and hands it to the reply layer
+#: (``tools/_base.read_any_page``), and ``lib/continuation.page_call`` writes
+#: the call. These stay: the page call is how every cut reply is read on.
+PAGE_CALL_SITES: dict[str, str] = {
+    "lib/continuation.py:page_call": "writes the page call around a cut entry's next",
+    "tools/inspect_tools.py:PageQuery": "the page query's cursor, a cut entry's next",
+    "tools/inspect_tools.py:_page_of_any_tool": (
+        "hands the page query's cursor to the reply layer (tools/_base.read_any_page)"
+    ),
+}
+
+
 def test_only_the_reply_layer_knows_about_reply_size():
     sites = _sites()
-    allowed = REPLY_SIZE_SITES.keys() | KEPT_UNTIL_BREAKING.keys()
+    allowed = REPLY_SIZE_SITES.keys() | KEPT_UNTIL_BREAKING.keys() | PAGE_CALL_SITES.keys()
     unlisted = {site: said for site, said in sites.items() if site not in allowed}
     assert not unlisted, (
         "An operation returns its whole answer; cutting it, cursors and reply budgets "
@@ -1279,7 +1292,9 @@ def test_every_continuation_names_arguments_the_tool_takes():
 
     problems: list[str] = []
     sites = list(_continuation_calls())
-    assert len(sites) >= 7
+    # The page call (continuation.page_call), which every cut reply names, and
+    # the sentences of the older arguments that still read pages.
+    assert len(sites) >= 3
     for where, call in sites:
         tool, arguments = call.args
         if not isinstance(tool, ast.Constant) or not isinstance(tool.value, str):

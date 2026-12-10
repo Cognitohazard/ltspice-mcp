@@ -2187,6 +2187,29 @@ def _enforce_output_schema_conformance():
                 "reply item, or a hint beside the flag or the count."
             )
 
+    page_validators: dict = {}  # tool -> compiled validator of its pages
+
+    def _hold_pages_to_their_tools(sc) -> None:
+        """A page the page call read sits under its entry's ``reply``, in the
+        output schema of the tool whose reply it is: held to that schema."""
+        results = sc.get("results") if isinstance(sc, dict) else None
+        for entry in results if isinstance(results, list) else ():
+            if not (isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry):
+                continue
+            tool = entry["tool"]
+            validator = page_validators.get(tool)
+            if validator is None:
+                validator = page_validators[tool] = jsonschema.Draft202012Validator(
+                    base_mod.page_schema_of(tool)
+                )
+            errors = list(validator.iter_errors(entry["reply"]))
+            if errors:
+                raise AssertionError(
+                    f"{tool}: a page under inspect results[{entry.get('index')}].reply "
+                    "violates its output schema: "
+                    + "; ".join(e.message[:300] for e in errors[:3])
+                )
+
     def _validate(result, data=None) -> None:
         sc = result.structured_content
         if sc is None:
@@ -2196,6 +2219,7 @@ def _enforce_output_schema_conformance():
         _hold_to_reply_rule(sc, data, frame)
         _hold_findings_to_a_place(sc, frame)
         _hold_cut_lists_to_a_way_on(sc, frame)
+        _hold_pages_to_their_tools(sc)
         for _ in range(_FRAME_WINDOW):
             if frame is None:
                 return

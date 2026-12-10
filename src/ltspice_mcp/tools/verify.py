@@ -103,7 +103,7 @@ from ltspice_mcp.lib.circuit_checks import (
 from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
 from ltspice_mcp.lib.circuit_checks import symbol_findings as _symbol_findings
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
 from ltspice_mcp.lib.encoding import (
     exported_from_sheet,
@@ -141,7 +141,7 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
-from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
+from ltspice_mcp.lib.presenter import PageOf, SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_scene import (
@@ -3115,16 +3115,9 @@ def _say_how_to_read_the_rest(
     if more and stored.not_kept is not None:
         said.append(not_sent(more, kept=False))
     elif more:
-        read_on = call_to_continue(
-            "verify_circuit",
-            {
-                "path": stored.snapshot.get("path", ""),
-                "findings_cursor": Unfilled("a cut entry's next"),
-            },
-        )
         said.append(
             f"{not_sent(more, kept=True)} The complete answer is in {stored.path} (under "
-            f"'answer'); or read on with {read_on}."
+            f"'answer'); or read on with {PAGE_CALL}."
         )
     if said:
         hint = reply.get("hint")
@@ -3182,7 +3175,7 @@ async def handle_verify_circuit(
         target = reply_target(state)
         found = await read_page(args.findings_cursor, state, target=target)
         page = page_answer(found, args.findings_cursor, tool="verify_circuit")
-        assert page.page is not None
+        assert isinstance(page.page, PageOf)
         refuse_another_source(
             page.page.stored, args.path, state, "findings_cursor", again=_CHECK_AGAIN
         )

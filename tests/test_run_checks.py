@@ -33,7 +33,7 @@ from spicelib.simulators.xyce_simulator import XyceSimulator
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
-from ltspice_mcp.lib import circuit_checks, experiment_store
+from ltspice_mcp.lib import circuit_checks, continuation, experiment_store
 from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
 from ltspice_mcp.lib.presenter import ListCut
 from ltspice_mcp.lib.response_budget import estimate_tokens
@@ -421,14 +421,17 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     cut = data["cut"]["/circuit_checks/findings"]
     assert cut["total"] == 306
     assert cut["returned"] == len(findings) >= 1
-    assert "next" not in cut
+    assert "next" in cut
     assert data["circuit_checks"]["not_shown"] == {"counts": {"floating_pin": 306 - len(findings)}}
     assert "stored_answer" not in data
     assert (
         not any(state.store.results_dir.rglob("*")) if state.store.results_dir.exists() else True
     )
     hint = data["hint"]
-    said = f"{306 - len(findings)} of 306 circuit-check findings not shown; verify_circuit reports all."
+    said = (
+        f"{306 - len(findings)} of 306 circuit-check findings not shown; read on with "
+        f"{continuation.PAGE_CALL}."
+    )
     assert hint.startswith(said)
     # The least the reply can be is the one finding a cut keeps with what is
     # never cut, the run's paths among it: on a machine whose paths are long

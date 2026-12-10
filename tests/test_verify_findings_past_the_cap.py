@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import verify
@@ -185,11 +186,11 @@ async def test_a_reply_over_the_target_is_cut_and_names_three_ways_on(state_no_s
     }
     on_disk = _stored_file(data)
     assert on_disk["answer"]["findings"] == await _complete(state_no_sim, deck)
-    # The three ways on: the stored file, the call, and its Python form.
+    # The three ways on: the stored file, the page call, and its Python form.
     hint = data["hint"]
     assert stored["path"] in hint
-    assert "verify_circuit(path=" in hint and "findings_cursor=" in hint
-    assert "api.verify_circuit(" in hint and "raw_page=True" in hint
+    assert hint.count(PAGE_CALL) == 1
+    assert "api.inspect(" in hint and "raw_page=True" in hint
     # The hint counts every finding the check found, not those the reply holds.
     assert f"{OVER} warning(s): value_suffix_nonascii" in hint
 

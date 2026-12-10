@@ -110,3 +110,15 @@ def call_to_continue(tool: str, arguments: Mapping[str, Any] | Unfilled) -> str:
     """The call that reads the rest, written one way: the MCP call, then its
     Python form in parentheses."""
     return f"{mcp_call(tool, arguments)} (Python: {python_call(tool, arguments)})"
+
+
+def page_call(cursor: str | Unfilled) -> str:
+    """The call that reads a page of any cut reply: ``inspect`` with one
+    ``page`` query holding a cut entry's ``next``, in its MCP and Python
+    forms (:func:`call_to_continue`)."""
+    return call_to_continue("inspect", {"queries": [{"kind": "page", "cursor": cursor}]})
+
+
+#: The page call as a cut reply names it: the cursor stays in the cut entry,
+#: so the reply holds it once.
+PAGE_CALL = page_call(Unfilled("the cut entry's next"))

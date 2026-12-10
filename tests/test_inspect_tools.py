@@ -1333,7 +1333,9 @@ async def test_a_page_read_after_an_edit_comes_from_the_stored_answer_and_says_s
     )
     assert res["ok"] is True, res
     assert res["source_changed"]["changed"] == [path]
-    assert res["data"]["components"][0]["reference"] == f"R{first['data']['returned']}"
+    # Rows are in name order: the page starts at the row after the first reply's.
+    names = sorted(f"R{n}" for n in range(_MANY))
+    assert res["data"]["components"][0]["reference"] == names[first["data"]["returned"]]
 
 
 @pytest.mark.parametrize(

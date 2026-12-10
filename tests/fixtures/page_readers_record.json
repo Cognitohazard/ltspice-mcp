@@ -22,7 +22,7 @@
      "total": 120
     }
    },
-   "hint": "This reply is cut: read the rest with analyze_results(continue={\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}) (Python: api.analyze_results(raw_page=True, **{\"continue\": {\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}})). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "This reply is cut: read the rest with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "next": {
     "cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/results/v/per_run/items\", \"offset\": 50}>",
     "result_set_id": "<id:2>"
@@ -1815,7 +1815,7 @@
      "total": 120
     }
    },
-   "hint": "This reply is cut: read the rest with analyze_results(continue={\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}) (Python: api.analyze_results(raw_page=True, **{\"continue\": {\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}})).",
+   "hint": "This reply is cut: read the rest with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
    "next": {
     "cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/results/v/per_run/items\", \"offset\": 100}>",
     "result_set_id": "<id:2>"
@@ -3369,7 +3369,7 @@
      "total": 80
     }
    },
-   "hint": "This reply is cut: read the rest with analyze_results(continue={\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}) (Python: api.analyze_results(raw_page=True, **{\"continue\": {\"result_set_id\": <result_set_id>, \"cursor\": <a cut entry's next>}})). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "This reply is cut: read the rest with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "next": {
     "cursor": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/results/v/per_run/items\", \"offset\": 50}>",
     "result_set_id": "<id:2>"
@@ -5686,7 +5686,7 @@
      "total": 3
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 3. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "exists": true,
@@ -5719,7 +5719,7 @@
      "total": 3
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 2 of 3. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 2}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 2}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 2 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
    "items": [
     {
      "exists": true,
@@ -5785,7 +5785,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "exists": true,
@@ -5818,7 +5818,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 3 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 3}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 3 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
    "items": [
     {
      "exists": true,
@@ -5859,7 +5859,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "exists": true,
@@ -5892,7 +5892,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
    "items": [
     {
      "exists": true,
@@ -6221,7 +6221,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "exists": true,
@@ -6254,7 +6254,7 @@
      "total": 60
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\") (Python: api.jobs(action=\"list\", cursor=\"<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 51}>\", raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 51 of 60. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
    "items": [
     {
      "exists": true,
@@ -6578,13 +6578,13 @@
    "action": "runs",
    "cut": {
     "/items": {
-     "next": "<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
+     "next": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
      "returned": 50,
      "total": 120
     }
    },
    "dialect": "ltspice",
-   "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>\") (Python: api.jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>\", raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "assignments": {
@@ -7288,7 +7288,7 @@
     }
    ],
    "job_id": "exp_runs",
-   "next_cursor": "<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
+   "next_cursor": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
    "outcome": "complete",
    "progress": {
     "expanded": 120,
@@ -7316,14 +7316,14 @@
    "action": "runs",
    "cut": {
     "/items": {
-     "next": "<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
+     "next": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
      "offset": 50,
      "returned": 50,
      "total": 120
     }
    },
    "dialect": "ltspice",
-   "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>\") (Python: api.jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>\", raw_page=True)).",
+   "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
    "items": [
     {
      "assignments": {
@@ -8027,7 +8027,7 @@
     }
    ],
    "job_id": "exp_runs",
-   "next_cursor": "<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
+   "next_cursor": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
    "outcome": "complete",
    "progress": {
     "expanded": 120,
@@ -8373,13 +8373,13 @@
    "action": "runs",
    "cut": {
     "/items": {
-     "next": "<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
+     "next": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
      "returned": 50,
      "total": 120
     }
    },
    "dialect": "ltspice",
-   "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>\") (Python: api.jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>\", raw_page=True)) with the same run_fields. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "case_id": "case-0000",
@@ -8633,7 +8633,7 @@
     }
    ],
    "job_id": "exp_runs",
-   "next_cursor": "<cursor:{\"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
+   "next_cursor": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
    "outcome": "complete",
    "progress": {
     "expanded": 120,
@@ -8661,14 +8661,14 @@
    "action": "runs",
    "cut": {
     "/items": {
-     "next": "<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
+     "next": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
      "offset": 50,
      "returned": 50,
      "total": 120
     }
    },
    "dialect": "ltspice",
-   "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>\") (Python: api.jobs(action=\"runs\", job_id=\"exp_runs\", cursor=\"<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>\", raw_page=True)) with the same run_fields.",
+   "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
    "items": [
     {
      "case_id": "case-0050",
@@ -8922,7 +8922,7 @@
     }
    ],
    "job_id": "exp_runs",
-   "next_cursor": "<cursor:{\"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
+   "next_cursor": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
    "outcome": "complete",
    "progress": {
     "expanded": 120,
@@ -9108,12 +9108,12 @@
    },
    "cut": {
     "/runs/items": {
-     "next": "<cursor:{\"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>",
+     "next": "<cursor:{\"fields\": null, \"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>",
      "returned": 50,
      "total": 64
     }
    },
-   "hint": "14 of 64 run rows are not in this reply; read them from the job's record with jobs(action=\"runs\", job_id=\"<id:1>\", cursor=\"<cursor:{\"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>\") (Python: api.jobs(action=\"runs\", job_id=\"<id:1>\", cursor=\"<cursor:{\"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>\", raw_page=True)). Experiment <id:1> is completed.",
+   "hint": "14 of 64 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). Experiment <id:1> is completed.",
    "job_id": "<id:1>",
    "job_type": "experiment",
    "outcome": "complete",
@@ -9876,7 +9876,7 @@
       "status": "produced"
      }
     ],
-    "next_cursor": "<cursor:{\"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>",
+    "next_cursor": "<cursor:{\"fields\": null, \"key\": \"<id:1>\", \"offset\": 50, \"record\": \"job_runs\"}>",
     "returned": 50,
     "total": 64,
     "truncated": true
@@ -10405,7 +10405,7 @@
      "total": 90
     }
    },
-   "hint": "90 warning(s): value_suffix_nonascii. Not sent: 64 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>) (Python: api.verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>, raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "90 warning(s): value_suffix_nonascii. Not sent: 64 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "kind": "netlist",
    "observations": [
     "syntax: no simulator is detected; the deck was checked as LTspice reads it."
@@ -10907,7 +10907,7 @@
      "total": 90
     }
    },
-   "hint": "90 warning(s): value_suffix_nonascii. /findings entries 27 to 52 of 90, read from the answer stored for <work>/ohms.cir when it had sha256 650fa980f8cf…; compare stored_answer.snapshot with the file to see whether it changed since. The snapshot does not cover the symbols, includes, libraries or export the findings also read. Not sent: 38 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>) (Python: api.verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>, raw_page=True)).",
+   "hint": "90 warning(s): value_suffix_nonascii. /findings entries 27 to 52 of 90, read from the answer stored for <work>/ohms.cir when it had sha256 650fa980f8cf…; compare stored_answer.snapshot with the file to see whether it changed since. The snapshot does not cover the symbols, includes, libraries or export the findings also read. Not sent: 38 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
    "kind": "netlist",
    "outcome": "partial",
    "page_of": "/findings",
@@ -11407,7 +11407,7 @@
      "total": 90
     }
    },
-   "hint": "90 warning(s): value_suffix_nonascii. /findings entries 53 to 78 of 90, read from the answer stored for <work>/ohms.cir when it had sha256 650fa980f8cf…; compare stored_answer.snapshot with the file to see whether it changed since. The snapshot does not cover the symbols, includes, libraries or export the findings also read. Not sent: 12 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>) (Python: api.verify_circuit(path=\"<work>/ohms.cir\", findings_cursor=<a cut entry's next>, raw_page=True)).",
+   "hint": "90 warning(s): value_suffix_nonascii. /findings entries 53 to 78 of 90, read from the answer stored for <work>/ohms.cir when it had sha256 650fa980f8cf…; compare stored_answer.snapshot with the file to see whether it changed since. The snapshot does not cover the symbols, includes, libraries or export the findings also read. Not sent: 12 of /findings. The complete answer is in <store>/results/<id:1>.json (under 'answer'); or read on with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
    "kind": "netlist",
    "outcome": "partial",
    "page_of": "/findings",

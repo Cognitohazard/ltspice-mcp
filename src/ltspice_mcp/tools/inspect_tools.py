@@ -162,7 +162,7 @@ from ltspice_mcp.lib.connectivity import (
     name_keys,
     named_labels,
 )
-from ltspice_mcp.lib.continuation import call_to_continue, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, inspect_call
 from ltspice_mcp.lib.cursor_codec import canonical_hash
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
@@ -211,6 +211,8 @@ from ltspice_mcp.lib.presenter import (
     Answer,
     ListCut,
     Over,
+    PageOf,
+    Series,
     SourceCheck,
     StoredAnswer,
     check_stamps,
@@ -294,6 +296,7 @@ from ltspice_mcp.tools._base import (
     outcome_of,
     outcome_schema,
     page_answer,
+    read_any_page,
     read_page,
     reading_observation,
     recovery_hint,
@@ -1038,6 +1041,13 @@ class OpenInLtspiceQuery(StrictModel):
         return self
 
 
+class PageQuery(StrictModel):
+    """A page of a cut reply of any tool: the reply's cut entry's next."""
+
+    kind: Literal["page"]
+    cursor: str = Field(min_length=1, description="A cut entry's next, from any tool's reply.")
+
+
 Query: TypeAlias = Annotated[
     CapabilitiesQuery
     | SymbolsQuery
@@ -1050,7 +1060,8 @@ Query: TypeAlias = Annotated[
     | ReferenceQuery
     | GuideQuery
     | SimulatorDocsQuery
-    | OpenInLtspiceQuery,
+    | OpenInLtspiceQuery
+    | PageQuery,
     Field(discriminator="kind"),
 ]
 
@@ -2977,6 +2988,8 @@ async def _dispatch(query: Query, state: SessionState) -> dict[str, Any]:
         return await asyncio.to_thread(_simulator_docs_page, query, state)
     if isinstance(query, OpenInLtspiceQuery):
         return await _do_open_in_ltspice(query, state)
+    # A page is read by _answer_batch, never dispatched as a lookup.
+    assert not isinstance(query, PageQuery)
     # Exhaustive over the sealed union: ModelQuery is the only remaining member.
     return await _do_model(query, state)
 
@@ -3403,6 +3416,26 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
 _CAPABILITIES_DATA_PROPERTIES: dict[str, Any] = {
     "diagnostics": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
     "allowed_paths": {"type": ["array", "null"], "items": {"type": "string"}, CUT: NEVER},
+    "limits": {
+        "type": "object",
+        "description": "capabilities: the limits this session runs under.",
+        "properties": {
+            "inspect_page_size": {
+                "type": "integer",
+                "description": (
+                    "The most entries of a list an inspect reply sends when no size "
+                    "target is set; with a target, a reply holds as many as fit it."
+                ),
+            },
+            "inspect_coordinate_page_size": {
+                "type": "integer",
+                "description": (
+                    "The most wire vertices of a .asc net an inspect reply sends when no "
+                    "size target is set; with a target, a reply holds as many as fit it."
+                ),
+            },
+        },
+    },
 }
 
 #: Every list an entry's ``data`` may hold, of every kind, in the order a
@@ -3512,6 +3545,14 @@ _ENTRY_SCHEMA: dict[str, Any] = {
         "kind": {"type": ["string", "null"]},
         "ok": {"type": "boolean"},
         "error": _ERROR_SCHEMA,
+        "tool": {
+            "type": "string",
+            "description": "On a 'page' entry: the tool whose reply the page is of.",
+        },
+        "reply": {
+            "type": "object",
+            "description": "On a 'page' entry: the page, in that tool's output schema.",
+        },
         # Kind-specific payload; its shape is documented per kind in the
         # module docstring, and every list it may hold is declared.
         "data": {"type": "object", "properties": _DATA_PROPERTIES},
@@ -3606,14 +3647,14 @@ INSPECT_DESCRIPTION = (
     "Read-only lookups over the server and the circuits it can reach, batched as "
     "independent 'queries'. Kinds: 'capabilities', 'symbols', 'symbol', 'net', "
     "'components', 'hierarchy', 'model', 'results', 'reference', 'guide', 'simulator_docs', "
-    "'open_in_ltspice' "
+    "'open_in_ltspice', 'page' "
     "— each with its own arguments, "
     "described on its branch of the query schema. 'reference' searches every tool's "
     "recipes, ops, checks and their fields in plain words ('phase margin'). 'guide' "
     "returns the guide's core, one 'section' its index names, or one 'heading' of it; "
     "'symbol' every rotation or one 'rotation'. Each query's answer is computed "
-    "whole; a reply too long for its target cuts the answer's lists, and the "
-    "query sent again with a cut list's cursor reads on. A denied path, a stale "
+    "whole; a reply too long for its target cuts the answer's lists, and 'page' "
+    "with a cut entry's next reads on a cut reply of any tool. A denied path, a stale "
     "cursor, an unknown kind, or a malformed query fails only that item; every "
     "other query still returns. It is the only tool on this surface that never writes."
 )
@@ -3714,10 +3755,14 @@ _NARROWER: dict[str, str] = {
     "net": "No narrower query of one net can be asked: read on with the cursor.",
 }
 
-#: What a last page of a sheet net's pins adds where the answer has
-#: coordinates. Whether the first reply cut them is decided by that reply's
-#: fit, after the answer is stored, and no page holds it: the sentence says
-#: where they continue in the case they were cut.
+#: What a last page of a sheet net's pins adds where the first reply cut the
+#: coordinates, which the stored answer keeps (``StoredAnswer.first_cut``).
+_COORDINATES_CUT = (
+    "Every pin is read. The coordinates continue from the first reply's "
+    "cut['/data/coordinates'].next."
+)
+
+#: The same, for an answer stored before it kept what its first reply cut.
 _EVERY_PIN_READ = (
     "Every pin is read. Where the first reply cut the coordinates, they continue "
     "from its cut['/data/coordinates'].next."
@@ -3801,9 +3846,10 @@ def _cut_sentences(
     cut: Mapping[str, ListCut],
     paged: str | None,
     whole: Mapping,
+    stored: StoredAnswer | None,
 ) -> list[str]:
     """What a cut entry's ``data.hint`` says first: for each list cut, what
-    it holds and the call that reads the rest; then how to ask for less."""
+    it holds, then the call that reads the rest; then how to ask for less."""
     said: list[str] = []
     for pointer, held in cut.items():
         name = _last(pointer)
@@ -3813,10 +3859,11 @@ def _cut_sentences(
                 if not held.offset
                 else f"{held.offset + 1}-{held.offset + held.returned} of {held.total}"
             )
-            call = call_to_continue("inspect", {"queries": [{**asked, "cursor": held.next}]})
-            said.append(f"{name}: {sent} sent; read the rest with {call}.")
+            said.append(f"{name}: {sent} sent.")
         elif held.left_out:
             said.append(f"{name}: {not_sent({name: held.after}, kept=False)}")
+    if any(held.next is not None for held in cut.values()):
+        said.append(f"Read the rest with {PAGE_CALL}.")
     pins = cut.get("/data/pins")
     if (
         paged == "/data/pins"
@@ -3824,7 +3871,11 @@ def _cut_sentences(
         and pins.next is None
         and (whole.get("data") or {}).get("coordinates")
     ):
-        said.append(_EVERY_PIN_READ)
+        first_cut = None if stored is None else stored.first_cut
+        if first_cut is None:
+            said.append(_EVERY_PIN_READ)
+        elif "/data/coordinates" in first_cut:
+            said.append(_COORDINATES_CUT)
     matches = cut.get("/data/matches")
     if paged == "/data/matches" and matches is not None and _holds_a_shared_stub(matches, whole):
         said.append(_SHARED_IN_FIRST_REPLY)
@@ -3922,7 +3973,7 @@ def _say_how_to_read_on(
             return
         data = node["data"] = dict(node.get("data") or {})
         _old_page_fields(node, cut, paged, whole)
-        said = _cut_sentences(kind, asked, cut, paged, whole)
+        said = _cut_sentences(kind, asked, cut, paged, whole, stored)
         if said:
             hint = data.get("hint")
             data["hint"] = " ".join([*said, *([hint] if hint else [])])
@@ -3974,6 +4025,13 @@ def _question(query: Query) -> dict[str, Any]:
     return query.model_dump(mode="json", exclude_defaults=True, exclude=left_out) | {
         "kind": query.kind
     }
+
+
+def _asked_of(stored: StoredAnswer) -> dict[str, Any]:
+    """The query a stored inspect answer was computed for, without its kind."""
+    asked = dict(stored.snapshot.get("query") or {})
+    asked.pop("kind", None)
+    return asked
 
 
 def _again(stored: StoredAnswer) -> str | None:
@@ -4102,7 +4160,9 @@ register_page_reader(
     schema=_ENTRY_SCHEMA,
     gone="Send the query again without its cursor to read it afresh.",
     again=_again,
-    # Each page's words are its call's (_page_of_query): they need its index.
+    # Each page's words are its call's: a query sent with its cursor places
+    # the page at its own index (_page_of_query), the page call at the index of
+    # the entry it continues (_page_of_any_tool).
     annotate=lambda _stored: (None, None),
     caps=_page_caps,
     sources=_sources_of,
@@ -4115,7 +4175,7 @@ def _page_of_query(
     """The page ``found`` placed as entry ``index`` of the batch, after its
     query is checked against the stored one; a results page holds at most the
     query's limit. Blocking."""
-    assert found.page is not None
+    assert isinstance(found.page, PageOf)
     stored = found.page.stored
     _cursor_asks_the_stored_question(query, stored, state)
     page = found.page
@@ -4236,14 +4296,37 @@ def _failure(index: int, raw: Any, exc: BaseException, state: SessionState) -> d
     return {"index": index, "kind": _kind_of(raw), "ok": False, "error": error}
 
 
+async def _page_of_any_tool(
+    query: PageQuery, index: int, state: SessionState, target: int | None
+) -> tuple[dict[str, Any], Answer, Series | None]:
+    """A page of a cut reply of any tool, as entry ``index`` of the batch: the
+    page sits under the entry's ``reply``, in its tool's output schema."""
+    found = await read_any_page(query.cursor, state, target=target)
+    entry = {"index": index, "kind": "page", "ok": True, "tool": found.tool}
+    answer = dataclasses.replace(found.answer, root=f"/results/{index}/reply")
+    if found.tool == "inspect":
+        assert isinstance(answer.page, PageOf)
+        stored = answer.page.stored
+        annotate, apart = await asyncio.to_thread(
+            _say_how_to_read_on,
+            stored.answer["kind"],
+            _asked_of(stored),
+            stored.answer["index"],
+            stored.answer,
+        )
+        answer = dataclasses.replace(answer, annotate=annotate, apart=apart)
+    return entry, answer, found.series
+
+
 async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, Any]:
     """Every query of the batch answered, isolated from each other, and
     presented under one target: the call's budget, else the session's
     default (``reply_target``), none in the Python API's automatic mode.
 
     A query with a cursor reads a page of the answer stored by the call that
-    gave the cursor (``read_page``), checked against that call's query; any
-    other is computed once, whole. One ``present_many`` places every entry
+    gave the cursor (``read_page``), checked against that call's query; a
+    ``page`` query reads a page of any tool's cut reply (``read_any_page``);
+    any other is computed once, whole. One ``present_many`` places every entry
     at ``/results/<index>`` and cuts the lists of every answer together, each
     cut answer stored under its own id. The one function of this tool that
     opens a cursor or reads the budget.
@@ -4252,6 +4335,9 @@ async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, An
     entries: list[dict[str, Any]] = []
     answers: list[Answer] = []
     queries: list[Query] = []
+    # How the pages of another tool's reply redraw a series it declares
+    # (only analyze_results declares one).
+    series: Series | None = None
     sheets = _SHEETS_READ.set({})
     windows = _WINDOWS.set(state.open_windows)
     try:
@@ -4260,7 +4346,10 @@ async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, An
                 query = _validate_query(raw)
                 asked = _as_asked(raw)
                 given: str | None = getattr(query, "cursor", None)
-                if given is None:
+                if isinstance(query, PageQuery):
+                    entry, answer, redraw = await _page_of_any_tool(query, index, state, target)
+                    series = series or redraw
+                elif given is None:
                     entry, answer = await _fresh_answer(query, asked, index, state, target)
                 else:
                     found = page_answer(
@@ -4291,6 +4380,7 @@ async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, An
             ttl_hours=state.config.result_set_ttl_hours,
             max_stored_mb=state.config.max_stored_answers_mb,
             over=_over_target(queries),
+            series=series,
         )
         return _without_entry_readings(shown.reply)
 
