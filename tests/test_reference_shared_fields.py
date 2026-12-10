@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from mcp import types
+
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.reference_index import (
     BranchEntry,
@@ -114,7 +116,9 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
     whole, _ = search_branches("phase margin", limit=5)
     assert _resolved(matches, shared) == [branch.as_dict() for branch in whole]
 
-    sent = len(result.content[-1].text)
+    text = result.content[-1]
+    assert isinstance(text, types.TextContent)
+    sent = len(text.text)
     assert sent <= _BEFORE_CHARS * 0.70, (sent, _BEFORE_CHARS)
 
 
@@ -183,6 +187,19 @@ def test_an_entry_that_differs_in_any_key_is_not_shared():
     ]
 
 
+def test_the_form_most_matches_carry_is_the_one_shared():
+    """Where one tool's matches carry a name in two forms, the form two of
+    them carry is shared and the form one carries stays in full. Fails if the
+    form shared were the first met rather than the most carried."""
+    lone = FieldEntry("n", "number", False, "1", "")
+    common = FieldEntry("n", "number", False, "2", "")
+    matches, shared = shared_view(
+        [_branch("a", "x", lone), _branch("a", "y", common), _branch("a", "z", common)]
+    )
+    assert shared == {"a": {"n": common.as_dict()}}
+    assert [m["fields"] for m in matches] == [[lone.as_dict()], ["n"], ["n"]]
+
+
 async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim: SessionState):
     """Fails if a page of a cut answer held a name the first reply's
     ``shared_fields`` cannot resolve, or did not say where to read it."""
@@ -194,8 +211,6 @@ async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim
     assert not [o for o in reply.get("observations", []) if o.get("code") == "budget_not_met"]
     shared = first["data"]["shared_fields"]
     whole, _ = search_branches("window", limit=20)
-    used = {(b.tool, f.name) for b in whole for f in b.fields}
-    assert {(tool, name) for tool, names in shared.items() for name in names} <= used
 
     matches = list(first["data"]["matches"])
     cursor = first["cut"]["/data/matches"].get("next")

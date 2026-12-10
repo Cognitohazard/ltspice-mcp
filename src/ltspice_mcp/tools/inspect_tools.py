@@ -59,7 +59,8 @@ than a hunt.
   reads back.
 * ``reference`` — the tools' own branch vocabulary (``tools/reference_index.py``):
   a plain-words ``query`` returns the closest analysis recipes, schematic ops,
-  variation kinds, checks and job actions with their full field tables, and no
+  variation kinds, checks and job actions with their field tables (an entry
+  two matches of one tool share given once, in ``shared_fields``), and no
   ``query`` returns the table of contents. It is the answer to "which recipe
   gives me phase margin" and to "what does this branch take" on the ``compact``
   tool listing, where per-argument descriptions are not on the wire at all. It
@@ -967,7 +968,10 @@ class ReferenceQuery(NotedModel):
     limit: int = Field(
         default=5,
         ge=1,
-        description="How many of the closest matches to return, with full field tables.",
+        description=(
+            "How many of the closest matches to return, with their field tables; an "
+            "entry two matches of one tool share is given once, in shared_fields."
+        ),
     )
     cursor: str | None = Field(default=None, description=_CURSOR_DESCRIPTION)
 
@@ -3066,7 +3070,10 @@ _REFERENCE_DATA_PROPERTIES: dict[str, Any] = {
         "type": "array",
         CUT: ITEMS,
         "items": _REFERENCE_BRANCH_SCHEMA,
-        "description": "Best matches first, each with its full field table.",
+        "description": (
+            "Best matches first, each with its field table; a field given as a bare "
+            "name is in shared_fields."
+        ),
     },
     "total_matches": {"type": "integer"},
     "contents": {
