@@ -163,6 +163,20 @@ class TestWhichLibrary:
             (home / "AppData" / "Local" / "LTspice" / "lib" / "cmp").resolve(),
         )
 
+    def test_without_its_own_library_a_build_takes_no_other_lib_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        home = tmp_path / "home"
+        (home / "Documents" / "LTspice" / "lib" / "sub").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+
+        library = ltspice_library_of(self._program(tmp_path, "26.0.2.0", "LTspice.exe"))
+
+        assert library is not None
+        assert library.build == "LTspice 26" and library.root is None
+
     def test_xvii_does_not_take_a_file_only_in_the_later_builds_library(
         self, home: Path, tmp_path: Path
     ):
