@@ -29,7 +29,7 @@ import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypeVar
 
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.format import is_scaled_number
@@ -1313,6 +1313,50 @@ def lex(netlist_text: str, *, title: bool = False) -> LexResult:
         )
 
     return LexResult(cards=cards, warnings=warnings)
+
+
+class LibraryPart(NamedTuple):
+    """One part of a library a reader takes definitions from: an outermost
+    ``.SUBCKT`` block, from its opener's line to its ``.ENDS`` line, with its
+    name as definitions are keyed (None where the opener names none); or,
+    with ``include`` set, a line outside every block that names another file
+    (an ``.include`` or ``.lib`` line, ``name`` None)."""
+
+    name: str | None
+    text: str
+    include: bool = False
+
+
+def library_parts(text: str) -> list[LibraryPart]:
+    """The outermost ``.SUBCKT`` blocks of a library's ``text`` and the lines
+    outside them that name another file, in the file's order: what a reader
+    that needs a few definitions of a large library lexes, and where the
+    files it names stand, where :func:`lex` of the whole file would take
+    seconds. A line opens or closes a block as :func:`lex` reads it, and
+    none does inside an opaque region (``.control``)."""
+    parts: list[tuple[str | None, list[str], bool]] = []
+    depth = 0
+    open_region: str | None = None
+    for raw_line in text.splitlines(keepends=True):
+        stripped = raw_line.lstrip()
+        head = _line_directive_head(stripped)
+        if open_region is not None:
+            if head == _OPAQUE_REGIONS[open_region]:
+                open_region = None
+        elif head in _OPAQUE_REGIONS:
+            open_region = head
+        elif head == ".subckt":
+            if depth == 0:
+                name = _extract_subckt_name(stripped.rstrip())
+                parts.append((name.casefold() if name else None, [], False))
+            depth += 1
+        elif head in INCLUDE_HEADS and depth == 0:
+            parts.append((None, [raw_line], True))
+        if depth:
+            parts[-1][1].append(raw_line)
+        if open_region is None and head == ".ends" and depth:
+            depth -= 1
+    return [LibraryPart(name, "".join(lines), include) for name, lines, include in parts]
 
 
 def _read_cards(cards: list[SpiceCard], *, title: bool) -> list[SpiceCard]:

@@ -97,7 +97,7 @@ Each principle has a short explanation and one case. The first nine are the prin
 
 ### Contents of a reply
 
-- **Mechanical sanity checks are run automatically without needing human/AI direction, catching errors without extra context bloat.** The lint runs on every deck before the simulator starts. A `.param TEMP` line does not set the temperature, so `run_experiments` refuses the deck and names the line.
+- **Mechanical sanity checks are run automatically without needing human/AI direction, catching errors without extra context bloat.** The lint runs on every deck before the simulator starts. A `.param TEMP` line does not set the temperature, so `run_experiments` refuses the deck and names the line. Each run also reports a sheet's open pins and loose wire ends and the deck's dangling nodes and floating nets, with their places.
 - **Analyses return measured values with units, so the AI works from a number and does not spend context on raw waveform data.** Each value carries its unit in its name. The `edges` recipe returns the rise and fall times of a pulse in seconds.
 - **Refusals say how to fix the request, so mistakes usually cost no more than one turn.** A refusal names the field, the place and the way round. A misspelled argument is refused with the list of the fields that the tool accepts.
 - **A finding gives its place.** The place is the part, the net, the line or the coordinates. Text drawn across a wire is reported with the anchor of the text and the two ends of the wire.

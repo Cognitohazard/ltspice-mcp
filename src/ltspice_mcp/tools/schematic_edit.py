@@ -47,6 +47,7 @@ from spicelib import AscEditor
 from ltspice_mcp.errors import InvalidCursorError, NetlistError
 from ltspice_mcp.lib import O_BINARY, fsync_dir, fsync_fd, replace_file
 from ltspice_mcp.lib.asc_document import sheet_newline
+from ltspice_mcp.lib.circuit_checks import sheet_findings_of
 from ltspice_mcp.lib.connectivity import build_on_wire_predicate
 from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.deck_prep import export_netlist_text, stage_sheet
@@ -101,11 +102,7 @@ from ltspice_mcp.lib.schematic_ops import (
     wire_segments_of,
     wiring_profile,
 )
-from ltspice_mcp.lib.schematic_scene import (
-    scene_of_text,
-    sheet_view,
-)
-from ltspice_mcp.lib.sheet_findings import RULES, Finding, findings
+from ltspice_mcp.lib.sheet_findings import RULES, Finding
 from ltspice_mcp.lib.sweep_utils import generate_id
 from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
@@ -924,19 +921,6 @@ async def _name_nets_as_exported(legend: list[dict], editor: AscEditor, netlist:
 _LABEL_ONLY_KIND = "label_only_pin"
 
 
-def sheet_findings_of(text: str, target: Path, resolver: SymbolResolver) -> list[Finding]:
-    """What every sheet rule finds of the sheet ``text``, to be written at ``target``.
-
-    Read as ``verify_circuit`` reads a file, through its scene, so what an edit
-    reports of a sheet is what the checker says of it once written. Its symbols
-    are found with ``resolver``, the session's for ``target``, which the
-    editor's own pin geometry uses too, so a finding and the edit's pin counts
-    are about the same parts. A function of the text and the symbol files
-    alone: nothing here touches an editor, and it is safe off the event loop.
-    """
-    return findings(sheet_view(scene_of_text(text, target, resolver)))
-
-
 def _findings_before_and_after(
     before: str | None, after: str, target: Path, resolver: SymbolResolver
 ) -> tuple[list[Finding], list[Finding]]:
@@ -948,10 +932,12 @@ def _findings_before_and_after(
     for a sheet that starts from nothing. One resolver serves both, so each
     symbol is read once.
     """
-    found = sheet_findings_of(after, target, resolver)
+    found = sheet_findings_of(after, target, resolver).findings
     if before is None:
         return [], found
-    return (found if before == after else sheet_findings_of(before, target, resolver)), found
+    return (
+        found if before == after else sheet_findings_of(before, target, resolver).findings
+    ), found
 
 
 def finding_row(finding: Finding) -> dict[str, Any]:

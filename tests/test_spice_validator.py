@@ -1,5 +1,7 @@
 """Pre-flight validation of SPICE directives — Layer A blocklist."""
 
+import itertools
+
 import pytest
 
 from ltspice_mcp.errors import NetlistError
@@ -875,3 +877,283 @@ class TestApplyValueRefusesMalformedBodies:
         e1 = next(c for c in cards if c.kind == "instance" and c.name == "E1")
         with pytest.raises(NetlistError):
             apply_value_to_instance(e1, "in 0 20")  # would clobber control nodes
+
+
+#: A deck that defines the subcircuit ``s`` twice: the first definition ties
+#: its port to ground through a resistor, the second only through a capacitor.
+_DEFINED_TWICE = (
+    "* twice\nC1 a 0 1n\nR2 a b 1k\nX1 b s\n"
+    ".subckt s p\nR1 p 0 1k\n.ends\n"
+    ".subckt s p\nC9 p 0 1n\n.ends\n"
+    ".op\n.end\n"
+)
+
+
+def _profile(family: str, program: str | None = None):
+    from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.services import Producer
+
+    return SemanticProfile.of(
+        Producer(family, program, None), "kiltpsa" if family == "ngspice" else None
+    )
+
+
+class TestBiasTopologyReadsOnlyWhatItCan:
+    """A subcircuit body the check did not read may tie any of its ports to
+    ground, so a net reached through it is never called floating; the check
+    names the subcircuits it did not read."""
+
+    def test_definition_kept_by_ngspice_grounds_the_port(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ngspice")
+        assert validate_netlist_bias_topology(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == {}
+
+    def test_definition_kept_by_ltspice_xvii_leaves_the_net_floating(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ltspice", "Linear Technology Corporation LTspice XVII")
+        issues = validate_netlist_bias_topology(cards, reader)
+        assert [issue["evidence"] for issue in issues] == [{"nodes": ["a", "b"]}]
+        assert subcircuits_not_read(cards, reader) == {}
+
+    @pytest.mark.parametrize(
+        "program",
+        ["LTspice 26.1.1 for Windows", None],
+        ids=["ltspice26_refuses_both", "ltspice_of_no_known_build"],
+    )
+    def test_no_definition_in_force_is_a_sink_and_is_named(self, program):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ltspice", program)
+        assert validate_netlist_bias_topology(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == {"s": 4}
+
+    def test_a_subcircuit_defined_nowhere_is_a_sink_and_is_named(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex("* main\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"mysub": 4}
+
+    def test_a_definition_in_an_include_is_read(self, tmp_path):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(
+            "* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n"
+        ).cards
+        grounded = ((tmp_path / "sub.lib", ".subckt mysub p\nR1 p 0 1k\n.ends\n", "utf-8"),)
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER, includes=grounded) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == {}
+        # The body read decides: one that reaches ground only through a
+        # capacitor leaves the net floating.
+        open_body = ((tmp_path / "sub.lib", ".subckt mysub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        issues = validate_netlist_bias_topology(cards, LTSPICE_READER, includes=open_body)
+        assert [issue["line"] for issue in issues] == [3]
+
+    @pytest.mark.parametrize("include_first", [False, True], ids=["deck_first", "include_first"])
+    @pytest.mark.parametrize(
+        ("family", "program", "kept"),
+        [
+            ("ngspice", None, "first"),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", "last"),
+            ("ltspice", "LTspice 26.1.1 for Windows", None),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last", "ltspice26_refuses_both"],
+    )
+    def test_a_subcircuit_the_deck_and_an_include_both_define_is_read_in_card_order(
+        self, tmp_path, family, program, kept, include_first
+    ):
+        """The deck defines s tying its port to ground through a resistor; the
+        include defines s again, through a capacitor only. The include's
+        definition stands where its card is: a reader that keeps the last
+        definition takes the include's body when the include card comes
+        later, the deck's when it comes first."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        own = ".subckt s p\nR1 p 0 1k\n.ends\n"
+        # A staged deck names each include by its whole path.
+        include = f'.include "{tmp_path / "other.lib"}"\n'
+        body = "C1 a 0 1n\nR2 a b 1k\nX1 b s\n.op\n.end\n"
+        text = "* main\n" + (include + own if include_first else own + include) + body
+        cards = lex(text).cards
+        snapshot = ((tmp_path / "other.lib", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        found = floating_nets(cards, _profile(family, program), snapshot)
+        x1 = text.splitlines().index("X1 b s") + 1
+        if kept is None:
+            assert (found.issues, found.not_read) == ([], {"s": x1})
+            return
+        takes_the_include = (kept == "last") != include_first
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["a", "b"]}] if takes_the_include else []
+        )
+        assert found.not_read == {}
+
+    def test_a_call_with_a_stray_word_after_its_parameters_reads_the_include(self, tmp_path):
+        """The bias pass reads an instance card that has a word left after
+        its parameters, so the include's definition it calls is read too."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        cards = lex(
+            "* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b sub w=1 foo\n.op\n.end\n"
+        ).cards
+        open_body = ((tmp_path / "sub.lib", ".subckt sub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        found = floating_nets(cards, LTSPICE_READER, open_body)
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["a", "b"]}]
+
+    def test_only_the_include_definitions_the_deck_reaches_are_read(self, tmp_path, monkeypatch):
+        """The deck calls top, which calls mid, which leaves the net
+        floating: both are read, two calls from the deck, though mid is
+        defined before the definition that calls it. The library's
+        unused definition is never lexed."""
+        from ltspice_mcp.lib import spice_validator
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        lexed: list[str] = []
+        real_lex = spice_validator.lex
+
+        def recorded(text: str, *args, **kwargs):
+            lexed.append(text)
+            return real_lex(text, *args, **kwargs)
+
+        monkeypatch.setattr(spice_validator, "lex", recorded)
+        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b top\n.op\n.end\n").cards
+        library = (
+            ".subckt unused p\nR7 p 0 1k\n.ends\n"
+            ".subckt mid p\nC9 p 0 1n\n.ends\n"
+            ".subckt top p\nX9 p mid\n.ends\n"
+        )
+        found = floating_nets(cards, LTSPICE_READER, ((tmp_path / "sub.lib", library, "utf-8"),))
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["a", "b"]}]
+        assert any("mid" in text for text in lexed)
+        assert not any("unused" in text for text in lexed)
+
+    @pytest.mark.parametrize(
+        ("family", "program", "floats"),
+        [
+            ("ngspice", None, False),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", True),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last"],
+    )
+    def test_two_includes_of_one_file_name_each_stand_at_their_own_card(
+        self, tmp_path, family, program, floats
+    ):
+        """Folders a and b each hold a lib.inc defining s: a's ties its port
+        to ground, b's does not. The deck names a's first, each by its whole
+        path as a staged deck does; each card takes its own file's
+        definition, whatever order the snapshots come in."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        cards = lex(
+            f'* main\n.include "{tmp_path / "a" / "lib.inc"}"\n'
+            f'.include "{tmp_path / "b" / "lib.inc"}"\n'
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        ).cards
+        snapshots = (
+            (tmp_path / "b" / "lib.inc", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),
+            (tmp_path / "a" / "lib.inc", ".subckt s p\nR1 p 0 1k\n.ends\n", "utf-8"),
+        )
+        found = floating_nets(cards, _profile(family, program), snapshots)
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["x", "y"]}] if floats else []
+        )
+
+    @pytest.mark.parametrize("depth", [2, 3], ids=["an_include_of_an_include", "one_level_deeper"])
+    @pytest.mark.parametrize(
+        ("family", "program", "kept"),
+        [
+            ("ngspice", None, "first"),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", "last"),
+            ("ltspice", "LTspice 26.1.1 for Windows", None),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last", "ltspice26_refuses_both"],
+    )
+    def test_an_include_named_by_an_include_stands_where_its_card_does(
+        self, tmp_path, family, program, kept, depth
+    ):
+        """The deck names a.lib before its own definition of s, which ties
+        its port to ground; a.lib names the next file relative to itself,
+        and the last file of the chain defines s through a capacitor only.
+        That definition stands where a.lib's card does, before the deck's:
+        a reader that keeps the first takes it, one that keeps the last takes
+        the deck's. A file that names itself is read once."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        names = ["a.lib", "b.lib", "c.lib"][:depth]
+        texts = {
+            name: f'.include "{after}"\n.include "{name}"\n'
+            for name, after in itertools.pairwise(names)
+        }
+        texts[names[-1]] = ".subckt s p\nC9 p 0 1n\n.ends\n"
+        # The deepest file first: where a file stands is its card's place.
+        snapshots = tuple(
+            (tmp_path / name, texts[name], "utf-8") for name in reversed(names)
+        )
+        text = (
+            f'* main\n.include "{tmp_path / "a.lib"}"\n.subckt s p\nR1 p 0 1k\n.ends\n'
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        )
+        found = floating_nets(lex(text).cards, _profile(family, program), snapshots)
+        if kept is None:
+            assert (found.issues, found.not_read) == ([], {"s": text.splitlines().index("X1 y s") + 1})
+            return
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["x", "y"]}] if kept == "first" else []
+        )
+
+    def test_a_section_opener_in_an_include_names_no_file(self, tmp_path):
+        """a.lib opens a section tt with a bare ``.lib tt``, as staging reads
+        it: it names no file, so the file tt, which defines s through a
+        capacitor and which no card names, stands after the deck. LTspice
+        XVII keeps the last definition, so it takes tt's, and the net
+        floats."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        snapshots = (
+            (tmp_path / "a.lib", ".lib tt\n.param w=1\n.endl tt\n", "utf-8"),
+            (tmp_path / "tt", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),
+        )
+        text = (
+            f'* main\n.include "{tmp_path / "a.lib"}"\n.subckt s p\nR1 p 0 1k\n.ends\n'
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        )
+        xvii = _profile("ltspice", "Linear Technology Corporation LTspice XVII")
+        found = floating_nets(lex(text).cards, xvii, snapshots)
+        assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["x", "y"]}]
+
+    def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
+        """The bias pass takes such a body as tying every port to ground, so
+        the subcircuit is named among those it did not read, as one defined
+        nowhere is."""
+        from ltspice_mcp.lib.spice_validator import floating_nets, subcircuits_not_read
+
+        cards = lex(
+            "* main\nC1 a 0 1n\nR2 a b 1k\nX1 b s\n"
+            ".subckt s p\nR1 p q w={a+b\nC9 q 0 1n\n.ends\n.op\n.end\n"
+        ).cards
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"s": 4}
+        assert floating_nets(cards, LTSPICE_READER).not_read == {"s": 4}
+
+
+class TestIssuesNameTheirNodes:
+    def test_a_dangling_node_names_its_node(self):
+        issues = validate_netlist_dangling_nodes(
+            lex("* t\nV1 in 0 1\nR1 in a 1k\n.op\n.end\n").cards, LTSPICE_READER
+        )
+        assert [issue["evidence"] for issue in issues] == [{"node": "a"}]
+
+    def test_a_floating_net_names_its_nodes(self):
+        issues = validate_netlist_bias_topology(
+            lex("* t\nV1 in 0 1\nC1 b 0 1n\nC2 b c 1n\nR2 c d 1k\nR3 d b 1k\n.op\n.end\n").cards,
+            LTSPICE_READER,
+        )
+        assert [issue["evidence"] for issue in issues] == [{"nodes": ["b", "c", "d"]}]

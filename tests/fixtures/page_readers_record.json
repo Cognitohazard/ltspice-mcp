@@ -9086,6 +9086,16 @@
  "run_experiments receipt": [
   {
    "analysis_status": "not_requested",
+   "circuit_checks": {
+    "not_checked": [
+     {
+      "check": "deck_checks",
+      "circuit": "dut",
+      "detail": "The deck checks read the deck as LTspice reads it: how this simulator reads it is not recorded.",
+      "reason": "read_as_ltspice"
+     }
+    ]
+   },
    "completeness": {
     "cancelled": 0,
     "declared": 1,

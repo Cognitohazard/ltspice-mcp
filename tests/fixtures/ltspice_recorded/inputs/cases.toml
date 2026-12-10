@@ -189,6 +189,22 @@ extra = [
     "benchmark/voltage.asy",
 ]
 
+[behaviour.run-checks-ldo]
+summary = "The netlist each build exports from a low-dropout regulator sheet, drawn whole and with one wire end one grid step short of a resistor's pin: the name of the open pin's node and of the node the resistor shares with the output capacitor, and the line of each card. A run places the deck's findings on the sheet through it."
+model = ["lib/circuit_checks.py", "lib/export_nets.py"]
+inputs = [
+    "run_checks/ldo.asc",
+    "run_checks/ldo_open.asc",
+]
+extra = [
+    "run_checks/cap.asy",
+    "run_checks/e.asy",
+    "run_checks/pmos4.asy",
+    "run_checks/res.asy",
+    "run_checks/voltage.asy",
+]
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
 [behaviour.export-boilerplate]
 summary = "The lines the netlister adds to every export: the header comments, .backanno, a parameterless default model per device class, and the .lib of the build's own standard.* files."
 model = ["lib/netlist_diff.py", "lib/lint_rules.py", "lib/simulator.py", "lib/deck_prep.py"]

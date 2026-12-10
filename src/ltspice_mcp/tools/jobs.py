@@ -520,6 +520,7 @@ _JOBS_RECEIPT_PROPERTIES: dict[str, Any] = {
     "simulator": JOB_SIMULATOR_SCHEMA,
     "simulator_notes": JOB_SIMULATOR_NOTES_SCHEMA,
     "dialect": {"type": ["string", "null"]},
+    "circuit_checks": RUN_EXPERIMENTS_OUTPUT_SCHEMA["properties"]["circuit_checks"],
     "source": RUN_EXPERIMENTS_OUTPUT_SCHEMA["properties"]["source"],
     "completeness": RUN_EXPERIMENTS_OUTPUT_SCHEMA["properties"]["completeness"],
     "progress": RUN_EXPERIMENTS_OUTPUT_SCHEMA["properties"]["progress"],

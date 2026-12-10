@@ -200,6 +200,8 @@ analyses go in separate calls, and `in_ltspice` takes one case.
   reads by its `job_id`. A `skipped` case means lint blocked its deck. Fix the
   deck, or drop that one rule with `suppress` (the `rule_id` from the finding,
   such as `"save-meas-coverage"`) rather than setting `lint: "warn"`.
+  `circuit_checks` lists the run's own checks; they never block, and
+  `suppress` drops them too.
 - `jobs`: `{"action": "status", "request_id": "ldo-load-1"}` finds a job whose
   id you lost. A `wait` that returns `timed_out` ended only the wait; the job
   is still running. A receipt's `status` describes the job (`completed`,

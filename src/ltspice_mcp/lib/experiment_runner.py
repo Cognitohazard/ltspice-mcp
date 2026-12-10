@@ -591,10 +591,12 @@ class ExperimentReceipt:
 
 @dataclass(frozen=True)
 class StagedDecks:
-    """What a staging pass produced: the cases to run and the decks they ran."""
+    """What a staging pass produced: the cases to run and the decks they ran,
+    and what the run's checks found of each circuit with no staged deck."""
 
     cases: list[ExperimentCase]
     sources: list[SourceRecord]
+    unstaged_checks: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -780,6 +782,7 @@ class ExperimentRunner(RunnerBase):
             store_path=store_path,
             cases=staged.cases,
             sources=staged.sources,
+            unstaged_checks=staged.unstaged_checks,
             simulator=request.simulator,
             simulator_executable=request.simulator_executable,
             # The selector of the class this runner launches: the one the

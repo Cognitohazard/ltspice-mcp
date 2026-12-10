@@ -1348,13 +1348,57 @@ with the same keys at every budget.
 
 A receipt is the job's complete answer at a moment, every run row in it
 (`receipts.render_receipt_snapshot`, which knows nothing of a wait). Its run
-rows are the one list the presenter cuts; `source`, `lint`, `artifacts`,
-`failures` and `observations` are sent whole. When the rows are cut, the
+rows and `circuit_checks.findings` are the lists the presenter cuts, both
+read back from the job's record, so a cut of them stores nothing; `source`,
+`lint`, `circuit_checks.not_checked`, `artifacts`, `failures` and
+`observations` are sent whole. When the rows are cut, the
 reply's `cut` names `/runs/items` with `{total, returned, next}`, the `runs`
 block's `returned`, `truncated` and `next_cursor` say the same, and the hint
 names `jobs(action="runs", job_id, cursor)`, which reads the rest from the
 job's record. At least one run row always stays, and a row is sent whole or
 not at all.
+When findings are cut, the `cut` entry of `/circuit_checks/findings` carries
+no `next`, since no call reads them on: `circuit_checks.not_shown.counts`
+gives the findings left out per `rule_id`, and the hint's first sentence says
+that `verify_circuit` on the circuit's file reports them in full and that the
+Python API's results hold all of them.
+
+**What a run checks.** Each circuit a run submits is checked at submission,
+whatever `lint` is, and the findings go in `circuit_checks`
+(`lib/circuit_checks.py`), apart from `lint`. On a sheet, the sheet rules of
+the electrical and structural families run on the bytes the export read
+(`verify_circuit`'s rules, less `unresolved_symbol`, which a `not_checked`
+row states instead, and `duplicate_parameter`, which the lint's
+`duplicate-param` reports). On every deck, the deck checks `dangling_node`
+and `floating_net` run on the staged deck and its staged includes, read by the
+run's own reader (a QSPICE or Xyce deck as LTspice reads one). A finding is
+the shared finding shape plus `circuit`: a sheet finding is at its
+coordinates; a deck finding of a netlist at the source's line; a deck finding
+of a sheet's export at the pin of the card it names on the node, with
+`pins`, `card` and `export_line` in its evidence (at the file, with the card's
+reference in `refs`, when no pin of the sheet is on the node). A
+`dangling_node` whose pins are all open pins a sheet finding names is the same
+fact and is left out. A case whose deck changes an instance's model token or an
+include card, and every `pdk_native` case, is checked on its own; a finding
+only it has names it in `evidence.cases`. `suppress` drops a rule of either
+kind. The checks never stop a run. What a check could not read is a
+`not_checked` row `{circuit, check, reason, detail, remedy?, parts?,
+symbols?, subcircuits?}`:
+
+| check | reason | when |
+|-|-|-|
+| `sheet_rules` | `symbol_not_found` | the session's symbol library has no symbol of a part, so the rules read nothing of its pins |
+| `sheet_rules` | `sheet_unreadable` | the sheet could not be read; the deck checks still run |
+| `sheet_rules` | `block_sheets_not_checked` | a hierarchical block's own sheet is not read; the export holds its contents |
+| `deck_checks` | `export_failed`, `staging_failed` | no deck was staged; the circuit's failure row says why |
+| `deck_checks` | `read_as_ltspice` | a QSPICE or Xyce run, whose reading is not recorded |
+| `deck_checks` | `subcircuit_not_read` | an instance calls a subcircuit defined in no file the check read; no floating net is reported through it |
+| `circuit_checks` | `check_failed` | a check raised: the row gives the error, the server logs a `circuit_check_failed` event, and the run goes on |
+| `circuit_checks` | `not_recorded` | a job recorded before runs checked their circuits, or a circuit such a job did not stage |
+
+The findings and rows are stored on the job's source record (or on the job,
+for a circuit that failed before staging), so every delivery (`wait`,
+`status`, a replay) sends them, and a resume copies them.
 
 `steps` says how a stepped case's results are stepped: `{count, parameters}`,
 the number of steps its raw's first plot holds and the names of the stepped
@@ -1463,7 +1507,8 @@ the same excerpt. `count` is the number of failures merged, and `case_ids`
 lists at most 10 of their case ids.
 
 Output: `job_id, request_id, control_token, job_type, status,
-analysis_status, simulator, simulator_notes?, dialect, outcome, source[],
+analysis_status, simulator, simulator_notes?, dialect, outcome,
+circuit_checks?, source[],
 completeness, progress, lint
 findings (per circuit), runs (a page of RunRecords), analysis?, failures[],
 observations[], artifacts[], hint, cut?`. `simulator` is the selector the job
@@ -2615,6 +2660,17 @@ move the part or the item its text crosses. `wire_through_symbol` and `text_in_s
 what a part draws, not its box, so a wire or a text anchor in the empty corner
 beside an amplifier's triangle is not in the part.
 
+The `quality` check of a sheet whose export ran also runs the deck checks
+on the export, placed on the sheet as a run places them (§3.1, "What a run
+checks"), and a sheet finding's evidence carries the rule's facts (`pin`,
+`label`, `node`, `pins`, ...). The check reads the one file: a subcircuit
+defined only in an include, or whose body holds a card no rule can read, is
+stated as a `subcircuit_not_read` observation, and no floating net is
+reported through it, where a run reads the staged include. On a netlist it
+is at the line that calls it; on a sheet it is on the sheet, with the
+calling reference in `evidence.refs` and the export's line in
+`evidence.export_line`.
+
 Findings are sent whole when the reply fits the target, however many a rule
 has; the check returns every finding, in the order the checks found them,
 and that order is their identity. A reply over the target is presented as
@@ -3071,6 +3127,8 @@ Each lint rule has a `rule_id` and a disposition, `blocking` or `warning`,
 which its findings report as `severity` (`error` or `warning`).
 Only rules for deterministic failures recorded from real simulator runs block.
 Suppression is per call, and `linter_version` is reported in provenance.
+A run's `circuit_checks` (§3.1) are not lint: they never block, and `lint`
+does not change them.
 
 | rule | disposition | condition |
 |-|-|-|

@@ -539,6 +539,28 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         for path, bound in (
             ("source", "one per circuit the request names"),
             ("lint", "one per circuit the request names"),
+            (
+                "circuit_checks.not_checked",
+                "one per circuit the request names and reason a check did not run "
+                "(circuit_checks.run_checks: at most six)",
+            ),
+            ("circuit_checks.not_checked[].parts", "one per part of the circuit's sheet"),
+            (
+                "circuit_checks.not_checked[].subcircuits",
+                "one per subcircuit the circuit's deck calls",
+            ),
+            (
+                "circuit_checks.not_checked[].symbols",
+                "one per symbol the circuit's sheet places",
+            ),
+            (
+                "circuit_checks.not_checked[].symbols[].parts",
+                "one per part of the circuit's sheet",
+            ),
+            (
+                "circuit_checks.findings[].evidence.cases",
+                "one per case of the circuit, given only when a finding holds in some",
+            ),
             ("artifacts", "one per artifact the job recorded beside its runs"),
             ("simulator_notes", "one per code of job_simulator.NOTE_CODES (3)"),
         )

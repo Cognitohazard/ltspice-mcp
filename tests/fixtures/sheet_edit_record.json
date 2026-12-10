@@ -3939,6 +3939,15 @@
    "tests/test_inspect_tools.py::TestAReadDuringAnEdit::test_a_component_listing_shows_the_file"
   ]
  },
+ "c27772eb89e4246c": {
+  "answer": {
+   "reply": "66e48d17e7eb0dff",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_run_checks.py::test_edit_schematic_s_sheet_rules_find_what_the_run_finds"
+  ]
+ },
  "c2a8bb886f3875d5": {
   "answer": {
    "reply": "51948b9c68ebc7fd",
