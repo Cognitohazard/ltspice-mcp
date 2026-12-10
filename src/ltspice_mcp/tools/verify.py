@@ -93,14 +93,13 @@ from ltspice_mcp.lib import (
     capabilities,
 )
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.circuit_checks import RULES_OF_CHECK as _RULES_OF_CHECK
+from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import (
-    OPEN_PIN_RULES,
     export_findings,
     netlist_findings,
     sheet_findings_of,
 )
-from ltspice_mcp.lib.circuit_checks import RULES_OF_CHECK as _RULES_OF_CHECK
-from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
 from ltspice_mcp.lib.circuit_checks import symbol_findings as _symbol_findings
@@ -1218,9 +1217,6 @@ def _analyze_scene(
     pay for any.
     """
     wanted = {rule for check in checks for rule in _RULES_OF_CHECK.get(check, ())}
-    if "quality" in checks and "export" in checks:
-        # The export's deck checks leave out a dangling node an open pin names.
-        wanted |= OPEN_PIN_RULES
     read = sheet_findings_of(
         asc_path.read_bytes(), asc_path, state.symbols.for_sheet(asc_path), wanted
     )

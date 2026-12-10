@@ -931,6 +931,24 @@ async def test_verify_circuit_finds_the_run_s_deck_findings_on_the_sheet(ldo_ope
     assert theirs == ours
 
 
+@pytest.mark.parametrize("checks", [["quality", "export"], ["layout", "quality", "export"]])
+async def test_verify_circuit_names_an_open_pin_whichever_checks_are_asked(
+    ldo_open, checks: list[str]
+):
+    """A dangling node is left out only for an open-pin finding the same
+    reply carries: without ``layout``, which reports open pins, the export's
+    dangling node names Resr's open pin 1."""
+    state, sheet = ldo_open
+    verified = await dispatched(state, "verify_circuit", path=str(sheet), checks=checks)
+    named = [
+        f["rule_id"]
+        for f in verified["findings"]
+        if (f["rule_id"] == "floating_pin" and f["subject"] == "Resr")
+        or (f["rule_id"] == "dangling_node" and "Resr.1" in f["evidence"].get("pins", []))
+    ]
+    assert named == (["floating_pin"] if "layout" in checks else ["dangling_node"])
+
+
 async def test_verify_circuit_places_a_subcircuit_not_read_on_the_sheet_by_its_caller(ldo_open):
     """The export's line is no line of the sheet: the finding is on the
     sheet, names the card that calls the subcircuit, and gives the export's
