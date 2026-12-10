@@ -76,7 +76,7 @@ def work_dir() -> Iterator[Path]:
 
 @pytest.fixture
 def sheet(work_dir: Path) -> Path:
-    """Sheet B with the benchmark's symbols beside it."""
+    """The labelled RLC line of the benchmark, with its symbols beside it."""
     for name in SYMBOLS:
         shutil.copyfile(BENCHMARK / f"{name}.asy", work_dir / f"{name}.asy")
     shutil.copyfile(BENCHMARK / SHEET, work_dir / SHEET)
@@ -1017,7 +1017,7 @@ def test_only_the_query_models_and_the_page_opener_name_a_cursor_or_a_budget():
         for scope in scopes
         if scope not in ("<module>", "InspectInput") and not scope.endswith("Query")
     }
-    assert len(others) <= 1, sorted(others)
+    assert others <= {"_answer_batch"}, sorted(others)
 
 
 async def test_sixty_four_net_queries_size_the_reply_about_once_per_list(

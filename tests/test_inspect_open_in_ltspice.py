@@ -441,6 +441,26 @@ async def test_a_page_of_the_list_asked_after_a_document_opened_says_the_list_ch
     assert forged["error"]["code"] == "invalid_cursor"
 
 
+async def test_a_page_of_the_list_asked_after_a_listed_sheet_changed_names_it(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path
+):
+    """Each listed sheet the rows were read against is stamped: a page after
+    one of them changed says so, though LTspice lists the same documents."""
+    world = tmp_path / "world.json"
+    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(120)}
+    designs[str(asc_file)] = as_ltspice_reads(asc_file)
+    put_windows(asc_state, world, [a_window(designs)])
+    first = await ask(asc_state, budget=_SMALL)
+    assert "next_cursor" in first
+
+    with asc_file.open("ab") as file:
+        file.write(lines(wires(2000, 1)).encode("ascii"))
+    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
+
+    assert later["ok"] is True, later
+    assert later["source_changed"]["changed"] == [str(asc_file)]
+
+
 async def test_capabilities_say_whether_ltspice_is_started_on_request(
     asc_state: SessionState, tmp_path: Path
 ):

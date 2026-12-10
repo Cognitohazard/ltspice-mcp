@@ -1169,7 +1169,7 @@ class ApiMethodsMixin(ABC):
 
     @catalogued
     def inspect(self, *, raw_page: bool = False, **arguments: Any) -> dict[str, Any]:
-        """Run batched read queries, collecting every per-query cursor."""
+        """Run batched read queries, each computed once and returned whole."""
         return self._dispatch(
             "inspect",
             inspect_tools.InspectInput,

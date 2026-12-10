@@ -6,3 +6,5 @@ left out. A reply over its target names, in its `budget_not_met`
 observation, every list it cut, and for a guide section or a symbol at every
 rotation, the `heading` or `rotation` that reads less; a receipt's names the
 cut of its attached analysis too.
+A hierarchy row at the top level now carries `"instance": []`, the path that
+names it, as a nested row carries its own.

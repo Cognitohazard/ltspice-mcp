@@ -2099,14 +2099,15 @@ def _search_libs(lib_paths: list[Path], query: str) -> list[dict[str, Any]]:
     return rank_models((parse_library_file_cached(lib) for lib in lib_paths), query)
 
 
-def _search_simulator_libraries(libraries: LibraryManager, query: str) -> tuple[list[dict], str]:
+def _search_simulator_libraries(
+    libraries: LibraryManager, query: str
+) -> tuple[list[dict], list[str]]:
     """Fuzzy-match ``query`` across the detected simulators' own libraries.
 
-    Returns the rows and a digest of the revisions of the files searched,
-    hashed here in the worker because a full install is thousands of files.
-    """
+    Returns the rows and every file searched, so a page of the answer sees a
+    library that changed, a row's or not."""
     rows, revisions = libraries.search(query)
-    return rows, canonical_hash(revisions)
+    return rows, [path for path, _stamp in revisions]
 
 
 async def _admit_libs(libs: list[str], state: SessionState) -> list[Path]:
@@ -2118,6 +2119,7 @@ async def _admit_libs(libs: list[str], state: SessionState) -> list[Path]:
 
 async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
     sources: list[Path] | None = None
+    searched: list[str] = []
     if q.mode == "enumerate":
         sources = await _admit_libs(q.libs or [], state)
         try:
@@ -2143,7 +2145,7 @@ async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
             # rows reads back through 'libs'. Offloaded because the first search
             # parses the whole install.
             try:
-                rows, _revision = await asyncio.to_thread(
+                rows, searched = await asyncio.to_thread(
                     _search_simulator_libraries, state.libraries, q.query
                 )
             except Exception as exc:
@@ -2159,11 +2161,9 @@ async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
             "returned": page["returned"],
         },
         "page": _page_meta(page, "results"),
-        # The files read: the libraries named, or, for a search of the
-        # simulators' own libraries, each library a row came from.
-        "_source": [str(lib) for lib in sources]
-        if sources is not None
-        else sorted({str(row["source_path"]) for row in rows}),
+        # The files read: the libraries named, or every library of the
+        # simulators' own that the search read.
+        "_source": [str(lib) for lib in sources] if sources is not None else searched,
     }
 
 
@@ -2374,6 +2374,8 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
     if q.path is not None:
         return await _window_difference_page(q, safe_path(q.path, state), state)
 
+    files_read: list[str] = []
+
     def read() -> tuple[int, dict[str, Any], list[dict[str, Any]]]:
         # Where the sandbox admits each document, decided once: it says which
         # copies a window is asked for and which files are then read.
@@ -2385,7 +2387,13 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
 
         count, designs = state.open_windows.designs(is_readable_sheet)
         page = _whole(designs)
-        return count, page, [_design_row(d, admitted[d.path]) for d in page["items"]]
+        rows = [_design_row(d, admitted[d.path]) for d in page["items"]]
+        files_read.extend(
+            str(admitted[d.path])
+            for d, row in zip(page["items"], rows, strict=True)
+            if "sha256" in row
+        )
+        return count, page, rows
 
     try:
         count, page, rows = await asyncio.to_thread(read)
@@ -2402,8 +2410,20 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
     if hints:
         data["hint"] = " ".join(hints)
     # The documents listed, which a page of a stored listing asks LTspice for again.
-    listing = sorted([row["pid"], row["path"], row["version"]] for row in rows)
-    return {"data": data, "page": _page_meta(page, "designs"), "_window": {"listing": listing}}
+    listing = _listing_digest([row["pid"], row["path"], row["version"]] for row in rows)
+    return {
+        "data": data,
+        "page": _page_meta(page, "designs"),
+        "_window": {"listing": listing},
+        # The files the rows were read against, so a page sees one that changed.
+        "_source": files_read,
+    }
+
+
+def _listing_digest(listed: Iterable[Sequence[Any]]) -> str:
+    """One digest of the documents LTspice lists, by pid, path and version:
+    what a stored listing keeps of them, whatever their number."""
+    return canonical_hash(sorted([*entry] for entry in listed))
 
 
 def _held_by(holding: Sequence[OpenSheet]) -> str:
@@ -3715,8 +3735,10 @@ def _cut_sentences(
         # A lever the query already pulled is no way to ask for less.
         if kind == "components" and asked.get("detail") != "full":
             narrower = _NARROWER_COMPONENT_LIST
-        if (kind == "open_in_ltspice" and asked.get("path") is not None) or (
-            kind == "simulator_docs" and asked.get("name") is not None
+        if (
+            (kind == "open_in_ltspice" and asked.get("path") is not None)
+            or (kind == "simulator_docs" and asked.get("name") is not None)
+            or (kind == "reference" and asked.get("query") is None)
         ):
             narrower = None
         if narrower:
@@ -3847,8 +3869,11 @@ def _as_asked(raw: Any) -> dict[str, Any]:
 
 def _question(query: Query) -> dict[str, Any]:
     """What a stored answer was computed for: the query's fields as given,
-    without the cursor and the limit, which say only how much of it to send."""
-    return query.model_dump(mode="json", exclude_defaults=True, exclude={"cursor", "limit"}) | {
+    without the cursor, and without a results view's limit, which says only
+    how many rows a reply sends. A lookup's limit is how many matches the
+    answer holds, so it stays."""
+    left_out = {"cursor", "limit"} if isinstance(query, ResultsQuery) else {"cursor"}
+    return query.model_dump(mode="json", exclude_defaults=True, exclude=left_out) | {
         "kind": query.kind
     }
 
@@ -3864,7 +3889,7 @@ def _cursor_asks_the_stored_question(
     query: Query, stored: StoredAnswer, state: SessionState
 ) -> None:
     """Refuse a page asked by a query other than the one whose answer is
-    stored: its kind, and every field but the cursor and the limit, must be
+    stored: its kind, and every field of its question (``_question``) must be
     the stored query's, its path the same file however spelled. Blocking."""
     again = "Send the query that gave the cursor, or this one without a cursor."
     asked = _question(query)
@@ -3909,7 +3934,7 @@ def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceChec
     try:
         if "listing" in window:
             _count, designs = windows.designs()
-            now = sorted([design.pid, design.path, design.version] for design in designs)
+            now = _listing_digest([design.pid, design.path, design.version] for design in designs)
             if now == window["listing"]:
                 return SourceCheck()
             return SourceCheck(
@@ -4054,7 +4079,12 @@ async def _fresh_answer(
         snapshot = {
             "path": None if resolved is None else str(resolved),
             "query": _question(query),
-            "source": {"files": files, **({"window": window} if window else {})},
+            # What the answer was read from, kept small: the files are in its
+            # stamps, which no reply sends.
+            "source": {
+                **({"sha256": data["sha256"]} if isinstance(data.get("sha256"), str) else {}),
+                **({"window": window} if window else {}),
+            },
         }
         caps: dict[str, int] = {}
         if not automatic:
@@ -4150,18 +4180,24 @@ async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, An
     finally:
         _WINDOWS.reset(windows)
         _SHEETS_READ.reset(sheets)
-    reply = reply_payload(inspect_envelope(entries))
-    shown = await asyncio.to_thread(
-        present_many,
-        reply,
-        answers,
-        target=target,
-        store=state.store,
-        ttl_hours=state.config.result_set_ttl_hours,
-        max_stored_mb=state.config.max_stored_answers_mb,
-        over=_over_target(queries),
-    )
-    return _without_entry_readings(shown.reply)
+
+    def presented() -> dict[str, Any]:
+        # Off the loop: the reply rule walks every complete answer, up to a
+        # results view's bound of rows, before the presenter sizes it.
+        shown = present_many(
+            reply_payload(inspect_envelope(entries)),
+            answers,
+            target=target,
+            store=state.store,
+            ttl_hours=state.config.result_set_ttl_hours,
+            max_stored_mb=state.config.max_stored_answers_mb,
+            over=_over_target(queries),
+        )
+        return _without_entry_readings(shown.reply)
+
+    # The thread runs in a copy of this context, so the reply rule sees the
+    # tool replying and the files the call read.
+    return await asyncio.to_thread(presented)
 
 
 def _without_entry_readings(reply: dict[str, Any]) -> dict[str, Any]:

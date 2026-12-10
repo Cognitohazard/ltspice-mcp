@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import sys
 import typing
@@ -1130,6 +1131,41 @@ async def test_model_search_without_libs_says_a_library_changed_under_a_page(
     assert res["source_changed"]["changed"] == [str(shipped)]
 
 
+async def test_model_search_without_libs_says_a_library_without_a_match_changed(
+    simulator_library: Path, library_state: SessionState
+):
+    """Every library the search read is stamped, not only those a row came
+    from: one that gains a match changes the answer as much as one that
+    loses one."""
+    shipped = simulator_library / "cmp" / "standard.bjt"
+    await asyncio.to_thread(shipped.write_text, _many_models("2N3"))
+    query = {"kind": "model", "mode": "search", "query": "2N3"}
+    (first,) = await _run(library_state, [query], budget=_SMALL)
+    cursor = first.get("next_cursor")
+    assert cursor is not None
+    other = simulator_library / "sub" / "LT1001.sub"
+    assert str(other) not in {row["source_path"] for row in first["data"]["results"]}
+
+    await asyncio.to_thread(other.write_text, ".model 2N3999 NPN(BF=1)\n")
+
+    (res,) = await _run(library_state, [{**query, "cursor": cursor}], budget=_SMALL)
+    assert res["ok"] is True, res
+    assert res["source_changed"]["changed"] == [str(other)]
+
+
+async def test_a_stored_answer_sends_no_list_of_the_files_it_was_read_from(
+    simulator_library: Path, library_state: SessionState
+):
+    """The files are stamped in the stored answer, which no reply sends; its
+    snapshot stays the same size however many libraries a search read."""
+    shipped = simulator_library / "cmp" / "standard.bjt"
+    await asyncio.to_thread(shipped.write_text, _many_models("2N3"))
+    query = {"kind": "model", "mode": "search", "query": "2N3"}
+    (first,) = await _run(library_state, [query], budget=_SMALL)
+    assert "source" not in first["stored_answer"]["snapshot"]
+    assert "LT1001" not in json.dumps(first["stored_answer"])
+
+
 async def test_model_search_without_libs_or_a_simulator_finds_nothing(
     state_no_sim: SessionState,
 ):
@@ -1429,6 +1465,32 @@ async def test_reference_limit_bounds_the_matches_and_reports_the_rest(
     assert data["returned"] == 2 == len(data["matches"])
     assert data["total_matches"] > 2
     assert "limit" in data["hint"]
+
+
+async def test_a_cut_reference_contents_listing_names_no_lever_it_lacks(cap_state: SessionState):
+    """A contents listing has no query and its limit takes nothing, so a cut
+    of it names neither."""
+    (res,) = await _run(cap_state, [{"kind": "reference"}], budget=_SMALL)
+    assert "cut" in res, res
+    assert "limit" not in res["data"]["hint"]
+    assert "narrower query" not in res["data"]["hint"]
+
+
+async def test_a_reference_cursor_is_refused_by_a_lookup_with_another_limit(
+    cap_state: SessionState,
+):
+    """A lookup's limit is how many matches its answer holds: a cursor into
+    the answer of one limit reads no page of another."""
+    query = {"kind": "reference", "query": "signal name", "limit": 30}
+    (first,) = await _run(cap_state, [query], budget=_SMALL)
+    cursor = first.get("next_cursor")
+    assert cursor is not None
+
+    (other,) = await _run(cap_state, [{**query, "limit": 3, "cursor": cursor}], budget=_SMALL)
+
+    assert other["ok"] is False
+    assert other["error"]["code"] == "invalid_cursor"
+    assert "limit 30" in other["error"]["message"]
 
 
 async def test_reference_lists_run_code_only_on_a_session_that_serves_it(
