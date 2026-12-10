@@ -481,9 +481,11 @@ async def test_a_block_s_own_sheet_is_stated_not_checked(
 async def test_a_sheet_the_rules_cannot_read_still_has_its_deck_checked(
     config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """The scene reader refuses only bytes that are not text; the run then
-    says the sheet rules did not run, and still checks the export, whose
-    findings are placed by the export's line and the card's reference."""
+    """A guard: no real bytes are known that the sheet reader refuses
+    (``decode_circuit_bytes`` replaces what it cannot decode, and every line
+    reads as something), so the reader is made to raise. The run then says
+    the sheet rules did not run, and still checks the export, whose findings
+    are placed by the export's line and the card's reference."""
     fake_simulator(monkeypatch)
     state = _state(config)
     sheet = project_dir / "broken.asc"
@@ -642,6 +644,58 @@ async def test_a_check_that_raises_is_stated_and_the_run_goes_on(
     }
 
 
+@pytest.mark.parametrize("lint", ["block", "warn"], ids=["lint_blocked", "runs"])
+async def test_the_receipt_is_what_it_was_plus_circuit_checks(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch, lint: str
+):
+    """The same request, once with the checks and once with checks that find
+    nothing (what a receipt was before runs checked their circuits): the
+    replies differ only in ``circuit_checks``. On the deck lint blocks, the
+    ``lint`` field is the same."""
+    from ltspice_mcp.tools import experiments
+
+    fake_simulator(monkeypatch)
+    deck = project_dir / "blocked.cir"
+    deck.write_text(
+        _DANGLING.replace(".op\n", ".param temp=50\n.step param temp list 0 50\n.op\n"),
+        encoding="utf-8",
+    )
+    checked = await _run(_state(config), deck, lint=lint, request_id="as-before")
+    assert checked["circuit_checks"]["findings"]
+    shutil.rmtree(config.working_dir / ".ltspice-mcp")
+    monkeypatch.setattr(experiments, "run_checks", lambda **_: circuit_checks.CircuitChecks())
+    before = await _run(_state(config), deck, lint=lint, request_id="as-before")
+    assert "circuit_checks" not in before
+    checked, before = _job_named_alike(checked), _job_named_alike(before)
+    assert {k: v for k, v in checked.items() if k != "circuit_checks"} == before
+    assert checked["lint"] == before["lint"]
+
+
+def _job_named_alike(reply: dict[str, Any]) -> dict[str, Any]:
+    """``reply`` with its job id, which each job draws anew, as one name."""
+    return json.loads(json.dumps(reply).replace(reply["job_id"], "exp_job"))
+
+
+async def test_a_subcircuit_ngspice_reads_from_its_first_definition_grounds_the_net(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The deck defines s twice: first tying its port to ground through a
+    resistor, then only through a capacitor. ngspice keeps the first, so a
+    run on ngspice reports no floating net."""
+    fake_simulator(monkeypatch)
+    state = _state(config)
+    deck = project_dir / "twice.cir"
+    deck.write_text(
+        "* twice\nC1 a 0 1n\nR2 a b 1k\nX1 b s\n.subckt s p\nR1 p 0 1k\n.ends\n"
+        ".subckt s p\nC9 p 0 1n\n.ends\n.op\n.end\n",
+        encoding="utf-8",
+    )
+    data = await _run(state, deck, lint="warn")
+    assert data["runs"]["items"][0]["status"] == "produced"
+    rules = {f["rule_id"] for f in data.get("circuit_checks", {}).get("findings", [])}
+    assert "floating_net" not in rules
+
+
 # ---------------------------------------------------------------------------
 # What a request changes, and what it does not
 # ---------------------------------------------------------------------------
@@ -661,9 +715,9 @@ async def test_each_finding_names_its_circuit_in_request_order(
     second = await _run(
         state, {"path": str(open_), "id": "open"}, {"path": str(clean), "id": "clean"}
     )
-    # The deck findings read the stand-in exports, so only the sheet's are held.
     for data in (first, second):
         assert {row["circuit"] for row in _sheet_rows(data)} == {"open"}
+        assert {row["circuit"] for row in data["circuit_checks"]["findings"]} == {"open"}
         assert "not_checked" not in data["circuit_checks"]
     assert _sheet_rows(first) == _sheet_rows(second)
 
