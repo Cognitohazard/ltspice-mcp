@@ -151,7 +151,8 @@ async def test_a_sheet_export_hands_on_the_bytes_it_read_even_when_it_fails(
     sheet = _schematic(project_dir)
     install_fixed_exporter(state_no_sim, _EXPORT)
     exported = await resolve_runnable_netlist(sheet, state_no_sim)
-    assert exported.sheet == b"Version 4\n"
+    # The file's own bytes: the sheet was written in text mode, CRLF on Windows.
+    assert exported.sheet == sheet.read_bytes()
 
     class Refusing:
         @classmethod
@@ -160,6 +161,6 @@ async def test_a_sheet_export_hands_on_the_bytes_it_read_even_when_it_fails(
 
     state_no_sim.available_simulators["ltspice"] = Refusing
     failed = await resolve_runnable_netlist(sheet, state_no_sim)
-    assert failed.sheet == b"Version 4\n"
+    assert failed.sheet == sheet.read_bytes()
     with pytest.raises(SimulationError, match=r"Auto-exporting amp\.asc to a netlist failed"):
         _ = failed.path
