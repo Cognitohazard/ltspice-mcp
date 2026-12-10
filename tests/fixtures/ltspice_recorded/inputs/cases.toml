@@ -770,6 +770,87 @@ model = [
 inputs = ["deck/lib_section.cir", "deck/include_relative.cir"]
 extra = ["deck/corners.lib", "deck/models.inc"]
 
+[behaviour.bare-library-name]
+summary = "Where a build looks for a library that .lib or .include names with no folder: beside the deck, in its own lib/sub and lib/cmp, which of those comes first, from an included file in another folder, and how a sheet's export names the library of a part from lib/sub."
+model = [
+    "lib/deck_staging.py",
+    "lib/deck_staging.py:resolve_reference",
+    "lib/simulator.py",
+    "lib/simulator.py:simulator_library_roots",
+]
+# Each deck's "Files loaded" lines say which file the build read. The op-amp
+# decks follow a 1 V input: v(out) is 1 with the build's UniversalOpAmp2.lib,
+# 2 with the stand-in beside the deck and 4 with the one beside the included
+# file. The probe decks name a library of a made-up name that the case puts in
+# both lib/sub (gain 3) and lib/cmp (gain 5) of the build's own library for
+# the time of the case. The sheet places the library op-amp, whose symbol
+# names UniversalOpAmp2.lib as its model file, and is exported.
+inputs = [
+    "libsearch/lib_sub.cir",
+    "libsearch/include_sub.cir",
+    "libsearch/lib_cmp.cir",
+    "libsearch/include_cmp.cir",
+    "libsearch/lib_folder_spelled.cir",
+    "libsearch/include_folder_spelled.cir",
+    "libsearch/lib_missing.cir",
+    "libsearch/include_missing.cir",
+    "libsearch/lib_other_case.cir",
+    "libsearch/include_other_case.cir",
+    "libsearch/opamp_sheet.asc",
+]
+
+# A bare library name: a copy beside the deck; an included file in another
+# folder that names it, with copies beside neither file, beside the included
+# file, beside the deck, or beside both; and a made-up name in both lib/sub
+# and lib/cmp.
+[[case]]
+id = "libsearch/lib_beside"
+behaviour = "bare-library-name"
+source = "libsearch/lib_beside.cir"
+extra = ["libsearch/UniversalOpAmp2.lib"]
+
+[[case]]
+id = "libsearch/include_beside"
+behaviour = "bare-library-name"
+source = "libsearch/include_beside.cir"
+extra = ["libsearch/UniversalOpAmp2.lib"]
+
+[[case]]
+id = "libsearch/nested_bare"
+behaviour = "bare-library-name"
+source = "libsearch/nested_bare.cir"
+extra = ["libsearch/nested/wrapper.lib"]
+
+[[case]]
+id = "libsearch/nested_bare_beside_included"
+behaviour = "bare-library-name"
+source = "libsearch/nested_bare.cir"
+extra = ["libsearch/nested/wrapper.lib", "libsearch/nested/UniversalOpAmp2.lib"]
+
+[[case]]
+id = "libsearch/nested_bare_beside_deck"
+behaviour = "bare-library-name"
+source = "libsearch/nested_bare.cir"
+extra = ["libsearch/nested/wrapper.lib", "libsearch/UniversalOpAmp2.lib"]
+
+[[case]]
+id = "libsearch/nested_bare_beside_both"
+behaviour = "bare-library-name"
+source = "libsearch/nested_bare.cir"
+extra = ["libsearch/nested/wrapper.lib", "libsearch/nested/UniversalOpAmp2.lib", "libsearch/UniversalOpAmp2.lib"]
+
+[[case]]
+id = "libsearch/lib_sub_and_cmp"
+behaviour = "bare-library-name"
+source = "libsearch/lib_sub_and_cmp.cir"
+library = { "sub/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_sub.lib", "cmp/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_cmp.lib" }
+
+[[case]]
+id = "libsearch/include_sub_and_cmp"
+behaviour = "bare-library-name"
+source = "libsearch/include_sub_and_cmp.cir"
+library = { "sub/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_sub.lib", "cmp/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_cmp.lib" }
+
 [behaviour.include-end]
 summary = "What an included file's .end ends: whether a card after it in the file is read, whether the deck's own cards after the .include line are, and whether the file's first line is a card or a title."
 model = [

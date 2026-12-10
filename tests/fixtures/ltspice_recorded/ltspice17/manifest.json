@@ -12584,6 +12584,605 @@
         ".net"
       ]
     },
+    "libsearch/include_beside": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_beside.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "libsearch/include_beside.cir": "a250ef9ca3032cfd13188ecd584c0be3f5a8175514694fac561c651a8a175ca7"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_beside.log": {
+          "bytes": 1151,
+          "sha256": "5e201bdce7669105a553e913f21e1ef79bfc98914383f8f29ed41df889e69e74"
+        },
+        "libsearch/include_beside.raw": {
+          "bytes": 1200,
+          "sha256": "0ff8a0c70e628a2e39277c248ce259bf9f652b7924a01e73dab96876b26f22e1"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/include_cmp": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "libsearch/include_cmp.cir": "361c3e8f3370d01685292d45861f53b379fc0332230879d9d358810fa2d391db"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_cmp.log": {
+          "bytes": 112,
+          "sha256": "aa17b60479c72a223f0bc771576ed6a927471674c41fa01d7051680ba1f6a8c8"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "libsearch/include_folder_spelled": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_folder_spelled.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "libsearch/include_folder_spelled.cir": "bed96268a0368f7b9655f4096cb63bed34c0372fe7a66df406abf754d8150f12"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_folder_spelled.log": {
+          "bytes": 134,
+          "sha256": "dbb6f01801cda948d83be7bac472d9f48ece4ed30c4e5cea788df8079e280d84"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "libsearch/include_missing": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_missing.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "libsearch/include_missing.cir": "f5b874b3f4c1e6ae946aa4761a310dc9b9ba8d9cca51ad157f524446e9f4a481"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_missing.log": {
+          "bytes": 122,
+          "sha256": "e08aa677966b58ef1c39aaef8edb4ae31190c2bbd68f484ff70702270237b1a4"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "libsearch/include_other_case": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_other_case.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/include_other_case.cir": "b24d9c82f87ac2ed4b3c0b1a36cff9b53ee6e0f5b54e0c46a7d8a3ea0f978550"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_other_case.log": {
+          "bytes": 1146,
+          "sha256": "c28e8f0908ee89fb9a3879a76e1cdef76c93334ef99d5cb53da152bd2d7caead"
+        },
+        "libsearch/include_other_case.raw": {
+          "bytes": 1190,
+          "sha256": "c0611a12e60825b5d182268c73aa37fe7e24ac91fe53413599d0289aafa1f6b4"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/include_sub": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/include_sub.cir": "d8721ce56a4517849ba2ec2670a43b92b794782baa6add53b82b1675ee286f91"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/include_sub.log": {
+          "bytes": 1139,
+          "sha256": "232e80ed0e3292d4507ef245e50a08a2921c16e69c5c594b6c3dd2522943c2ea"
+        },
+        "libsearch/include_sub.raw": {
+          "bytes": 1176,
+          "sha256": "7a6a90ee1f627b06a5bd3ca44aef64680c3398515bc2d2691501ebe3733f7e26"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/include_sub_and_cmp": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_sub_and_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/include_sub_and_cmp.cir": "134aed09428aa4f1f6401eda985ef4a718a2555896a91841e3b9e93d78e1e300",
+        "libsearch/probe_cmp.lib": "d5ff9422a16e32032e0d768ec538859cb43c6b4b3d6f372a7ba65fb33121467d",
+        "libsearch/probe_sub.lib": "506f4bbedf27726b9f964c859eada92e8364f6438eaf4b48be7c9b154e32d204"
+      },
+      "kind": "run",
+      "library": {
+        "cmp/ltspice_mcp_lookup_probe.lib": "libsearch/probe_cmp.lib",
+        "sub/ltspice_mcp_lookup_probe.lib": "libsearch/probe_sub.lib"
+      },
+      "outputs": {
+        "libsearch/include_sub_and_cmp.log": {
+          "bytes": 537,
+          "sha256": "e59a5885e1c214d3c258a39a375150453d640826267eb28bd14e44c695468ab1"
+        },
+        "libsearch/include_sub_and_cmp.raw": {
+          "bytes": 846,
+          "sha256": "0c541c27ea32ad435b7087f4e9e61f3e33ca680e423cb3e51476814f3ecfb2b7"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/lib_beside": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_beside.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "libsearch/lib_beside.cir": "4ba6d511ba8756cfec4da665b578a33cd6375c7078756c8c77fa26ba56afac2e"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_beside.log": {
+          "bytes": 1147,
+          "sha256": "1767c0680e3939d798fefb7b6243d56da3e598b1b04d767f1afad0a8f0930ea9"
+        },
+        "libsearch/lib_beside.raw": {
+          "bytes": 1192,
+          "sha256": "81377f3e44bfeb56774d94c1ff6d87124fb29782acf24ee6b4edb5334e6d9bd8"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/lib_cmp": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/lib_cmp.cir": "56bca78b6cb9d59a99a37c979a632649014851b4808168f825a6dd89cd45fbaf"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_cmp.log": {
+          "bytes": 906,
+          "sha256": "c2dbea6033ef9ee5c6dc44f158cae48a38d2397c3cd0968d2d2ac297839d4a09"
+        },
+        "libsearch/lib_cmp.raw": {
+          "bytes": 902,
+          "sha256": "84093e1b32bd0be501fa75f80c8d9c28f9d6e6c14d9c8d1bcecb8c74ee7b42d1"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/lib_folder_spelled": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_folder_spelled.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "libsearch/lib_folder_spelled.cir": "9e5b8fc9c14d9ffc88f31e2d6e1db9283ab13d7c830cb8fff745e97f226a0a17"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_folder_spelled.log": {
+          "bytes": 134,
+          "sha256": "c35f9b161b6fae0adc5573288acec0446138263f3241fd39501e4fc12937ecfd"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "libsearch/lib_missing": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_missing.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "libsearch/lib_missing.cir": "4740abf325b9d6237589429d0c348f39b5e1ad86b51efb82c7a0b725837cac06"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_missing.log": {
+          "bytes": 122,
+          "sha256": "7d82c66cd754395085081c180b0bd4c4a3db597ebc117c29adf71d7b707e5648"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "libsearch/lib_other_case": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_other_case.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/lib_other_case.cir": "8c4f4214577196102714c2edf5052c5c358e2305bd21f0be547e0f59d8688366"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_other_case.log": {
+          "bytes": 1142,
+          "sha256": "50e8dd92a14f91cd6bead805ccc90f92493521cedcddbedd2b3f7016d405feda"
+        },
+        "libsearch/lib_other_case.raw": {
+          "bytes": 1182,
+          "sha256": "7cfe1f016ce81c5272b53d3fba3d3c02d7ee3a4ff2b191bf8ae7eb7476a342c2"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/lib_sub": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/lib_sub.cir": "a5673cc646d43c5113c0edaec9263d1886ecc24a05008f7316bca729d059d6e8"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/lib_sub.log": {
+          "bytes": 1135,
+          "sha256": "fc06ead082e825ac8ad71dbc3dec717e777b5c9c242580bd6998f2ea023086f2"
+        },
+        "libsearch/lib_sub.raw": {
+          "bytes": 1168,
+          "sha256": "5d4f43b6763e2dc45f963a82783d1b9447344e6afa40793d002830c670744231"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/lib_sub_and_cmp": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/lib_sub_and_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/lib_sub_and_cmp.cir": "ac07b0b0083ae8e62710acbd2d447866e04dc3afd88507817bde9e1792dcda02",
+        "libsearch/probe_cmp.lib": "d5ff9422a16e32032e0d768ec538859cb43c6b4b3d6f372a7ba65fb33121467d",
+        "libsearch/probe_sub.lib": "506f4bbedf27726b9f964c859eada92e8364f6438eaf4b48be7c9b154e32d204"
+      },
+      "kind": "run",
+      "library": {
+        "cmp/ltspice_mcp_lookup_probe.lib": "libsearch/probe_cmp.lib",
+        "sub/ltspice_mcp_lookup_probe.lib": "libsearch/probe_sub.lib"
+      },
+      "outputs": {
+        "libsearch/lib_sub_and_cmp.log": {
+          "bytes": 533,
+          "sha256": "cd88f6bb0abfb259f653b215e3cf701a545524a3e19cdb3e95b9136c0ac9086e"
+        },
+        "libsearch/lib_sub_and_cmp.raw": {
+          "bytes": 838,
+          "sha256": "09cdb8c60f1796f3f9d5305e0e094542d067644191ce043f59aea772d1dece86"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/nested_bare": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_bare.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/nested_bare.log": {
+          "bytes": 1136,
+          "sha256": "5da4e958e4246019b901e2a3828f3ee4091d16cef1132e8f5e1ca0aeb81d5b84"
+        },
+        "libsearch/nested_bare.raw": {
+          "bytes": 1170,
+          "sha256": "c551f35198c049f00e0d629e86a62d8ca1cc1a490729f6b822d2c3bebcc9f9ce"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/nested_bare_beside_both": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_bare_beside_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "libsearch/nested/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
+        "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/nested_bare_beside_both.log": {
+          "bytes": 851,
+          "sha256": "f30fd3d924fb047aca3ddb86f3d812a9d438338b379df8367eb97755c0414f79"
+        },
+        "libsearch/nested_bare_beside_both.raw": {
+          "bytes": 940,
+          "sha256": "bb049ad0e75b93364ea3f6b2ae65113526520d87beb758eea735ee0b3d559004"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/nested_bare_beside_deck": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_bare_beside_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/nested_bare_beside_deck.log": {
+          "bytes": 1136,
+          "sha256": "5da4e958e4246019b901e2a3828f3ee4091d16cef1132e8f5e1ca0aeb81d5b84"
+        },
+        "libsearch/nested_bare_beside_deck.raw": {
+          "bytes": 1170,
+          "sha256": "c551f35198c049f00e0d629e86a62d8ca1cc1a490729f6b822d2c3bebcc9f9ce"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/nested_bare_beside_included": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_bare_beside_included.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/nested/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
+        "libsearch/nested/wrapper.lib": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "libsearch/nested_bare.cir": "98bdb802069ea331d8bbaf9c8a2b78d98f7d072da1d233a04f3c9e3a7efa875c"
+      },
+      "kind": "run",
+      "outputs": {
+        "libsearch/nested_bare_beside_included.log": {
+          "bytes": 851,
+          "sha256": "f30fd3d924fb047aca3ddb86f3d812a9d438338b379df8367eb97755c0414f79"
+        },
+        "libsearch/nested_bare_beside_included.raw": {
+          "bytes": 940,
+          "sha256": "bb049ad0e75b93364ea3f6b2ae65113526520d87beb758eea735ee0b3d559004"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "libsearch/opamp_sheet": {
+      "behaviour": "bare-library-name",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/opamp_sheet.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "libsearch/opamp_sheet.asc": "679a8bd820f0990f546f14082d902add1c33055c4fa4d95c2aaeb753bb0eb437"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "libsearch/opamp_sheet.net": {
+          "bytes": 266,
+          "sha256": "1c66dc6c5067ea269ef543e549af981a76b60924d75025f6640c28bb957208df"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "log/cond_grid_dc_fallback_first": {
       "behaviour": "log-condition-grid",
       "command": [

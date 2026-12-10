@@ -1,0 +1,4 @@
+* stands in for LTspice's UniversalOpAmp2.lib beside the included file: a follower with gain 4
+.subckt level2 1 2 3 4 5
+E1 5 0 1 0 4
+.ends

@@ -379,8 +379,59 @@ class TestCaseList:
         with pytest.raises(recorder.RecorderError, match="cwd is a folder under"):
             recorder.load_cases(inputs)
 
+    def test_a_case_puts_files_in_the_builds_library_for_its_time_only(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """``library`` files are written into the build's own library while the
+        case runs and removed when it ends, also when it fails; a file of that
+        path already there stops the case and is left as it was."""
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+        library = tmp_path / "local" / "LTspice" / "lib"
+        (library / "sub").mkdir(parents=True)
+        (library / "cmp").mkdir()
+        build = recorder.Build(Path("C:/apps/LTspice.exe"), "ltspice26", "current", None)
+        case = CASES.case("libsearch/lib_sub_and_cmp")
+        placed = [
+            library / "sub" / "ltspice_mcp_lookup_probe.lib",
+            library / "cmp" / "ltspice_mcp_lookup_probe.lib",
+        ]
+        with recorder._library_files(build, case, INPUTS):
+            assert [path.read_bytes() for path in placed] == [
+                (INPUTS / "libsearch" / "probe_sub.lib").read_bytes(),
+                (INPUTS / "libsearch" / "probe_cmp.lib").read_bytes(),
+            ]
+        assert not any(path.exists() for path in placed)
+        with (
+            pytest.raises(RuntimeError, match="the case failed"),
+            recorder._library_files(build, case, INPUTS),
+        ):
+            raise RuntimeError("the case failed")
+        assert not any(path.exists() for path in placed)
+        placed[1].write_bytes(b"* the user's own\n")
+        with (
+            pytest.raises(recorder.RecorderError, match="already in the build's library"),
+            recorder._library_files(build, case, INPUTS),
+        ):
+            pass
+        assert placed[1].read_bytes() == b"* the user's own\n"
+        assert not placed[0].exists()
+
+    def test_a_library_file_goes_in_a_folder_of_the_builds_library(self, tmp_path: Path):
+        inputs = tmp_path / "inputs"
+        (inputs / "deck").mkdir(parents=True)
+        (inputs / "deck" / "d.cir").write_text("* d\n.op\n.end\n")
+        (inputs / "deck" / "p.lib").write_text("* p\n")
+        for place in ("p.lib", "../sub/p.lib"):
+            (inputs / recorder.CASES_FILE).write_text(
+                '[behaviour.b]\nsummary = "s"\nmodel = ["lib/format.py"]\n'
+                '[[case]]\nid = "deck/d"\nbehaviour = "b"\nsource = "deck/d.cir"\n'
+                f'library = {{ "{place}" = "deck/p.lib" }}\n'
+            )
+            with pytest.raises(recorder.RecorderError, match="in a folder of the build's library"):
+                recorder.load_cases(inputs)
+
     def test_every_input_file_belongs_to_a_case(self):
-        used = {name for case in CASES.cases for name in case.copies}
+        used = {name for case in CASES.cases for name in [*case.copies, *case.library.values()]}
         present = {
             path.relative_to(INPUTS).as_posix()
             for path in INPUTS.rglob("*")
@@ -475,7 +526,9 @@ class TestCommittedRecordings:
     def test_every_case_was_run_on_the_files_it_copies_now(self, build: str):
         """A file added to a behaviour's extra list is copied into each of its
         cases, so each case is recorded again, not only the one it was added for."""
-        copies = {case.case_id: set(case.copies) for case in CASES.cases}
+        copies = {
+            case.case_id: set(case.copies) | set(case.library.values()) for case in CASES.cases
+        }
         stale = sorted(
             case_id
             for case_id, entry in load_manifest(FIXTURES / build)["cases"].items()

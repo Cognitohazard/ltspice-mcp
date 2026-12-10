@@ -1,0 +1,3 @@
+C:\recording\include_missing.cir(2): File not found.
+.include NoSuchLibrary.lib
+         ^^^^^^^^^^^^^^^^^

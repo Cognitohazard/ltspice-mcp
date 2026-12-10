@@ -1,0 +1,8 @@
+* a bare .lib name of a file in both lib/sub (gain 3) and lib/cmp (gain 5)
+.lib ltspice_mcp_lookup_probe.lib
+V1 in 0 1
+X1 in out lookup_probe
+R1 out 0 1k
+.op
+.meas op vout find V(out)
+.end

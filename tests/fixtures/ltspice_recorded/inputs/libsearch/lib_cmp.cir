@@ -1,0 +1,8 @@
+* a bare .lib name of a file only in the build's lib/cmp
+.lib standard.bjt
+Q1 c b 0 2N3904
+Vb b 0 0.7
+Vc c 0 5
+.op
+.meas op ic find Ic(Q1)
+.end

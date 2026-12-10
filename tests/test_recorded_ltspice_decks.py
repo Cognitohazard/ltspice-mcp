@@ -24,6 +24,7 @@ from ltspice_mcp.lib import deck_prep, montecarlo
 from ltspice_mcp.lib.component_value import apply_value_to_instance
 from ltspice_mcp.lib.connectivity import fold_case
 from ltspice_mcp.lib.deck_staging import (
+    DeckStagingError,
     LibraryReader,
     relative_data_path_established,
     scan_data_references,
@@ -2406,6 +2407,122 @@ def test_ltspice_26_reads_an_included_files_relative_data_path_from_its_folder_a
     assert relative_data_path_established("ltspice", in_deck=True)
 
 
+#: The library each build reads for a ``.lib`` or ``.include`` that names a
+#: file with no folder, by the output it gives (``libsearch/*.cir``): v(out)
+#: of a 1 V input is 1 through the build's own UniversalOpAmp2.lib, 2 through
+#: the stand-in beside the deck and 4 through the one beside the included
+#: file; 3 through the made-up library the case puts in lib/sub and 5 through
+#: the one in lib/cmp; ``None`` when the build reads no file and runs nothing.
+#: The bipolar decks name a file only lib/cmp holds, and give v(out) no value.
+BARE_LIBRARY_READ: dict[str, dict[str, float | None]] = {
+    "current": {
+        "lib_sub": 1.0,
+        "include_sub": 1.0,
+        "lib_beside": 2.0,
+        "include_beside": 2.0,
+        "lib_folder_spelled": None,
+        "include_folder_spelled": None,
+        "lib_missing": None,
+        "include_missing": None,
+        "lib_other_case": 1.0,
+        "include_other_case": 1.0,
+        "lib_sub_and_cmp": 5.0,
+        "include_sub_and_cmp": 5.0,
+        "nested_bare": 1.0,
+        "nested_bare_beside_included": 4.0,
+        "nested_bare_beside_deck": 1.0,
+        "nested_bare_beside_both": 4.0,
+    },
+    "xvii": {
+        "lib_sub": 1.0,
+        "include_sub": 1.0,
+        "lib_beside": 1.0,
+        "include_beside": 1.0,
+        "lib_folder_spelled": None,
+        "include_folder_spelled": None,
+        "lib_missing": None,
+        "include_missing": None,
+        "lib_other_case": 1.0,
+        "include_other_case": 1.0,
+        "lib_sub_and_cmp": 5.0,
+        "include_sub_and_cmp": 3.0,
+        "nested_bare": 1.0,
+        "nested_bare_beside_included": 4.0,
+        "nested_bare_beside_deck": 1.0,
+        "nested_bare_beside_both": 4.0,
+    },
+}
+
+#: Whether each build reads a file that only its lib/cmp holds, named bare.
+BARE_CMP_NAME_READ = {
+    "current": {"lib_cmp": True, "include_cmp": True},
+    "xvii": {"lib_cmp": True, "include_cmp": False},
+}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_where_each_build_reads_a_library_named_with_no_folder(build: str, tmp_path: Path):
+    """A bare name is looked for in the build's own lib/sub and lib/cmp as
+    well as beside the deck, and the builds differ on the order. LTspice 26
+    reads a copy beside the deck first, and lib/cmp before lib/sub. XVII
+    reads its lib/sub copy before one beside the deck; its ``.lib`` reads
+    lib/cmp before lib/sub and its ``.include`` reads lib/sub alone. On both,
+    a bare name in an included file is read beside that file before the
+    library, and never beside the deck; ``sub/<name>`` is not found."""
+    generation = rec.generation(build)
+    for stem, expected in BARE_LIBRARY_READ[generation].items():
+        case_id = f"libsearch/{stem}"
+        if expected is None:
+            assert not rec.has(build, f"{case_id}.raw"), case_id
+            continue
+        assert rec.operating_point(build, case_id, tmp_path)["v(out)"] == pytest.approx(
+            expected, abs=1e-3
+        ), case_id
+    for stem, read in BARE_CMP_NAME_READ[generation].items():
+        assert rec.has(build, f"libsearch/{stem}.raw") is read, stem
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_an_export_names_a_library_parts_model_file_with_no_folder(build: str):
+    """A part from the build's library whose symbol names a model file of
+    lib/sub is exported with a ``.lib`` card that names the file bare, so the
+    exported deck relies on the lookup above."""
+    libraries = [
+        card.body.strip()
+        for card in rec.export_cards(build, "libsearch/opamp_sheet")
+        if card.body.lower().startswith(".lib")
+    ]
+    assert libraries == [".lib UniversalOpAmp2.lib"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=DeckStagingError,
+    reason="staging looks for a library named with no folder beside the deck "
+    "only, so it refuses a deck that both builds run from their own lib/sub",
+)
+def test_staging_finds_a_library_named_with_no_folder_in_the_simulators_library(
+    tmp_path: Path,
+):
+    deck = tmp_path / "deck" / "lib_sub.cir"
+    deck.parent.mkdir()
+    deck.write_bytes((INPUTS / "libsearch" / "lib_sub.cir").read_bytes())
+    library = tmp_path / "lib"
+    (library / "sub").mkdir(parents=True)
+    (library / "sub" / "UniversalOpAmp2.lib").write_bytes(
+        (INPUTS / "libsearch" / "UniversalOpAmp2.lib").read_bytes()
+    )
+    staged = stage_deck(
+        deck,
+        tmp_path / "stage",
+        None,
+        origin=deck,
+        dialect="ltspice",
+        simulator_roots=[library],
+    )
+    assert library / "sub" / "UniversalOpAmp2.lib" in {entry.path for entry in staged.manifest}
+
+
 #: ``V1 a 0 wavefile level.wav``, with no ``=``: both builds play the file, and
 #: the source view reads ``wavefile level.wav`` as the source's value. The
 #: reader of data cards (``scan_data_references``) reads it as playing the file,
@@ -2857,7 +2974,9 @@ def test_an_m_card_whose_model_is_a_subcircuit_is_refused_before_the_run(build: 
     deck = INPUTS / rec.CASES.case(case_id).source
     refused = [
         f
-        for f in lint_deck(deck_text(case_id), deck, "ltspice", "LTspice", reader=rec.producer(build))
+        for f in lint_deck(
+            deck_text(case_id), deck, "ltspice", "LTspice", reader=rec.producer(build)
+        )
         if f["rule_id"] == "model-missing"
     ]
     assert [(f["subject"], f["severity"]) for f in refused] == [("M1", "error")]

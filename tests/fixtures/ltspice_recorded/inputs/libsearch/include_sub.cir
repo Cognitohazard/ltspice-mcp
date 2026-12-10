@@ -1,0 +1,9 @@
+* a bare .include name of a file only in the build's lib/sub
+.include UniversalOpAmp2.lib
+V1 in 0 1
+Vcc vcc 0 15
+Vee vee 0 -15
+X1 in out vcc vee out level2
+.op
+.meas op vout find V(out)
+.end

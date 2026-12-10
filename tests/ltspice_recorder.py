@@ -69,7 +69,7 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
@@ -371,6 +371,12 @@ class Case:
     so a case can ask what a relative path in a deck is relative to: the
     deck's folder or the folder the build was started in. By default the
     build starts in the deck's folder.
+
+    ``library`` maps a path under the build's own library folder
+    (``sub/<name>.lib``) to an input written there for the time of the case
+    only, so a case can ask where a build looks for a library it names
+    bare. The case refuses to run if a file of that path is already there,
+    and removes the files it wrote when it ends.
     """
 
     case_id: str
@@ -390,6 +396,7 @@ class Case:
     plot: str = ""
     steps: tuple[tuple[str, str], ...] = ()
     cwd: str = ""
+    library: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def copies(self) -> dict[str, str]:
@@ -526,6 +533,7 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
                 plot=entry.get("plot", ""),
                 steps=tuple(_step(entry["id"], step) for step in entry.get("steps", ())),
                 cwd=entry.get("cwd", ""),
+                library={str(k): str(v) for k, v in entry.get("library", {}).items()},
             )
         )
     seen: set[str] = set()
@@ -547,9 +555,15 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
             raise RecorderError(f"{case.case_id}: cwd is a folder under the case's directory")
         if case.kind == "plot" and not (case.plot or case.steps):
             raise RecorderError(f"{case.case_id}: a plot case reads plot settings or makes them")
-        for name in case.copies:
+        for name in [*case.copies, *case.library.values()]:
             if not (inputs / name).is_file():
                 raise RecorderError(f"{case.case_id}: missing input {name}")
+        for place in case.library:
+            path = PurePosixPath(place)
+            if path.is_absolute() or ".." in path.parts or len(path.parts) < 2:
+                raise RecorderError(
+                    f"{case.case_id}: a library file goes in a folder of the build's library"
+                )
     return CaseFile(behaviours=behaviours, cases=tuple(cases))
 
 
@@ -1755,12 +1769,15 @@ def run_case(
     command = _command(build, case, deck, ini)
     started_in = work / case.cwd if case.cwd else work
     started_in.mkdir(parents=True, exist_ok=True)
-    ended = _launch(desktop, command, started_in, case, deck, timeout, build)
-    if case.kind == "fastaccess" and not ended.stopped:
-        raw = deck.with_suffix(".raw").as_posix()
-        convert = [str(build.exe), "-FastAccess", raw, "-ini", str(ini)]
-        ended = _launch(desktop, convert, work, case, deck, timeout, build)
-        command = [*command, "&&", *convert]
+    for name in case.library.values():
+        digests[name] = sha256_bytes((inputs / name).read_bytes())
+    with _library_files(build, case, inputs):
+        ended = _launch(desktop, command, started_in, case, deck, timeout, build)
+        if case.kind == "fastaccess" and not ended.stopped:
+            raw = deck.with_suffix(".raw").as_posix()
+            convert = [str(build.exe), "-FastAccess", raw, "-ini", str(ini)]
+            ended = _launch(desktop, convert, work, case, deck, timeout, build)
+            command = [*command, "&&", *convert]
     defaults = read_settings(ini.read_bytes(), BEHAVIOUR_KEYS) if ini.is_file() else {}
     ini.unlink(missing_ok=True)
 
@@ -1797,6 +1814,8 @@ def run_case(
     }
     if case.cwd:
         entry["cwd"] = case.cwd
+    if case.library:
+        entry["library"] = dict(case.library)
     if case.ini:
         entry["settings"] = dict(case.ini)
     if not case.settings:
@@ -1809,6 +1828,39 @@ def run_case(
     if host is not None:
         entry["host"] = host
     return CaseResult(entry=entry, files=files, defaults=defaults, dismissed=ended.dismissed)
+
+
+@contextlib.contextmanager
+def _library_files(build: Build, case: Case, inputs: Path) -> Iterator[None]:
+    """Write ``case.library`` into the build's own library folder for the
+    time of the case, and remove what was written when it ends."""
+    if not case.library:
+        yield
+        return
+    root = build.library_root
+    if root is None:
+        raise RecorderError(f"{build.label}: {case.case_id} needs the build's library folder")
+    targets = [(root / PurePosixPath(place), name) for place, name in case.library.items()]
+    for target, _ in targets:
+        if target.exists():
+            raise RecorderError(
+                f"{build.label}: {case.case_id}: {target.name} is already in the build's "
+                "library, so the case would read that file and remove it afterwards"
+            )
+    written: list[Path] = []
+    try:
+        for target, name in targets:
+            if not target.parent.is_dir():
+                raise RecorderError(
+                    f"{build.label}: {case.case_id}: the build's library has no "
+                    f"{target.parent.name} folder"
+                )
+            target.write_bytes((inputs / name).read_bytes())
+            written.append(target)
+        yield
+    finally:
+        for target in written:
+            target.unlink(missing_ok=True)
 
 
 def _reported_build(work: Path, case: Case) -> str | None:

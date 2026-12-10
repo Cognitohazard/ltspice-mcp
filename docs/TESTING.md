@@ -350,7 +350,11 @@ All files are under `tests/fixtures/ltspice_recorded/`.
   sheet there and saves it (*Saved sheets* below), and a `draw` case opens one
   there and has it write an image (*Drawn sheets* below). A `[[case]]` with
   `cwd` starts the build in that folder under the case's own, so a case can
-  ask what a relative path is relative to. A behaviour with no
+  ask what a relative path is relative to. A `[[case]]` with `library` writes
+  files of made-up names into the build's own library folders for the time
+  of the case and removes them when it ends, so a case can ask where a build
+  looks for a library named with no folder; it refuses to run if a file of
+  that name is already there. A behaviour with no
   input of its own names in an `evidence` key where it is recorded instead (a
   manifest field, the files of other cases, or the bridge recordings), or
   gives in an `unrecordable` key the reason it cannot be recorded. A behaviour
