@@ -474,7 +474,8 @@ function renderSpec(spec, root) {
           line(x, T, x, T + 6 * d, tok('ink2'), 1);
           ctx.font = font(SIZE.ref_label);
           var spots = [];
-          for (var k = 0; k < 4; k++) spots.push([x, T + (18 + 13 * k) * d, 'middle']);
+          for (var k = 0; k < 6; k++) spots.push([x, T + (18 + 13 * k) * d, 'middle', 1]);
+          spots = spots.concat(spots.map(function (s) { return [s[0], s[1], s[2]]; }));
           var spot = place(u, ctx, placed, spots, an.label || '', SIZE.ref_label);
           if (spot) halo(ctx, an.label || '', spot[0], spot[1], tok('ink2'));
         });

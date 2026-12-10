@@ -242,6 +242,16 @@ analyses go in separate calls, and `in_ltspice` takes one case.
 - Charts: `plot_waveform` draws an interactive chart (`attach_plot` adds a PNG
   you can look at); the `plot` recipe writes a static chart file.
 
+### Charts
+
+Give `title` only to name what the chart shows; never put a job or case id in
+it. To show margins or a step response on the chart, pass the recipe in
+`marks`: `{"key": "pm", "metric": "stability", "signal": "V(loop)"}` marks each
+crossover and phase margin, and a `transient_response` recipe the dip, band and
+settling time. The values are those `analyze_results` returns, in the reply's
+`marks`; `marks_not_drawn` names what had no value to draw. Leave `palette` at
+`auto` unless the user asks for colours.
+
 ### A load step or another disturbance
 
 A load step, a line step or any other disturbance is one `transient_response`

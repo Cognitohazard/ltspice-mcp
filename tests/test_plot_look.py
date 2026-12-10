@@ -760,8 +760,8 @@ class TestMarkRefusals:
 
     def test_an_unknown_metric_is_refused_with_the_two_allowed(self):
         with pytest.raises(ValidationError) as refused:
-            PlotWaveformInput(
-                path="x.raw", marks=[{"key": "t", "metric": "thd", "signal": "V(out)"}]
+            PlotWaveformInput.model_validate(
+                {"path": "x.raw", "marks": [{"key": "t", "metric": "thd", "signal": "V(out)"}]}
             )
         assert "stability" in str(refused.value) and "transient_response" in str(refused.value)
 

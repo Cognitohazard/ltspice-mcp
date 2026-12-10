@@ -705,10 +705,10 @@ def _corners(
             f'y2="{top + 6:.1f}" stroke="{tokens["ink2"]}" stroke-width="1"/>'
         )
         size = _SIZE["ref_label"]
-        spots = [(px, top + 18 + 13 * k, "middle") for k in range(4)]
-        spots += [(px + 4, top + 18 + 13 * k, "start") for k in range(4)]
-        spots += [(px - 4, top + 18 + 13 * k, "end") for k in range(4)]
-        spot = canvas.place(spots, label, size, area, avoid_lines=False)
+        spots = [(px, top + 18 + 13 * k, "middle") for k in range(6)]
+        spots += [(px + 4, top + 18 + 13 * k, "start") for k in range(6)]
+        spots += [(px - 4, top + 18 + 13 * k, "end") for k in range(6)]
+        spot = canvas.place(spots, label, size, area, avoid_lines=True)
         if spot is not None:
             canvas.text(spot[0], spot[1], label, size=size, anchor=spot[2],
                         fill=tokens["ink2"], cls="corner-label", halo=True)  # fmt: skip
