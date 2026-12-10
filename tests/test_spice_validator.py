@@ -880,7 +880,7 @@ class TestApplyValueRefusesMalformedBodies:
 #: A deck that defines the subcircuit ``s`` twice: the first definition ties
 #: its port to ground through a resistor, the second only through a capacitor.
 _DEFINED_TWICE = (
-    "* twice\nC1 a 0 1n\nC2 a b 1n\nX1 b s\n"
+    "* twice\nC1 a 0 1n\nR2 a b 1k\nX1 b s\n"
     ".subckt s p\nR1 p 0 1k\n.ends\n"
     ".subckt s p\nC9 p 0 1n\n.ends\n"
     ".op\n.end\n"
@@ -934,14 +934,14 @@ class TestBiasTopologyReadsOnlyWhatItCan:
     def test_a_subcircuit_defined_nowhere_is_a_sink_and_is_named(self):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
 
-        cards = lex("* main\nC1 a 0 1n\nC2 a b 1n\nX1 b mysub\n.op\n.end\n").cards
+        cards = lex("* main\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
         assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
         assert subcircuits_not_read(cards, LTSPICE_READER) == ["mysub"]
 
     def test_a_definition_in_an_include_is_read(self, tmp_path):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
 
-        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nC2 a b 1n\nX1 b mysub\n.op\n.end\n").cards
+        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
         grounded = ((tmp_path / "sub.lib", ".subckt mysub p\nR1 p 0 1k\n.ends\n", "utf-8"),)
         assert validate_netlist_bias_topology(cards, LTSPICE_READER, includes=grounded) == []
         assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == []
