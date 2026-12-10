@@ -26,6 +26,7 @@ import pytest
 
 from ltspice_mcp.errors import InvalidCursorError
 from ltspice_mcp.lib import file_stamp, presenter
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.presenter import (
     Answer,
@@ -620,12 +621,18 @@ async def test_the_store_limit_is_read_from_the_configuration(state_no_sim: Sess
     store = state_no_sim.store
     oldest = _old_answer(store, "1", 20_000, created_ago_s=7200, ttl_hours=24)
     state_no_sim.config.max_stored_answers_mb = 0.010
+
+    def say_how_to_read_on(reply: dict[str, Any], *_rest: Any) -> None:
+        # As a tool's own words do: its reply is cut and read on.
+        reply["hint"] = f"Read the rest with {PAGE_CALL}."
+
     await _base.present_reply(
         {"items": [{"n": index, "pad": "p" * 40} for index in range(400)]},
         tool="t",
         schema=_LIST_SCHEMA,
         snapshot={},
         state=state_no_sim,
+        annotate=say_how_to_read_on,
     )
     assert not oldest.exists()
 

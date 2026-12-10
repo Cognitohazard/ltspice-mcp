@@ -487,11 +487,7 @@ async def read_any_page(cursor: str, state: SessionState, *, target: int | None)
     found = await read_page(cursor, state, target=target)
     if isinstance(found, RecordPage):
         kind = _RECORD_READERS[found.at.record.kind]
-        # The page is built as its own tool's reply, keeping that tool's
-        # fields, whichever tool's call reads it.
-        with replying_with(ALWAYS_PRESENT[kind.tool]):
-            page = await kind.page(found.at, state, target)
-        return AnyPage(kind.tool, page)
+        return AnyPage(kind.tool, await kind.page(found.at, state, target))
     if isinstance(found, presenter.Answer):
         return AnyPage(found.tool, found, _PAGE_READERS[found.tool].series)
     if found.why == "not_a_cursor" and presenter.is_view_cursor(cursor):

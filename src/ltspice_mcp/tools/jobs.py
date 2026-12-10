@@ -1951,6 +1951,14 @@ async def _read_circuit_findings(
     )
 
 
+def _admits(stored: StoredAnswer, state: SessionState) -> None:
+    """Refuse a page of a list ``stored`` when the sandbox now refuses the
+    circuit it was filtered by, as the list asked now would be refused."""
+    circuit = stored.snapshot.get("circuit")
+    if isinstance(circuit, str) and circuit:
+        safe_path(circuit, state)
+
+
 register_page_reader(
     "jobs",
     schema=JOBS_OUTPUT_SCHEMA,
@@ -1964,6 +1972,7 @@ register_page_reader(
     # answer stored before the limit was kept holds the default.
     caps=lambda stored, target: {_LIST_ROWS: stored.snapshot.get("limit", JOBS_PAGE_LIMIT)},
     sources=lambda stored: SourceCheck(),
+    admits=_admits,
 )
 register_record_reader(JOB_RUNS, tool="jobs", page=_read_run_rows)
 register_record_reader(JOB_CHECKS, tool="jobs", page=_read_circuit_findings)

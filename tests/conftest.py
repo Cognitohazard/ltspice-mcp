@@ -1679,9 +1679,7 @@ def unpaired_state_no_sim(config: ServerConfig) -> SessionState:
     """``state_no_sim`` with the log pairing check off, for a test that stages
     one recording's log beside another recording's raw on purpose: that log
     names another run than the raw does (``tests/test_log_pairing.py``)."""
-    return SessionState.create(
-        dataclasses.replace(config, check_log_pairing=False), available={}
-    )
+    return SessionState.create(dataclasses.replace(config, check_log_pairing=False), available={})
 
 
 @pytest.fixture
@@ -2082,6 +2080,80 @@ def cut_without_continuation(
                 yield from cut_without_continuation(item, (*path, index), ())
 
 
+#: What a hint holds when it names the page call (``continuation.page_call``).
+NAMES_THE_PAGE_CALL = '{"kind": "page"'
+
+
+def _sayings_within(value: typing.Any, key: str) -> Iterator[str]:
+    """Every non-empty text under ``key`` in ``value``, at any depth: a
+    ``hint``, or each of a ``warnings`` list."""
+    if isinstance(value, dict):
+        said = value.get(key)
+        for text in said if isinstance(said, list) else [said]:
+            if isinstance(text, str) and text:
+                yield text
+        items: typing.Iterable = value.values()
+    elif isinstance(value, list):
+        items = value
+    else:
+        return
+    for item in items:
+        yield from _sayings_within(item, key)
+
+
+def _own_sayings(nodes: typing.Iterable[dict], key: str) -> Iterator[str]:
+    """The non-empty texts under ``key`` of each of ``nodes`` itself."""
+    for node in nodes:
+        said = node.get(key)
+        for text in said if isinstance(said, list) else [said]:
+            if isinstance(text, str) and text:
+                yield text
+
+
+def cut_entries_without_a_way_on(
+    value: typing.Any, path: tuple = (), around: tuple[dict, ...] = ()
+) -> Iterator[tuple]:
+    """Every ``cut`` entry that leaves entries out after the ones it holds
+    and gives no way to read them, with its path.
+
+    An entry with a ``next`` is read on with the page call, so a hint must
+    name that call. An entry without one has no page to read: its answer's
+    ``stored_answer`` says why no copy was kept, or a hint or a warning says
+    where the rest is (a series thinned to fit names the call that sends
+    every point; a receipt with no job names where its runs are). Either
+    text may sit in the object that holds ``cut``, inside it, or around it.
+
+    Design principle "Every check reports what's not covered" (``docs/DESIGN.md``):
+    a list cut short says how to read the rest.
+    """
+    if isinstance(value, dict):
+        cut = value.get("cut")
+        if isinstance(cut, dict):
+            # Around it, an object's own texts; inside it, every text.
+            hints = [*_own_sayings(around, "hint"), *_sayings_within(value, "hint")]
+            said = [*hints, *_own_sayings(around, "warnings"), *_sayings_within(value, "warnings")]
+            not_kept = isinstance(value.get("stored_answer"), dict) and bool(
+                value["stored_answer"].get("not_kept")
+            )
+            for pointer, entry in cut.items():
+                if not isinstance(entry, dict) or entry.get("offset", 0) + entry.get(
+                    "returned", 0
+                ) >= entry.get("total", 0):
+                    continue
+                if entry.get("next"):
+                    if not any(NAMES_THE_PAGE_CALL in text for text in hints):
+                        yield (*path, "cut", pointer)
+                elif not (not_kept or said):
+                    yield (*path, "cut", pointer)
+        for key, item in value.items():
+            if isinstance(item, (dict, list)):
+                yield from cut_entries_without_a_way_on(item, (*path, key), (*around, value))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            if isinstance(item, (dict, list)):
+                yield from cut_entries_without_a_way_on(item, (*path, index), around)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _enforce_output_schema_conformance():
     """Validate every structuredContent emitted during the suite against the
@@ -2197,6 +2269,14 @@ def _enforce_output_schema_conformance():
                 "short and the reply gives no way to read the rest: a cut entry or a cursor "
                 "in its reply item, or a hint beside the flag or the count."
             )
+        stranded = next(cut_entries_without_a_way_on(sc), None)
+        if stranded is not None:
+            raise AssertionError(
+                f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} leaves entries out "
+                "and the reply gives no way to read them: each such cut entry needs its next "
+                "(or a stored_answer saying why none was kept), and the reply a hint that "
+                "names the page call."
+            )
 
     page_validators: dict = {}  # tool -> compiled validator of its pages
 
@@ -2217,8 +2297,7 @@ def _enforce_output_schema_conformance():
             if errors:
                 raise AssertionError(
                     f"{tool}: a page under inspect results[{entry.get('index')}].reply "
-                    "violates its output schema: "
-                    + "; ".join(e.message[:300] for e in errors[:3])
+                    "violates its output schema: " + "; ".join(e.message[:300] for e in errors[:3])
                 )
 
     def _validate(result, data=None) -> None:

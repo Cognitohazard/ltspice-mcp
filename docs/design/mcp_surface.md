@@ -250,10 +250,10 @@ total, returned, truncated, next_cursor}` whose cursor that tool takes in
 `view_cursors`.
 
 An `inspect` entry that is cut leaves out the counters in its `data` of the
-entries sent (`returned`, `returned_coordinates`, `coordinates_truncated`),
-which `cut` states per list; its totals stay. A page leaves out `items` when
-it is empty, as every reply leaves out a field that says nothing; `total`
-and `returned` are always there.
+entries sent (`returned`, `returned_coordinates`), which `cut` states per
+list; its totals stay. A page leaves out `items` when it is empty, as every
+reply leaves out a field that says nothing; `total` and `returned` are always
+there.
 
 **Reading on.** One call reads a page of any cut reply:
 `inspect(queries=[{"kind": "page", "cursor": <a cut entry's next>}])`

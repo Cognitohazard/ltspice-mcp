@@ -4,9 +4,8 @@ The block is an ``analyze_results`` request run once the job's runs finish, so
 a fault in it found only then costs the whole simulation, and the corrected
 block is a different request whose retry runs every case again. So a recipe
 ``analyze_results`` would refuse is refused at submission as that tool reports
-it (``recipe_invalid``, stage ``validate``, not retryable), and a field that
-could only fail after the runs, ``include.per_run.cursor``, is refused there
-too; every other field the block accepts runs.
+it (``recipe_invalid``, stage ``validate``, not retryable); every field the
+block accepts runs.
 """
 
 from __future__ import annotations

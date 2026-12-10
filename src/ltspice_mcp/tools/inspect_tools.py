@@ -1124,22 +1124,22 @@ def _whole_pair(primary: Sequence[Any], secondary: Sequence[Any]) -> dict[str, A
 
 
 #: Per-collection restatement keys: collection name → the ``data`` keys that
-#: repeat its total, its returned count, and (where one exists) its truncation
-#: flag. Declared beside the handlers that emit them; a cut entry drops the
-#: last two, which ``cut`` states (``_drop_counts_sent``).
-COLLECTION_COUNTERS: dict[str, tuple[str | None, str, str | None]] = {
-    "symbols": ("total", "returned", None),
-    "members": ("total_members", "returned", None),
-    "pins": ("total_pins", "returned", None),
-    "coordinates": ("total_coordinates", "returned_coordinates", "coordinates_truncated"),
-    "components": ("total", "returned", None),
-    "instances": ("total", "returned", None),
-    "results": ("total", "returned", None),
-    "docs": ("total", "returned", None),
-    "sections": ("total", "returned", None),
+#: repeat its total and its returned count. Declared beside the handlers that
+#: emit them; a cut entry drops the returned count, which ``cut`` states
+#: (``_drop_counts_sent``).
+COLLECTION_COUNTERS: dict[str, tuple[str | None, str]] = {
+    "symbols": ("total", "returned"),
+    "members": ("total_members", "returned"),
+    "pins": ("total_pins", "returned"),
+    "coordinates": ("total_coordinates", "returned_coordinates"),
+    "components": ("total", "returned"),
+    "instances": ("total", "returned"),
+    "results": ("total", "returned"),
+    "docs": ("total", "returned"),
+    "sections": ("total", "returned"),
     # A lookup's total counts every branch matched, beyond its limit: a cut
     # of the matches changes only what was sent.
-    "matches": (None, "returned", None),
+    "matches": (None, "returned"),
 }
 
 
@@ -3681,10 +3681,9 @@ def _drop_counts_sent(
     if paged is not None:
         names |= set(whole.get("data") or {})
     for name in names:
-        _total, returned, truncated = COLLECTION_COUNTERS.get(name, (None, None, None))
-        for key in (returned, truncated):
-            if key is not None:
-                data.pop(key, None)
+        counters = COLLECTION_COUNTERS.get(name)
+        if counters is not None:
+            data.pop(counters[1], None)
 
 
 def _cut_sentences(

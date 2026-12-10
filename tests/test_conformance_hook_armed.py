@@ -102,6 +102,46 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
         )
 
 
+@pytest.mark.parametrize("drop_next", [True, False], ids=["hint and next", "hint"])
+async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, drop_next: bool
+):
+    """A cut entry that leaves entries out gives its next, and the reply a
+    hint that names the page call. With the hint left off, and each next with
+    it or not, a real analysis of a real raw, cut to the smallest budget,
+    emits a cut with no way on, and the hook must refuse it."""
+    said = analyze_mod.say_what_was_cut
+
+    def without_the_way_on(whole: Any) -> Any:
+        annotate, apart = said(whole)
+
+        def forgetful(reply: dict[str, Any], *rest: Any) -> None:
+            annotate(reply, *rest)
+            reply.pop("hint", None)
+            for entry in (reply.get("cut") or {}).values():
+                if drop_next:
+                    entry.pop("next", None)
+
+        return forgetful, apart
+
+    monkeypatch.setattr(analyze_mod, "say_what_was_cut", without_the_way_on)
+    raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
+    recipe = {"key": "vout", "metric": "value", "expr": "V(out)", "at": "900u"}
+
+    with pytest.raises(AssertionError, match="leaves entries out"):
+        await handle_analyze_results(
+            AnalyzeResultsInput.model_validate(
+                {
+                    "sources": [{"path": str(raw), "label": f"d{index}"} for index in range(60)],
+                    "recipes": [recipe],
+                    "include": {"per_run": True},
+                    "budget": 500,
+                }
+            ),
+            state_no_sim,
+        )
+
+
 async def test_hook_rejects_a_count_of_what_was_left_out_with_no_way_on(
     state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):

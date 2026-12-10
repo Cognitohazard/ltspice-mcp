@@ -154,6 +154,7 @@ from ltspice_mcp.tools._base import (
     register_page_reader,
     registry,
     resolve_response_budget,
+    safe_path,
     sanitize_payload,
     say_over_target,
 )
@@ -3051,10 +3052,6 @@ def _page_of(item_schema: dict[str, Any], cut: Any) -> dict[str, Any]:
 
 _PAGE_SCHEMA: dict[str, Any] = _page_of({"type": "object"}, ITEMS)
 
-#: spec.fail_cases. Cut short, its hint names the call that reads the rest
-#: from the stored answer.
-_FAIL_CASES_SCHEMA: dict[str, Any] = _PAGE_SCHEMA
-
 
 # One per_run/values row. No ``required`` list: include.fields projects a row
 # down to the requested paths, so any subset of these keys is a valid row. The
@@ -3239,7 +3236,7 @@ _SPEC_SCHEMA: dict[str, Any] = {
                 "an earlier build stored with a job."
             ),
         },
-        "fail_cases": _FAIL_CASES_SCHEMA,
+        "fail_cases": _PAGE_SCHEMA,
         "verdict": {
             "type": "string",
             "enum": ["pass", "fail", "indeterminate"],
@@ -4747,6 +4744,15 @@ def attached_analysis_record(
 _GONE = "Send the request again to evaluate it again."
 
 
+def _admits(stored: StoredAnswer, state: SessionState) -> None:
+    """Refuse a page of ``stored`` when the sandbox now refuses a file its
+    ``path`` sources were read from, as the request sent now would be refused
+    for them: those files are the ones stamped (:func:`_source_stamps`). A
+    job's results are the server's own and are not checked."""
+    for path in dict.fromkeys(stamp[0] for stamp in stored.stamps or ()):
+        safe_path(path, state)
+
+
 register_page_reader(
     TOOL,
     schema=OUTPUT_SCHEMA,
@@ -4756,6 +4762,7 @@ register_page_reader(
     annotate=lambda stored: say_what_was_cut(stored.answer),
     caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
     series=SERIES,
+    admits=_admits,
 )
 
 
