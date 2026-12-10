@@ -2987,3 +2987,29 @@ async def test_a_family_with_no_validator_rules_gets_the_neutral_checks_and_says
         note.startswith("syntax: No validator rules for Xyce are declared")
         for note in data["observations"]
     ), data["observations"]
+
+
+# A deck whose subcircuit body lives in an included file. verify_circuit reads
+# the one file it is given, so it cannot see that the body ties its port to
+# ground; a run reads its staged includes and can (test_run_checks.py pins the
+# run's half of this difference).
+_INCLUDE_MAIN = ".include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n"
+_INCLUDE_SUB = ".subckt mysub p\nR1 p 0 1k\n.ends\n"
+
+
+async def test_quality_reads_one_file_so_it_states_an_included_subcircuit_not_read(
+    state_no_sim, work_dir
+):
+    """A subcircuit defined in a file the check did not read may tie its port
+    to ground, so no floating net is reported through it; the check states which
+    subcircuits it did not read instead of guessing."""
+    _write(work_dir, "sub.lib", _INCLUDE_SUB)
+    deck = _write(work_dir, "main.cir", _INCLUDE_MAIN)
+    data = await _run(state_no_sim, path=str(deck), checks=["quality"])
+    findings = data.get("findings", [])
+    assert [f for f in findings if f["rule_id"] == "floating_net"] == [], findings
+    not_read = [f for f in findings if f["rule_id"] == "subcircuit_not_read"]
+    assert len(not_read) == 1, findings
+    assert not_read[0]["severity"] == "observation"
+    assert not_read[0]["evidence"]["subcircuits"] == ["mysub"]
+    assert not_read[0]["at"] == {"file": str(deck)}
