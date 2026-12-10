@@ -8,9 +8,11 @@ type, and the call is validated through the tool's input model: ``inspect``'s
 queries one by one, as the tool validates them, and ``jobs`` through its
 action's branch.
 
-A span that elides part of the call (``...``, ``…``, a bare name, ``|``
-between choices) is a short form: it is listed in ``SHORT_FORMS`` with its
-file, and the file gives one full call of the same tool that validates.
+A span that elides part of the call (``...`` or ``…``, or a placeholder whose
+field cannot be typed) is a short form: it is listed in ``SHORT_FORMS`` with
+its file, and the file gives one full call of the same tool that validates.
+Any other span the tool refuses, one that is not a call as written (a bare
+name, ``kind: "net"``) among them, fails.
 
 The sentences ``lib/continuation`` writes into a cut reply are held to the
 same rule, so the call a reply names is one the server accepts.
@@ -22,7 +24,7 @@ import ast
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -51,11 +53,73 @@ _PLACEHOLDER_NAME = "__placeholder__"
 
 #: Each short form, by file: a span that elides part of its call. The file
 #: also gives a full call of the same tool.
-SHORT_FORMS: dict[str, frozenset[str]] = {}
+SHORT_FORMS: dict[str, frozenset[str]] = {
+    "docs/USAGE.md": frozenset({'inspect(queries=[{"kind": "reference", "query": "..."}])'}),
+    "docs/design/mcp_surface.md": frozenset(
+        {
+            'jobs(action="resume", job_id=..., resume_request_id=..., control_token=...,\ncase_ids=None, retry_failed=false, retry_cancelled=false, wait_s=0)',
+            'jobs(action="runs", ..., run_fields=["native_statistics"])',
+            'jobs(action="list", circuit=...)',
+        }
+    ),
+    "src/ltspice_mcp/assets/guide/ltspice.md": frozenset(
+        {
+            'inspect(queries=[{"kind": "results", "job_id": ...}])',
+            'inspect(queries=[{"kind": "symbol", "name": ...}])',
+        }
+    ),
+    "src/ltspice_mcp/assets/guide/schematics.md": frozenset(
+        {
+            'edit_schematic(path=..., base="blank", ops=[...])',
+            'inspect(queries=[{"kind": "components", "path": ...}])',
+            'inspect(queries=[{"kind": "net", "path": ..., "at": ...}])',
+            'inspect(queries=[{"kind": "open_in_ltspice", "path": ...}])',
+            'inspect(queries=[{"kind": "symbol", "name": ..., "rotation": ...}])',
+            'inspect(queries=[{"kind": "symbol", "name": ...}])',
+            'jobs(action="place_beside_sheet",\njob_id=..., case_id=...)',
+            'jobs(action="wait", job_id=..., wait_for="runs")',
+            "plot_waveform(..., in_ltspice=true)",
+            "plot_waveform(job_id=..., signals=[...], in_ltspice=true)",
+        }
+    ),
+    "src/ltspice_mcp/assets/guide/tools.md": frozenset(
+        {
+            'analyze_results(sources=[{"job_id": …}], recipes=[…])',
+            "edit_schematic(path=…, ops=[…])",
+            'inspect(queries=[{"kind": "components", "path": ...}])',
+            'inspect(queries=[{"kind": "hierarchy", "path": ..., "simulator": ...}])',
+            'inspect(queries=[{"kind": "model", "mode": "search", "query": ...}])',
+            'inspect(queries=[{"kind": "net", "path": ..., "at": ...}])',
+            'inspect(queries=[{"kind": "results", "path": …, "view": …}])',
+            'inspect(queries=[{"kind": "symbol", "name": ...}])',
+            'jobs(action="cancel", job_id=...)',
+            'jobs(action="place_beside_sheet", job_id=…, case_id=…)',
+            'jobs(action="resume", job_id=..., resume_request_id="retry-1", control_token=...)',
+            'jobs(action="resume", job_id=…, resume_request_id=…)',
+            'jobs(action="status"\\|"wait"\\|"cancel"\\|"runs", job_id=…)',
+            "plot_waveform(job_id=…, signals=[…], in_ltspice=true)",
+            'run_experiments(circuits=[{"path": …}], variations=[…])',
+            "verify_circuit(path=…, in_ltspice=true)",
+        }
+    ),
+    "src/ltspice_mcp/assets/guide/variations.md": frozenset(
+        {
+            'inspect(queries=[{"kind": "hierarchy", "path": ..., "simulator": ...}])',
+        }
+    ),
+}
 
 
 class _ShortForm(Exception):
     """The span elides part of its call."""
+
+
+class _NotACall(Exception):
+    """The span is not a call as written, and elides nothing."""
+
+
+def _elides(text: str) -> bool:
+    return "..." in text or "\u2026" in text
 
 
 def _spans() -> Iterator[tuple[str, str, str, str]]:
@@ -69,7 +133,9 @@ def _spans() -> Iterator[tuple[str, str, str, str]]:
 def _literal(node: ast.expr) -> Any:
     """The JSON literal ``node`` spells, with each placeholder kept as the
     marker :func:`_typed` replaces."""
-    if isinstance(node, ast.Constant) and node.value is not Ellipsis:
+    if isinstance(node, ast.Constant):
+        if node.value is Ellipsis:
+            raise _ShortForm
         return node.value
     if isinstance(node, ast.List):
         return [_literal(item) for item in node.elts]
@@ -86,7 +152,7 @@ def _literal(node: ast.expr) -> Any:
         value = _literal(node.operand)
         if isinstance(value, (int, float)):
             return -value
-    raise _ShortForm
+    raise _NotACall(ast.unparse(node))
 
 
 class _Placeholder:
@@ -96,21 +162,41 @@ class _Placeholder:
 def _arguments(text: str) -> dict[str, Any]:
     """The keyword arguments of a call written as ``text``."""
     source = _PLACEHOLDER.sub(_PLACEHOLDER_NAME, text)
+    if _elides(text):
+        raise _ShortForm
     try:
         call = ast.parse(f"f({source})", mode="eval").body
     except SyntaxError as exc:
-        raise _ShortForm from exc
+        raise _NotACall("not keyword arguments") from exc
     assert isinstance(call, ast.Call)
     if call.args or any(keyword.arg is None for keyword in call.keywords):
-        raise _ShortForm
+        raise _NotACall("an argument without its name")
     return {str(keyword.arg): _literal(keyword.value) for keyword in call.keywords}
 
 
 _SAMPLES = {"string": "x", "integer": 1, "number": 1.0, "boolean": True, "array": [], "object": {}}
 
 
-def _sample(schema: dict[str, Any]) -> Any:
+def _resolved(schema: dict[str, Any], root: dict[str, Any]) -> dict[str, Any]:
+    """``schema`` with a ``$ref`` into ``root``'s definitions followed."""
+    while "$ref" in schema:
+        schema = root.get("$defs", {}).get(schema["$ref"].rpartition("/")[2], {})
+    return schema
+
+
+def _branch(schema: dict[str, Any], root: dict[str, Any], kind: str) -> dict[str, Any]:
+    """The branch of ``schema`` that takes a JSON value of type ``kind``."""
+    schema = _resolved(schema, root)
+    for branch in schema.get("anyOf", ()):
+        branch = _resolved(branch, root)
+        if branch.get("type") == kind:
+            return branch
+    return schema
+
+
+def _sample(schema: dict[str, Any], root: dict[str, Any]) -> Any:
     """A value of the type ``schema`` takes."""
+    schema = _resolved(schema, root)
     kinds = schema.get("type")
     if isinstance(kinds, str) and kinds in _SAMPLES:
         return _SAMPLES[kinds]
@@ -119,22 +205,27 @@ def _sample(schema: dict[str, Any]) -> Any:
             if kind in _SAMPLES:
                 return _SAMPLES[kind]
     for branch in schema.get("anyOf", ()):
-        if branch.get("type") != "null":
-            return _sample(branch)
+        if _resolved(branch, root).get("type") != "null":
+            return _sample(branch, root)
     raise _ShortForm
 
 
-def _typed(value: Any, schema: dict[str, Any]) -> Any:
-    """``value`` with each placeholder replaced by a value of its field's type
-    in ``schema``, an object's JSON schema."""
+def _typed(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = None) -> Any:
+    """``value`` with each placeholder, at any depth, replaced by a value of
+    its field's type in ``schema``, a JSON schema whose definitions are
+    ``root``'s (``schema``'s own when not given)."""
+    root = schema if root is None else root
     if isinstance(value, dict):
-        fields = schema.get("properties", {})
+        fields = _branch(schema, root, "object").get("properties", {})
         return {
-            key: (_sample(fields[key]) if key in fields else _raise())
+            key: (_sample(fields[key], root) if key in fields else _raise())
             if item is _Placeholder
-            else item
+            else (_typed(item, fields[key], root) if key in fields else item)
             for key, item in value.items()
         }
+    if isinstance(value, list):
+        items = _branch(schema, root, "array").get("items", {})
+        return [_typed(item, items, root) for item in value]
     return value
 
 
@@ -144,9 +235,7 @@ def _raise() -> Any:
 
 def _query_schema(kind: Any) -> dict[str, Any]:
     for model in QUERY_MODELS:
-        if model.model_fields["kind"].default == kind or kind in str(
-            model.model_fields["kind"].annotation
-        ):
+        if get_args(model.model_fields["kind"].annotation) == (kind,):
             return model.model_json_schema()
     return {}
 
@@ -171,14 +260,22 @@ def _validate(tool: str, arguments: dict[str, Any]) -> None:
         for query in validated.queries:  # type: ignore[attr-defined]
             _validate_query(query)
         return
-    arguments = _typed(arguments, model.model_json_schema())
+    schema = model.model_json_schema()
+    # A jobs action's fields are its branch's (``JobsInput.VARIANTS``).
+    for variant in getattr(model, "VARIANTS", ()):
+        if get_args(variant.model_fields["action"].annotation) == (arguments.get("action"),):
+            schema = variant.model_json_schema()
+    arguments = _typed(arguments, schema)
     model.model_validate(arguments)
 
 
 def _checked(tool: str, text: str) -> str | None:
     """``None`` when the call validates, else why it does not. A short form
     raises ``_ShortForm``."""
-    arguments = _arguments(text)
+    try:
+        arguments = _arguments(text)
+    except _NotACall as exc:
+        return f"not a call as written: {exc}"
     try:
         _validate(tool, arguments)
     except _ShortForm:
@@ -259,5 +356,7 @@ def test_a_refused_call_is_caught():
     # The check would pass every span if validation never ran.
     assert _checked("inspect", 'kind="guide"') is not None
     assert _checked("jobs", 'action="runs"') is not None
+    # A bare name is a refused call, not a short form: it elides nothing.
+    assert _checked("jobs", "status") is not None
     with pytest.raises(_ShortForm):
-        _checked("jobs", "status")
+        _checked("jobs", 'action="status", job_id=...')

@@ -47,14 +47,20 @@ def computed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def page_by_page(api: SyncApi, query: dict[str, Any]) -> list[dict[str, Any]]:
-    def page(asked: dict[str, Any]) -> dict[str, Any]:
-        return api.inspect(raw_page=True, budget=SMALL, queries=[asked])["results"][0]
-
-    pages = [page(query)]
-    while "next_cursor" in pages[-1]:
+def page_by_page(api: SyncApi, query: dict[str, Any], rows: str) -> list[dict[str, Any]]:
+    """The query's first entry under ``SMALL`` and each page after it, read
+    through the API's raw-page door with the page call."""
+    pointer = f"/data/{rows}"
+    pages = [api.inspect(raw_page=True, budget=SMALL, queries=[query])["results"][0]]
+    cursor = pages[-1].get("cut", {}).get(pointer, {}).get("next")
+    while cursor is not None:
         assert len(pages) < 4 * MANY, "the cursor never ran out"
-        pages.append(page({**query, "cursor": pages[-1]["next_cursor"]}))
+        (entry,) = api.inspect(
+            raw_page=True, budget=SMALL, queries=[{"kind": "page", "cursor": cursor}]
+        )["results"]
+        assert entry["ok"], entry
+        pages.append(entry["reply"])
+        cursor = pages[-1]["cut"][pointer].get("next")
     return pages
 
 
@@ -64,8 +70,8 @@ def collected_whole(
     """The query read through the API, computed once, holds every row its
     pages hold, in order."""
     api = SyncApi(state)
-    pages = page_by_page(api, query)
-    assert all(page["ok"] for page in pages), pages
+    pages = page_by_page(api, query, rows)
+    assert pages[0]["ok"], pages[0]
     assert len(pages) > 1, "one page proves nothing about reading on"
     del computed[:]
     (whole,) = api.inspect(queries=[query])["results"]
@@ -73,7 +79,7 @@ def collected_whole(
     assert whole["ok"], whole
     assert not {"cut", "stored_answer", "next_cursor"} & set(whole)
     assert whole["data"][rows] == [row for page in pages for row in page["data"].get(rows, [])]
-    assert len(whole["data"][rows]) == pages[0]["page"]["collections"][rows]["total"]
+    assert len(whole["data"][rows]) == pages[0]["cut"][f"/data/{rows}"]["total"]
 
 
 def a_deck(work_dir: Path) -> Path:

@@ -201,11 +201,10 @@ def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
     # The wire pages at the limit it was given; the Python API renders the
     # same evaluation complete.
     assert paged["returned"] == 2
-    assert paged["truncated"] is True
+    assert paged["cut"]["/items"]["returned"] == 2
     assert sorted(str(group["path"]) for group in collected["items"]) == sorted(expected)
     assert collected["returned"] == collected["total"] == 7
-    assert "truncated" not in collected
-    assert "next_cursor" not in collected
+    assert "cut" not in collected
 
 
 @pytest.mark.parametrize("action", ["status", "wait", "runs"])
@@ -950,14 +949,18 @@ class TestPresentationControlsAreDropped:
 
     def test_a_paging_control_still_gets_the_raw_page_remedy(self):
         with pytest.raises(ApiValidationError) as caught:
-            methods_module._enforce_auto_door({"cursor": "o:5"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+            )
         assert "raw_page=True" in str(caught.value)
 
     def test_the_refusal_is_catchable_as_the_documented_api_error(self):
         """``ApiValidationError`` subclasses ValueError, not the reverse — a bare
         ValueError here slips past every documented ``except ApiValidationError``."""
         with pytest.raises(ApiValidationError):
-            methods_module._enforce_auto_door({"cursor": "o:1"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+            )
 
 
 def test_fire_and_forget_receipt_says_the_job_dies_with_this_process(

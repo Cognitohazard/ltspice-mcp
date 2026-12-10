@@ -1,0 +1,1 @@
+Every example call in the README, the usage and design documents and the agent guide is now one the server accepts as written, or a short form beside a full one: `inspect(kind="results")` and the like are written `inspect(queries=[{"kind": "results", "job_id": <job_id>}])`, and a `jobs` action names the job it needs.

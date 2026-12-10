@@ -1,11 +1,10 @@
 """Every reader of a page sends what it sent before the readers were joined.
 
-The cursors of ``verify_circuit`` (``findings_cursor``), ``analyze_results``
-(``continue`` and ``include.per_run.cursor``), ``jobs(action="list")`` and
-``jobs(action="runs")`` are read by one reader (``_base.read_page``). Moving
-a tool onto it must change no reply of a working request, so each first reply
-and every page read from it is checked here against the record of the
-replies those calls gave before the move (``tests/fixtures/page_readers_record.json``),
+The cut replies of ``verify_circuit``, ``analyze_results``,
+``jobs(action="list")`` and ``jobs(action="runs")`` are read on by one reader
+(``_base.read_page``), through the page call (``inspect`` kind ``page``). Each
+first reply and every page read from it is checked here against the record of
+the replies those calls give (``tests/fixtures/page_readers_record.json``),
 with a ``run_experiments`` receipt whose run rows are cut beside them.
 
 What differs between machines is replaced before the comparison: the working
@@ -41,6 +40,7 @@ from tests.conftest import (
     LIVENESS_S,
     dispatched,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     stage_recorded_fixture,
     submit_experiment,
@@ -167,25 +167,13 @@ def _differences(seen: Any, recorded: Any, where: str) -> list[str]:
     return [] if seen == recorded else [f"{where}: {seen!r} != recorded {recorded!r}"[:400]]
 
 
-async def _pages(
-    state: SessionState, tool: str, first: dict[str, Any], pointer: str, **arguments: Any
-) -> list[dict[str, Any]]:
+async def _pages(state: SessionState, first: dict[str, Any], pointer: str) -> list[dict[str, Any]]:
     """``first`` and every page read on from its cut entry at ``pointer``,
-    each read with ``arguments`` and the cursor under the name the tool takes."""
+    each read with the page call."""
     replies = [first]
     entry = first["cut"][pointer]
     while "next" in entry:
-        cursor = entry["next"]
-        if tool == "verify_circuit":
-            page = await dispatched(state, tool, findings_cursor=cursor, **arguments)
-        elif tool == "analyze_results":
-            page = await dispatched(
-                state,
-                tool,
-                **{"continue": {"result_set_id": first["result_set_id"], "cursor": cursor}},
-            )
-        else:
-            page = await dispatched(state, tool, cursor=cursor, **arguments)
+        page = await read_page_entry(state, entry["next"])
         replies.append(page)
         entry = page["cut"][pointer]
     return replies
@@ -197,9 +185,9 @@ async def test_verify_findings_pages_are_the_recorded_ones(state_no_sim: Session
     deck = state_no_sim.working_dir / "ohms.cir"
     deck.write_bytes(f"* ohms\n{cards}.end\n".encode())
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    replies = await _pages(state_no_sim, "verify_circuit", first, "/findings", path=str(deck))
+    replies = await _pages(state_no_sim, first, "/findings")
     assert len(replies) > 2
-    _check("verify_circuit findings_cursor", state_no_sim, replies)
+    _check("verify_circuit findings", state_no_sim, replies)
 
 
 def _analysis_job(state: SessionState, count: int) -> str:
@@ -207,38 +195,24 @@ def _analysis_job(state: SessionState, count: int) -> str:
     return make_experiment_job(state, job_id="exp_rows", count=count, raw=raw).job_id
 
 
-def _analysis_request(job_id: str, **per_run: Any) -> dict[str, Any]:
+def _analysis_request(job_id: str) -> dict[str, Any]:
     return {
         "sources": [{"job_id": job_id, "label": "dut"}],
         "recipes": [{"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}],
-        "include": {"per_run": per_run or True},
+        "include": {"per_run": True},
     }
 
 
 @pytest.mark.asyncio
-async def test_analyze_results_pages_by_continue_are_the_recorded_ones(
+async def test_analyze_results_pages_are_the_recorded_ones(
     state_no_sim: SessionState,
 ):
     state_no_sim.config.default_budget = 0
     job_id = _analysis_job(state_no_sim, 120)
     first = await dispatched(state_no_sim, "analyze_results", **_analysis_request(job_id))
-    replies = await _pages(state_no_sim, "analyze_results", first, "/results/v/per_run/items")
+    replies = await _pages(state_no_sim, first, "/results/v/per_run/items")
     assert len(replies) == 3
-    _check("analyze_results continue", state_no_sim, replies)
-
-
-@pytest.mark.asyncio
-async def test_analyze_results_pages_by_per_run_cursor_are_the_recorded_ones(
-    state_no_sim: SessionState,
-):
-    state_no_sim.config.default_budget = 0
-    job_id = _analysis_job(state_no_sim, 80)
-    first = await dispatched(state_no_sim, "analyze_results", **_analysis_request(job_id))
-    cursor = first["results"]["v"]["per_run"]["next_cursor"]
-    page = await dispatched(
-        state_no_sim, "analyze_results", **_analysis_request(job_id, cursor=cursor)
-    )
-    _check("analyze_results include.per_run.cursor", state_no_sim, [first, page])
+    _check("analyze_results per_run", state_no_sim, replies)
 
 
 @pytest.mark.asyncio
@@ -251,9 +225,9 @@ async def test_jobs_list_pages_are_the_recorded_ones(
         circuit.write_text(_GRID_DECK)
         await asyncio.to_thread(recent.touch, circuit)
     first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
-    replies = await _pages(state_no_sim, "jobs", first, "/items", action="list", limit=1)
+    replies = await _pages(state_no_sim, first, "/items")
     assert len(replies) == 3
-    _check("jobs list cursor", state_no_sim, replies)
+    _check("jobs list", state_no_sim, replies)
 
 
 @pytest.mark.asyncio
@@ -265,11 +239,9 @@ async def test_jobs_runs_pages_are_the_recorded_ones(
     job = make_experiment_job(state_no_sim, job_id="exp_runs", count=120)
     extra: dict[str, Any] = {} if run_fields is None else {"run_fields": run_fields}
     first = await dispatched(state_no_sim, "jobs", action="runs", job_id=job.job_id, **extra)
-    replies = await _pages(
-        state_no_sim, "jobs", first, "/items", action="runs", job_id=job.job_id, **extra
-    )
+    replies = await _pages(state_no_sim, first, "/items")
     assert len(replies) == 3
-    _check(f"jobs runs cursor, run_fields {run_fields}", state_no_sim, replies)
+    _check(f"jobs runs, run_fields {run_fields}", state_no_sim, replies)
 
 
 @pytest.mark.asyncio
@@ -305,24 +277,3 @@ async def test_a_run_receipt_cut_over_its_rows_is_the_recorded_one(
     assert receipt["status"] == "completed"
     assert receipt["cut"]["/runs/items"]["returned"] == 50
     _check("run_experiments receipt", state_with_sim, [receipt])
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("limit", [2, 50, None])
-async def test_a_jobs_list_cursor_page_held_by_its_call_or_by_default_is_the_recorded_one(
-    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch, limit: int | None
-):
-    """A list cursor's page holds as many groups as its own call's limit, or
-    the default page size when the call sends none."""
-    state_no_sim.config.default_budget = 0
-    monkeypatch.setenv("LTSPICE_MCP_HOME", str(state_no_sim.working_dir / "recent-state"))
-    for index in range(60):
-        circuit = state_no_sim.working_dir / f"c{index:02d}.cir"
-        circuit.write_text(_GRID_DECK)
-        recent.touch(circuit, cap=100)
-    first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
-    held: dict[str, Any] = {} if limit is None else {"limit": limit}
-    page = await dispatched(
-        state_no_sim, "jobs", action="list", cursor=first["cut"]["/items"]["next"], **held
-    )
-    _check(f"jobs list cursor, limit {limit}", state_no_sim, [first, page])

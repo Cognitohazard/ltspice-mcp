@@ -16,7 +16,6 @@ import pytest
 from pydantic import ValidationError
 
 from ltspice_mcp.errors import (
-    InvalidCursorError,
     compact_validation_error,
 )
 from ltspice_mcp.lib import (
@@ -52,7 +51,10 @@ from tests.conftest import (
     FIXTURES_DIR,
     LIVENESS_S,
     SyncApi,
+    dispatched,
+    inspect_whole,
     make_experiment_job,
+    read_page_entry,
     stage_recorded_fixture,
     staged_raw_result,
 )
@@ -591,8 +593,8 @@ async def test_neutral_rows_are_unprojected_before_mcp_paging_and_fields(
     assert mcp.structured_content is not None
     page = mcp.structured_content["results"]["values"]["per_run"]
     assert page["items"] == [{"step_index": rows[0]["step_index"]}]
-    assert (page["total"], page["returned"], page["truncated"]) == (3, 1, True)
-    assert page["next_cursor"] is not None
+    assert (page["total"], page["returned"]) == (3, 1)
+    assert "next" in mcp.structured_content["cut"]["/results/values/per_run/items"]
     assert page["total"] - page["returned"] == len(rows) - 1
 
 
@@ -669,16 +671,18 @@ def _stepped_request(raw: Path, **include: Any) -> dict[str, Any]:
     }
 
 
+PER_RUN_ITEMS = "/results/values/per_run/items"
+
+
 @pytest.mark.asyncio
 async def test_pages_read_at_once_match(state_no_sim: SessionState, work_dir: Path):
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
     first = await _analyze_request(state_no_sim, _stepped_request(raw))
-    continuation = AnalyzeResultsInput.model_validate({"continue": first["next"]})
+    cursor = first["cut"][PER_RUN_ITEMS]["next"]
     left, right = await asyncio.gather(
-        handle_analyze_results(continuation, state_no_sim),
-        handle_analyze_results(continuation, state_no_sim),
+        read_page_entry(state_no_sim, cursor), read_page_entry(state_no_sim, cursor)
     )
-    assert left.structured_content == right.structured_content
+    assert left == right
 
 
 @pytest.mark.asyncio
@@ -687,46 +691,23 @@ async def test_per_run_page_cursor_reads_the_stored_answer_of_the_same_request(
     work_dir: Path,
 ):
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
-    request = _stepped_request(raw)
-    first = await _analyze_request(state_no_sim, request)
-    cursor = first["results"]["values"]["per_run"]["next_cursor"]
-    assert cursor is not None
-    second = await _analyze_request(
-        state_no_sim, {**request, "include": {"per_run": {"limit": 1, "cursor": cursor}}}
-    )
+    first = await _analyze_request(state_no_sim, _stepped_request(raw))
+    cursor = first["cut"][PER_RUN_ITEMS]["next"]
+    second = await read_page_entry(state_no_sim, cursor)
     assert second["results"]["values"]["per_run"]["items"][0]["step_index"] == 1
+    assert second["stored_answer"]["id"] == first["stored_answer"]["id"]
 
 
 @pytest.mark.asyncio
-async def test_per_run_cursor_refuses_another_request(
+async def test_a_page_keeps_the_row_view_of_the_request_that_cut_it(
     state_no_sim: SessionState,
     work_dir: Path,
 ):
-    """A cursor reads the answer to the request that gave it, row view
-    included: another view is another request."""
+    """A cursor reads on with the row view of the answer that gave it."""
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
-    request = _stepped_request(raw, fields=["step_index"])
-    first = await _analyze_request(state_no_sim, request)
-    cursor = first["results"]["values"]["per_run"]["next_cursor"]
-    assert cursor is not None
-
-    for include in (
-        {"per_run": {"limit": 1, "cursor": cursor}, "fields": ["value"]},
-        {"per_run": {"limit": 1, "cursor": cursor}},
-    ):
-        with pytest.raises(InvalidCursorError, match="another request"):
-            await handle_analyze_results(
-                AnalyzeResultsInput.model_validate({**request, "include": include}), state_no_sim
-            )
-
-    same = await _analyze_request(
-        state_no_sim,
-        {
-            **request,
-            "include": {"per_run": {"limit": 1, "cursor": cursor}, "fields": ["step_index"]},
-        },
-    )
-    assert set(same["results"]["values"]["per_run"]["items"][0]) == {"step_index"}
+    first = await _analyze_request(state_no_sim, _stepped_request(raw, fields=["step_index"]))
+    page = await read_page_entry(state_no_sim, first["cut"][PER_RUN_ITEMS]["next"])
+    assert set(page["results"]["values"]["per_run"]["items"][0]) == {"step_index"}
 
 
 @pytest.mark.asyncio
@@ -745,13 +726,11 @@ async def test_a_cursor_of_an_earlier_release_is_refused(
             "view": {"fields": None},
         }
     )
-    with pytest.raises(InvalidCursorError, match="is not a cursor this tool returned"):
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {"continue": {"result_set_id": first["result_set_id"], "cursor": old}}
-            ),
-            state_no_sim,
-        )
+    (entry,) = (
+        await dispatched(state_no_sim, "inspect", queries=[{"kind": "page", "cursor": old}])
+    )["results"]
+    assert not entry["ok"]
+    assert entry["error"]["code"] == "invalid_cursor"
 
 
 @pytest.mark.asyncio
@@ -769,10 +748,16 @@ async def test_an_expired_stored_answer_says_how_to_start_again(
         path.write_text(json.dumps(data))
 
     await asyncio.to_thread(expire)
-    with pytest.raises(InvalidCursorError, match="without the cursor to evaluate it again"):
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate({"continue": first["next"]}), state_no_sim
+    (entry,) = (
+        await dispatched(
+            state_no_sim,
+            "inspect",
+            queries=[{"kind": "page", "cursor": first["cut"][PER_RUN_ITEMS]["next"]}],
         )
+    )["results"]
+    assert not entry["ok"]
+    assert entry["error"]["code"] == "invalid_cursor"
+    assert "Send the request again to evaluate it again." in entry["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -786,7 +771,7 @@ async def test_a_page_after_a_raw_or_log_changed_is_the_stored_answer(
     first = await _analyze_request(state_no_sim, _stepped_request(raw))
     target = raw if mutate == "raw" else raw.with_suffix(".log")
     target.write_bytes(target.read_bytes() + b"\nchanged")
-    page = await _analyze_request(state_no_sim, {"continue": first["next"]})
+    page = await read_page_entry(state_no_sim, first["cut"][PER_RUN_ITEMS]["next"])
     assert page["results"]["values"]["per_run"]["items"][0]["step_index"] == 1
     assert page["stored_answer"]["snapshot"] == first["stored_answer"]["snapshot"]
     assert "failures" not in page
@@ -1679,56 +1664,6 @@ async def test_artifact_too_large_names_only_levers_that_move_the_bound(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("extra", "changed"),
-    [
-        ({"include": {"per_run": {"limit": 7}}}, "include"),
-        ({"include": {"outliers": True}}, "include"),
-        ({"group_by": ["temp"]}, "group_by"),
-        ({"recipes": [{"key": "v", "metric": "value", "expr": "V(in)", "at": "900u"}]}, "recipes"),
-    ],
-)
-async def test_continuation_accepts_an_echo_and_refuses_a_change(
-    extra: dict[str, Any],
-    changed: str,
-    state_no_sim: SessionState,
-    work_dir: Path,
-):
-    """A continuation replays the stored request plus its cursor view. Sending
-    the original fields again with it was refused although they changed
-    nothing; a field that does change the request is still refused rather than
-    silently dropped."""
-    del changed
-    state_no_sim.config.default_budget = 0
-    raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
-    original = {
-        "sources": [{"path": str(raw), "label": "dut", "runs": list(range(121))}],
-        "recipes": [{"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}],
-    }
-    first = await handle_analyze_results(
-        AnalyzeResultsInput.model_validate(original), state_no_sim
-    )
-    assert first.structured_content is not None
-    resume = {
-        "continue": {
-            "result_set_id": first.structured_content["result_set_id"],
-            "cursor": first.structured_content["coverage"]["missing_cases"]["next_cursor"],
-        }
-    }
-
-    echoed = await handle_analyze_results(
-        AnalyzeResultsInput.model_validate({**original, **resume}), state_no_sim
-    )
-    assert echoed.structured_content is not None
-    assert echoed.structured_content["coverage"]["missing_cases"]["returned"] == 20
-
-    with pytest.raises(InvalidCursorError, match="another request"):
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate({**original, **extra, **resume}), state_no_sim
-        )
-
-
-@pytest.mark.asyncio
 async def test_truncated_missing_cases_page_is_followable(
     state_no_sim: SessionState,
     work_dir: Path,
@@ -1746,26 +1681,15 @@ async def test_truncated_missing_cases_page_is_followable(
     first = await handle_analyze_results(args, state_no_sim)
     assert first.structured_content is not None
     page = first.structured_content["coverage"]["missing_cases"]
-    assert (page["total"], page["returned"], page["truncated"]) == (120, 100, True)
-    assert page["next_cursor"] is not None
+    assert (page["total"], page["returned"]) == (120, 100)
+    cut = first.structured_content["cut"]["/coverage/missing_cases/items"]
+    assert cut["total"] == 120
 
-    resumed = await handle_analyze_results(
-        AnalyzeResultsInput.model_validate(
-            {
-                "continue": {
-                    "result_set_id": first.structured_content["result_set_id"],
-                    "cursor": page["next_cursor"],
-                }
-            }
-        ),
-        state_no_sim,
-    )
-    assert resumed.structured_content is not None
-    rest = resumed.structured_content["coverage"]["missing_cases"]
+    resumed = await read_page_entry(state_no_sim, cut["next"])
+    rest = resumed["coverage"]["missing_cases"]
     assert rest["returned"] == 20
     assert rest["items"][0]["run_index"] == 101
-    assert "truncated" not in rest
-    assert "next_cursor" not in rest
+    assert "next" not in resumed["cut"]["/coverage/missing_cases/items"]
 
 
 @pytest.mark.asyncio
@@ -1791,25 +1715,18 @@ async def test_each_cut_lists_cursor_reads_its_own_list(
         "include": {"per_run": {"limit": 1}},
     }
     first = await _analyze_request(state_no_sim, request)
-    coverage_cursor = first["coverage"]["missing_cases"]["next_cursor"]
-    rows_cursor = first["results"]["values"]["per_run"]["next_cursor"]
-    assert coverage_cursor is not None and rows_cursor is not None
-    result_set_id = first["result_set_id"]
+    coverage_cursor = first["cut"]["/coverage/missing_cases/items"]["next"]
+    rows_cursor = first["cut"][PER_RUN_ITEMS]["next"]
 
-    by_coverage = await _analyze_request(
-        state_no_sim, {"continue": {"result_set_id": result_set_id, "cursor": coverage_cursor}}
-    )
+    by_coverage = await read_page_entry(state_no_sim, coverage_cursor)
     rest = by_coverage["coverage"]["missing_cases"]
     assert rest["items"][0]["run_index"] == 101
-    assert "truncated" not in rest
     # A page holds its own list only: the rows are the first reply's to give.
     assert by_coverage["page_of"] == "/coverage/missing_cases/items"
     assert "results" not in by_coverage
     assert set(by_coverage["cut"]) == {"/coverage/missing_cases/items"}
 
-    by_rows = await _analyze_request(
-        state_no_sim, {"continue": {"result_set_id": result_set_id, "cursor": rows_cursor}}
-    )
+    by_rows = await read_page_entry(state_no_sim, rows_cursor)
     assert by_rows["results"]["values"]["per_run"]["items"][0]["step_index"] == 1
     assert by_rows["page_of"] == "/results/values/per_run/items"
     assert "missing_cases" not in by_rows.get("coverage", {})
@@ -1821,8 +1738,8 @@ async def test_truncated_fail_cases_names_the_route_to_the_rest(
     work_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """spec.fail_cases has no next_cursor of its own, so a cut page names the
-    call that reads the rest from the stored answer."""
+    """A cut spec.fail_cases names the call that reads the rest from the
+    stored answer."""
     state_no_sim.config.default_budget = 0
     monkeypatch.setattr(analyze_mod, "_FAIL_CASE_PAGE_CAP", 1)
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
@@ -1841,17 +1758,11 @@ async def test_truncated_fail_cases_names_the_route_to_the_rest(
         all_steps=True,
     )
     fail_cases = data["results"]["vout"]["spec"]["fail_cases"]
-    assert fail_cases["truncated"] is True
-    # Beside the flag, where a caller holding the cut list looks for the rest.
+    assert fail_cases["returned"] < fail_cases["total"]
+    # Beside the cut, where a caller holding the cut list looks for the rest.
     assert PAGE_CALL in fail_cases["hint"]
-    rest = await _analyze_request(
-        state_no_sim,
-        {
-            "continue": {
-                "result_set_id": data["result_set_id"],
-                "cursor": data["cut"]["/results/vout/spec/fail_cases/items"]["next"],
-            }
-        },
+    rest = await read_page_entry(
+        state_no_sim, data["cut"]["/results/vout/spec/fail_cases/items"]["next"]
     )
     assert rest["results"]["vout"]["spec"]["fail_cases"]["items"]
 
@@ -2307,7 +2218,10 @@ async def test_an_analysis_that_solves_no_bias_point_is_refused_by_name(
     refusals = [failure["message"] for failure in data["failures"]]
     assert any("Transfer Function" in message for message in refusals), refusals
     bias_refusal = next(message for message in refusals if "Transfer Function" in message)
-    assert "inspect(queries=[{\"kind\": \"results\", \"job_id\": <job_id>, \"view\": \"table\"}])" in bias_refusal
+    assert (
+        'inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "table"}])'
+        in bias_refusal
+    )
     assert "value recipe" not in bias_refusal
     assert _answered_nothing(data["results"]["op"])
     assert {failure["where"] for failure in data["failures"]} == {"dut:0"}
@@ -3423,7 +3337,6 @@ class TestIncludeFlagList:
         include = self._include(["per_run"])
         assert include.per_run is not None
         assert include.per_run.limit == 50
-        assert include.per_run.cursor is None
 
     def test_object_spelling_is_unchanged(self):
         include = self._include({"per_run": {"limit": 3}, "outliers": True})
@@ -3629,28 +3542,15 @@ async def test_a_summary_that_caps_its_signal_list_names_the_call_that_lists_the
     (row,) = data["results"]["s"]["values"]
     summary = row["value"]
     assert summary["signals_truncated"] == len(names)
-    assert "inspect(queries=[{'kind': 'results', 'path': ..., 'view': 'signals'}])" in summary["hint"]
+    assert (
+        "inspect(queries=[{'kind': 'results', 'path': ..., 'view': 'signals'}])" in summary["hint"]
+    )
 
-    listed: list[str] = []
-    cursor = None
-    while True:
-        reply = await inspect_tools.handle_inspect(
-            inspect_tools.InspectInput.model_validate(
-                {
-                    "queries": [
-                        {"kind": "results", "view": "signals", "path": str(raw), "cursor": cursor}
-                    ]
-                }
-            ),
-            state_no_sim,
-        )
-        assert reply.structured_content is not None
-        (result,) = reply.structured_content["results"]
-        assert result["ok"], result
-        listed.extend(signal["name"] for signal in result["data"]["signals"])
-        cursor = result.get("next_cursor")
-        if cursor is None:
-            break
+    result = await inspect_whole(
+        state_no_sim, {"kind": "results", "view": "signals", "path": str(raw)}
+    )
+    assert result["ok"], result
+    listed = [signal["name"] for signal in result["data"]["signals"]]
     assert listed == names
 
 
@@ -3693,7 +3593,9 @@ async def test_a_stepped_result_read_at_no_named_step_says_it_read_step_0_of_how
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "selection", [{"step": {"axis": "r", "value": 22}}, {"all_steps": True}], ids=["step", "all_steps"]
+    "selection",
+    [{"step": {"axis": "r", "value": 22}}, {"all_steps": True}],
+    ids=["step", "all_steps"],
 )
 async def test_a_named_step_or_every_step_adds_no_first_step_note(
     state_no_sim: SessionState, work_dir: Path, selection: dict[str, Any]

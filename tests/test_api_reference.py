@@ -138,7 +138,6 @@ class TestPerOperationTree:
             "control_token",
             "circuit",
             "limit",
-            "cursor",
         ):
             assert field in text, f"jobs.{field} missing from its reference"
 

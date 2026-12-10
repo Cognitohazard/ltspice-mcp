@@ -4,8 +4,8 @@ One evaluation (:func:`evaluate_analysis`) runs every recipe of a request and
 gives its complete answer (:func:`_assemble`); nothing in it knows a page, a
 cursor or a reply size. The Python API returns that answer
 (:func:`complete_analysis`); an MCP reply is presented from it by the reply
-layer (``lib/presenter.py``), which stores a cut answer and reads its pages
-back without evaluating again (:func:`_read_on`).
+layer (``lib/presenter.py``), which stores a cut answer; the page call
+(``inspect`` kind ``page``) reads its pages back without evaluating again.
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ from pydantic import BeforeValidator, Field, PrivateAttr, SkipValidation, model_
 
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
-    InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
     ResultError,
@@ -71,7 +70,6 @@ from ltspice_mcp.lib.presenter import (
     Annotate,
     Answer,
     ListCut,
-    PageOf,
     Series,
     SourceStamp,
     StoredAnswer,
@@ -150,11 +148,8 @@ from ltspice_mcp.tools._base import (
     check_runs,
     format_response,
     outcome_of,
-    page_answer,
     page_schema,
-    present_pages,
     presented,
-    read_page,
     recovery_hint,
     register_page_reader,
     registry,
@@ -541,13 +536,8 @@ class CappedPerRunLimit(StrictModel):
 
 
 class PerRunInclude(CappedPerRunLimit):
-    cursor: str | None = Field(
-        default=None,
-        description=(
-            "Read on from per_run.next_cursor, with the request that gave it, "
-            "include.fields included; another request is refused."
-        ),
-    )
+    # No docstring: a model's docstring is published as its schema's description.
+    pass
 
 
 class AnalyzeInclude(NotedModel):
@@ -659,19 +649,6 @@ def coerce_include_flags(value: Any) -> Any:
     return AnalyzeInclude() if value is None else _include_flags(value)
 
 
-class ContinueInput(StrictModel):
-    result_set_id: str = Field(
-        description="The result_set_id of the cut reply being read on.",
-    )
-    cursor: str = Field(
-        description=(
-            "A cut entry's next, a page's next_cursor or a rows_not_shown row's "
-            "cursor, from that reply. A page is read from the stored answer; "
-            "nothing is evaluated again."
-        ),
-    )
-
-
 class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
     sources: list[AnalyzeSourceInput] | None = Field(
         default=None,
@@ -679,7 +656,7 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
         description=(
             "What to read — up to 64 jobs, RAW or log files, each under a "
             "unique label. Every recipe runs against every source unless it "
-            "names a subset. Required unless 'continue' is given."
+            "names a subset. Required."
         ),
     )
     # SkipValidation preserves the strict A.2 union in JSON Schema while
@@ -721,25 +698,9 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
         ge=response_budget.BUDGET_MIN_TOKENS,
         description=response_budget.BUDGET_DESCRIPTION,
     )
-    continuation: ContinueInput | None = Field(
-        default=None,
-        alias="continue",
-        description=(
-            "Read on in a cut reply: a page of the stored answer, evaluated once. "
-            "Request fields sent with it must be the whole request that gave it."
-        ),
-    )
-
     @model_validator(mode="after")
-    def _new_or_continue(self) -> AnalyzeResultsInput:
-        # A continuation reads a page of a stored answer. Fields sent with it
-        # are normalized like a new request's here and, when sent, compared
-        # with the request the stored answer answers (_read_on): an echo of the
-        # original call is accepted, and a change is refused rather than
-        # dropped, because raising include.per_run.limit on a page is the
-        # obvious thing to try and ignoring it hands back a page the caller
-        # did not ask for.
-        if self.continuation is None and (not self.sources or not self.recipes):
+    def _a_whole_request(self) -> AnalyzeResultsInput:
+        if not self.sources or not self.recipes:
             raise ValueError("a new analysis requires non-empty sources and recipes")
         sources = self.sources or []
         given = [source.label for source in sources if "label" in source.model_fields_set]
@@ -820,10 +781,10 @@ class _ResolvedRun:
 
 
 def _whole_page(items: list[Any]) -> dict[str, Any]:
-    """``items`` whole, in the page shape a reply's ``per_run``,
-    ``coverage.missing_cases`` and ``spec.fail_cases`` keep until the next
-    breaking release; what a reply holds of it is said there when it is cut."""
-    return {"items": items, "total": len(items), "returned": len(items), "truncated": False}
+    """``items`` whole, in the page shape of a reply's ``per_run``,
+    ``coverage.missing_cases`` and ``spec.fail_cases``; what a reply holds of
+    it is said there when it is cut."""
+    return {"items": items, "total": len(items), "returned": len(items)}
 
 
 def _pick(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
@@ -1432,8 +1393,9 @@ def _request_inputs(args: AnalyzeResultsInput) -> dict[str, Any]:
     """The request as a result set records it, and what a request's
     identity is read from (:func:`_request_digest`).
 
-    ``work`` is the recipes as work items, and the per_run cursor is cleared,
-    since it is a position in the result rather than part of the request.
+    ``work`` is the recipes as work items. ``include.per_run`` keeps the
+    ``cursor`` key it had while the argument was taken, always null, so a
+    request's digest, and with it its result set's id, is the one it had then.
     """
     include = args.include.model_dump(mode="json")
     if isinstance(include.get("per_run"), dict):
@@ -1445,6 +1407,15 @@ def _request_inputs(args: AnalyzeResultsInput) -> dict[str, Any]:
         **StepSelection.of(args).as_inputs(),
         "include": include,
     }
+
+
+def _include_of(inputs: Mapping[str, Any]) -> AnalyzeInclude:
+    """The ``include`` a result set recorded (:func:`_request_inputs`),
+    without the ``per_run.cursor`` key its bytes keep."""
+    include = copy.deepcopy(dict(inputs.get("include") or {}))
+    if isinstance(include.get("per_run"), dict):
+        include["per_run"].pop("cursor", None)
+    return AnalyzeInclude.model_validate(include)
 
 
 async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, deadline: float):
@@ -3062,16 +3033,17 @@ def _page_of(item_schema: dict[str, Any], cut: Any) -> dict[str, Any]:
     """The shared offset page, with its rows narrowed to ``item_schema`` and
     cut as ``cut`` declares (``lib/reply_cuts.py``).
 
-    Closed to extra keys: a page this tool renders carries the five page keys
-    and nothing else, so anything else on it is a schema failure rather than a
-    silent pass. A fresh dict per call — the surfaces that share this shape
-    each declare their own row type.
+    Closed to extra keys: a page this tool renders carries its rows, their
+    counts and a hint, and nothing else, so anything else on it is a schema
+    failure rather than a silent pass. A fresh dict per call — the surfaces
+    that share this shape each declare their own row type.
     """
-    page = page_schema({"type": "array", "items": item_schema, CUT: cut})
+    page = page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
     return {
         **page,
-        # Beside truncated when the page has no cursor to give: the answer
-        # was not kept (stored_answer.not_kept).
+        # Where the rest is when the reply's cut cannot say it: the answer
+        # was not kept (stored_answer.not_kept), or a list has no cut entry
+        # of its own to read on from.
         "properties": {**page["properties"], "hint": HINT_SCHEMA},
         "additionalProperties": False,
     }
@@ -3079,18 +3051,9 @@ def _page_of(item_schema: dict[str, Any], cut: Any) -> dict[str, Any]:
 
 _PAGE_SCHEMA: dict[str, Any] = _page_of({"type": "object"}, ITEMS)
 
-#: spec.fail_cases: a page with no next_cursor of its own. Cut short, its hint
-#: names the call that reads the rest from the stored answer.
-_FAIL_CASES_SCHEMA: dict[str, Any] = {
-    **_PAGE_SCHEMA,
-    "properties": {
-        **{
-            key: value for key, value in _PAGE_SCHEMA["properties"].items() if key != "next_cursor"
-        },
-        "hint": HINT_SCHEMA,
-    },
-    "required": [key for key in _PAGE_SCHEMA["required"] if key != "next_cursor"],
-}
+#: spec.fail_cases. Cut short, its hint names the call that reads the rest
+#: from the stored answer.
+_FAIL_CASES_SCHEMA: dict[str, Any] = _PAGE_SCHEMA
 
 
 # One per_run/values row. No ``required`` list: include.fields projects a row
@@ -3322,7 +3285,7 @@ ROWS_NOT_SHOWN_SCHEMA: dict[str, Any] = {
         "recipe key, counts per kind ('failed_measurements', 'unreadable', "
         "'diagnostics.<code>', ...) over the rows after those sent, and rows naming "
         "a few by source, case, run and step, each with a cursor that starts at it "
-        "(pass it as continue.cursor). A kind every row carries is given by its "
+        "(read it with inspect kind 'page'). A kind every row carries is given by its "
         "count. '*' sums the recipes the part's bound left out "
         "(analyze.ROWS_NOT_SHOWN_BOUND_TOKENS). Never cut."
     ),
@@ -3468,16 +3431,6 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "page_of": PAGE_OF_SCHEMA,
         "source_changed": SOURCE_CHANGED_SCHEMA,
         "source_not_checked": SOURCE_NOT_CHECKED_SCHEMA,
-        "cursor": {"type": ["string", "null"]},
-        "next": {
-            "type": ["object", "null"],
-            "properties": {
-                "result_set_id": {"type": "string"},
-                "cursor": {"type": "string"},
-            },
-            "required": ["result_set_id", "cursor"],
-            "additionalProperties": False,
-        },
         "hint": {"type": "string"},
     },
     # coverage and results are given by every first reply; a page (page_of)
@@ -3488,8 +3441,6 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "failures",
         "source_hashes",
         "result_set_id",
-        "cursor",
-        "next",
     ],
     "additionalProperties": False,
 }
@@ -3520,8 +3471,7 @@ class AnalysisEvaluation:
     #: What this call's arguments asked for that was read differently (a
     #: repeat read once, a page size held to its cap), each said in the hint.
     argument_notes: tuple[str, ...] = ()
-    #: The request's identity: a page read with ``include.per_run.cursor``
-    #: must name the same request.
+    #: The request's identity, as its stored answer records it.
     request: str = ""
     #: The steps of the call no recipe owns (the signal listing) that did
     #: not finish, each named with what it left undone.
@@ -3643,8 +3593,6 @@ def _assemble(a: AnalysisEvaluation) -> dict[str, Any]:
         "failures": [_stored_failure(failure) for failure in failures],
         "source_hashes": _source_hashes(item, provenance=a.include.provenance),
         "result_set_id": item.result_set_id,
-        "cursor": None,
-        "next": None,
     }
     if a.signals is not None:
         data["signals_available"] = [
@@ -3889,8 +3837,8 @@ _THINNED_WARNING = (
 
 
 def _say_how_to_read_fail_cases(entry: ListCut) -> str | None:
-    """What a cut ``spec.fail_cases``, which has no next_cursor of its own,
-    says beside its flag: the call that reads the rest, or why none does."""
+    """What a cut ``spec.fail_cases`` says beside its counts: the call that
+    reads the rest, or why none does."""
     if not entry.left_out:
         return None
     if entry.next is None:
@@ -3945,8 +3893,8 @@ def say_what_was_cut(
     and the bound ``rows_not_shown`` reserves of the target.
 
     Each page object (a recipe's ``per_run``, ``coverage.missing_cases``,
-    ``spec.fail_cases``) says what the cut holds of it; the reply's ``next``
-    and ``cursor`` name the first cut list's cursor; ``rows_not_shown``
+    ``spec.fail_cases``) says what the cut holds of it; the hint names the
+    page call; ``rows_not_shown``
     names, by recipe, the rows left out that carry a fact, each with a
     cursor that starts at it (``lib/not_shown.py``); a thinned series says
     so on its recipe's warnings."""
@@ -3980,9 +3928,8 @@ def say_what_was_cut(
         stored: StoredAnswer | None,
         paged: str | None,
     ) -> None:
-        # The reply's next: on a page, the cursor that reads on in the list it
-        # reads, absent on its last page, so following it ends; on a first
-        # reply, the first cut list's.
+        # Whether the reply reads on: on a page, in the list it reads, not on
+        # its last page; on a first reply, in any list cut.
         read_on: str | None = None
         if paged is not None:
             entry = cut.get(paged)
@@ -3997,9 +3944,6 @@ def say_what_was_cut(
                 if isinstance(page, dict):
                     page = _owned(reply, holder)
                     page["returned"] = entry.returned
-                    page["truncated"] = entry.left_out
-                    if "next_cursor" in page or pointer.endswith(_PAGED[:2]):
-                        page["next_cursor"] = entry.next
                     if pointer.endswith("/fail_cases/items"):
                         said = _say_how_to_read_fail_cases(entry)
                         if said:
@@ -4023,8 +3967,6 @@ def say_what_was_cut(
         if stored is not None:
             _point_evidence_at_rows(reply, cut, stored)
         if read_on is not None:
-            reply["cursor"] = read_on
-            reply["next"] = {"result_set_id": reply["result_set_id"], "cursor": read_on}
             sentence = f"This reply is cut: read the rest with {PAGE_CALL}."
             hint = reply.get("hint")
             reply["hint"] = f"{sentence} {hint}" if hint else sentence
@@ -4419,7 +4361,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     captures: WeakValueDictionary[_CaptureKey, ParsedArtifacts] = WeakValueDictionary()
 
     item = await _create_result_set(args, state, call_deadline)
-    include = AnalyzeInclude.model_validate(item.inputs.get("include", {}))
+    include = _include_of(item.inputs)
     runs = _deserialize_runs(item, state)
     manifests = {str(manifest["manifest_id"]): manifest for manifest in item.source_manifests}
     missing = list(item.inputs.get("missing", []))
@@ -4802,75 +4744,19 @@ def attached_analysis_record(
 
 
 #: What a cursor whose stored answer is gone adds: how to get the answer again.
-_GONE = "Send the request again without the cursor to evaluate it again."
-
-
-async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.CallToolResult:
-    """A page of a stored answer: the list a cursor names, from its entry on,
-    sliced from the stored answer. Nothing is evaluated, so a page is never
-    refused or emptied because a source moved: it carries the snapshot of the
-    sources its answer was computed from and says whether they changed since."""
-    if args.continuation is not None:
-        cursor = args.continuation.cursor
-    else:
-        assert args.include.per_run is not None and args.include.per_run.cursor is not None
-        cursor = args.include.per_run.cursor
-    target = resolve_response_budget(args.budget, state).tokens
-    page = page_answer(await read_page(cursor, state, target=target), cursor, tool=TOOL)
-    assert isinstance(page.page, PageOf)
-    _refuse_another_request(args, page.page.stored)
-    return format_response(
-        await present_pages([page], target=target, over=say_over_target, series=SERIES)
-    )
-
-
-def _refuse_another_request(args: AnalyzeResultsInput, stored: StoredAnswer) -> None:
-    """Refuse a cursor that reads the answer to another request than ``args``:
-    a ``continue`` call's ``result_set_id`` or the request it echoes, or the
-    whole request a ``per_run`` cursor is sent with, against the stored one."""
-    by_page = args.continuation is None
-    if args.continuation is not None and (
-        args.continuation.result_set_id != stored.answer.get("result_set_id")
-    ):
-        raise InvalidCursorError(
-            "This cursor belongs to another analysis than result_set_id "
-            f"{args.continuation.result_set_id!r}; pass the result_set_id of the reply "
-            "that gave the cursor."
-        )
-    request = stored.snapshot.get("request")
-    if by_page or _REQUEST_ECHO & args.model_fields_set:
-        if not (args.sources and args.recipes):
-            raise ResultError(
-                "'continue' reads a page of the stored answer: send the whole request "
-                "with it (sources and recipes), or none of it."
-            )
-        if request != _request_digest(args.model_copy(update={"continuation": None})):
-            raise InvalidCursorError(
-                "The cursor reads the answer to another request: these sources, "
-                "recipes, grouping, step selection or include options (fields "
-                "included) differ from it. Send the request that gave the cursor, "
-                "or send this one without a cursor to evaluate it."
-            )
+_GONE = "Send the request again to evaluate it again."
 
 
 register_page_reader(
     TOOL,
     schema=OUTPUT_SCHEMA,
     gone=_GONE,
-    again=lambda stored: (
-        "The request that gave this cursor, sent again without its cursor, gives the "
-        "current answer."
-    ),
+    again=lambda stored: "The request that gave this cursor, sent again, gives the current answer.",
     # Read over the whole stored answer, off the loop (``read_page``).
     annotate=lambda stored: say_what_was_cut(stored.answer),
     caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
     series=SERIES,
 )
-
-
-#: The request fields a ``continue`` call may echo: the request that gave
-#: the cursor, sent again whole.
-_REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", "all_steps"})
 
 
 @registry.tool(
@@ -4882,7 +4768,7 @@ _REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", 
         "verdicts attributed to case, run and .step. One call spans many sources "
         "and many metrics, so batch them instead of calling per metric. Every "
         "recipe is evaluated in the call; a reply too long for its target is cut, "
-        "and 'continue' with a cut entry's next reads the rest. On a wide sweep "
+        "and inspect kind 'page' with a cut entry's next reads the rest. On a wide sweep "
         "set include.fields to return only the numbers you need. "
         # The recipe roster, with the plain words a caller searches for. A host
         # matching a request against tool descriptions sees only this text, so a
@@ -4916,10 +4802,6 @@ _REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", 
 async def handle_analyze_results(
     args: AnalyzeResultsInput, state: SessionState
 ) -> types.CallToolResult:
-    if args.continuation is not None or (
-        args.include.per_run is not None and args.include.per_run.cursor is not None
-    ):
-        return await _read_on(args, state)
     # Taken before the sources are read, so a change made while the answer is
     # computed is seen by its pages.
     stamps = await asyncio.to_thread(_source_stamps, args, state)

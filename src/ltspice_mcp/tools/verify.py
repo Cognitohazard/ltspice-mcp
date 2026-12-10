@@ -141,7 +141,7 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
-from ltspice_mcp.lib.presenter import PageOf, SourceStamp, stamp_sources
+from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_scene import (
@@ -209,16 +209,11 @@ from ltspice_mcp.tools._base import (
     open_window_call,
     outcome_of,
     outcome_schema,
-    page_answer,
     path_denied_text,
-    present_pages,
     present_reply,
-    read_page,
-    refuse_another_source,
     register_page_reader,
     registry,
     render_scene_artifact,
-    reply_target,
     resolve_reference,
     safe_path,
     sandboxed,
@@ -438,8 +433,7 @@ FINDINGS_OMITTED_SCHEMA: dict[str, Any] = {
     "type": "object",
     "description": (
         "Present when the reply cut its findings: by rule_id, the findings of that "
-        "rule it left out. Kept beside cut until the next breaking release. Pass "
-        "next_cursor as findings_cursor to read the findings after these."
+        "rule it left out; cut says where to read them."
     ),
     "additionalProperties": {
         "type": "object",
@@ -450,13 +444,7 @@ FINDINGS_OMITTED_SCHEMA: dict[str, Any] = {
                 "description": "Findings of this rule after the ones this reply lists.",
             },
             "total": {"type": "integer", "description": "Every finding of this rule."},
-            "next_cursor": {
-                "type": "string",
-                "description": "Pass as findings_cursor to read the findings after these.",
-            },
         },
-        # next_cursor is absent only when the answer was not kept
-        # (stored_answer.not_kept): the counts still say what was left out.
         "required": ["omitted", "total"],
     },
 }
@@ -1176,11 +1164,6 @@ class VerifyCircuitInput(ToolInput):
             "overwrites <name>.net next to the schematic, as LTspice does. "
             "Both report what changed since the last export."
         ),
-    )
-
-    findings_cursor: str | None = Field(
-        default=None,
-        description="A cut entry's next: reads on in the stored answer, checking nothing again.",
     )
 
 
@@ -3050,7 +3033,7 @@ async def evaluate_verify_circuit(
 
 
 #: How a caller whose stored answer is gone gets a fresh one.
-_CHECK_AGAIN = "Call verify_circuit again without findings_cursor to check the file afresh."
+_CHECK_AGAIN = "Call verify_circuit again to check the file afresh."
 
 
 def _answer_snapshot(args: VerifyCircuitInput, state: SessionState) -> dict[str, Any]:
@@ -3096,7 +3079,7 @@ def _say_how_to_read_the_rest(
             for f in stored.answer.get("findings", ())[findings.offset + findings.returned :]
         )
         reply["findings_omitted"] = {
-            rule: {"omitted": count, "total": every[rule], "next_cursor": findings.next}
+            rule: {"omitted": count, "total": every[rule]}
             for rule, count in sorted(after.items())
         }
     said: list[str] = []
@@ -3165,21 +3148,7 @@ async def _present_answer(
 async def handle_verify_circuit(
     args: VerifyCircuitInput, state: SessionState
 ) -> types.CallToolResult:
-    """Check (and optionally render/compare) a circuit file without changing it.
-
-    With ``findings_cursor``, read the next findings of a stored answer
-    instead: nothing is checked, and the page carries the snapshot the answer
-    was computed from. The argument stays until the next breaking release.
-    """
-    if args.findings_cursor is not None:
-        target = reply_target(state)
-        found = await read_page(args.findings_cursor, state, target=target)
-        page = page_answer(found, args.findings_cursor, tool="verify_circuit")
-        assert isinstance(page.page, PageOf)
-        refuse_another_source(
-            page.page.stored, args.path, state, "findings_cursor", again=_CHECK_AGAIN
-        )
-        return format_response(await present_pages([page], target=target))
+    """Check (and optionally render/compare) a circuit file without changing it."""
     # Taken before the check reads the files, so a change made while it runs
     # is seen by the answer's pages.
     stamps = await asyncio.to_thread(stamp_sources, _source_files(args, state))
@@ -3223,10 +3192,22 @@ def _check_again(stored: StoredAnswer) -> str:
     )
 
 
+def _admits(stored: StoredAnswer, state: SessionState) -> None:
+    """Refuse a page of ``stored`` when the sandbox now refuses the circuit or
+    the compare reference its check read: the circuit is the snapshot's
+    ``path``, and a reference given as a path is stamped beside it
+    (:func:`_source_files`)."""
+    paths = [stored.snapshot.get("path"), *(stamp[0] for stamp in stored.stamps or ())]
+    for path in dict.fromkeys(paths):
+        if isinstance(path, str):
+            safe_path(path, state)
+
+
 register_page_reader(
     "verify_circuit",
     schema=_OUTPUT_SCHEMA,
     gone=_CHECK_AGAIN,
     again=_check_again,
     annotate=lambda stored: (_say_how_to_read_the_rest, None),
+    admits=_admits,
 )

@@ -127,9 +127,11 @@ _SCHEMAS = _schemas()
 def _answer(schema: Mapping[str, Any]) -> dict[str, Any]:
     made = _Maker(schema).make(schema)
     assert isinstance(made, dict)
-    # The presenter's own fields are never part of an answer.
+    # The presenter's own fields are never part of an answer, nor what a
+    # tool says about a cut (verify_circuit's findings_omitted).
     made.pop("cut", None)
     made.pop("stored_answer", None)
+    made.pop("findings_omitted", None)
     return reply_payload(made)
 
 

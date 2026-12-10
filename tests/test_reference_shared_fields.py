@@ -26,7 +26,7 @@ from ltspice_mcp.tools.reference_index import (
     search_branches,
     shared_view,
 )
-from tests.conftest import SyncApi, dispatch, dispatched
+from tests.conftest import SyncApi, dispatch, dispatched, read_page_entry
 
 #: The reply the server sent before this change for "phase margin", limit 5,
 #: in characters of its text block, measured on a fresh session's first call:
@@ -103,9 +103,7 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
     ]  # fmt: skip
     stability = _entry("stability")
     assert shared == {
-        "analyze_results": {
-            name: _field(_entry("tone"), name) for name in _PHASE_MARGIN_SHARED
-        }
+        "analyze_results": {name: _field(_entry("tone"), name) for name in _PHASE_MARGIN_SHARED}
     }
     assert {name: shared["analyze_results"][name] for name in ("key", "sources", "signal")} == {
         name: _field(stability, name) for name in ("key", "sources", "signal")
@@ -216,9 +214,7 @@ async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim
     cursor = first["cut"]["/data/matches"].get("next")
     stub_pages = 0
     while cursor is not None:
-        (page,) = (await dispatched(state_no_sim, "inspect", queries=[{**query, "cursor": cursor}]))[
-            "results"
-        ]
+        page = await read_page_entry(state_no_sim, cursor)
         assert "shared_fields" not in page["data"]
         held = page["data"]["matches"]
         if any(_stubs(m) for m in held):

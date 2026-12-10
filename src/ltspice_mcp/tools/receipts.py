@@ -349,6 +349,7 @@ RUN_ROWS_CUT: dict[str, Any] = rows("case_id", "run_index", projected_by="run_fi
 
 RUNS_PAGE_SCHEMA: dict[str, Any] = page_schema(
     {"type": "array", "items": RUN_RECORD_SCHEMA, CUT: RUN_ROWS_CUT},
+    with_cursor=False,
     hint={
         "type": "string",
         "description": (
@@ -785,7 +786,7 @@ def run_rows_record(job_id: str, run_fields: Sequence[str] | None = None) -> Rec
 # The attached analysis is an answer of analyze_results: the receipt presents
 # it beside its own under one target (presenter.present_many), cut by that
 # tool's schema and stored, when cut, as that tool's answer, so its cursors
-# are read by analyze_results with 'continue'.
+# are read by the page call as pages of an analyze_results reply.
 
 
 def _attached_result(data: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -953,15 +954,12 @@ def _say_where_the_runs_are(
                 return
             runs = reply["runs"]
             runs["returned"] = entry.returned
-            runs["truncated"] = entry.left_out
-            runs["next_cursor"] = entry.next
             if entry.next is None:
                 return
             said = [_the_rest_of_the_rows(entry, job_id, stored)]
             if job_id is None:
-                # Rows with no job are stored, and no tool's cursor argument
-                # reads a stored receipt: the stored file is the way to them.
-                runs["next_cursor"] = None
+                # Rows with no job are stored, and no page reader reads a
+                # stored receipt: the stored file is the way to them.
                 runs["hint"] = said[0]
                 reply["cut"][RUN_ROWS].pop("next", None)
             left_out = facts.not_shown(entry.offset + entry.returned, record, statuses=statuses)
@@ -1407,7 +1405,7 @@ class ReceiptSnapshot:
         if key not in self._projected:
             said: list[str] = []
             rows = list(self.runs_by_key.values())
-            page = page_of(rows, offset=0, total=len(rows))
+            page = page_of(rows, total=len(rows))
             page["items"] = _project_run_rows(
                 [dict(row) for row in page["items"]],
                 run_fields,
@@ -1747,7 +1745,7 @@ def runs_page(
         native_by_key=native_by_key,
         warnings=warnings,
     )
-    return page_of(rows, offset=0, total=len(cases))
+    return page_of(rows, total=len(cases))
 
 
 def project_receipt_runs(
@@ -2160,8 +2158,6 @@ def say_which_rows(
         if entry is None:
             return
         reply["returned"] = entry.returned
-        reply["truncated"] = entry.left_out
-        reply["next_cursor"] = entry.next
         said = [
             f"Run rows {entry.offset + 1} to {entry.offset + entry.returned} of "
             f"{entry.total} of job {job_id}, read from its record now, while it is "

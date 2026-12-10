@@ -32,7 +32,7 @@ from ltspice_mcp.tools.analyze import (
     render_attached_analysis,
 )
 from tests._source_scan import PACKAGE, parsed
-from tests.conftest import make_experiment_job, stage_recorded_fixture
+from tests.conftest import make_experiment_job, read_page_entry, stage_recorded_fixture
 from tests.test_held_caps import _every_input_model
 
 # ---------------------------------------------------------------------------
@@ -308,7 +308,7 @@ def test_a_saved_key_outline_warns_as_the_rows_it_outlines(path: str) -> None:
 _WARNING_ARGS: dict[str, str] = {"argument": "include.fields", "rows_name": "row"}
 
 
-async def test_a_continued_page_keeps_the_resolved_view(
+async def test_a_page_read_on_keeps_the_resolved_view(
     state_no_sim: SessionState, work_dir: Path
 ) -> None:
     """A cursor minted under a bare name pages the same rows as the first page."""
@@ -323,20 +323,7 @@ async def test_a_continued_page_keeps_the_resolved_view(
         await handle_analyze_results(AnalyzeResultsInput.model_validate(request), state_no_sim)
     ).structured_content
     assert first is not None
-    cursor = first["results"]["k"]["per_run"]["next_cursor"]
-    assert cursor is not None
-    second = (
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {
-                    **request,
-                    "include": {"per_run": {"limit": 1, "cursor": cursor}, "fields": ["rms"]},
-                }
-            ),
-            state_no_sim,
-        )
-    ).structured_content
-    assert second is not None
+    second = await read_page_entry(state_no_sim, first["cut"]["/results/k/per_run/items"]["next"])
     (row,) = second["results"]["k"]["per_run"]["items"]
     assert set(row) == {"value"} and "rms" in row["value"]
 
@@ -378,15 +365,11 @@ async def test_the_attached_analysis_continues_with_its_own_view(
     ).reply
     (first,) = presented["results"]["k"]["per_run"]["items"]
     assert set(first) == {"value"} and "rms" in first["value"]
-    continued = (
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate({"continue": presented["next"]}), state_no_sim
-        )
-    ).structured_content
-    assert continued is not None
+    continued = await read_page_entry(
+        state_no_sim, presented["cut"]["/results/k/per_run/items"]["next"]
+    )
     (row,) = continued["results"]["k"]["per_run"]["items"]
     assert set(row) == {"value"} and "rms" in row["value"]
-
 
 
 # ---------------------------------------------------------------------------

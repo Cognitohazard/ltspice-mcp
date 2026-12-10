@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
 from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.server import call_tool
@@ -140,32 +139,6 @@ def test_an_unknown_source_label_is_refused_by_every_path_that_takes_the_block(
         assert (error["code"], error["stage"]) == ("recipe_invalid", "validate"), door
         assert error["commit_state"] == "not_started", door
         assert "main" in error["message"] and _EXPERIMENT_LABEL in error["message"], door
-    assert submissions == []
-
-
-async def test_a_per_run_cursor_is_refused_at_submission(
-    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    block = {
-        "recipes": [{"key": "k", "metric": "signal_stats", "signal": "V(out)"}],
-        "include": {"per_run": {"cursor": "abc"}},
-    }
-    with pytest.raises(ValidationError, match="no page to resume at submission"):
-        experiments.AttachedAnalysis.model_validate(block)
-
-    submissions: list[str] = []
-    fake_simulator(monkeypatch, submissions)
-    result = await call_tool(
-        fake_request_context(state_with_sim),
-        call_tool_params(
-            "run_experiments",
-            {"circuits": [{"path": str(_deck(work_dir))}], "analyze": block},
-        ),
-    )
-    assert result.is_error
-    assert result.structured_content is not None
-    assert result.structured_content["code"] == "invalid_arguments"
-    assert "analyze.include.per_run.cursor" in result.structured_content["error"]
     assert submissions == []
 
 

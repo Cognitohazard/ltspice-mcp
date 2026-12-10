@@ -196,6 +196,39 @@ async def test_a_per_run_page_holds_the_request_s_limit_through_the_page_call(
     assert [row["case_id"] for row in rows] == [f"case-{index:04d}" for index in range(400)]
 
 
+@pytest.mark.asyncio
+async def test_a_per_run_page_keeps_the_measured_false_its_tool_keeps(
+    state_no_sim: SessionState,
+):
+    """A value recipe at a time between samples reports ``exact_match: false``
+    (900 us is not a sample of the recorded transient). The first reply keeps
+    it, as analyze_results keeps every measured value; a page read with the
+    page call, through the server or the Python API, keeps it too."""
+    state_no_sim.config.default_budget = 0
+    raw = stage_recorded_fixture(state_no_sim.working_dir, "ltspice_tran_rc")
+    job = make_experiment_job(state_no_sim, job_id="exp_rows", count=80, raw=raw)
+    first = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"job_id": job.job_id, "label": "dut"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}],
+        include={"per_run": True},
+    )
+    pointer = "/results/v/per_run/items"
+    assert {row["value"]["exact_match"] for row in _at(first, pointer)} == {False}
+    cursor = first["cut"][pointer]["next"]
+    page = (await _page(state_no_sim, cursor))["reply"]
+    assert [row["value"].get("exact_match") for row in _at(page, pointer)] == [False] * len(
+        _at(page, pointer)
+    )
+    api = SyncApi(state_no_sim)
+    read = await asyncio.to_thread(
+        lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}], raw_page=True)
+    )
+    (entry,) = read["results"]
+    assert {row["value"].get("exact_match") for row in _at(entry["reply"], pointer)} == {False}
+
+
 # ---------------------------------------------------------------------------
 # jobs: list and run rows
 # ---------------------------------------------------------------------------
@@ -257,26 +290,6 @@ async def test_a_run_rows_cursor_of_the_old_form_reads_every_field_and_says_so(
     fresh = await dispatched(state_no_sim, "jobs", action="runs", job_id=job.job_id)
     again = await _page(state_no_sim, fresh["cut"]["/items"]["next"])
     assert "before run_fields" not in again["reply"]["hint"]
-
-
-@pytest.mark.asyncio
-async def test_the_runs_cursor_argument_and_the_page_call_give_the_same_rows(
-    state_no_sim: SessionState,
-):
-    """The old cursor argument and the page call read a run-rows cursor
-    through one function: the same cursor gives the same page."""
-    state_no_sim.config.default_budget = 0
-    job = make_experiment_job(state_no_sim, job_id="exp_runs", count=120)
-    fields = ["case_id", "status", "raw"]
-    first = await dispatched(
-        state_no_sim, "jobs", action="runs", job_id=job.job_id, run_fields=fields
-    )
-    cursor = first["cut"]["/items"]["next"]
-    old = await dispatched(
-        state_no_sim, "jobs", action="runs", job_id=job.job_id, cursor=cursor, run_fields=fields
-    )
-    new = (await _page(state_no_sim, cursor))["reply"]
-    assert old == new
 
 
 # ---------------------------------------------------------------------------
@@ -541,7 +554,7 @@ async def test_the_python_api_refuses_a_removed_continuation_argument_naming_the
         ),
     ):
         await asyncio.to_thread(
-            lambda: api.verify_circuit(path=str(deck), findings_cursor="x", raw_page=True)
+            lambda: api.verify_circuit(path=str(deck), findings_cursor="x")
         )
 
 

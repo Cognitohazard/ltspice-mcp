@@ -16,7 +16,7 @@ from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
 from ltspice_mcp.lib.result_cache import ResultCache
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analysis, analyze
-from tests.conftest import LTSPICE_TRAN_RC_VFINAL, stage_recorded_fixture
+from tests.conftest import LTSPICE_TRAN_RC_VFINAL, read_page_entry, stage_recorded_fixture
 
 
 @pytest.mark.asyncio
@@ -120,17 +120,14 @@ async def test_fifteen_references_share_one_capture_and_a_page_reads_no_source(
     assert page["items"][0]["value"]["cutoff_high_hz"] > 0
     assert operations.count("load_raw") == 1
     assert len(operations) <= 2
-    assert data["next"] is not None
+    rows = "/results/loop/per_run/items"
+    assert "next" in data["cut"][rows]
 
     operations.clear()
-    resumed = await analyze.handle_analyze_results(
-        analyze.AnalyzeResultsInput.model_validate(
-            {"continue": data["next"], "budget": response_budget.BUDGET_MIN_TOKENS}
-        ),
-        state_no_sim,
+    continued = await read_page_entry(
+        state_no_sim, data["cut"][rows]["next"], budget=response_budget.BUDGET_MIN_TOKENS
     )
-    continued = resumed.structured_content
-    assert continued is not None and "failures" not in continued
+    assert "failures" not in continued
     next_page = continued["results"]["loop"]["per_run"]
     offset = page["returned"]
     assert (next_page["items"][0]["source"], next_page["items"][0]["step_index"]) == (
@@ -138,7 +135,7 @@ async def test_fifteen_references_share_one_capture_and_a_page_reads_no_source(
         offset % 3,
     )
     assert operations == []
-    assert continued["next"] is not None
+    assert "next" in continued["cut"][rows]
     assert continued["stored_answer"]["snapshot"] == data["stored_answer"]["snapshot"]
 
     before = raw.stat()
@@ -148,14 +145,10 @@ async def test_fifteen_references_share_one_capture_and_a_page_reads_no_source(
     os.utime(raw, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert raw.stat().st_size == before.st_size
     operations.clear()
-    after = await analyze.handle_analyze_results(
-        analyze.AnalyzeResultsInput.model_validate(
-            {"continue": continued["next"], "budget": response_budget.BUDGET_MIN_TOKENS}
-        ),
-        state_no_sim,
+    later = await read_page_entry(
+        state_no_sim, continued["cut"][rows]["next"], budget=response_budget.BUDGET_MIN_TOKENS
     )
-    later = after.structured_content
-    assert later is not None and "failures" not in later
+    assert "failures" not in later
     assert later["results"]["loop"]["per_run"]["items"]
     assert operations == []
 
@@ -206,7 +199,7 @@ async def test_capture_and_verification_share_bytes_but_keep_plot_selection(
 
 
 @pytest.mark.asyncio
-async def test_unlabelled_log_continuation_echo_keeps_the_immutable_record(
+async def test_unlabelled_log_page_keeps_the_immutable_record(
     state_no_sim: SessionState, work_dir: Path
 ):
     state_no_sim.config.default_budget = 0
@@ -229,15 +222,10 @@ async def test_unlabelled_log_continuation_echo_keeps_the_immutable_record(
     assert "raw_present" not in manifest and manifest["log_sha256"]
     path = result_store.result_path(data["result_set_id"], work_dir)
     before = path.read_bytes()
-    cursor = data["coverage"]["missing_cases"].get("next_cursor")
+    cursor = data["cut"]["/coverage/missing_cases/items"].get("next")
     assert cursor is not None
-    continuation = {"result_set_id": data["result_set_id"], "cursor": cursor}
-    resumed = await analyze.handle_analyze_results(
-        analyze.AnalyzeResultsInput.model_validate({**request, "continue": continuation}),
-        state_no_sim,
-    )
-    continued = resumed.structured_content
-    assert continued is not None and "failures" not in continued
+    continued = await read_page_entry(state_no_sim, cursor)
+    assert "failures" not in continued
     assert continued["coverage"]["missing_cases"]["returned"] == 20
     assert path.read_bytes() == before
 

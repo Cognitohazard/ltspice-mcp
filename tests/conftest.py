@@ -1213,12 +1213,23 @@ async def inspect_whole(state: SessionState, query: dict[str, typing.Any]) -> di
     for pointer, held in (entry.get("cut") or {}).items():
         rows, cursor = at(entry, pointer), held.get("next")
         while cursor is not None:
-            asked = {**query, "cursor": cursor}
-            (page,) = (await dispatched(state, "inspect", queries=[asked]))["results"]
-            assert page["ok"], page
+            page = await read_page_entry(state, cursor)
             rows.extend(at(page, pointer))
             cursor = page["cut"][pointer].get("next")
     return entry
+
+
+async def read_page_entry(state: SessionState, cursor: str, **arguments: typing.Any) -> dict:
+    """The page a cut entry's ``next`` names, read with the page call
+    (``inspect`` kind ``page``): the ``reply`` of its entry, in the output
+    schema of the tool whose reply it is a page of."""
+    (entry,) = (
+        await dispatched(
+            state, "inspect", queries=[{"kind": "page", "cursor": cursor}], **arguments
+        )
+    )["results"]
+    assert entry["ok"], entry
+    return entry["reply"]
 
 
 def advertised_input_schemas() -> dict[str, dict[str, typing.Any]]:
@@ -2018,7 +2029,7 @@ def declared_output_schemas() -> Iterator[tuple[ModuleType, Callable, dict]]:
 
 
 #: Fields that continue a cut list from where it stopped.
-CONTINUATIONS = frozenset({"next_cursor", "cursor", "continue", "next"})
+CONTINUATIONS = frozenset({"next_cursor", "cursor", "next", "cut"})
 
 
 def counts_what_was_left_out(name: str) -> bool:
@@ -2183,8 +2194,8 @@ def _enforce_output_schema_conformance():
         if stranded is not None:
             raise AssertionError(
                 f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} says a list was cut "
-                "short and the reply gives no way to read the rest: a next_cursor in its "
-                "reply item, or a hint beside the flag or the count."
+                "short and the reply gives no way to read the rest: a cut entry or a cursor "
+                "in its reply item, or a hint beside the flag or the count."
             )
 
     page_validators: dict = {}  # tool -> compiled validator of its pages

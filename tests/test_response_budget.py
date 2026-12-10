@@ -39,6 +39,7 @@ from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     stage_recorded_fixture,
     submit_experiment,
@@ -218,15 +219,13 @@ class TestAnalysisBudget:
     async def test_a_cursor_minted_under_a_budget_resumes_without_one(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """The per_run cursor is checked against the request hash; a budget
-        outside that hash is what lets these two calls be the same request."""
+        """A page is read from the cursor alone, so a cursor minted under a
+        budget reads on with none."""
         raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
         first = await _analysis(state_no_sim, raw, budget=900, include={"per_run": {"limit": 20}})
-        cursor = first["results"]["loop"]["per_run"].get("next_cursor")
+        cursor = first["cut"]["/results/loop/per_run/items"].get("next")
         assert cursor is not None
-        resumed = await _analysis(
-            state_no_sim, raw, include={"per_run": {"limit": 20, "cursor": cursor}}
-        )
+        resumed = await read_page_entry(state_no_sim, cursor)
         assert resumed["results"]["loop"]["per_run"]["returned"] > 0
 
     async def test_facts_survive_the_smallest_budget(
@@ -312,7 +311,7 @@ class TestAnalysisBudget:
         page = data["results"]["loop"]["per_run"]
         assert page["returned"] < plain["results"]["loop"]["per_run"]["returned"]
         assert page["returned"] == len(page["items"])
-        assert page["next_cursor"] == data["cut"]["/results/loop/per_run/items"]["next"]
+        assert data["cut"]["/results/loop/per_run/items"]["next"]
 
     async def test_shrunk_pages_still_reach_every_row(
         self, state_no_sim: SessionState, work_dir: Path
@@ -326,54 +325,29 @@ class TestAnalysisBudget:
         expected = [(row["source"], row["step_index"]) for row in page["items"]]
         assert page["total"] == len(expected) > 40
 
+        pointer = "/results/loop/per_run/items"
         seen: list[tuple[Any, Any]] = []
+        page_data = await _analysis(
+            state_no_sim,
+            raw,
+            budget=response_budget.BUDGET_MIN_TOKENS,
+            include={"per_run": {"limit": 45}},
+        )
         cursor: str | None = None
         for _ in range(400):
-            per_run: dict[str, Any] = {"limit": 45}
-            if cursor is not None:
-                per_run["cursor"] = cursor
-            page_data = await _analysis(
-                state_no_sim,
-                raw,
-                budget=response_budget.BUDGET_MIN_TOKENS,
-                include={"per_run": per_run},
-            )
             page = page_data["results"]["loop"]["per_run"]
             rows = page["items"]
             assert rows, "a shrunk page must still carry at least one row"
             assert page["returned"] < 45, "this budget is supposed to shrink the page"
             seen.extend((row["source"], row["step_index"]) for row in rows)
-            cursor = page.get("next_cursor")
+            cursor = page_data["cut"][pointer].get("next")
             if cursor is None:
                 break
+            page_data = await read_page_entry(
+                state_no_sim, cursor, budget=response_budget.BUDGET_MIN_TOKENS
+            )
         assert cursor is None, "the shrunk page chain never terminated"
         assert seen == expected
-
-    async def test_the_continuation_cursor_agrees_with_the_shrunk_page(
-        self, state_no_sim: SessionState, work_dir: Path
-    ):
-        """A shrunk page mints TWO resume tokens — the per_run cursor and the
-        call-level 'next'. Both have to point at the same next row, or the
-        caller's choice of route decides how many rows it silently loses."""
-        raw = stage_recorded_fixture(work_dir, "ltspice_step_ac")
-        include = {"per_run": {"limit": 45}}
-        plain = await _analysis(state_no_sim, raw, include=include)
-        expected = plain["results"]["loop"]["per_run"]["items"]
-
-        first = await _analysis(
-            state_no_sim, raw, budget=response_budget.BUDGET_MIN_TOKENS, include=include
-        )
-        shown = first["results"]["loop"]["per_run"]["returned"]
-        assert 0 < shown < len(expected)
-        assert first["next"] is not None
-
-        resumed = await handle_analyze_results(
-            AnalyzeResultsInput.model_validate({"continue": first["next"]}),
-            state_no_sim,
-        )
-        assert resumed.structured_content is not None
-        rows = resumed.structured_content["results"]["loop"]["per_run"]["items"]
-        assert rows[0] == expected[shown], "the continuation skipped rows the page never showed"
 
     async def test_the_same_budget_gives_the_same_bytes(
         self, state_no_sim: SessionState, work_dir: Path
@@ -469,16 +443,11 @@ async def test_a_receipts_cursor_starts_after_the_rows_it_holds(
     page = data["runs"]
     cut = data["cut"]["/runs/items"]
     assert 1 <= page["returned"] == cut["returned"] < 80
-    assert page["next_cursor"] == cut["next"]
     assert [row["case_id"] for row in page["items"]] == [
         case.case_id for case in job.cases[: page["returned"]]
     ]
-    follow = await _jobs(
-        state_no_sim,
-        action="runs",
-        job_id=job.job_id,
-        cursor=cut["next"],
-        budget=response_budget.BUDGET_MIN_TOKENS,
+    follow = await read_page_entry(
+        state_no_sim, cut["next"], budget=response_budget.BUDGET_MIN_TOKENS
     )
     assert follow["cut"]["/items"]["offset"] == page["returned"]
     assert follow["items"][0]["case_id"] == job.cases[page["returned"]].case_id
@@ -702,21 +671,23 @@ class TestJobsBudget:
 
         seen: list[str] = []
         cursor: str | None = None
+        page = await _jobs(
+            state_no_sim,
+            action="runs",
+            job_id=job.job_id,
+            budget=response_budget.BUDGET_MIN_TOKENS,
+        )
         for _ in range(200):
-            page = await _jobs(
-                state_no_sim,
-                action="runs",
-                job_id=job.job_id,
-                budget=response_budget.BUDGET_MIN_TOKENS,
-                **({"cursor": cursor} if cursor is not None else {}),
-            )
             rows = page["items"]
             assert rows
             assert page["returned"] < 50, "this budget is supposed to shrink the page"
             seen.extend(row["case_id"] for row in rows)
-            cursor = page.get("next_cursor")
+            cursor = page["cut"]["/items"].get("next")
             if cursor is None:
                 break
+            page = await read_page_entry(
+                state_no_sim, cursor, budget=response_budget.BUDGET_MIN_TOKENS
+            )
         assert cursor is None
         assert seen == expected
 
@@ -883,13 +854,11 @@ class TestReceiptFloor:
 
         # The cursor is the route back to every row, in order.
         seen = [row["case_id"] for row in large["runs"]["items"]]
-        cursor = large["runs"].get("next_cursor")
+        cursor = large["cut"]["/runs/items"].get("next")
         while cursor is not None:
-            page = await _jobs(
-                state_with_sim, action="runs", job_id=large["job_id"], cursor=cursor
-            )
+            page = await read_page_entry(state_with_sim, cursor)
             seen.extend(row["case_id"] for row in page["items"])
-            cursor = page.get("next_cursor")
+            cursor = page["cut"]["/items"].get("next")
         assert seen == [f"dut-case-{index:04d}" for index in range(64)]
 
     async def test_a_recipe_failing_on_every_run_is_one_counted_row(
@@ -1127,21 +1096,24 @@ class TestInspectBudget:
 
         seen: list[Any] = []
         cursor: str | None = None
+        data = await _inspect(
+            state_no_sim,
+            [{"kind": "components", "path": str(path)}],
+            budget=response_budget.BUDGET_MIN_TOKENS,
+        )
+        item = data["results"][0]
+        assert item["ok"] is True
         for _ in range(250):  # every page holds a row at least
-            query: dict[str, Any] = {"kind": "components", "path": str(path)}
-            if cursor is not None:
-                query["cursor"] = cursor
-            data = await _inspect(state_no_sim, [query], budget=response_budget.BUDGET_MIN_TOKENS)
-            item = data["results"][0]
-            assert item["ok"] is True
-            payload = item["data"]
-            rows = payload["components"]
+            rows = item["data"]["components"]
             assert rows
             assert len(rows) < 250, "this budget is supposed to shrink the page"
             seen.extend(rows)
-            cursor = item.get("next_cursor")
+            cursor = item["cut"]["/data/components"].get("next")
             if cursor is None:
                 break
+            item = await read_page_entry(
+                state_no_sim, cursor, budget=response_budget.BUDGET_MIN_TOKENS
+            )
         assert cursor is None
         assert seen == expected
 
@@ -1349,5 +1321,5 @@ async def test_a_budget_cuts_a_reference_lookup_and_says_how_to_read_on(
     assert cut["data"]["total_matches"] == full["total_matches"]
     # Best-first ordering survives the cut: what is left out is the tail.
     assert cut["data"]["matches"] == full["matches"][: len(cut["data"]["matches"])]
-    assert cut["next_cursor"] not in cut["data"]["hint"]
+    assert cut["cut"]["/data/matches"]["next"] not in cut["data"]["hint"]
     assert cut["data"]["hint"].count(PAGE_CALL) == 1
