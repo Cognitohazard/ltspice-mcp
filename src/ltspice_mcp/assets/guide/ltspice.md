@@ -227,6 +227,11 @@ C1 out 0 {C}
   sections (`.lib tt` ... `.endl tt`): LTspice reads the file's own `.lib tt`
   as a file named `tt`, finds none and runs nothing. Include a file that
   holds only the section's cards.
+- A bare name (`.lib UniversalOpAmp2.lib`) is read from beside the file
+  holding the card. A file only in LTspice's own library is not searched for
+  until where the build looks is recorded: `run_experiments` refuses the deck
+  and names the folders it looked in. Name the library file by its full path,
+  or pass `allow_live_includes: true` to let LTspice find it when it runs.
 - Model aliasing: `.model 3904 ako: 2N3904` — inherit and override parameters.
 
 

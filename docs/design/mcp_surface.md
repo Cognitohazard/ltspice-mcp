@@ -1114,13 +1114,39 @@ reference, including `.lib` section selections. Runs read only the staged
 copies, so editing an original afterwards does not change the job, and every
 reported number cites the hash of the deck that produced it.
 
+Which file a card names is decided in one place, `deck_staging.locate_reference`,
+for staging, the lint, `inspect(kind="hierarchy")` and the comparison of
+`verify_circuit` alike. A name with a folder, and any name for a simulator
+other than LTspice, is read from the folder of the file that holds the card.
+For LTspice, a bare name is looked for beside that file first, then where
+the LTspice build that runs looks for one, in its own library (the build's
+`lib` folder, found from its executable) and its Library Search Path setting.
+Where each build looks is filled in only from a recording of it; until a
+build's is recorded, a bare name is read from beside the card only and the
+reply says which library was not searched. A file beside the card is never
+replaced by a library file. A file found in the library is staged exactly as
+if the deck had named it by its full path, and one `library_file_read`
+observation per circuit lists each such card, the file read, the folders
+looked in and any other file of the name.
+
 By default, a reference that cannot be staged fails that circuit's submission
-with an `include_unstaged` error naming the reference. An include or library
+with an `include_unstaged` error naming the reference. For a file that is not
+found, the message names the folders the server looked in, what it did not
+search (the build's library, the Library Search Path setting) and the ways on:
+put the file there, name it by its full path, or, for a bare name on LTspice,
+pass `allow_live_includes: true` to let LTspice search its own folders when it
+runs. A name found in two places whose order is not recorded, a library that
+could not be chosen because the build of the executable is not known, and a
+Library Search Path setting in force before a file the library would give are
+refused the same way, naming the files. An include or library
 card with a quote or bracket left open, or a closer with nothing open,
 always does, at its line, since which file it names is not known. With
 `allow_live_includes: true`, runs read those files in place, the manifest
 marks them `live: true`, and an observation reports the weaker provenance.
-Every live reference is listed.
+Every live reference is listed. A bare LTspice name found nowhere is left on
+the card as written, so LTspice searches its own folders for it; its
+`live_include` observation says the server did not find it and where it
+looked.
 
 The data files a deck reads are staged with it: on LTspice a source's
 `wavefile=` (or `wavefile` with no `=`) and a PWL's `file=`, on ngspice a
@@ -3143,6 +3169,7 @@ does not change them.
 | `value-keyword-ltspice` | blocking | LTspice: `C=`/`L=` as the primary value |
 | `value-expression-remnant` | warning | tokens left after the first `key=value`, which a value edit would drop |
 | `include-relative` | warning | an include or library reference with a relative path, which depends on where the deck is placed |
+| `include-not-read` | warning | an include or library card whose file the server did not read (a live include whose file it did not find), so the model check did not cover what it holds; `model-missing` then says nothing for the deck, and a wrong model name is reported by the simulator when it runs |
 | `suffix-mega-milli` | warning | a number followed by an upper-case `M` that does not start `Meg` or `Mil`, which SPICE reads as milli |
 | `step-ngspice` | warning | ngspice: a `.step`, which ngspice ignores in batch mode, so the deck runs once at the base value |
 | `node-non-ascii-ngspice` | warning | ngspice: a node name holding a character beyond ASCII, each byte of which ngspice-42 replaces with `_`, so two names that differ only there are one node, shorted with no word in its output |
