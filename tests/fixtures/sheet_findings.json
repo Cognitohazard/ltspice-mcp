@@ -18695,6 +18695,43 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": []
+ },
+ "fixtures/ltspice_recorded/inputs/deck/libname/sheet_sub_part.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "sheet_sub_part.asc"
+    },
+    "evidence": {
+     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
+     "instances": [
+      "U1"
+     ],
+     "symbol": "OpAmps\\\\UniversalOpAmp2"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "OpAmps\\\\UniversalOpAmp2"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/adevice_and_grounded_input.asc": {
   "dropped_wire": [],
   "edit": {

@@ -1115,7 +1115,7 @@ copies, so editing an original afterwards does not change the job, and every
 reported number cites the hash of the deck that produced it.
 
 Which file a card names is decided in one place, `deck_staging.locate_reference`,
-for staging, the lint, `inspect(kind="hierarchy")` and the comparison of
+for staging, the lint, the hierarchy query of `inspect` and the comparison of
 `verify_circuit` alike. A name with a folder, and any name for a simulator
 other than LTspice, is read from the folder of the file that holds the card.
 For LTspice, a bare name is looked for beside that file first, then where

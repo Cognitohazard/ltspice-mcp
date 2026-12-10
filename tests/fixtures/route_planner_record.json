@@ -6426,6 +6426,13 @@
     "routed: joins its net by wire_end": 12
    }
   },
+  "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
+   "asked_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "order": "",
+   "proposals": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "shapes": {}
+  },
   "fixtures/ltspice_recorded/inputs/export/adevice_block.asc": {
    "asked_sha256": "211c98008aa7ee731999aa99d8b28539fffa3b99619df0170012373b2bb5bd0a",
    "order": "9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 8 8 8 9 9 9 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 0 9 9 9 9 9 9 9 9 9 9 14 9 9 9 9 9 9 9 9 9 14 0 9 9 9 9 9 9 9 9 9 9 14 9 9 9 9 9 9 9 9 9 14 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 14 9 9 14 9 0 8 8 8 9 9 9 9 9 9 9 9 9 9 9 9 9 14 9 9 14 9 0 9 9 9 9 9 9 9 9 9 9 14 9 9 14 9 9 14 9 9 14 9 0 4 5 3 13 13 11 13 13 11 13 13 11 13 13 11 13 13 11 12 12 10 13 13 11 12 12 10 13 13 11 13 13 11 13 13 11 13 13 11 13 13 11 4 5 3 13 13 11 1 2 7 7 7 7 7 7 7 7 7 7 6 6 7 7 6 6 7 7 7 7 7 7 7 7 7 7 1 2 7 7",

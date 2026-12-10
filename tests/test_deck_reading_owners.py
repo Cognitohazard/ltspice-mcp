@@ -292,6 +292,9 @@ _CARD_TEXT_READERS: dict[str, str] = {
     "lib/lint_rules.py:_analysis_count_ltspice": (
         "display: the card's text shown in a finding, message or record, not read for a fact"
     ),
+    "lib/lint_rules.py:_include_not_read": (
+        "display: the card's text shown in a finding, message or record, not read for a fact"
+    ),
     "lib/lint_rules.py:_include_relative": (
         "display: the card's text shown in a finding, message or record, not read for a fact"
     ),
