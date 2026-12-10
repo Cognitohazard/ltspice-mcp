@@ -543,6 +543,41 @@ async def test_an_old_job_record_says_its_circuits_were_not_checked(
     }
 
 
+async def test_an_old_job_record_of_a_circuit_that_failed_before_staging_says_so(
+    ldo_open, config: ServerConfig
+):
+    """A record written before runs checked their circuits holds no checks
+    for a circuit whose export failed: it is stated as not recorded, not
+    left out as if it were checked and clean."""
+    state, sheet = ldo_open
+
+    class _Refuses:
+        @staticmethod
+        def create_netlist(path: str, timeout: float | None = None) -> str:
+            raise RuntimeError("the exporter refused")
+
+    state.available_simulators["ltspice"] = _Refuses
+    data = await _run(state, sheet)
+    await dispatched(state, "jobs", action="wait", job_id=data["job_id"], timeout_s=LIVENESS_S)
+    await state.settled()
+    path = Store(state.working_dir).job_record(data["job_id"])
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record.pop("unstaged_checks")
+    assert record["sources"] == []
+    path.write_text(json.dumps(record), encoding="utf-8")
+    later = await dispatched(_state(config), "jobs", action="status", job_id=data["job_id"])
+    assert later["circuit_checks"] == {
+        "not_checked": [
+            {
+                "circuit": "ldo_open",
+                "check": "circuit_checks",
+                "reason": "not_recorded",
+                "detail": "This job was recorded by a release that did not check its circuits.",
+            }
+        ]
+    }
+
+
 async def test_a_qspice_deck_is_checked_as_ltspice_reads_it_and_says_so(
     config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):

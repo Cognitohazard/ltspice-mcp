@@ -1974,7 +1974,9 @@ def circuit_checks_of(job: ExperimentJob) -> dict[str, list[dict[str, Any]]]:
     """Every finding and ``not_checked`` row of the job's circuits, each
     naming its circuit, in the order the request names the circuits: what
     each source record stores, or the job for a circuit that failed before it
-    was staged (``circuit_checks.rows_of``)."""
+    was staged (``circuit_checks.rows_of``). A run stores one or the other
+    for every circuit it checks, so a circuit with neither is of a record
+    written before runs checked their circuits, and is said to be."""
     stored: dict[str, Mapping[str, Any] | None] = {
         source.circuit: source.checks for source in job.sources
     }
@@ -1984,9 +1986,7 @@ def circuit_checks_of(job: ExperimentJob) -> dict[str, list[dict[str, Any]]]:
     findings: list[dict[str, Any]] = []
     not_checked: list[dict[str, Any]] = []
     for circuit in order:
-        if circuit not in stored:
-            continue
-        found, rows = rows_of(circuit, stored[circuit])
+        found, rows = rows_of(circuit, stored.get(circuit))
         findings.extend(found)
         not_checked.extend(rows)
     return copy.deepcopy({"findings": findings, "not_checked": not_checked})
