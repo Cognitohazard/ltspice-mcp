@@ -3606,6 +3606,7 @@ def _last(pointer: str) -> str:
 
 
 #: What a cut entry adds to ask for less, by kind, after the call that reads on.
+_NARROWER_COMPONENT_LIST = "Or ask for fewer rows with a prefix."
 _NARROWER: dict[str, str] = {
     "components": "Or ask for fewer rows with a prefix, or detail='list'.",
     "symbols": "Or ask for fewer names with a filter.",
@@ -3711,7 +3712,12 @@ def _cut_sentences(
         said.append(_EVERY_PIN_READ)
     if any(held.left_out for held in cut.values()):
         narrower = _NARROWER.get(kind)
-        if kind == "open_in_ltspice" and asked.get("path") is not None:
+        # A lever the query already pulled is no way to ask for less.
+        if kind == "components" and asked.get("detail") != "full":
+            narrower = _NARROWER_COMPONENT_LIST
+        if (kind == "open_in_ltspice" and asked.get("path") is not None) or (
+            kind == "simulator_docs" and asked.get("name") is not None
+        ):
             narrower = None
         if narrower:
             said.append(narrower)
