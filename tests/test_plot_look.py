@@ -318,7 +318,7 @@ class TestTitle:
         assert widget is not None and widget["title"] == "Load step"
 
     def test_a_title_over_120_characters_is_refused(self):
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="at most 120 characters"):
             PlotWaveformInput(path="x.raw", title="x" * 121)
 
 
