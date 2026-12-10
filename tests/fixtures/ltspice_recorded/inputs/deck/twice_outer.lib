@@ -1,0 +1,2 @@
+* includes the second definition
+.include twice_second.lib

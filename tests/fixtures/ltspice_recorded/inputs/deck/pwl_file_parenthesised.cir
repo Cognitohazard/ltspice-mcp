@@ -1,0 +1,5 @@
+* PWL(file=...) with the file inside the parentheses; the file holds 0 2 and 1 2
+V1 a 0 PWL(file=pwl_paren.txt)
+R1 a 0 1k
+.tran 1m
+.end

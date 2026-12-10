@@ -1,0 +1,8 @@
+* the same deck with .options, plural
+V1 in 0 AC 1
+R1 in out 1k
+C1 out 0 159n
+.options meascplxfmt=cartesian
+.ac list 1k
+.meas ac vout find V(out) at 1k
+.end

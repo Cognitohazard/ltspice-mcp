@@ -1,0 +1,4 @@
+* the first definition
+.subckt twice 1
+R1 1 0 1k
+.ends twice

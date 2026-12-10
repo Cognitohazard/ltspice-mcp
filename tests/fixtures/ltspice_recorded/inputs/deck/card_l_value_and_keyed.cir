@@ -1,0 +1,5 @@
+* an inductor given a positional value and L= on one card; |I(V1)| at 1 MHz is 1/(2*pi*f*L)
+V1 a 0 AC 1
+L1 a 0 1u L=2u Rser=0
+.ac list 1Meg
+.end

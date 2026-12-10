@@ -1,0 +1,5 @@
+* a resistor given a positional value and R= on one card; I(R1) is 1 mA for 1k and 0.5 mA for 2k
+V1 a 0 1
+R1 a 0 1k R=2k
+.op
+.end

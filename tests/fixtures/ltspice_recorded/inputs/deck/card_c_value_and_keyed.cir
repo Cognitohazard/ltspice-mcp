@@ -1,0 +1,5 @@
+* a capacitor given a positional value and C= on one card; |I(V1)| at 1 MHz is 2*pi*f*C
+V1 a 0 AC 1
+C1 a 0 1n C=2n
+.ac list 1Meg
+.end

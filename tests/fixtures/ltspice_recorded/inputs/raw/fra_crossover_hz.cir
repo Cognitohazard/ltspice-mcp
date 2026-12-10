@@ -1,0 +1,8 @@
+* a loop that crosses over near 16 Hz
+V1 ref 0 1
+E1 a 0 ref c 100
+@1 a b fstart=4 fend=32 oct=1 tsettle=0.5
+R1 b c 1k
+C1 c 0 1m
+.fra
+.end

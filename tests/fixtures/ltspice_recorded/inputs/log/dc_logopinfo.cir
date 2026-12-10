@@ -1,0 +1,8 @@
+* a .dc sweep of a diode under .options logopinfo
+V1 a 0 1
+R1 a b 1k
+D1 b 0 dmod
+.model dmod D(Is=1e-14)
+.options logopinfo
+.dc V1 0 1 0.5
+.end
