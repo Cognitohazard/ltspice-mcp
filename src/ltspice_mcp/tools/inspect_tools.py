@@ -1304,9 +1304,7 @@ def _do_capabilities(
         "named_executables": named_executables,
         # As the selector a run names it by, beside the keys of simulators
         # (families) and named_executables (selectors).
-        "default_simulator": simulator_selector(
-            state.default_simulator, state.offered_simulators
-        ),
+        "default_simulator": simulator_selector(state.default_simulator, state.offered_simulators),
         # The .asc → LTspice netlist exporter needs LTspice itself.
         "exporter_available": "ltspice" in state.available_simulators,
         # Whether verify_circuit can draw a PNG, the only format it returns
@@ -2327,7 +2325,10 @@ def _design_row(design: OpenDesign, resolved: Path | None) -> dict[str, Any]:
         # window, which the presenter cuts and continues like any other list.
         difference = file_difference(on_disk, design.text)
         assert difference is not None
-        sides = {"only_in_window": difference.only_in_window, "only_in_file": difference.only_in_file}
+        sides = {
+            "only_in_window": difference.only_in_window,
+            "only_in_file": difference.only_in_file,
+        }
         row["difference_referral"] = {
             "call": inspect_call("open_in_ltspice", path=design.path, pid=design.pid),
             "omitted": {
@@ -2362,9 +2363,7 @@ _DIFFERING_ROW_HINT = (
 )
 
 
-async def _do_open_in_ltspice(
-    q: OpenInLtspiceQuery, state: SessionState
-) -> dict[str, Any]:
+async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dict[str, Any]:
     """What LTspice has open, asked of LTspice (``OpenWindows.designs``); or
     with ``path``, where one window's copy of that sheet differs from the file.
 
@@ -3272,9 +3271,7 @@ _LISTING_DATA_PROPERTIES: dict[str, Any] = {
         CUT: rows("instance"),
         "items": {
             "type": "object",
-            "properties": {
-                "instance": {"type": "array", "items": {"type": "string"}, CUT: NEVER}
-            },
+            "properties": {"instance": {"type": "array", "items": {"type": "string"}, CUT: NEVER}},
             "required": ["instance"],
         },
         "description": "hierarchy: every selected instance.",
@@ -3624,8 +3621,7 @@ _NARROWER: dict[str, str] = {
 #: What a last page of a sheet net's pins adds, where the first reply cut its
 #: coordinates too: their cursor is in that reply's cut.
 _EVERY_PIN_READ = (
-    "Every pin is read. Coordinates continue from the first reply's "
-    "cut['/data/coordinates'].next."
+    "Every pin is read. Coordinates continue from the first reply's cut['/data/coordinates'].next."
 )
 
 
@@ -3677,12 +3673,18 @@ def _old_page_fields(
     if paged is not None:
         entry["next_cursor"] = cut[paged].next if paged in cut else None
         return
-    ordered = sorted(cut.items(), key=lambda item: _LIST_ORDER.get(_last(item[0]), len(_LIST_ORDER)))
+    ordered = sorted(
+        cut.items(), key=lambda item: _LIST_ORDER.get(_last(item[0]), len(_LIST_ORDER))
+    )
     entry["next_cursor"] = next((held.next for _pointer, held in ordered if held.next), None)
 
 
 def _cut_sentences(
-    kind: str, asked: Mapping[str, Any], cut: Mapping[str, ListCut], paged: str | None, whole: Mapping
+    kind: str,
+    asked: Mapping[str, Any],
+    cut: Mapping[str, ListCut],
+    paged: str | None,
+    whole: Mapping,
 ) -> list[str]:
     """What a cut entry's ``data.hint`` says first: for each list cut, what
     it holds and the call that reads the rest; then how to ask for less."""
@@ -3803,7 +3805,9 @@ def _say_how_to_read_on(
             node["entries_not_shown"] = part
 
     reserve = 0
-    first = left_out({pointer: ListCut(len(entries), 1) for pointer, entries in lists.items()}, None)
+    first = left_out(
+        {pointer: ListCut(len(entries), 1) for pointer, entries in lists.items()}, None
+    )
     if first:
         reserve = min(
             estimate_tokens({"entries_not_shown": first}) + not_shown.RESERVE_MARGIN,
@@ -4003,6 +4007,22 @@ async def _fresh_answer(
     """One query's complete answer, as entry ``index`` of the batch, and what
     presenting it needs: its snapshot, the stamps of the files it was read
     from, its caps and its words about a cut."""
+    # The files the query names are stamped before it reads them, so a write
+    # made while it reads is a change its pages report; a file found only by
+    # reading (an include, a simulator library) is stamped once found.
+    named = [
+        p
+        for p in (getattr(query, "path", None), *(getattr(query, "libs", None) or ()))
+        if isinstance(p, str)
+    ]
+    before = await asyncio.to_thread(
+        lambda: {
+            stamp[0]: stamp
+            for stamp in stamp_sources(
+                found for found in (sandboxed(p, state) for p in named) if found is not None
+            )
+        }
+    )
     with recording_reads_apart() as reading:
         outcome = await _dispatch(query, state)
         statement = reading()
@@ -4023,7 +4043,7 @@ async def _fresh_answer(
 
     def prepared() -> tuple[Answer, dict[str, Any]]:
         # Off the loop: a stat per file, and the facts over every row.
-        taken = stamp_sources(files)
+        taken = tuple(before.get(stamp[0], stamp) for stamp in stamp_sources(files))
         resolved = sandboxed(path, state) if isinstance(path, str) else None
         snapshot = {
             "path": None if resolved is None else str(resolved),
