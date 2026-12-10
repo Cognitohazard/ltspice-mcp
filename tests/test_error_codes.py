@@ -557,6 +557,7 @@ FROZEN_ERROR_CODES = (
     "log_pairing_not_checked",
     "log_unread",
     "logopinfo_withheld",
+    "mark_recipe_warning",
     "max_points_not_applied",
     "meas_batch_abort",
     "meas_failed_in_every_run",

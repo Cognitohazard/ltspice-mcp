@@ -28,6 +28,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import csv
 import functools
 import json
@@ -66,6 +67,7 @@ from ltspice_mcp.lib.ac_analysis import (
 )
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.continuation import Unfilled
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor, steps_unvalued
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
@@ -109,6 +111,7 @@ from ltspice_mcp.lib.recipes import (
     StabilityRecipe,
     StepSelector,
     TransientResponseRecipe,
+    dormant_pointer,
 )
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.result_kinds import AC_SHAPED, kind_named, plot_analysis, sampled_axis
@@ -148,7 +151,7 @@ from ltspice_mcp.tools._base import (
     shown_in_window,
     window_difference,
 )
-from ltspice_mcp.tools._schema import schema_from_typeddict
+from ltspice_mcp.tools._schema import prune_unreferenced_defs, schema_from_typeddict
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -855,7 +858,7 @@ class PlotCase:
     def _several_steps(self) -> bool:
         return len(self.steps) > 1 or (self.case_id is not None and self.holds_steps)
 
-    def step_values(self, step: int) -> dict[str, Any]:
+    def values_at(self, step: int) -> dict[str, Any]:
         """The values of ``step``, where its results give them."""
         return dict(self.step_dicts[step]) if step < len(self.step_dicts) else {}
 
@@ -863,7 +866,7 @@ class PlotCase:
         """What a chart's legend writes of this case at ``step`` (as
         :meth:`label` names it, with the run index in place of the case id)."""
         several_steps = self._several_steps()
-        values = self.step_values(step) if several_steps else None
+        values = self.values_at(step) if several_steps else None
         return tuple(
             legend_parts(
                 run_index=(
@@ -1017,7 +1020,7 @@ def extract_cases(
             return {
                 "signal": sig,
                 "point": (case.case_id, case.run_index, step),
-                "values": {**case.assignments, **case.step_values(step)},
+                "values": {**case.assignments, **case.values_at(step)},
                 "parts": case.parts(step),
             }
 
@@ -1286,10 +1289,10 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
 
 
 def plot_axis_name(x_label: str, x_unit: str | None) -> str:
-    """The x axis's name as a chart writes it: ``Time``, ``Frequency``, or
-    the swept source's name."""
+    """The x axis's name as a chart writes it: a plain lower-case word
+    capitalised (``Time``, ``Frequency``), a swept source's name as it is."""
     name = x_label.removesuffix(f" ({x_unit})") if x_unit else x_label
-    return name.capitalize() if name in ("time", "frequency") else name
+    return name.capitalize() if name.isalpha() and name.islower() else name
 
 
 def write_plot_file(plot: PlotData, max_points: int, out_path: Path, look: look_words.Look) -> dict:
@@ -1371,8 +1374,37 @@ _MarkRecipe = Annotated[StabilityRecipe | TransientResponseRecipe, Field(discrim
 #: Most mark recipes one chart takes.
 _MAX_MARKS = 4
 
+#: What the wire says one mark is: an analyze_results recipe of a metric a
+#: chart marks, and where its fields live. analyze_results publishes those
+#: recipes in full on the same wire; a second copy here measured 3.6 KB on
+#: every session. As with an attached analysis of run_experiments, the model
+#: behind it is the real union and validates every mark, and the stub has no
+#: ``additionalProperties``, so a client checking a full recipe against it
+#: still sends it.
+_MARK_WIRE_STUB: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))
+    ),
+    "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "metric": {"type": "string", "enum": ["stability", "transient_response"]},
+        "signal": {"type": "string"},
+    },
+    "required": ["key", "metric", "signal"],
+}
+
 
 class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, NotedModel):
+    @classmethod
+    def wire_input_schema(cls) -> dict[str, Any]:
+        """Advertise a mark as its stub, not a second copy of the recipes."""
+        schema = copy.deepcopy(super().wire_input_schema())
+        marks = schema["properties"]["marks"]
+        branch = next((b for b in marks.get("anyOf", []) if b.get("type") == "array"), marks)
+        branch["items"] = copy.deepcopy(_MARK_WIRE_STUB)
+        return prune_unreferenced_defs(schema)
+
     path: str | None = Field(
         default=None,
         min_length=1,

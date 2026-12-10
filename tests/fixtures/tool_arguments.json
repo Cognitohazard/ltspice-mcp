@@ -50,6 +50,7 @@
       "recipes[].mode",
       "recipes[].names",
       "recipes[].nth",
+      "recipes[].palette",
       "recipes[].quantiles",
       "recipes[].reduce",
       "recipes[].ref_hz",
@@ -218,10 +219,15 @@
       "dialect",
       "in_ltspice",
       "job_id",
+      "marks",
+      "marks[].key",
+      "marks[].metric",
+      "marks[].signal",
       "max_points",
       "open",
       "other_raw",
       "out_dir",
+      "palette",
       "panels",
       "path",
       "plot_index",
@@ -233,7 +239,8 @@
       "step.axis",
       "step.value",
       "t_end",
-      "t_start"
+      "t_start",
+      "title"
     ],
     "run_code": [
       "code",

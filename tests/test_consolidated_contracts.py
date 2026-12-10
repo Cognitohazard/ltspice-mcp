@@ -765,7 +765,10 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 600 characters for transient_response's event_time, band,
     # band_pct and band_of: a load step is read from the level before its event
     # with the band the caller names, in one recipe. Measured 22,840.
-    "analyze_results": 22840,
+    # Raised by about 250 characters for the plot recipe's palette, the colour
+    # scale plot_waveform takes, so the Python API draws the same colours, and
+    # the length bounds of its title. Measured 23,089.
+    "analyze_results": 23089,
     # Ten query kinds, each with its own argument shape — including the
     # reference lookup, which is what a session on the compact listing uses to
     # learn a branch's fields at all.
@@ -935,7 +938,12 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # union with the {case_ids} object is most of it), and a clause in the
     # description so a host asked to compare a sweep's cases finds it.
     # Measured 5,366.
-    "plot_waveform": 5370,
+    # Raised by about 1,090 characters for title, marks and palette: a chart
+    # names itself without an id, marks the values recipes measured, and
+    # takes a colour scale. A mark is published as a stub (key, metric,
+    # signal and a pointer), not a second copy of the recipes, which measured
+    # 3.6 KB. Measured 6,461.
+    "plot_waveform": 6461,
 }
 
 # Recipe branches no recorded workload has ever called (measured over 477

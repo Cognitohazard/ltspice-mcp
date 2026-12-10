@@ -382,6 +382,7 @@ _OPERATOR_TESTS = re.compile(
 #: each with what it reads.
 _NOT_A_SIGNAL = {
     "lib/metrics.py:signal_expression": "the one reader of a signal's operators",
+    "lib/chart_style.py:signed": "a formatted number's sign",
     "lib/export_nets.py:named_by_export": "a hierarchical net name's path",
     "lib/log_parser.py:_printed_real": "a number as the log prints it",
     "lib/netlist_graph.py:_anchor_nets.inside": "the instance path of a net inside one",
