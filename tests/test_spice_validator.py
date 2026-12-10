@@ -1030,6 +1030,36 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         assert any("mid" in text for text in lexed)
         assert not any("unused" in text for text in lexed)
 
+    @pytest.mark.parametrize(
+        ("family", "program", "floats"),
+        [
+            ("ngspice", None, False),
+            ("ltspice", "Linear Technology Corporation LTspice XVII", True),
+        ],
+        ids=["ngspice_keeps_the_first", "ltspice_xvii_keeps_the_last"],
+    )
+    def test_two_includes_of_one_file_name_each_stand_at_their_own_card(
+        self, tmp_path, family, program, floats
+    ):
+        """Folders a and b each hold a lib.inc defining s: a's ties its port
+        to ground, b's does not. The deck names a's first; each card takes
+        its own file's definition, whatever order the snapshots come in."""
+        from ltspice_mcp.lib.spice_validator import floating_nets
+
+        cards = lex(
+            "* main\n.include a/lib.inc\n.include b/lib.inc\n"
+            "C1 x 0 1n\nR2 x y 1k\nX1 y s\n.op\n.end\n"
+        ).cards
+        snapshots = (
+            (tmp_path / "b" / "lib.inc", ".subckt s p\nC9 p 0 1n\n.ends\n", "utf-8"),
+            (tmp_path / "a" / "lib.inc", ".subckt s p\nR1 p 0 1k\n.ends\n", "utf-8"),
+        )
+        found = floating_nets(cards, _profile(family, program), snapshots)
+        assert found.not_read == {}
+        assert [issue["evidence"] for issue in found.issues] == (
+            [{"nodes": ["x", "y"]}] if floats else []
+        )
+
     def test_a_body_with_a_card_that_cannot_be_read_is_named(self):
         """The bias pass takes such a body as tying every port to ground, so
         the subcircuit is named among those it did not read, as one defined
