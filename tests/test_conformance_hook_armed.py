@@ -34,6 +34,7 @@ from tests.conftest import (
     make_experiment_job,
     stage_recorded_fixture,
 )
+from tests.reply_check import refused_reply
 
 
 async def test_hook_rejects_a_schema_violating_emission(
@@ -49,7 +50,7 @@ async def test_hook_rejects_a_schema_violating_emission(
     job = make_experiment_job(state_no_sim, job_id="hook_specimen", status="completed")
     job.failures = [{"case_id": "case-0000", "code": "run_failed", "message": cast("str", [123])}]
 
-    with pytest.raises(AssertionError, match="output_schema"):
+    with refused_reply("output_schema"):
         await handle_jobs(
             JobsInput.model_validate({"action": "status", "job_id": job.job_id}),
             state_no_sim,
@@ -69,7 +70,7 @@ async def test_hook_rejects_a_reply_that_carries_fields_that_say_nothing(
     job = make_experiment_job(state_no_sim, job_id="silent_specimen", status="completed")
     monkeypatch.setattr(_base, "omit_silent", lambda value, kept: value)
 
-    with pytest.raises(AssertionError, match="fields that say nothing"):
+    with refused_reply("fields that say nothing"):
         await handle_jobs(
             JobsInput.model_validate({"action": "status", "job_id": job.job_id}),
             state_no_sim,
@@ -95,7 +96,7 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
 
     monkeypatch.setattr(verify_mod, "_finding", unplaced)
 
-    with pytest.raises(AssertionError, match="says nowhere where it is"):
+    with refused_reply("says nowhere where it is"):
         await handle_verify_circuit(
             VerifyCircuitInput.model_validate({"path": str(deck), "checks": ["syntax"]}),
             state_no_sim,
@@ -138,7 +139,7 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
     recipe = {"key": "vout", "metric": "value", "expr": "V(out)", "at": "900u"}
 
-    with pytest.raises(AssertionError, match="leaves entries out"):
+    with refused_reply("leaves entries out"):
         await handle_analyze_results(
             AnalyzeResultsInput.model_validate(
                 {
@@ -165,7 +166,7 @@ async def test_hook_rejects_a_count_of_what_was_left_out_with_no_way_on(
     monkeypatch.setattr(analysis_mod, "_rest_of_summary", lambda *args, **kwargs: "")
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
 
-    with pytest.raises(AssertionError, match="traces_truncated says a list was cut short"):
+    with refused_reply("traces_truncated says a list was cut short"):
         await analysis_mod.handle_plot_waveform(
             analysis_mod.PlotWaveformInput(path=str(raw), signals=["V(out)"], open=False),
             state_no_sim,
@@ -215,7 +216,7 @@ async def test_malformed_final_analyze_results_payload_still_trips_the_hook(
         return data
 
     monkeypatch.setattr(analyze_mod, "_assemble", corrupting_assemble)
-    with pytest.raises(AssertionError, match="output_schema"):
+    with refused_reply("output_schema"):
         await handle_analyze_results(
             AnalyzeResultsInput.model_validate(
                 {"sources": [{"path": str(raw), "label": "dut"}], "recipes": _tran_recipe()}

@@ -112,6 +112,7 @@ def test_the_python_api_gets_an_attached_analysis_with_every_failure(
         result=analysis_snapshot.envelope(
             {
                 "answer": {
+                    "result_set_id": "rs_attached",
                     "outcome": "partial",
                     "results": {},
                     "observations": [],

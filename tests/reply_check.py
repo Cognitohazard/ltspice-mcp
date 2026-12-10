@@ -6,6 +6,10 @@ reply is checked against and the observers that run them.
 
 from __future__ import annotations
 
+import collections
+import contextlib
+import copy
+import functools
 import math
 import sys
 import typing
@@ -13,6 +17,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
 
+import jsonschema
 import pytest
 
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
@@ -245,6 +250,264 @@ def cut_entries_without_a_way_on(
                 yield from cut_entries_without_a_way_on(item, (*path, index), around)
 
 
+# ---------------------------------------------------------------------------
+# The check
+# ---------------------------------------------------------------------------
+
+#: The violations the running test's replies broke, each as its message. A
+#: violation raises where the reply is built, and is also kept here, so a test
+#: whose product code caught the raise still fails at its teardown.
+_violations: list[str] = []
+
+
+def _violation(message: str) -> typing.NoReturn:
+    """Keep ``message`` for the running test and raise it."""
+    _violations.append(message)
+    raise AssertionError(message)
+
+
+def take_violations() -> list[str]:
+    """The violations the running test kept so far, which it then no longer
+    fails for: what a test that breaks a reply on purpose reads."""
+    taken = list(_violations)
+    _violations.clear()
+    return taken
+
+
+@contextlib.contextmanager
+def refused_reply(match: str) -> Iterator[None]:
+    """Expect the block to raise a violation matching ``match``, and take it."""
+    with pytest.raises(AssertionError, match=match):
+        yield
+    take_violations()
+
+
+#: Whether the running test hands the server or the API a stand-in payload
+#: on purpose (``@pytest.mark.reply_stand_in``): the exits do not check it.
+_stand_in = False
+
+#: How many replies each point checked, by ``(door, tool)``.
+counted: collections.Counter[tuple[str, str]] = collections.Counter()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "reply_stand_in(what): the test hands the server or the Python API a stand-in "
+        "payload on purpose, so the MCP and API exits do not check its replies; "
+        "the reply each handler builds is still checked.",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _replies_held_to_the_rules(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail the test whose replies broke a rule, also when product code caught
+    the raise (``server._invoke`` turns any exception into an
+    ``internal_error`` result)."""
+    global _stand_in
+    _violations.clear()
+    _stand_in = request.node.get_closest_marker("reply_stand_in") is not None
+    yield
+    _stand_in = False
+    if _violations:
+        broken = take_violations()
+        pytest.fail(
+            "A reply broke the reply rules, and the raise was caught on its way:\n"
+            + "\n".join(broken),
+            pytrace=False,
+        )
+
+
+def _dotted(path: tuple) -> str:
+    return ".".join(str(part) for part in path) or "<root>"
+
+
+@functools.cache
+def _contracts() -> dict:
+    """Code object -> (handler name, compiled validator), for every handler
+    that declares an output schema.
+
+    The contract belongs to the handler, not to its registration: both
+    @registry.tool and @declare_output_schema stamp __output_schema__ on the
+    module-visible handler, so ONE scan over the tool modules finds every
+    contract, registered tool or internal adapter alike, and a delegated
+    emission validates against the ADAPTER's contract instead of falling
+    through to the delegating tool's outer envelope. Keyed by code object
+    (the frame that emits; __wrapped__ unwraps the registry's validation
+    wrapper), so two same-named handlers in different modules cannot share a
+    validator.
+    """
+    contracts: dict = {}
+    for _, handler, schema in declared_output_schemas():
+        code = getattr(handler, "__wrapped__", handler).__code__
+        if code not in contracts:
+            contracts[code] = (handler.__name__, jsonschema.Draft202012Validator(schema))
+    return contracts
+
+
+@functools.cache
+def _tool_of_code() -> dict:
+    """The registered tools, by the code object of the handler each wraps."""
+    from ltspice_mcp.tools._base import registry
+
+    return {
+        getattr(rt.handler, "__wrapped__", rt.handler).__code__: rt.definition.name
+        for rt in registry._registered
+    }
+
+
+def _replying_tool(frame) -> str | None:
+    """The outermost registered tool on the stack: the one whose reply this is."""
+    tool_of_code = _tool_of_code()
+    tool = None
+    while frame is not None:
+        tool = tool_of_code.get(frame.f_code, tool)
+        frame = frame.f_back
+    return tool
+
+
+def _stacked_contract(frame) -> tuple[str, typing.Any] | None:
+    """The nearest declared contract within ``_FRAME_WINDOW`` frames up."""
+    contracts = _contracts()
+    for _ in range(_FRAME_WINDOW):
+        if frame is None:
+            return None
+        contract = contracts.get(frame.f_code)
+        if contract is not None:
+            return contract
+        frame = frame.f_back
+    return None
+
+
+def _nonfinite_paths(value, path=()):
+    if isinstance(value, float) and not math.isfinite(value):
+        yield path
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _nonfinite_paths(item, (*path, key))
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _nonfinite_paths(item, (*path, index))
+
+
+def _hold_to_reply_rule(tool: str | None, sc, data) -> None:
+    """No field that says nothing, unless the tool keeps it (``ALWAYS_PRESENT``)
+    or it is a null written for a number that is not finite, which
+    ``sanitize_payload`` says in ``warnings``."""
+    from ltspice_mcp.lib.reply_fields import silent_fields
+    from ltspice_mcp.tools._base import ALL_KEPT, ALWAYS_PRESENT
+
+    kept = ALL_KEPT if tool is None else ALWAYS_PRESENT[tool]
+    silent = list(silent_fields(sc, kept))
+    if silent:
+        # Looked for only when there is a null to account for.
+        nonfinite = set(_nonfinite_paths(data))
+        silent = [at for at in silent if at not in nonfinite]
+    if silent:
+        named = ", ".join(_dotted(at) for at in silent[:5])
+        _violation(
+            f"{tool or 'a reply'}: structuredContent carries fields that say nothing "
+            f"({named}{' and more' if len(silent) > 5 else ''}). Leave them out, or "
+            "keep one on the tool's ALWAYS_PRESENT list with the reason."
+        )
+
+
+def _hold_findings_to_a_place(tool: str | None, sc) -> None:
+    unplaced = next(unplaced_findings(sc), None)
+    if unplaced is not None:
+        path, finding = unplaced
+        _violation(
+            f"{tool or 'a reply'}: the finding at {_dotted(path)} says nowhere "
+            f"where it is ({finding}). Give it a line, coordinates or a part reference."
+        )
+
+
+def _hold_cut_lists_to_a_way_on(tool: str | None, sc) -> None:
+    stranded = next(cut_without_continuation(sc), None)
+    if stranded is not None:
+        _violation(
+            f"{tool or 'a reply'}: {_dotted(stranded)} says a list was cut "
+            "short and the reply gives no way to read the rest: a cut entry or a cursor "
+            "in its reply item, or a hint beside the flag or the count."
+        )
+    stranded = next(cut_entries_without_a_way_on(sc), None)
+    if stranded is not None:
+        _violation(
+            f"{tool or 'a reply'}: {_dotted(stranded)} leaves entries out "
+            "and the reply gives no way to read them: each such cut entry needs its next "
+            "(or a stored_answer saying why none was kept), and the reply a hint that "
+            "names the page call."
+        )
+
+
+_page_validators: dict = {}  # tool -> compiled validator of its pages
+
+
+def _hold_pages_to_their_tools(sc) -> None:
+    """A page the page call read sits under its entry's ``reply``, in the
+    output schema of the tool whose reply it is: held to that schema."""
+    from ltspice_mcp.tools import _base as base_mod
+
+    results = sc.get("results") if isinstance(sc, dict) else None
+    for entry in results if isinstance(results, list) else ():
+        if not (isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry):
+            continue
+        tool = entry["tool"]
+        validator = _page_validators.get(tool)
+        if validator is None:
+            validator = _page_validators[tool] = jsonschema.Draft202012Validator(
+                base_mod.page_schema_of(tool)
+            )
+        errors = list(validator.iter_errors(entry["reply"]))
+        if errors:
+            _violation(
+                f"{tool}: a page under inspect results[{entry.get('index')}].reply "
+                "violates its output schema: " + "; ".join(e.message[:300] for e in errors[:3])
+            )
+
+
+def _hold_to_contract(contract: tuple[str, typing.Any] | None, sc) -> None:
+    if contract is None:
+        return
+    name, validator = contract
+    errors = list(validator.iter_errors(sc))
+    if errors:
+        _violation(
+            f"{name}: structuredContent violates its declared output_schema: "
+            + "; ".join(e.message for e in errors[:3])
+        )
+
+
+def check_reply(
+    tool: str | None,
+    reply: typing.Any,
+    *,
+    door: str,
+    contract: tuple[str, typing.Any] | None = None,
+    data: typing.Any = None,
+) -> None:
+    """Hold one reply to the reply rules, raising at the first violation and
+    keeping it for the running test.
+
+    ``tool`` is the tool whose reply it is (None when no registered tool is on
+    the stack), ``door`` the point that observed it, and ``contract`` the
+    output schema it is held to, as ``(name, validator)``. ``data`` is what
+    the reply was built from, which holds a number that is not finite where
+    the reply holds the null written for it.
+    """
+    del door
+    _hold_to_reply_rule(tool, reply, data)
+    _hold_findings_to_a_place(tool, reply)
+    _hold_cut_lists_to_a_way_on(tool, reply)
+    _hold_pages_to_their_tools(reply)
+    _hold_to_contract(contract, reply)
+
+
+# ---------------------------------------------------------------------------
+# Every reply a handler builds
+# ---------------------------------------------------------------------------
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _enforce_output_schema_conformance():
     """Validate every structuredContent emitted during the suite against the
@@ -274,152 +537,23 @@ def _enforce_output_schema_conformance():
     from the one the reply builder was told, so a reply built under the wrong
     tool's list fails too. That keeps every new field under the rule.
     """
-
-    # The contract belongs to the handler, not to its registration: both
-    # @registry.tool and @declare_output_schema stamp __output_schema__ on the
-    # module-visible handler, so ONE scan over the tool modules finds every
-    # contract — registered tool or internal adapter alike — and a delegated
-    # emission validates against the ADAPTER's contract instead of falling
-    # through to the delegating tool's outer envelope. Keyed by code object
-    # (the frame that emits; __wrapped__ unwraps the registry's validation
-    # wrapper), so two same-named handlers in different modules cannot share
-    # a validator.
-    import jsonschema
-
-    import ltspice_mcp.tools as tools_pkg
     from ltspice_mcp.tools import _base as base_mod
-
-    contracts: dict = {}  # code object -> (handler name, compiled validator)
-    for _, handler, schema in declared_output_schemas():
-        code = getattr(handler, "__wrapped__", handler).__code__
-        if code not in contracts:
-            contracts[code] = (handler.__name__, jsonschema.Draft202012Validator(schema))
-
-    from ltspice_mcp.lib.reply_fields import silent_fields
-    from ltspice_mcp.tools._base import ALL_KEPT, ALWAYS_PRESENT, registry
-
-    # The registered tools, by the code object of the handler each wraps.
-    tool_of_code = {
-        getattr(rt.handler, "__wrapped__", rt.handler).__code__: rt.definition.name
-        for rt in registry._registered
-    }
-
-    def _replying_tool(frame) -> str | None:
-        """The outermost registered tool on the stack: the one whose reply this is."""
-        tool = None
-        while frame is not None:
-            tool = tool_of_code.get(frame.f_code, tool)
-            frame = frame.f_back
-        return tool
-
-    def _nonfinite_paths(value, path=()):
-        if isinstance(value, float) and not math.isfinite(value):
-            yield path
-        elif isinstance(value, dict):
-            for key, item in value.items():
-                yield from _nonfinite_paths(item, (*path, key))
-        elif isinstance(value, (list, tuple)):
-            for index, item in enumerate(value):
-                yield from _nonfinite_paths(item, (*path, index))
-
-    def _hold_to_reply_rule(sc, data, frame) -> None:
-        tool = _replying_tool(frame)
-        kept = ALL_KEPT if tool is None else ALWAYS_PRESENT[tool]
-        silent = list(silent_fields(sc, kept))
-        if silent:
-            # A null written for a number that is not finite is said in warnings;
-            # looked for only when there is a null to account for.
-            nonfinite = set(_nonfinite_paths(data))
-            silent = [at for at in silent if at not in nonfinite]
-        if silent:
-            named = ", ".join(".".join(str(part) for part in at) for at in silent[:5])
-            raise AssertionError(
-                f"{tool or 'a reply'}: structuredContent carries fields that say nothing "
-                f"({named}{' and more' if len(silent) > 5 else ''}). Leave them out, or "
-                "keep one on the tool's ALWAYS_PRESENT list with the reason."
-            )
-
-    def _dotted(path: tuple) -> str:
-        return ".".join(str(part) for part in path) or "<root>"
-
-    def _hold_findings_to_a_place(sc, frame) -> None:
-        unplaced = next(unplaced_findings(sc), None)
-        if unplaced is not None:
-            path, finding = unplaced
-            raise AssertionError(
-                f"{_replying_tool(frame) or 'a reply'}: the finding at {_dotted(path)} says nowhere "
-                f"where it is ({finding}). Give it a line, coordinates or a part reference."
-            )
-
-    def _hold_cut_lists_to_a_way_on(sc, frame) -> None:
-        stranded = next(cut_without_continuation(sc), None)
-        if stranded is not None:
-            raise AssertionError(
-                f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} says a list was cut "
-                "short and the reply gives no way to read the rest: a cut entry or a cursor "
-                "in its reply item, or a hint beside the flag or the count."
-            )
-        stranded = next(cut_entries_without_a_way_on(sc), None)
-        if stranded is not None:
-            raise AssertionError(
-                f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} leaves entries out "
-                "and the reply gives no way to read them: each such cut entry needs its next "
-                "(or a stored_answer saying why none was kept), and the reply a hint that "
-                "names the page call."
-            )
-
-    page_validators: dict = {}  # tool -> compiled validator of its pages
-
-    def _hold_pages_to_their_tools(sc) -> None:
-        """A page the page call read sits under its entry's ``reply``, in the
-        output schema of the tool whose reply it is: held to that schema."""
-        results = sc.get("results") if isinstance(sc, dict) else None
-        for entry in results if isinstance(results, list) else ():
-            if not (isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry):
-                continue
-            tool = entry["tool"]
-            validator = page_validators.get(tool)
-            if validator is None:
-                validator = page_validators[tool] = jsonschema.Draft202012Validator(
-                    base_mod.page_schema_of(tool)
-                )
-            errors = list(validator.iter_errors(entry["reply"]))
-            if errors:
-                raise AssertionError(
-                    f"{tool}: a page under inspect results[{entry.get('index')}].reply "
-                    "violates its output schema: " + "; ".join(e.message[:300] for e in errors[:3])
-                )
-
-    def _validate(result, data=None) -> None:
-        sc = result.structured_content
-        if sc is None:
-            return
-        # 0=_validate, 1=checked_* wrapper, 2=the wrapper's caller.
-        frame = sys._getframe(2)
-        _hold_to_reply_rule(sc, data, frame)
-        _hold_findings_to_a_place(sc, frame)
-        _hold_cut_lists_to_a_way_on(sc, frame)
-        _hold_pages_to_their_tools(sc)
-        for _ in range(_FRAME_WINDOW):
-            if frame is None:
-                return
-            contract = contracts.get(frame.f_code)
-            if contract is not None:
-                name, validator = contract
-                errors = list(validator.iter_errors(sc))
-                if errors:
-                    raise AssertionError(
-                        f"{name}: structuredContent violates its declared output_schema: "
-                        + "; ".join(e.message for e in errors[:3])
-                    )
-                return
-            frame = frame.f_back
 
     original_format = base_mod.format_response
 
     def checked_format_response(data):
         result = original_format(data)
-        _validate(result, data)
+        sc = result.structured_content
+        if sc is not None:
+            # 0=this wrapper, 1=its caller.
+            frame = sys._getframe(1)
+            check_reply(
+                _replying_tool(frame),
+                sc,
+                door="emission",
+                contract=_stacked_contract(frame),
+                data=data,
+            )
         return result
 
     # Handlers bind these helpers at import time (``from _base import
@@ -436,6 +570,8 @@ def _enforce_output_schema_conformance():
     # tests/test_conformance_hook_armed.py proves the patch chain is live for
     # the canonical binding; it cannot prove no alias exists. Keep the
     # canonical name when adding tool modules.
+    import ltspice_mcp.tools as tools_pkg
+
     name = "format_response"
     patched = [
         mod
@@ -447,3 +583,62 @@ def _enforce_output_schema_conformance():
     yield
     for mod in patched:
         setattr(mod, name, original_format)
+
+
+# ---------------------------------------------------------------------------
+# What the Python API returns or raises
+# ---------------------------------------------------------------------------
+
+
+@functools.cache
+def registered_contract(tool: str) -> tuple[str, typing.Any]:
+    """The registered output schema of ``tool``, compiled."""
+    from ltspice_mcp.tools import get_tools
+
+    schema = get_tools()[1][tool].definition.output_schema
+    return tool, jsonschema.Draft202012Validator(schema)
+
+
+def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None:
+    """Hold one result or error payload of the Python API to the rules, as
+    the plain JSON a script reads (a ``SentResult`` answers a field it left
+    out with a value, which would be read as there)."""
+    if _stand_in or not isinstance(reply, dict):
+        return
+    counted[door, tool] += 1
+    check_reply(tool, copy.deepcopy(reply), door=door, contract=registered_contract(tool))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _check_the_api_exit() -> Iterator[None]:
+    """Check every result a catalogued operation returns (a ``raw_page=True``
+    page among them), every ``ApiCallError`` payload it raises, and the
+    result ``wait`` returns, which it sets ``timed_out`` on after its jobs
+    result was built."""
+    from ltspice_mcp.api._exceptions import ApiCallError
+    from ltspice_mcp.api._methods import ApiMethodsMixin, _CataloguedMethod
+
+    original_run = _CataloguedMethod._run
+    original_wait = ApiMethodsMixin.wait
+
+    @functools.wraps(original_run)
+    def checked_run(self, as_sent, args, kwargs):
+        try:
+            result = original_run(self, as_sent, args, kwargs)
+        except ApiCallError as exc:
+            _check_api_reply(self.__name__, exc.payload)
+            raise
+        _check_api_reply(self.__name__, result)
+        return result
+
+    @functools.wraps(original_wait)
+    def checked_wait(self, *args, **kwargs):
+        result = original_wait(self, *args, **kwargs)
+        _check_api_reply("jobs", result, door="api.wait")
+        return result
+
+    _CataloguedMethod._run = checked_run
+    ApiMethodsMixin.wait = checked_wait  # type: ignore[method-assign]
+    yield
+    _CataloguedMethod._run = original_run
+    ApiMethodsMixin.wait = original_wait  # type: ignore[method-assign]

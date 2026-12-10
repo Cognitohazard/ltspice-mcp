@@ -18,6 +18,7 @@ from __future__ import annotations
 import ast
 import functools
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -659,3 +660,33 @@ def test_the_rules_catch_what_they_name():
 
     bare = _scan_source("async def test_x():\n    await asyncio.sleep(1)  # timing:\n")
     assert len(bare["sleep"]) == 1, "a reason has to say something"
+
+
+#: The tests that hand the server or the Python API a stand-in payload on
+#: purpose, which the MCP and API exits of ``tests/reply_check.py`` do not
+#: check. The list only shrinks: a stand-in made real leaves it.
+_REPLY_STAND_INS = frozenset(
+    {
+        "test_api_result_absent_fields.py::test_no_catalogued_result_leaves_run_as_a_plain_dict",
+        "test_python_api_methods.py::test_analyze_evaluates_once_without_flipping_request_fields",
+        "test_python_api_methods.py::"
+        "test_collector_failure_after_submission_keeps_original_recovery_handles",
+        "test_python_api_methods.py::test_raw_page_returns_each_handler_payload_verbatim",
+        "test_python_api_methods.py::test_verify_and_edit_return_uncapped_neutral_data",
+    }
+)
+
+
+def _reply_stand_ins() -> Iterator[str]:
+    """Each test function marked ``reply_stand_in``, as ``<file>::<name>``."""
+    for path in sorted(TESTS.glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                "reply_stand_in" in ast.unparse(decorator) for decorator in node.decorator_list
+            ):
+                yield f"{path.name}::{node.name}"
+
+
+def test_only_the_listed_tests_hand_in_a_stand_in_reply():
+    assert set(_reply_stand_ins()) == _REPLY_STAND_INS
