@@ -307,7 +307,12 @@ from ltspice_mcp.tools._base import (
     say_over_target,
     window_difference,
 )
-from ltspice_mcp.tools.reference_index import build_index, search_branches, table_of_contents
+from ltspice_mcp.tools.reference_index import (
+    build_index,
+    search_branches,
+    shared_view,
+    table_of_contents,
+)
 
 
 class TraceNetInput(ToolInput):
@@ -2200,7 +2205,8 @@ def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
     tools it dispatches — so a tool the operator did not turn on is not in the
     table a session that would refuse it hands out. The ``limit`` closest
     matches are the whole answer; a reply too long for its target cuts them
-    with a cursor.
+    with a cursor. A field entry two matches of one tool share is given once,
+    in ``shared_fields`` (``shared_view``).
     """
     if q.query is None:
         return {
@@ -2212,9 +2218,11 @@ def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
         }
 
     matches, total = search_branches(q.query, limit=q.limit, tools=served)
+    shown, shared = shared_view(matches)
     data: dict[str, Any] = {
         "query": q.query,
-        "matches": [entry.as_dict() for entry in matches],
+        "shared_fields": shared,
+        "matches": shown,
         "total_matches": total,
         "returned": len(matches),
     }
@@ -2984,7 +2992,7 @@ _ERROR_SCHEMA: dict[str, Any] = {
 #: ``data``. ``matches`` and ``contents`` are names no other kind returns, so
 #: declaring them here says what a reference answer looks like without saying
 #: anything about a net trace or a component list.
-_REFERENCE_FIELD_SCHEMA: dict[str, Any] = {
+_REFERENCE_FIELD_ENTRY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "name": {"type": "string", "description": "Argument name; dotted inside a nested object."},
@@ -3003,6 +3011,24 @@ _REFERENCE_FIELD_SCHEMA: dict[str, Any] = {
         },
     },
     "required": ["name", "type"],
+}
+
+#: A match's field: its entry, or, for an entry two matches of its tool carry
+#: alike, a stub naming it in ``data.shared_fields`` of the reply that gives
+#: the matches (the first reply, for a page of them).
+_REFERENCE_FIELD_SCHEMA: dict[str, Any] = {
+    "anyOf": [
+        _REFERENCE_FIELD_ENTRY_SCHEMA,
+        {
+            "type": "object",
+            "description": (
+                "A field entry this match shares with another match of its tool: "
+                "read it in data.shared_fields[tool][name] of the first reply."
+            ),
+            "properties": {"name": {"type": "string"}, "shared": {"const": True}},
+            "required": ["name", "shared"],
+        },
+    ]
 }
 
 _REFERENCE_BRANCH_SCHEMA: dict[str, Any] = {
@@ -3025,6 +3051,19 @@ _REFERENCE_DATA_PROPERTIES: dict[str, Any] = {
     # Echoed by the 'reference' and 'model' kinds alike, and null on a 'model'
     # enumerate that lists everything rather than the names containing it.
     "query": {"type": ["string", "null"]},
+    # A map, which the presenter never cuts: it is bounded by the fields of
+    # the tools the matches are of, and a page of matches leaves it out.
+    "shared_fields": {
+        "type": "object",
+        "additionalProperties": {
+            "type": "object",
+            "additionalProperties": _REFERENCE_FIELD_ENTRY_SCHEMA,
+        },
+        "description": (
+            "Each field entry two or more matches of one tool carry alike, by tool and "
+            "name; each such match lists it in its place as {name, shared: true}."
+        ),
+    },
     "matches": {
         "type": "array",
         CUT: ITEMS,
@@ -3679,6 +3718,22 @@ _EVERY_PIN_READ = (
     "from its cut['/data/coordinates'].next."
 )
 
+_SHARED_IN_FIRST_REPLY = (
+    "A field given as {name, shared: true} is in data.shared_fields[tool][name] "
+    "of the first reply; a page does not repeat it."
+)
+
+
+def _holds_a_shared_stub(held: ListCut, whole: Mapping) -> bool:
+    """Whether the matches a page of a reference answer holds list a field
+    as a stub of ``data.shared_fields``, which the page leaves out."""
+    matches = (whole.get("data") or {}).get("matches") or []
+    return any(
+        field.get("shared")
+        for match in matches[held.offset : held.offset + held.returned]
+        for field in match.get("fields") or ()
+    )
+
 
 def _old_page_fields(
     entry: dict[str, Any], cut: Mapping[str, ListCut], paged: str | None, whole: Mapping
@@ -3764,6 +3819,9 @@ def _cut_sentences(
         and (whole.get("data") or {}).get("coordinates")
     ):
         said.append(_EVERY_PIN_READ)
+    matches = cut.get("/data/matches")
+    if paged == "/data/matches" and matches is not None and _holds_a_shared_stub(matches, whole):
+        said.append(_SHARED_IN_FIRST_REPLY)
     if any(held.left_out for held in cut.values()):
         narrower = _NARROWER.get(kind)
         # A lever the query already pulled is no way to ask for less.

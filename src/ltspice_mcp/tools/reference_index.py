@@ -42,7 +42,9 @@ that is layer-neutral, and that part is in ``lib/model_fields.py``.
 from __future__ import annotations
 
 import functools
+import json
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -912,6 +914,47 @@ def search_branches(
             scored.append((-score, position, entry))
     scored.sort(key=lambda row: (row[0], row[1]))
     return [entry for _, _, entry in scored[:limit]], len(scored)
+
+
+def shared_view(
+    matches: Sequence[BranchEntry],
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
+    """``matches`` as a reply gives them, and the field entries they share.
+
+    A field entry (``FieldEntry.as_dict()``, compared as a whole) that two or
+    more matches of one tool carry is given once, in the second value under
+    its tool and name, and each such match lists ``{"name": name, "shared":
+    True}`` in its place. Matches of different tools share nothing, and an
+    entry that differs in any key (a default, a description) is not shared.
+    Where one tool's matches carry a name in more than one form, the form
+    most of them carry is shared (the first met on a tie) and each other form
+    stays in full.
+    """
+    tables = [[field.as_dict() for field in entry.fields] for entry in matches]
+    carried: dict[tuple[str, str], Counter[str]] = {}
+    for entry, table in zip(matches, tables, strict=True):
+        for field in table:
+            form = json.dumps(field, sort_keys=True)
+            carried.setdefault((entry.tool, field["name"]), Counter())[form] += 1
+    chosen = {
+        place: form
+        for place, forms in carried.items()
+        for form, count in forms.most_common(1)
+        if count > 1
+    }
+    shared: dict[str, dict[str, dict[str, Any]]] = {}
+    shown: list[dict[str, Any]] = []
+    for entry, table in zip(matches, tables, strict=True):
+        fields: list[dict[str, Any]] = []
+        for field in table:
+            place = (entry.tool, field["name"])
+            if chosen.get(place) == json.dumps(field, sort_keys=True):
+                shared.setdefault(entry.tool, {})[field["name"]] = field
+                fields.append({"name": field["name"], "shared": True})
+            else:
+                fields.append(field)
+        shown.append({**entry.as_dict(), "fields": fields})
+    return shown, shared
 
 
 def table_of_contents(tools: frozenset[str] | None = None) -> list[dict[str, Any]]:
