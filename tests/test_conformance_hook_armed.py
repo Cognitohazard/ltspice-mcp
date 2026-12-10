@@ -102,14 +102,23 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
         )
 
 
-@pytest.mark.parametrize("drop_next", [True, False], ids=["hint and next", "hint"])
+@pytest.mark.parametrize(
+    ("drop_hint", "drop_next"),
+    [(True, True), (True, False), (False, True)],
+    ids=["hint and next", "hint", "next"],
+)
 async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
-    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, drop_next: bool
+    state_no_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    drop_hint: bool,
+    drop_next: bool,
 ):
     """A cut entry that leaves entries out gives its next, and the reply a
-    hint that names the page call. With the hint left off, and each next with
-    it or not, a real analysis of a real raw, cut to the smallest budget,
-    emits a cut with no way on, and the hook must refuse it."""
+    hint that names the page call. With the hint, each next, or both left
+    off, a real analysis of a real raw, cut to the smallest budget, emits a
+    cut with no way on, and the hook must refuse it. A hint that names only
+    the page call is no way on for an entry with no next to pass it."""
     said = analyze_mod.say_what_was_cut
 
     def without_the_way_on(whole: Any) -> Any:
@@ -117,7 +126,8 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
 
         def forgetful(reply: dict[str, Any], *rest: Any) -> None:
             annotate(reply, *rest)
-            reply.pop("hint", None)
+            if drop_hint:
+                reply.pop("hint", None)
             for entry in (reply.get("cut") or {}).values():
                 if drop_next:
                     entry.pop("next", None)

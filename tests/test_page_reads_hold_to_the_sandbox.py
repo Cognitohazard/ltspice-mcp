@@ -68,9 +68,13 @@ async def test_an_analysis_page_of_a_path_source_outside_the_sandbox_is_refused(
 async def test_a_list_page_filtered_by_a_circuit_outside_the_sandbox_is_refused(
     state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
 ):
-    """A list filtered by a circuit holds that circuit's one group, which no
-    budget cuts, so its answer is stored here as an unfiltered list cut to one
-    group, with the circuit named in its snapshot as a filtered list's is."""
+    """A list filtered by a circuit holds that circuit's one group, and a cut
+    keeps at least one entry of each list whole, so no call stores a page of
+    one: 300 interrupted jobs make it 3352 tokens against a target of 500,
+    and it is still sent whole. The stored answer is therefore made here: an
+    unfiltered list cut to one group, its record edited to name the circuit
+    in its snapshot as a filtered list's would. The check pinned is the one
+    a filtered page would meet if a later change let one be stored."""
     monkeypatch.setenv("LTSPICE_MCP_HOME", str(state_no_sim.working_dir / "recent-state"))
     circuits = _folder(state_no_sim, "circuits")
     for index in range(3):

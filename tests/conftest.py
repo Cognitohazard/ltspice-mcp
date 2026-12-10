@@ -2118,10 +2118,12 @@ def cut_entries_without_a_way_on(
 
     An entry with a ``next`` is read on with the page call, so a hint must
     name that call. An entry without one has no page to read: its answer's
-    ``stored_answer`` says why no copy was kept, or a hint or a warning says
-    where the rest is (a series thinned to fit names the call that sends
-    every point; a receipt with no job names where its runs are). Either
-    text may sit in the object that holds ``cut``, inside it, or around it.
+    ``stored_answer`` says why no copy was kept, or a hint or a warning other
+    than the page-call sentence says where the rest is (a series thinned to
+    fit names the call that sends every point; a receipt with no job names
+    where its runs are). The page-call sentence does not count for such an
+    entry: it asks for a ``next`` the entry does not have. Either text may
+    sit in the object that holds ``cut``, inside it, or around it.
 
     Design principle "Every check reports what's not covered" (``docs/DESIGN.md``):
     a list cut short says how to read the rest.
@@ -2143,7 +2145,7 @@ def cut_entries_without_a_way_on(
                 if entry.get("next"):
                     if not any(NAMES_THE_PAGE_CALL in text for text in hints):
                         yield (*path, "cut", pointer)
-                elif not (not_kept or said):
+                elif not (not_kept or any(NAMES_THE_PAGE_CALL not in text for text in said)):
                     yield (*path, "cut", pointer)
         for key, item in value.items():
             if isinstance(item, (dict, list)):
