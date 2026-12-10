@@ -444,16 +444,3 @@ in full once per session. After that it comes back as its code with
 `said_before` in place of its text, and the hint names
 `jobs(action="status", job_id)`, which always sends every note in full, as
 does repeating a `run_experiments` call with the same `request_id`.
-
-### The reduction ladder
-
-`inspect` applies the rungs of a fixed reduction ladder in order until the
-reply fits:
-
-| rung | what is removed |
-|-|-|
-| 0 trim | a page block with nothing left to read |
-| 1 answer | your detail opt-ins, such as `detail:"full"` |
-| 2 shrink | page size; cursors are created for the smaller page, so paging still reaches every row |
-
-With no `budget`, only rung 0 applies.
