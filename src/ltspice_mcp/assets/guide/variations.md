@@ -71,7 +71,7 @@ takes four kinds of rule:
 
 The first three take `{target, tolerance, scale: "relative"|"absolute",
 distribution: "normal"|"uniform"}`; `model` adds `param`.
-`inspect(queries=[{"kind": "reference", "query": "monte carlo"}])` returns the full field tables.
+`inspect(queries=[{"kind": "reference", "query": "monte carlo"}])` returns their field tables.
 These coefficients are your own assumptions; for a PDK's own statistical
 models, see guide section 'sky130'.
 

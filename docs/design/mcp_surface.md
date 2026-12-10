@@ -2796,7 +2796,13 @@ returns, which are never cut.
     the tools' vocabulary: each tool's top-level arguments, plus the
     branches — recipes, ops, variation kinds, query kinds, checks and job
     actions. A plain-words `query` returns the closest entries with their full
-    field tables; no `query` returns the table of contents, one line per entry
+    field tables; no `query` returns the table of contents, one line per entry.
+    A field entry that two or more matches of one tool carry alike (every
+    key the same) is given once, in `shared_fields[<tool>][<name>]`, and
+    each such match lists its name, a bare string, in the place of the
+    entry; matches of different tools share nothing. A page of the
+    matches leaves `shared_fields` out, and when it names one its `hint`
+    says the entries are in the first reply
 {kind: "guide", section?, heading?}
     the packaged guide: no `section` returns the core a
     session reads first, ending in an index of the topic sections and task
