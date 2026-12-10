@@ -50,7 +50,7 @@ and do not treat them as the circuit to work on.
 
 ### Showing a sheet in the user's LTspice
 
-When they ask to see a sheet you built or changed, `verify_circuit(path=...,
+When they ask to see a sheet you built or changed, `verify_circuit(path=<path>,
 in_ltspice=true)` opens it in their LTspice window, in front. If the reply's
 `ltspice` block has `differs_from_file: true`, the window already had the
 sheet open and shows an older copy than the one you checked, so tell them and
@@ -70,7 +70,7 @@ on a job that ran an `.asc`. The run's results are written beside the sheet
 under its name, replacing the results and log there, and opened from the
 sheet, which makes LTspice tie the plot to the sheet. The reply's `ltspice`
 block then names the `sheet` and has `tied: true`, and a click on a net in the
-sheet plots it. The copy is the one `jobs(action="place_beside_sheet", job_id=...)` makes,
+sheet plots it. The copy is the one `jobs(action="place_beside_sheet", job_id=<job_id>)` makes,
 and the block's `not_checked` and `left_in_place` say what it did not check
 and which of the sheet's result files from another run it left beside it. A
 sheet changed since the run is not given its results: the run opens on its
@@ -87,8 +87,8 @@ history in LTspice. This is done only when the sheet in LTspice matches the
 file. If it has changes that are not in the file, the sheet stays open and the
 plot opens separately, with `tied: false` and `differs_from_file: true` in the
 block. Ask the user whether to keep those changes, then call
-`edit_schematic(path=..., expected_sha256=..., ops=[], open_window=...)` with
-`"save"` or `"discard"` (guide section 'schematics',
+`edit_schematic(path=<path>, expected_sha256=<expected_sha256>, ops=[], open_window="save")`,
+or with `"discard"` (guide section 'schematics',
 heading 'Edits and unsaved changes in an open LTspice window'). After
 `"discard"`, showing the run again ties
 the plot to the sheet. After `"save"`, the sheet holds their changes, so a new

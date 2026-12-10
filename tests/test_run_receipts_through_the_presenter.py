@@ -29,13 +29,15 @@ from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.said_once import SHORTENS
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools import jobs as jobs_module
+from ltspice_mcp.tools import _base as base_module
+from ltspice_mcp.tools import inspect_tools
 from ltspice_mcp.tools.jobs import JOBS_OUTPUT_SCHEMA, JobsInput, handle_jobs
 from ltspice_mcp.tools.receipts import DELIVERY, RUN_EXPERIMENTS_OUTPUT_SCHEMA
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     submit_experiment,
 )
@@ -168,7 +170,7 @@ async def test_every_page_of_run_rows_rebuilds_the_jobs_table(
     cursor = receipt["cut"][_RUN_ROWS].get("next")
     pages = 0
     while cursor is not None:
-        page = await _jobs(state_with_sim, action="runs", job_id=job_id, cursor=cursor, budget=600)
+        page = await read_page_entry(state_with_sim, cursor, budget=600)
         entry = page["cut"]["/items"]
         assert entry["offset"] == len(rows)
         assert page["items"], "every page holds at least one row"
@@ -514,13 +516,7 @@ async def test_a_cut_receipt_and_its_pages_write_no_file(
     that fits writes nothing either. What is stored is the attached analysis,
     an answer of analyze_results, cut beside the rows."""
     receipt = await _grid_receipt(state_with_sim, grid_deck, 64, 600)
-    page = await _jobs(
-        state_with_sim,
-        action="runs",
-        job_id=receipt["job_id"],
-        cursor=receipt["cut"][_RUN_ROWS]["next"],
-        budget=600,
-    )
+    page = await read_page_entry(state_with_sim, receipt["cut"][_RUN_ROWS]["next"], budget=600)
     fits = await _jobs(state_with_sim, action="status", job_id=receipt["job_id"], budget=10**6)
 
     assert "cut" in page and "cut" not in fits
@@ -546,12 +542,8 @@ async def test_no_note_claims_completeness_while_a_cut_is_present(
         "wait": await _jobs(state_with_sim, action="wait", job_id=job_id, budget=600),
         "runs": await _jobs(state_with_sim, action="runs", job_id=job_id, budget=600),
     }
-    replies["runs page"] = await _jobs(
-        state_with_sim,
-        action="runs",
-        job_id=job_id,
-        cursor=replies["runs"]["cut"]["/items"]["next"],
-        budget=600,
+    replies["runs page"] = await read_page_entry(
+        state_with_sim, replies["runs"]["cut"]["/items"]["next"], budget=600
     )
     for name, data in replies.items():
         assert data["job_id"] == job_id, name
@@ -595,16 +587,14 @@ async def test_a_list_page_is_cut_to_the_calls_budget(
         await asyncio.to_thread(recent.touch, circuit)
     first = await _jobs(state_no_sim, action="list", limit=1, budget=20_000)
     targets: list[Any] = []
-    real = jobs_module.present_pages
+    real = base_module.read_any_page
 
     async def spy(*args: Any, **kwargs: Any) -> Any:
         targets.append(kwargs.get("target"))
         return await real(*args, **kwargs)
 
-    monkeypatch.setattr(jobs_module, "present_pages", spy)
-    second = await _jobs(
-        state_no_sim, action="list", limit=1, budget=20_000, cursor=first["next_cursor"]
-    )
+    monkeypatch.setattr(inspect_tools, "read_any_page", spy)
+    second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=20_000)
 
     assert targets == [20_000]
     assert second["cut"]["/items"]["offset"] == 1

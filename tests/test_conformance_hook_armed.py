@@ -102,16 +102,23 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
         )
 
 
+@pytest.mark.parametrize(
+    ("drop_hint", "drop_next"),
+    [(True, True), (True, False), (False, True)],
+    ids=["hint and next", "hint", "next"],
+)
 async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
-    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    state_no_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    drop_hint: bool,
+    drop_next: bool,
 ):
-    """A list a reply cuts short gives a cursor, or says beside its flag how to
-    read the rest. spec.fail_cases has no cursor of its own; with its hint and
-    the reply's cursor left off, a real analysis of a real raw emits a cut list
-    with no way on, and the hook must refuse it."""
-    state_no_sim.config.default_budget = 0
-    monkeypatch.setattr(analyze_mod, "_FAIL_CASE_PAGE_CAP", 1)
-    monkeypatch.setattr(analyze_mod, "_say_how_to_read_fail_cases", lambda entry: None)
+    """A cut entry that leaves entries out gives its next, and the reply a
+    hint that names the page call. With the hint, each next, or both left
+    off, a real analysis of a real raw, cut to the smallest budget, emits a
+    cut with no way on, and the hook must refuse it. A hint that names only
+    the page call is no way on for an entry with no next to pass it."""
     said = analyze_mod.say_what_was_cut
 
     def without_the_way_on(whole: Any) -> Any:
@@ -119,25 +126,27 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
 
         def forgetful(reply: dict[str, Any], *rest: Any) -> None:
             annotate(reply, *rest)
-            for key in ("cursor", "next", "hint"):
-                reply.pop(key, None)
+            if drop_hint:
+                reply.pop("hint", None)
+            for entry in (reply.get("cut") or {}).values():
+                if drop_next:
+                    entry.pop("next", None)
 
         return forgetful, apart
 
     monkeypatch.setattr(analyze_mod, "say_what_was_cut", without_the_way_on)
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
-    recipe = {
-        "key": "vout",
-        "metric": "value",
-        "expr": "V(out)",
-        "at": "900u",
-        "spec": {"max": -1.0},
-    }
+    recipe = {"key": "vout", "metric": "value", "expr": "V(out)", "at": "900u"}
 
-    with pytest.raises(AssertionError, match="was cut short"):
+    with pytest.raises(AssertionError, match="leaves entries out"):
         await handle_analyze_results(
             AnalyzeResultsInput.model_validate(
-                {"sources": [{"path": str(raw)}], "recipes": [recipe], "all_steps": True}
+                {
+                    "sources": [{"path": str(raw), "label": f"d{index}"} for index in range(60)],
+                    "recipes": [recipe],
+                    "include": {"per_run": True},
+                    "budget": 500,
+                }
             ),
             state_no_sim,
         )

@@ -14,6 +14,7 @@ or through the Python API's methods over the same session.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import itertools
 import json
@@ -48,6 +49,7 @@ from tests.conftest import (
     SyncApi,
     dispatched,
     make_experiment_job,
+    read_page_entry,
 )
 from tests.test_inspect_open_in_ltspice import lines, wires
 from tests.test_presenter_fit_property import _over_only_at_its_floor
@@ -121,12 +123,20 @@ def stored_files(state: SessionState) -> list[Path]:
     return sorted(folder.glob(f"{STORED}*.json")) if folder.is_dir() else []
 
 
-def page_by_page(api: SyncApi, query: dict[str, Any]) -> list[dict[str, Any]]:
+def page_by_page(
+    api: SyncApi, query: dict[str, Any], pointer: str = "/data/components"
+) -> list[dict[str, Any]]:
+    """The query's first entry and each page read on from its cut with the
+    page call, through the API's raw-page door."""
     pages = [api.inspect(raw_page=True, queries=[query])["results"][0]]
-    while "next_cursor" in pages[-1]:
+    while "next" in pages[-1].get("cut", {}).get(pointer, {}):
         assert len(pages) < 200, "the cursor never ran out"
-        resumed = {**query, "cursor": pages[-1]["next_cursor"]}
-        pages.append(api.inspect(raw_page=True, queries=[resumed])["results"][0])
+        cursor = pages[-1]["cut"][pointer]["next"]
+        (entry,) = api.inspect(raw_page=True, queries=[{"kind": "page", "cursor": cursor}])[
+            "results"
+        ]
+        assert entry["ok"], entry
+        pages.append(entry["reply"])
     return pages
 
 
@@ -175,6 +185,16 @@ async def first_reply(state: SessionState, sheet: Path) -> dict[str, Any]:
     return await inspect(state, components(sheet), net(sheet), SYMBOL_RES)
 
 
+def page_query(cursor: str) -> dict[str, Any]:
+    return {"kind": "page", "cursor": cursor}
+
+
+def next_of(entry: dict[str, Any]) -> str:
+    """The cursor of the one list a cut entry cut."""
+    ((held),) = entry["cut"].values()
+    return held["next"]
+
+
 def cursor_of(entry: dict[str, Any], pointer: str = "/data/components") -> str:
     return entry["cut"][pointer]["next"]
 
@@ -197,15 +217,8 @@ async def test_a_first_query_over_the_target_is_cut_and_stored_and_its_neighbour
     assert 1 <= k < PARTS
     assert first["stored_answer"]["id"].startswith(STORED)
     data = first["data"]
-    assert (data["detail"], data["total"], data["returned"]) == ("full", PARTS, k)
+    assert (data["detail"], data["total"]) == ("full", PARTS)
     assert len(data["components"]) == k
-    assert first["next_cursor"] == c
-    assert first["page"] == {
-        "total": PARTS,
-        "returned": k,
-        "truncated": True,
-        "collections": {"components": {"total": PARTS, "returned": k, "truncated": True}},
-    }
     # The hint names the page call once; the cursor stays in the cut entry.
     assert data["hint"].count(PAGE_CALL) == 1
     assert c not in data["hint"]
@@ -290,7 +303,8 @@ async def test_a_short_list_beside_a_cut_one_leaves_the_cut_one_the_rows_that_fi
     # size set by the deck's path, so the targets are measured from it.
     floor = estimate_tokens(await inspect(state_no_sim, query, budget=BUDGET_MIN_TOKENS))
     kept = []
-    for budget in range(floor + 20, floor + 271, 50):
+    start = max(floor + 20, BUDGET_MIN_TOKENS)
+    for budget in range(start, start + 251, 50):
         reply = await inspect(state_no_sim, query, budget=budget)
         (entry,) = reply["results"]
         count = len(entry["data"]["components"])
@@ -340,9 +354,10 @@ async def test_the_last_page_of_pins_cut_alone_claims_no_coordinates_cursor(
     assert set(first["cut"]) == {"/data/pins"}
     assert len(first["data"]["coordinates"]) == COORDINATES
 
-    (last,) = (await inspect(state, net(sheet, cursor=first["next_cursor"])))["results"]
+    last = await read_page_entry(state, first["cut"]["/data/pins"]["next"])
 
-    assert "next_cursor" not in last
+    assert set(last["cut"]) == {"/data/pins"}
+    assert "next" not in last["cut"]["/data/pins"]
     # The first reply sent the coordinates whole: the page names no cut of them.
     assert "coordinates" not in last["data"].get("hint", "")
 
@@ -384,9 +399,6 @@ def test_the_python_api_reads_each_complete_answer_once_and_stores_nothing(
     for entry in (parts, trace, matches):
         assert "cut" not in entry
         assert "stored_answer" not in entry
-        assert "next_cursor" not in entry
-        if "page" in entry:
-            assert entry["page"]["returned"] == entry["page"]["total"]
     assert stored_files(state_no_sim) == []
     assert calls == ["components", "net", "reference"]
 
@@ -405,17 +417,21 @@ async def test_a_cursor_of_an_earlier_release_is_refused_and_says_to_start_again
     old = encode_cursor({"kind": "components:" + "0" * 16, "offset": 100})
     reply = await inspect(
         state_no_sim,
-        components(sheet, cursor=old),
-        components(sheet, cursor="o:100"),
+        page_query(old),
+        page_query("o:100"),
         net(sheet),
     )
 
     first, second, other = reply["results"]
-    for entry in (first, second):
-        assert entry["ok"] is False
-        assert entry["error"]["code"] == "invalid_cursor"
-        assert "earlier release" in entry["error"]["message"]
-        assert "with no cursor starts again from the first entry" in entry["error"]["message"]
+    # An offset cursor is named as one of an earlier release.
+    assert second["ok"] is False
+    assert second["error"]["code"] == "invalid_cursor"
+    assert "earlier release" in second["error"]["message"]
+    assert "starts from the first entry" in second["error"]["message"]
+    # A body that names a view and an offset is a view cursor, read by edit_schematic alone.
+    assert first["ok"] is False
+    assert first["error"]["code"] == "invalid_cursor"
+    assert "edit_schematic" in first["error"]["message"]
     assert other["ok"] is True
     assert len(other["data"]["pins"]) == PINS
 
@@ -441,13 +457,13 @@ async def test_a_page_of_an_expired_answer_is_refused_and_its_file_removed(
     assert stored == state_no_sim.store.stored_answer(answer_id)
     expire(stored)
 
-    (page,) = (await inspect(state_no_sim, components(sheet, cursor=cursor_of(first))))["results"]
+    (page,) = (await inspect(state_no_sim, page_query(cursor_of(first))))["results"]
 
     assert page["ok"] is False
     assert page["error"]["code"] == "invalid_cursor"
     assert page["error"]["message"] == (
         f"The stored answer {answer_id} is gone: it expired or was removed. "
-        "Send the query again without its cursor to read it afresh."
+        "Send the query again to read it afresh."
     )
     assert not stored.exists()  # noqa: ASYNC240
 
@@ -461,39 +477,21 @@ async def test_a_page_after_the_sheet_changed_is_served_and_says_what_changed(
     """Fails while a page whose sheet changed is refused instead of served
     from the stored answer with ``source_changed``."""
     (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
-    query = components(sheet, cursor=cursor_of(first))
-    (before,) = (await inspect(state_no_sim, query))["results"]
-    assert before["ok"] is True
+    cursor = cursor_of(first)
+    before = await read_page_entry(state_no_sim, cursor)
     assert "source_changed" not in before
     assert "source_not_checked" not in before
 
     with sheet.open("ab") as file:
         file.write(b"SYMBOL res 4800 4800 R0\nSYMATTR InstName R999\n")
-    (after,) = (await inspect(state_no_sim, query))["results"]
+    after = await read_page_entry(state_no_sim, cursor)
 
-    assert after["ok"] is True
     assert after["page_of"] == "/data/components"
     assert after["source_changed"]["changed"] == [str(sheet)]
     assert after["source_changed"]["detail"].endswith(
         inspect_call("components", path=str(sheet), detail="full")
     )
     assert after["data"]["sha256"] == first["data"]["sha256"]
-
-
-async def test_a_page_asked_with_another_sheet_is_refused_naming_it(
-    state_no_sim: SessionState, sheet: Path
-):
-    """Fails while a cursor is checked against the query's own fresh answer
-    rather than the stored question: the message names no path."""
-    (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
-    other = sheet.with_name("other.asc")
-    shutil.copyfile(sheet, other)
-
-    (page,) = (await inspect(state_no_sim, components(other, cursor=cursor_of(first))))["results"]
-
-    assert page["ok"] is False
-    assert page["error"]["code"] == "invalid_cursor"
-    assert str(other) in page["error"]["message"]
 
 
 async def test_a_page_after_the_sheet_was_deleted_is_served_and_says_it_is_gone(
@@ -504,9 +502,8 @@ async def test_a_page_after_the_sheet_was_deleted_is_served_and_says_it_is_gone(
     (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
     sheet.unlink()  # noqa: ASYNC240
 
-    (page,) = (await inspect(state_no_sim, components(sheet, cursor=cursor_of(first))))["results"]
+    page = await read_page_entry(state_no_sim, cursor_of(first))
 
-    assert page["ok"] is True
     assert page["source_not_checked"]["reason"] == "gone"
     detail = page["source_not_checked"]["detail"]
     assert str(sheet) in detail
@@ -525,9 +522,8 @@ async def test_a_page_of_a_log_replaced_by_another_run_says_the_log_changed(
     cursor = first["cut"]["/data/measurements"]["next"]
     shutil.copyfile(FIXTURES_DIR / "ltspice_step_when.log", log)
 
-    (page,) = (await inspect(state_no_sim, {**query, "cursor": cursor}, budget=500))["results"]
+    page = await read_page_entry(state_no_sim, cursor, budget=500)
 
-    assert page["ok"] is True
     assert page["source_changed"]["changed"] == [str(log)]
 
 
@@ -556,9 +552,8 @@ async def test_a_page_of_a_jobs_measurements_checks_no_file_of_the_job(
 
     with monkeypatch.context() as patched:
         patched.setattr(os, "stat", recording)
-        (page,) = (await inspect(state_no_sim, {**query, "cursor": cursor}, budget=500))["results"]
+        page = await read_page_entry(state_no_sim, cursor, budget=500)
 
-    assert page["ok"] is True, page
     assert page["page_of"] == "/data/measurements"
     assert "source_changed" not in page
     assert "source_not_checked" not in page
@@ -770,7 +765,7 @@ async def a_cut_difference(state: SessionState, asc_file: Path, world: Path) -> 
     sheet = as_ltspice_reads(asc_file)
     put_windows(state, world, [a_window({str(asc_file): sheet + lines(wires(2000, 200))})])
     (first,) = (await inspect(state, window_query(asc_file), budget=500))["results"]
-    assert "next_cursor" in first, first
+    assert first["cut"], first
     return first
 
 
@@ -784,10 +779,8 @@ async def test_a_page_after_the_window_changed_is_served_naming_the_window(
     sheet = as_ltspice_reads(asc_file)
     write_world(world, [a_window({str(asc_file): sheet + lines(wires(2000, 201))})])
 
-    query = window_query(asc_file, cursor=first["next_cursor"])
-    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+    page = await read_page_entry(asc_state, next_of(first), budget=500)
 
-    assert page["ok"] is True
     said = json.dumps(page["source_changed"])
     assert str(PID) in said
     assert json.dumps(str(asc_file))[1:-1] in said
@@ -802,10 +795,8 @@ async def test_a_page_after_the_window_closed_is_served_and_says_so(
     first = await a_cut_difference(asc_state, asc_file, world)
     write_world(world, [])
 
-    query = window_query(asc_file, cursor=first["next_cursor"])
-    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+    page = await read_page_entry(asc_state, next_of(first), budget=500)
 
-    assert page["ok"] is True
     assert page["source_not_checked"]["reason"] == "window_closed"
 
 
@@ -817,10 +808,8 @@ async def test_a_page_with_no_bridge_is_served_and_says_it_was_not_checked(
     first = await a_cut_difference(asc_state, asc_file, tmp_path / "world.json")
     asc_state.open_windows = OpenWindows(None, unavailable="needs the server to run on Windows")
 
-    query = window_query(asc_file, cursor=first["next_cursor"])
-    (page,) = (await inspect(asc_state, query, budget=500))["results"]
+    page = await read_page_entry(asc_state, next_of(first), budget=500)
 
-    assert page["ok"] is True
     assert page["source_not_checked"]["reason"] == "bridge_unavailable"
 
 
@@ -854,8 +843,7 @@ async def test_a_listing_row_names_the_call_for_its_whole_difference_and_it_read
     cursors = [held["next"] for held in pages[0]["cut"].values()]
     while cursors:
         assert len(pages) < 100, "the cursors never ran out"
-        resumed = {**query, "cursor": cursors.pop()}
-        (page,) = (await inspect(asc_state, resumed, budget=2000))["results"]
+        page = await read_page_entry(asc_state, cursors.pop(), budget=2000)
         pages.append(page)
         cursors.extend(held["next"] for held in page.get("cut", {}).values() if "next" in held)
     read = {
@@ -948,7 +936,7 @@ async def test_a_missing_symbol_in_the_cut_part_is_named_with_a_cursor_to_its_ro
     assert not_shown_counts(entry).get("symbol_problem") == 1
     (named,) = not_shown_entries(entry, "symbol_problem")
     assert named["reference"] == "Z9"
-    (page,) = (await inspect(state_no_sim, components(z, cursor=named["cursor"])))["results"]
+    page = await read_page_entry(state_no_sim, named["cursor"])
     assert page["data"]["components"][0]["reference"] == "Z9"
 
 
@@ -999,10 +987,10 @@ async def test_a_page_beside_a_fresh_query_shares_one_target(
     """Fails while a page is a fresh fixed-size page: it carries no ``page_of``."""
     (first, *_) = (await first_reply(state_no_sim, sheet))["results"]
 
-    reply = await inspect(state_no_sim, components(sheet, cursor=cursor_of(first)), net(sheet))
+    reply = await inspect(state_no_sim, page_query(cursor_of(first)), net(sheet))
 
     page, trace = reply["results"]
-    assert page["page_of"] == "/data/components"
+    assert page["reply"]["page_of"] == "/data/components"
     assert "cut" not in trace
     assert len(trace["data"]["pins"]) == PINS
     assert estimate_tokens(reply, as_sent=True) <= TARGET
@@ -1031,7 +1019,7 @@ async def test_the_eight_bit_reading_is_said_once_and_kept_with_the_stored_answe
     (entry,) = reply["results"]
     stored = Path(entry["stored_answer"]["path"])
     assert "read_as_windows_1252" in stored.read_text(encoding="utf-8")  # noqa: ASYNC240
-    page_reply = await inspect(state_no_sim, {**query, "cursor": cursor_of(entry)}, budget=500)
+    page_reply = await inspect(state_no_sim, page_query(cursor_of(entry)), budget=500)
     assert "read_as_windows_1252" not in json.dumps(page_reply)
 
 
@@ -1075,22 +1063,53 @@ async def test_a_page_of_a_path_the_sandbox_now_refuses_is_refused_by_the_sandbo
     if tool == "inspect":
         query = {"kind": "components", "path": str(deck)}
         (entry,) = (await inspect(state_no_sim, query, budget=500))["results"]
-        arguments = {"queries": [{**query, "cursor": entry["next_cursor"]}], "budget": 500}
+        cursor = entry["cut"]["/data/components"]["next"]
     else:
         first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
         cursor = first["cut"]["/findings"]["next"]
-        arguments = {"path": str(deck), "findings_cursor": cursor}
+    arguments = {"queries": [page_query(cursor)], "budget": 500}
     elsewhere = work_dir / "elsewhere"
     elsewhere.mkdir()
     sandboxed = SessionState.create(
         dataclasses.replace(state_no_sim.config, allowed_paths=[elsewhere]), available={}
     )
 
-    reply = await dispatched(sandboxed, tool, **arguments)
+    reply = await dispatched(sandboxed, "inspect", **arguments)
 
-    refused = reply["results"][0]["error"] if tool == "inspect" else reply
+    refused = reply["results"][0]["error"]
     assert refused["code"] == "path_denied", refused
     assert "give the path it was returned for" not in json.dumps(reply)
+
+
+async def test_a_verify_page_stored_without_stamps_is_still_refused_by_the_sandbox(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """An answer stored by a release that kept no stamps names its circuit only
+    in its snapshot; a page of it, read after the sandbox left that circuit
+    out, is refused as the check itself would be."""
+    deck = work_dir / "ohms.cir"
+    cards = "".join(f"R{n} a 0 {n + 1}\u03a9\n" for n in range(400))
+    deck.write_bytes(f"* ohms\n{cards}.end\n".encode())
+    first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
+    stored = Path(first["stored_answer"]["path"])
+
+    def without_stamps() -> None:
+        record = json.loads(stored.read_text(encoding="utf-8"))
+        record.pop("stamps", None)
+        stored.write_text(json.dumps(record), encoding="utf-8")
+
+    await asyncio.to_thread(without_stamps)
+    elsewhere = work_dir / "elsewhere"
+    elsewhere.mkdir()
+    sandboxed = SessionState.create(
+        dataclasses.replace(state_no_sim.config, allowed_paths=[elsewhere]), available={}
+    )
+
+    reply = await dispatched(
+        sandboxed, "inspect", queries=[page_query(first["cut"]["/findings"]["next"])]
+    )
+
+    assert reply["results"][0]["error"]["code"] == "path_denied", reply
 
 
 async def test_a_page_of_symbols_names_a_library_subfolder_a_symbol_was_added_to(
@@ -1107,11 +1126,11 @@ async def test_a_page_of_symbols_names_a_library_subfolder_a_symbol_was_added_to
     state = SessionState.create(dataclasses.replace(config, symbol_paths=[library]), available={})
     query = {"kind": "symbols"}
     (first,) = (await inspect(state, query, budget=500))["results"]
-    paged = {**query, "cursor": cursor_of(first, "/data/symbols")}
+    cursor = cursor_of(first, "/data/symbols")
 
-    (before,) = (await inspect(state, paged, budget=500))["results"]
+    before = await read_page_entry(state, cursor, budget=500)
     (deep / "added.asy").write_text("Version 4\nSymbolType CELL\n")
-    (after,) = (await inspect(state, paged, budget=500))["results"]
+    after = await read_page_entry(state, cursor, budget=500)
 
     assert "source_not_checked" not in before, before.get("source_not_checked")
     assert "source_changed" not in before
@@ -1119,10 +1138,10 @@ async def test_a_page_of_symbols_names_a_library_subfolder_a_symbol_was_added_to
     assert after["source_changed"]["changed"] == [str(deep)]
 
 
-# -- 16. the net's old next_cursor --------------------------------------------
+# -- 16. the net's two cut lists --------------------------------------------
 
 
-async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordinates(
+async def test_following_a_nets_cuts_reads_every_pin_and_names_the_coordinates(
     state_no_sim: SessionState, sheet: Path
 ):
     """Fails while a net is paged by one cursor that advances pins and
@@ -1134,15 +1153,15 @@ async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordi
     else:
         pytest.fail("no target cuts both the pins and the coordinates")
     coordinates_next = first["cut"]["/data/coordinates"]["next"]
-    assert first["next_cursor"] == first["cut"]["/data/pins"]["next"]
     assert coordinates_next not in first["data"]["hint"]
     assert first["data"]["hint"].count(PAGE_CALL) == 1
 
     pages = [first]
-    while "next_cursor" in pages[-1]:
+    cursor: str | None = first["cut"]["/data/pins"]["next"]
+    while cursor is not None:
         assert len(pages) < 100, "the cursor never ran out"
-        resumed = net(sheet, cursor=pages[-1]["next_cursor"])
-        pages.extend((await inspect(state_no_sim, resumed, budget=budget))["results"])
+        pages.append(await read_page_entry(state_no_sim, cursor, budget=budget))
+        cursor = pages[-1].get("cut", {}).get("/data/pins", {}).get("next")
     pins = [row for page in pages for row in page["data"].get("pins", [])]
     assert len(pins) == PINS
     assert (
@@ -1151,13 +1170,11 @@ async def test_following_a_nets_next_cursor_reads_every_pin_and_names_the_coordi
     ) in pages[-1]["data"]["hint"]
 
     coordinates = list(first["data"]["coordinates"])
-    cursor: str | None = coordinates_next
+    cursor = coordinates_next
     while cursor is not None:
-        (page,) = (await inspect(state_no_sim, net(sheet, cursor=cursor), budget=budget))[
-            "results"
-        ]
+        page = await read_page_entry(state_no_sim, cursor, budget=budget)
         coordinates.extend(page["data"]["coordinates"])
-        cursor = page.get("next_cursor")
+        cursor = page.get("cut", {}).get("/data/coordinates", {}).get("next")
     assert len(coordinates) == COORDINATES
 
 

@@ -26,6 +26,7 @@ import pytest
 
 from ltspice_mcp.errors import InvalidCursorError
 from ltspice_mcp.lib import file_stamp, presenter
+from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.presenter import (
     Answer,
@@ -43,17 +44,14 @@ from ltspice_mcp.lib.presenter import (
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import Store
-from ltspice_mcp.server import call_tool
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import _base
 from tests.conftest import (
     LIVENESS_S,
-    call_tool_params,
     dispatched,
-    fake_request_context,
     make_experiment_job,
+    read_page_entry,
     stage_recorded_fixture,
-    tool_text,
 )
 
 # ---------------------------------------------------------------------------
@@ -69,9 +67,8 @@ def _ohms_deck(state: SessionState) -> Path:
     return deck
 
 
-async def _next_verify_page(state: SessionState, deck: Path, first: dict[str, Any]):
-    cursor = first["cut"]["/findings"]["next"]
-    return await dispatched(state, "verify_circuit", path=str(deck), findings_cursor=cursor)
+async def _next_verify_page(state: SessionState, first: dict[str, Any]):
+    return await read_page_entry(state, first["cut"]["/findings"]["next"])
 
 
 @pytest.mark.asyncio
@@ -85,7 +82,7 @@ async def test_a_verify_page_after_its_circuit_changed_says_so_with_the_call_aga
     edit = b"* edited\n"
     deck.write_bytes(deck.read_bytes() + edit)
     os.utime(deck, ns=(before.st_atime_ns, before.st_mtime_ns + 5_000_000_000))
-    page = await _next_verify_page(state_no_sim, deck, first)
+    page = await _next_verify_page(state_no_sim, first)
 
     # Served, with the stored findings from where the first reply stopped.
     assert page["page_of"] == "/findings"
@@ -107,7 +104,7 @@ async def test_a_verify_page_of_an_unchanged_circuit_carries_neither_field(
     when its circuit is as it was."""
     deck = _ohms_deck(state_no_sim)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    page = await _next_verify_page(state_no_sim, deck, first)
+    page = await _next_verify_page(state_no_sim, first)
     assert page["page_of"] == "/findings"
     assert "source_changed" not in page
     assert "source_not_checked" not in page
@@ -124,7 +121,7 @@ async def test_a_page_of_a_file_whose_change_time_cannot_be_read_is_still_checke
     monkeypatch.setattr(file_stamp, "_change_time", lambda path, info: None)
     deck = _ohms_deck(state_no_sim)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    page = await _next_verify_page(state_no_sim, deck, first)
+    page = await _next_verify_page(state_no_sim, first)
     assert page["page_of"] == "/findings"
     assert "source_changed" not in page
     assert "source_not_checked" not in page
@@ -140,7 +137,7 @@ async def test_a_verify_page_whose_circuit_is_gone_says_it_was_not_checked(
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
     cursor = first["cut"]["/findings"]["next"]
     deck.unlink()
-    page = await dispatched(state_no_sim, "verify_circuit", path=str(deck), findings_cursor=cursor)
+    page = await read_page_entry(state_no_sim, cursor)
     assert page["page_of"] == "/findings"
     not_checked = page["source_not_checked"]
     assert not_checked["reason"] == "gone"
@@ -163,7 +160,7 @@ async def test_a_verify_page_of_an_answer_stored_without_stamps_says_it_was_not_
     kept = stored[0].stat()
     stored[0].write_text(json.dumps(data), encoding="utf-8")
     os.utime(stored[0], ns=(kept.st_atime_ns, kept.st_mtime_ns))
-    page = await _next_verify_page(state_no_sim, deck, first)
+    page = await _next_verify_page(state_no_sim, first)
     assert page["page_of"] == "/findings"
     assert page["source_not_checked"]["reason"] == "not_stamped"
     assert "it was stored without stamps" in page["source_not_checked"]["detail"]
@@ -195,13 +192,8 @@ async def test_an_analysis_page_after_its_raw_file_changed_says_so(state_no_sim:
         "include": {"per_run": True},
     }
     first = await dispatched(state_no_sim, "analyze_results", **request)
-    again = {
-        "continue": {
-            "result_set_id": first["result_set_id"],
-            "cursor": first["cut"][_ROWS]["next"],
-        }
-    }
-    before = await dispatched(state_no_sim, "analyze_results", **again)
+    cursor = first["cut"][_ROWS]["next"]
+    before = await read_page_entry(state_no_sim, cursor)
     assert before["page_of"] == _ROWS
     assert "source_changed" not in before
     assert "source_not_checked" not in before
@@ -209,12 +201,12 @@ async def test_an_analysis_page_after_its_raw_file_changed_says_so(state_no_sim:
     other = state_no_sim.working_dir / "other"
     other.mkdir()
     os.replace(stage_recorded_fixture(other, "ltspice_step_tran"), raw)
-    page = await dispatched(state_no_sim, "analyze_results", **again)
+    page = await read_page_entry(state_no_sim, cursor)
     assert page["page_of"] == _ROWS
     assert page["results"] == before["results"]
     assert page["source_changed"]["changed"] == [str(raw)]
     assert (
-        "sent again without its cursor, gives the current answer"
+        "The request that gave this cursor, sent again, gives the current answer."
         in page["source_changed"]["detail"]
     )
     assert "source_not_checked" not in page
@@ -247,16 +239,7 @@ async def test_an_analysis_page_of_a_job_source_is_not_stamped(
     first = await dispatched(state_no_sim, "analyze_results", **request)
     before = raw.stat()
     os.utime(raw, ns=(before.st_atime_ns, before.st_mtime_ns + 5_000_000_000))
-    page = await dispatched(
-        state_no_sim,
-        "analyze_results",
-        **{
-            "continue": {
-                "result_set_id": first["result_set_id"],
-                "cursor": first["cut"][_ROWS]["next"],
-            }
-        },
-    )
+    page = await read_page_entry(state_no_sim, first["cut"][_ROWS]["next"])
     assert page["page_of"] == _ROWS
     assert "source_changed" not in page
     assert "source_not_checked" not in page
@@ -279,19 +262,14 @@ async def test_a_view_cursor_of_an_earlier_release_is_named_as_one(
 ):
     """Guards against a caller holding an ``inspect`` cursor from before the
     move being told only that it is not a cursor, with no way to start again."""
-    deck = _ohms_deck(state_no_sim)
-    result = await call_tool(
-        fake_request_context(state_no_sim),
-        call_tool_params(
-            "verify_circuit", {"path": str(deck), "findings_cursor": encode_cursor(body)}
-        ),
-    )
-    assert result.is_error
-    assert result.structured_content["code"] == "invalid_cursor"
-    assert (
-        "View cursors from earlier releases are not read; the same call with no cursor "
-        "starts again from the first entry." in tool_text(result)
-    )
+    (entry,) = (
+        await dispatched(
+            state_no_sim, "inspect", queries=[{"kind": "page", "cursor": encode_cursor(body)}]
+        )
+    )["results"]
+    assert not entry["ok"]
+    assert entry["error"]["code"] == "invalid_cursor"
+    assert "is an edit_schematic view cursor, not a page cursor" in entry["error"]["message"]
 
 
 def test_a_body_naming_a_kind_without_an_offset_is_not_called_a_view_cursor(tmp_path: Path):
@@ -643,12 +621,18 @@ async def test_the_store_limit_is_read_from_the_configuration(state_no_sim: Sess
     store = state_no_sim.store
     oldest = _old_answer(store, "1", 20_000, created_ago_s=7200, ttl_hours=24)
     state_no_sim.config.max_stored_answers_mb = 0.010
+
+    def say_how_to_read_on(reply: dict[str, Any], *_rest: Any) -> None:
+        # As a tool's own words do: its reply is cut and read on.
+        reply["hint"] = f"Read the rest with {PAGE_CALL}."
+
     await _base.present_reply(
         {"items": [{"n": index, "pad": "p" * 40} for index in range(400)]},
         tool="t",
         schema=_LIST_SCHEMA,
         snapshot={},
         state=state_no_sim,
+        annotate=say_how_to_read_on,
     )
     assert not oldest.exists()
 

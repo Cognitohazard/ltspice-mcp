@@ -2857,7 +2857,9 @@ def test_an_m_card_whose_model_is_a_subcircuit_is_refused_before_the_run(build: 
     deck = INPUTS / rec.CASES.case(case_id).source
     refused = [
         f
-        for f in lint_deck(deck_text(case_id), deck, "ltspice", "LTspice", reader=rec.producer(build))
+        for f in lint_deck(
+            deck_text(case_id), deck, "ltspice", "LTspice", reader=rec.producer(build)
+        )
         if f["rule_id"] == "model-missing"
     ]
     assert [(f["subject"], f["severity"]) for f in refused] == [("M1", "error")]

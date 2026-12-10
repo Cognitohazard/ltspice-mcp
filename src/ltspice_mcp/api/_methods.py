@@ -18,7 +18,7 @@ from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
 from importlib import import_module
 from pathlib import Path
 from types import MethodType
-from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypeVar, cast, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 
@@ -52,6 +52,7 @@ from ltspice_mcp.lib.log_types import LogSectionName
 from ltspice_mcp.lib.model_fields import (
     field_name,
     models_in,
+    strip_annotated,
 )
 from ltspice_mcp.lib.raw_parser import OTHER_RAW_KINDS, OtherRawKind
 from ltspice_mcp.state import SessionState
@@ -177,26 +178,6 @@ def _counted_by_caller(method: Callable[_P, _R]) -> Callable[_P, _R]:
     return counted
 
 
-def _walk_fields(
-    value: Any, path: tuple[str, ...] = (), holders: frozenset[int] = frozenset()
-) -> Iterator[tuple[str, ...]]:
-    """Every field path in ``value``. A value that holds itself is walked
-    once: the operation's model refuses it, as the detached hand-off does,
-    and the walk must end so that either can. ``holders`` are the containers
-    that hold ``value``."""
-    if id(value) in holders:
-        return
-    if isinstance(value, Mapping):
-        for raw_key, child in value.items():
-            key = str(raw_key)
-            child_path = (*path, key)
-            yield child_path
-            yield from _walk_fields(child, child_path, holders | {id(value)})
-    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        for child in value:
-            yield from _walk_fields(child, path, holders | {id(value)})
-
-
 #: What the automatic mode says about each class of wire-only control. The two
 #: presentation controls are dropped and the drop is reported in the result's
 #: ``warnings``: neither participates in a request's identity (the
@@ -233,16 +214,17 @@ def _control_class(path: tuple[str, ...]) -> str | None:
 
 
 @functools.cache
-def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
-    """Every argument path of ``model`` that is a wire-only control, and its class.
+def _controls(model: type[BaseModel]) -> dict[tuple[str, ...], tuple[str, frozenset[type]]]:
+    """Every argument path of ``model`` that is a wire-only control: its class,
+    and the models that declare it as a field of their own.
 
     Read off the model's own fields, so a control is something the operation
     declares: a key the caller supplies as data, such as a parameter named
     ``budget`` or ``bias_cursor`` in an ``assign`` variation, is never one.
-    A list item adds no segment, as in :func:`_walk_fields`. A model that
+    A list item adds no segment, as in :func:`_held_fields`. A model that
     routes to variants (the jobs actions) contributes each variant's fields.
     """
-    found: dict[tuple[str, ...], str] = {}
+    found: dict[tuple[str, ...], tuple[str, frozenset[type]]] = {}
 
     def walk(current: type[BaseModel], prefix: tuple[str, ...], seen: frozenset[type]) -> None:
         for name, field in current.model_fields.items():
@@ -250,7 +232,8 @@ def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
                 path = (*prefix, spelled)
                 kind = _control_class(path)
                 if kind is not None:
-                    found[path] = kind
+                    holders = found[path][1] if path in found else frozenset()
+                    found[path] = (kind, holders | {current})
                 for nested in models_in(field.annotation):
                     if nested not in seen:
                         walk(nested, path, seen | {nested})
@@ -261,20 +244,70 @@ def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
     return found
 
 
+def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
+    """Every argument path of ``model`` that is a wire-only control, and its class."""
+    return {path: kind for path, (kind, _holders) in _controls(model).items()}
+
+
+def _could_be(holder: Any, model: type[BaseModel]) -> bool:
+    """Whether ``holder`` could be an instance of ``model`` by its tag: a
+    field of ``model`` typed as a ``Literal`` (an item's ``kind``) that
+    ``holder`` sets to another value rules it out."""
+    if not isinstance(holder, Mapping):
+        return True
+    for name, field in model.model_fields.items():
+        if get_origin(strip_annotated(field.annotation)) is not Literal:
+            continue
+        spelled = field_name(model, name, field)
+        tag = holder.get(spelled, holder.get(name, _UNSET))
+        if tag is not _UNSET and tag not in get_args(strip_annotated(field.annotation)):
+            return False
+    return True
+
+
+_UNSET = object()
+
+
+def _held_fields(
+    value: Any, path: tuple[str, ...] = (), holders: frozenset[int] = frozenset()
+) -> Iterator[tuple[tuple[str, ...], Any]]:
+    """Every field path in ``value``, with the object that holds the field.
+    A list item adds no segment. A value that holds itself is walked once:
+    the operation's model refuses it, as the detached hand-off does, and the
+    walk must end so that either can. ``holders`` are the containers that
+    hold ``value``."""
+    if id(value) in holders:
+        return
+    if isinstance(value, Mapping):
+        for raw_key, child in value.items():
+            child_path = (*path, str(raw_key))
+            yield child_path, value
+            yield from _held_fields(child, child_path, holders | {id(value)})
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for child in value:
+            yield from _held_fields(child, path, holders | {id(value)})
+
+
 def _enforce_auto_door(arguments: Any, model: type[BaseModel]) -> list[str]:
     """Apply the automatic mode's rules to one call's arguments, in place.
 
     Presentation controls (``budget``, ``execution.wait_s``) are removed and
     the removal comes back as warnings for the result; a paging control raises.
-    Only ``model``'s own control fields count.
+    Only ``model``'s own control fields count, and only where the object that
+    holds one could be a model that declares it: a ``cursor`` in an
+    ``inspect`` query of another kind is no control but a removed argument,
+    which the operation's own validation refuses, naming what replaced it.
     """
-    controls = _control_paths(model)
+    controls = _controls(model)
     rejected: dict[str, list[str]] = {}
     dropped: list[str] = []
     # Collected before any removal: the walk yields from the dict it reads.
-    for path in list(_walk_fields(arguments)):
-        kind = controls.get(path)
-        if kind is None:
+    for path, holder in list(_held_fields(arguments)):
+        control = controls.get(path)
+        if control is None:
+            continue
+        kind, declared_by = control
+        if not any(_could_be(holder, declaring) for declaring in declared_by):
             continue
         if kind in _DROPPED_CLASSES:
             _remove_field(arguments, path)

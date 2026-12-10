@@ -15,7 +15,7 @@ from ltspice_mcp.errors import PathSecurityError, ResultError
 from ltspice_mcp.lib import result_store, services
 from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw
 from ltspice_mcp.tools import analysis, analyze, experiments, inspect_tools
-from tests.conftest import SyncApi, header, stage_recorded_fixture
+from tests.conftest import SyncApi, header, read_page_entry, stage_recorded_fixture
 from tests.test_log_consumer_migration import forbid_parent_reads
 
 
@@ -373,7 +373,7 @@ def test_recorded_api_selects_later_plot_without_changing_first(state_no_sim, wo
 
 
 @pytest.mark.asyncio
-async def test_recorded_inspect_pages_table_and_binds_cursor(state_no_sim, work_dir):
+async def test_recorded_inspect_pages_table_through_the_page_call(state_no_sim, work_dir):
     path = stage_recorded_fixture(work_dir, "ngspice_noise_2plot")
     request = {
         "kind": "results",
@@ -394,16 +394,11 @@ async def test_recorded_inspect_pages_table_and_binds_cursor(state_no_sim, work_
     first = await call(request)
     assert first["ok"]
     assert first["data"]["table"][0]["signal"] == "v(onoise_total)"
-    second = await call({**request, "cursor": first["next_cursor"]})
+    cut = first["cut"]["/data/table"]
+    second = await read_page_entry(state_no_sim, cut["next"])
     assert second["ok"]
     assert second["data"]["table"][0]["signal"] == "v(inoise_total)"
-    assert "next_cursor" not in second
-    changed_view = await call({**request, "view": "signals", "cursor": first["next_cursor"]})
-    assert not changed_view["ok"]
-    changed_plot = await call(
-        {**request, "view": "signals", "plot_index": 0, "cursor": first["next_cursor"]}
-    )
-    assert not changed_plot["ok"]
+    assert "next" not in second["cut"]["/data/table"]
 
 
 @pytest.mark.asyncio

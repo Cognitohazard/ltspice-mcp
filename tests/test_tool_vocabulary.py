@@ -31,7 +31,6 @@ KNOWN_DIFFERENCES: dict[str, tuple[set[str], str]] = {}
 NOT_ATTACHED = {
     "sources": "the job is the source",
     "budget": "the attached result is rendered on the receipt, under run_experiments' budget",
-    "continue": "the attached result is rendered on the receipt, under run_experiments' budget",
 }
 
 _PROSE = frozenset({"description", "title", "examples"})

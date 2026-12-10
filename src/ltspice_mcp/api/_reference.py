@@ -519,7 +519,7 @@ def _method_signature(function: Any, model: type[BaseModel]) -> inspect.Signatur
         if name in taken:
             continue
         if not name.isidentifier() or keyword.iskeyword(name):
-            # ``continue`` on analyze_results: a caller passes it by unpacking a
+            # A name no keyword can spell: a caller passes it by unpacking a
             # dict, so the catch-all stays on the signature to say so.
             unnameable = True
             continue

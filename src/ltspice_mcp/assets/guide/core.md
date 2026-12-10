@@ -36,7 +36,7 @@ heading is refused, listing the section's headings.
 - A reply leaves out every field that says nothing: an empty list or object,
   a null, a false flag. A missing field means checked, with nothing to report,
   so read one with a default (`row.get("assignments", {})`,
-  `page.get("next_cursor")`). What did not run or could not be read is always
+  `reply.get("cut", {})`). What did not run or could not be read is always
   stated.
 
 ## Python or tools
@@ -52,7 +52,7 @@ libraries and this guide; `edit_schematic` edits `.asc` sheets;
 | | Python (`run_code`, or `ltspice_mcp.api`) | Tools |
 |-|-|-|
 | Cost | loops, decisions and trace math in one call; far fewer tokens over many steps | one step per call |
-| Results | complete (every row, numpy arrays, no cursors) | structured replies, paged and budgeted |
+| Results | complete (every row, numpy arrays, no cursors) | replies cut to a target; the page call reads on |
 | Authority | `run_code` has the server's own file and process authority | a path outside `[security] allowed_paths` is refused when that is set |
 | Long jobs | owned by the worker, and stopped by a worker restart unless submitted with `detach=True` | owned by the server |
 | Limits | 60 s per snippet by default (`timeout_s`, held to its cap), one snippet at a time | per-tool caps |

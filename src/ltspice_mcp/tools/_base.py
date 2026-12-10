@@ -49,7 +49,6 @@ from ltspice_mcp.lib.presenter import StoredAnswer as StoredAnswer
 from ltspice_mcp.lib.presenter import not_sent as not_sent
 from ltspice_mcp.lib.raster import DEFAULT_SCALE, RenderedImage, render_image
 from ltspice_mcp.lib.raw_parser import OtherRawKind
-from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.reply_fields import (
     Kept,
@@ -328,6 +327,7 @@ class _PageReader:
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck]
     series: presenter.Series | None
+    admits: Callable[[presenter.StoredAnswer, SessionState], None] | None
 
 
 #: The page of a record a cursor names, as its kind's reader gives it: read
@@ -375,6 +375,7 @@ def register_page_reader(
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None = None,
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck] = _check_stamps,
     series: presenter.Series | None = None,
+    admits: Callable[[presenter.StoredAnswer, SessionState], None] | None = None,
 ) -> None:
     """Register, once at import, what a page of ``tool``'s stored answers
     needs: its output ``schema``; ``gone``, how to get a fresh answer when the
@@ -383,11 +384,16 @@ def register_page_reader(
     about a cut and the lists kept apart (``presenter.present``); ``caps``,
     the most entries a list's page holds at a target; ``sources(stored)``,
     whether the files the answer was computed from are as they were; ``series``,
-    how the tool redraws the samples its schema declares a series. The
-    annotate, caps and sources functions run off the loop."""
+    how the tool redraws the samples its schema declares a series;
+    ``admits(stored, state)``, which raises ``PathSecurityError`` when the
+    session's sandbox refuses a path the stored answer's request named, as
+    that request sent now would be refused. The annotate, caps, sources and
+    admits functions run off the loop."""
     if tool in _PAGE_READERS:
         raise RuntimeError(f"a page reader for {tool!r} is already registered")
-    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources, series)
+    _PAGE_READERS[tool] = _PageReader(
+        schema, gone, again, annotate, caps, sources, series, admits
+    )
 
 
 def register_record_reader(kind: str, *, tool: str, page: RecordReader) -> None:
@@ -406,16 +412,12 @@ async def read_page(
     state: SessionState,
     *,
     target: int | None,
-    # Only for the old ``cursor`` argument of ``jobs(action="list")``, whose
-    # call's ``limit`` holds the page; it leaves with that argument.
-    cap: int | None = None,
 ) -> presenter.Answer | RecordPage | presenter.Unread:
     """What a cursor reads, decoded once and read by the reader of what it
     names: a page of a stored answer of the tool that stored it, as the
     answer :func:`present_pages` places; for a record cursor, the page
     function its kind registered, with where it reads on; or why it reads
-    nothing. The caller checks that the cursor is one it reads
-    (:func:`page_answer`, :func:`record_page_of`).
+    nothing.
 
     A page is served until its answer expires or is removed. It states at its
     root whether the files its answer was computed from changed
@@ -437,10 +439,12 @@ async def read_page(
             return RecordPage(found, _RECORD_READERS[found.record.kind].page)
         stored, pointer, offset = found
         reader = _PAGE_READERS[stored.tool]
+        if reader.admits is not None:
+            # A page is read from the cursor alone, so the sandbox is asked
+            # here what it would answer the request that stored the answer.
+            reader.admits(stored, state)
         annotate, apart = reader.annotate(stored)
-        held = cap
-        if held is None and reader.caps is not None:
-            held = reader.caps(stored, target).get(pointer)
+        held = None if reader.caps is None else reader.caps(stored, target).get(pointer)
         source = presenter.source_fields(reader.sources(stored), reader.again(stored))
         return presenter.Answer(
             "",
@@ -501,29 +505,6 @@ async def read_any_page(cursor: str, state: SessionState, *, target: int | None)
 def page_schema_of(tool: str) -> Mapping[str, Any]:
     """The schema a page of ``tool``'s reply is in: its page reader's."""
     return _PAGE_READERS[tool].schema
-
-
-def page_answer(
-    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, tool: str
-) -> presenter.Answer:
-    """The page of ``tool``'s stored answer that :func:`read_page` found for
-    ``cursor``; ``InvalidCursorError`` for anything else, a gone or unreadable
-    stored answer saying how ``tool`` gives a fresh answer."""
-    if isinstance(found, presenter.Answer) and found.tool == tool:
-        return found
-    unread = found if isinstance(found, presenter.Unread) else presenter.NOT_A_CURSOR
-    raise presenter.refused(cursor, unread, returned_by="this tool", gone=_PAGE_READERS[tool].gone)
-
-
-def record_page_of(
-    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, kind: str
-) -> RecordPage:
-    """The record cursor of ``kind`` that :func:`read_page` found for
-    ``cursor``; ``InvalidCursorError`` for anything else, as a cursor this
-    action did not return."""
-    if isinstance(found, RecordPage) and found.at.record.kind == kind:
-        return found
-    raise presenter.refused(cursor, presenter.NOT_A_CURSOR, returned_by="this action", gone="")
 
 
 async def present_pages(
@@ -683,35 +664,6 @@ def caps_without_target(
         f"{root}{pointer}": named.get(pointer, MAX_PAGE_SIZE)
         for pointer, _kind in presenter.cuttable_lists(answer, schema)
     }
-
-
-def refuse_another_source(
-    stored: StoredAnswer, path: str, state: SessionState, argument: str, *, again: str = ""
-) -> None:
-    """Refuse a page of ``stored`` asked with ``path`` when the answer was
-    stored for another file (its snapshot's ``path``). The two are compared as
-    locations, however each is spelled, never as text. ``argument`` names the
-    cursor argument in the refusal; ``again`` says how to start over. A path
-    the sandbox refuses is refused as such (``PathSecurityError``), with the
-    sandbox's guidance: sending it again would not help."""
-    try:
-        named: Path | None = safe_path(path, state)
-    except PathSecurityError:
-        raise
-    except (LTSpiceMCPError, OSError, ValueError):
-        named = None
-    stored_for = stored.snapshot.get("path")
-    if (
-        named is None
-        or not isinstance(stored_for, str)
-        or not same_location(Path(stored_for), named)
-    ):
-        raise InvalidCursorError(
-            f"{argument} reads the answer stored for {stored_for}, "
-            f"not {path}: give the path it was returned for."
-            + (f" {again}" if again else ""),
-            show_hint=False,
-        )
 
 
 async def present_job_answer(
@@ -1591,6 +1543,12 @@ ALWAYS_PRESENT: dict[str, dict[str, Kept]] = {
             "A hierarchy row's instance path: [] is the top level, which names "
             "the row as any other path does."
         ),
+        "reply": Kept(
+            "A 'page' entry's page, sent as its own tool sends it: the fields that "
+            "say nothing were left out under that tool's rule, which keeps fields "
+            "this one would drop, such as a measured exact_match: false.",
+            data=True,
+        ),
         "allowed_paths": Kept(
             "The sandbox, null when none is set: asked for by name with "
             "fields=['allowed_paths'] after a config edit, where an absent key "
@@ -1873,35 +1831,48 @@ FINDING_SCHEMA: dict[str, Any] = {
 #: than once), so a finding is named by its place in the list.
 FINDING_LIST_CUT: str = ITEMS
 
-#: The keys every offset page declares — see ``lib/pagination.page``, which
-#: builds them.
+#: The keys every page of ``edit_schematic``'s views declares: its next page
+#: is read with its own ``view_cursors``, named on the page.
 PAGE_REQUIRED: list[str] = ["items", "total", "returned", "truncated", "next_cursor"]
+
+#: The keys every page of a tool on the presenter declares
+#: (``lib/pagination.page_of`` builds them): what a reply holds of a cut list
+#: is said by its cut entry, and the page call reads on.
+CUT_PAGE_REQUIRED: list[str] = ["items", "total", "returned"]
 
 
 def page_schema(
     items: dict[str, Any] | None = None,
+    *,
+    with_cursor: bool = True,
     **extra_properties: dict[str, Any],
 ) -> dict[str, Any]:
-    """The offset-page object: the five shared keys plus a tool's own additions.
+    """The offset-page object: the shared keys plus a tool's own additions.
 
     ``items`` overrides the item-array schema (a tool with a narrower row
     passes its own fragment). ``extra_properties`` are declared but not
-    required, so a reader of any page can rely on the five without knowing
-    which tool produced it.
+    required, so a reader of any page can rely on the shared keys without
+    knowing which tool produced it. ``with_cursor`` False is the page of a
+    tool on the presenter (:data:`CUT_PAGE_REQUIRED`); True, the page of an
+    ``edit_schematic`` view, which says whether it was cut and gives its next
+    view cursor.
     """
+    properties: dict[str, Any] = {
+        "items": items
+        if items is not None
+        else {"type": "array", "items": {"type": "object"}, CUT: ITEMS},
+        "total": {"type": "integer"},
+        "returned": {"type": "integer"},
+    }
+    if with_cursor:
+        properties["truncated"] = {"type": "boolean"}
+    properties.update(extra_properties)
+    if with_cursor:
+        properties["next_cursor"] = {"type": ["string", "null"]}
     return {
         "type": "object",
-        "properties": {
-            "items": items
-            if items is not None
-            else {"type": "array", "items": {"type": "object"}, CUT: ITEMS},
-            "total": {"type": "integer"},
-            "returned": {"type": "integer"},
-            "truncated": {"type": "boolean"},
-            **extra_properties,
-            "next_cursor": {"type": ["string", "null"]},
-        },
-        "required": list(PAGE_REQUIRED),
+        "properties": properties,
+        "required": list(PAGE_REQUIRED if with_cursor else CUT_PAGE_REQUIRED),
     }
 
 

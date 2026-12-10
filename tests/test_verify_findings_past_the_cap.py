@@ -5,8 +5,7 @@ Design principle "Jobs and results are stored on disk and requests are repeatabl
 the findings are cut by the presenter (``lib/presenter.py``) only when the
 reply is over the reply target (``[analysis] default_budget``), never at a
 number per rule. A cut reply stores the complete answer and names three ways
-to read the rest: the stored file, the call with ``findings_cursor``, and its
-Python form. Reading on slices the stored answer: no check runs again, and a
+to read the rest: the stored file, the page call, and its Python form. Reading on slices the stored answer: no check runs again, and a
 page read after the file changed still reads, carrying the snapshot the
 answer was computed from. Every call here goes through the server's own
 dispatch (``server.call_tool``), as a client's does.
@@ -30,7 +29,7 @@ from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import verify
-from tests.conftest import SyncApi, dispatch, dispatched
+from tests.conftest import SyncApi, dispatched, read_page_entry
 
 #: More findings of one rule than the old cap of 25 listed.
 FITTING_DECK = 30
@@ -90,7 +89,7 @@ async def _complete(state: SessionState, path: Path, **arguments: Any) -> list[d
 
 
 async def _read_on(
-    state: SessionState, path: Path, first: dict[str, Any]
+    state: SessionState, first: dict[str, Any]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Every finding, read from ``first`` by following its cursor, and the
     pages read."""
@@ -98,9 +97,7 @@ async def _read_on(
     pages = []
     entry = first["cut"]["/findings"]
     while "next" in entry:
-        page = await dispatched(
-            state, "verify_circuit", path=str(path), findings_cursor=entry["next"]
-        )
+        page = await read_page_entry(state, entry["next"])
         pages.append(page)
         entry = page["cut"]["/findings"]
         assert entry["offset"] == len(read)
@@ -205,7 +202,6 @@ async def test_findings_omitted_is_filled_from_the_cut(state_no_sim, work_dir):
         "value_suffix_nonascii": {
             "omitted": OVER - entry["returned"],
             "total": OVER,
-            "next_cursor": entry["next"],
         }
     }
 
@@ -214,7 +210,7 @@ async def test_every_finding_is_read_through_the_cursor(state_no_sim, work_dir):
     deck = _netlist(work_dir, OVER)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
 
-    read, pages = await _read_on(state_no_sim, deck, first)
+    read, pages = await _read_on(state_no_sim, first)
 
     assert pages
     assert [finding["subject"] for finding in read] == [f"{i + 1}Ω" for i in range(OVER)]
@@ -228,7 +224,7 @@ async def test_every_finding_of_a_sheet_rule_is_read_through_the_cursor(state_no
     sheet = _sheet(work_dir, OVER)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(sheet), checks=["layout"])
 
-    read, _ = await _read_on(state_no_sim, sheet, first)
+    read, _ = await _read_on(state_no_sim, first)
 
     assert [(f["at"]["x"], f["at"]["y"]) for f in _of(read, "dangling_label")] == [
         (64 * index, 0) for index in range(OVER)
@@ -244,12 +240,7 @@ async def test_a_continuation_runs_no_check(state_no_sim, work_dir, monkeypatch)
         raise AssertionError("a page ran the check")
 
     monkeypatch.setattr(verify, "evaluate_verify_circuit", no_check)
-    page = await dispatched(
-        state_no_sim,
-        "verify_circuit",
-        path=str(deck),
-        findings_cursor=first["cut"]["/findings"]["next"],
-    )
+    page = await read_page_entry(state_no_sim, first["cut"]["/findings"]["next"])
 
     assert page["findings"][0]["subject"] == f"{first['cut']['/findings']['returned'] + 1}Ω"
 
@@ -262,12 +253,7 @@ async def test_a_page_after_the_file_changed_reads_the_older_snapshot(state_no_s
     # Every value fixed: a check now finds nothing.
     deck.write_bytes(deck.read_bytes().replace("Ω".encode(), b""))
 
-    page = await dispatched(
-        state_no_sim,
-        "verify_circuit",
-        path=str(deck),
-        findings_cursor=first["cut"]["/findings"]["next"],
-    )
+    page = await read_page_entry(state_no_sim, first["cut"]["/findings"]["next"])
 
     assert page["findings"][0]["subject"] == f"{returned + 1}Ω"
     assert page["stored_answer"]["snapshot"]["sha256"] == before
@@ -284,12 +270,7 @@ async def test_a_page_holds_only_the_list_it_reads_and_what_names_the_reply(
     deck = _netlist(work_dir, OVER)
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
 
-    page = await dispatched(
-        state_no_sim,
-        "verify_circuit",
-        path=str(deck),
-        findings_cursor=first["cut"]["/findings"]["next"],
-    )
+    page = await read_page_entry(state_no_sim, first["cut"]["/findings"]["next"])
 
     for field in ("path", "kind", "outcome"):
         assert page.get(field) == first.get(field), field
@@ -304,14 +285,13 @@ async def test_a_page_holds_only_the_list_it_reads_and_what_names_the_reply(
 # ---------------------------------------------------------------------------
 
 
-async def _refusal(state: SessionState, path: Path, cursor: str) -> dict[str, Any]:
-    result = await dispatch(
-        state, "verify_circuit", {"path": str(path), "findings_cursor": cursor}
-    )
-    assert result.is_error, result.structured_content
-    refusal = result.structured_content
-    assert refusal["code"] == "invalid_cursor"
-    return refusal
+async def _refusal(state: SessionState, cursor: str) -> dict[str, Any]:
+    (entry,) = (await dispatched(state, "inspect", queries=[{"kind": "page", "cursor": cursor}]))[
+        "results"
+    ]
+    assert not entry["ok"], entry
+    assert entry["error"]["code"] == "invalid_cursor"
+    return entry["error"]
 
 
 async def test_a_missing_stored_answer_is_refused_with_the_fix(state_no_sim, work_dir):
@@ -319,12 +299,10 @@ async def test_a_missing_stored_answer_is_refused_with_the_fix(state_no_sim, wor
     first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
     _remove_stored_file(first)
 
-    refusal = await _refusal(state_no_sim, deck, first["cut"]["/findings"]["next"])
+    refusal = await _refusal(state_no_sim, first["cut"]["/findings"]["next"])
 
-    assert "is gone" in refusal["error"]
-    assert "again without findings_cursor" in refusal["error"]
-    # The generic cursor hint would send the caller back to this dead cursor.
-    assert "hint" not in refusal
+    assert "is gone" in refusal["message"]
+    assert "for a fresh answer" in refusal["message"]
 
 
 def _expire(reply: dict[str, Any]) -> None:
@@ -341,31 +319,17 @@ async def test_an_expired_stored_answer_is_refused_with_the_fix(state_no_sim, wo
     first = await dispatched(state, "verify_circuit", path=str(deck))
     _expire(first)
 
-    refusal = await _refusal(state, deck, first["cut"]["/findings"]["next"])
+    refusal = await _refusal(state, first["cut"]["/findings"]["next"])
 
-    assert "expired" in refusal["error"]
-    assert "hint" not in refusal
-    assert "again without findings_cursor" in refusal["error"]
+    assert verify._CHECK_AGAIN in refusal["message"]
     assert not _stored_file_exists(first)
 
 
-async def test_a_cursor_for_another_file_is_refused(state_no_sim, work_dir):
-    deck = _netlist(work_dir, OVER)
-    first = await dispatched(state_no_sim, "verify_circuit", path=str(deck))
-    other = _netlist(work_dir, OVER, name="other.cir")
+@pytest.mark.parametrize("cursor", ["o:25", "garbage"])
+async def test_a_cursor_that_is_not_one_is_refused_as_every_tool_refuses_one(state_no_sim, cursor):
+    refusal = await _refusal(state_no_sim, cursor)
 
-    refusal = await _refusal(state_no_sim, other, first["cut"]["/findings"]["next"])
-
-    assert str(deck) in refusal["error"]
-
-
-@pytest.mark.parametrize("cursor", ["o:25", ""])
-async def test_a_cursor_that_is_not_one_is_refused_as_every_tool_refuses_one(
-    state_no_sim, work_dir, cursor
-):
-    refusal = await _refusal(state_no_sim, _netlist(work_dir, 3), cursor)
-
-    assert "next" in refusal["error"]
+    assert "next" in refusal["message"]
 
 
 # ---------------------------------------------------------------------------
@@ -386,11 +350,12 @@ async def test_a_raw_page_is_the_reply_a_client_reads(state_no_sim, work_dir):
     api = SyncApi(state_no_sim)
 
     first = await asyncio.to_thread(lambda: api.verify_circuit(path=str(deck), raw_page=True))
-    page = await asyncio.to_thread(
-        lambda: api.verify_circuit(
-            path=str(deck), findings_cursor=first["cut"]["/findings"]["next"], raw_page=True
-        )
+    cursor = first["cut"]["/findings"]["next"]
+    read = await asyncio.to_thread(
+        lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}], raw_page=True)
     )
+    (entry,) = read["results"]
+    page = entry["reply"]
 
     assert first["cut"]["/findings"]["returned"] < OVER
     assert page["cut"]["/findings"]["offset"] == first["cut"]["/findings"]["returned"]

@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
 _MAX_VALIDATION_ERRORS = 6
@@ -580,12 +580,9 @@ ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
         f"{inspect_call('reference', query=Unfilled('metric'))} lists each recipe's fields."
     ),
     InvalidCursorError: (
-        "Send back, unchanged, the cursor this tool's own previous page returned "
-        "(next_cursor), or leave it out to start from the first page. An "
-        "analyze_results cursor goes in continue with its result_set_id, as the "
-        "reply's next holds them: "
-        + call_to_continue("analyze_results", {"continue": Unfilled("next")})
-        + "."
+        f"Pass a cut entry's next unchanged to {PAGE_CALL}; an edit_schematic "
+        "view cursor goes back unchanged in its view_cursors. Or send the call "
+        "that gave the cursor again for a fresh answer."
     ),
 }
 

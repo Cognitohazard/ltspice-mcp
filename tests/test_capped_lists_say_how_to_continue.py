@@ -90,12 +90,8 @@ def test_the_walk_finds_the_cut_lists():
         for path, _ in _cut_lists(schema)
     }
     for expected in (
-        ("jobs.handle_jobs", "<oneOf0>.runs"),
-        ("experiments.handle_run_experiments", "runs"),
         ("run_code.handle_run_code", "<root>"),
-        ("inspect_tools.handle_inspect", "results[].page.collections.*"),
         ("schematic_edit.handle_edit_schematic", "views.preexisting"),
-        ("analyze.handle_analyze_results", "results.*.per_run"),
         ("inspect_tools.handle_inspect", "results[].data.designs[]:difference_omitted"),
         ("analysis.handle_plot_waveform", "<root>:traces_truncated"),
         ("verify.handle_verify_circuit", "findings_omitted.*:omitted"),

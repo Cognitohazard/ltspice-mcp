@@ -66,6 +66,7 @@ from tests.conftest import (
     fake_simulator,
     job_done,
     ngspice_binary_raw,
+    read_page_entry,
     staged_decks,
 )
 from tests.test_native_records import _record
@@ -248,7 +249,7 @@ _ACCEPTED_JOBS_ARGUMENTS: tuple[tuple[str, dict, dict], ...] = (
     (
         "list-everything-recent",
         {"action": "list"},
-        {"action": "list", "circuit": None, "limit": 50, "cursor": None, "budget": None},
+        {"action": "list", "circuit": None, "limit": 50, "budget": None},
     ),
     (
         "list-one-circuit",
@@ -257,8 +258,8 @@ _ACCEPTED_JOBS_ARGUMENTS: tuple[tuple[str, dict, dict], ...] = (
     ),
     (
         "list-paged",
-        {"action": "list", "limit": 1, "cursor": "o:1"},
-        {"action": "list", "limit": 1, "cursor": "o:1"},
+        {"action": "list", "limit": 1},
+        {"action": "list", "limit": 1},
     ),
     (
         "list-under-a-budget",
@@ -268,12 +269,12 @@ _ACCEPTED_JOBS_ARGUMENTS: tuple[tuple[str, dict, dict], ...] = (
     (
         "runs-first-page",
         {"action": "runs", "job_id": "exp-1"},
-        {"action": "runs", "job_id": "exp-1", "cursor": None},
+        {"action": "runs", "job_id": "exp-1"},
     ),
     (
-        "runs-continued",
-        {"action": "runs", "request_id": "req-1", "cursor": "o:50"},
-        {"action": "runs", "request_id": "req-1", "cursor": "o:50"},
+        "runs-by-request-id",
+        {"action": "runs", "request_id": "req-1"},
+        {"action": "runs", "request_id": "req-1"},
     ),
 )
 
@@ -292,6 +293,8 @@ _REJECTED_JOBS_ARGUMENTS: tuple[tuple[str, dict], ...] = (
     ("status-with-a-dwell", {"action": "status", "job_id": "exp-1", "timeout_s": 5}),
     ("status-with-the-default-dwell", {"action": "status", "job_id": "exp-1", "timeout_s": 60}),
     ("status-with-a-cursor", {"action": "status", "job_id": "exp-1", "cursor": "o:0"}),
+    ("list-with-a-cursor", {"action": "list", "cursor": "o:1"}),
+    ("runs-with-a-cursor", {"action": "runs", "job_id": "exp-1", "cursor": "o:50"}),
     ("status-with-a-control-token", {"action": "status", "job_id": "exp-1", "control_token": "t"}),
     ("wait-with-a-control-token", {"action": "wait", "job_id": "exp-1", "control_token": "t"}),
     ("cancel-with-a-dwell", {"action": "cancel", "job_id": "exp-1", "timeout_s": 5}),
@@ -619,7 +622,7 @@ class TestActionShapesAndTokenSecrecy:
     ):
         """A terminal experiment with more run rows than its reply target
         holds must return a receipt (not crash) whose run rows are cut, with a
-        next_cursor that jobs(action="runs") actually accepts."""
+        cursor the page call actually accepts."""
         circuit = _circuit(work_dir)
         job = _experiment(
             work_dir,
@@ -637,24 +640,18 @@ class TestActionShapesAndTokenSecrecy:
                 await handle_jobs(_args(action, job_id=job.job_id, **kwargs), state_no_sim)
             )
             runs = data["runs"]
-            assert runs["truncated"] is True
             assert 1 <= runs["returned"] < 60
             assert runs["total"] == 60
-            assert runs["next_cursor"] == data["cut"]["/runs/items"]["next"]
-            assert runs["next_cursor"] not in data["hint"]
+            cursor = data["cut"]["/runs/items"]["next"]
+            assert cursor not in data["hint"]
             assert data["hint"].count(PAGE_CALL) == 1
             # The counts are in 'progress'; the hint does not restate them.
             assert "remaining" not in data["hint"]
 
-        follow = _assert_jobs_schema(
-            await handle_jobs(
-                _args("runs", job_id=job.job_id, cursor=runs["next_cursor"], budget=1_000_000),
-                state_no_sim,
-            )
-        )
+        follow = await read_page_entry(state_no_sim, cursor, budget=1_000_000)
         assert follow["returned"] == 60 - runs["returned"]
         assert follow["items"][0]["run_index"] == runs["returned"]
-        assert "truncated" not in follow
+        assert "next" not in follow["cut"]["/items"]
 
     async def test_completed_with_failures_status_reports_partial_outcome(
         self,
@@ -816,20 +813,11 @@ class TestReceiptSnapshotCoherence:
             return original(self, **kwargs)
 
         monkeypatch.setattr(NativeCaseRecord, "public", observed)
-        data = _assert_jobs_schema(
-            await handle_jobs(
-                _args(
-                    "runs",
-                    job_id=job.job_id,
-                    cursor=record_cursor(run_rows_record(job.job_id), 200),
-                    run_fields=fields,
-                ),
-                state_no_sim,
-            )
+        data = await read_page_entry(
+            state_no_sim, record_cursor(run_rows_record(job.job_id, fields), 200)
         )
 
         assert data["returned"] == 1 and data["total"] == 201
-        assert "next_cursor" not in data
         # The row as a reply sends it: without the fields that say nothing.
         lean = as_sent(expected, "jobs")
         assert all(data["items"][0][key] == value for key, value in lean.items())
@@ -930,7 +918,7 @@ class TestReceiptSnapshotCoherence:
             request={"recipes": []},
             result=analysis_snapshot.envelope(
                 {
-                                        "answer": {
+                    "answer": {
                         "rows": [
                             {"case_id": produced.case_id, "status": produced.status},
                             {"case_id": failed.case_id, "status": failed.status},
@@ -1607,12 +1595,7 @@ class TestListAndRunsPagination:
         )
 
         page_one = _assert_jobs_schema(await handle_jobs(_args("list", limit=1), state_no_sim))
-        page_two = _assert_jobs_schema(
-            await handle_jobs(
-                _args("list", limit=1, cursor=page_one["next_cursor"]),
-                state_no_sim,
-            )
-        )
+        page_two = await read_page_entry(state_no_sim, page_one["cut"]["/items"]["next"])
 
         assert page_one["total"] == 2
         assert page_one["returned"] == page_two["returned"] == 1
@@ -1733,12 +1716,7 @@ class TestListAndRunsPagination:
         first = _assert_jobs_schema(
             await handle_jobs(_args("runs", job_id=job.job_id, budget=500), state_no_sim)
         )
-        second = _assert_jobs_schema(
-            await handle_jobs(
-                _args("runs", job_id=job.job_id, cursor=first["next_cursor"], budget=500),
-                state_no_sim,
-            )
-        )
+        second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=500)
 
         assert 1 <= first["returned"] < 51
         assert second["cut"]["/items"]["offset"] == first["returned"]
@@ -1759,12 +1737,7 @@ class TestListAndRunsPagination:
         after = first["returned"]
         job.cases[after].status = "produced"
         job.completeness.recount(job.cases)
-        second = _assert_jobs_schema(
-            await handle_jobs(
-                _args("runs", job_id=job.job_id, cursor=first["next_cursor"], budget=500),
-                state_no_sim,
-            )
-        )
+        second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=500)
 
         assert first["items"][-1]["status"] == "queued"
         assert second["items"][0]["run_index"] == after

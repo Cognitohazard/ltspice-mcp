@@ -105,24 +105,8 @@ def test_raw_page_returns_each_handler_payload_verbatim(
 @pytest.mark.parametrize(
     ("method_name", "arguments", "field"),
     [
-        ("jobs", {"action": "list", "cursor": "o:1"}, "cursor"),
-        (
-            "analyze_results",
-            {"continue": {"result_set_id": "set", "cursor": "token"}},
-            "continue",
-        ),
-        (
-            "analyze_results",
-            {"include": {"per_run": {"cursor": "token"}}},
-            "include.per_run.cursor",
-        ),
-        (
-            "inspect",
-            {"queries": [{"kind": "symbols", "cursor": "token"}]},
-            "queries.cursor",
-        ),
+        ("inspect", {"queries": [{"kind": "page", "cursor": "token"}]}, "queries.cursor"),
         ("edit_schematic", {"view_cursors": {}}, "view_cursors"),
-        ("verify_circuit", {"path": "deck.cir", "findings_cursor": "token"}, "findings_cursor"),
     ],
 )
 def test_automatic_door_rejects_every_wire_control_before_dispatch(
@@ -133,8 +117,34 @@ def test_automatic_door_rejects_every_wire_control_before_dispatch(
 ) -> None:
     api = SyncApi(state_no_sim)
     method = getattr(api, method_name)
-    with pytest.raises(ValueError, match=field.replace(".", r"\.")):
+    with pytest.raises(ApiValidationError, match=field.replace(".", r"\.") + ": pagination"):
         method(**arguments)
+
+
+@pytest.mark.parametrize(
+    ("method_name", "arguments", "field"),
+    [
+        ("jobs", {"action": "list", "cursor": "o:1"}, "cursor"),
+        ("analyze_results", {"continue": {"result_set_id": "set", "cursor": "t"}}, "continue"),
+        ("analyze_results", {"include": {"per_run": {"cursor": "token"}}}, "cursor"),
+        ("verify_circuit", {"path": "deck.cir", "findings_cursor": "token"}, "findings_cursor"),
+    ],
+)
+def test_automatic_mode_refuses_a_removed_continuation_naming_the_page_call(
+    state_no_sim: SessionState,
+    method_name: str,
+    arguments: dict[str, Any],
+    field: str,
+) -> None:
+    """A continuation argument a tool no longer takes is no paging control:
+    the automatic mode refuses it as the tool does, naming the page call,
+    and does not send the caller to ``raw_page=True``, which refuses it too."""
+    method = getattr(SyncApi(state_no_sim), method_name)
+    with pytest.raises(ApiValidationError) as refused:
+        method(**arguments)
+    message = str(refused.value)
+    assert f"'{field}' was removed: read a later page with inspect(" in message
+    assert "remove them, or pass raw_page" not in message
 
 
 def test_validation_uses_the_server_renderer_and_field_owners(
@@ -201,11 +211,10 @@ def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
     # The wire pages at the limit it was given; the Python API renders the
     # same evaluation complete.
     assert paged["returned"] == 2
-    assert paged["truncated"] is True
+    assert paged["cut"]["/items"]["returned"] == 2
     assert sorted(str(group["path"]) for group in collected["items"]) == sorted(expected)
     assert collected["returned"] == collected["total"] == 7
-    assert "truncated" not in collected
-    assert "next_cursor" not in collected
+    assert "cut" not in collected
 
 
 @pytest.mark.parametrize("action", ["status", "wait", "runs"])
@@ -950,14 +959,18 @@ class TestPresentationControlsAreDropped:
 
     def test_a_paging_control_still_gets_the_raw_page_remedy(self):
         with pytest.raises(ApiValidationError) as caught:
-            methods_module._enforce_auto_door({"cursor": "o:5"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+            )
         assert "raw_page=True" in str(caught.value)
 
     def test_the_refusal_is_catchable_as_the_documented_api_error(self):
         """``ApiValidationError`` subclasses ValueError, not the reverse — a bare
         ValueError here slips past every documented ``except ApiValidationError``."""
         with pytest.raises(ApiValidationError):
-            methods_module._enforce_auto_door({"cursor": "o:1"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+            )
 
 
 def test_fire_and_forget_receipt_says_the_job_dies_with_this_process(

@@ -17,7 +17,7 @@ import pytest
 
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
-from tests.conftest import replaying_simulator
+from tests.conftest import read_page_entry, replaying_simulator
 from tests.test_run_row_steps import BUILDS, _jobs, _recorded
 
 _CASES = 12
@@ -39,7 +39,7 @@ async def _every_page(
     rows = list(first["runs"]["items"])
     cursor = first["cut"]["/runs/items"].get("next")
     while cursor is not None:
-        page = await _jobs(state, action="runs", job_id=job_id, cursor=cursor, budget=_BUDGET)
+        page = await read_page_entry(state, cursor, budget=_BUDGET)
         assert page["items"], "every page holds at least one row"
         rows.extend(page["items"])
         cursor = page["cut"]["/items"].get("next")

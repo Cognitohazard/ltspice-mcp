@@ -95,29 +95,6 @@ async def test_top_level_budget_refers_to_accepting_tools(config):
 
 
 @pytest.mark.asyncio
-async def test_top_level_continue_alias_refers_to_analyze_results(config):
-    state = _consolidated_state(config)
-    arguments = {
-        "request_id": "continue-referral",
-        "circuits": [{"path": "dut.cir"}],
-        "continue": {"cursor": "opaque"},
-    }
-
-    result = await call_tool(
-        fake_request_context(state), call_tool_params("run_experiments", arguments)
-    )
-
-    assert result.is_error
-    message = tool_text(result)
-    # One tool takes it, so the referral names that one and no other.
-    assert "'continue'" in message
-    assert "analyze_results" in message
-    assert not [
-        tool for tool in ("inspect", "jobs", "edit_schematic", "verify_circuit") if tool in message
-    ]
-
-
-@pytest.mark.asyncio
 async def test_a_top_level_field_this_tool_takes_nested_is_placed_first(config):
     # run_experiments takes path inside each circuits entry; verify_circuit
     # takes it at its top level, which alone read as "wrong tool".

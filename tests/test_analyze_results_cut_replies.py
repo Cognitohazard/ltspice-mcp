@@ -21,7 +21,7 @@ from ltspice_mcp.lib.store import KIND_ANALYSIS_SNAPSHOT
 from ltspice_mcp.lib.store import envelope as store_envelope
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
-from tests.conftest import SyncApi, make_experiment_job
+from tests.conftest import SyncApi, make_experiment_job, read_page_entry
 from tests.test_analyze_results_through_the_presenter import _analyze, _job
 
 
@@ -43,23 +43,18 @@ async def test_following_next_from_page_to_page_ends_and_reads_every_list(
     seen: dict[str, list[Any]] = {
         key: list(first["results"][key]["per_run"].get("items", [])) for key in ("a", "b")
     }
-    # The reply's next reads on in one list and ends with it; each other cut
-    # list reads on from its own cut entry.
-    starts = {
-        key: first["cut"].get(f"/results/{key}/per_run/items", {}).get("next") for key in seen
-    }
-    for key, cursor in starts.items():
-        reply = (
-            {"next": {"result_set_id": first["result_set_id"], "cursor": cursor}} if cursor else {}
-        )
+    # Each cut list reads on from its own cut entry and ends with it.
+    for key in seen:
+        pointer = f"/results/{key}/per_run/items"
+        cursor = first["cut"].get(pointer, {}).get("next")
         for _ in range(200):
-            if "next" not in reply:
+            if cursor is None:
                 break
-            reply = await _analyze(state_no_sim, {"continue": reply["next"]})
+            reply = await read_page_entry(state_no_sim, cursor)
             seen[key].extend(reply["results"][key]["per_run"].get("items", []))
+            cursor = reply["cut"][pointer].get("next")
         else:
             pytest.fail("following next never ended")
-    assert first["next"]["cursor"] == starts["a"]
     whole = await asyncio.to_thread(
         lambda: (
             __import__("tests.conftest", fromlist=["SyncApi"])

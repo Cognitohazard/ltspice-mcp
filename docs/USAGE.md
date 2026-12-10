@@ -155,7 +155,7 @@ persist_jobs = true
 **`listing`.** The default, `compact`, leaves argument descriptions out of
 the tool list, which makes the list a session loads before its first call
 about 45% smaller. The tools accept the same calls either way. The assistant
-looks up an argument with `inspect(kind="reference", query="...")`, and a
+looks up an argument with `inspect(queries=[{"kind": "reference", "query": "..."}])`, and a
 rejected call lists the fields it accepts. `full` sends every description.
 
 **`run_code`** runs a Python snippet in a worker process where `api` is a
@@ -166,7 +166,7 @@ does not confine. Approve `mcp__spice__run_code` in your client as you would a
 shell, and don't allow it as part of a blanket `mcp__spice__*` rule. Set
 `run_code = false` if more than one client can reach the server, for example
 through a proxy. The change takes effect at the next start;
-`inspect(kind="capabilities")` reports whether the tool is on. While a
+`inspect(queries=[{"kind": "capabilities"}])` reports whether the tool is on. While a
 snippet runs, the server stops the worker if it holds more memory than
 `run_code_memory_mb` MiB (default half the machine's physical memory); the
 call answers a `MemoryLimit` error and the next call starts a fresh worker.
@@ -251,7 +251,7 @@ instead, and the reply names what is missing and how to fix it. A
 `verify_circuit` render with `delivery` set to `"inline"` or `"both"` then
 returns the SVG markup in `render.svg`, and a plot still returns its chart and
 trace summaries.
-`inspect(kind="capabilities")` reports the same before anything is drawn:
+`inspect(queries=[{"kind": "capabilities"}])` reports the same before anything is drawn:
 
 ```json
 "render": {"png": false, "missing": "dependency", "reason": "...", "remedy": "..."}
@@ -376,8 +376,8 @@ The `lp` measurement comes back as (abridged):
 
 If the result is off target, the assistant edits the netlist and runs it
 again. A long simulation returns a job ID instead of waiting, and
-`jobs(action="status" | "wait" | "cancel")` checks on the job, waits for it
-or cancels it. Jobs, signals, measurements, the configuration and what each
+`jobs(action="status", job_id=<job_id>)` checks on the job; the actions
+`"wait"` and `"cancel"` wait for it or cancel it. Jobs, signals, measurements, the configuration and what each
 simulator family can do are also readable as MCP resources
 (`spice://results/...`, `spice://netlists/...`, `spice://config`,
 `spice://capabilities`).
@@ -405,7 +405,7 @@ Variations do not set the temperature. Set it in the deck with `.temp`,
 never uses it as the simulation temperature.
 
 Every measurement, `inspect` kind, schematic operation and check is listed
-by `inspect(kind="reference")`, generated from the tools themselves. The
+by `inspect(queries=[{"kind": "reference"}])`, generated from the tools themselves. The
 design of each tool is in
 [design/mcp_surface.md](design/mcp_surface.md).
 
@@ -417,7 +417,7 @@ The [README](../README.md#python-api) has a first example, and
 | | MCP server | Python API |
 |-|-|-|
 | Called by | an assistant in an MCP client | a script, notebook or CI job, often one an assistant wrote |
-| Results | large results come in pages, continued with a cursor | complete results, waveforms as numpy arrays |
+| Results | a reply too long for its target is cut, and one page call reads the rest | complete results, waveforms as numpy arrays |
 | Long runs | the server keeps the job running; follow it with `jobs` | jobs stop when the script exits, unless it detaches them |
 | Good for | interactive work such as exploring, editing and running a few checks | optimizers, custom post-processing, pipelines |
 
@@ -430,7 +430,7 @@ same job records, so either can read a job the other started by its
 
 **Jobs a script starts.** `api.close()`, the end of a `with` block, or normal
 interpreter exit stops the script's unfinished jobs, which read `interrupted`.
-`run_experiments(wait=False, detach=True)` instead hands the job to a
+`api.run_experiments(..., wait=False, detach=True)` instead hands the job to a
 separate process that supervises it. The call returns once the job is
 recorded, the receipt names that process and its log, and the job keeps
 running after the script exits. Read or cancel it later by `job_id`, from a
@@ -440,7 +440,7 @@ script or the server.
 
 - Results are complete, because the API collects every page. It removes the
   MCP-only `budget` and `execution.wait_s` and lists each in the result's
-  `warnings`. It rejects a page cursor or continuation field with
+  `warnings`. It rejects a page call or a view cursor with
   `ApiValidationError`; `raw_page=True` accepts them and returns one page, as
   the tools do.
 - A process can have only one open `Api`, so creating a second one before

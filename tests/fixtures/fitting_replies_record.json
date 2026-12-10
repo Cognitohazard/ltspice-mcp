@@ -1,0 +1,492 @@
+{
+ "analyze_results": {
+  "coverage": {
+   "missing_cases": {
+    "returned": 0,
+    "total": 0
+   },
+   "runs_analyzed": 3,
+   "runs_requested": 3
+  },
+  "hint": "This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+  "outcome": "complete",
+  "result_set_id": "<id:1>",
+  "results": {
+   "v": {
+    "metric": "value",
+    "per_run": {
+     "items": [
+      {
+       "assignments": {
+        "R": 0
+       },
+       "case_id": "case-0000",
+       "circuit": "dut",
+       "dialect": "ltspice",
+       "plot_index": 0,
+       "run_index": 0,
+       "source": "dut",
+       "step_index": 0,
+       "value": {
+        "actual_x": 0.0009013613839027557,
+        "exact_match": false,
+        "requested_x": 0.0009,
+        "signal": "V(out)",
+        "trace": "V(out)",
+        "unit": "V",
+        "value": 0.9998778700828552
+       }
+      },
+      {
+       "assignments": {
+        "R": 1
+       },
+       "case_id": "case-0001",
+       "circuit": "dut",
+       "dialect": "ltspice",
+       "plot_index": 0,
+       "run_index": 1,
+       "source": "dut",
+       "step_index": 0,
+       "value": {
+        "actual_x": 0.0009013613839027557,
+        "exact_match": false,
+        "requested_x": 0.0009,
+        "signal": "V(out)",
+        "trace": "V(out)",
+        "unit": "V",
+        "value": 0.9998778700828552
+       }
+      },
+      {
+       "assignments": {
+        "R": 2
+       },
+       "case_id": "case-0002",
+       "circuit": "dut",
+       "dialect": "ltspice",
+       "plot_index": 0,
+       "run_index": 2,
+       "source": "dut",
+       "step_index": 0,
+       "value": {
+        "actual_x": 0.0009013613839027557,
+        "exact_match": false,
+        "requested_x": 0.0009,
+        "signal": "V(out)",
+        "trace": "V(out)",
+        "unit": "V",
+        "value": 0.9998778700828552
+       }
+      }
+     ],
+     "returned": 3,
+     "total": 3
+    }
+   }
+  },
+  "source_hashes": [
+   {
+    "dialect": "ltspice",
+    "label": "dut",
+    "manifest_id": "dut:case-0000",
+    "plot_index": 0,
+    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+   },
+   {
+    "dialect": "ltspice",
+    "label": "dut",
+    "manifest_id": "dut:case-0001",
+    "plot_index": 0,
+    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+   },
+   {
+    "dialect": "ltspice",
+    "label": "dut",
+    "manifest_id": "dut:case-0002",
+    "plot_index": 0,
+    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+   }
+  ]
+ },
+ "inspect": {
+  "count": 2,
+  "error_count": 1,
+  "hint": "1 of 2 queries failed; see each result's 'error.code'. Other queries returned normally. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+  "ok_count": 1,
+  "outcome": "partial",
+  "results": [
+   {
+    "data": {
+     "components": [
+      {
+       "reference": "C1",
+       "value": "1u"
+      },
+      {
+       "reference": "R1",
+       "value": "1k"
+      },
+      {
+       "reference": "V1",
+       "value": "1"
+      }
+     ],
+     "detail": "list",
+     "returned": 3,
+     "total": 3
+    },
+    "index": 0,
+    "kind": "components",
+    "ok": true,
+    "page": {
+     "collections": {
+      "components": {
+       "returned": 3,
+       "total": 3
+      }
+     },
+     "returned": 3,
+     "total": 3
+    }
+   },
+   {
+    "error": {
+     "code": "invalid_query",
+     "message": "net.at: Field required; net.net: Extra inputs are not permitted"
+    },
+    "index": 1,
+    "kind": "net",
+    "ok": false
+   }
+  ]
+ },
+ "jobs list": {
+  "action": "list",
+  "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+  "items": [
+   {
+    "exists": true,
+    "last_activity": "<time>",
+    "path": "<work>/c0.cir",
+    "recent_jobs_total": 0
+   }
+  ],
+  "outcome": "complete",
+  "returned": 1,
+  "total": 1
+ },
+ "jobs runs": {
+  "action": "runs",
+  "dialect": "ltspice",
+  "hint": "Returned all recorded runs for job exp_few.",
+  "items": [
+   {
+    "assignments": {
+     "R": 0
+    },
+    "case_id": "case-0000",
+    "circuit": "dut",
+    "log": "<work>/case-0.log",
+    "raw": "<work>/case-0.raw",
+    "run_index": 0,
+    "status": "produced",
+    "steps": {
+     "not_recorded": true
+    }
+   },
+   {
+    "assignments": {
+     "R": 1
+    },
+    "case_id": "case-0001",
+    "circuit": "dut",
+    "log": "<work>/case-1.log",
+    "raw": "<work>/case-1.raw",
+    "run_index": 1,
+    "status": "produced",
+    "steps": {
+     "not_recorded": true
+    }
+   },
+   {
+    "assignments": {
+     "R": 2
+    },
+    "case_id": "case-0002",
+    "circuit": "dut",
+    "log": "<work>/case-2.log",
+    "raw": "<work>/case-2.raw",
+    "run_index": 2,
+    "status": "produced",
+    "steps": {
+     "not_recorded": true
+    }
+   }
+  ],
+  "job_id": "exp_few",
+  "outcome": "complete",
+  "progress": {
+   "expanded": 3,
+   "remaining": 0,
+   "terminal": 3
+  },
+  "request_id": "request-exp_few",
+  "returned": 3,
+  "simulator": "ltspice",
+  "simulator_notes": [
+   {
+    "code": "simulator_build_not_recorded",
+    "detail": "This job's record was written before a job recorded the selector it ran with, and its executable is none of this session's ltspice simulators, so which ltspice build it named is not recorded; 'ltspice' is its family."
+   },
+   {
+    "code": "simulator_not_in_session",
+    "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
+   }
+  ],
+  "status": "completed",
+  "total": 3
+ },
+ "jobs status": {
+  "action": "status",
+  "analysis_status": "not_requested",
+  "circuit_checks": {
+   "not_checked": [
+    {
+     "check": "circuit_checks",
+     "circuit": "dut",
+     "detail": "This job was recorded by a release that did not check its circuits.",
+     "reason": "not_recorded"
+    }
+   ]
+  },
+  "completeness": {
+   "cancelled": 0,
+   "declared": 3,
+   "expanded": 3,
+   "failed": 0,
+   "produced": 3,
+   "reused": 0,
+   "skipped": 0,
+   "submitted": 3
+  },
+  "dialect": "ltspice",
+  "hint": "Experiment exp_few is completed.",
+  "job_id": "exp_few",
+  "job_type": "experiment",
+  "outcome": "complete",
+  "progress": {
+   "expanded": 3,
+   "remaining": 0,
+   "terminal": 3
+  },
+  "request_id": "request-exp_few",
+  "runs": {
+   "items": [
+    {
+     "assignments": {
+      "R": 0
+     },
+     "case_id": "case-0000",
+     "circuit": "dut",
+     "log": "<work>/case-0.log",
+     "raw": "<work>/case-0.raw",
+     "run_index": 0,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    },
+    {
+     "assignments": {
+      "R": 1
+     },
+     "case_id": "case-0001",
+     "circuit": "dut",
+     "log": "<work>/case-1.log",
+     "raw": "<work>/case-1.raw",
+     "run_index": 1,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    },
+    {
+     "assignments": {
+      "R": 2
+     },
+     "case_id": "case-0002",
+     "circuit": "dut",
+     "log": "<work>/case-2.log",
+     "raw": "<work>/case-2.raw",
+     "run_index": 2,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    }
+   ],
+   "returned": 3,
+   "total": 3
+  },
+  "simulator": "ltspice",
+  "simulator_notes": [
+   {
+    "code": "simulator_build_not_recorded",
+    "detail": "This job's record was written before a job recorded the selector it ran with, and its executable is none of this session's ltspice simulators, so which ltspice build it named is not recorded; 'ltspice' is its family."
+   },
+   {
+    "code": "simulator_not_in_session",
+    "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
+   }
+  ],
+  "source": [
+   {
+    "circuit": "dut",
+    "path": "<work>/exp_few.cir",
+    "staged_files": 0
+   }
+  ],
+  "status": "completed"
+ },
+ "run_experiments receipt": {
+  "analysis_status": "not_requested",
+  "circuit_checks": {
+   "not_checked": [
+    {
+     "check": "deck_checks",
+     "circuit": "dut",
+     "detail": "The deck checks read the deck as LTspice reads it: how this simulator reads it is not recorded.",
+     "reason": "read_as_ltspice"
+    }
+   ]
+  },
+  "completeness": {
+   "cancelled": 0,
+   "declared": 1,
+   "expanded": 2,
+   "failed": 0,
+   "produced": 2,
+   "reused": 0,
+   "skipped": 0,
+   "submitted": 2
+  },
+  "hint": "Experiment <id:1> is completed.",
+  "job_id": "<id:1>",
+  "job_type": "experiment",
+  "outcome": "complete",
+  "progress": {
+   "expanded": 2,
+   "remaining": 0,
+   "terminal": 2
+  },
+  "request_id": "grid-fits",
+  "runs": {
+   "items": [
+    {
+     "assignments": {
+      "R1": "1k"
+     },
+     "case_id": "dut-case-0000",
+     "circuit": "dut",
+     "diagnostics_coverage": "producer_unknown",
+     "log": "<store>/runs/<id:1>/<id:1>_case_0.log",
+     "raw": "<store>/runs/<id:1>/<id:1>_case_0.raw",
+     "run_index": 0,
+     "simulator_version": "LTspice 26.0.2 for Windows",
+     "status": "produced"
+    },
+    {
+     "assignments": {
+      "R1": "2k"
+     },
+     "case_id": "dut-case-0001",
+     "circuit": "dut",
+     "diagnostics_coverage": "producer_unknown",
+     "log": "<store>/runs/<id:1>/<id:1>_case_1.log",
+     "raw": "<store>/runs/<id:1>/<id:1>_case_1.raw",
+     "run_index": 1,
+     "simulator_version": "LTspice 26.0.2 for Windows",
+     "status": "produced"
+    }
+   ],
+   "returned": 2,
+   "total": 2
+  },
+  "simulator": "fake",
+  "source": [
+   {
+    "circuit": "dut",
+    "path": "<work>/grid.cir",
+    "staged_files": 1
+   }
+  ],
+  "status": "completed"
+ },
+ "verify_circuit": {
+  "checks_run": [
+   "syntax",
+   "quality"
+  ],
+  "checks_skipped": [
+   {
+    "check": "symbols",
+    "reason": "not applicable to a netlist file"
+   },
+   {
+    "check": "export",
+    "reason": "not applicable to a netlist file"
+   },
+   {
+    "check": "layout",
+    "reason": "not applicable to a netlist file"
+   },
+   {
+    "check": "compare",
+    "reason": "no reference supplied"
+   }
+  ],
+  "findings": [
+   {
+    "at": {
+     "file": "<work>/ohms.cir",
+     "line": 2
+    },
+    "evidence": {
+     "card": "R1 a 0 1Ω",
+     "encoding": "utf-8",
+     "reads_as": "1",
+     "reason": "'Ω' is not a scale suffix, so the simulator reads 1 with no scale. If a scale was meant the value is wrong by that factor; if none was, drop the character. Scale suffixes are ASCII: f p n u m k meg g t.",
+     "suffix": "U+03A9",
+     "token": "1Ω"
+    },
+    "ok": false,
+    "rule_id": "value_suffix_nonascii",
+    "severity": "warning",
+    "subject": "1Ω"
+   },
+   {
+    "at": {
+     "file": "<work>/ohms.cir",
+     "line": 3
+    },
+    "evidence": {
+     "card": "R2 a b 2k",
+     "detail": "Node 'b' is connected to only one element terminal (R2). Wire the node to a second terminal — or ignore this warning if the netlist is a deliberately unterminated fragment.",
+     "node": "b"
+    },
+    "ok": false,
+    "rule_id": "dangling_node",
+    "severity": "observation",
+    "subject": "R2 a b 2k"
+   }
+  ],
+  "hint": "1 warning(s): value_suffix_nonascii. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+  "kind": "netlist",
+  "observations": [
+   "syntax: no simulator is detected; the deck was checked as LTspice reads it."
+  ],
+  "outcome": "partial",
+  "path": "<work>/ohms.cir"
+ }
+}
