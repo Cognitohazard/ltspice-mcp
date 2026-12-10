@@ -148,11 +148,12 @@ UNSTAMPED: Final = (-1, -1, -1, -1)
 
 
 def stamp_sources(paths: Iterable[str | Path]) -> tuple[SourceStamp, ...]:
-    """The stamp of each of ``paths`` that is a file now: taken before an
-    answer is computed from them, so a change made while it is computed is
-    seen by its pages. A path that is no file is not stamped; a file whose
-    stamp cannot be read is kept as :data:`UNSTAMPED`, so its pages say they
-    did not check it."""
+    """The stamp of each of ``paths`` that is a file or folder now: taken
+    before an answer is computed from them, so a change made while it is
+    computed is seen by its pages. A folder's stamp moves when an entry is
+    added, removed or renamed in it. A path that is not there is not stamped;
+    one whose stamp cannot be read is kept as :data:`UNSTAMPED`, so its pages
+    say they did not check it."""
     stamps: list[SourceStamp] = []
     for path in dict.fromkeys(str(path) for path in paths):
         stamp = content_stamp(path)
@@ -518,6 +519,35 @@ def _fit(
     current = whole(keep)
     if current <= target:
         return keep
+    # Over the target with every list at one entry, before the fields sized
+    # apart (which can shrink as entries are kept, while the rest only grows),
+    # no count of any list is searched: each list is only held at one entry
+    # where that shortens the reply, so a reply of many answers is sized once
+    # per list rather than once per step. A short list's cut can lengthen the
+    # reply, so the lists as held then can fit after all: the search runs
+    # from the start.
+    if bare({pointer: min(count, 1) for pointer, count in keep.items()}) > target:
+        held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True)
+        if bare(held) > target:
+            return held
+    return _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, False)
+
+
+def _cut_lists(
+    sources: Mapping[str, list[Any]],
+    keep: dict[str, int],
+    current: int,
+    target: int,
+    bare: Callable[[Mapping[str, int]], int],
+    whole: Callable[[Mapping[str, int]], int],
+    apart: Mapping[str, int],
+    reserve: int,
+    hopeless: bool,
+) -> dict[str, int]:
+    """The cut :func:`_fit` describes, from ``keep`` (sized ``current``);
+    ``hopeless`` holds each list at one entry, where that shortens the reply,
+    with no search."""
+    keep = dict(keep)
     settled: set[str] = set()
     while True:
         open_lists = [
@@ -530,11 +560,11 @@ def _fit(
             key=lambda p: len(json.dumps(sources[p][: keep[p]], default=str)),
         )
         settled.add(largest)
-        best = _largest(
+        best = None if hopeless else _largest(
             lambda count, at=largest: bare({**keep, at: count}) + reserve <= target,
             keep[largest] - 1,
         )
-        if best is None and apart:
+        if best is None and apart and not hopeless:
             most = _largest(
                 lambda count, at=largest: bare({**keep, at: count}) <= target, keep[largest] - 1
             )
@@ -1085,6 +1115,14 @@ def _present_lists(
     answer's ``cut`` names its lists relative to its root. ``counts``, when
     given, is the count of each list the reply keeps, decided already."""
     owners = {pointer: _owner(pointer, placed) for pointer in [*sources, *(fixed or {})]}
+
+    def owner_of(pointer: str) -> _Placed:
+        # Each list's owner is found once: a reply of many answers is built
+        # once per step of the fit, and a scan of every answer per list and
+        # step grows with the square of the answers.
+        if pointer not in owners:
+            owners[pointer] = _owner(pointer, placed)
+        return owners[pointer]
     caps = {pointer: cap for part in placed for pointer, cap in part.caps.items()}
     apart = {pointer: bound for part in placed for pointer, bound in part.apart.items()}
 
@@ -1134,7 +1172,7 @@ def _present_lists(
             mine = {
                 _relative(pointer, root): entry
                 for pointer, entry in made.items()
-                if owners.get(pointer, _owner(pointer, placed)) is part
+                if owner_of(pointer) is part
             }
             node["cut"] = {pointer: entry.as_reply() for pointer, entry in mine.items()}
             if part.stored is not None:

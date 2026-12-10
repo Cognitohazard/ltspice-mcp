@@ -23,7 +23,6 @@ from ltspice_mcp.lib import response_budget
 from ltspice_mcp.lib.response_budget import Rung
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
-from ltspice_mcp.tools import inspect_tools as insp
 from ltspice_mcp.tools import receipts as receipts_mod
 from ltspice_mcp.tools.analyze import (
     OUTPUT_SCHEMA,
@@ -51,9 +50,7 @@ from tests.test_analyze_results import _analyze
 # keys it names. Listed rather than derived, because the pairing is the point:
 # the coverage test below fails on any `_TRIM_*` constant declared anywhere in
 # the package that is not here, so a new allowlist cannot slip in unpinned.
-_TRIM_ALLOWLISTS: list[tuple[Any, str, dict[str, Any]]] = [
-    (insp, "_TRIM_REMOVE_EXHAUSTED", insp._OUTPUT_SCHEMA["properties"]["results"]["items"]),
-]
+_TRIM_ALLOWLISTS: list[tuple[Any, str, dict[str, Any]]] = []
 
 
 def _declared_trim_allowlists() -> set[tuple[str, str]]:
@@ -1285,17 +1282,26 @@ class TestInspectBudget:
         batch = [{"kind": "components", "path": str(path)} for _ in range(3)]
         full = response_budget.estimate_tokens(await _inspect(state_no_sim, batch))
 
-        for divisor in (2, 3, 4):
-            budget = full // divisor
+        # The floor: every list held at one row, which no target goes under.
+        least = await _inspect(state_no_sim, batch, budget=response_budget.BUDGET_MIN_TOKENS)
+        floor = response_budget.estimate_tokens(least)
+        assert _observation(least, "budget_not_met") is not None
+        for budget in range(full - 1, response_budget.BUDGET_MIN_TOKENS, -(full // 8)):
             data = await _inspect(state_no_sim, batch, budget=budget)
-            assert _observation(data, "budget_not_met") is None, budget
-            assert response_budget.estimate_tokens(data) <= budget
+            if budget >= floor:
+                assert response_budget.estimate_tokens(data) <= budget, budget
+                assert _observation(data, "budget_not_met") is None, budget
+            else:
+                assert _observation(data, "budget_not_met") is not None, budget
             assert all(item["data"]["components"] for item in data["results"]), budget
+            assert any("cut" in item for item in data["results"]), budget
+        # Just under the whole reply, the three cut answers fit it together.
+        data = await _inspect(state_no_sim, batch, budget=full - 1)
+        assert _observation(data, "budget_not_met") is None
 
     async def test_shrunk_pages_reach_every_component(
-        self, state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+        self, state_no_sim: SessionState, work_dir: Path
     ):
-        monkeypatch.setattr(insp, "_PAGE_SIZE", 250)
         path = _many_component_netlist(work_dir, 250)
         plain = await _inspect(state_no_sim, [{"kind": "components", "path": str(path)}])
         expected = plain["results"][0]["data"]["components"]
@@ -1303,7 +1309,7 @@ class TestInspectBudget:
 
         seen: list[Any] = []
         cursor: str | None = None
-        for _ in range(200):
+        for _ in range(250):  # every page holds a row at least
             query: dict[str, Any] = {"kind": "components", "path": str(path)}
             if cursor is not None:
                 query["cursor"] = cursor
@@ -1340,8 +1346,8 @@ class TestInspectBudget:
         assert failed["ok"] is False
         assert failed["error"]["code"]
         assert failed["error"]["message"]
-        assert _observation(data, "budget_truncated") is not None
-        # The note is on observations; the hint stays the batch's own.
+        assert "cut" in data["results"][0]
+        # The cut is said on its entry; the hint stays the batch's own.
         assert data["hint"] == (
             "1 of 2 queries failed; see each result's 'error.code'. Other queries "
             "returned normally."
@@ -1365,18 +1371,20 @@ class TestInspectBudget:
                 over_and_silent.append((budget, estimate))
         assert not over_and_silent, f"over cap, flagged only truncated: {over_and_silent}"
 
-    async def test_the_answer_rung_falls_back_to_the_component_list(
+    async def test_a_tight_budget_cuts_the_rows_and_keeps_the_detail_asked_for(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        """detail='full' is the one opt-in inspect has, so it is what the answer
-        rung revokes — and the response says which detail it actually rendered."""
+        """A reply too long for its budget sends fewer rows, each as asked:
+        detail='full' is never traded for the shorter list."""
         path = _many_component_netlist(work_dir, 90)
         data = await _inspect(
             state_no_sim,
             [{"kind": "components", "path": str(path), "detail": "full"}],
             budget=response_budget.BUDGET_MIN_TOKENS,
         )
-        assert data["results"][0]["data"]["detail"] == "list"
+        (item,) = data["results"]
+        assert item["data"]["detail"] == "full"
+        assert item["cut"]["/data/components"]["returned"] == len(item["data"]["components"]) < 90
 
 
 # ---------------------------------------------------------------------------
@@ -1492,10 +1500,7 @@ class TestRowsKeepTheirShape:
         assert _columns_siblings(data) == []
         _assert_object_rows(data["items"], keys, where="jobs runs")
 
-    async def test_inspect_rows_stay_objects(
-        self, state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
-    ):
-        monkeypatch.setattr(insp, "_PAGE_SIZE", 250)
+    async def test_inspect_rows_stay_objects(self, state_no_sim: SessionState, work_dir: Path):
         path = _many_component_netlist(work_dir, 250)
         query = {"kind": "components", "path": str(path)}
         plain = await _inspect(state_no_sim, [query])
@@ -1508,30 +1513,22 @@ class TestRowsKeepTheirShape:
         )
 
 
-async def test_a_budget_shrinks_a_reference_lookup_instead_of_giving_up(
+async def test_a_budget_cuts_a_reference_lookup_and_says_how_to_read_on(
     state_no_sim: SessionState,
 ):
-    """The reference kind reads no file, so it has no page and no cursor — but
-    it does have a caller-visible size lever in ``limit``. The shrink rung
-    reaches it, so a tight budget returns fewer branches rather than reporting
-    a floor it could not meet, and the match count still says how many there
+    """A tight budget sends fewer branches of a lookup, the closest first,
+    and says how to read the rest; the match count still says how many there
     were."""
-    query = {"kind": "reference", "query": "gain", "limit": insp.REFERENCE_LIMIT_CAP}
-    plain = await _inspect(state_no_sim, [query])
+    query = {"kind": "reference", "query": "gain", "limit": 20}
+    plain = await _inspect(state_no_sim, [query], budget=1_000_000)
     tight = await _inspect(state_no_sim, [query], budget=response_budget.BUDGET_MIN_TOKENS)
 
-    full_matches = plain["results"][0]["data"]["matches"]
-    cut_matches = tight["results"][0]["data"]["matches"]
-    assert len(full_matches) > 1
-    assert len(cut_matches) < len(full_matches)
+    full = plain["results"][0]["data"]
+    cut = tight["results"][0]
+    assert len(full["matches"]) > 1
+    assert len(cut["data"]["matches"]) < len(full["matches"])
     # The number that matched is a fact and is not cut with the rows.
-    assert tight["results"][0]["data"]["total_matches"] == len(full_matches)
-    # Best-first ordering survives the shrink: what is dropped is the tail.
-    assert [m["name"] for m in cut_matches] == [
-        m["name"] for m in full_matches[: len(cut_matches)]
-    ]
-    # And the hint names the lever that moved. The caller asked for the cap, so
-    # telling it to raise 'limit' would send it back to a knob it already
-    # maxed out over a page the budget cut.
-    hint = tight["results"][0]["data"]["hint"]
-    assert "budget" in hint and "Raise 'limit'" not in hint
+    assert cut["data"]["total_matches"] == full["total_matches"]
+    # Best-first ordering survives the cut: what is left out is the tail.
+    assert cut["data"]["matches"] == full["matches"][: len(cut["data"]["matches"])]
+    assert cut["next_cursor"] in cut["data"]["hint"]

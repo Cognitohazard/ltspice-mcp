@@ -39,7 +39,6 @@ from ltspice_mcp.api._primitives import (
     measurements_of,
 )
 from ltspice_mcp.errors import (
-    InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
     state_reading_on,
@@ -558,148 +557,13 @@ async def _collect_analysis(
     return await analyze.complete_analysis(request, state)
 
 
-def _dedupe(values: Sequence[Any]) -> list[Any]:
-    """Distinct values in first-appearance order, sharing the inputs' rows."""
-    result: list[Any] = []
-    for value in values:
-        if value not in result:
-            result.append(value)
-    return result
-
-
-def _merge_inspect_item(
-    accumulated: dict[str, Any] | None,
-    page_item: Mapping[str, Any],
-    original_index: int,
-) -> dict[str, Any]:
-    # Every page arrives already detached by _unwrap and is read only here, so
-    # the merge concatenates row references instead of copying the accumulated
-    # rows again on each page.
-    current = dict(page_item)
-    current["index"] = original_index
-    if accumulated is None or not current.get("ok"):
-        return current
-
-    old_data = accumulated.get("data")
-    new_data = current.get("data")
-    page = current.get("page")
-    if not isinstance(old_data, Mapping) or not isinstance(new_data, dict):
-        return current
-    if not isinstance(page, dict) or not isinstance(page.get("collections"), dict):
-        return current
-
-    collection_names = set(page["collections"])
-    for key, old_value in old_data.items():
-        if key in collection_names:
-            old_rows = old_value if isinstance(old_value, list) else []
-            new_rows = new_data.get(key)
-            new_data[key] = [*old_rows, *(new_rows if isinstance(new_rows, list) else [])]
-        elif isinstance(old_value, list) and isinstance(new_data.get(key), list):
-            new_data[key] = _dedupe([*old_value, *new_data[key]])
-
-    for collection, metadata in page["collections"].items():
-        if not isinstance(metadata, dict):
-            continue
-        rows = new_data.get(collection)
-        returned = len(rows) if isinstance(rows, list) else int(metadata.get("returned", 0))
-        metadata["returned"] = returned
-        metadata["truncated"] = returned < int(metadata.get("total", returned))
-        counters = inspect_tools.COLLECTION_COUNTERS.get(collection)
-        if counters is not None:
-            total_key, returned_key, truncated_key = counters
-            new_data[total_key] = metadata.get("total", returned)
-            new_data[returned_key] = returned
-            if truncated_key is not None:
-                new_data[truncated_key] = metadata["truncated"]
-
-    collections = [value for value in page["collections"].values() if isinstance(value, dict)]
-    page["total"] = sum(int(value.get("total", 0)) for value in collections)
-    page["returned"] = sum(int(value.get("returned", 0)) for value in collections)
-    page["truncated"] = current.get("next_cursor") is not None
-    return current
-
-
 async def _collect_inspect(
     request: inspect_tools.InspectInput,
     state: SessionState,
 ) -> dict[str, Any]:
-    initial = await _handler_page(inspect_tools.handle_inspect, request, state)
-    # ``queries`` is SkipValidation, so its items are whatever the caller
-    # passed — dicts on MCP and the Python API, models when Python code builds them.
-    # Dumping the whole request makes pydantic serialize each dict against the
-    # union member it was declared as, which warns to stderr on every
-    # successful call; serialize the models and take the dicts as they are.
-    raw_queries = [
-        query.model_dump(mode="json") if isinstance(query, BaseModel) else dict(query)
-        for query in request.queries
-    ]
-    accumulated: list[dict[str, Any] | None] = [None] * len(raw_queries)
-    cursors: dict[int, str | None] = {}
-    restarted: set[int] = set()
-
-    for index, item in enumerate(initial["results"]):
-        accumulated[index] = _merge_inspect_item(None, item, index)
-        cursor = item.get("next_cursor") if item.get("ok") else None
-        if isinstance(cursor, str):
-            cursors[index] = cursor
-
-    while cursors:
-        active = list(cursors)
-        query_page: list[dict[str, Any]] = []
-        for index in active:
-            query = copy.deepcopy(raw_queries[index])
-            cursor = cursors[index]
-            if cursor is not None:
-                query["cursor"] = cursor
-            else:
-                query.pop("cursor", None)
-            query_page.append(query)
-        continued = inspect_tools.InspectInput.model_validate({"queries": query_page})
-        page = await _handler_page(inspect_tools.handle_inspect, continued, state)
-        cursors = {}
-
-        for local_index, page_item in enumerate(page["results"]):
-            original_index = active[local_index]
-            error = page_item.get("error")
-            invalid_cursor = (
-                not page_item.get("ok")
-                and isinstance(error, Mapping)
-                and error.get("code") == InvalidCursorError.code
-            )
-            if invalid_cursor:
-                if original_index in restarted:
-                    page_payload = copy.deepcopy(page)
-                    page_payload["results"][local_index]["index"] = original_index
-                    raise ApiCallError(
-                        "An inspect query changed again while its complete result was collected",
-                        payload=page_payload,
-                    )
-                restarted.add(original_index)
-                accumulated[original_index] = None
-                cursors[original_index] = None
-                continue
-
-            accumulated[original_index] = _merge_inspect_item(
-                accumulated[original_index],
-                page_item,
-                original_index,
-            )
-            cursor = page_item.get("next_cursor") if page_item.get("ok") else None
-            if isinstance(cursor, str):
-                cursors[original_index] = cursor
-
-    results = [
-        item
-        if item is not None
-        else {
-            "index": index,
-            "kind": None,
-            "ok": False,
-            "error": {"code": "internal_error", "message": "No inspect result was collected"},
-        }
-        for index, item in enumerate(accumulated)
-    ]
-    return inspect_tools.inspect_envelope(results)
+    """Every query of the batch computed once, each answer whole: the
+    automatic mode presents with no target, so no list is cut."""
+    return await inspect_tools.evaluate_inspect(request, state)
 
 
 async def _collect_jobs(
@@ -1305,7 +1169,7 @@ class ApiMethodsMixin(ABC):
 
     @catalogued
     def inspect(self, *, raw_page: bool = False, **arguments: Any) -> dict[str, Any]:
-        """Run batched read queries, collecting every per-query cursor."""
+        """Run batched read queries, each computed once and returned whole."""
         return self._dispatch(
             "inspect",
             inspect_tools.InspectInput,

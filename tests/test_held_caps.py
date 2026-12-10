@@ -158,13 +158,6 @@ class TestInspect:
         assert item["ok"], item
         assert item["data"]["warnings"] == [_note("limit", 500, inspect_tools.RESULTS_LIMIT_CAP)]
 
-    async def test_a_reference_limit_above_its_cap_is_held(
-        self, state_no_sim: SessionState
-    ) -> None:
-        item = await _inspect(state_no_sim, {"kind": "reference", "query": "thd", "limit": 500})
-        assert item["ok"], item
-        assert item["data"]["warnings"] == [_note("limit", 500, inspect_tools.REFERENCE_LIMIT_CAP)]
-
     async def test_a_limit_within_its_cap_says_nothing(self, state_no_sim: SessionState) -> None:
         item = await _inspect(state_no_sim, {"kind": "reference", "query": "thd", "limit": 3})
         assert item["ok"] and "warnings" not in item["data"]

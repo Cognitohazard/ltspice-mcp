@@ -241,23 +241,22 @@ Codes named after the stage, used where the stage is the more useful fact:
 **Page object.** No tool returns an unbounded collection. Every collection
 that can be large is a page, `{items, total, returned, truncated,
 next_cursor}`, and every tool that returns a page accepts its cursor as input.
-`verify_circuit`, `run_experiments` and `jobs` are on the presenter instead
-(below): a list is cut only when its reply is too long to send whole.
-`verify_circuit`'s `findings` and `jobs(list)`'s groups are then read on from
-the stored answer (§3.5, §3.2); a job's run rows are read on from the job's
-own record (§3.1).
+`verify_circuit`, `run_experiments`, `jobs`, `analyze_results` and `inspect`
+are on the presenter instead (below): a list is cut only when its reply is
+too long to send whole. `verify_circuit`'s `findings`, `jobs(list)`'s groups
+and each list of an `inspect` answer are then read on from the stored answer
+(§3.5, §3.2, §3.6); a job's run rows are read on from the job's own record
+(§3.1).
 
-An `inspect` item's `page` names the data key its cursor pages in a
-`collections {<data key>: {total, returned, truncated}}` block, which is how
-a client that pages any kind (the Python API's `inspect` among them) knows
-which list to join. When one page contains several collections (an `inspect`
-net view pages pins and wire coordinates together), `total` and `returned`
-are sums over all of them, `collections` gives each collection's counts, and
-`primary_truncated` reports whether the primary collection continues. On every page, `truncated` implies `returned < total`.
-Stop paging when `next_cursor` is absent, not by the counters. A page leaves
-out `items` when it is empty and `truncated` when it is false, as every reply
-leaves out a field that says nothing; `total` and `returned` are always
-there.
+An `inspect` item's `page` and `next_cursor`, and the counters in its `data`
+(`returned`, `coordinates_truncated` and the like), are kept until the next
+breaking release and filled from its `cut`: `page.collections {<data key>:
+{total, returned, truncated}}` gives each list's counts, `total` and
+`returned` are sums over them, and `next_cursor` is the cursor of the first
+cut list (§3.6). Each cut list continues by its own `cut` entry's `next`.
+A page leaves out `items` when it is empty and `truncated` when it is
+false, as every reply leaves out a field that says nothing; `total` and
+`returned` are always there.
 
 **Channels.** `observations`, `warnings` and `failures` are separate channels
 and are never merged. `observations` are structured facts about the data and
@@ -445,8 +444,8 @@ The list is `ALWAYS_PRESENT` in `tools/_base.py`, and the suite fails any
 reply that carries a silent field not on it.
 
 **A reply too long to send whole.** A tool on the presenter
-(`lib/presenter.py`; `verify_circuit`, `run_experiments`, `jobs` and
-`analyze_results` today, `inspect` as it moves) computes its complete answer
+(`lib/presenter.py`; `verify_circuit`, `run_experiments`, `jobs`,
+`analyze_results` and `inspect`) computes its complete answer
 and hands it, with its output schema, to one function that decides what is
 sent.
 The target is one number: the tool's `budget` argument where it has one
@@ -458,8 +457,11 @@ so no reply carries an unbounded collection: a job's run rows at 50, and an
 `analyze_results` recipe's `per_run` page at its `limit` (50 by default) and
 every other list of its answer the presenter may cut (`values`, `groups`,
 `spec.fail_cases`, `spec.outliers`, `coverage.missing_cases`,
-`signals_available`, `source_hashes`) at 100 (`analyze.answer_caps`). Every
-other list is declared never cut, with its bound (`tests/test_reply_cuts.py`).
+`signals_available`, `source_hashes`) at 100 (`analyze.answer_caps`), an
+`inspect` results view's rows at its `limit` (at most 100) and every other list
+of an `inspect` answer at 100, a sheet net's coordinates at 500
+(`_base.caps_without_target`). Every other list is declared never cut, with
+its bound (`tests/test_reply_cuts.py`).
 The Python API's automatic mode returns every row.
 
 - An answer within the target is sent exactly as "Fields left out" makes it.
@@ -494,7 +496,9 @@ The Python API's automatic mode returns every row.
   the tool's words name how to get more (`max_points`, the CSV format). The
   stored answer holds the series as computed, and a page thins its own.
 - Several answers can share one reply and one target
-  (`presenter.present_many`): a receipt and the analysis attached to it. Each
+  (`presenter.present_many`): a receipt and the analysis attached to it, or
+  the answers of the queries of one `inspect` call, each at
+  `/results/<index>`. Each
   keeps its own tool, snapshot and records, and carries its own `cut` and
   `stored_answer` at its root, so a cut list of the attached analysis is
   stored as an answer of `analyze_results` and read on by it. One size search
@@ -566,8 +570,8 @@ a page carries both when both
 happened, and neither when every file is as it was. `verify_circuit` stamps
 the circuit it checked and a compare reference given as a path (not the
 files the circuit includes), and `analyze_results` stamps each source
-given by `path`; a job's results are the server's own and are not stamped,
-nor is a run's record. A page holds the list it reads from the offset on, cut to
+given by `path`, and `inspect` each file it read (§3.6); a job's results
+are the server's own and are not stamped, nor is a run's record. A page holds the list it reads from the offset on, cut to
 the target the same way, and what identifies it: `page_of`, the pointer of
 that list, so a field the page leaves out is read as given by the first reply
 and not as absent; `cut`, naming only that list (where the page starts, how
@@ -1569,8 +1573,7 @@ a failure; the response has `timed_out` set and the job keeps running.
 instead of being refused. The response reports the cap as a warning on
 `run_experiments` and `jobs`, and in the `hint` on `analyze_results`, which
 has no top-level `warnings`. The other tools hold their caps the same way: an
-`inspect` results `limit` above 100 or reference `limit` above 20 (in the
-item's `data.warnings`), a `plot_waveform` `max_points` above 2000000 (in
+`inspect` results `limit` above 100 (in the item's `data.warnings`), a `plot_waveform` `max_points` above 2000000 (in
 `warnings`), a `run_code` `timeout_s` above 600 (in `warnings` and the
 `hint`), a `waveform` recipe's `max_points` above the server's
 `[analysis] max_points` and a `thd` recipe's `harmonics` above 50 (each in the
@@ -2646,8 +2649,9 @@ returns, which are never cut.
 
 ### 3.6 `inspect` — pure read
 
-`inspect` takes `queries: list[Query]` and returns a result per item, with
-cursors where listed:
+`inspect` takes `queries: list[Query]` and returns a result per item; a
+`cursor` reads on a list a reply cut, on the kinds that list one (below,
+"Cut answers"):
 
 ```
 {kind: "capabilities", fields?}
@@ -2767,26 +2771,28 @@ cursors where listed:
     trace descriptors, marking the axis; table returns the quantities of a
     table plot (no sampled axis), the first one included rather than taken
     as an axis, with complex values as {real, imag}. prefix filters
-    signals and table by name. Each view is paged, and its cursor works
-    only for the same file contents (snapshot_id), view and selection. For
+    signals and table by name. Each view is computed whole, and `limit`
+    (100, the most) is the most of its rows one MCP reply sends; a view of
+    more than 100,000 rows fails as `view_too_large` before any row is
+    built, naming the count, the bound and `prefix`. For
     measurements and native_tables, path is a log path, the RAW is
-    optional, and plot_index must be omitted. measurements pages the
+    optional, and plot_index must be omitted. measurements lists the
     recorded values, range and AT points by value_index (not by step), and
     marks a value LTspice printed as failed `failed: true` (a FAIL'ed
     `.meas`, or `failed` in that row of its stepped table); the page's
     `failed_measurements` names each measurement with such a value.
-    native_tables pages the value blocks ngspice prints in the log, as
+    native_tables lists the value blocks ngspice prints in the log, as
     `name = value` entries and `Index frequency` rows, each with its
     block's first and last line (`line_start`, `line_end`), what ended the
     block (`closed_by`) and its printed labels; a unit the log does not
     print is left out. Neither adds plot or step identifiers or inferred
     formulas, and prefix filters literal measurement or quantity labels.
-    The page includes `capture_facts` (whether each file was present, and
+    The answer includes `capture_facts` (whether each file was present, and
     its digest), `scan` (whether the whole log was read) and `section`
     (`parsed`, `absent` or `error` for this part of the log); a section
     that fails to decode is a query error, never an empty successful
     result.
-{kind: "reference", query?, limit? (default 5, cap 20)}
+{kind: "reference", query?, limit? (default 5), cursor?}
     the tools' vocabulary: each tool's top-level arguments, plus the
     branches — recipes, ops, variation kinds, query kinds, checks and job
     actions. A plain-words `query` returns the closest entries with their full
@@ -2810,30 +2816,26 @@ cursors where listed:
     viewer, troubleshooting). No `name` lists them as {name, title,
     description} with the `source` directory; a `name` from that list returns
     the document as `sections`, each {heading, text}, cut at its second-level
-    headings and paged by section. An unknown name fails as `unknown_document`,
+    headings. An unknown name fails as `unknown_document`,
     listing the names; an install with none fails as
     `simulator_docs_unavailable`
 {kind: "open_in_ltspice", path?, pid?, cursor?}
     the documents open in the LTspice windows on this machine: `windows`
     (how many are running), `total`, and `designs`, each {path, kind:
     "schematic"|"netlist"|"other", active (the one in front in its window),
-    pid, version, in_sandbox}, paged by `cursor`. The cursor is bound to the
-    documents open, by window and path, so a page asked after one was opened
-    or closed fails as `invalid_cursor`. A sheet the server may read adds its `sha256`
+    pid, version, in_sandbox}. A sheet the server may read adds its `sha256`
     and `differs_from_file`. When the window's copy differs from the file,
     `difference` names a few entries in a sentence, and `only_in_window` and
     `only_in_file` list the differing entries (a symbol with its
     attributes, or one other line), up to 25 a side, with
-    `difference_omitted` counting the rest and a `hint` naming the call
-    that reads them. That call names the sheet: with a `path` (a `.asc`) the
+    `difference_omitted` counting the rest, a `hint`, and
+    `difference_referral: {call, omitted}`, the call that reads every entry
+    and how many of each side the row left out. That call names the sheet:
+    with a `path` (a `.asc`) the
     query answers for the window that has it open, `pid` choosing one
     where more than one has, as {path, pid, version, sha256,
     differs_from_file}, and when they differ `difference`, `only_in_window`
-    and `only_in_file` with every entry, both lists paged under one cursor
-    (`page.collections` says which continues). The cursor is bound to the
-    difference itself, and the window and the file are read again for every
-    page, so a page asked after either copy changed fails as
-    `invalid_cursor`. A path no window has open fails as `sheet_not_open`,
+    and `only_in_file` with every entry. A path no window has open fails as `sheet_not_open`,
     and more than one window without a `pid` as `window_not_chosen`, naming
     the processes; `pid` without a `path`, or a path that is not a `.asc`,
     fails as `invalid_query`. Fails as
@@ -2845,6 +2847,34 @@ cursors where listed:
 `path` is required except on `capabilities`, `symbols`, `symbol`,
 `reference`, `guide`, `simulator_docs` and `open_in_ltspice`; `results`
 accepts either `path` or `job_id`.
+
+**Cut answers.** Each query's answer is computed once, whole, and the
+answers of one call go through the presenter together (§2, "A reply too
+long to send whole"), each at `/results/<index>` with its own `cut` and
+`stored_answer`; a failed query is never cut or stored. A cut entry's
+`data.hint` gives, for each list cut, the call that reads the rest (the same
+query with that list's `next` as its `cursor`), then the argument that asks
+for less (`prefix`, `detail`, `filter`, `instance`, `query`, `libs`, `name`,
+`path` or `limit`, by kind); `entries_not_shown` names, by list, the problems
+the entries left out carry (a missing symbol, a repeated parameter, a failed
+measurement, an unreadable value), each with a cursor to its row. The old
+`next_cursor` is the cursor of the first cut list, on a sheet net its pins;
+its coordinates' cursor is in the hint, and the last page of pins says where
+they continue where the first reply cut them. A query with a `cursor` reads
+a page of the stored answer: its kind, and every field but `cursor` (and a
+`results` view's `limit`, which holds the page's rows), must be the query
+that gave the cursor, each path compared as a location, or the page is
+refused as `invalid_cursor` naming the field that differs. A `reference`
+lookup's `limit` picks which matches the answer holds, so it is part of the
+query. A page is always served
+until the stored answer expires: `source_changed` names each file read
+(a sheet, a deck and the files it reads, a model library, a symbol folder, a
+results file, a vendor document) or open window that changed since, and
+`source_not_checked` one that could not be checked (`reason`
+`bridge_unavailable`, `unreadable` or `window_closed` for a window). A
+`reference`, `guide`, `capabilities` or `symbol` answer, and the results of
+a job, are not stamped. A cursor of a release before this one is refused as
+`invalid_cursor`, named as one.
 
 **Vendor documents.** `simulator_docs` reads the documents from the
 simulator's install when asked, so they describe the installed build and are

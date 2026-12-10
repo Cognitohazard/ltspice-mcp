@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from ltspice_mcp.config import SIM_EXECUTABLES_KEY as _SIM_EXECUTABLES_KEY
 from ltspice_mcp.config import SIM_SECTION as _SIM_SECTION
 from ltspice_mcp.errors import (
+    InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
@@ -48,6 +49,7 @@ from ltspice_mcp.lib.presenter import StoredAnswer as StoredAnswer
 from ltspice_mcp.lib.presenter import not_sent as not_sent
 from ltspice_mcp.lib.raster import DEFAULT_SCALE, RenderedImage, render_image
 from ltspice_mcp.lib.raw_parser import OtherRawKind
+from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.reply_fields import (
     Kept,
@@ -573,16 +575,7 @@ def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str 
     ``more`` (``response_budget.over_target_observation``). The reply's
     ``observations`` list is replaced, not extended, so the answer it was cut
     from keeps its own."""
-    cut = reply.get("cut")
-    held = (
-        {
-            pointer: (entry["returned"], entry["total"])
-            for pointer, entry in cut.items()
-            if isinstance(entry, dict)
-        }
-        if isinstance(cut, dict)
-        else {}
-    )
+    held = _cuts_held(reply)
     if "runs_not_shown" in reply:
         # Never cut, so part of what the target could not hold.
         more = " ".join(
@@ -597,6 +590,91 @@ def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str 
         *reply.get("observations", []),
         response_budget.over_target_observation(size, target, held, more=more),
     ]
+
+
+def _cuts_held(reply: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
+    """What ``reply`` holds of each list the presenter cut, by the list's
+    pointer from the reply's root: the cut of each answer placed in it (the
+    reply's own ``cut`` and that of each answer nested in it, such as an entry
+    of a batch or a receipt's attached analysis), in the order they appear."""
+    held: dict[str, tuple[int, int]] = {}
+
+    def walk(node: Any, at: str) -> None:
+        if isinstance(node, list):
+            for index, child in enumerate(node):
+                walk(child, f"{at}/{index}")
+            return
+        if not isinstance(node, Mapping):
+            return
+        cut = node.get("cut")
+        if isinstance(cut, Mapping) and all(
+            isinstance(pointer, str) and pointer.startswith("/") for pointer in cut
+        ):
+            for pointer, entry in cut.items():
+                if isinstance(entry, Mapping):
+                    held[f"{at}{pointer}"] = (entry["returned"], entry["total"])
+        for key, child in node.items():
+            if key != "cut":
+                walk(child, f"{at}/{presenter.join_pointer((str(key),))[1:]}")
+
+    walk(reply, "")
+    return held
+
+
+#: The most entries an MCP reply with no target sends of a list the presenter
+#: may cut and nothing else holds to fewer. Also the largest page a caller may
+#: ask of a list by size: any surface that lets a caller ask for a page size,
+#: including run_experiments' attached-analysis request, bounds itself on this
+#: name, so a limit accepted at submission is a limit the analysis can serve.
+MAX_PAGE_SIZE = 100
+
+
+def caps_without_target(
+    answer: Mapping[str, Any],
+    schema: Mapping[str, Any],
+    *,
+    root: str = "",
+    named: Mapping[str, int] | None = None,
+) -> dict[str, int]:
+    """The most entries an MCP reply with no target sends of each list of
+    ``answer`` the presenter may cut (``schema``), by pointer under ``root``:
+    ``named`` where it names the list (by its pointer from ``answer``), else
+    :data:`MAX_PAGE_SIZE`, so no list of a reply with no target is unbounded.
+    The Python API's automatic mode holds none, so its caller passes none."""
+    named = named or {}
+    return {
+        f"{root}{pointer}": named.get(pointer, MAX_PAGE_SIZE)
+        for pointer, _kind in presenter.cuttable_lists(answer, schema)
+    }
+
+
+def refuse_another_source(
+    stored: StoredAnswer, path: str, state: SessionState, argument: str, *, again: str = ""
+) -> None:
+    """Refuse a page of ``stored`` asked with ``path`` when the answer was
+    stored for another file (its snapshot's ``path``). The two are compared as
+    locations, however each is spelled, never as text. ``argument`` names the
+    cursor argument in the refusal; ``again`` says how to start over. A path
+    the sandbox refuses is refused as such (``PathSecurityError``), with the
+    sandbox's guidance: sending it again would not help."""
+    try:
+        named: Path | None = safe_path(path, state)
+    except PathSecurityError:
+        raise
+    except (LTSpiceMCPError, OSError, ValueError):
+        named = None
+    stored_for = stored.snapshot.get("path")
+    if (
+        named is None
+        or not isinstance(stored_for, str)
+        or not same_location(Path(stored_for), named)
+    ):
+        raise InvalidCursorError(
+            f"{argument} reads the answer stored for {stored_for}, "
+            f"not {path}: give the path it was returned for."
+            + (f" {again}" if again else ""),
+            show_hint=False,
+        )
 
 
 async def present_job_answer(
@@ -1467,6 +1545,10 @@ ALWAYS_PRESENT: dict[str, dict[str, Kept]] = {
         "png": Kept("False: verify_circuit cannot draw a PNG here; missing and remedy say why."),
         "persist_jobs": Kept("False: job records are not kept on disk ([state] persist_jobs)."),
         "in_sandbox": Kept("False: a sandbox is set and this open document is outside it."),
+        "instance": Kept(
+            "A hierarchy row's instance path: [] is the top level, which names "
+            "the row as any other path does."
+        ),
         "allowed_paths": Kept(
             "The sandbox, null when none is set: asked for by name with "
             "fields=['allowed_paths'] after a config edit, where an absent key "
@@ -1951,6 +2033,17 @@ class RegisteredTool:
 _READ_AS_WINDOWS_1252 = "read_as_windows_1252"
 
 
+def reading_observation(statement: str) -> dict[str, str]:
+    """The observation that states an 8-bit reading (``statement``, from
+    ``encoding``), as every reply that carries one states it."""
+    return {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
+
+
+def is_reading_observation(note: object) -> bool:
+    """Whether ``note`` is the observation of an 8-bit reading."""
+    return isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
+
+
 def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     """``payload``, a reply of ``tool``, with what the call says of how it read
     in its ``observations``, each once: the statement of the call's 8-bit
@@ -1974,9 +2067,7 @@ def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     said = [note if isinstance(note, str) else str(note.get("detail")) for note in kept]
     statements: list[dict[str, Any]] = list(unread_record_observations())
     if (reading := eight_bit_statement()) is not None:
-        statements.insert(
-            0, {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": reading}
-        )
+        statements.insert(0, reading_observation(reading))
     added = [
         note["detail"] if as_text else note
         for note in statements
@@ -1998,11 +2089,7 @@ def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str
     """``target``, an answer rebuilt from a record after the call that read the
     circuit, with the reading statement ``source``, that call's reply, made
     (:func:`state_reading`)."""
-    stated = [
-        note
-        for note in source.get("observations") or []
-        if isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
-    ]
+    stated = [note for note in source.get("observations") or [] if is_reading_observation(note)]
     if not stated:
         return target
     return {**target, "observations": [*(target.get("observations") or []), *stated]}

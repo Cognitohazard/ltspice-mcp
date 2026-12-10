@@ -201,9 +201,8 @@ returns all of it:
   views are built inside the edit from the sheet it wrote, whose hash is the
   returned `sha256`, so a later edit by another session cannot appear in them.
   `dry_run` returns full views the same way and writes nothing.
-- `inspect` follows each query's cursor to the end. A query whose source
-  changes during collection starts again once; a second change raises
-  `ApiCallError`.
+- `inspect` computes each query's answer once and returns it whole: no
+  cursor is followed, so no source can change between pages.
 - `run_experiments`, `jobs(status|wait)` and `jobs(runs)` return one
   consistent snapshot of the job. The snapshot contains the rows keyed by
   `(case_id, run_index)`, status, completeness, `outcome`, `failures`,
@@ -671,9 +670,9 @@ measured = api.analyze_results(
 )
 ```
 
-The `measurements` inspect view pages measured values with their recorded
+The `measurements` inspect view lists measured values with their recorded
 range and `AT` metadata, and marks a value LTspice printed as failed
-`failed: True`. `native_tables` pages literal scalar entries or
+`failed: True`. `native_tables` lists literal scalar entries or
 printed frequency rows, keeping section boundaries, printed labels and
 real/imaginary components. A unit the log does not establish is left out, and a
 block's `analysis_extent`, whether its rows cover the whole analysis, is

@@ -25,16 +25,19 @@ Stamp = tuple[int, int, int, int, int]
 ABSENT = "absent"
 
 
-def _stat(path: str) -> os.stat_result | str | None:
-    """``path``'s metadata if it is a regular file, ``ABSENT`` when there is
-    no such file, or None when it cannot be read or is no regular file."""
+def _stat(path: str, *, folders: bool = False) -> os.stat_result | str | None:
+    """``path``'s metadata if it is a regular file (or, with ``folders``, a
+    directory), ``ABSENT`` when there is no such file, or None when it cannot
+    be read or is neither."""
     try:
         info = os.stat(path)
     except FileNotFoundError:
         return ABSENT
     except OSError:
         return None
-    return info if stat.S_ISREG(info.st_mode) else None
+    if stat.S_ISREG(info.st_mode) or (folders and stat.S_ISDIR(info.st_mode)):
+        return info
+    return None
 
 
 def file_stamp(path: str) -> Stamp | str | None:
@@ -53,8 +56,10 @@ def file_stamp(path: str) -> Stamp | str | None:
 def content_stamp(path: str) -> tuple[int, int, int, int] | str | None:
     """``path``'s device, inode, size and modification time, from one stat
     and without the change time, so a filesystem that reports no change time
-    still stamps it; ``ABSENT`` and None as for :func:`file_stamp`."""
-    info = _stat(path)
+    still stamps it; ``ABSENT`` and None as for :func:`file_stamp`. A folder
+    is stamped too: its modification time moves when an entry is added to it,
+    removed from it or renamed in it."""
+    info = _stat(path, folders=True)
     if not isinstance(info, os.stat_result):
         return info
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns

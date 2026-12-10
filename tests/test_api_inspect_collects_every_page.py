@@ -1,19 +1,19 @@
-"""The Python API's inspect returns every row a paged query has.
+"""The Python API's inspect returns every row of a query, computed once.
 
-``Api.inspect`` follows each query's ``next_cursor`` and joins the pages into
-one result. Which data key of a page holds the rows its cursor pages is what
-the join has to know, and every paged kind answers it in its ``page``. Each
-query here runs through the real handlers twice: page by page, through the
-API's raw-page door that returns a page as MCP sends it, and once collected,
-whose rows must be every row of every page.
+``Api.inspect`` returns each query's complete answer: it computes the query
+once and cuts nothing, where an MCP reply too long for its target is cut and
+read on page by page. Each query here runs through the real handlers both
+ways: page by page through the API's raw-page door under the smallest
+target, which returns each page as MCP sends it, and once through the API,
+whose rows must be every row of every page, in order.
 
-Before every paged item named its lists, the join kept the newest page alone
-for a kind that pages one list, under a ``total`` that counted every row.
+Before the API read a query's complete answer, it followed each page's
+cursor and joined the pages, which computed the query again for every page
+and, for a kind that pages one list, kept the newest page alone.
 """
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -23,103 +23,120 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools
 from tests._ltspice_window import a_window, put_windows
-from tests.conftest import FIXTURES_DIR, SyncApi
+from tests.conftest import SyncApi
 from tests.test_inspect_simulator_docs import an_install
 
+#: The smallest target a call may ask for, under which each input below is cut.
+SMALL = 500
 
-@pytest.fixture(autouse=True)
-def one_row_a_page(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every input below then spans several pages."""
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    monkeypatch.setattr(inspect_tools, "_COORD_PAGE_SIZE", 1)
+#: Rows enough that each list below is cut under ``SMALL``.
+MANY = 120
+
+
+@pytest.fixture
+def computed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each query the handler computes, by kind, through the real ``_dispatch``."""
+    calls: list[str] = []
+    real = inspect_tools._dispatch
+
+    async def counted(query: Any, state: SessionState) -> dict[str, Any]:
+        calls.append(query.kind)
+        return await real(query, state)
+
+    monkeypatch.setattr(inspect_tools, "_dispatch", counted)
+    return calls
 
 
 def page_by_page(api: SyncApi, query: dict[str, Any]) -> list[dict[str, Any]]:
-    pages = [api.inspect(raw_page=True, queries=[query])["results"][0]]
+    def page(asked: dict[str, Any]) -> dict[str, Any]:
+        return api.inspect(raw_page=True, budget=SMALL, queries=[asked])["results"][0]
+
+    pages = [page(query)]
     while "next_cursor" in pages[-1]:
-        assert len(pages) < 200, "the cursor never ran out"
-        resumed = {**query, "cursor": pages[-1]["next_cursor"]}
-        pages.append(api.inspect(raw_page=True, queries=[resumed])["results"][0])
+        assert len(pages) < 4 * MANY, "the cursor never ran out"
+        pages.append(page({**query, "cursor": pages[-1]["next_cursor"]}))
     return pages
 
 
-def collected_whole(state: SessionState, query: dict[str, Any], *lists: str) -> None:
-    """The query collected in one API call holds every row its pages hold."""
+def collected_whole(
+    state: SessionState, computed: list[str], query: dict[str, Any], rows: str
+) -> None:
+    """The query read through the API, computed once, holds every row its
+    pages hold, in order."""
     api = SyncApi(state)
     pages = page_by_page(api, query)
     assert all(page["ok"] for page in pages), pages
-    assert len(pages) > 1, "one page proves nothing about joining them"
-    (collected,) = api.inspect(queries=[query])["results"]
-    assert collected["ok"], collected
-    for name in lists:
-        rows = [row for page in pages for row in page["data"].get(name, [])]
-        assert collected["data"].get(name, []) == rows, name
-    assert sum(len(collected["data"].get(name, [])) for name in lists) == pages[0]["page"]["total"]
+    assert len(pages) > 1, "one page proves nothing about reading on"
+    del computed[:]
+    (whole,) = api.inspect(queries=[query])["results"]
+    assert computed == [query["kind"]]
+    assert whole["ok"], whole
+    assert not {"cut", "stored_answer", "next_cursor"} & set(whole)
+    assert whole["data"][rows] == [row for page in pages for row in page["data"].get(rows, [])]
+    assert len(whole["data"][rows]) == pages[0]["page"]["collections"][rows]["total"]
 
 
 def a_deck(work_dir: Path) -> Path:
     deck = work_dir / "ladder.cir"
     deck.write_text(
-        "* ladder\n" + "".join(f"R{n} a n{n} 1k\n" for n in range(5)) + ".end\n",
+        "* ladder\n" + "".join(f"R{n} a n{n} 1k\n" for n in range(MANY)) + ".end\n",
         encoding="utf-8",
     )
     return deck
 
 
-def test_components(state_no_sim: SessionState, work_dir: Path):
-    collected_whole(
-        state_no_sim, {"kind": "components", "path": str(a_deck(work_dir))}, "components"
-    )
+def test_components(state_no_sim: SessionState, work_dir: Path, computed: list[str]):
+    query = {"kind": "components", "path": str(a_deck(work_dir))}
+    collected_whole(state_no_sim, computed, query, "components")
 
 
-def test_a_netlist_net(state_no_sim: SessionState, work_dir: Path):
+def test_a_netlist_net(state_no_sim: SessionState, work_dir: Path, computed: list[str]):
     query = {"kind": "net", "path": str(a_deck(work_dir)), "at": "a"}
-    collected_whole(state_no_sim, query, "members")
+    collected_whole(state_no_sim, computed, query, "members")
 
 
-def test_models(state_no_sim: SessionState, work_dir: Path):
+def test_models(state_no_sim: SessionState, work_dir: Path, computed: list[str]):
     library = work_dir / "diodes.lib"
-    library.write_text("".join(f".model D{n} D(Is=1e-14)\n" for n in range(4)), encoding="utf-8")
+    library.write_text(
+        "".join(f".model D{n} D(Is=1e-14)\n" for n in range(MANY)), encoding="utf-8"
+    )
     query = {"kind": "model", "mode": "enumerate", "libs": [str(library)]}
-    collected_whole(state_no_sim, query, "results")
+    collected_whole(state_no_sim, computed, query, "results")
 
 
-def test_symbols(asc_state: SessionState):
-    collected_whole(asc_state, {"kind": "symbols"}, "symbols")
+def test_hierarchy(state_no_sim: SessionState, work_dir: Path, computed: list[str]):
+    deck = work_dir / "blocks.cir"
+    blocks = "".join(f"X{n} n{n} leaf\n" for n in range(MANY))
+    deck.write_text(
+        f"* blocks\n.subckt leaf p\nR1 p 0 1k\n.ends leaf\n{blocks}.end\n", encoding="utf-8"
+    )
+    query = {"kind": "hierarchy", "path": str(deck), "simulator": "ngspice"}
+    collected_whole(state_no_sim, computed, query, "instances")
 
 
-@pytest.mark.parametrize(
-    ("query", "rows"), [({}, "docs"), ({"name": "MEAS-REFERENCE.md"}, "sections")]
-)
-def test_simulator_docs(
+def test_the_documents_open_in_ltspice(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path, computed: list[str]
+):
+    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(MANY)}
+    put_windows(asc_state, tmp_path / "world.json", [a_window(designs)])
+    collected_whole(asc_state, computed, {"kind": "open_in_ltspice"}, "designs")
+
+
+@pytest.mark.parametrize(("query", "rows"), [({}, "docs"), ({"name": "keys.md"}, "sections")])
+def test_simulator_docs_whole_and_computed_once(
     config: ServerConfig,
     tmp_path_factory: pytest.TempPathFactory,
+    computed: list[str],
     query: dict[str, Any],
     rows: str,
 ):
+    """A short list is the complete answer at once, as on MCP."""
     simulator = an_install(tmp_path_factory.mktemp("install"))
     state = SessionState.create(config, available={"fake": simulator})
-    collected_whole(state, {"kind": "simulator_docs", **query}, rows)
-
-
-def test_hierarchy(state_no_sim: SessionState, work_dir: Path):
-    deck = work_dir / "blocks.cir"
-    deck.write_text(
-        "* blocks\n.subckt leaf p\nR1 p 0 1k\nR2 p 0 2k\n.ends leaf\nXA a leaf\nXB b leaf\n.end\n",
-        encoding="utf-8",
-    )
-    query = {"kind": "hierarchy", "path": str(deck), "simulator": "ngspice"}
-    collected_whole(state_no_sim, query, "instances")
-
-
-def test_results(state_no_sim: SessionState, work_dir: Path):
-    raw = work_dir / "rc.raw"
-    shutil.copyfile(FIXTURES_DIR / "ltspice_tran_rc.raw", raw)
-    query = {"kind": "results", "view": "signals", "path": str(raw)}
-    collected_whole(state_no_sim, query, "signals")
-
-
-def test_the_documents_open_in_ltspice(asc_state: SessionState, asc_file: Path, tmp_path: Path):
-    designs = {str(asc_file.with_name(f"deck{n}.net")): "* deck\n" for n in range(4)}
-    put_windows(asc_state, tmp_path / "world.json", [a_window(designs)])
-    collected_whole(asc_state, {"kind": "open_in_ltspice"}, "designs")
+    asked = {"kind": "simulator_docs", **query}
+    (page,) = SyncApi(state).inspect(raw_page=True, queries=[asked])["results"]
+    del computed[:]
+    (whole,) = SyncApi(state).inspect(queries=[asked])["results"]
+    assert computed == ["simulator_docs"]
+    assert whole["data"][rows] == page["data"][rows]
+    assert "next_cursor" not in page

@@ -83,11 +83,24 @@ async def test_spice_suffixed_deck_is_read(state_no_sim, hierarchy_deck):
     assert len(result["data"]["instances"]) == 10
 
 
-async def _inspect(state, path, **query):
+async def _inspect(state, path, budget=None, **query):
     (result,) = await _run(
-        state, [{"kind": "hierarchy", "path": str(path), "simulator": "ltspice", **query}]
+        state,
+        [{"kind": "hierarchy", "path": str(path), "simulator": "ltspice", **query}],
+        budget=budget,
     )
     return result
+
+
+#: The smallest target a call may ask for, under which a long list is cut.
+_SMALL = 500
+
+
+def _ladder(count: int) -> bytes:
+    """A deck of ``count`` resistors: more hierarchy rows than one reply holds
+    under ``_SMALL``."""
+    cards = "".join(f"R{n} a 0 1k\n" for n in range(count))
+    return f"* ladder\n{cards}.end\n".encode()
 
 
 @pytest.mark.parametrize(("simulator", "expected"), [("ltspice", 2000), ("ngspice", 3000)])
@@ -239,24 +252,26 @@ async def test_profile_section_interpretation_and_offline_default(
     assert result["error"]["code"] == "invalid_query"
 
 
-async def test_content_cursor_rejects_same_size_dependency_rewrite(
-    state_no_sim, hierarchy_deck, monkeypatch
-):
-    import os
-
-    from ltspice_mcp.tools import inspect_tools
-
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    first = await _inspect(state_no_sim, hierarchy_deck)
+async def test_a_page_after_a_dependency_rewrite_reads_the_stored_rows(state_no_sim, work_dir):
+    """A page reads the answer stored when its cursor was given, so a
+    dependency rewritten between pages, even to the same size, changes no row
+    of it."""
+    deck = work_dir / "ladder.cir"
+    deck.write_bytes(b"* ladder\n.include leaf.inc\n.end\n")
+    leaf = work_dir / "leaf.inc"
+    leaf.write_bytes(_ladder(40))
+    first = await _inspect(state_no_sim, deck, budget=_SMALL)
     assert first["ok"], first
     cursor = first.get("next_cursor")
-    leaf = hierarchy_deck.parent / "leaf.inc"
-    stamp = leaf.stat()
-    leaf.write_bytes(leaf.read_bytes().replace(b"R1", b"R9"))
-    os.utime(leaf, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-    stale = await _inspect(state_no_sim, hierarchy_deck, cursor=cursor)
-    assert not stale["ok"]
-    assert stale["error"]["code"] == "invalid_cursor"
+    assert cursor is not None
+    leaf.write_bytes(leaf.read_bytes().replace(b"1k", b"2k"))
+    page = await _inspect(state_no_sim, deck, budget=_SMALL, cursor=cursor)
+    assert page["ok"], page
+    rows = page["data"]["instances"]
+    assert rows and {row["value"]["value"] for row in rows} == {1000}
+    assert not {row["reference"] for row in rows} & {
+        row["reference"] for row in first["data"]["instances"]
+    }
 
 
 async def test_capture_hashes_parsed_bytes_and_pure_resolve_ignores_disk(
@@ -323,11 +338,9 @@ async def test_include_cycle_and_escape(state_no_sim, work_dir, tmp_path_factory
     assert not result["ok"] and "outside" in result["error"]["message"]
 
 
-def test_python_api_collects_hierarchy_pages(state_no_sim, hierarchy_deck, monkeypatch):
-    from ltspice_mcp.tools import inspect_tools
+def test_python_api_collects_hierarchy_pages(state_no_sim, hierarchy_deck):
     from tests.conftest import SyncApi
 
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 2)
     result = SyncApi(state_no_sim).inspect(
         queries=[{"kind": "hierarchy", "path": str(hierarchy_deck), "simulator": "ltspice"}]
     )
@@ -352,7 +365,7 @@ async def test_discovery_to_real_device_operating_point(
     from ltspice_mcp.config import ServerConfig
     from ltspice_mcp.lib.simulator import detect_simulators
     from ltspice_mcp.state import SessionState
-    from tests.conftest import terminal_experiment
+    from tests.conftest import inspect_whole, terminal_experiment
     from tests.test_ngspice_e2e import _analyze
 
     if backend == "ngspice" and shutil.which("ngspice") is None:
@@ -390,7 +403,9 @@ async def test_discovery_to_real_device_operating_point(
     query = {"simulator": backend}
     if backend == "ngspice":
         query["ngbehavior"] = ngbehavior
-    discovered = await _inspect(state, path, **query)
+    discovered = await inspect_whole(
+        state, {"kind": "hierarchy", "path": str(path), "simulator": "ltspice", **query}
+    )
     assert discovered["ok"], discovered
     rows = {tuple(row["instance"]): row for row in discovered["data"]["instances"]}
     # LTspice has no ngspice mode, and a reply leaves the null out.
@@ -503,14 +518,17 @@ async def test_discovery_to_real_device_operating_point(
         await state.shutdown()
 
 
-async def test_changed_after_read_cursor_binds_old_bytes(state_no_sim, work_dir, monkeypatch):
+async def test_a_deck_changed_while_read_is_named_by_the_next_page(
+    state_no_sim, work_dir, monkeypatch
+):
+    """The answer is of the bytes read, and the deck is stamped before it is
+    read, so a write made while it is read is a change the next page names."""
     import hashlib
 
     from ltspice_mcp.lib import hierarchy
-    from ltspice_mcp.tools import inspect_tools
 
     path = work_dir / "interleaving.cir"
-    old = b"* interleaving\nR1 a 0 1k\nR2 a 0 2k\n.end\n"
+    old = _ladder(40)
     path.write_bytes(old)
     decode = hierarchy.decode_circuit_bytes
     rewritten = False
@@ -523,14 +541,12 @@ async def test_changed_after_read_cursor_binds_old_bytes(state_no_sim, work_dir,
         return decode(content, part, path_read)
 
     monkeypatch.setattr(hierarchy, "decode_circuit_bytes", rewrite_after_read)
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    first = await _inspect(state_no_sim, path)
+    first = await _inspect(state_no_sim, path, budget=_SMALL)
     assert first["ok"], first
-    assert first["data"]["instances"][0]["reference"] == "R1"
     assert first["data"]["inputs"][0]["sha256"] == hashlib.sha256(old).hexdigest()
-    second = await _inspect(state_no_sim, path, cursor=first["next_cursor"])
-    assert not second["ok"]
-    assert second["error"]["code"] == "invalid_cursor"
+    second = await _inspect(state_no_sim, path, budget=_SMALL, cursor=first["next_cursor"])
+    assert second["ok"], second
+    assert second["source_changed"]["changed"] == [str(path)]
 
 
 async def test_oversized_dependency_is_read_with_remaining_bound(
@@ -673,18 +689,17 @@ async def test_numeric_arithmetic_scale_and_binned_model(state_no_sim, work_dir)
     assert "binned" in mos["model"]["reason"]
 
 
-async def test_cursor_binds_profile_and_filters(state_no_sim, hierarchy_deck, monkeypatch):
-    from ltspice_mcp.tools import inspect_tools
-
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    first = await _inspect(state_no_sim, hierarchy_deck)
+async def test_cursor_binds_profile_and_filters(state_no_sim, work_dir):
+    deck = work_dir / "ladder.cir"
+    deck.write_bytes(_ladder(40))
+    first = await _inspect(state_no_sim, deck, budget=_SMALL)
     for changed in (
-        {"prefix": "R"},
-        {"instance": ["XA"]},
+        {"prefix": "C"},
+        {"instance": ["R1"]},
         {"simulator": "ngspice", "ngbehavior": "hsa"},
     ):
         result = await _inspect(
-            state_no_sim, hierarchy_deck, cursor=first["next_cursor"], **changed
+            state_no_sim, deck, budget=_SMALL, cursor=first["next_cursor"], **changed
         )
         assert not result["ok"] and result["error"]["code"] == "invalid_cursor"
 
@@ -872,9 +887,10 @@ async def test_root_title_is_not_executed_and_include_first_card_is_retained(
     assert rows[0]["source"]["line"] == 1
 
 
-async def test_hierarchy_serializes_only_selected_page(state_no_sim, work_dir, monkeypatch):
+async def test_hierarchy_serializes_each_row_once(state_no_sim, work_dir, monkeypatch):
+    """The answer is computed once, every row of it; a page reads the stored
+    rows and serializes none again."""
     from ltspice_mcp.lib.hierarchy import ResolvedInstance
-    from ltspice_mcp.tools import inspect_tools
 
     path = work_dir / "page.cir"
     path.write_text(
@@ -888,15 +904,16 @@ async def test_hierarchy_serializes_only_selected_page(state_no_sim, work_dir, m
         return original(row)
 
     monkeypatch.setattr(ResolvedInstance, "row", counted)
-    monkeypatch.setattr(inspect_tools, "_PAGE_SIZE", 1)
-    first = await _inspect(state_no_sim, path)
+    first = await _inspect(state_no_sim, path, budget=_SMALL)
     assert first["ok"], first
-    assert serialized == ["R0"]
+    assert sorted(serialized) == sorted(f"R{i}" for i in range(100))
     assert first["data"]["total"] == 100
-    second = await _inspect(state_no_sim, path, cursor=first["next_cursor"])
+    second = await _inspect(state_no_sim, path, budget=_SMALL, cursor=first["next_cursor"])
     assert second["ok"], second
-    assert serialized == ["R0", "R1"]
-    assert second["data"]["instances"][0]["reference"] == "R1"
+    assert len(serialized) == 100
+    assert second["data"]["instances"][0]["reference"] not in {
+        row["reference"] for row in first["data"]["instances"]
+    }
 
 
 async def test_ltspice_caret_is_not_reported_as_power(state_no_sim, work_dir):

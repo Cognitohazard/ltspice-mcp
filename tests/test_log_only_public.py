@@ -197,7 +197,7 @@ def test_already_produced_record_can_read_measurements_without_raw(state_no_sim,
         api.load_raw(job_id=job.job_id)
 
 
-def test_log_paging_binds_view_prefix_and_console_absence(state_no_sim, work_dir):
+def test_log_paging_binds_view_and_prefix_and_reads_the_stored_answer(state_no_sim, work_dir):
     log = work_dir / "tf_table.log"
     shutil.copyfile(Path(__file__).parent / "fixtures" / "native_log_tables" / log.name, log)
     api = SyncApi(state_no_sim)
@@ -211,9 +211,12 @@ def test_log_paging_binds_view_prefix_and_console_absence(state_no_sim, work_dir
         assert not api.inspect(raw_page=True, queries=[{**next_query, **change}])["results"][0][
             "ok"
         ]
+    # A page reads the answer stored with its cursor: a console log written
+    # since changes none of its rows, and a fresh query reads it.
     log.with_suffix(".exe.log").write_bytes(b"")
-    stale = api.inspect(raw_page=True, queries=[next_query])["results"][0]
-    assert not stale["ok"]
+    later = api.inspect(raw_page=True, queries=[next_query])["results"][0]
+    assert later["ok"], later
+    assert later["data"]["native_tables"] == second["data"]["native_tables"]
     fresh = api.inspect(raw_page=True, queries=[query])["results"][0]
     console = next(
         file for file in fresh["data"]["capture_facts"]["files"] if file["role"] == "console"

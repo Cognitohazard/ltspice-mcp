@@ -27,7 +27,7 @@ import pytest
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import presenter
-from ltspice_mcp.lib.response_budget import NOTE_RESERVE_TOKENS, estimate_tokens
+from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests.conftest import LIVENESS_S, SyncApi, dispatch, dispatched
@@ -158,11 +158,11 @@ async def test_a_python_api_result_never_carries_the_reminder(config, work_dir):
 async def test_a_first_inspect_reply_under_a_caller_budget_fits_it_with_the_reminder(
     config, work_dir
 ):
-    # inspect holds a caller's ``budget`` with its own ladder, which measures
-    # each envelope with the reminder in it too.
+    # inspect presents its reply under a caller's ``budget`` as every tool on
+    # the presenter does: the reminder is part of what must fit.
     deck = work_dir / "ladder.cir"
     deck.write_text(
-        "* ladder\n" + "".join(f"R{n} a n{n} 1k\n" for n in range(40)) + ".end\n",
+        "* ladder\n" + "".join(f"R{n} a n{n} 1k\n" for n in range(80)) + ".end\n",
         encoding="utf-8",
     )
     query = {"kind": "components", "path": str(deck)}
@@ -172,19 +172,17 @@ async def test_a_first_inspect_reply_under_a_caller_budget_fits_it_with_the_remi
         queries=[query],
         budget=100_000,
     )
-    # The budget the reply without the reminder fills exactly.
-    budget = estimate_tokens(plain) + NOTE_RESERVE_TOKENS
+    assert "cut" not in plain["results"][0]
+    # The budget the reply without the reminder fills, to the token.
+    budget = _size(plain)
     state = _session(config, config.default_budget)
 
     first = await dispatched(state, "inspect", queries=[query], budget=budget)
 
     assert GUIDE_REMINDER in first["hint"]
-    # The reply less the budget's own notes fits the room the ladder leaves them.
-    body = {key: value for key, value in first.items() if key != "observations"}
-    assert estimate_tokens(body) <= budget - NOTE_RESERVE_TOKENS
-    assert len(first["results"][0]["data"]["components"]) < len(
-        plain["results"][0]["data"]["components"]
-    )
+    assert _size(first) <= budget
+    (entry,) = first["results"]
+    assert entry["cut"]["/data/components"]["returned"] == len(entry["data"]["components"]) < 80
 
 
 async def test_of_two_first_calls_at_once_one_carries_the_reminder(config, work_dir, monkeypatch):

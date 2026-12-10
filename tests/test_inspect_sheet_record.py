@@ -28,7 +28,8 @@ import pytest
 
 from ltspice_mcp.lib.schematic_scene import build_scene
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
+from ltspice_mcp.tools._base import automatic_door
+from ltspice_mcp.tools.inspect_tools import InspectInput, evaluate_inspect
 from tests._proposal_record import every_nth, stage_afresh, write_record
 from tests._schematic_fixtures import SUITE_SHEETS, TESTS, suite_name, suite_resolver
 
@@ -97,13 +98,15 @@ def _components(item: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _ask(state: SessionState, queries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each query's complete answer, as the Python API gives it: whole, so a
+    record holds every row however long the reply would be."""
     items: list[dict[str, Any]] = []
     for at in range(0, len(queries), _BATCH):
-        reply = await handle_inspect(
-            InspectInput.model_validate({"queries": queries[at : at + _BATCH]}), state
-        )
-        assert reply.structured_content is not None
-        items += reply.structured_content["results"]
+        with automatic_door():
+            reply = await evaluate_inspect(
+                InspectInput.model_validate({"queries": queries[at : at + _BATCH]}), state
+            )
+        items += reply["results"]
     return items
 
 

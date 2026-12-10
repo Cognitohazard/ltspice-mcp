@@ -736,6 +736,7 @@ FROZEN_ERROR_CODES = (
     "unsupported_variant",
     "unwrap_warning",
     "value_read_otherwise",
+    "view_too_large",
     "widget_unavailable",
     "window_chosen",
     "window_empty",
