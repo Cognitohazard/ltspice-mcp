@@ -35,10 +35,12 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib import circuit_checks, experiment_store
 from ltspice_mcp.lib.circuit_checks import RUN_SHEET_RULES
+from ltspice_mcp.lib.presenter import ListCut
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.sheet_findings import RULES
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools import receipts
 from tests._asc_ops import apply_ops
 from tests._fake_netlister import install_fixed_exporter, netlist_text
 from tests.conftest import (
@@ -437,6 +439,18 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
     (source,) = record["sources"]
     assert len(source["checks"]["findings"]) == 306
+    # What the presenter keeps apart for the words on the findings left out
+    # holds all they take, the sentence of the hint with the counts, so a cut
+    # that keeps one finding is measured with them.
+    every = [{"circuit": "rlc_line", **one} for one in source["checks"]["findings"]]
+    words = receipts._say_which_findings_are_left_out({"circuit_checks": {"findings": every}})
+    alone: dict[str, Any] = {
+        "cut": {receipts.CHECK_ROWS: {}},
+        "circuit_checks": {"findings": every[:1]},
+    }
+    words.annotate(alone, {receipts.CHECK_ROWS: ListCut(total=306, returned=1)})
+    added = {"not_shown": alone["circuit_checks"]["not_shown"], "hint": alone["hint"]}
+    assert words.reserve >= estimate_tokens(added)
     api = await asyncio.to_thread(
         lambda: SyncApi(state).run_experiments(
             circuits=[{"path": str(sheet), "id": "rlc_line"}], request_id="many-findings"
