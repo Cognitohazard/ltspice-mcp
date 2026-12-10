@@ -63,7 +63,7 @@ def estimate_tokens(payload: Any, *, as_sent: bool = True) -> int:
 
 
 # --------------------------------------------------------------------------
-# Observations — what was cut, and the route back
+# Observations — a cut reply still over its target
 # --------------------------------------------------------------------------
 
 # A budget cut is a fact about how the response was presented, not about whether the data behind it can be trusted.
