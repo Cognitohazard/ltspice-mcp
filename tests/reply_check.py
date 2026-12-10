@@ -1,0 +1,449 @@
+"""The reply check: every reply the suite produces is held to the design's rules.
+
+A pytest plugin, registered by ``tests/conftest.py``. It holds the rules a
+reply is checked against and the observers that run them.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+import typing
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
+
+# ---------------------------------------------------------------------------
+# Output-schema conformance hook
+# ---------------------------------------------------------------------------
+
+# How many frames above a response helper the hook searches for the handler.
+_FRAME_WINDOW = 25
+
+
+_CHECK_FINDING_KEYS = frozenset({"rule_id", "severity", "at", "subject"})
+_SHEET_FINDING_KINDS = frozenset(VALIDATION_WARNING_KINDS)
+
+
+def _is_check_finding(value: dict) -> bool:
+    """A lint or check finding in the shared shape (``FINDING_SCHEMA``)."""
+    return value.keys() >= _CHECK_FINDING_KEYS and isinstance(value["at"], dict)
+
+
+def _is_sheet_finding(value: dict) -> bool:
+    """A sheet finding as ``edit_schematic`` reports it (``VALIDATION_WARNINGS_SCHEMA``)."""
+    return "message" in value and value.get("kind") in _SHEET_FINDING_KINDS
+
+
+#: Check findings about a file as a whole, which the file alone places, with
+#: the reason no line or part can.
+FILE_LEVEL_RULES: dict[str, str] = {
+    "path_denied": (
+        "The file named by an argument was refused, so it was never read. A refused "
+        "include is placed at its directive's line instead."
+    ),
+}
+
+
+def _placed(finding: dict) -> bool:
+    """Whether a finding says where it is: a line, coordinates or a part reference."""
+    if _is_check_finding(finding):
+        at = finding["at"]
+        evidence = finding.get("evidence")
+        parts = (
+            evidence.get("refs") or evidence.get("instances")
+            if isinstance(evidence, dict)
+            else None
+        )
+        if finding["rule_id"] in FILE_LEVEL_RULES and finding["subject"] in (
+            at["file"],
+            Path(at["file"]).name,
+        ):
+            return True
+        return "line" in at or {"x", "y"} <= at.keys() or bool(parts)
+    return (
+        {"x", "y"} <= finding.keys()
+        or bool(finding.get("points"))
+        or {"from", "to"} <= finding.keys()
+        or bool(finding.get("ref"))
+        or bool(finding.get("refs"))
+    )
+
+
+def unplaced_findings(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, dict]]:
+    """Every finding in a reply that says nowhere where it is, with its path.
+
+    Design principle "A finding gives its place" (``docs/DESIGN.md``): a finding
+    names the place, so the caller goes to it instead of searching the file.
+    """
+    if isinstance(value, dict):
+        if (_is_check_finding(value) or _is_sheet_finding(value)) and not _placed(value):
+            yield path, value
+        items: typing.Iterable = value.items()
+    elif isinstance(value, list):
+        items = enumerate(value)
+    else:
+        return
+    for key, item in items:
+        if isinstance(item, (dict, list)):
+            yield from unplaced_findings(item, (*path, key))
+
+
+def tool_modules() -> set[ModuleType]:
+    """Every module of the ``ltspice_mcp.tools`` package."""
+    import ltspice_mcp.tools as tools_pkg
+
+    return {
+        module
+        for module in vars(tools_pkg).values()
+        if isinstance(module, ModuleType) and module.__name__.startswith("ltspice_mcp.tools.")
+    }
+
+
+def declared_output_schemas() -> Iterator[tuple[ModuleType, Callable, dict]]:
+    """Every handler in the tool modules that declares a ``structuredContent``
+    contract (``@registry.tool`` or ``@declare_output_schema``), with its module
+    and that schema. The one scan the reply checker and the schema walks use."""
+    for module in tool_modules():
+        for obj in vars(module).values():
+            schema = getattr(obj, "__output_schema__", None)
+            if schema is not None and callable(obj):
+                yield module, obj, schema
+
+
+#: Fields that continue a cut list from where it stopped.
+CONTINUATIONS = frozenset({"next_cursor", "cursor", "next", "cut"})
+
+
+def counts_what_was_left_out(name: str) -> bool:
+    """Whether a field by this name counts the items a list left out:
+    ``omitted``, ``*_omitted`` or ``*_truncated``. The reply checker below and
+    the schema walk in ``tests/test_capped_lists_say_how_to_continue.py`` both
+    read the names here, each on an integer field only."""
+    return name == "omitted" or name.endswith(("_omitted", "_truncated"))
+
+
+def cut_without_continuation(
+    value: typing.Any, path: tuple = (), around: tuple[dict, ...] = ()
+) -> Iterator[tuple]:
+    """Every list a reply says it cut short that gives no way on: no cursor in
+    it or around it within its reply item, and no hint, empty or absent,
+    beside what says it was cut.
+
+    A list says it was cut by a ``truncated: true`` flag, reported at the
+    object that holds the flag, or by a count of what it left out above zero
+    (an integer field :func:`counts_what_was_left_out` names), reported at the
+    count.
+
+    Design principle "Every check reports what's not covered" (``docs/DESIGN.md``): a list cut short says
+    how to read the rest. ``tests/test_capped_lists_say_how_to_continue.py``
+    holds the declared schemas to the same rule.
+    """
+    if isinstance(value, dict):
+        cut = [
+            (*path, key)
+            for key, item in value.items()
+            if counts_what_was_left_out(key)
+            and isinstance(item, int)
+            and not isinstance(item, bool)
+            and item > 0
+        ]
+        if value.get("truncated") is True:
+            cut.insert(0, path)
+        if cut and not (
+            value.get("hint")
+            or any(outer.get(key) for outer in (*around, value) for key in CONTINUATIONS)
+        ):
+            yield from cut
+        for key, item in value.items():
+            if isinstance(item, (dict, list)):
+                yield from cut_without_continuation(item, (*path, key), (*around, value))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            if isinstance(item, (dict, list)):
+                # A list's item is a reply item of its own.
+                yield from cut_without_continuation(item, (*path, index), ())
+
+
+#: What a hint holds when it names the page call (``continuation.page_call``).
+NAMES_THE_PAGE_CALL = '{"kind": "page"'
+
+
+def _sayings_within(value: typing.Any, key: str) -> Iterator[str]:
+    """Every non-empty text under ``key`` in ``value``, at any depth: a
+    ``hint``, or each of a ``warnings`` list."""
+    if isinstance(value, dict):
+        said = value.get(key)
+        for text in said if isinstance(said, list) else [said]:
+            if isinstance(text, str) and text:
+                yield text
+        items: typing.Iterable = value.values()
+    elif isinstance(value, list):
+        items = value
+    else:
+        return
+    for item in items:
+        yield from _sayings_within(item, key)
+
+
+def _own_sayings(nodes: typing.Iterable[dict], key: str) -> Iterator[str]:
+    """The non-empty texts under ``key`` of each of ``nodes`` itself."""
+    for node in nodes:
+        said = node.get(key)
+        for text in said if isinstance(said, list) else [said]:
+            if isinstance(text, str) and text:
+                yield text
+
+
+def cut_entries_without_a_way_on(
+    value: typing.Any, path: tuple = (), around: tuple[dict, ...] = ()
+) -> Iterator[tuple]:
+    """Every ``cut`` entry that leaves entries out after the ones it holds
+    and gives no way to read them, with its path.
+
+    An entry with a ``next`` is read on with the page call, so a hint must
+    name that call. An entry without one has no page to read: its answer's
+    ``stored_answer`` says why no copy was kept, or a hint or a warning other
+    than the page-call sentence says where the rest is (a series thinned to
+    fit names the call that sends every point; a receipt with no job names
+    where its runs are). The page-call sentence does not count for such an
+    entry: it asks for a ``next`` the entry does not have. Either text may
+    sit in the object that holds ``cut``, inside it, or around it.
+
+    Design principle "Every check reports what's not covered" (``docs/DESIGN.md``):
+    a list cut short says how to read the rest.
+    """
+    if isinstance(value, dict):
+        cut = value.get("cut")
+        if isinstance(cut, dict):
+            # Around it, an object's own texts; inside it, every text.
+            hints = [*_own_sayings(around, "hint"), *_sayings_within(value, "hint")]
+            said = [*hints, *_own_sayings(around, "warnings"), *_sayings_within(value, "warnings")]
+            not_kept = isinstance(value.get("stored_answer"), dict) and bool(
+                value["stored_answer"].get("not_kept")
+            )
+            for pointer, entry in cut.items():
+                if not isinstance(entry, dict) or entry.get("offset", 0) + entry.get(
+                    "returned", 0
+                ) >= entry.get("total", 0):
+                    continue
+                if entry.get("next"):
+                    if not any(NAMES_THE_PAGE_CALL in text for text in hints):
+                        yield (*path, "cut", pointer)
+                elif not (not_kept or any(NAMES_THE_PAGE_CALL not in text for text in said)):
+                    yield (*path, "cut", pointer)
+        for key, item in value.items():
+            if isinstance(item, (dict, list)):
+                yield from cut_entries_without_a_way_on(item, (*path, key), (*around, value))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            if isinstance(item, (dict, list)):
+                yield from cut_entries_without_a_way_on(item, (*path, index), around)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _enforce_output_schema_conformance():
+    """Validate every structuredContent emitted during the suite against the
+    emitting tool's declared output_schema.
+
+    Motivating bug: check_job's batch branch emitted ``"error": null``
+    against a schema typing error as a non-nullable string — every
+    schema-validating MCP client (including the official python SDK) raised
+    on every batch-job poll, and no test caught it because handler tests
+    read structuredContent as a plain dict. This hook turns every existing
+    handler test into a conformance test: the emitting handler is identified
+    by walking the call stack for the nearest frame of a handler that declares
+    an output schema (``@registry.tool`` or ``@declare_output_schema``), and
+    that schema is enforced at the moment of emission.
+
+    The walk looks at most ``_FRAME_WINDOW`` frames above the response
+    helper. An emission with no schema-declaring frame inside that window is
+    not validated and not reported: a response built outside any declared
+    handler, or one nested deeper than the window, passes unchecked.
+
+    The same hook holds every emission to the reply-field rule
+    (``lib/reply_fields.py``): a reply that carries an empty list, an empty
+    object, a null, a false flag or an implied sub-answer fails, unless the
+    field is on the replying tool's ``ALWAYS_PRESENT`` list or the null stands
+    for a number that is not finite (``sanitize_payload`` writes those and says
+    so in ``warnings``). The replying tool is found on the call stack, apart
+    from the one the reply builder was told, so a reply built under the wrong
+    tool's list fails too. That keeps every new field under the rule.
+    """
+
+    # The contract belongs to the handler, not to its registration: both
+    # @registry.tool and @declare_output_schema stamp __output_schema__ on the
+    # module-visible handler, so ONE scan over the tool modules finds every
+    # contract — registered tool or internal adapter alike — and a delegated
+    # emission validates against the ADAPTER's contract instead of falling
+    # through to the delegating tool's outer envelope. Keyed by code object
+    # (the frame that emits; __wrapped__ unwraps the registry's validation
+    # wrapper), so two same-named handlers in different modules cannot share
+    # a validator.
+    import jsonschema
+
+    import ltspice_mcp.tools as tools_pkg
+    from ltspice_mcp.tools import _base as base_mod
+
+    contracts: dict = {}  # code object -> (handler name, compiled validator)
+    for _, handler, schema in declared_output_schemas():
+        code = getattr(handler, "__wrapped__", handler).__code__
+        if code not in contracts:
+            contracts[code] = (handler.__name__, jsonschema.Draft202012Validator(schema))
+
+    from ltspice_mcp.lib.reply_fields import silent_fields
+    from ltspice_mcp.tools._base import ALL_KEPT, ALWAYS_PRESENT, registry
+
+    # The registered tools, by the code object of the handler each wraps.
+    tool_of_code = {
+        getattr(rt.handler, "__wrapped__", rt.handler).__code__: rt.definition.name
+        for rt in registry._registered
+    }
+
+    def _replying_tool(frame) -> str | None:
+        """The outermost registered tool on the stack: the one whose reply this is."""
+        tool = None
+        while frame is not None:
+            tool = tool_of_code.get(frame.f_code, tool)
+            frame = frame.f_back
+        return tool
+
+    def _nonfinite_paths(value, path=()):
+        if isinstance(value, float) and not math.isfinite(value):
+            yield path
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                yield from _nonfinite_paths(item, (*path, key))
+        elif isinstance(value, (list, tuple)):
+            for index, item in enumerate(value):
+                yield from _nonfinite_paths(item, (*path, index))
+
+    def _hold_to_reply_rule(sc, data, frame) -> None:
+        tool = _replying_tool(frame)
+        kept = ALL_KEPT if tool is None else ALWAYS_PRESENT[tool]
+        silent = list(silent_fields(sc, kept))
+        if silent:
+            # A null written for a number that is not finite is said in warnings;
+            # looked for only when there is a null to account for.
+            nonfinite = set(_nonfinite_paths(data))
+            silent = [at for at in silent if at not in nonfinite]
+        if silent:
+            named = ", ".join(".".join(str(part) for part in at) for at in silent[:5])
+            raise AssertionError(
+                f"{tool or 'a reply'}: structuredContent carries fields that say nothing "
+                f"({named}{' and more' if len(silent) > 5 else ''}). Leave them out, or "
+                "keep one on the tool's ALWAYS_PRESENT list with the reason."
+            )
+
+    def _dotted(path: tuple) -> str:
+        return ".".join(str(part) for part in path) or "<root>"
+
+    def _hold_findings_to_a_place(sc, frame) -> None:
+        unplaced = next(unplaced_findings(sc), None)
+        if unplaced is not None:
+            path, finding = unplaced
+            raise AssertionError(
+                f"{_replying_tool(frame) or 'a reply'}: the finding at {_dotted(path)} says nowhere "
+                f"where it is ({finding}). Give it a line, coordinates or a part reference."
+            )
+
+    def _hold_cut_lists_to_a_way_on(sc, frame) -> None:
+        stranded = next(cut_without_continuation(sc), None)
+        if stranded is not None:
+            raise AssertionError(
+                f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} says a list was cut "
+                "short and the reply gives no way to read the rest: a cut entry or a cursor "
+                "in its reply item, or a hint beside the flag or the count."
+            )
+        stranded = next(cut_entries_without_a_way_on(sc), None)
+        if stranded is not None:
+            raise AssertionError(
+                f"{_replying_tool(frame) or 'a reply'}: {_dotted(stranded)} leaves entries out "
+                "and the reply gives no way to read them: each such cut entry needs its next "
+                "(or a stored_answer saying why none was kept), and the reply a hint that "
+                "names the page call."
+            )
+
+    page_validators: dict = {}  # tool -> compiled validator of its pages
+
+    def _hold_pages_to_their_tools(sc) -> None:
+        """A page the page call read sits under its entry's ``reply``, in the
+        output schema of the tool whose reply it is: held to that schema."""
+        results = sc.get("results") if isinstance(sc, dict) else None
+        for entry in results if isinstance(results, list) else ():
+            if not (isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry):
+                continue
+            tool = entry["tool"]
+            validator = page_validators.get(tool)
+            if validator is None:
+                validator = page_validators[tool] = jsonschema.Draft202012Validator(
+                    base_mod.page_schema_of(tool)
+                )
+            errors = list(validator.iter_errors(entry["reply"]))
+            if errors:
+                raise AssertionError(
+                    f"{tool}: a page under inspect results[{entry.get('index')}].reply "
+                    "violates its output schema: " + "; ".join(e.message[:300] for e in errors[:3])
+                )
+
+    def _validate(result, data=None) -> None:
+        sc = result.structured_content
+        if sc is None:
+            return
+        # 0=_validate, 1=checked_* wrapper, 2=the wrapper's caller.
+        frame = sys._getframe(2)
+        _hold_to_reply_rule(sc, data, frame)
+        _hold_findings_to_a_place(sc, frame)
+        _hold_cut_lists_to_a_way_on(sc, frame)
+        _hold_pages_to_their_tools(sc)
+        for _ in range(_FRAME_WINDOW):
+            if frame is None:
+                return
+            contract = contracts.get(frame.f_code)
+            if contract is not None:
+                name, validator = contract
+                errors = list(validator.iter_errors(sc))
+                if errors:
+                    raise AssertionError(
+                        f"{name}: structuredContent violates its declared output_schema: "
+                        + "; ".join(e.message for e in errors[:3])
+                    )
+                return
+            frame = frame.f_back
+
+    original_format = base_mod.format_response
+
+    def checked_format_response(data):
+        result = original_format(data)
+        _validate(result, data)
+        return result
+
+    # Handlers bind these helpers at import time (``from _base import
+    # format_response``), so patch the binding in every tool module, not just
+    # the defining module. The module set is the same package-derived set the
+    # contract scan used — deriving it from REGISTERED handlers would silently
+    # drop a module whose handlers declare a contract with
+    # @declare_output_schema but register no tool, or that only builds
+    # responses for a handler elsewhere, leaving its emissions unvalidated.
+    #
+    # Known limitation: only a binding literally named format_response is
+    # patched — an aliased import (``from _base import format_response as
+    # fr``) or a module-local wrapper would escape the check.
+    # tests/test_conformance_hook_armed.py proves the patch chain is live for
+    # the canonical binding; it cannot prove no alias exists. Keep the
+    # canonical name when adding tool modules.
+    name = "format_response"
+    patched = [
+        mod
+        for mod in tool_modules() | {base_mod, tools_pkg}
+        if getattr(mod, name, None) is original_format
+    ]
+    for mod in patched:
+        setattr(mod, name, checked_format_response)
+    yield
+    for mod in patched:
+        setattr(mod, name, original_format)
