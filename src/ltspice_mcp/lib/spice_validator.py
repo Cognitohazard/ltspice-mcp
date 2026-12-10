@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
@@ -798,6 +799,7 @@ def validate_netlist_dangling_nodes(
                     "directive": use.directive,
                     "message": message,
                     "suggestion": suggestion,
+                    "evidence": {"node": use.display},
                 }
             )
     return issues
@@ -1034,7 +1036,10 @@ def _apply_instance_edges(
         if _NON_NODE_CHARS.isdisjoint(a) and _NON_NODE_CHARS.isdisjoint(b):
             dsu.union(fold_name(a), fold_name(b))
     if prefix == "X" and inst.model:
-        nested = subckt_grounds.get(inst.model.lower(), frozenset())
+        # A subcircuit whose body was not read (defined in no file read, or
+        # defined twice where the reader keeps neither) may tie any port to
+        # ground: a net is never flagged on a guess.
+        nested = subckt_grounds.get(inst.model.lower(), _EVERY_PORT)
         if nested is _EVERY_PORT:
             return [fold_name(terminal) for terminal in terminals]
         return [fold_name(terminals[i]) for i in nested if i < len(terminals)]
@@ -1215,8 +1220,67 @@ def _grounded_globals(
     return {g for g in global_nodes if dsu.find(g) == ground_root}
 
 
+#: An include file as a run stages it: its staged path, text and codec.
+IncludeSnapshot = tuple[Path, str, str]
+
+
+@dataclass(frozen=True)
+class _DefinitionsRead:
+    """The cards the bias pass reads: the deck's own (``deck``), and with
+    them every card it reads (``every``): the deck's, then the subcircuit
+    definitions of its staged includes, each kept or set aside by the
+    reader's rule for a name defined twice (:func:`_cards_read`)."""
+
+    deck: list[SpiceCard]
+    every: list[SpiceCard]
+    found: SubcktDefinitions
+
+
+def _definitions_read(
+    cards: list[SpiceCard], reader: SemanticProfile, includes: Iterable[IncludeSnapshot]
+) -> _DefinitionsRead:
+    """The deck's cards and the definitions its staged includes hold.
+
+    Only an include's ``.SUBCKT`` blocks are taken: its other cards belong to
+    no scope of the deck, and no issue is reported inside an include."""
+    included = [
+        card
+        for _path, text, _codec in includes
+        for card in lex(text).cards
+        if card.kind in ("subckt", "ends") or card.scope
+    ]
+    every, found = _cards_read([*cards, *included], reader)
+    own = {id(card) for card in cards}
+    return _DefinitionsRead([card for card in every if id(card) in own], every, found)
+
+
+def subcircuits_not_read(
+    cards: list[SpiceCard],
+    reader: SemanticProfile,
+    includes: Iterable[IncludeSnapshot] = (),
+) -> list[str]:
+    """The subcircuits an instance of the deck calls whose body the bias
+    pass did not read, in the order first called: defined in no file it
+    read (the deck and ``includes``), or defined twice where ``reader``
+    keeps no definition in force. :func:`validate_netlist_bias_topology`
+    takes each as tying every port to ground, so it finds nothing through it.
+    """
+    read = _definitions_read(cards, reader, includes)
+    defined: set[str] = set()
+    for card in read.every:
+        if card.kind == "subckt" and card.name:
+            defined.add(card.name.lower())
+    called: dict[str, str] = {}
+    for _card, inst, _terminals in _iter_instances(read.deck):
+        if inst.ref[:1].upper() == "X" and inst.model:
+            called.setdefault(inst.model.lower(), inst.model)
+    return [name for key, name in called.items() if key not in defined]
+
+
 def validate_netlist_bias_topology(
-    cards: list[SpiceCard], reader: SemanticProfile
+    cards: list[SpiceCard],
+    reader: SemanticProfile,
+    includes: Iterable[IncludeSnapshot] = (),
 ) -> list[dict[str, object]]:
     """Flag nets with no DC path to ground — undefined operating-point bias.
 
@@ -1239,16 +1303,21 @@ def validate_netlist_bias_topology(
     too, and an ``X`` instance inherits ground through any port its subckt
     body ties to node ``0`` internally. ``.asc`` connectivity is invisible
     to this text pass, so the handler runs it on ``.cir``/``.net`` only.
+
+    ``includes`` are the deck's staged include files: the definitions they
+    hold are read as the deck's own. A subcircuit whose body is read nowhere
+    is a sink on every port (:func:`subcircuits_not_read` names them).
     """
-    cards, found = _cards_read(cards, reader)
+    read = _definitions_read(cards, reader, includes)
+    cards, every = read.deck, read.every
     global_nodes = _scan_global_nodes(cards)
     subckt_grounds = _subckt_internal_grounds(
-        cards, global_nodes, reader, (key[1] for key in found.unsettled)
+        every, global_nodes, reader, (key[1] for key in read.found.unsettled)
     )
     # .GLOBAL is name-scoping, not a ground reference: a global is a sink only
     # where it actually reaches node 0 somewhere in the deck. A floating
     # global rail stays a normal node so it can be flagged.
-    grounded_globals = _grounded_globals(cards, global_nodes, subckt_grounds, reader)
+    grounded_globals = _grounded_globals(every, global_nodes, subckt_grounds, reader)
     scope_ports = _scope_ports(cards)
     graphs: dict[tuple[str, ...], _BiasGraph] = {}
 
@@ -1339,7 +1408,11 @@ def _bias_issue(
     where = f" inside .SUBCKT {scope[-1]}" if scope else ""
     rep = min(members, key=lambda k: graph.first_card[k].line_start)
     card = graph.first_card[rep]
-    common: dict[str, object] = {"line": card.line_start, "directive": _card_directive(card)}
+    common: dict[str, object] = {
+        "line": card.line_start,
+        "directive": _card_directive(card),
+        "evidence": {"nodes": sorted(graph.display[k] for k in members)},
+    }
 
     if len(members) == 1:
         key = members[0]

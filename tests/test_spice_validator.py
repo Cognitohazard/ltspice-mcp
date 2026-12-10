@@ -875,3 +875,93 @@ class TestApplyValueRefusesMalformedBodies:
         e1 = next(c for c in cards if c.kind == "instance" and c.name == "E1")
         with pytest.raises(NetlistError):
             apply_value_to_instance(e1, "in 0 20")  # would clobber control nodes
+
+
+#: A deck that defines the subcircuit ``s`` twice: the first definition ties
+#: its port to ground through a resistor, the second only through a capacitor.
+_DEFINED_TWICE = (
+    "* twice\nC1 a 0 1n\nC2 a b 1n\nX1 b s\n"
+    ".subckt s p\nR1 p 0 1k\n.ends\n"
+    ".subckt s p\nC9 p 0 1n\n.ends\n"
+    ".op\n.end\n"
+)
+
+
+def _profile(family: str, program: str | None = None):
+    from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.services import Producer
+
+    return SemanticProfile.of(
+        Producer(family, program, None), "kiltpsa" if family == "ngspice" else None
+    )
+
+
+class TestBiasTopologyReadsOnlyWhatItCan:
+    """A subcircuit body the check did not read may tie any of its ports to
+    ground, so a net reached through it is never called floating; the check
+    names the subcircuits it did not read."""
+
+    def test_definition_kept_by_ngspice_grounds_the_port(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ngspice")
+        assert validate_netlist_bias_topology(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == []
+
+    def test_definition_kept_by_ltspice_xvii_leaves_the_net_floating(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ltspice", "Linear Technology Corporation LTspice XVII")
+        issues = validate_netlist_bias_topology(cards, reader)
+        assert [issue["evidence"] for issue in issues] == [{"nodes": ["a", "b"]}]
+        assert subcircuits_not_read(cards, reader) == []
+
+    @pytest.mark.parametrize(
+        "program",
+        ["LTspice 26.1.1 for Windows", None],
+        ids=["ltspice26_refuses_both", "ltspice_of_no_known_build"],
+    )
+    def test_no_definition_in_force_is_a_sink_and_is_named(self, program):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex(_DEFINED_TWICE).cards
+        reader = _profile("ltspice", program)
+        assert validate_netlist_bias_topology(cards, reader) == []
+        assert subcircuits_not_read(cards, reader) == ["s"]
+
+    def test_a_subcircuit_defined_nowhere_is_a_sink_and_is_named(self):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex("* main\nC1 a 0 1n\nC2 a b 1n\nX1 b mysub\n.op\n.end\n").cards
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER) == ["mysub"]
+
+    def test_a_definition_in_an_include_is_read(self, tmp_path):
+        from ltspice_mcp.lib.spice_validator import subcircuits_not_read
+
+        cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nC2 a b 1n\nX1 b mysub\n.op\n.end\n").cards
+        grounded = ((tmp_path / "sub.lib", ".subckt mysub p\nR1 p 0 1k\n.ends\n", "utf-8"),)
+        assert validate_netlist_bias_topology(cards, LTSPICE_READER, includes=grounded) == []
+        assert subcircuits_not_read(cards, LTSPICE_READER, includes=grounded) == []
+        # The body read decides: one that reaches ground only through a
+        # capacitor leaves the net floating.
+        open_body = ((tmp_path / "sub.lib", ".subckt mysub p\nC9 p 0 1n\n.ends\n", "utf-8"),)
+        issues = validate_netlist_bias_topology(cards, LTSPICE_READER, includes=open_body)
+        assert [issue["line"] for issue in issues] == [3]
+
+
+class TestIssuesNameTheirNodes:
+    def test_a_dangling_node_names_its_node(self):
+        issues = validate_netlist_dangling_nodes(
+            lex("* t\nV1 in 0 1\nR1 in a 1k\n.op\n.end\n").cards, LTSPICE_READER
+        )
+        assert [issue["evidence"] for issue in issues] == [{"node": "a"}]
+
+    def test_a_floating_net_names_its_nodes(self):
+        issues = validate_netlist_bias_topology(
+            lex("* t\nV1 in 0 1\nC1 b 0 1n\nC2 b c 1n\nR2 c d 1k\nR3 d b 1k\n.op\n.end\n").cards,
+            LTSPICE_READER,
+        )
+        assert [issue["evidence"] for issue in issues] == [{"nodes": ["b", "c", "d"]}]
