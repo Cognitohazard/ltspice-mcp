@@ -1005,7 +1005,8 @@ class TestBiasTopologyReadsOnlyWhatItCan:
 
     def test_only_the_include_definitions_the_deck_reaches_are_read(self, tmp_path, monkeypatch):
         """The deck calls top, which calls mid, which leaves the net
-        floating: both are read, two calls from the deck. The library's
+        floating: both are read, two calls from the deck, though mid is
+        defined before the definition that calls it. The library's
         unused definition is never lexed."""
         from ltspice_mcp.lib import spice_validator
         from ltspice_mcp.lib.spice_validator import floating_nets
@@ -1021,8 +1022,8 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         cards = lex("* main\n.include sub.lib\nC1 a 0 1n\nR2 a b 1k\nX1 b top\n.op\n.end\n").cards
         library = (
             ".subckt unused p\nR7 p 0 1k\n.ends\n"
-            ".subckt top p\nX9 p mid\n.ends\n"
             ".subckt mid p\nC9 p 0 1n\n.ends\n"
+            ".subckt top p\nX9 p mid\n.ends\n"
         )
         found = floating_nets(cards, LTSPICE_READER, ((tmp_path / "sub.lib", library, "utf-8"),))
         assert [issue["evidence"] for issue in found.issues] == [{"nodes": ["a", "b"]}]
