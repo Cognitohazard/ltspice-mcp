@@ -1270,8 +1270,10 @@ async def _prepare_circuit(
             source_path,
             sheet,
             staged,
-            deck.semantic_profile or await asyncio.to_thread(stand_in_reader, state, reader),
+            deck.semantic_profile,
             args.suppress,
+            None,
+            reader,
         )
         source.checks = checks.record()
         # A recoverable run records its cards' sources by the hierarchy
@@ -1535,8 +1537,13 @@ def _run_checks(
     reader: SemanticProfile | None,
     suppress: list[str],
     deck_missing: tuple[str, str] | None = None,
+    stands_in_for: Producer | None = None,
 ) -> CircuitChecks:
-    """``circuit_checks.run_checks`` on one circuit of a run. Blocking."""
+    """``circuit_checks.run_checks`` on one circuit of a run, read by
+    ``reader``, or, when there is none, as LTspice stands in for
+    ``stands_in_for`` (``stand_in_reader``). Blocking."""
+    if reader is None and stands_in_for is not None:
+        reader = stand_in_reader(state, stands_in_for)
     return run_checks(
         source=source_path,
         sheet=sheet,

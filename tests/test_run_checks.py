@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 from spicelib.simulators.qspice_simulator import Qspice
+from spicelib.simulators.xyce_simulator import XyceSimulator
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
@@ -523,9 +524,12 @@ async def test_a_block_s_own_sheet_is_stated_not_checked(
 async def test_a_sheet_the_rules_cannot_read_still_has_its_deck_checked(
     config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """A guard: no real bytes are known that the sheet reader refuses
-    (``decode_circuit_bytes`` replaces what it cannot decode, and every line
-    reads as something), so the reader is made to raise. The run then says
+    """A guard, so the reader is made to raise: no real input reaches this
+    branch through a run. ``decode_circuit_bytes`` replaces what it cannot
+    decode, the sheet reader keeps a line it cannot read as a note rather
+    than refusing it, and the run hands it the bytes it already read, so no
+    read can fail there either. Byte order marks, NUL bytes and malformed
+    lines of every sheet keyword were each read without a refusal. The run then says
     the sheet rules did not run, and still checks the export, whose findings
     are placed by the export's line and the card's reference."""
     fake_simulator(monkeypatch)
@@ -641,6 +645,28 @@ async def test_a_qspice_deck_is_checked_as_ltspice_reads_it_and_says_so(
     assert [(row["check"], row["reason"]) for row in checks["not_checked"]] == [
         ("deck_checks", "read_as_ltspice")
     ]
+
+
+async def test_a_stand_in_reader_that_raises_is_stated_and_the_run_goes_on(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A guard: no real input is known that makes finding the reader that
+    stands in for Xyce raise, so it is made to. The run goes on and says the
+    checks of the circuit did not run."""
+    from ltspice_mcp.tools import experiments
+
+    fake_simulator(monkeypatch)
+    state = _state(config, "xyce", XyceSimulator)
+    deck = project_dir / "dangling.cir"
+    deck.write_text(_DANGLING, encoding="utf-8")
+
+    def raises(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("no reader")
+
+    monkeypatch.setattr(experiments, "stand_in_reader", raises)
+    data = await _run(state, deck)
+    assert {row["status"] for row in data["runs"]["items"]} == {"produced"}
+    assert [row["reason"] for row in data["circuit_checks"]["not_checked"]] == ["check_failed"]
 
 
 @pytest.mark.parametrize("raising_call", [1, 2], ids=["circuit_s_deck", "a_case_s_deck"])
