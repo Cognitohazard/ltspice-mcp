@@ -200,9 +200,15 @@ class TestFlagPlacement:
 
     def test_wire_directions_at_point(self) -> None:
         wires = [Wire(100, 100, 100, 140), Wire(100, 100, 160, 100), Wire(500, 500, 520, 500)]
-        assert wire_directions_at(wires, 100, 100) == {"down", "right"}
-        assert wire_directions_at(wires, 100, 140) == {"up"}
-        assert wire_directions_at(wires, 7, 7) == set()
+        assert wire_directions_at(wires, 100, 100) == ({"down", "right"}, False)
+        assert wire_directions_at(wires, 100, 140) == ({"up"}, False)
+        assert wire_directions_at(wires, 7, 7) == (set(), False)
+
+    def test_a_diagonal_wire_at_the_point_is_told(self) -> None:
+        """At its end or through its middle, on the axis it runs closer to."""
+        wires = [Wire(0, 0, 96, 64)]
+        assert wire_directions_at(wires, 0, 0) == ({"right"}, True)
+        assert wire_directions_at(wires, 48, 32) == ({"left", "right"}, True)
 
     @pytest.mark.parametrize(
         ("wire_side", "orientation", "vertical"),
@@ -217,7 +223,7 @@ class TestFlagPlacement:
         self, wire_side: str, orientation: str, vertical: bool
     ) -> None:
         for is_ground in (True, False):
-            assert resolve_flag_placement(is_ground, {wire_side}) == (orientation, vertical)
+            assert resolve_flag_placement(is_ground, {wire_side}) == (orientation, vertical, True)
 
     @pytest.mark.parametrize(
         ("rotation", "on_a", "on_b"),
@@ -307,36 +313,53 @@ class TestFlagPlacement:
         assert [f.orientation for f in scene.flags] == ["left", "up"]
 
     def test_no_wire_uses_resting_orientation(self) -> None:
-        assert resolve_flag_placement(True, set()) == ("down", False)
-        assert resolve_flag_placement(False, set()) == ("up", False)
+        assert resolve_flag_placement(True, set()) == ("down", False, True)
+        assert resolve_flag_placement(False, set()) == ("up", False, True)
 
-    def test_junction_picks_a_side_no_wire_occupies(self) -> None:
-        # Documented fallback, not a verified rule. The reference schematic's
-        # single corner sample (wire from W meeting one running S) drew text above,
-        # which "first free side" reproduces for a label.
-        assert resolve_flag_placement(False, {"left", "down"}) == ("up", False)
-        # A ground at that same corner cannot rest downward without sitting on
-        # the wire, so it takes the next free side.
-        assert resolve_flag_placement(True, {"left", "down"}) == ("up", False)
+    @pytest.mark.parametrize(
+        ("occupied", "placement"),
+        [
+            # Both builds: centred above the middle of a level wire and at a
+            # corner of wires below and to either side
+            # (draw/label_mid_span_and_corner, draw/suite_two_stage_opamp_drawn).
+            ({"left", "right"}, ("up", False, True)),
+            ({"down", "right"}, ("up", False, True)),
+            ({"down", "left"}, ("up", False, True)),
+            # Turned along the middle of an upright wire, on its left
+            # (draw/label_mid_span_and_corner, 'mid_upright').
+            ({"up", "down"}, ("left", True, True)),
+            # Centred below a corner of wires to its left and above
+            # (draw/suite_nmos4_mirrored, 'SRC').
+            ({"left", "up"}, ("down", False, True)),
+            # Not recorded: drawn on the first free side of its resting order.
+            ({"right", "up"}, ("left", False, False)),
+            ({"left", "right", "down"}, ("up", False, False)),
+            ({"left", "right", "up", "down"}, ("up", False, False)),
+        ],
+    )
+    def test_a_labels_place_at_a_junction_is_the_recorded_one_or_not_recorded(
+        self, occupied: set[str], placement: tuple[str, bool, bool]
+    ) -> None:
+        assert resolve_flag_placement(False, occupied) == placement
 
-    def test_flag_mid_vertical_wire_does_not_draw_along_the_wire(self) -> None:
-        # Both vertical sides are occupied, so neither glyph may point up/down.
-        assert resolve_flag_placement(True, {"up", "down"}) == ("left", False)
-        assert resolve_flag_placement(False, {"up", "down"}) == ("right", False)
+    def test_a_flag_on_a_diagonal_wire_is_not_recorded_and_keeps_its_place(self) -> None:
+        # Drawn away from the wire, as before any recording placed it.
+        assert resolve_flag_placement(False, {"right"}, diagonal=True) == ("left", False, False)
+        assert resolve_flag_placement(True, {"down"}, diagonal=True) == ("up", True, False)
 
-    def test_flag_mid_horizontal_wire_keeps_its_resting_side(self) -> None:
-        # Nothing occupies the vertical axis, so the resting side is still free.
-        assert resolve_flag_placement(True, {"left", "right"}) == ("down", False)
-        assert resolve_flag_placement(False, {"left", "right"}) == ("up", False)
+    def test_a_ground_where_two_wires_meet_is_not_recorded(self) -> None:
+        # Drawn off the wires, on the first free side of its resting order.
+        assert resolve_flag_placement(True, {"left", "down"}) == ("up", False, False)
+        assert resolve_flag_placement(True, {"left", "right"}) == ("down", False, False)
 
     def test_wire_directions_include_a_span_the_point_lies_inside(self) -> None:
         # A flag dropped mid-span has wire on both sides of it.
         horizontal = [Wire(100, 100, 200, 100)]
-        assert wire_directions_at(horizontal, 150, 100) == {"left", "right"}
+        assert wire_directions_at(horizontal, 150, 100) == ({"left", "right"}, False)
         vertical = [Wire(100, 100, 100, 200)]
-        assert wire_directions_at(vertical, 100, 150) == {"up", "down"}
+        assert wire_directions_at(vertical, 100, 150) == ({"up", "down"}, False)
         # Endpoints still claim only the one direction they run off in.
-        assert wire_directions_at(horizontal, 100, 100) == {"right"}
+        assert wire_directions_at(horizontal, 100, 100) == ({"right"}, False)
 
     @pytest.mark.parametrize(
         ("orientation", "expected"),
@@ -377,6 +400,15 @@ class TestFlagPlacement:
             assert box.x1 < 100 < box.x2
         else:
             assert box.y1 < 108 < box.y2
+
+    def test_a_label_mid_upright_wire_is_turned_and_centred_on_the_wires_left(self) -> None:
+        flag = NetFlag(
+            100, 108, "OUT", is_ground=False, orientation="left", text_vertical=True
+        )
+        assert flag_label_layout(flag).rotation == -90
+        box = flag_label_bbox(flag)
+        assert box.x2 == 100 and box.y1 < 108 < box.y2
+        assert box.y1 + box.y2 == pytest.approx(2 * 108, abs=1)
 
     def test_label_without_a_wire_sits_above_or_below_its_point(self) -> None:
         # The junction fallbacks: text centred over the point, above or below it.

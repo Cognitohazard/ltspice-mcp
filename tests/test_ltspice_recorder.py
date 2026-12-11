@@ -428,7 +428,7 @@ class TestCommittedRecordings:
             case.case_id
             for case in CASES.cases
             if (not case.builds or generation in case.builds or build in case.builds)
-            and not CASES.behaviours[case.behaviour].pending
+            and not CASES.pending(case)
         }
         assert set(manifest["cases"]) == expected
 
@@ -446,6 +446,12 @@ class TestCommittedRecordings:
         )
         expected = {case.behaviour for case in CASES.cases} - still_pending
         assert recorded == expected
+        # A case pending on its own comes out the same way once recorded.
+        pending_cases = {case.case_id for case in CASES.cases if case.pending}
+        cases = set(load_manifest(FIXTURES / build)["cases"])
+        assert not cases & pending_cases, (
+            f"recorded on {build}, so remove `pending` from: {sorted(cases & pending_cases)}"
+        )
 
     def test_every_recorded_file_is_present_and_unchanged(self, build: str):
         directory = FIXTURES / build

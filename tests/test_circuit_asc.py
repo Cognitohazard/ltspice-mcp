@@ -1119,23 +1119,29 @@ class TestMirroredQuarterTurnsMatchLTspice:
         self, asc_state: SessionState, sheet: Path
     ):
         """Nothing floats or dangles. The layout scan finds only each part's
-        NMOS, the value its symbol gives, drawn across a wire, as both builds
-        draw it (``draw/suite_nmos4_mirrored``)."""
+        NMOS, the value its symbol gives, drawn across a wire, and M1's drawn
+        across the label SRC, which both builds centre below its corner, as
+        both draw them (``draw/suite_nmos4_mirrored``)."""
         data = await run_verify_circuit(
             asc_state, path=str(sheet), checks=["symbols", "layout"], render=False
         )
         assert data["checks_run"] == ["symbols", "layout"]
         assert [(f["rule_id"], f["subject"]) for f in data["findings"]] == [
             ("attribute_text_overlap", "M1"),
+            ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M2"),
         ]
+        assert data["findings"][1]["evidence"]["detail"] == (
+            "M1's text 'NMOS' at (216,120) is drawn across the text 'SRC' at (240,144)"
+        )
 
     async def test_post_op_warnings_find_no_floating_pin(
         self, asc_state: SessionState, sheet: Path
     ):
-        """As above: only the two values drawn across a wire."""
+        """As above: only the two values drawn across a wire, and M1's across SRC."""
         rows = structured_warnings(load_editor(asc_state, sheet))
         assert [(row["kind"], row["ref"]) for row in rows] == [
+            ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M2"),
         ]

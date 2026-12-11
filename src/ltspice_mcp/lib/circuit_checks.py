@@ -32,7 +32,7 @@ from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
-from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView
+from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared
 from ltspice_mcp.lib.sheet_findings import (
     findings as _sheet_rules,  # noqa: TID251 - this module is the one reader of the sheet rules
 )
@@ -276,10 +276,17 @@ def check_findings(
 
 @dataclass(frozen=True)
 class SheetCheck:
-    """A sheet as the rules read it, and what they found of it."""
+    """A sheet as the rules read it, and what they found of it.
+
+    ``not_compared`` says what the drawing rules that ran compared nothing
+    with, because no recording shows where LTspice draws it
+    (``sheet_findings.not_compared``).
+    """
 
     scene: Scene
+    view: SheetView
     findings: list[Finding]
+    not_compared: list[str] = field(default_factory=list)
 
 
 def sheet_findings_of(
@@ -300,8 +307,11 @@ def sheet_findings_of(
         if isinstance(data, str)
         else build_scene(path, resolver, data)
     )
+    view = sheet_view(scene)
     # No rule asked for (a render alone) reads nothing of the sheet.
-    return SheetCheck(scene, _sheet_rules(sheet_view(scene), rules) if rules != set() else [])
+    if rules == set():
+        return SheetCheck(scene, view, [])
+    return SheetCheck(scene, view, _sheet_rules(view, rules), not_compared(view, rules))
 
 
 # ---------------------------------------------------------------------------
@@ -845,7 +855,7 @@ def run_checks(
                 )
             )
         else:
-            view, found = sheet_view(read.scene), read.findings
+            view, found = read.view, read.findings
             checks.findings.extend(
                 sheet_finding(one, source)
                 for one in found

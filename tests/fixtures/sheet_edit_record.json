@@ -445,6 +445,15 @@
    "tests/test_recorded_ltspice_schematics.py::test_the_pin_legend_names_each_net_as_ltspice_exports_it[ltspice26-connectivity/same_instance_inline_vertex]"
   ]
  },
+ "15988ec93d5c1659": {
+  "answer": {
+   "reply": "3c32c41beb6d8d54",
+   "sheet": "d73a389ffc98b475"
+  },
+  "tests": [
+   "tests/test_label_text_placement.py::test_an_edit_says_it_placed_an_unrecorded_label_once"
+  ]
+ },
  "15ca9ef6c95c1380": {
   "answer": {
    "reply": "7ea469040d594917",
@@ -764,6 +773,15 @@
    "tests/test_inspect_tools.py::TestASheetReadOncePerCall::test_every_query_of_a_call_on_one_sheet_reads_it_once"
   ]
  },
+ "22339f518a09c752": {
+  "answer": {
+   "reply": "0876879e7835b6e3",
+   "sheet": "42ea5eb63137b001"
+  },
+  "tests": [
+   "tests/test_label_text_placement.py::test_the_python_api_says_the_same"
+  ]
+ },
  "2343c1e51b000b2b": {
   "answer": {
    "reply": "bfe40c3079543607",
@@ -1024,6 +1042,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_dry_run_with_a_failed_op_says_it_compared_nothing"
+  ]
+ },
+ "2ff9fc934a9bcc2a": {
+  "answer": {
+   "reply": "ad1efaf82fea76a4",
+   "sheet": "ba0a768b4d0ca633"
+  },
+  "tests": [
+   "tests/test_label_text_placement.py::test_an_edit_says_it_placed_an_unrecorded_label_once"
   ]
  },
  "309ca094e35e27bb": {
@@ -4237,7 +4264,7 @@
  },
  "d56edc0475b093ef": {
   "answer": {
-   "reply": "34bcb91ff2775456",
+   "reply": "84967f94b053143d",
    "sheet": "2fd4f6977eb9f79a"
   },
   "tests": [
