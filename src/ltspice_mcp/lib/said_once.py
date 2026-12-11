@@ -2,9 +2,9 @@
 
 A standing note describes a job or the request that made it and reads the same
 on every reply about that job: a micro sign folded at staging, a run whose
-ngspice mode could not be checked, results left in the job folder, the
-request's lint findings, its source block, and the route to the
-``measurements`` recipe. A caller that waits on a job sees each one on every
+ngspice mode could not be checked, results left in the job folder, a build
+other than the circuit's last job's, the request's lint findings, its source
+block, and the route to the ``measurements`` recipe. A caller that waits on a job sees each one on every
 reply, so after the first time it is sent as its code and how many replies
 carried it before (``said_before``).
 
@@ -59,6 +59,7 @@ SHORTENS: Final[Mapping[Delivery, bool]] = {
 #: between replies about it.
 STANDING_CODES: Final = frozenset(
     {
+        "build_differs_from_last_job",
         "micro_sign_folded",
         "ngspice_mode_unverified",
         "results_not_beside_sheet",

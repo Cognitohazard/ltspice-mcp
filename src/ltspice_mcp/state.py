@@ -341,7 +341,7 @@ class SessionState:
         from ltspice_mcp.lib.simulator_build import executable_path
 
         diagnostics = diagnostics if diagnostics is not None else []
-        default = select_default_simulator(available, config, diagnostics)
+        default = select_default_simulator(available, config, diagnostics, named=named)
         registry = JobRegistry(
             persist_enabled=config.persist_jobs,
             working_dir=config.working_dir,

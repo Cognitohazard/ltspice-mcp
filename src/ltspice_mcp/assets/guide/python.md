@@ -317,4 +317,13 @@ and select it per run with `execution={"simulator": "ltspice:xvii"}`. The plain
 family name still runs the default build. `inspect(queries=[{"kind": "capabilities"}])` lists
 the named builds under `named_executables`. Each job records the executable
 that ran it, and its replies name the simulator as `simulator`, the selector
-to pass back to run the same build.
+to pass back to run the same build. `[simulator] default` takes a family, not
+a named build; `[simulator] path` sets which build the family's name runs.
+
+A run that names no build, or only a family, carries the observation
+`build_differs_from_last_job` when the last job in this working directory's
+store on one of its circuits ran another build, naming both. It does not see a
+baseline run on another file of the circuit (a sheet's exported deck, a copy),
+in another working directory or outside this server, nor a sheet export by
+`edit_schematic` or `verify_circuit`, nor a change of build behind one
+selector when the earlier job's record holds no executable identity.

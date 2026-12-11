@@ -1020,6 +1020,7 @@ def generate_default_config(path: Path) -> None:
 
     sim = table()
     sim.add(comment("Preferred simulator: ltspice, ngspice, qspice, xyce"))
+    sim.add(comment("A family, not a named build: path below sets the build it runs"))
     sim.add(comment("Unset: auto-detect, preferring LTspice when it is found"))
     _shown_default(sim, "simulator", example="ltspice")
     sim.add(nl())

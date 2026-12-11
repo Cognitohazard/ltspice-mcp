@@ -371,6 +371,9 @@ class Case:
     so a case can ask what a relative path in a deck is relative to: the
     deck's folder or the folder the build was started in. By default the
     build starts in the deck's folder.
+
+    ``pending`` says why a case of a recorded behaviour has no recording yet
+    and how to make it, as a behaviour's does (:class:`Behaviour`).
     """
 
     case_id: str
@@ -390,6 +393,7 @@ class Case:
     plot: str = ""
     steps: tuple[tuple[str, str], ...] = ()
     cwd: str = ""
+    pending: str = ""
 
     @property
     def copies(self) -> dict[str, str]:
@@ -475,6 +479,10 @@ class CaseFile:
     def of(self, behaviour: str) -> tuple[Case, ...]:
         return tuple(case for case in self.cases if case.behaviour == behaviour)
 
+    def pending(self, case: Case) -> str:
+        """Why ``case`` has no recording yet, its own or its behaviour's, or ""."""
+        return case.pending or self.behaviours[case.behaviour].pending
+
 
 def _kind_of(source: str) -> str:
     return "netlist" if source.endswith(".asc") else "run"
@@ -526,6 +534,7 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
                 plot=entry.get("plot", ""),
                 steps=tuple(_step(entry["id"], step) for step in entry.get("steps", ())),
                 cwd=entry.get("cwd", ""),
+                pending=entry.get("pending", ""),
             )
         )
     seen: set[str] = set()

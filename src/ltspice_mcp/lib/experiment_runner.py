@@ -6,6 +6,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import functools
 import hashlib
 import json
@@ -558,6 +559,10 @@ class ExperimentRunRequest:
     #: (``sheet_results.place_job_beside_sheets``). Never set on a recoverable
     #: request, whose resumed runs would finish without it.
     results_beside_sheet: bool = False
+    #: Job-level observations the submission found before the request gate
+    #: (``job_simulator.build_change``), which a new job starts with. A replay
+    #: returns the recorded job and drops them.
+    observations: tuple[dict[str, Any], ...] = ()
 
 
 def effective_run_timeout(
@@ -798,6 +803,7 @@ class ExperimentRunner(RunnerBase):
             # reconstructs them from here.
             output_folder=run_dir_in(self.output_folder, job_id),
             failures=failures,
+            observations=[copy.deepcopy(note) for note in request.observations],
             analysis=analysis,
         )
 

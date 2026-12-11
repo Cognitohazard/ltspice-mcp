@@ -691,7 +691,9 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Measured 17,943.
     # Reset to the measured size when the old ways of reading on were removed
     # (was 17943): 17783.
-    "run_experiments": 17783,
+    # Raised by about 80 characters for execution.simulator saying what a run
+    # without it uses and which setting sets that build. Measured 17,862.
+    "run_experiments": 17862,
     # Five actions, each advertised as its own branch: one flat property list
     # could not say which action takes which field, so it said nothing and the
     # server decided after the fact. Stating it costs roughly 2.3 KB more.

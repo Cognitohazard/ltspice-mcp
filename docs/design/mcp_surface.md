@@ -861,7 +861,33 @@ the session's tables: no reply reads or hashes an executable to decide them,
 and `provenance` carries `simulator_executable` for a caller that needs the
 exact build. `inspect(queries=[{"kind": "capabilities"}])` gives `default_simulator` as a
 selector too, beside `simulators` (keyed by family) and `named_executables`
-(keyed by selector). Each build has its own limit on concurrent runs, so each gets the
+(keyed by selector).
+
+`[simulator] default` takes a family, not a named build: a request without
+`execution.simulator` runs the family's own executable, which `[simulator]
+path` sets. A selector there names its own family (`simulator.default_family`,
+which both the `[simulator] path` override and the choice of the default
+read): `[simulator] path` applies to that family, the default stays on it, and
+a startup diagnostic says how to pin the build with `[simulator] path`. The LTspice that serves a request naming none (a run's sheet export on
+another family, the exports of `edit_schematic` and `verify_circuit`) is one
+answer, `services.request_ltspice`.
+
+A run whose request names no build, or only a family, carries the job-level
+observation `build_differs_from_last_job` (kind `provenance`) when, for a
+circuit of the request, the last job in this working directory's store that
+ran it (its index entry with the latest `created_at`, read as a datetime, whose
+record loads) ran another build. Builds are compared by recorded executable
+identity (`same_executable`), or by selector where either record holds none
+(`evidence.circuits[].compared` is `"executable"` or `"selector"`). The
+evidence names this job's selector and executable, and per circuit the earlier
+job, its selector, executable and the distinct `simulator_version` values its
+runs reported. The detail ends with the `execution.simulator` value that runs
+the earlier build when every earlier job ran one selector, other than this
+job's, that the session offers. A request that names a build by selector, a
+resumed attempt and a replay carry none of their own. It does not cover a
+baseline on another file of the circuit, in another store or outside this
+server, a sheet export, or equal selectors on a record without an executable
+identity. Each build has its own limit on concurrent runs, so each gets the
 full `[simulation] max_parallel` (`limits.max_parallel_sims` in
 `inspect(queries=[{"kind": "capabilities"}])`), as each family does. A named LTspice build
 exports a `.asc` with its own executable, and with a sandbox set, a deck run
@@ -1550,8 +1576,8 @@ one run row exceed the target, the reply goes out over it with one
 run rows, each to at least one entry, and read on with the page call.
 
 **Standing notes, said once.** Some notes describe the job or the request and
-read the same on every reply about it: the `micro_sign_folded`,
-`ngspice_mode_unverified`, `results_not_beside_sheet` and
+read the same on every reply about it: the `build_differs_from_last_job`,
+`micro_sign_folded`, `ngspice_mode_unverified`, `results_not_beside_sheet` and
 `value_read_otherwise` observations, each
 `lint` entry and `source` entry, and the hint's route to the `measurements`
 recipe (when a row names a `.meas` that gave no value, or, on a terminal
@@ -2727,8 +2753,19 @@ its point and an apex 18 units away, turned as LTspice turns it. The render
 draws the same triangle.
 `sheet_text_overlap` reports a comment, directive or net label drawn across
 another, by the same estimate and slack; texts at one anchor are
-`stacked_directive`'s. The layout check states in `observations` what its scan
-compares. No op moves a part's text apart from the part, so the remedy is to
+`stacked_directive`'s. A net label's text is laid out where both LTspice
+builds draw it: across a wire's end, turned along an upright one, centred
+above a level wire's middle and above a corner of wires below it, turned and
+centred on the left of an upright wire's middle, and centred below a corner of
+wires to its left and above. Where no recording shows where LTspice draws a
+label or a ground (a corner of wires to its right and above, three or four
+wires meeting, a diagonal wire, or a ground where two or more wires meet), the
+overlap rules compare nothing with it, and the layout check names each such
+flag, its place and the wires there in one line of `observations`;
+`edit_schematic` says the same of a flag its batch placed or moved. A flag
+named GND is drawn by both builds as a ground with no text, so
+no text of it is compared. The layout check states in `observations` what its
+scan compares. No op moves a part's text apart from the part, so the remedy is to
 move the part or the item its text crosses. `wire_through_symbol` and `text_in_symbol_body` likewise test
 what a part draws, not its box, so a wire or a text anchor in the empty corner
 beside an amplifier's triangle is not in the part.

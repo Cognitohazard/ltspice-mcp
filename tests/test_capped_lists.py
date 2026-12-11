@@ -116,6 +116,10 @@ _ALLOWED: dict[str, str] = {
         "known exception: cuts a reference entry's fields at _MAX_FIELDS with no "
         "total or route; no branch is near the cap today"
     ),
+    "lib/job_simulator.py:build_change": (
+        "an observation's detail names three circuits, ending in 'and N more circuits "
+        "(evidence.circuits)'; its evidence lists every one"
+    ),
     "lib/deck_prep.py:stage_sheet": "bounds the files staged for an export, not a reply list",
     "lib/result_cache.py:snapshot": (
         "bounds the cached identities one parser request names, so the worker may "

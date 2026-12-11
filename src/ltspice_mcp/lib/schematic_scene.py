@@ -39,7 +39,7 @@ from ltspice_mcp.lib.sheet import (
     read_sheet,
     read_sheet_text,
 )
-from ltspice_mcp.lib.sheet_findings import Part, SheetView, label_connects
+from ltspice_mcp.lib.sheet_findings import Part, SheetView, UnplacedLabel, label_connects
 from ltspice_mcp.lib.symbol_file import SymbolArc
 from ltspice_mcp.lib.symbol_geometry import (
     _apply_rotation,  # pyright: ignore[reportPrivateUsage]  # shared rotation/mirror transform
@@ -187,21 +187,28 @@ def decode_text_lines(raw: str) -> list[str]:
 # for both flag kinds.
 _GLYPH_AWAY_FROM = {"up": "down", "down": "up", "left": "right", "right": "left"}
 
-# Resting order used when the wire geometry does not determine a side. The first
+# Resting order used when no recorded configuration decides a side. The first
 # entry is the verified no-wire placement for that flag kind.
 _GROUND_PREFERENCE = ("down", "up", "left", "right")
 _LABEL_PREFERENCE = ("up", "right", "left", "down")
 
+#: The order :class:`NetFlag.occupied` lists the sides a point's wires take in.
+SIDES = ("left", "right", "up", "down")
 
-def wire_directions_at(wires: Sequence[Wire], x: int, y: int) -> set[str]:
-    """Directions in which a wire extends *away* from the point ``(x, y)``.
+
+def wire_directions_at(wires: Sequence[Wire], x: int, y: int) -> tuple[set[str], bool]:
+    """Directions in which a wire extends *away* from the point ``(x, y)``, and
+    whether any wire there runs diagonally.
 
     A wire ending on the point claims the one direction it runs off in. A wire
     passing *through* the point claims both directions of its axis: a flag
     dropped mid-span has wire on either side of it, and a glyph drawn along
-    that axis would sit on top of the wire.
+    that axis would sit on top of the wire. A diagonal wire claims the axis it
+    runs closer to, and is reported as diagonal, since no recording shows
+    where LTspice draws a flag on one.
     """
     out: set[str] = set()
+    diagonal = False
     point = (x, y)
     for w in wires:
         a, b = (w.x1, w.y1), (w.x2, w.y2)
@@ -211,6 +218,7 @@ def wire_directions_at(wires: Sequence[Wire], x: int, y: int) -> set[str]:
             dx, dy = a[0] - b[0], a[1] - b[1]
         elif point_on_segment(point, a, b):
             # Strictly interior to the segment: both ways along its axis.
+            diagonal = diagonal or (a[0] != b[0] and a[1] != b[1])
             if abs(b[0] - a[0]) >= abs(b[1] - a[1]):
                 out.update(("left", "right"))
             else:
@@ -220,11 +228,12 @@ def wire_directions_at(wires: Sequence[Wire], x: int, y: int) -> set[str]:
             continue
         if dx == 0 and dy == 0:
             continue
+        diagonal = diagonal or (dx != 0 and dy != 0)
         if abs(dx) >= abs(dy):
             out.add("right" if dx > 0 else "left")
         else:
             out.add("down" if dy > 0 else "up")
-    return out
+    return out, diagonal
 
 
 def _outward_at(symbols: Sequence[PlacedSymbol], x: int, y: int) -> set[str]:
@@ -249,52 +258,92 @@ def _outward_at(symbols: Sequence[PlacedSymbol], x: int, y: int) -> set[str]:
     return {_GLYPH_AWAY_FROM[sides[0]]}
 
 
-def resolve_flag_placement(
-    is_ground: bool, occupied: Sequence[str] | set[str]
-) -> tuple[str, bool]:
-    """Return ``(orientation, text_vertical)`` for a flag.
+class FlagPlacement(NamedTuple):
+    """Where a flag's glyph goes: the side it extends toward, whether a net
+    label's text is turned a quarter to run along an upright wire, and whether
+    a recording of both builds establishes that placement."""
 
-    ``orientation`` is the side the glyph extends toward — the ground triangle's
-    apex, or the side a net label's text sits on. ``text_vertical`` is True when
-    a net label's text is rotated a quarter turn to run along the wire axis.
+    orientation: str
+    text_vertical: bool
+    recorded: bool
+
+
+#: Where both builds draw a net label's text, by the sides its point's wires
+#: occupy (with no wire, the side opposite the one the part whose pin it is on
+#: faces out on): the side the text lies on, and whether it is turned.
+_LABEL_PLACEMENTS: dict[frozenset[str], tuple[str, bool]] = {
+    # No wire and no part's pin facing a side: centred above
+    # (draw/suite_*, the labels on no pin).
+    frozenset(): ("up", False),
+    # One side: the text continues away from the wire, turned on an upright
+    # one (draw/gnd_and_zero_flags, draw/suite_nmos4_mirrored, and on a pin
+    # with no wire, draw/suite_*).
+    frozenset({"down"}): ("up", True),
+    frozenset({"up"}): ("down", True),
+    frozenset({"right"}): ("left", False),  # draw/suite_two_stage_opamp_drawn 'bias'
+    # Recorded on a pin (draw/suite_*); the wire case is pending
+    # (draw/label_junctions).
+    frozenset({"left"}): ("right", False),
+    # The middle of a level wire: centred above (draw/label_mid_span_and_corner,
+    # 'mid_level').
+    frozenset({"left", "right"}): ("up", False),
+    # The middle of an upright wire: turned, centred on the point, on the
+    # wire's left (draw/label_mid_span_and_corner, 'mid_upright').
+    frozenset({"up", "down"}): ("left", True),
+    # A corner of wires below and to the right, or below and to the left:
+    # centred above (draw/label_mid_span_and_corner 'corner',
+    # draw/suite_nmos4_mirrored at (432,32), draw/suite_two_stage_opamp_drawn
+    # at (320,64) and 'out' at (736,272)).
+    frozenset({"down", "right"}): ("up", False),
+    frozenset({"down", "left"}): ("up", False),
+    # A corner of wires to the left and above: centred below
+    # (draw/suite_nmos4_mirrored, 'SRC' at (240,144)).
+    frozenset({"left", "up"}): ("down", False),
+}
+
+
+def resolve_flag_placement(
+    is_ground: bool, occupied: Sequence[str] | set[str], diagonal: bool = False
+) -> FlagPlacement:
+    """Where a flag's glyph goes, and whether a recording establishes it.
+
+    ``orientation`` is the side the glyph extends toward: the ground
+    triangle's apex, or the side a net label's text sits on. ``text_vertical``
+    is True when a net label's text is turned a quarter to read bottom to top.
     ``occupied`` is the sides a wire runs off the point in, or, on a part's pin
     with no wire, the side opposite the one the part faces out on
-    (``_outward_at``).
+    (``_outward_at``); ``diagonal`` says a wire at the point runs diagonally.
 
-    With one side occupied the glyph continues away from it, and a net label
-    on a vertical run has its text rotated to read bottom-to-top while one on a
-    horizontal run stays horizontal: checked against a screenshot of the
-    reference schematic for a single wire, and against both builds' drawings
-    for a pin with no wire (``draw/suite_*``).
+    A net label's place is read from ``_LABEL_PLACEMENTS``, whose rows each
+    name the recording of both builds that establishes them. A ground with no
+    wire rests below its point (draw/ground_flags), and with one wire or a
+    part's pin continues away from it (draw/ground_flags, draw/suite_*).
 
-    Two cases are **not** established, and are documented fallbacks:
-
-    * More than one side occupied — a corner, or a flag dropped mid-span. The
-      code takes the first side nothing occupies, in resting-first order. Of
-      two corner samples, it matches one (a wire from the west meeting one
-      running south: a label above the point) and not the other (wires to the
-      left and up: LTspice centres the label below, and this gives the right,
-      ``CORNER_LABEL_DRAWN_BELOW_BY_LTSPICE_AND_TO_THE_RIGHT_BY_THE_SCENE`` in
-      ``tests/test_recorded_ltspice_drawing.py``). The scan can also give a
-      *ground* at a corner "up" rather than its usual "down", which no sample
-      covers.
-    * The rotated text read bottom-to-top in every vertical sample, so that is
-      implemented unconditionally; whether LTspice ever flips the reading
-      direction by side is untested.
+    Every other configuration is not recorded: a label at a corner of wires to
+    its right and above, a label or a ground where three or four sides are
+    occupied, a ground where two are, and a flag on a diagonal wire
+    (draw/label_junctions is the input that would record them). There the
+    flag is drawn on the first side no wire occupies, in its resting order,
+    and ``recorded`` is False, so no check compares what it draws.
     """
-    dirs = set(occupied)
+    dirs = frozenset(occupied)
+    if not diagonal:
+        if is_ground and len(dirs) == 1:
+            (wire_side,) = dirs
+            return FlagPlacement(_GLYPH_AWAY_FROM[wire_side], wire_side in ("up", "down"), True)
+        if is_ground and not dirs:
+            return FlagPlacement(_GROUND_PREFERENCE[0], False, True)
+        if not is_ground and dirs in _LABEL_PLACEMENTS:
+            return FlagPlacement(*_LABEL_PLACEMENTS[dirs], True)
+    # Not recorded: drawn where it was before any recording placed it. Off a
+    # single wire, away from it; otherwise on the first side no wire occupies,
+    # starting from the resting orientation, which keeps the glyph off the wire.
     if len(dirs) == 1:
-        wire_side = next(iter(dirs))
-        return _GLYPH_AWAY_FROM[wire_side], wire_side in ("up", "down")
-    # No wire, or an ambiguous junction (a corner, or a flag mid-span). Take the
-    # first side that no wire occupies, starting from the resting orientation —
-    # with nothing attached that yields the verified wireless placement, and at a
-    # junction it at least keeps the glyph off the wire.
+        (wire_side,) = dirs
+        return FlagPlacement(_GLYPH_AWAY_FROM[wire_side], wire_side in ("up", "down"), False)
     preference = _GROUND_PREFERENCE if is_ground else _LABEL_PREFERENCE
-    for side in preference:
-        if side not in dirs:
-            return side, False
-    return preference[0], False
+    side = next((side for side in preference if side not in dirs), preference[0])
+    return FlagPlacement(side, False, False)
 
 
 def ground_polygon(flag: NetFlag) -> tuple[tuple[int, int], ...]:
@@ -403,7 +452,8 @@ def text_extent(x: int, y: int, lines: Sequence[str], size: int, layout: TextLay
 
 #: The justification that puts a net label's text on the side of its point
 #: given by ``(orientation, text_vertical)``: a label's text starts or ends at
-#: the point, across a wire's line.
+#: the point, across a wire's line, except in the middle of an upright wire,
+#: where it lies along the wire, centred on the point.
 _FLAG_JUSTIFICATIONS = {
     ("right", False): "Left",
     ("left", False): "Right",
@@ -411,6 +461,9 @@ _FLAG_JUSTIFICATIONS = {
     ("down", False): "Top",
     ("up", True): "VLeft",
     ("down", True): "VRight",
+    # Turned and centred on its point, on the wire's left: the middle of an
+    # upright wire.
+    ("left", True): "VBottom",
 }
 
 
@@ -419,8 +472,9 @@ def flag_label_layout(flag: NetFlag) -> TextLayout:
 
     A label on a vertical wire has its text turned to read bottom to top (see
     :func:`resolve_flag_placement`). LTspice starts or ends the text at the
-    point, centred across the wire; with no wire and no part's pin to run
-    along, the text sits centred above or below the point.
+    point, centred across the wire; in the middle of an upright wire it lies
+    along the wire on its left, centred on the point; with no wire and no
+    part's pin to run along, the text sits centred above or below the point.
     """
     align = _FLAG_JUSTIFICATIONS.get((flag.orientation, flag.text_vertical), "Left")
     layout = text_layout(align, FLAG_LABEL_SIZE)
@@ -566,6 +620,11 @@ class Wire:
     y2: int
 
 
+#: A flag of this name is drawn by both builds as a ground triangle with no
+#: text (draw/gnd_and_zero_flags), so the checks compare no text of it.
+GND_DRAWN_AS_GROUND = "GND"
+
+
 @dataclass(frozen=True)
 class NetFlag:
     x: int
@@ -584,6 +643,12 @@ class NetFlag:
     unconnected: bool = False
     # A hierarchical port: the flag carries an ``IOPIN`` direction.
     port: bool = False
+    # Whether a recording of both builds establishes where the glyph goes
+    # (:func:`resolve_flag_placement`); when not, no check compares it.
+    placement_recorded: bool = True
+    # The sides the point's wires take, in ``SIDES`` order, then "diagonal"
+    # when one of them runs diagonally.
+    occupied: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -670,13 +735,25 @@ class Scene:
             merged = b if merged is None else merged.union(b)
         return merged
 
-    def sheet_text_extents(self) -> tuple[tuple[int, int, str, BBox], ...]:
+    def sheet_text_extents(
+        self, *, recorded_only: bool = False
+    ) -> tuple[tuple[int, int, str, BBox], ...]:
         """Where the net labels', comments' and directives' text is drawn, as
-        ``(x, y, first line, extent)``."""
+        ``(x, y, first line, extent)``.
+
+        With ``recorded_only``, a label is left out where no recording shows
+        where LTspice draws its text: one whose placement is not recorded
+        (:func:`resolve_flag_placement`), and a flag named GND, which both
+        builds draw as a ground with no text (draw/gnd_and_zero_flags).
+        """
         labels = (
             (flag.x, flag.y, flag.text, flag_label_bbox(flag))
             for flag in self.flags
-            if not flag.is_ground and flag.text
+            if not flag.is_ground
+            and flag.text
+            and not (
+                recorded_only and (not flag.placement_recorded or flag.text == GND_DRAWN_AS_GROUND)
+            )
         )
         texts = ((d.x, d.y, d.lines[0], d.extent) for d in self.directives if d.extent is not None)
         return (*labels, *texts)
@@ -902,16 +979,19 @@ def scene_of_sheet(
         for f in sheet.document.flags
     ]
     for fl in flags:
-        occupied = wire_directions_at(wires, fl.x, fl.y)
+        occupied, diagonal = wire_directions_at(wires, fl.x, fl.y)
+        wired = tuple(side for side in SIDES if side in occupied)
         if not occupied:
             occupied = _outward_at(scene.symbols, fl.x, fl.y)
-        orientation, text_vertical = resolve_flag_placement(fl.is_ground, occupied)
+        placement = resolve_flag_placement(fl.is_ground, occupied, diagonal)
         scene.flags.append(
             replace(
                 fl,
-                orientation=orientation,
-                text_vertical=text_vertical,
+                orientation=placement.orientation,
+                text_vertical=placement.text_vertical,
                 unconnected=not connected((fl.x, fl.y)),
+                placement_recorded=placement.recorded,
+                occupied=(*wired, "diagonal") if diagonal else wired,
             )
         )
     scene.directives.extend(
@@ -952,7 +1032,9 @@ def sheet_view(scene: Scene) -> SheetView:
     Every part is in it, one whose symbol was not found as the placeholder it is
     drawn as. A part's box is what it draws together with its pins, and its
     body what it draws alone: its symbol's own two boxes, as placed, which are
-    the boxes the schematic editor's geometry is given too.
+    the boxes the schematic editor's geometry is given too. A flag whose
+    placement no recording establishes is in ``unplaced_labels`` and not in
+    ``text_extents`` or ``grounds``, so no rule compares where it is drawn.
     """
     return SheetView(
         parts=tuple(
@@ -988,9 +1070,16 @@ def sheet_view(scene: Scene) -> SheetView:
         wires=tuple((w.x1, w.y1, w.x2, w.y2) for w in scene.wires),
         labels=tuple((flag.x, flag.y, flag.text) for flag in scene.flags),
         texts=tuple((d.x, d.y, d.lines[0]) for d in scene.directives),
-        text_extents=scene.sheet_text_extents(),
+        text_extents=scene.sheet_text_extents(recorded_only=True),
         grounds=tuple(
-            (flag.x, flag.y, ground_polygon(flag)) for flag in scene.flags if flag.is_ground
+            (flag.x, flag.y, ground_polygon(flag))
+            for flag in scene.flags
+            if flag.is_ground and flag.placement_recorded
         ),
         ports=tuple((flag.x, flag.y, flag.text) for flag in scene.flags if flag.port),
+        unplaced_labels=tuple(
+            UnplacedLabel(flag.x, flag.y, flag.text, flag.occupied, flag.is_ground)
+            for flag in scene.flags
+            if not flag.placement_recorded
+        ),
     )
