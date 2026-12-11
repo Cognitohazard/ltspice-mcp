@@ -526,7 +526,7 @@ A cut reply carries two fields, declared once in `tools/_base.py`:
   for 0; `next` is the cursor for the entries after them, absent on the last.
   An entry that leaves entries out and has no `next` says where they are in
   `rest` (a receipt with no job: its stored file; a thinned series: the call
-  that sends every point; an answer not kept: that no cursor reads them), and
+  that sends every point, and that format `csv` writes every sample to a file; an answer not kept: that no cursor reads them), and
   no hint or warning of the reply says it again.
 - `stored_answer`: `{id, path, snapshot}`. `path` is the stored JSON file,
   whose `answer` is the complete answer; `snapshot` is what it was computed

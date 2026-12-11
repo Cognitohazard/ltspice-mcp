@@ -126,6 +126,14 @@ def test_a_null_the_reply_says_was_not_a_finite_number_is_kept():
         check_reply(None, {"peak_v": None, "unit": "V"})
 
 
+def test_a_refused_call_is_named_by_where_the_reply_holds_it():
+    """A violation of the rule on named calls gives the path of the string
+    that names the call, at any depth of the reply."""
+    reply = {"runs": {"items": [{"case_id": "c0"}, {"note": "Read it with jobs(status)."}]}}
+    with refused_reply(r"the text at runs\.items\.1\.note names a call its tool does not take"):
+        check_reply("jobs", reply)
+
+
 def test_every_operation_of_the_python_api_reaches_its_exit(
     asc_state: SessionState, work_dir: Path
 ):
@@ -187,6 +195,22 @@ def test_a_broken_result_of_the_python_api_is_refused(state_no_sim: SessionState
 
     with refused_reply("jobs: structuredContent violates its declared output_schema"):
         SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)
+
+
+def test_a_result_of_the_python_api_that_is_not_an_object_is_refused(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
+):
+    """An operation's schema declares an object: a result of another type
+    fails at the exit, as a broken object does."""
+    from ltspice_mcp.api import _result
+
+    make_experiment_job(state_no_sim, job_id="api_listed", status="completed")
+    monkeypatch.setattr(_result, "sent_result", lambda value, _tool: list(value))
+
+    with refused_reply(
+        r"jobs: structuredContent violates its declared output_schema: .* is not of type 'object'"
+    ):
+        SyncApi(state_no_sim).jobs(action="status", job_id="api_listed")
 
 
 async def test_every_tool_reaches_the_mcp_exit(state_no_sim: SessionState):

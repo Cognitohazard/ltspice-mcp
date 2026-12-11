@@ -23,6 +23,7 @@ from typing import Any
 #: The name the Python form calls the API by, as ``run_code`` binds it.
 _API = "api."
 
+
 def is_paging_argument(name: str) -> bool:
     """Whether an argument by this name pages a reply (``cursor``, an
     ``edit_schematic`` ``view_cursors``): the Python API takes one only with
@@ -72,12 +73,22 @@ def _python_value(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _mcp_arguments(arguments: Mapping[str, Any]) -> str:
+    return ", ".join(f"{k}={_mcp_value(v)}" for k, v in arguments.items())
+
+
 def mcp_call(tool: str, arguments: Mapping[str, Any] | Unfilled) -> str:
     """The MCP call: ``tool(name=value, ...)``, each value as JSON, or
     ``tool(<what>)`` for arguments the caller fills in whole."""
     if isinstance(arguments, Unfilled):
         return f"{tool}({_mcp_value(arguments)})"
-    return f"{tool}(" + ", ".join(f"{k}={_mcp_value(v)}" for k, v in arguments.items()) + ")"
+    return f"{tool}({_mcp_arguments(arguments)})"
+
+
+def call_again_with(tool: str, changed: Mapping[str, Any]) -> str:
+    """The caller's own call again with ``changed`` set:
+    ``tool(..., name=value)``, where ``...`` is every argument it sent."""
+    return f"{tool}(..., {_mcp_arguments(changed)})"
 
 
 def inspect_call(kind: str, **fields: Any) -> str:

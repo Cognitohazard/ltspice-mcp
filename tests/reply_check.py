@@ -649,10 +649,15 @@ def registered_contract(tool: str) -> tuple[str, typing.Any]:
 def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None:
     """Hold one result or error payload of the Python API to the rules, as
     the plain JSON a script reads (a ``SentResult`` answers a field it left
-    out with a value, which would be read as there)."""
-    if _stand_in or not isinstance(reply, dict):
+    out with a value, which would be read as there). A result that is not a
+    mapping is held to the operation's schema alone, which refuses it where
+    the schema declares an object."""
+    if _stand_in:
         return
     counted[door, tool] += 1
+    if not isinstance(reply, dict):
+        _hold_to_contract(registered_contract(tool), reply)
+        return
     check_reply(tool, copy.deepcopy(reply), contract=registered_contract(tool))
 
 

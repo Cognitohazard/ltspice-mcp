@@ -344,19 +344,32 @@ def _call_end(text: str, start: int) -> int | None:
     return None
 
 
+def _named(text: str) -> Iterator[tuple[int, str, str | None]]:
+    """``(start, tool, arguments)`` of each span ``tool(...)`` in ``text``
+    whose name is a registered tool; ``arguments`` is None when the call is
+    not closed."""
+    if "(" not in text:
+        return
+    for match in _CALL_START.finditer(text):
+        end = _call_end(text, match.end() - 1)
+        arguments = None if end is None else text[match.end() : end]
+        yield match.start(), match.group(1), arguments
+
+
+def calls_named(text: str) -> list[str]:
+    """Each call ``text`` names, as written."""
+    return [f"{tool}({arguments})" for _start, tool, arguments in _named(text)]
+
+
 def calls_refused(text: str) -> list[str]:
     """Each call ``text`` names that the tool does not take, with why: a span
     ``tool(...)`` whose name is a registered tool. A short form passes when
     every field it names is one the tool takes."""
-    if "(" not in text:
-        return []
     refused: list[str] = []
-    for match in _CALL_START.finditer(text):
-        end = _call_end(text, match.end() - 1)
-        if end is None:
-            refused.append(f"{text[match.start() :][:80]}: the call is not closed")
+    for start, tool, arguments in _named(text):
+        if arguments is None:
+            refused.append(f"{text[start:][:80]}: the call is not closed")
             continue
-        tool, arguments = match.group(1), text[match.end() : end]
         try:
             why = _checked(tool, arguments)
         except _ShortForm:

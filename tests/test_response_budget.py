@@ -585,9 +585,16 @@ class TestWaveformSamplesFitTheBudget:
         (warning,) = _thinning_warnings(thinned["results"]["w"])
         # The warning says what was done; the cut entry says where every point is.
         rest = thinned["cut"]["/results/w/values/0/value/x"]["rest"]
-        assert "budget" in rest and "csv" in rest
         assert rest not in warning
+        assert rest.endswith(" or format 'csv' to a file")
         assert _observation(thinned, "budget_not_met") is None
+        # The call the rest names sends every point.
+        called = re.fullmatch(r"analyze_results\(\.\.\., budget=(\d+)\) or .*", rest)
+        assert called is not None, rest
+        again = await _waveform_reply(state_no_sim, raw, budget=int(called.group(1)))
+        (every,) = _inline_values(again["results"]["w"])
+        assert every["points_returned"] == whole["points_returned"]
+        assert "/results/w/values/0/value/x" not in again.get("cut", {})
 
     async def test_a_reply_too_long_thins_an_explicit_max_points_too(
         self, state_no_sim: SessionState, work_dir: Path

@@ -33,8 +33,9 @@ import pytest
 from ltspice_mcp.errors import ERROR_HINTS
 from ltspice_mcp.lib.continuation import PAGE_CALL, call_to_continue, page_call
 from ltspice_mcp.server import _ARGUMENT_HINT, GUIDE_REMINDER
+from ltspice_mcp.tools import ADVERTISED_ORDER
 from tests._source_scan import modules
-from tests.call_check import _TOOLS, _checked, _ShortForm, calls_refused
+from tests.call_check import _TOOLS, _checked, _ShortForm, calls_named, calls_refused
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "src" / "ltspice_mcp" / "assets" / "guide"
@@ -256,6 +257,26 @@ def _recovery_hints() -> Iterator[tuple[str, str]]:
 def test_each_recovery_hint_names_calls_the_tools_take(where: str, hint: str):
     # Checked once each here, whether or not a test raises its failure.
     assert calls_refused(hint) == []
+
+
+def test_the_recovery_hints_checked_are_every_one_a_failure_can_carry():
+    """The test above checks every recovery hint, and the hints name calls:
+    an empty or shrunken set would leave it passing, or skipped, while
+    checking nothing."""
+    checked = dict(_recovery_hints())
+    assert ERROR_HINTS, "errors.ERROR_HINTS holds no hint"
+    expected = {
+        *(f"ERROR_HINTS[{error_type.__name__}]" for error_type in ERROR_HINTS),
+        *(f"_ARGUMENT_HINT for {tool}" for tool in ADVERTISED_ORDER),
+        "GUIDE_REMINDER",
+    }
+    assert len(ADVERTISED_ORDER) == 8
+    assert expected <= checked.keys(), f"not checked: {sorted(expected - checked.keys())}"
+    named = [call for hint in checked.values() for call in calls_named(hint)]
+    assert named, "no recovery hint names a call, so none was held to its tool"
+    assert any(
+        calls_named(hint) for where, hint in checked.items() if where.startswith("ERROR_HINTS")
+    ), "no hint of errors.ERROR_HINTS names a call"
 
 
 #: A call written in prose, a field and its value with no call around them:

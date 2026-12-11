@@ -53,7 +53,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
@@ -700,6 +700,7 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
         ge=response_budget.BUDGET_MIN_TOKENS,
         description=response_budget.BUDGET_DESCRIPTION,
     )
+
     @model_validator(mode="after")
     def _a_whole_request(self) -> AnalyzeResultsInput:
         if not self.sources or not self.recipes:
@@ -991,9 +992,7 @@ def _unresolved_source(
     return row
 
 
-def _resolve_imported(
-    source: AnalyzeSourceInput, state: SessionState
-) -> services.AnalysisSource:
+def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> services.AnalysisSource:
     """The files a ``path`` source names and is read with: the one
     resolution that both the evaluation reads and the answer's pages stamp."""
     assert source.path is not None
@@ -3832,8 +3831,11 @@ _THINNED_WARNING = (
     "bucket's minimum and maximum, to fit the reply."
 )
 
-#: Where every point of a thinned series is: the ``rest`` of its cut entry.
-_THINNED_REST = "analyze_results(..., budget={whole}) or format 'csv'"
+
+def _thinned_rest(whole: int) -> str:
+    """Where every point of a thinned series is: the ``rest`` of its cut entry."""
+    again = call_again_with("analyze_results", {"budget": whole})
+    return f"{again} or format 'csv' to a file"
 
 
 def answer_caps(
@@ -3949,9 +3951,7 @@ def say_what_was_cut(
                 # A series thinned: what was done said once on its recipe, and
                 # where every point is on its cut entry.
                 if entry.next is None:
-                    say_where_the_rest_is(
-                        reply, pointer, entry, _THINNED_REST.format(whole=whole_size())
-                    )
+                    say_where_the_rest_is(reply, pointer, entry, _thinned_rest(whole_size()))
                 recipe = _owned(reply, join_pointer(keys[:2]))
                 said = _THINNED_WARNING.format(shown=entry.returned, total=entry.total)
                 warnings = list(recipe.get("warnings", []))
@@ -4756,7 +4756,9 @@ register_page_reader(
     TOOL,
     schema=OUTPUT_SCHEMA,
     gone=_GONE,
-    again=lambda stored: "The request that gave this cursor, sent again, gives the current answer.",
+    again=lambda stored: (
+        "The request that gave this cursor, sent again, gives the current answer."
+    ),
     # Read over the whole stored answer, off the loop (``read_page``).
     annotate=lambda stored: say_what_was_cut(stored.answer),
     caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
