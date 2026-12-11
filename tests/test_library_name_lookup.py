@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import sys
+import typing
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from spicelib.simulators.ltspice_simulator import LTspice
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 import ltspice_mcp.lib.wsl as wsl_mod
+import ltspice_mcp.tools.experiments as experiments_mod
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.deck_staging import (
@@ -50,16 +52,18 @@ from ltspice_mcp.lib.simulator import (
     LtspiceLibrary,
     SearchPath,
     bind_named_executable,
+    generation_of,
     ltspice_library_of,
     ltspice_search_path_of,
 )
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import lex_deck
+from ltspice_mcp.lib.stored_values import recorded_build
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.inspect_tools import InspectInput, evaluate_inspect
 from tests import _ltspice_recorded as rec
 from tests._stand_in_pe import stand_in_windows_program
-from tests.conftest import stand_in_program, submit_experiment
+from tests.conftest import stand_in_program, submit_experiment, symlink_or_skip
 from tests.test_named_executables import RecordingLTspice
 
 #: An order of the test's own: beside the card, then the library's ``sub``,
@@ -136,6 +140,19 @@ class TestWhichLibrary:
     def _program(tmp_path: Path, version: str, name: str) -> type:
         program = stand_in_windows_program(tmp_path / "programs" / version / name, version)
         return bind_named_executable(LTspice, f"ltspice:v{version.split('.')[0]}", program)
+
+    def test_ltspice_iv_has_no_recorded_build(self, home: Path, tmp_path: Path):
+        program = self._program(tmp_path, "4.23.0.0", "scad3.exe")
+        assert generation_of(program) == "iv"
+
+        library = ltspice_library_of(program)
+
+        # No build of LTspice IV is recorded, so no recorded build's rules
+        # (BARE_NAME_SEARCH, the stored-value readings) are its rules.
+        assert library is not None
+        assert library.build is None
+        assert recorded_build("iv") is None
+        assert [recorded_build(g) for g in ("xvii", "current")] == ["LTspice XVII", "LTspice 26"]
 
     @pytest.mark.parametrize("version", ["24.1.9.0", "25.0.1.0"])
     def test_ltspice_24_and_later_is_keyed_as_the_recorded_build_it_is_read_as(
@@ -945,6 +962,101 @@ class TestEntryPoints:
         assert evidence["looked"] == [str(deck.parent)]
         assert ".ltspice-mcp" not in json.dumps(evidence)
 
+    @staticmethod
+    def _nested(work_dir: Path, deck_tail: str = "") -> tuple[Path, Path]:
+        """A deck that reaches ``inner.inc`` through the staged ``models/outer.inc``."""
+        deck = _write(
+            work_dir / "nested.cir",
+            "* d\n.include models/outer.inc\nV1 in 0 1\nX1 in out amp\nR2 out 0 1k\n"
+            f"{deck_tail}.op\n.end\n",
+        )
+        _write(work_dir / "models" / "outer.inc", ".include inner.inc\n")
+        inner = _write(work_dir / "models" / "inner.inc", AMP)
+        return deck, inner
+
+    @staticmethod
+    async def _lint_after(
+        state: SessionState,
+        deck: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        change: typing.Callable[[], object],
+    ) -> tuple[bool, dict[str, typing.Any]]:
+        """The run of ``deck`` with lint on, where ``change`` alters the user's
+        files once staging has copied them, before the lint reads the deck."""
+        staged = experiments_mod.stage_deck
+
+        def stage_then_change(*args: typing.Any, **kwargs: typing.Any) -> typing.Any:
+            result = staged(*args, **kwargs)
+            change()
+            return result
+
+        monkeypatch.setattr(experiments_mod, "stage_deck", stage_then_change)
+        return await submit_experiment(
+            state,
+            {
+                "request_id": "frozen",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+                "lint": "block",
+            },
+        )
+
+    @staticmethod
+    def _rule_ids(data: dict[str, typing.Any]) -> set[str]:
+        return {
+            finding["rule_id"] for lint in data.get("lint", []) for finding in lint["findings"]
+        }
+
+    async def test_the_lint_reads_a_nested_staged_file_from_its_copy_not_the_edited_file(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        state, _library = session
+        deck, inner = self._nested(work_dir)
+
+        is_error, data = await self._lint_after(
+            state,
+            deck,
+            monkeypatch,
+            lambda: inner.write_text(f".include gone.inc\n{AMP}", encoding="utf-8"),
+        )
+
+        assert not is_error
+        assert not data.get("failures")
+        assert not self._rule_ids(data) & {"include-not-read", "model-missing"}
+
+    async def test_the_lint_reads_a_nested_staged_file_from_its_copy_once_the_file_is_gone(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        state, _library = session
+        deck, inner = self._nested(work_dir)
+
+        is_error, data = await self._lint_after(state, deck, monkeypatch, inner.unlink)
+
+        assert not is_error
+        assert not data.get("failures")
+        assert not self._rule_ids(data) & {"include-not-read", "model-missing"}
+
+    async def test_a_deck_whose_nested_files_are_all_staged_has_known_top_level_nodes(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        # A .save of a node no staged file connects is read as absent, which
+        # needs every file the deck reaches to be a staged copy.
+        state, _library = session
+        deck, _inner = self._nested(work_dir, ".save V(gone)\n.meas op x find V(gone)\n")
+
+        _is_error, data = await self._lint_after(state, deck, monkeypatch, lambda: None)
+
+        assert "save-meas-coverage" in self._rule_ids(data)
+
     async def test_the_inspect_hierarchy_reads_with_the_library_of_the_build_it_names(
         self, session: tuple[SessionState, Path], deck: Path
     ):
@@ -969,3 +1081,56 @@ class TestEntryPoints:
         reader = session_reader(state)
 
         assert reader.library == LtspiceLibrary("LTspice 26", library)
+
+
+class TestStagedFilesAreKnownHoweverSpelled:
+    """The lint names the user's file for a staged one when the staging
+    folder is reached by another spelling than the one staging gave it."""
+
+    @staticmethod
+    def _lint(work_dir: Path, staging_root: Path) -> list[dict[str, typing.Any]]:
+        """Stage and lint a deck whose staged ``models/outer.inc`` holds a card
+        left as written, as ``run_experiments`` does."""
+        deck = _write(work_dir / "src" / "d.cir", "* d\n.include models/outer.inc\n.op\n.end\n")
+        _write(work_dir / "src" / "models" / "outer.inc", "R1 in 0 1k\n.lib NoSuch.lib\n")
+        staged = stage_deck(
+            deck,
+            staging_root,
+            None,
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+        )
+        return lint_deck(
+            staged.text,
+            staged.staged_deck,
+            "ltspice",
+            LTspice,
+            includes=[(inc.staged_path, inc.text, inc.codec) for inc in staged.includes],
+            codec=staged.codec,
+            authored=staged.authored_files,
+        )
+
+    def _assert_names_the_users_file(
+        self, findings: list[dict[str, typing.Any]], work_dir: Path
+    ) -> None:
+        (finding,) = [f for f in findings if f["rule_id"] == "include-not-read"]
+        assert finding["at"]["file"] == str(work_dir / "src" / "models" / "outer.inc")
+        assert finding["evidence"]["looked"] == [str(work_dir / "src" / "models")]
+
+    def test_a_staging_folder_behind_a_symbolic_link(self, work_dir: Path):
+        real = work_dir / "real"
+        real.mkdir()
+        link = work_dir / "linked"
+        symlink_or_skip(link, real, target_is_directory=True)
+
+        findings = self._lint(work_dir, link / "stage")
+
+        self._assert_names_the_users_file(findings, work_dir)
+
+    def test_a_staging_folder_spelled_through_a_parent_step(self, work_dir: Path):
+        (work_dir / "detour").mkdir()
+
+        findings = self._lint(work_dir, work_dir / "detour" / ".." / "stage")
+
+        self._assert_names_the_users_file(findings, work_dir)

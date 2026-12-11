@@ -630,8 +630,8 @@ def ltspice_library_of(simulator_class: type | None) -> LtspiceLibrary | None:
     for a class that is not LTspice. Blocking: it may read the program file.
 
     The build is the one the program itself shows (``generation_of``), named
-    as the recorded build it is read as (``stored_values.recorded_build``,
-    the key of every table of recorded rules). Its library is the root of
+    by its recorded build (``stored_values.recorded_build``, the key of every
+    table of recorded rules; None for LTspice IV, which has no recording). Its library is the root of
     ``simulator_library_roots`` that stands at the build's recorded place
     (``LIBRARY_PLACE``); every other root is in ``others``. For a program
     whose build is not shown, or LTspice IV, whose library's place is not

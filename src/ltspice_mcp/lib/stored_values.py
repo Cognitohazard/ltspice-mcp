@@ -62,13 +62,17 @@ BUILDS: tuple[str, ...] = ("LTspice 26", "LTspice XVII")
 #: before 24 (``simulator_build.is_cp1252_ltspice_build``) is read as.
 CP1252_BUILD = "LTspice XVII"
 
+#: Each generation a recorded build stands for.
+_RECORDED_GENERATIONS = {"xvii": CP1252_BUILD, "current": "LTspice 26"}
 
-def recorded_build(generation: str) -> str:
+
+def recorded_build(generation: str) -> str | None:
     """The recorded build (``BUILDS``) an LTspice of ``generation``
-    (``simulator_build.Generation.generation``) is read as: one before 24 as
-    LTspice XVII, LTspice 24 and later as LTspice 26. The one answer for every
-    table keyed by a recorded build."""
-    return CP1252_BUILD if generation != "current" else "LTspice 26"
+    (``simulator_build.Generation.generation``) is: LTspice XVII for
+    ``"xvii"``, LTspice 26 for ``"current"`` (24 and later). Any other
+    generation (LTspice IV) has no recording, so it is no recorded build:
+    None. The one answer for every table keyed by a recorded build."""
+    return _RECORDED_GENERATIONS.get(generation)
 
 
 #: How a build decodes a sign stored in a codec: ``same`` (the text the

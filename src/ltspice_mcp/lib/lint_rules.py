@@ -27,6 +27,7 @@ from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_n
 from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
+from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.simulator import (
     DEFAULT_FAMILY,
     LtspiceLibrary,
@@ -157,13 +158,19 @@ class _LintContext:
     library: LtspiceLibrary | None = None
     search_path: SearchPath | None = None
     # Each staged file mapped to the file the user wrote
-    # (``StagedDeck.authored_files``): a name left as written is looked for
-    # from there, never from the staging folder.
+    # (``StagedDeck.authored_files``): a card left as written is read live,
+    # so the file it names is looked for from there, never from the staging
+    # folder. A staged file is read from its staged copy.
     authored: Mapping[Path, Path] = field(default_factory=dict)
 
     def authored_file(self, path: Path) -> Path:
-        """The file the user wrote that ``path``, a staged file, copies."""
-        return self.authored.get(path, path)
+        """The file the user wrote that ``path``, a staged file, copies,
+        however either is spelled (``redirect.same_location``); ``path``
+        itself for a file not staged."""
+        for staged, file in self.authored.items():
+            if same_location(path, staged):
+                return file
+        return path
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -1165,24 +1172,40 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
             located = locate_reference(
+                source,
+                reference.raw_path,
+                reader,
+                deck=None if source == context.path else context.path,
+            )
+            try:
+                resolved = (located.path or located.first).resolve(strict=False)
+            except OSError:
+                continue
+            if resolved in snapshot:
+                # A staged copy is read from its snapshot, never from disk,
+                # and so is every file it reaches.
+                if (resolved, reference.section) in visited:
+                    continue
+                visited.add((resolved, reference.section))
+                reached.add(resolved)
+                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
+                continue
+            # Not staged, so the card is left as written and read live: the
+            # file it names is looked for from the file the user wrote, never
+            # from the staging folder.
+            located = locate_reference(
                 context.authored_file(source),
                 reference.raw_path,
                 reader,
                 deck=None if source == context.path else context.authored_file(context.path),
             )
-            dependency = located.path or located.first
             try:
-                resolved = dependency.resolve(strict=False)
+                resolved = (located.path or located.first).resolve(strict=False)
             except OSError:
                 continue
             if (resolved, reference.section) in visited:
                 continue
             visited.add((resolved, reference.section))
-            if resolved in snapshot:
-                # A staged copy is read from its snapshot, never from disk.
-                reached.add(resolved)
-                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
-                continue
             if not resolved.is_file():
                 staged_only = False
                 missing = library_read(reference, None, reader, located)
