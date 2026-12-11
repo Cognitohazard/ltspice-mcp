@@ -100,9 +100,9 @@ def test_a_run_records_the_same_executable_and_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Guard: what a run records about its ngspice (the class name a job
-    keeps, its selector, the executable and its digest) and the names a cancel
-    kills by do not change when the class holds the full path in place of the
-    bare name. A record that changed would tell an old job from a new one as
+    keeps, its selector, the executable and its digest) do not change when the
+    class holds the full path in place of the bare name, and the names a
+    cancel kills by still include the launched file's name. A record that changed would tell an old job from a new one as
     two builds; a kill name that missed the launched file would leave a
     cancelled run alive."""
     program = _program_on_path(tmp_path / "bin", "ngspice", monkeypatch)

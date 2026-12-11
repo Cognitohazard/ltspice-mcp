@@ -279,7 +279,8 @@ def simulator_selector(
     simulator: type | None, offered: Mapping[str, type] | None = None
 ) -> str | None:
     """The selector a run names ``simulator`` by in ``execution.simulator``:
-    ``family:name`` for a class bound to a named executable, else the key the
+    the selector a class bound to an executable declares (``family:name`` for
+    a named executable, the family for a detected one), else the key the
     session holds it under in ``offered`` (``SessionState.offered_simulators``),
     else its family. None for a class outside all of them.
 
@@ -308,7 +309,9 @@ def bind_named_executable(base: type, selector: str, exe_path: Path) -> type:
     keeps ``base.__name__``, which records, the raw dialect and the linter key
     on; a job's ``simulator_executable`` is what tells two builds apart. The
     selector it is bound to is declared on it (:data:`SELECTOR_ATTRIBUTE`),
-    which :func:`simulator_selector` reads.
+    which :func:`simulator_selector` reads. ``detect_simulators`` binds a
+    family's own class the same way, under the family as its selector, when
+    spicelib holds it by a bare name.
     """
     cls = type(
         base.__name__,
