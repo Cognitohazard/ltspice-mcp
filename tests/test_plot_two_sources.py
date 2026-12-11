@@ -137,17 +137,20 @@ class TestTwoJobs:
             }
         assert [s["label"] for s in spec["legend"]["sources"]] == ["before", "after"]
 
-        # The SVG draws the first job dashed and faded, every one of its lines
-        # before (under) any line of the second.
+        # The SVG draws the first job dashed and faded, in each panel (the
+        # magnitude, then the phase) every one of its lines before (under)
+        # any line of the second.
         paths = _of_class(_svg(spec), "path", "trace")
-        dashed = [p.get("stroke-dasharray") == "5 4" for p in paths]
-        assert dashed[: len(paths) // 2] == [True] * (len(paths) // 2)
-        assert not any(dashed[len(paths) // 2 :])
-        for p in paths[: len(paths) // 2]:
-            assert float(p.get("stroke-opacity", "1")) == pytest.approx(0.6)
-            assert float(p.get("stroke-width", "0")) == pytest.approx(1.5)
-        for p in paths[len(paths) // 2 :]:
-            assert float(p.get("stroke-opacity", "1")) == pytest.approx(1.0)
+        assert len(paths) == 2 * len(series)
+        for panel in (paths[: len(series)], paths[len(series) :]):
+            dashed = [p.get("stroke-dasharray") == "5 4" for p in panel]
+            assert dashed == [True] * 5 + [False] * 5
+            for p in panel[:5]:
+                assert float(p.get("stroke-opacity", "1")) == pytest.approx(0.6)
+                assert float(p.get("stroke-width", "0")) == pytest.approx(1.5)
+            for p in panel[5:]:
+                assert float(p.get("stroke-opacity", "1")) == pytest.approx(1.0)
+                assert float(p.get("stroke-width", "0")) == pytest.approx(2.0)
 
         assert [(s["label"], s["job_id"], len(s["cases"])) for s in data["sources"]] == [
             ("before", before, 5),
@@ -305,7 +308,7 @@ class TestRefusals:
 
     def test_three_sources_are_refused_with_how_to_draw_them(self):
         with pytest.raises(ValidationError, match=r"two at a time.*analyze_results.*runs"):
-            PlotWaveformInput(sources=[{"job_id": j} for j in ("a", "b", "c")])
+            PlotWaveformInput.model_validate({"sources": [{"job_id": j} for j in ("a", "b", "c")]})
 
     @pytest.mark.parametrize(
         "beside",
@@ -314,11 +317,15 @@ class TestRefusals:
     )
     def test_a_case_named_beside_sources_is_refused(self, beside: dict[str, Any]):
         with pytest.raises(ValidationError, match="pass the cases inside sources"):
-            PlotWaveformInput(sources=[{"job_id": "a"}, {"job_id": "b"}], **beside)
+            PlotWaveformInput.model_validate(
+                {"sources": [{"job_id": "a"}, {"job_id": "b"}], **beside}
+            )
 
     def test_in_ltspice_with_two_sources_is_refused(self):
         with pytest.raises(ValidationError, match="LTspice window shows one case"):
-            PlotWaveformInput(sources=[{"job_id": "a"}, {"job_id": "b"}], in_ltspice=True)
+            PlotWaveformInput.model_validate(
+                {"sources": [{"job_id": "a"}, {"job_id": "b"}], "in_ltspice": True}
+            )
 
     async def test_two_sources_naming_the_same_cases_are_refused(
         self, state_no_sim: SessionState, work_dir: Path
@@ -454,7 +461,8 @@ class TestDrawnNames:
         spec = _blob(data)
         assert [s["label"] for s in spec["legend"]["sources"]] == ["first run", "ldo_rev_b"]
         assert data["sources"][0]["drawn_as"] == "first run"
-        assert data["sources"][1] == {"label": "ldo_rev_b", "path": str(raw)}
+        # Each source says the simulator its results were read as.
+        assert data["sources"][1] == {"label": "ldo_rev_b", "path": str(raw), "dialect": "ltspice"}
         assert job not in _chart_text(spec)
 
     async def test_two_files_of_one_stem_are_drawn_as_first_and_second_run(
@@ -559,7 +567,7 @@ class TestXAxisTitle:
         script.write_text(_MEASURE_JS, encoding="utf-8")
         done = await asyncio.to_thread(
             subprocess.run,
-            [node, str(script), Path(data["path"]).resolve().as_uri(), "1000"],
+            [node, str(script), Path(data["path"]).as_uri(), "1000"],
             capture_output=True,
             text=True,
             timeout=120,

@@ -84,6 +84,41 @@ run, and where the job holds more than one run a `first_run_read` observation
 LTspice with `in_ltspice` names its run the same way. A chart by `path` names
 no run.
 
+`plot_waveform` draws two runs in one chart, before and after, when `sources`
+names them, each as an `analyze_results` source takes it (`job_id` or `path`,
+`runs`, `label`). Beside `sources`, `path`, `job_id`, `run_index`, `case_id`,
+`runs`, `plot_index`, `other_raw` and `dialect` are refused ("pass the cases
+inside sources"), as are a third source (the chart has two ways to draw a run;
+the refusal says to draw two at a time, to read the numbers of more in one
+`analyze_results` call, or to draw runs of one job as its cases), two sources
+naming the same cases of one job or the same file, `in_ltspice` with two
+sources, and `runs` in a source named by `path`. One source draws as `job_id`
+with `runs`, or `path`, does. With two, each point is paired with the point of
+the other source that assigns the same: its key is the assignments that differ
+among its own source's points and its step's values, compared after SPICE
+parsing, so `1m` pairs with `0.001` and a `.step` sweep pairs with a job that
+assigns the same name (`points.pairing_keys`). A pair shares one colour role
+and one legend row, and `chart_style.series_roles` assigns both sources' colours
+at once: by default the spectrum, in value order for an ordered sweep. The first
+source is drawn underneath, dashed (`5 4`), 1.5 px, at 60 % opacity, with
+hollow mark dots and 1.5 px mark bars; the second solid and 2 px with filled
+dots. Its roles carry `first_source`. The legend's header keys each source by
+name; with marks, each source has its own value columns (`before: Phase
+margin`), and a side a row does not draw shows `—`. Where no point pairs, the
+legend lists each source's points in a block under its name. A source is drawn
+by the `label` the caller gave, else a file by its stem and a job by its place
+(`first run`, `second run`), and both by place when the two names would read
+alike: no job or case id is drawn. The reply's `sources` lists each source by
+`label` (its job id or file stem by default), its `job_id` with the `cases`
+drawn or its `path`, its `dialect`, and `drawn_as` where the name drawn is not
+its label. `points_unpaired` names each point that pairs with none (its
+source, case and step), `signals_not_in_sources` each signal a source does not
+hold, and trace summaries, `marks`, `marks_not_drawn`, `cases_not_drawn` and
+`signals_not_in_cases` name their source. Sources of different analyses are
+refused, naming each. The cell limit counts both sources together, and a
+chart that the first source and the second's headers put over it is refused
+before the second source loads.
+
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,
 a list of run indices, or `{case_ids: [...]}`. Both tools select the cases

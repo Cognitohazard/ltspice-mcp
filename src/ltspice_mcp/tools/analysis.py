@@ -1472,6 +1472,11 @@ class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, N
         marks = schema["properties"]["marks"]
         branch = next((b for b in marks.get("anyOf", []) if b.get("type") == "array"), marks)
         branch["items"] = copy.deepcopy(_MARK_WIRE_STUB)
+        # A source is the one analyze_results takes, whose fields its schema
+        # describes: published here by name and type only.
+        source = schema.get("$defs", {}).get(AnalyzeSourceInput.__name__, {})
+        for field_schema in (source.get("properties") or {}).values():
+            field_schema.pop("description", None)
         return prune_unreferenced_defs(schema)
 
     path: str | None = Field(
@@ -2273,6 +2278,71 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                     "required": ["case_id", "run_index", "n_steps"],
                 },
             },
+            "sources": {
+                "type": "array",
+                CUT: NEVER,
+                "description": (
+                    "With two sources: each, first and second, by its label, its job "
+                    "(with the cases of it drawn) or its file, the simulator its "
+                    "results were read as (dialect), and drawn_as, the name the chart "
+                    "draws it by, where that is not its label."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "label": {"type": "string"},
+                        "job_id": {"type": "string"},
+                        "path": {"type": "string"},
+                        "cases": {"type": "array", CUT: ITEMS, "items": {
+                            "type": "object",
+                            "properties": {
+                                "case_id": {"type": "string"},
+                                "run_index": {"type": "integer"},
+                                "assignments": {"type": "object"},
+                                "n_steps": {"type": "integer"},
+                            },
+                            "required": ["case_id", "run_index", "n_steps"],
+                        }},
+                        "drawn_as": {"type": "string"},
+                        "dialect": {"type": "string"},
+                    },
+                    "required": ["label"],
+                    "additionalProperties": False,
+                },
+            },
+            "points_unpaired": {
+                "type": "array",
+                CUT: ITEMS,
+                "description": (
+                    "With two sources: each point drawn that pairs with no point of the "
+                    "other source (no point of it assigns the same values, or two do): "
+                    "its source, its case and its step where its results are stepped."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "source": {"type": "string"},
+                        "case_id": {"type": "string"},
+                        "run_index": {"type": "integer"},
+                        "step": {"type": "integer"},
+                    },
+                    "required": ["source"],
+                    "additionalProperties": False,
+                },
+            },
+            "signals_not_in_sources": {
+                "type": "array",
+                CUT: NEVER,
+                "description": (
+                    "With two sources: each signal drawn that a source does not hold in "
+                    "any case drawn; it is drawn for the other."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {"signal": {"type": "string"}, "source": {"type": "string"}},
+                    "required": ["signal", "source"],
+                },
+            },
             "cases_not_drawn": {
                 "type": "array",
                 # Cut at _NOT_DRAWN_MAX rows with the total beside it, so a case
@@ -2293,6 +2363,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 "items": {
                     "type": "object",
                     "properties": {
+                        "source": {"type": "string"},
                         "case_id": {"type": "string"},
                         "run_index": {"type": "integer"},
                         "status": {"type": "string"},
@@ -2341,13 +2412,14 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 "type": "array",
                 CUT: NEVER,
                 "description": (
-                    "With runs: each signal drawn that some cases do not hold, and "
-                    "those cases; it is drawn for the others."
+                    "With runs, or two sources: each signal drawn that some cases do not "
+                    "hold, and those cases (and their source); it is drawn for the others."
                 ),
                 "items": {
                     "type": "object",
                     "properties": {
                         "signal": {"type": "string"},
+                        "source": {"type": "string"},
                         "case_ids": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                     },
                     "required": ["signal", "case_ids"],
@@ -2415,6 +2487,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 "items": {
                     "type": "object",
                     "properties": {
+                        "source": {"type": "string"},
                         "case_id": {"type": "string"},
                         "run_index": {"type": "integer"},
                         "step": {"type": "integer"},
@@ -2439,6 +2512,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 "items": {
                     "type": "object",
                     "properties": {
+                        "source": {"type": "string"},
                         "case_id": {"type": "string"},
                         "run_index": {"type": "integer"},
                         "step": {"type": "integer"},
@@ -3364,13 +3438,15 @@ async def _refuse_same_cases(
         ]
         if shared:
             named = ", ".join(shared[:_NOTHING_TO_DRAW_NAMED])
-            more = (
-                f" and {len(shared) - _NOTHING_TO_DRAW_NAMED} more"
-                if len(shared) > _NOTHING_TO_DRAW_NAMED
-                else ""
-            )
+            if len(shared) > _NOTHING_TO_DRAW_NAMED:
+                named += " (" + cap_note(
+                    _NOTHING_TO_DRAW_NAMED,
+                    len(shared),
+                    "cases",
+                    "each source's runs names the rest",
+                ) + ")"
             raise ResultError(
-                f"Both sources name the same cases of job {first.job_id}: {named}{more}. "
+                f"Both sources name the same cases of job {first.job_id}: {named}. "
                 "Name other cases in one of them with runs, or draw the job's cases "
                 "with one source.",
                 show_hint=False,
@@ -3682,6 +3758,9 @@ def _source_entry(two: _TwoSources, of: int, items: Sequence[_Loaded]) -> dict[s
         entry["path"] = str(items[0].source.raw) if items else given.path
     if two.drawn[of] != given.label:
         entry["drawn_as"] = two.drawn[of]
+    dialects = list(dict.fromkeys(item.raw.descriptor.dialect for item in items))
+    if dialects:
+        entry["dialect"] = ", ".join(dialects)
     return entry
 
 
