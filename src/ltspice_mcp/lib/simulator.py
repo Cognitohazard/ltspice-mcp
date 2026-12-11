@@ -900,25 +900,77 @@ def _resolve_enabled_names(
     return names
 
 
+def _default_names_a_selector(
+    selector: str,
+    family: str,
+    fallback_name: str,
+    fallback: type,
+    available: Mapping[str, type],
+    named: Mapping[str, type],
+) -> str:
+    """The startup note for a ``[simulator] default`` that names a build
+    (``family:name``): default takes a family, what a request without
+    ``execution.simulator`` runs instead, and how to pin a build."""
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    setting = f"[{SIM_SECTION}] default (LTSPICE_MCP_SIMULATOR) is '{selector}'"
+    families = ", ".join(available)
+    path_setting = f"[{SIM_SECTION}] {SIM_PATH_KEY} ({SIM_PATH_ENV})"
+    bound = named.get(selector)
+    if bound is None:
+        return (
+            f"{setting}, which names no executable this server bound (named: "
+            f"{sorted(named)}; a skipped [{SIM_SECTION}.{SIM_EXECUTABLES_KEY}] entry has "
+            f"its own startup note). default takes a simulator family ({families}); a "
+            f"request without execution.simulator runs '{fallback_name}'. To make a build "
+            f"the default, set {path_setting} to its executable."
+        )
+    runs = f"'{fallback_name}' ({executable_path(fallback)})"
+    pin = f"set {path_setting} to {executable_path(bound)}"
+    if family == "ltspice":
+        pin = (
+            "To make it the build every request uses, and the LTspice that exports "
+            f"sheets for edit_schematic and verify_circuit, {pin} and default to "
+            f"'{family}'; to keep the other build selectable, name it in "
+            f"[{SIM_SECTION}.{SIM_EXECUTABLES_KEY}]."
+        )
+    else:
+        pin = f"To make it the build every request uses, {pin}."
+    return (
+        f"{setting}, a named executable; default takes a simulator family ({families}), "
+        f"so a request without execution.simulator runs {runs}. "
+        f"execution.simulator='{selector}' runs that build per request. {pin}"
+    )
+
+
 def select_default_simulator(
     available: dict[str, type],
     config: ServerConfig,
     diagnostics: list[str] | None = None,
+    *,
+    named: Mapping[str, type] | None = None,
 ) -> type | None:
     """Select the default simulator based on config and availability.
 
     Selection logic:
     1. If config.simulator is set and available, use it
-    2. If config.simulator is set but NOT available, log warning and fall back
-    3. If no config preference, prefer LTSpice if available
-    4. Otherwise use first available simulator
-    5. If no simulators available, return None
+    2. If config.simulator is a selector (``family:name``), use its family
+       when detected, else fall back, and say how to pin a build
+    3. If config.simulator is set but NOT available, log warning and fall back
+    4. If no config preference, prefer LTSpice if available
+    5. Otherwise use first available simulator
+    6. If no simulators available, return None
+
+    ``[simulator] default`` takes a family only: a request that names no
+    simulator runs a family's own executable, which ``[simulator] path`` sets.
 
     Args:
         available: Dictionary of available simulators from detect_simulators()
         config: Server configuration with simulator preference
         diagnostics: Optional list to collect a human-readable note when the
             requested simulator is unavailable and a fallback is chosen.
+        named: The named executables ``detect_named_simulators`` bound, by
+            selector, which the note for a selector names.
 
     Returns:
         Simulator class to use as default, or None if no simulators available
@@ -933,12 +985,21 @@ def select_default_simulator(
         if preferred in available:
             logger.info(f"Using configured simulator: {preferred}")
             return available[preferred]
+        family = preferred.split(":", 1)[0] if ":" in preferred else None
+        # Requested simulator missing — pick a fallback and record WHY, so the
+        # user isn't silently handed results from a simulator they didn't ask
+        # for. A selector falls back to its own family.
+        fallback_name = (
+            family
+            if family in available
+            else ("ltspice" if "ltspice" in available else next(iter(available)))
+        )
+        fallback = available[fallback_name]
+        if family is not None:
+            msg = _default_names_a_selector(
+                preferred, family, fallback_name, fallback, available, named or {}
+            )
         else:
-            # Requested simulator missing — pick a fallback and record WHY,
-            # so the user isn't silently handed results from a simulator they
-            # didn't ask for.
-            fallback_name = "ltspice" if "ltspice" in available else next(iter(available))
-            fallback = available[fallback_name]
             msg = (
                 f"Requested simulator '{config.simulator}' is not available "
                 f"(detected: {list(available.keys())}). Using '{fallback_name}' instead. "
@@ -946,10 +1007,10 @@ def select_default_simulator(
                 f"To use '{config.simulator}', {install_hint()}, then restart; "
                 "if it is installed, check it isn't excluded by [simulator] enabled."
             )
-            logger.warning(msg)
-            if diagnostics is not None:
-                diagnostics.append(msg)
-            return fallback
+        logger.warning(msg)
+        if diagnostics is not None:
+            diagnostics.append(msg)
+        return fallback
 
     # Prefer LTSpice if available (default when multiple simulators detected)
     if "ltspice" in available:

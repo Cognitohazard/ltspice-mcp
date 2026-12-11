@@ -21,12 +21,19 @@ here (``provenance`` carries the executable's identity for that).
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.simulator import simulator_family
-from ltspice_mcp.lib.simulator_build import executable_path
+from ltspice_mcp.lib.simulator_build import (
+    SimulatorExecutable,
+    describe_executable,
+    executable_path,
+    same_executable,
+)
 
 if TYPE_CHECKING:
     from ltspice_mcp.lib.experiment_types import ExperimentJob
@@ -79,15 +86,16 @@ class JobSimulator:
         return {"simulator": self.selector, "simulator_notes": [dict(n) for n in self.notes]}
 
 
-def _legacy_selector(job: ExperimentJob, state: SessionState | None) -> JobSimulator:
+def _legacy_selector(job: ExperimentJob, offered: Mapping[str, type] | None) -> JobSimulator:
     """The selector a record written before selectors were recorded
-    establishes, and what it does not establish."""
+    establishes, and what it does not establish. ``offered`` is the session's
+    simulators by selector; None for no session."""
     # A class name this server's families are made of, else that of one of
     # the session's own classes (a subclass keeps its family's lineage).
     family = simulator_family(job.simulator) or next(
         (
             simulator_family(cls)
-            for cls in (state.offered_simulators.values() if state is not None else ())
+            for cls in (offered.values() if offered is not None else ())
             if cls.__name__ == job.simulator
         ),
         None,
@@ -108,8 +116,7 @@ def _legacy_selector(job: ExperimentJob, state: SessionState | None) -> JobSimul
             ),
         )
     recorded = job.simulator_executable.path if job.simulator_executable else None
-    if recorded is not None and state is not None:
-        offered = state.offered_simulators
+    if recorded is not None and offered is not None:
         # The family's own simulator first: a record that ran it was named by
         # the family, whatever named entries share its executable.
         ordered = [family] if family in offered else []
@@ -131,6 +138,13 @@ def _legacy_selector(job: ExperimentJob, state: SessionState | None) -> JobSimul
     return JobSimulator(family, (note,))
 
 
+def _recorded(job: ExperimentJob, offered: Mapping[str, type] | None) -> JobSimulator:
+    """The selector ``job``'s record names, legacy records included."""
+    if job.simulator_selector:
+        return JobSimulator(job.simulator_selector)
+    return _legacy_selector(job, offered)
+
+
 def job_simulator(job: ExperimentJob, state: SessionState | None) -> JobSimulator:
     """Which simulator ``job`` ran with, as the selector a caller passes back
     as ``execution.simulator``, with what the session answering says of it.
@@ -138,11 +152,7 @@ def job_simulator(job: ExperimentJob, state: SessionState | None) -> JobSimulato
     The one answer for a reply that names a job's simulator: the receipt, the
     ``jobs`` replies and the rows of ``jobs(action="list")`` all ask it.
     """
-    found = (
-        JobSimulator(job.simulator_selector)
-        if job.simulator_selector
-        else _legacy_selector(job, state)
-    )
+    found = _recorded(job, state.offered_simulators if state is not None else None)
     selector = found.selector
     if selector is None or state is None or selector in state.offered_simulators:
         return found
@@ -160,3 +170,95 @@ def job_simulator(job: ExperimentJob, state: SessionState | None) -> JobSimulato
             },
         ),
     )
+
+
+#: The observation a job carries when the circuit's last job ran another build.
+BUILD_DIFFERS: Final = "build_differs_from_last_job"
+
+#: How many circuits the observation's detail names; the rest are in its evidence.
+_NAMED_CIRCUITS: Final = 3
+
+
+def build_change(
+    circuits: Sequence[Path],
+    selector: str | None,
+    executable: SimulatorExecutable | None,
+    offered: Mapping[str, type],
+    working_dir: Path,
+) -> dict[str, Any] | None:
+    """The ``build_differs_from_last_job`` observation for a job about to run
+    on ``selector``/``executable``, or None. Blocking: reads the store.
+
+    For each circuit, the last job in this store that ran it
+    (``experiment_store.last_job_on``) is compared with this one: by
+    executable (``same_executable``) when both record one, else by selector.
+    ``offered`` is the session's simulators by selector, which name a legacy
+    record's build and decide whether the detail may point to the previous
+    selector. The caller asks only for a request that named no build.
+    """
+    from ltspice_mcp.lib.experiment_store import last_job_on
+
+    changed: list[tuple[dict[str, Any], SimulatorExecutable | None]] = []
+    for circuit in dict.fromkeys(circuits):
+        last = last_job_on(circuit, working_dir)
+        if last is None:
+            continue
+        previous = _recorded(last, offered).selector
+        if last.simulator_executable is not None and executable is not None:
+            compared = "executable"
+            differs = not same_executable(last.simulator_executable, executable)
+        else:
+            compared = "selector"
+            differs = previous != selector
+        if not differs:
+            continue
+        entry: dict[str, Any] = {
+            "circuit": str(circuit),
+            "job_id": last.job_id,
+            "simulator": previous,
+            "executable": (
+                last.simulator_executable.to_record() if last.simulator_executable else None
+            ),
+            "compared": compared,
+        }
+        reported = list(
+            dict.fromkeys(case.simulator_version for case in last.cases if case.simulator_version)
+        )
+        if reported:
+            entry["reported"] = reported
+        changed.append((entry, last.simulator_executable))
+    if not changed:
+        return None
+    clauses = []
+    for entry, previous_executable in changed[:_NAMED_CIRCUITS]:
+        clause = (
+            f"the last job on {Path(entry['circuit']).name}, {entry['job_id']}, ran "
+            f"'{entry['simulator']}' ({describe_executable(previous_executable)})"
+        )
+        if "reported" in entry:
+            clause += f", which reported {entry['reported'][0]}"
+        clauses.append(clause)
+    if len(changed) > _NAMED_CIRCUITS:
+        clauses.append(f"and {len(changed) - _NAMED_CIRCUITS} more circuits (evidence.circuits)")
+    detail = (
+        f"This job runs '{selector}' ({describe_executable(executable)}); "
+        + "; ".join(clauses)
+        + "."
+    )
+    previous_selectors = {entry["simulator"] for entry, _ in changed}
+    if len(previous_selectors) == 1:
+        (previous,) = previous_selectors
+        # A pointer only where the route it names answers: another selector,
+        # one this session offers.
+        if previous is not None and previous != selector and previous in offered:
+            detail += f' execution.simulator="{previous}" runs that build.'
+    return {
+        "code": BUILD_DIFFERS,
+        "kind": "provenance",
+        "detail": detail,
+        "evidence": {
+            "simulator": selector,
+            "executable": executable.to_record() if executable is not None else None,
+            "circuits": [entry for entry, _ in changed],
+        },
+    }

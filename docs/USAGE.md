@@ -122,8 +122,8 @@ variable. The settings you are most likely to change:
 
 ```toml
 [simulator]
-default = "ltspice"      # ltspice, ngspice, qspice, xyce (unset = auto-detect)
-path = ""                # explicit executable path (required on WSL)
+default = "ltspice"      # a family: ltspice, ngspice, qspice, xyce (unset = auto-detect); not a named build
+path = ""                # explicit executable path (required on WSL); the build the default runs
 ngbehavior = "hsa"       # ngspice compatibility mode; "hsa" makes sectioned .lib corner selection work (a .spiceinit is not read)
 hidden_desktop = true    # Windows: run LTspice where its window can't take your keyboard focus; false shows it
 

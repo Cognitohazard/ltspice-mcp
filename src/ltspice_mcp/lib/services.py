@@ -1441,6 +1441,29 @@ def reported_build_of(state: SessionState, executable: SimulatorExecutable | Non
     return reported[0] if reported is not None else None
 
 
+def request_ltspice(state: SessionState, simulator: type | None = None) -> type | None:
+    """The LTspice that serves a request running on ``simulator`` (None: a
+    request that names none): ``simulator`` when it is an LTspice, else the
+    session's default when it is one, else the detected LTspice; None when
+    the session has no LTspice.
+
+    The one answer for every route that needs an LTspice the request did not
+    name: the sheet export of a run (``deck_prep``), of ``edit_schematic``,
+    and ``verify_circuit``'s exports and cp1252 reader. While
+    ``[simulator] default`` takes a family only, the default LTspice is the
+    detected one, so this is ``available_simulators["ltspice"]`` for a request
+    that names none; the session's symbol library, built before a session
+    exists (``engine.session_symbol_library``), reads that same class.
+    """
+    from ltspice_mcp.lib.simulator import is_ltspice
+
+    if is_ltspice(simulator):
+        return simulator
+    if is_ltspice(state.default_simulator):
+        return state.default_simulator
+    return state.available_simulators.get("ltspice")
+
+
 def session_reader(state: SessionState) -> SemanticProfile:
     """Who reads a deck the session checks without running it
     (``verify_circuit``, ``inspect``'s net query): the family a

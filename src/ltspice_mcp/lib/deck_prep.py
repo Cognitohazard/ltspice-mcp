@@ -122,11 +122,12 @@ def _exporter(asc_path: Path, state: SessionState, simulator: type | None) -> ty
     When ``simulator`` is an LTspice, that build exports the schematic: a named
     executable (LTspice XVII beside a later default) netlists the sheet against
     its own symbols and model library, as running the sheet in it would.
-    Otherwise the session's LTspice does, and a session without one is refused.
+    Otherwise the LTspice that serves a request naming none does
+    (``services.request_ltspice``), and a session without one is refused.
     """
-    from ltspice_mcp.lib.simulator import is_ltspice
+    from ltspice_mcp.lib.services import request_ltspice
 
-    ltspice_cls = simulator if is_ltspice(simulator) else state.available_simulators.get("ltspice")
+    ltspice_cls = request_ltspice(state, simulator)
     if ltspice_cls is None:
         # Don't recommend export_netlist here — it ALSO needs LTspice, so that
         # advice dead-ends when only ngspice/etc. is available.
