@@ -13,6 +13,7 @@ import asyncio
 import copy
 import json
 import pickle
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ import pytest
 
 from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.api._methods import ApiMethodsMixin, _CataloguedMethod
-from ltspice_mcp.api._result import SentResult, sent_result
+from ltspice_mcp.api._result import SentResult, _Shape, sent_result
 from ltspice_mcp.lib.reply_fields import omit_silent
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import get_tools
@@ -128,6 +129,53 @@ async def test_an_error_payload_answers_its_left_out_fields(state_no_sim: Sessio
     assert payload.get("observations") == []
     with pytest.raises(KeyError):
         payload["observationz"]
+
+
+def _other_form(key: str, action: str) -> str:
+    return re.escape(
+        f"{key!r} belongs to another form of this result. This one is the form with "
+        f"action={action!r}; its fields are "
+    )
+
+
+async def test_a_jobs_result_answers_only_its_own_actions_fields(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Through the API's own wrapping: a result, a raw page and an error payload
+    each answer the fields of their action, and another action's field raises
+    instead of reading as empty."""
+    fake_simulator(monkeypatch)
+    arguments = _run_args(work_dir, "own-form")
+    ran = await handle_run_experiments(
+        RunExperimentsInput.model_validate(arguments), state_with_sim
+    )
+    assert ran.structured_content is not None
+    job_id = ran.structured_content["job_id"]
+    api = SyncApi(state_with_sim)
+    runs = await asyncio.to_thread(lambda: api.jobs(action="runs", job_id=job_id))
+    assert runs["items"]
+    with pytest.raises(KeyError, match=_other_form("runs", "runs")):
+        runs["runs"]
+    status = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
+    assert status["runs"]["items"]
+    with pytest.raises(KeyError, match=_other_form("timed_out", "status")):
+        status["timed_out"]
+    # A test of the field that does not index it answers as before.
+    assert status.get("timed_out") is None
+    assert "timed_out" not in status
+    raw = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id, raw_page=True))
+    with pytest.raises(KeyError, match=_other_form("timed_out", "status")):
+        raw["timed_out"]
+    with pytest.raises(ApiCallError) as caught:
+        await asyncio.to_thread(lambda: api.jobs(action="status", job_id="no-such-job"))
+    payload = caught.value.payload
+    assert payload["action"] == "status"
+    assert payload["error"]
+    waited = await asyncio.to_thread(lambda: api.wait(job_id, timeout_s=LIVENESS_S))
+    assert waited["timed_out"] is False
+    for key in ("timed_out", "items"):
+        with pytest.raises(KeyError, match=_other_form(key, "status")):
+            payload[key]
 
 
 # --- Guards over every catalogued operation -----------------------------------
@@ -243,16 +291,221 @@ async def test_every_declared_field_answers_its_empty_value(tool: str):
     assert checked > len(schema.get("properties", {}))
 
 
-async def test_a_field_declared_in_any_branch_counts_as_declared():
-    """``jobs`` declares its fields per action, in branches: a field only some
-    actions carry (``timed_out``, ``wait``'s) still answers."""
+async def test_a_field_of_the_results_own_form_answers():
+    """``jobs`` declares its fields per action, in branches: ``timed_out`` is the
+    ``wait`` form's, so a wait result answers it left out. Guards the narrowing
+    against keeping the wrong branch, which would make this raise."""
     schema = get_tools()[1]["jobs"].definition.output_schema
     assert schema is not None
     assert "timed_out" not in schema["properties"]
-    result = sent_result({}, "jobs")
+    result = sent_result({"action": "wait"}, "jobs")
     assert result["timed_out"] is False
-    with pytest.raises(KeyError):
+    assert result.get("timed_out") is False
+
+
+_RUNS_FIELDS = (
+    "action, outcome, observations, warnings, failures, hint, error, cut, items, total, "
+    "returned, job_id, request_id, status, simulator, simulator_notes, dialect, progress, "
+    "runs_not_shown"
+)
+
+
+@pytest.mark.parametrize(
+    ("tool", "value", "path", "key", "message"),
+    [
+        pytest.param(
+            "jobs",
+            {"action": "runs"},
+            (),
+            "runs",
+            "'runs' belongs to another form of this result. This one is the form with "
+            f"action='runs'; its fields are {_RUNS_FIELDS}.",
+            id="another-actions-field",
+        ),
+        pytest.param(
+            "jobs",
+            {"action": "runs"},
+            (),
+            "resumed",
+            "'resumed' belongs to another form of this result. This one is the form "
+            f"with action='runs'; its fields are {_RUNS_FIELDS}.",
+            id="another-actions-kept-field",
+        ),
+        pytest.param(
+            "edit_schematic",
+            {"views": {"preexisting": {"items": [{"kind": "label_only_pin", "ref": "R1"}]}}},
+            ("views", "preexisting", "items", 0),
+            "message",
+            "'message' belongs to another form of this result. This one is the form "
+            "with kind='label_only_pin'; its fields are kind, ref, pin, net, x, y.",
+            id="a-nested-rows-other-form",
+        ),
+    ],
+)
+async def test_a_field_of_another_form_raises_naming_the_form(
+    tool: str, value: dict[str, Any], path: tuple[Any, ...], key: str, message: str
+):
+    """A field only another form declares is not this result's to answer: an
+    empty value there would be an answer to a question the result cannot
+    answer."""
+    node: Any = sent_result(value, tool)
+    for step in path:
+        node = node[step]
+    with pytest.raises(KeyError) as caught:
+        node[key]
+    assert type(caught.value) is KeyError
+    assert caught.value.args[0] == message, caught.value.args
+    assert node.get(key) is None
+    assert node.get(key, "mine") == "mine"
+    assert key not in node
+
+
+@pytest.mark.parametrize(
+    "value", [{}, {"action": "no-such-action"}], ids=["no-action", "an-action-no-form-has"]
+)
+async def test_a_value_of_no_one_form_answers_by_every_form(value: dict[str, Any]):
+    """A value that carries no ``action``, or one every branch excludes, is of no
+    one form, so it answers by them all. Guards against reading a missing
+    discriminator as excluding a branch, and against narrowing to no branch."""
+    result = sent_result(value, "jobs")
+    assert result["timed_out"] is False
+    assert result["items"] == []
+    with pytest.raises(KeyError) as caught:
         result["timed_outt"]
+    assert caught.value.args == ("timed_outt",)
+
+
+async def test_a_discriminator_matches_with_its_type():
+    """JSON equality compares the type: ``1`` is not the form whose ``ok`` is
+    ``true``, so a value carrying it is of no one form and answers by both."""
+    schema = {
+        "type": "object",
+        "oneOf": [
+            {"properties": {"ok": {"const": True}, "data": {"type": "object"}}},
+            {"properties": {"ok": {"const": False}, "error": {"type": "object"}}},
+        ],
+    }
+    assert SentResult({"ok": 1}, _Shape([schema], {}))["error"] == {}
+    with pytest.raises(
+        KeyError, match=re.escape("the form with ok=True; its fields are ok, data.")
+    ):
+        SentResult({"ok": True}, _Shape([schema], {}))["error"]
+
+
+_TWO_LISTS = {
+    "type": "object",
+    "allOf": [
+        {
+            "oneOf": [
+                {"properties": {"action": {"const": "x"}, "xf": {"type": "string"}}},
+                {"properties": {"action": {"const": "y"}, "yf": {"type": "string"}}},
+            ]
+        },
+        {
+            "oneOf": [
+                {"properties": {"kind": {"enum": ["a", "b"]}, "af": {"type": "string"}}},
+                {"properties": {"kind": {"enum": ["c"]}, "cf": {"type": "string"}}},
+            ]
+        },
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("value", "key", "form"),
+    [
+        ({"action": "x"}, "yf", "action='x'; its fields are action, xf, kind, af, cf."),
+        ({"kind": "b"}, "cf", "kind='b'; its fields are action, xf, yf, kind, af."),
+    ],
+    ids=["by-the-const-it-carries", "by-the-enum-it-carries"],
+)
+async def test_a_form_is_named_by_what_the_value_carries(
+    value: dict[str, Any], key: str, form: str
+):
+    """A form is named by the discriminators the value carries, not by those of
+    a list it was not narrowed by, and by an ``enum`` where no ``const`` names it."""
+    with pytest.raises(KeyError) as caught:
+        SentResult(value, _Shape([_TWO_LISTS], {}))[key]
+    assert caught.value.args == (
+        f"{key!r} belongs to another form of this result. This one is the form with {form}",
+    )
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"index": 0, "kind": "results", "ok": True, "data": {}},
+        {"index": 0, "kind": "components", "ok": False, "data": {}},
+    ],
+    ids=["another-query-kind", "a-failed-query"],
+)
+async def test_an_inspect_entry_answers_data_fields_of_every_query_kind(entry: dict[str, Any]):
+    """``inspect`` declares one ``data`` object for every query kind and for a
+    failed query, so its schema holds no forms to narrow by: an entry answers
+    every kind's data field, as before. A schema that splits the entry into
+    forms changes this answer, and this test with it."""
+    result = sent_result({"results": [entry]}, "inspect")
+    data = result["results"][0]["data"]
+    assert data["components"] == []
+    assert data["signals"] == []
+
+
+def _forms_at(
+    parts: list[dict[str, Any]],
+) -> Iterator[tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
+    """Each ``oneOf``/``anyOf`` list among ``parts``, with the parts outside it."""
+    for part in parts:
+        for keyword in ("oneOf", "anyOf"):
+            if keyword in part:
+                yield part[keyword], [p for p in parts if p not in _parts(part[keyword])]
+
+
+# Form branches the schema leaves open to other properties.
+_OPEN_FORMS = {("edit_schematic", ("views", "preexisting", "items", None), "label_only_pin")}
+
+
+@pytest.mark.parametrize("tool", sorted(_catalogued()))
+async def test_each_form_answers_its_fields_as_the_mcp_reply_carries_them(tool: str):
+    """For every branch with a ``const`` discriminator, the fields a value of it
+    answers without naming another form are exactly the shared fields and that
+    branch's, which a closed branch is all an MCP reply of it may carry. A tool
+    with no such branch today checks nothing; its case covers a form it gains."""
+    schema = get_tools()[1][tool].definition.output_schema
+    assert schema is not None
+    checked = 0
+    for path, parts in _object_nodes(_parts([schema]), ()):
+        everything = set(_declared(parts))
+        for branches, shared in _forms_at(parts):
+            for branch in branches:
+                consts = {
+                    name: sub["const"]
+                    for name, sub in branch.get("properties", {}).items()
+                    if "const" in sub
+                }
+                if not consts:
+                    continue
+                # A discriminator the reply rule would drop would leave the
+                # value of every form.
+                for name, const in consts.items():
+                    assert const not in ([], {}, False, None, "") or name in ALWAYS_PRESENT[tool]
+                own = set(_declared(shared + _parts([branch])))
+                label = "/".join(map(str, consts.values()))
+                if (tool, path, label) not in _OPEN_FORMS:
+                    assert branch.get("additionalProperties") is False, (tool, path, label)
+                value = _nested(path)
+                _at(value, path).update(consts)
+                node = _at(sent_result(value, tool), path)
+                for name in sorted(everything):
+                    try:
+                        node[name]
+                    except KeyError as error:
+                        other = str(error.args[0]).startswith(f"{name!r} belongs to another form")
+                    else:
+                        other = False
+                    assert other is (name not in own), (tool, path, label, name)
+                checked += 1
+    if tool in {"jobs", "edit_schematic"}:
+        assert checked, f"{tool} declares no forms"
 
 
 async def test_an_implied_sub_answer_reads_as_the_answer_that_implies_it():

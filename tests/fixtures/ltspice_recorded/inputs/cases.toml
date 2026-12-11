@@ -1079,8 +1079,8 @@ inputs = ["log/fourier.cir"]
 keep = ["log"]
 
 [behaviour.log-device-op]
-summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit."
-model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py"]
+summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit, and where it ends: the first line after an empty line that opens neither a section nor a group of devices (XVII's Date: footer, LTspice 26's Total elapsed time:)."
+model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py", "lib/log_parser.py:device_op_table"]
 inputs = ["log/device_op.cir", "log/device_op_off.cir", "log/device_op_tran.cir"]
 keep = ["log"]
 

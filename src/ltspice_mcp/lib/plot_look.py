@@ -64,6 +64,10 @@ class Series:
     parts: tuple[str, ...]
     #: What the points drawn are: cases of a job, or steps of one results file.
     noun: str = "cases"
+    #: With two sources: which it draws (0 or 1), and what pairs its point
+    #: with the other source's (the pair's key, else its own point).
+    source: int = 0
+    pair: Hashable = None
 
 
 @dataclass(frozen=True)
@@ -107,26 +111,48 @@ def build_look(
     readings: Sequence[Reading],
     nmp: bool,
     unit_of: Mapping[str, str | None],
+    sources: Sequence[str] = (),
+    sources_noun: str = "two runs",
 ) -> Look:
     """The look of a chart of ``series``: its title (``title``, else
     :func:`default_title`), subtitle, the colour of each series
     (``chart_style.series_roles``, which refuses a palette too small for the
     chart), and the legend, a table with a column per value when ``readings``
-    carry marks."""
+    carry marks.
+
+    With two ``sources`` (the names the chart draws them by) a point and its
+    pair share a colour and a legend row, the legend's header keys each
+    source, each source has its own value columns (:func:`two_source_rows`),
+    and the subtitle names them after ``sources_noun`` (two jobs, two files
+    or two runs)."""
+    two = len(sources) == 2
     roles = cs.series_roles(
-        [cs.SeriesKey(s.signal, s.group, s.point, s.values) for s in series], palette
+        [
+            cs.SeriesKey(s.signal, s.group, s.pair if two else s.point, s.values, s.source)
+            for s in series
+        ],
+        palette,
+        two_sources=two,
     )
-    rows = legend_rows(series, roles)
-    points = list(dict.fromkeys(s.point for s in series))
+    rows = two_source_rows(series, roles, sources) if two else legend_rows(series, roles)
+    points = list(dict.fromkeys(s.pair if two else s.point for s in series))
     legend: dict[str, Any] = {"rows": rows}
+    if two:
+        legend["sources"] = [{"label": sources[0], "first_source": True}, {"label": sources[1]}]
     not_drawn: list[dict[str, Any]] = []
     if readings:
         by_series, heads, not_drawn = cells(readings, unit_of)
-        legend["columns"] = heads
-        for row in rows:
-            key = (series[row["series"][0]].signal, row["point"])
-            row["cells"] = by_series.get(key, [""] * len(heads))
-    elif roles.palette == "many":
+        if two:
+            legend["columns"] = [f"{name}: {head}" for name in sources for head in heads]
+            for row in rows:
+                if "heading" not in row:
+                    row["cells"] = _two_source_cells(row, series, by_series, len(heads))
+        else:
+            legend["columns"] = heads
+            for row in rows:
+                key = (series[row["series"][0]].signal, row["point"])
+                row["cells"] = by_series.get(key, [""] * len(heads))
+    if roles.palette == "many" and not readings:
         noun = series[0].noun if series else "cases"
         many = f"{len(points)} {noun}" if len(points) > 1 else f"{len(series)} signals"
         legend["rows"] = [
@@ -144,6 +170,8 @@ def build_look(
             title_given=title is not None,
             swept=roles.swept,
             nmp=nmp,
+            sources=sources,
+            sources_noun=sources_noun,
         ),
         palette=roles.palette,
         roles=roles.roles,
@@ -162,14 +190,17 @@ def subtitle_lines(
     title_given: bool,
     swept: str | None,
     nmp: bool,
+    sources: Sequence[str] = (),
+    sources_noun: str = "two runs",
 ) -> list[str]:
     """What is drawn, in words: the signals and the analysis when a title was
     given (the default title already says them), then what differs among the
-    points drawn, and the out-of-phase sentence."""
+    points drawn (a point and its pair in the other source counted once), the
+    two sources by the names drawn, and the out-of-phase sentence."""
     head: list[str] = [signals_text(signals), analysis_words(analysis)] if title_given else []
     points: dict[Hashable, Series] = {}
     for s in series:
-        points.setdefault(s.point, s)
+        points.setdefault(s.pair if sources else s.point, s)
     if len(points) > 1:
         noun = next(iter(points.values())).noun
         if swept is not None:
@@ -183,6 +214,8 @@ def subtitle_lines(
             )
         else:
             head.append(f"{len(points)} {noun}")
+    if len(sources) == 2:
+        head.append(f"{sources_noun}: {sources[0]}, {sources[1]}")
     lines = [" · ".join(head)] if head else []
     if nmp:
         lines.append(NMP_SENTENCE)
@@ -223,6 +256,58 @@ def legend_rows(series: Sequence[Series], roles: cs.Roles) -> list[dict[str, Any
             seen[label] = row
             rows.append(row)
     return rows
+
+
+def two_source_rows(
+    series: Sequence[Series], roles: cs.Roles, sources: Sequence[str]
+) -> list[dict[str, Any]]:
+    """The legend rows of a chart of two sources: one row per point and its
+    pair (``Series.pair``), keyed by both strokes, in the order the colours
+    run, each with the sources it draws. Where no point pairs, each source's
+    points are listed in a block of their own under a heading row naming it."""
+    labels = series_labels(series)
+    rows: list[dict[str, Any]] = []
+    seen: dict[tuple[str, Hashable], dict[str, Any]] = {}
+    shared = len({s.signal for s in series}) == 1
+    for group in roles.groups:
+        for i in group:
+            s = series[i]
+            key = (s.signal if not shared else "", s.pair)
+            if key in seen:
+                row = seen[key]
+                row["series"].append(i)
+                if s.source not in row["sources"]:
+                    row["sources"] = sorted([*row["sources"], s.source])
+                continue
+            role = {k: v for k, v in roles.roles[i].items() if k != "first_source"}
+            row = {"label": labels[i], "role": role, "series": [i], "sources": [s.source]}
+            seen[key] = row
+            rows.append(row)
+    if any(len(row["sources"]) == 2 for row in rows):
+        return rows
+    return [
+        row
+        for source, name in enumerate(sources)
+        for row in [{"heading": name}, *(r for r in rows if r["sources"] == [source])]
+    ]
+
+
+def _two_source_cells(
+    row: Mapping[str, Any],
+    series: Sequence[Series],
+    by_series: Mapping[tuple[str, Hashable], list[str]],
+    width: int,
+) -> list[str]:
+    """A two-source legend row's value cells: each source's, the first's
+    first. A source the row does not draw has no value where the other has a
+    column of its signal (``—``), and is blank elsewhere."""
+    of_source: dict[int, list[str]] = {}
+    for i in row["series"]:
+        s = series[i]
+        of_source.setdefault(s.source, by_series.get((s.signal, s.point), [""] * width))
+    present = next(iter(of_source.values()))
+    absent = [cs.NO_VALUE if cell else "" for cell in present]
+    return [cell for source in (0, 1) for cell in of_source.get(source, absent)]
 
 
 # ---------------------------------------------------------------------------

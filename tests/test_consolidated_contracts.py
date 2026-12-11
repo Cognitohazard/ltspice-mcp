@@ -954,7 +954,10 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # takes a colour scale. A mark is published as a stub (key, metric,
     # signal and a pointer), not a second copy of the recipes, which measured
     # 3.6 KB. Measured 6,461.
-    "plot_waveform": 6461,
+    # Raised by about 900 characters for sources, which draws two runs in one
+    # chart: an analyze_results source, published by its fields' names and
+    # types only (analyze_results describes them). Measured 7,358.
+    "plot_waveform": 7358,
 }
 
 # Recipe branches no recorded workload has ever called (measured over 477

@@ -10,10 +10,12 @@ trace summary and by a trace's legend label (:func:`point_label`).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.reply_cuts import CUT, NEVER
 
 if TYPE_CHECKING:
@@ -131,6 +133,48 @@ def label_assignments(
         subset if subset and shown.count(text) == 1 else None
         for subset, text in zip(named, shown, strict=True)
     ]
+
+
+#: What pairs a point with a point of another source: each name (casefolded,
+#: as SPICE reads names) with its value as :func:`value_text` writes it after
+#: SPICE parsing, sorted by name.
+PairingKey = tuple[tuple[str, str], ...]
+
+
+def _paired_value(value: Any) -> str:
+    """``value`` as a pairing key compares it: a SPICE number by its value
+    (``1m`` and ``0.001`` alike), anything else as written."""
+    if not isinstance(value, bool):
+        try:
+            number = (
+                float(value) if isinstance(value, int | float) else parse_spice_value(str(value))
+            )
+        except (ValueError, TypeError):
+            number = None
+        if number is not None and math.isfinite(number):
+            return value_text(number)
+    return value_text(value)
+
+
+def pairing_keys(
+    points: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]],
+) -> list[PairingKey]:
+    """For each point of one source, given as its case's assignments and its
+    step's values, the key that pairs it with a point of another source: the
+    assignments that differ among the source's points
+    (:func:`assignments_that_differ`) and its step's values. Two points pair
+    when their keys are equal, so a source of one unstepped case (an empty
+    key) pairs only with another such source. The one answer to which points
+    of two sources are the same point."""
+    differ = assignments_that_differ([assignments for assignments, _ in points])
+    keys: list[PairingKey] = []
+    for assignments, steps in points:
+        named = {name: assignments[name] for name in differ if name in assignments}
+        named.update(steps)
+        keys.append(
+            tuple(sorted((name.casefold(), _paired_value(value)) for name, value in named.items()))
+        )
+    return keys
 
 
 def point_label(

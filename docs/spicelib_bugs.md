@@ -5017,6 +5017,205 @@ Read the log in the reproduction and assert that `get_measure_value("m", 0)`
 is 3, that the value at step 1 is `"failed"`, and that `m_from` and `m_to`
 hold `"failed"` at step 1.
 
+---
+
+## Bug 48 — `opLogReader` reads past the device table to the end of the log (bug)
+
+**Status:** open; draft for an upstream issue. Shown on LTspice XVII logs made
+from the recorded `deck/mos_delvto_bsim3` by keeping five devices in the
+table's last group.
+**Affected version:** spicelib 1.5.1 (`spicelib/log/semi_dev_op_reader.py`,
+`opLogReader`).
+**Our workaround:** `src/ltspice_mcp/lib/log_parser.py`, `device_op_table`,
+which cuts the log to the lines of the table before `read_device_op_points`
+hands it to `opLogReader`. Pinned by `tests/test_device_op_table_end.py`.
+
+### Summary
+
+`opLogReader` starts at the `Semiconductor Device Operating Points:` line and
+reads every following line to the end of the file. Any later line whose first
+word ends in `:` and that then holds exactly one word per device of the last
+group read is filed as a parameter of those devices. LTspice XVII prints its
+table in groups of at most five devices and ends its log with
+
+```
+Date: Thu Jan 15 00:00:00 2026
+```
+
+which has five words after its key. So a table whose last group holds five
+devices gets a `Date` parameter for each of them: `'Thu'`, `'Jan'`, `15.0`,
+`'00:00:00'` and `2026.0`. A warning or any other keyed line after the table
+does the same at its own word count.
+
+### Affected code
+
+```python
+# spicelib/log/semi_dev_op_reader.py, opLogReader
+for line in log:        # every line to the end of the file
+    match = is_title.search(line)
+    ...
+    cols = re.split(r'\s+', line.rstrip('\r\n'))
+    if len(cols) > 1 and (cols[0].endswith(":") or cols[0] == 'Gmb'):
+        ...
+        if n_devices > 0 and len(cols) == (n_devices + 1):
+            param = cols[0].rstrip(':')
+```
+
+### Reproduction
+
+```python
+from pathlib import Path
+from spicelib.log.semi_dev_op_reader import opLogReader
+
+Path("five.log").write_text(
+    "Semiconductor Device Operating Points:\n"
+    "                        --- MOSFET Transistors ---\n"
+    "Name:      m1        m2        m3        m4        m5\n"
+    "Model:     nm        nm        nm        nm        nm\n"
+    "Gm:     1.00e-03  2.00e-03  3.00e-03  4.00e-03  5.00e-03\n"
+    "\n\n\n"
+    "Date: Thu Jan 15 00:00:00 2026\n"
+    "Total elapsed time: 0.000 seconds.\n"
+)
+ops = opLogReader("five.log")
+assert "Date" not in ops["mosfet transistors"]["m1"]  # fails: 'Thu'
+```
+
+### Impact
+
+The devices of the last group carry made-up parameters: `Date` values such as
+`15.0` and `2026.0` read as numbers, and words where a caller expects numbers.
+A caller that refuses a non-numeric parameter refuses the whole table, so
+every device's operating point is lost for a table of the wrong width.
+
+### Proposed fix
+
+Stop at the end of the table: the first non-empty line after an empty line
+that is neither a section title nor a `Name:` row.
+
+```python
+after_empty = False
+for line in log:
+    if not line.strip():
+        after_empty = True
+        continue
+    if after_empty and not (is_title.search(line) or line.startswith("Name:")):
+        break
+    after_empty = False
+    ...
+```
+
+### Suggested upstream test
+
+Read the log of the reproduction and assert that each device has exactly its
+`Model` and `Gm` and no `Date`; then add a second group of two devices after
+one empty line and assert that all seven devices are read.
+
+### Cross-reference
+
+`tests/test_device_op_table_end.py` pins the bound on every route that reads
+the table: `read_device_op_points` strict and lenient, the decoded log's
+`device_op` section, `api.device_op_points` and the `operating_point` recipe.
+
+---
+
+## Bug 49 — `RawWrite` marks a complex plot `fastaccess` but writes it point by point (bug)
+
+**Status:** open; draft for an upstream issue.
+**Affected version:** spicelib 1.5.1 (`spicelib/raw/raw_write.py`,
+`RawWrite._str_flags` and `RawWrite.save`).
+**Our workaround:** none in the server, which reads raw files and never writes
+them. The tests that write a complex (AC) raw file with `RawWrite` pass
+`fastacces=False`, so the header and the data agree.
+
+### Summary
+
+`RawWrite(fastacces=True)`, the default, puts `fastaccess` in the header's
+`Flags:` line of every plot. `save` then writes a real plot trace by trace (the
+fast-access layout), but writes a complex plot point by point, whatever the
+flag says (the code carries the comment "Don't know why, but complex RAW files
+aren't converted to FastAccess"). The header of a complex plot so says
+`complex fastaccess` over data stored point by point. A reader that follows
+the header, spicelib's own `RawRead` among them, reads every trace from the
+wrong offsets: the frequency axis interleaves frequencies with response
+values, and every response is shuffled.
+
+### Affected code
+
+`spicelib/raw/raw_write.py`:
+
+```python
+def _str_flags(self):
+    flags = [self.flag_numtype]
+    ...
+    if self.flag_fastaccess:
+        flags.append('fastaccess')          # written for a complex plot too
+
+def save(self, filename):
+    ...
+    if self.flag_fastaccess and self.flag_numtype != 'complex':
+        for trace in self._traces:          # trace by trace: real only
+            f.write(trace.data.tobytes())
+    else:                                   # point by point, complex included
+        ...
+```
+
+### Reproduction
+
+```python
+import numpy as np
+from spicelib.raw.raw_write import RawWrite, Trace
+from spicelib.raw.raw_read import RawRead
+
+f = np.logspace(1, 3, 5)
+h = 1 / (1 + 1j * f / 100)
+w = RawWrite(plot_name="AC Analysis")              # fastacces=True by default
+w.add_trace(Trace("frequency", f.astype(complex), whattype="frequency",
+                  numerical_type="complex"))
+w.add_trace(Trace("V(out)", h, whattype="voltage", numerical_type="complex"))
+w.save("ac.raw")
+r = RawRead("ac.raw")
+print(np.abs(r.get_trace("frequency").get_wave()))
+# [10. 0.995 31.62 0.953 100.]   expected [10. 31.62 100. 316.2 1000.]
+```
+
+With `RawWrite(plot_name="AC Analysis", fastacces=False)` the header says
+`complex` and the same read returns the frequencies and the response as
+written.
+
+### Impact
+
+- Any complex plot written with the default arguments (an AC analysis, a
+  transfer function over frequency) is read back wrong by every reader that
+  honours the header, spicelib's included, with no error.
+- A test that builds an AC results file with `RawWrite` and the default
+  arguments checks a reader against shuffled data.
+
+### Proposed fix
+
+Write the flag only for the layout `save` writes: either leave `fastaccess`
+out of the flags of a complex plot, or write a complex plot trace by trace as
+well. The first is the smaller change:
+
+```python
+if self.flag_fastaccess and self.flag_numtype != 'complex':
+    flags.append('fastaccess')
+```
+
+### Suggested upstream test
+
+Write the plot of the reproduction with the default arguments, read it with
+`RawRead`, and assert that the frequency trace and `V(out)` equal the arrays
+written; assert also that the `Flags:` line holds `fastaccess` only when the
+data is stored trace by trace.
+
+### Cross-reference
+
+Downstream: the tests that write AC raw files with `RawWrite` pass
+`fastacces=False`: `tests/test_plot_look.py` (`_write_ac`), which
+`tests/test_plot_two_sources.py` also uses. Once the upstream fix is released,
+they can drop the argument.
+
 ## Bug 50 — An ngspice found on PATH is recorded by its bare name (limitation)
 
 **Status:** known limitation; draft for an upstream issue. The ngspice

@@ -251,6 +251,24 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
         return self
 
 
+def unique_source_labels(sources: Sequence[AnalyzeSourceInput]) -> None:
+    """Refuse two sources the caller gave one label, and make a label left
+    out unique: it is its source's job or file, which two sources can share
+    (one job read twice, for different runs), so a -2, -3 suffix tells them
+    apart, after every label the caller wrote. Every tool that takes
+    ``sources`` names them so."""
+    given = [source.label for source in sources if "label" in source.model_fields_set]
+    if len(set(given)) != len(given):
+        raise ValueError("source labels must be unique")
+    taken = set(given)
+    for source in sources:
+        if "label" in source.model_fields_set:
+            continue
+        label = unique_name(source.label, taken)
+        taken.add(label)
+        object.__setattr__(source, "label", label)
+
+
 @dataclass
 class _PendingArtifact:
     pending: Path
@@ -703,20 +721,7 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
     def _a_whole_request(self) -> AnalyzeResultsInput:
         if not self.sources or not self.recipes:
             raise ValueError("a new analysis requires non-empty sources and recipes")
-        sources = self.sources or []
-        given = [source.label for source in sources if "label" in source.model_fields_set]
-        if len(set(given)) != len(given):
-            raise ValueError("source labels must be unique")
-        # A label the caller left out is its source's job or file, which two
-        # sources can share (one job read twice, for different runs); a -2, -3
-        # suffix tells them apart, after every label the caller wrote.
-        taken = set(given)
-        for source in sources:
-            if "label" in source.model_fields_set:
-                continue
-            label = unique_name(source.label, taken)
-            taken.add(label)
-            object.__setattr__(source, "label", label)
+        unique_source_labels(self.sources or [])
         keys = [
             str(item.get("key", "")) if isinstance(item, dict) else str(getattr(item, "key", ""))
             for item in self.recipes or []
