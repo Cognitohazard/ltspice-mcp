@@ -3835,7 +3835,7 @@ _THINNED_WARNING = (
 def _thinned_rest(whole: int) -> str:
     """Where every point of a thinned series is: the ``rest`` of its cut entry."""
     again = call_again_with("analyze_results", {"budget": whole})
-    return f"{again} or format 'csv' to a file"
+    return f"{again} or a csv file"
 
 
 def answer_caps(
