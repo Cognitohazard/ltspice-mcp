@@ -37,9 +37,10 @@ from spicelib.simulators.xyce_simulator import XyceSimulator
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import compact_validation_error
 from ltspice_mcp.lib import circuit_checks, raster
+from ltspice_mcp.lib.circuit_checks import SheetCheck
 from ltspice_mcp.lib.lint_rules import MEAS_ANGLE_REASON, UNNAMED_EXPORT_WRITER, lint_deck
 from ltspice_mcp.lib.schematic_scene import Scene
-from ltspice_mcp.lib.sheet_findings import Finding
+from ltspice_mcp.lib.sheet_findings import Finding, SheetView
 from ltspice_mcp.lib.store import RENDER_RETENTION_S, Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import verify as vc
@@ -1030,7 +1031,7 @@ async def test_the_complete_answer_holds_every_finding_and_a_reply_that_fits_sen
 
     def crowded_scene(path, _state, *, checks):
         assert list(checks) == ["layout"]
-        return Scene(source=path), found
+        return SheetCheck(Scene(source=path), SheetView(), found)
 
     monkeypatch.setattr(vc, "_analyze_scene", crowded_scene)
     args = VerifyCircuitInput(path=str(asc), checks=["layout"])
@@ -2392,7 +2393,7 @@ async def test_the_digest_names_the_bytes_that_were_drawn(state_no_sim, work_dir
     """
     asc = _write(work_dir, "drawn.asc", _RES_ASC)
     drawn = hashlib.sha256(asc.read_bytes()).hexdigest()
-    scene, _ = vc._analyze_scene(asc, state_no_sim, checks=())
+    scene = vc._analyze_scene(asc, state_no_sim, checks=()).scene
 
     asc.write_text(_RES_ASC.replace("1k", "2k"), encoding="utf-8")
     assert hashlib.sha256(asc.read_bytes()).hexdigest() != drawn

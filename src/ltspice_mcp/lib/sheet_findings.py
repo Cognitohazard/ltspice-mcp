@@ -365,6 +365,20 @@ class Part:
 
 
 @dataclass(frozen=True)
+class UnplacedLabel:
+    """A flag where no recording shows where LTspice draws it: a net label's
+    text, or a ground's triangle (``ground``). ``occupied`` is the sides its
+    point's wires take (``left``, ``right``, ``up``, ``down``), then
+    ``diagonal`` when one of them runs diagonally."""
+
+    x: int
+    y: int
+    text: str
+    occupied: tuple[str, ...]
+    ground: bool = False
+
+
+@dataclass(frozen=True)
 class SheetView:
     """A sheet as the checks read it, in file order.
 
@@ -374,6 +388,8 @@ class SheetView:
     comments' text as drawn, as ``(x, y, first line, extent)``, and
     ``grounds`` the ground flags as drawn, as ``(x, y, corners)``, and
     ``ports`` the labels that are hierarchical ports, as ``(x, y, name)``.
+    ``unplaced_labels`` are the flags no recording places, which are in
+    neither ``text_extents`` nor ``grounds`` (:func:`not_compared`).
     """
 
     parts: tuple[Part, ...] = ()
@@ -383,6 +399,7 @@ class SheetView:
     text_extents: tuple[tuple[int, int, str, BBox], ...] = ()
     grounds: tuple[tuple[int, int, tuple[Point, ...]], ...] = ()
     ports: tuple[tuple[int, int, str], ...] = ()
+    unplaced_labels: tuple[UnplacedLabel, ...] = ()
 
 
 class _Index:
@@ -1369,3 +1386,72 @@ def findings(view: SheetView, rules: Collection[str] | None = None) -> list[Find
     return [
         found for rule_id, finder in _FINDERS.items() if rule_id in wanted for found in finder(ix)
     ]
+
+
+#: The rules that compare where a net label's text, or a ground's triangle, is
+#: drawn: a ground's only through attribute_text_overlap.
+_COMPARE_LABEL_TEXT = ("sheet_text_overlap", "attribute_text_overlap")
+_COMPARE_GROUND = ("attribute_text_overlap",)
+_SIDE_WORDS = {"left": "left", "right": "right", "up": "above", "down": "below"}
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _junction(label: UnplacedLabel) -> str:
+    """What a flag's point is that no recording covers, in words."""
+    if "diagonal" in label.occupied:
+        return "a diagonal wire"
+    return f"wires to its {_and([_SIDE_WORDS[side] for side in label.occupied])}"
+
+
+def not_compared(
+    view: SheetView,
+    rules: Collection[str] | None = None,
+    *,
+    before: SheetView | None = None,
+) -> list[str]:
+    """What the drawing rules among ``rules`` (every rule when None) compared
+    nothing with: one sentence naming each flag of ``view`` whose placement no
+    recording establishes (``SheetView.unplaced_labels``), with its place and
+    what meets it there. Empty when there is none, or no such rule ran.
+
+    With ``before``, the sheet as it was ahead of an edit, a flag it already
+    had at the same point with the same name is left out, so an edit says
+    only what it placed or moved.
+    """
+    wanted = RULES if rules is None else rules
+    known = set() if before is None else set(before.labels)
+    sentences: list[str] = []
+    for ground, comparing in ((False, _COMPARE_LABEL_TEXT), (True, _COMPARE_GROUND)):
+        ran = _and([rule for rule in comparing if rule in wanted] or [""])
+        flags = [
+            label for label in view.unplaced_labels if label.ground == ground and (label.x, label.y, label.text) not in known
+        ]
+        if not ran or not flags:
+            continue
+        verb = "compares" if " and " not in ran else "compare"
+        if len(flags) == 1:
+            (one,) = flags
+            subject = (
+                f"the ground at {_at((one.x, one.y))}"
+                if ground
+                else f"the text of net label {one.text!r} at {_at((one.x, one.y))}"
+            )
+            sentences.append(
+                f"Where LTspice draws {subject} is not recorded ({_junction(one)}), "
+                f"so {ran} {verb} no text with it."
+            )
+            continue
+        subject = f"{len(flags)} grounds" if ground else f"the text of {len(flags)} net labels"
+        named = ", ".join(
+            ("" if ground else f"{label.text!r} ")
+            + f"at {_at((label.x, label.y))} ({_junction(label)})"
+            for label in flags
+        )
+        sentences.append(
+            f"Where LTspice draws {subject} is not recorded, so {ran} {verb} no text with "
+            f"them: {named}."
+        )
+    return [" ".join(sentences)] if sentences else []

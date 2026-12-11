@@ -87129,6 +87129,26 @@
      "y": 120
     },
     {
+     "across": "text",
+     "kind": "attribute_text_overlap",
+     "message": "M1's text 'NMOS' at (216,120) is drawn across the text 'SRC' at (240,144)",
+     "other_text": "SRC",
+     "points": [
+      {
+       "x": 216,
+       "y": 120
+      },
+      {
+       "x": 240,
+       "y": 144
+      }
+     ],
+     "ref": "M1",
+     "text": "NMOS",
+     "x": 216,
+     "y": 120
+    },
+    {
      "across": "wire",
      "kind": "attribute_text_overlap",
      "message": "M2's text 'NMOS' at (456,56) is drawn across wire (480,32)->(432,32)",
@@ -87183,6 +87203,36 @@
       ]
      ],
      "detail": "M1's text 'NMOS' at (216,120) is drawn across wire (240,144)->(192,144)",
+     "refs": [
+      "M1"
+     ],
+     "text": "NMOS"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "nmos4_mirrored_quarter_turns.asc",
+     "x": 216,
+     "y": 120
+    },
+    "evidence": {
+     "across": "text",
+     "coords": [
+      [
+       216,
+       120
+      ],
+      [
+       240,
+       144
+      ]
+     ],
+     "detail": "M1's text 'NMOS' at (216,120) is drawn across the text 'SRC' at (240,144)",
+     "other_text": "SRC",
      "refs": [
       "M1"
      ],

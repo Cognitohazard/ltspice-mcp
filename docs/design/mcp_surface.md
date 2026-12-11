@@ -2690,8 +2690,19 @@ its point and an apex 18 units away, turned as LTspice turns it. The render
 draws the same triangle.
 `sheet_text_overlap` reports a comment, directive or net label drawn across
 another, by the same estimate and slack; texts at one anchor are
-`stacked_directive`'s. The layout check states in `observations` what its scan
-compares. No op moves a part's text apart from the part, so the remedy is to
+`stacked_directive`'s. A net label's text is laid out where both LTspice
+builds draw it: across a wire's end, turned along an upright one, centred
+above a level wire's middle and above a corner of wires below it, turned and
+centred on the left of an upright wire's middle, and centred below a corner of
+wires to its left and above. Where no recording shows where LTspice draws a
+label or a ground (a corner of wires to its right and above, three or four
+wires meeting, a diagonal wire, or a ground where two or more wires meet), the
+overlap rules compare nothing with it, and the layout check names each such
+flag, its place and the wires there in one line of `observations`;
+`edit_schematic` says the same of a flag its batch placed or moved. A flag
+named GND is drawn by both builds as a ground with no text, so
+no text of it is compared. The layout check states in `observations` what its
+scan compares. No op moves a part's text apart from the part, so the remedy is to
 move the part or the item its text crosses. `wire_through_symbol` and `text_in_symbol_body` likewise test
 what a part draws, not its box, so a wire or a text anchor in the empty corner
 beside an amplifier's triangle is not in the part.
