@@ -3340,8 +3340,8 @@ def _drawn_names(sources: Sequence[AnalyzeSourceInput]) -> tuple[str, str]:
         if "label" in source.model_fields_set
         else Path(source.path).stem
         if source.path is not None
-        else place
-        for source, place in zip(sources, places, strict=True)
+        else by_place
+        for source, by_place in zip(sources, places, strict=True)
     ]
     return places if names[0] == names[1] else (names[0], names[1])
 
