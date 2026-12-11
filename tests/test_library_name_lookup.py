@@ -184,7 +184,8 @@ class TestWhichLibrary:
     def test_xvii_does_not_take_a_file_only_in_the_later_builds_library(
         self, home: Path, tmp_path: Path
     ):
-        _write(home / "AppData" / "Local" / "LTspice" / "lib" / "sub" / "amp.lib", AMP)
+        later = home / "AppData" / "Local" / "LTspice" / "lib"
+        _write(later / "sub" / "amp.lib", AMP)
         library = ltspice_library_of(self._program(tmp_path, "17.1.8.0", "XVIIx64.exe"))
         deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.end\n")
         given = BareNameSearch(((Place("card"),), (Place("library", "sub"),)))
@@ -195,7 +196,7 @@ class TestWhichLibrary:
 
         assert located.path is None
         assert located.unread is not None
-        assert "AppData" not in located.unread
+        assert str(later) not in located.unread and str(later.resolve()) not in located.unread
 
     def test_with_no_library_found_the_refusal_says_none_was_searched(self, tmp_path: Path):
         library = LtspiceLibrary("LTspice 26", None)

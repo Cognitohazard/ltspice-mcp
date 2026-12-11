@@ -1104,7 +1104,7 @@ def _library_inputs(tmp_path: Path, library: str) -> Path:
         "deck/x.cir",
         f'[[case]]\nid = "deck/x"\nbehaviour = "b"\nsource = "deck/x.cir"\nlibrary = {library}\n',
     )
-    (inputs / "deck" / "probe.lib").write_text("* probe\n", encoding="utf-8")
+    (inputs / "deck" / "probe.lib").write_bytes(b"* probe\n")
     return inputs
 
 
@@ -1208,6 +1208,11 @@ class TestLibraryProbes:
         (local / "LTspice").mkdir(parents=True)
         library.rename(local / "LTspice" / "lib")
         monkeypatch.setenv("LOCALAPPDATA", str(local))
+        # A home of the test's own: the temporary folder sits in the real
+        # profile on Windows and carries the user name, which the recorder
+        # refuses to write into a recording.
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
         monkeypatch.setattr(recorder, "unavailable_reason", lambda _build: None)
         monkeypatch.setattr(
             recorder, "recording_desktop", lambda: type("D", (), {"close": lambda self: None})()
