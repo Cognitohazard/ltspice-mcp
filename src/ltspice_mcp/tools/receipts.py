@@ -2100,7 +2100,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     if snapshot.status in NON_TERMINAL_LIVE_STATUSES:
         return (
             f"Job {snapshot.job_id} is still {snapshot.status}; continue with "
-            f"jobs(action='wait', job_id='{snapshot.job_id}')."
+            f"{mcp_call('jobs', {'action': 'wait', 'job_id': snapshot.job_id})}."
         )
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 

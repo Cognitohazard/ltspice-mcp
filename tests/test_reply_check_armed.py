@@ -24,7 +24,7 @@ from tests.conftest import (
     make_experiment_job,
     stage_recorded_fixture,
 )
-from tests.reply_check import refused_reply, take_violations
+from tests.reply_check import check_reply, refused_reply, take_violations
 
 pytest_plugins = ["pytester"]
 
@@ -64,13 +64,31 @@ from tests.reply_check import check_reply
 
 def test_catches_the_raise():
     try:
-        check_reply(None, {"warnings": []}, door="emission")
+        check_reply(None, {"warnings": []})
     except AssertionError:
         pass
 
 
 def test_replies_well():
-    check_reply(None, {"warnings": ["said"]}, door="emission")
+    check_reply(None, {"warnings": ["said"]})
+"""
+
+_WIDER = """
+import pytest
+
+from tests.reply_check import check_reply
+
+
+@pytest.fixture(scope="module")
+def built_before_any_test():
+    try:
+        check_reply(None, {"warnings": []})
+    except AssertionError:
+        pass
+
+
+def test_after_it(built_before_any_test):
+    pass
 """
 
 
@@ -78,17 +96,34 @@ def test_a_test_whose_reply_broke_a_rule_fails_though_the_raise_was_caught(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ):
     pytester.makeconftest(_CONFTEST)
-    pytester.makepyfile(test_inner=_TESTS)
+    pytester.makepyfile(test_inner=_TESTS, test_wider=_WIDER)
     monkeypatch.setenv("PYTHONPATH", str(ROOT))
     # The inner suite's failure is intended: keep it out of the annotations a
     # CI run draws for failing tests.
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     result = pytester.runpytest_subprocess("-p", "no:cacheprovider", timeout=LIVENESS_S)
 
-    result.assert_outcomes(passed=2, errors=1)
+    # A reply a fixture of wider scope built, broken and caught, fails the
+    # first test after it rather than being lost.
+    result.assert_outcomes(passed=2, errors=2)
     result.stdout.fnmatch_lines(
         ["*ERROR at teardown of test_catches_the_raise*", "*fields that say nothing (warnings)*"]
     )
+    result.stdout.fnmatch_lines(
+        ["*ERROR at setup of test_after_it*", "*A reply built before this test broke*"]
+    )
+
+
+def test_a_null_the_reply_says_was_not_a_finite_number_is_kept():
+    """A null written for a number that is not finite is the answer when the
+    reply's warnings say so, at every point alike: the check reads it from
+    the reply, not from what the reply was built from."""
+    from ltspice_mcp.tools._base import sanitize_payload
+
+    said = sanitize_payload({"peak_v": float("nan"), "unit": "V"})
+    check_reply(None, said)
+    with refused_reply(r"fields that say nothing \(peak_v\)"):
+        check_reply(None, {"peak_v": None, "unit": "V"})
 
 
 def test_every_operation_of_the_python_api_reaches_its_exit(

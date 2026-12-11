@@ -234,12 +234,13 @@ def test_a_placeholder_in_a_field_held_to_a_pattern_stands_for_its_value():
     assert calls_refused(text) == []
 
 
-
 def test_a_placeholder_in_a_list_stands_for_a_value_of_its_items():
     """A point given as two placeholders is two coordinates, not two
     strings."""
     text = 'inspect(queries=[{"kind": "net", "path": <sheet>, "at": [<x>, <y>]}])'
     assert calls_refused(text) == []
+
+
 def _recovery_hints() -> Iterator[tuple[str, str]]:
     """Each recovery hint a failure can carry, by where it is kept: each
     entry of ``errors.ERROR_HINTS``, the argument hint as each tool's refusal

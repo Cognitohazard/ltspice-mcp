@@ -145,9 +145,13 @@ class _CheckedSession(ClientSession):
 
 
 @asynccontextmanager
-async def _connect(params: StdioServerParameters) -> AsyncIterator[ClientSession]:
+async def _connect(
+    params: StdioServerParameters, *, received: Callable[[Any], Any] = lambda stream: stream
+) -> AsyncIterator[ClientSession]:
     """A client session to the server ``params`` starts, not yet negotiated,
     that checks each tool result it receives (:class:`_CheckedSession`).
+    ``received`` wraps the stream the session reads, for a test that changes
+    what arrives.
 
     Each request waits up to ``LIVENESS_S`` for its reply. The SDK waits with
     no limit by default, so a server that never answered would hold the test
@@ -155,7 +159,9 @@ async def _connect(params: StdioServerParameters) -> AsyncIterator[ClientSession
     """
     async with (
         stdio_client(params) as (read_stream, write_stream),
-        _CheckedSession(read_stream, write_stream, read_timeout_seconds=LIVENESS_S) as session,
+        _CheckedSession(
+            received(read_stream), write_stream, read_timeout_seconds=LIVENESS_S
+        ) as session,
     ):
         yield session
 
@@ -206,14 +212,10 @@ class _TextChangedOnTheWire:
 
 
 async def test_a_tool_result_whose_text_is_not_its_data_on_the_wire_is_refused(work_dir: Path):
-    """The client checks each tool result as it arrived: a real server's
-    reply, its text block changed on the way, is refused."""
-    async with (
-        stdio_client(_server_params(work_dir)) as (read_stream, write_stream),
-        _CheckedSession(
-            _TextChangedOnTheWire(read_stream), write_stream, read_timeout_seconds=LIVENESS_S
-        ) as session,
-    ):
+    """The session every end-to-end test connects with checks each tool
+    result as it arrived: a real server's reply, its text block changed on
+    the way, is refused."""
+    async with _connect(_server_params(work_dir), received=_TextChangedOnTheWire) as session:
         await session.initialize()
         with refused_reply("not its structuredContent serialized"):
             await session.call_tool("inspect", {"queries": [{"kind": "guide"}]})

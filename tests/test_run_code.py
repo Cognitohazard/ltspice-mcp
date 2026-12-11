@@ -198,6 +198,19 @@ class TestExecution:
         assert reply["worker_pid"] and reply["worker_pid"] != os.getpid()
         assert reply["exec_seq"] >= 1
 
+    async def test_what_a_snippet_writes_is_not_read_for_calls(self, state: SessionState):
+        """A snippet's own text names whatever it likes: its output, its
+        result and its error are not the server's words, so the reply check
+        does not hold the calls they name to the tools."""
+        reply = await run(
+            state, "print('jobs(status)')\nimport sys\nprint('jobs(wait)', file=sys.stderr)\n'jobs(list)'"
+        )
+        assert reply["status"] == "ok", reply
+        assert reply["stdout"] == "jobs(status)\n"
+        failed = await run(state, "raise RuntimeError('try jobs(status)')")
+        assert failed["status"] == "error"
+        assert "jobs(status)" in failed["error"]["message"]
+
     async def test_the_namespace_holds_the_engine(self, state: SessionState):
         code = (
             "ops = [n for n in ('run_experiments', 'analyze_results', 'jobs', 'inspect',"

@@ -559,12 +559,12 @@ _KILL_RECEIPT_SCHEMA: dict[str, Any] = {
     "required": ["case_id", "run_index", "prior_status", "status"],
 }
 
+#: The call that reads one job, as a reply names it.
+_JOB_STATUS_CALL = mcp_call("jobs", {"action": "status", "job_id": Unfilled("job_id")})
+
 # A circuit group is a discovery row, not a job listing: it names enough recent
 # jobs to get back to one whose id was lost, and reports the true count so a
 # caller can tell a short list from a complete one.
-#: The call that reads one job, as a reply names it.
-_JOB_STATUS_CALL = mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('job_id')})
-
 _RECENT_JOBS_CAP = 5
 
 _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {

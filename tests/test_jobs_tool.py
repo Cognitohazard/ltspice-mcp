@@ -1133,7 +1133,7 @@ class TestDurableProgress:
         assert "cases_failed" not in middle["progress"]
         assert middle["hint"] == (
             f"Job {job.job_id} is still running; continue with "
-            f"jobs(action='wait', job_id='{job.job_id}')."
+            f'jobs(action="wait", job_id="{job.job_id}").'
         )
 
     async def test_status_reports_how_far_each_running_case_has_got(

@@ -10,7 +10,6 @@ import collections
 import contextlib
 import copy
 import functools
-import math
 import sys
 import typing
 from collections.abc import Callable, Iterator
@@ -314,8 +313,19 @@ def _replies_held_to_the_rules(request: pytest.FixtureRequest) -> Iterator[None]
     the raise (``server._invoke`` turns any exception into an
     ``internal_error`` result)."""
     global _stand_in
-    _violations.clear()
-    _stand_in = request.node.get_closest_marker("reply_stand_in") is not None
+    if _violations:
+        # Kept outside any test (a fixture of wider scope): the first test
+        # after it fails, naming them, rather than losing them.
+        left = take_violations()
+        pytest.fail(
+            "A reply built before this test broke the reply rules:\n" + "\n".join(left),
+            pytrace=False,
+        )
+    # Only a decorator on the test function itself, the form
+    # tests/test_test_hygiene.py holds to its list.
+    _stand_in = any(
+        mark.name == "reply_stand_in" for mark in getattr(request.function, "pytestmark", ())
+    )
     yield
     _stand_in = False
     if _violations:
@@ -388,30 +398,29 @@ def _stacked_contract(frame) -> tuple[str, typing.Any] | None:
     return None
 
 
-def _nonfinite_paths(value, path=()):
-    if isinstance(value, float) and not math.isfinite(value):
-        yield path
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            yield from _nonfinite_paths(item, (*path, key))
-    elif isinstance(value, (list, tuple)):
-        for index, item in enumerate(value):
-            yield from _nonfinite_paths(item, (*path, index))
+#: What ``tools/_base.sanitize_payload`` says in a reply's warnings when it
+#: wrote a null for a number that is not finite.
+_NONFINITE_NOTE = "were replaced with null; the underlying samples are not finite."
 
 
-def _hold_to_reply_rule(tool: str | None, sc, data) -> None:
+def _at(value: typing.Any, path: tuple) -> typing.Any:
+    for part in path:
+        value = value[part]
+    return value
+
+
+def _hold_to_reply_rule(tool: str | None, sc) -> None:
     """No field that says nothing, unless the tool keeps it (``ALWAYS_PRESENT``)
     or it is a null written for a number that is not finite, which
-    ``sanitize_payload`` says in ``warnings``."""
+    ``sanitize_payload`` says in ``warnings``: read from the reply itself, so
+    every point reads it alike."""
     from ltspice_mcp.lib.reply_fields import silent_fields
     from ltspice_mcp.tools._base import ALL_KEPT, ALWAYS_PRESENT
 
     kept = ALL_KEPT if tool is None else ALWAYS_PRESENT[tool]
     silent = list(silent_fields(sc, kept))
-    if silent:
-        # Looked for only when there is a null to account for.
-        nonfinite = set(_nonfinite_paths(data))
-        silent = [at for at in silent if at not in nonfinite]
+    if silent and any(_NONFINITE_NOTE in text for text in _sayings_within(sc, "warnings")):
+        silent = [at for at in silent if _at(sc, at) is not None]
     if silent:
         named = ", ".join(_dotted(at) for at in silent[:5])
         _violation(
@@ -489,7 +498,9 @@ def _hold_to_contract(contract: tuple[str, typing.Any] | None, sc) -> None:
 
 #: The fields of a ``run_code`` reply that hold what the snippet produced:
 #: its text is the snippet's, not the server's.
-_SNIPPET_TEXT = frozenset({("stdout",), ("stderr",), ("result",), ("error", "traceback_tail")})
+_SNIPPET_TEXT = frozenset(
+    {("stdout",), ("stderr",), ("result",), ("error", "message"), ("error", "traceback_tail")}
+)
 
 
 def _strings(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, str]]:
@@ -521,21 +532,16 @@ def check_reply(
     tool: str | None,
     reply: typing.Any,
     *,
-    door: str,
     contract: tuple[str, typing.Any] | None = None,
-    data: typing.Any = None,
 ) -> None:
     """Hold one reply to the reply rules, raising at the first violation and
     keeping it for the running test.
 
     ``tool`` is the tool whose reply it is (None when no registered tool is on
-    the stack), ``door`` the point that observed it, and ``contract`` the
-    output schema it is held to, as ``(name, validator)``. ``data`` is what
-    the reply was built from, which holds a number that is not finite where
-    the reply holds the null written for it.
+    the stack), and ``contract`` the output schema it is held to, as
+    ``(name, validator)``.
     """
-    del door
-    _hold_to_reply_rule(tool, reply, data)
+    _hold_to_reply_rule(tool, reply)
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)
     _hold_pages_to_their_tools(reply)
@@ -592,9 +598,7 @@ def _enforce_output_schema_conformance():
             check_reply(
                 tool,
                 sc,
-                door="emission",
                 contract=_stacked_contract(frame),
-                data=data,
             )
         return result
 
@@ -638,6 +642,7 @@ def registered_contract(tool: str) -> tuple[str, typing.Any]:
     from ltspice_mcp.tools import get_tools
 
     schema = get_tools()[1][tool].definition.output_schema
+    assert schema is not None, f"{tool} declares no output schema"
     return tool, jsonschema.Draft202012Validator(schema)
 
 
@@ -648,7 +653,7 @@ def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None
     if _stand_in or not isinstance(reply, dict):
         return
     counted[door, tool] += 1
-    check_reply(tool, copy.deepcopy(reply), door=door, contract=registered_contract(tool))
+    check_reply(tool, copy.deepcopy(reply), contract=registered_contract(tool))
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -748,7 +753,6 @@ def check_mcp_reply(name: str, result: typing.Any, *, door: str) -> None:
     check_reply(
         tool,
         sc,
-        door=door,
         contract=_tool_error_contract() if raised else registered_contract(tool),
     )
     _hold_text_to_the_data(tool, result)

@@ -476,7 +476,7 @@ async def test_a_cancelled_wait_leaves_its_job_running(
     timed_out = await _jobs(state_with_sim, action="wait", job_id=job_id, timeout_s=0)
     assert timed_out["timed_out"] is True
     assert timed_out["job_id"] == job_id
-    assert f"jobs(action='wait', job_id='{job_id}')" in timed_out["hint"]
+    assert f'jobs(action="wait", job_id="{job_id}")' in timed_out["hint"]
 
     registry = state_with_sim.job_registry
     entered = asyncio.Event()
