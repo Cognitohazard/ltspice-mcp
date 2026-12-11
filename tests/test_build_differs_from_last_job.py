@@ -309,8 +309,8 @@ async def test_the_program_behind_one_selector_changed(
     state = _state(config, builds)
     way = door(state)
     first = await way.earlier(_request(deck, "before", None))
-    before = json.loads(_record_path(state, first["job_id"]).read_text())["simulator_executable"]
-    old = f"{builds['default']} (sha256 {before['sha256'][:12]})"
+    old_sha = _sha256(builds["default"])
+    old = f"{builds['default']} (sha256 {old_sha[:12]})"
     _rebuild(builds["default"], builds["default"].read_bytes() + b" updated")
 
     reply = await way.run(_request(deck, "after", None))
@@ -325,7 +325,7 @@ async def test_the_program_behind_one_selector_changed(
     (entry,) = note["evidence"]["circuits"]
     assert entry["simulator"] == "ltspice"
     assert entry["compared"] == "executable"
-    assert entry["executable"]["sha256"] == before["sha256"] != _sha256(builds["default"])
+    assert entry["executable"]["sha256"] == old_sha != _sha256(builds["default"])
 
 
 @pytest.mark.asyncio

@@ -127,9 +127,11 @@ async def test_verify_circuit_exports_and_reads_with_it(
 
 
 def test_no_route_reads_the_detected_ltspice_itself():
-    """The family table's LTspice is read in one place, ``request_ltspice``:
-    a route that reads ``available_simulators["ltspice"]`` itself answers
-    "which LTspice serves this request" a second time."""
+    """A session's LTspice is read from its family table in one place,
+    ``request_ltspice``: a route that reads ``available_simulators["ltspice"]``
+    itself answers "which LTspice serves this request" a second time. The
+    symbol library, built before a session exists, reads the detected table
+    (``engine.session_symbol_library``, ``SessionState.create``)."""
 
     def reads_it(node: ast.AST) -> bool:
         if (
@@ -260,6 +262,11 @@ def test_a_default_naming_a_build_of_another_family_keeps_that_family(
     )
 
     assert default is ngspice
-    (note,) = diagnostics
-    assert "default takes a simulator family (ltspice, ngspice)" in note
-    assert "runs 'ngspice'" in note
+    assert diagnostics == [
+        "[simulator] default (LTSPICE_MCP_SIMULATOR) is 'ngspice:other', a named "
+        "executable; default takes a simulator family (ltspice, ngspice), so a request "
+        f"without execution.simulator runs 'ngspice' ({ngspice.spice_exe[-1]}). "
+        "execution.simulator='ngspice:other' runs that build per request. To make it "
+        f"the build every request uses, set [simulator] path (LTSPICE_MCP_SIMULATOR_EXE) "
+        f"to {other}."
+    ]

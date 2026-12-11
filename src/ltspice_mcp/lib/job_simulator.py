@@ -209,7 +209,9 @@ def build_change(
             differs = not same_executable(last.simulator_executable, executable)
         else:
             compared = "selector"
-            differs = previous != selector
+            # A record that names neither its executable nor a simulator this
+            # server knows cannot be shown to have run another build.
+            differs = previous is not None and previous != selector
         if not differs:
             continue
         entry: dict[str, Any] = {
