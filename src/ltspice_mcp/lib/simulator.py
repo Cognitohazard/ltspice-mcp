@@ -629,25 +629,21 @@ def ltspice_library_of(simulator_class: type | None) -> LtspiceLibrary | None:
     """The library of the LTspice build ``simulator_class`` launches, or None
     for a class that is not LTspice. Blocking: it may read the program file.
 
-    The build is the one the program itself shows (``which_ltspice``, as
-    ``generation_of`` asks it). Its library is the root of
+    The build is the one the program itself shows (``generation_of``), named
+    as the recorded build it is read as (``stored_values.recorded_build``,
+    the key of every table of recorded rules). Its library is the root of
     ``simulator_library_roots`` that stands at the build's recorded place
     (``LIBRARY_PLACE``); every other root is in ``others``. For a program
     whose build is not shown, or LTspice IV, whose library's place is not
     recorded, the one root holding a ``sub`` or ``cmp`` folder is taken; with
     more than one none is, and ``unplaced`` names them.
     """
-    from ltspice_mcp.lib.simulator_build import executable_path, which_ltspice
+    from ltspice_mcp.lib.stored_values import recorded_build
 
     if not is_ltspice(simulator_class):
         return None
-    found = which_ltspice(executable_path(simulator_class), None)
-    generation = found.generation if found is not None else None
-    build: str | None = None
-    if found is not None:
-        build = {"xvii": "LTspice XVII", "iv": "LTspice IV"}.get(found.generation) or (
-            f"LTspice {found.major}" if found.major is not None else None
-        )
+    generation = generation_of(simulator_class)
+    build = recorded_build(generation) if generation is not None else None
     roots = tuple(simulator_library_roots(simulator_class))
     place = LIBRARY_PLACE.get(generation or "")
     if place is not None:

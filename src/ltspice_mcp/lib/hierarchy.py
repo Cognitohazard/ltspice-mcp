@@ -23,6 +23,7 @@ from ltspice_mcp.lib.deck_nodes import unestablished_reason as _unestablished_no
 from ltspice_mcp.lib.deck_staging import (
     DEFAULT_INCLUDE_DEPTH,
     UNDECIDED_READER,
+    FileFacts,
     IncludeReference,
     LibraryReader,
     card_sections,
@@ -297,6 +298,8 @@ class CapturedFile:
     #: Why each reference whose file was not found reads nothing
     #: (``deck_staging.Located.unread``), by the name as written.
     missing: tuple[tuple[str, str], ...] = ()
+    #: The names each folder a lookup listed held (``FileFacts.entries``).
+    listings: tuple[tuple[Path, tuple[str, ...]], ...] = ()
 
     @property
     def digest(self) -> str:
@@ -516,10 +519,10 @@ def walk_active(
         count += len(cards)
         if count > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
-        existence = dict(captured.existence)
+        existence = FileFacts.replay(dict(captured.existence), dict(captured.listings))
         _refuse_unreadable_references(cards, path)
         sections = card_sections(
-            cards, path, len(stack), exists=existence.__getitem__, reader=reader
+            cards, path, len(stack), exists=existence, reader=reader
         )
         read = library_read(reference, sections, reader)
         if read.unread is not None:
@@ -531,7 +534,7 @@ def walk_active(
                 path,
                 family=reader.family,
                 depth=len(stack),
-                exists=existence.__getitem__,
+                exists=existence,
                 reader=reader,
             )
         }
@@ -643,13 +646,7 @@ def load_hierarchy(
         cards = parse_hierarchy_cards(content, root=depth == 0, path=source)
         if len(cards) > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
-        existence: dict[Path, bool] = {}
-
-        def exists(candidate: Path) -> bool:
-            if candidate not in existence:
-                existence[candidate] = candidate.exists()
-            return existence[candidate]
-
+        exists = FileFacts()
         _refuse_unreadable_references(cards, source)
         reader = profile.library_reader
         refs = scan_include_references(
@@ -660,7 +657,7 @@ def load_hierarchy(
         missing: list[tuple[str, str]] = []
         for ref in refs:
             located = locate_reference(
-                source, ref.raw_path, reader, deck=None if depth == 0 else root
+                source, ref.raw_path, reader, deck=None if depth == 0 else root, exists=exists
             )
             targets.append(
                 (ref.raw_path, resolve_existing(located.path) if located.path else None)
@@ -670,7 +667,12 @@ def load_hierarchy(
                     (ref.raw_path, library_read(ref, None, reader, located).unread or "")
                 )
         captured = CapturedFile(
-            source, content, tuple(existence.items()), tuple(targets), tuple(missing)
+            source,
+            content,
+            tuple(exists.existence.items()),
+            tuple(targets),
+            tuple(missing),
+            tuple(exists.listings.items()),
         )
         files[source] = captured
         return captured

@@ -1218,6 +1218,7 @@ async def _prepare_circuit(
                 reader=reader,
                 library=library,
                 search_path=search_path,
+                authored=staged.authored_files,
             )
         )
         source = SourceRecord(

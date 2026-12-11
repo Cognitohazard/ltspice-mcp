@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -15,6 +15,7 @@ from ltspice_mcp.lib.deck_staging import (
     IncludeReference,
     LibraryRead,
     LibraryReader,
+    Located,
     card_sections,
     is_absolute_reference,
     library_read,
@@ -155,6 +156,14 @@ class _LintContext:
     # Where the LTspice that runs finds a bare name (``locate_reference``).
     library: LtspiceLibrary | None = None
     search_path: SearchPath | None = None
+    # Each staged file mapped to the file the user wrote
+    # (``StagedDeck.authored_files``): a name left as written is looked for
+    # from there, never from the staging folder.
+    authored: Mapping[Path, Path] = field(default_factory=dict)
+
+    def authored_file(self, path: Path) -> Path:
+        """The file the user wrote that ``path``, a staged file, copies."""
+        return self.authored.get(path, path)
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -957,11 +966,15 @@ def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding
             context,
             rule,
             line=reference.card.line_start,
-            file=reference.path,
+            # The user's file, whose folder the reason names.
+            file=context.authored_file(reference.path),
             subject=reference.raw_path,
             evidence={
                 "directive": reference.card.body,
                 "reason": reference.read.unread,
+                # Where the server looked, and what it did not search; left
+                # out when empty, as the reply rule leaves out every such field.
+                **_where_looked(reference.located),
                 "not_checked": (
                     "the models this file declares: model-missing reported nothing for the deck"
                 ),
@@ -970,6 +983,18 @@ def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding
         for reference in context.reached_models.unread_libraries
         if reference.read.rule_id is None and reference.read.unread is not None
     ]
+
+
+def _where_looked(located: Located | None) -> dict[str, list[str]]:
+    """The folders a lookup that found no file looked in, and the places it
+    did not search (``Located.looked``, ``Located.not_searched``)."""
+    if located is None:
+        return {}
+    fields = {
+        "looked": [str(folder) for folder in located.looked],
+        "not_searched": list(located.not_searched),
+    }
+    return {name: value for name, value in fields.items() if value}
 
 
 def _model_missing(
@@ -1044,6 +1069,8 @@ class _UnreadLibrary(NamedTuple):
     raw_path: str
     read: LibraryRead
     section: str | None = None
+    # The lookup that found no file, for a card whose file is missing.
+    located: Located | None = None
 
 
 class _ReachedModels(NamedTuple):
@@ -1138,10 +1165,10 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
             located = locate_reference(
-                source,
+                context.authored_file(source),
                 reference.raw_path,
                 reader,
-                deck=None if source == context.path else context.path,
+                deck=None if source == context.path else context.authored_file(context.path),
             )
             dependency = located.path or located.first
             try:
@@ -1165,7 +1192,12 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                     complete = False
                 unread_libraries.append(
                     _UnreadLibrary(
-                        source, reference.card, reference.raw_path, missing, reference.section
+                        source,
+                        reference.card,
+                        reference.raw_path,
+                        missing,
+                        reference.section,
+                        located,
                     )
                 )
                 continue
@@ -1230,10 +1262,17 @@ def _include_relative(
     rule: LintRule,
 ) -> list[LintFinding]:
     findings = []
+    # A card whose file the server did not find gets include-not-read alone,
+    # which says where it looked and what to do.
+    not_read = {
+        id(unread.card)
+        for unread in context.reached_models.unread_libraries
+        if unread.read.rule_id is None and unread.read.unread is not None
+    }
     for reference in scan_include_references(
         context.cards, context.path, family=context.library_reader.family
     ):
-        if is_absolute_reference(reference.raw_path):
+        if is_absolute_reference(reference.raw_path) or id(reference.card) in not_read:
             continue
         findings.append(
             _finding(
@@ -1917,6 +1956,7 @@ def lint_deck(
     reader: Producer | None = None,
     library: LtspiceLibrary | None = None,
     search_path: SearchPath | None = None,
+    authored: Mapping[Path, Path] | None = None,
 ) -> list[LintFinding]:
     """Run all unsuppressed rules and return fixable findings only.
 
@@ -1929,7 +1969,9 @@ def lint_deck(
     ``reader`` is who will read the deck (``services.deck_producer``); None
     reads it as the family's reader of no known build. ``library`` and
     ``search_path`` are, for LTspice, where the build that runs finds a bare
-    name (``deck_staging.locate_reference``).
+    name (``deck_staging.locate_reference``). ``authored`` maps each staged
+    file to the file the user wrote (``StagedDeck.authored_files``), so a
+    name left as written is looked for where the user's file is.
     """
     suppressed = set(suppress)
     family = family_for(dialect, simulator) or DEFAULT_FAMILY
@@ -1947,6 +1989,7 @@ def lint_deck(
         reader=reader or Producer(family, None, None),
         library=library,
         search_path=search_path,
+        authored=dict(authored or {}),
     )
     findings: list[LintFinding] = []
     for rule in RULES:

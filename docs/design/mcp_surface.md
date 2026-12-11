@@ -1118,12 +1118,11 @@ Which file a card names is decided in one place, `deck_staging.locate_reference`
 for staging, the lint, the hierarchy query of `inspect` and the comparison of
 `verify_circuit` alike. A name with a folder, and any name for a simulator
 other than LTspice, is read from the folder of the file that holds the card.
-For LTspice, a bare name is looked for beside that file first, then where
-the LTspice build that runs looks for one, in its own library (the build's
-`lib` folder, found from its executable) and its Library Search Path setting.
-Where each build looks is filled in only from a recording of it; until a
-build's is recorded, a bare name is read from beside the card only and the
-reply says which library was not searched. A file beside the card is never
+For LTspice, a bare name is looked for beside that file first, then in the
+places a recording of the build that runs shows it searching. No build's
+search is recorded yet, so a bare name is read from beside the card only, and
+the reply says that the build's library (its `lib` folder, found from its
+executable) and its Library Search Path setting were not searched. A file beside the card is never
 replaced by a library file. A file found in the library is staged exactly as
 if the deck had named it by its full path, and one `library_file_read`
 observation per circuit lists each such card, the file read, the folders
@@ -1134,8 +1133,7 @@ with an `include_unstaged` error naming the reference. For a file that is not
 found, the message names the folders the server looked in, what it did not
 search (the build's library, the Library Search Path setting) and the ways on:
 put the file there, name it by its full path, or, for a bare name on LTspice,
-pass `allow_live_includes: true` to let LTspice search its own folders when it
-runs. A name found in two places whose order is not recorded, a library that
+pass `allow_live_includes: true` to pass the card to LTspice as written. A name found in two places whose order is not recorded, a library that
 could not be chosen because the build of the executable is not known, and a
 Library Search Path setting in force before a file the library would give are
 refused the same way, naming the files. An include or library
@@ -1143,10 +1141,10 @@ card with a quote or bracket left open, or a closer with nothing open,
 always does, at its line, since which file it names is not known. With
 `allow_live_includes: true`, runs read those files in place, the manifest
 marks them `live: true`, and an observation reports the weaker provenance.
-Every live reference is listed. A bare LTspice name found nowhere is left on
-the card as written, so LTspice searches its own folders for it; its
-`live_include` observation says the server did not find it and where it
-looked.
+Every live reference is listed. A bare LTspice name found nowhere is passed
+to LTspice as written. Where LTspice looks for the file is not recorded yet,
+so the server does not check that it exists; the `live_include` observation
+says so, and where the server looked.
 
 The data files a deck reads are staged with it: on LTspice a source's
 `wavefile=` (or `wavefile` with no `=`) and a PWL's `file=`, on ngspice a

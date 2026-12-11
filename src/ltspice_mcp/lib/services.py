@@ -1426,7 +1426,7 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
         if found is None:
             unidentified = True
         else:
-            identified.add(stored_values.CP1252_BUILD if found.before_24 else "LTspice 26")
+            identified.add(stored_values.recorded_build(found.generation))
     builds: dict[str, str | None] = dict.fromkeys(sorted(identified))
     if unidentified:
         for build in stored_values.BUILDS:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -131,6 +131,18 @@ class StagedDeck:
     source_contents: dict[Path, bytes] = field(default_factory=dict)
     # The primary deck's codec, as ``StagedFile.codec``.
     codec: str = "utf-8"
+    # Where the primary deck's own names are read from: the deck, or for an
+    # export the place of the schematic it was exported from.
+    stands_at: Path | None = None
+
+    @property
+    def authored_files(self) -> dict[Path, Path]:
+        """Each staged file, the deck first, mapped to the file the user wrote,
+        whose folder a name left as written on it is read from."""
+        return {
+            self.staged_deck: self.stands_at or self.source_path,
+            **{included.staged_path: included.source for included in self.includes},
+        }
 
 
 @dataclass(frozen=True)
@@ -535,8 +547,8 @@ def stage_deck(
                                 f"Cannot stage {reference.head} {reference.raw_path} on line "
                                 f"{reference.card.line_start} of {resolved}: {reason}"
                                 + (
-                                    ", or pass allow_live_includes: true to let LTspice "
-                                    "search its own folders when it runs"
+                                    ", or pass allow_live_includes: true to pass the card "
+                                    "to LTspice as written"
                                     if located.simulator_searches
                                     and located.refused is None
                                     and reference.first_word is None
@@ -584,10 +596,10 @@ def stage_deck(
                                     if located.refused is not None
                                     else f"The server did not find {reference.raw_path!r}"
                                 )
-                                + ", so the card "
-                                "is left as written and LTspice searches its own folders for "
-                                "it when it runs; which file it reads, and its content, are "
-                                "not known."
+                                + ", so the card is passed to LTspice as written. Where "
+                                "LTspice looks for the file is not recorded yet, so the server "
+                                "did not check that it exists; which file it reads, and its "
+                                "content, are not known."
                                 if searched_by_simulator
                                 else f"Reference {reference.raw_path!r} will be read live; "
                                 "its content is not covered by the staged snapshot hash."
@@ -858,6 +870,7 @@ def stage_deck(
     origin_sha = _snapshot_origin(authored)
     return StagedDeck(
         source_path=source,
+        stands_at=stands_at,
         staged_deck=staged_primary,
         text=staged_texts[source],
         sha256=primary_sha,
@@ -1839,6 +1852,12 @@ class Located:
             text = f"no file {self.first} exists"
         elif self.simulator_searches:
             text = f"no file {self.raw_path!r} is beside it ({where})"
+        elif not is_bare_name(self.raw_path):
+            # The name's own folder is read from the card's file's folder.
+            text = (
+                f"no file {self.first} exists: {self.raw_path!r} is read from {where}, "
+                "the folder of the file that holds the card"
+            )
         else:
             text = (
                 f"no file {self.raw_path!r} exists in {where}, the folder of the file that "
@@ -1897,19 +1916,64 @@ def _search_path_sentence(reader: LibraryReader) -> str | None:
     return None
 
 
+class FileFacts:
+    """What a reading asks the file system: whether a path exists, and which
+    names a folder holds. Passed as the ``exists`` probe of a lookup
+    (``locate_reference``), it answers both from one record: read from disk
+    once each, or, made by ``replay``, only from what an earlier reading
+    recorded, so a replay answers as that reading did (``hierarchy``)."""
+
+    def __init__(
+        self,
+        existence: Mapping[Path, bool] | None = None,
+        listings: Mapping[Path, tuple[str, ...]] | None = None,
+        *,
+        live: bool = True,
+    ) -> None:
+        self.existence: dict[Path, bool] = dict(existence or {})
+        self.listings: dict[Path, tuple[str, ...]] = dict(listings or {})
+        self._live = live
+
+    @classmethod
+    def replay(
+        cls, existence: Mapping[Path, bool], listings: Mapping[Path, tuple[str, ...]]
+    ) -> FileFacts:
+        """Facts that answer only what was recorded, raising ``KeyError`` for
+        anything else."""
+        return cls(existence, listings, live=False)
+
+    def __call__(self, path: Path) -> bool:
+        if path not in self.existence:
+            if not self._live:
+                raise KeyError(path)
+            self.existence[path] = path.exists()
+        return self.existence[path]
+
+    def entries(self, folder: Path) -> tuple[str, ...]:
+        """The names in ``folder``, sorted; none for a folder not read."""
+        if folder not in self.listings:
+            if not self._live:
+                raise KeyError(folder)
+            try:
+                self.listings[folder] = tuple(sorted(os.listdir(folder)))
+            except OSError:
+                self.listings[folder] = ()
+        return self.listings[folder]
+
+
 def _matches(
     folder: Path, name: str, *, ignore_case: bool, exists: Callable[[Path], bool]
 ) -> list[Path]:
     """The files named ``name`` in ``folder``: by the file system's own
-    matching, or, ignoring case, every entry whose name folds to it."""
+    matching, or, ignoring case, every entry whose name folds to it. Both are
+    asked of ``exists`` when it is a ``FileFacts``, so a capture holds them."""
     if not ignore_case:
         candidate = folder / name
         return [candidate] if exists(candidate) else []
-    try:
-        entries = sorted(os.listdir(folder))
-    except OSError:
-        return []
-    return [folder / entry for entry in entries if entry.casefold() == name.casefold()]
+    facts = exists if isinstance(exists, FileFacts) else FileFacts()
+    return [
+        folder / entry for entry in facts.entries(folder) if entry.casefold() == name.casefold()
+    ]
 
 
 def _place_folders(
@@ -1937,7 +2001,7 @@ def _both_refused(name: str, files: Sequence[Path], why: str) -> str:
     return (
         f"{name!r} names more than one file ({_folders(files)}), and {why}, so which one "
         "LTspice reads is not known. Name the file by its full path, or pass "
-        "allow_live_includes: true to let LTspice search its own folders when it runs"
+        "allow_live_includes: true to pass the card to LTspice as written"
     )
 
 
@@ -1972,8 +2036,10 @@ def locate_reference(
     card_dir = card_file.parent
     first = _join_reference(card_dir, raw_path)
     bare = is_bare_name(raw_path)
-    if reader.family != "ltspice" or is_absolute_reference(raw_path):
+    if is_absolute_reference(raw_path):
         return Located(raw_path, first if exists(first) else None, first, (first.parent,))
+    if reader.family != "ltspice":
+        return Located(raw_path, first if exists(first) else None, first, (card_dir,))
     if search == RECORDED_SEARCH:
         library = reader.library
         search = (
@@ -1999,7 +2065,7 @@ def locate_reference(
             raw_path,
             first if found else None,
             first,
-            (first.parent,),
+            (card_dir,),
             not_searched=not_searched,
             simulator_searches=bare,
         )
@@ -2104,8 +2170,8 @@ def _search_bare_name(
         refused = (
             f"{raw_path!r} would be read from {path}, but LTspice may search a place "
             f"before it that the server could not search: {blocked}. Name the file by its "
-            "full path, or pass allow_live_includes: true to let LTspice search its own "
-            "folders when it runs"
+            "full path, or pass allow_live_includes: true to pass the card to LTspice as "
+            "written"
         )
     if refused is not None:
         return Located(

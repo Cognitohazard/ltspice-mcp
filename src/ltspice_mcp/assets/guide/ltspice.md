@@ -231,7 +231,9 @@ C1 out 0 {C}
   holding the card. A file only in LTspice's own library is not searched for
   until where the build looks is recorded: `run_experiments` refuses the deck
   and names the folders it looked in. Name the library file by its full path,
-  or pass `allow_live_includes: true` to let LTspice find it when it runs.
+  or pass `allow_live_includes: true` to pass the card to LTspice as written:
+  where LTspice looks for the file is not recorded yet, so the server does not
+  check that it exists.
 - Model aliasing: `.model 3904 ako: 2N3904` — inherit and override parameters.
 
 
