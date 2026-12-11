@@ -115,9 +115,11 @@ its label. `points_unpaired` names each point that pairs with none (its
 source, case and step), `signals_not_in_sources` each signal a source does not
 hold, and trace summaries, `marks`, `marks_not_drawn`, `cases_not_drawn` and
 `signals_not_in_cases` name their source. Sources of different analyses are
-refused, naming each. The cell limit counts both sources together, and a
-chart that the first source and the second's headers put over it is refused
-before the second source loads.
+refused, naming each. The cell limit counts both sources together; a chart
+that the first source and the headers of a second job's files put over it is
+refused before that job's files load (a case among them that would fail to
+load still counts), and a second source that is a file is held to the limit
+once it has loaded.
 
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,

@@ -135,7 +135,7 @@ def build_look(
         two_sources=two,
     )
     rows = two_source_rows(series, roles, sources) if two else legend_rows(series, roles)
-    points = list(dict.fromkeys(s.point for s in series))
+    points = list(dict.fromkeys(s.pair if two else s.point for s in series))
     legend: dict[str, Any] = {"rows": rows}
     if two:
         legend["sources"] = [{"label": sources[0], "first_source": True}, {"label": sources[1]}]

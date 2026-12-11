@@ -902,7 +902,11 @@ class PlotCase:
 
     def parts(self, step: int) -> tuple[str, ...]:
         """What a chart's legend writes of this case at ``step`` (as
-        :meth:`label` names it, with the run index in place of the case id)."""
+        :meth:`label` names it, with the run index in place of the case id).
+        A point paired by an empty key (one unstepped case beside another) has
+        nothing that names both it and its pair, so it writes nothing."""
+        if self.keys is not None and self.keys.get(step) == ((), True):
+            return ()
         several_steps = self._several_steps()
         values = self.values_at(step) if several_steps else None
         return tuple(
@@ -982,7 +986,7 @@ def extract_cases(
 
     windows: list[dict[int, tuple[np.ndarray, int, int]]] = []
     empty_steps: list[int | str] = []
-    empty_cases: list[tuple[int, str]] = []
+    empty_cases: list[tuple[int, str | None]] = []
     for case in cases:
         held: dict[int, tuple[np.ndarray, int, int]] = {}
         outside: list[int] = []
@@ -995,13 +999,15 @@ def extract_cases(
                 # This step's axis does not intersect the window (a step may end
                 # earlier than its siblings). Skip it; surfaced as a fact.
                 outside.append(step)
-        if case.case_id is None:
+        if case.case_id is None and not several:
             empty_steps.extend(outside)
         elif not held:
-            # A case of several the window leaves nothing of is not drawn.
+            # A case of several (or a file beside another source) the window
+            # leaves nothing of is not drawn.
             empty_cases.append((case.source, case.case_id))
         else:
-            empty_steps.extend(f"{case.case_id} step {step}" for step in outside)
+            name = case.case_id if case.case_id is not None else case.source_label
+            empty_steps.extend(f"{name} step {step}" for step in outside)
         windows.append(held)
     drawn_steps = sum(len(held) for held in windows)
     if not drawn_steps:
@@ -1031,7 +1037,7 @@ def extract_cases(
     non_finite = 0
     phase_warnings: list[str] = []
     summaries: list[TraceSummary] = []
-    summarized_cases: set[tuple[int, str]] = set()
+    summarized_cases: set[tuple[int, str | None]] = set()
     total = 0
     #: Each signal's cases that do not hold it, as ``(source, case_id)``.
     lacking: dict[str, list[tuple[int, str | None]]] = {}
@@ -1106,8 +1112,7 @@ def extract_cases(
                     label += " (real)"
                 if total < summary_limit:
                     summaries.append(_trace_summary(plan, case, col, step, label, panel, x, ys))
-                    if case.case_id is not None:
-                        summarized_cases.add((case.source, case.case_id))
+                    summarized_cases.add((case.source, case.case_id))
                 total += 1
                 traces.append(
                     _Trace(
@@ -1139,6 +1144,11 @@ def extract_cases(
         "traces_total": total,
     }
     facts["cases_window_empty"] = empty_cases
+    facts["cases_unsummarized"] = sum(
+        1
+        for case, held in zip(cases, windows, strict=True)
+        if held and (case.source, case.case_id) not in summarized_cases
+    )
     facts["signals_lacking"] = lacking
     if named:
         # Each stepped case's labels name its steps (PlotCase.label), by
@@ -1149,11 +1159,6 @@ def extract_cases(
             if (len(case.steps) > 1 or case.holds_steps)
             and not any(bool(values) for values in case.step_dicts)
         ]
-        facts["cases_unsummarized"] = sum(
-            1
-            for case, held in zip(cases, windows, strict=True)
-            if held and (case.source, case.case_id) not in summarized_cases
-        )
     return PlotData(plan, groups, annotations, nmp, facts, "cases" if named else "steps")
 
 
@@ -3184,7 +3189,9 @@ async def _load_cases(
     other) the count starts from what the source loaded before draws, every
     case loaded adds to it, and a chart the headers put over the limit is
     refused before any of this source's files loads: the two sources are one
-    chart, and the second is not loaded to learn that it does not fit.
+    chart, and the second is not loaded to learn that it does not fit. That
+    refusal counts every case of this source the headers describe, a case
+    whose file would fail to parse among them.
 
     A file that cannot be parsed, or whose parse ran past its own deadline,
     costs only its case; so does a case not loaded when the time bound ends:
@@ -3942,6 +3949,14 @@ def _two_source_fields(data: dict[str, Any], chart: _Chart, facts: Mapping[str, 
     data["sources"] = [dict(entry) for entry in data["sources"]]
     for of, entry in enumerate(data["sources"]):
         if "cases" not in entry:
+            if (of, None) in empty:
+                not_drawn.append(
+                    {
+                        "source": entry["label"],
+                        "code": "window_empty",
+                        "detail": "The [t_start, t_end] window holds no sample of its results.",
+                    }
+                )
             continue
         kept = [case for case in entry["cases"] if (of, case["case_id"]) not in empty]
         not_drawn += [

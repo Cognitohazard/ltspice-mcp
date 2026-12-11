@@ -618,3 +618,121 @@ class TestHtmlOfTwoSources:
         # ran keeps its first key's place, hidden); the header keys each once.
         assert found["keys"] == 2 + 2 * 5
         assert found["dashed_keys"] == 1 + 5
+
+
+async def _gains(state: SessionState, work_dir: Path, job_id: str, n: int) -> str:
+    """A job of ``n`` AC loop gains, one case per load (``iload``)."""
+    await _job(
+        state,
+        work_dir,
+        job_id,
+        [
+            (
+                {"iload": f"{k + 1}m"},
+                lambda p, k=k: _write_ac(p, {"V(loop)": _loop(2e4 + 1e3 * k)}),
+            )
+            for k in range(n)
+        ],
+    )
+    return job_id
+
+
+class TestEdgesOfTwoSources:
+    async def test_two_files_cut_at_the_summary_limit_say_how_many_traces_there_are(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        raws = []
+        for name in ("a", "b"):
+            folder = work_dir / name
+            folder.mkdir()
+            raw = folder / f"{name}.raw"
+            _write_ac(raw, {f"V(n{k})": _loop(20e3 + k) for k in range(20)})
+            raws.append(raw)
+        data = await _plot(state_no_sim, sources=[{"path": str(r)} for r in raws])
+        assert data["traces_truncated"] == 40
+        # The traces run signal by signal, so the summarized ones hold both files.
+        assert {t["source"] for t in data["traces"]} == {"a", "b"}
+        assert data["cases_unsummarized"] == 0
+
+    async def test_a_file_beside_a_job_is_counted_among_summarized_cases(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        await _job(
+            state_no_sim,
+            work_dir,
+            "exp_m",
+            [
+                (
+                    {"r": "1k"},
+                    lambda p: _write_ac(p, {f"V(n{k})": _loop(2e4 + k) for k in range(20)}),
+                )
+            ],
+        )
+        raw = work_dir / "f.raw"
+        _write_ac(raw, {f"V(n{k})": _loop(2e4 + k) for k in range(20)})
+        data = await _plot(state_no_sim, sources=[{"job_id": "exp_m"}, {"path": str(raw)}])
+        assert data["traces_truncated"] == 40
+        assert {t["source"] for t in data["traces"]} == {"exp_m", "f"}
+        assert data["cases_unsummarized"] == 0
+
+    async def test_a_file_the_window_leaves_nothing_of_is_said_not_drawn(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        t = np.linspace(0.0, 1e-3, 101)
+        await _job(
+            state_no_sim,
+            work_dir,
+            "exp_w",
+            [({"r": "1k"}, lambda p: _write_tran(p, t, {"V(out)": np.sin(t * 1e4)}))],
+        )
+        raw = work_dir / "short.raw"
+        ts = np.linspace(0.0, 1e-4, 11)
+        _write_tran(raw, ts, {"V(out)": np.sin(ts * 1e4)})
+        data = await _plot(
+            state_no_sim,
+            sources=[{"path": str(raw), "label": "old"}, {"job_id": "exp_w", "label": "new"}],
+            signals=["V(out)"],
+            t_start="0.5m",
+        )
+        assert data["series_count"] == 1
+        assert data["cases_not_drawn"] == [
+            {
+                "source": "old",
+                "code": "window_empty",
+                "detail": "The [t_start, t_end] window holds no sample of its results.",
+            }
+        ]
+
+    async def test_one_case_on_each_side_is_one_row_named_by_its_signal(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        await _loads(state_no_sim, work_dir, "exp_a", ["1m", "3m", "10m"])
+        await _loads(state_no_sim, work_dir, "exp_b", ["1m", "30m"])
+        data = await _plot(
+            state_no_sim,
+            sources=[
+                {"job_id": "exp_a", "runs": [2], "label": "x"},
+                {"job_id": "exp_b", "runs": [1], "label": "y"},
+            ],
+            signals=["V(loop)"],
+        )
+        rows = [row for row in _rows(_blob(data)) if "heading" not in row]
+        assert [(row["label"], _sources_of(_blob(data), row)) for row in rows] == [
+            ("V(loop)", [0, 1])
+        ]
+        assert "points_unpaired" not in data
+
+    async def test_many_pairs_are_counted_once_in_the_legend(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        await _gains(state_no_sim, work_dir, "exp_a", 12)
+        await _gains(state_no_sim, work_dir, "exp_b", 12)
+        data = await _plot(
+            state_no_sim,
+            sources=[{"job_id": "exp_a", "label": "a"}, {"job_id": "exp_b", "label": "b"}],
+            signals=["V(loop)"],
+        )
+        spec = _blob(data)
+        labels = [row["label"] for row in _rows(spec) if "heading" not in row]
+        assert labels == ["12 cases"]
+        assert "12 cases" in " ".join(spec["subtitle"])
