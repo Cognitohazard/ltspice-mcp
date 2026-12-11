@@ -265,6 +265,25 @@ def _y_ticks(kind: str | None, lo: float, hi: float) -> list[float]:
     return cs.linear_ticks(lo, hi, target=4)
 
 
+def _row_text(row: Mapping[str, Any]) -> str:
+    """What a legend row writes: its label, or a block's heading."""
+    return str(row.get("label", row.get("heading", "")))
+
+
+def _key_width(legend: Mapping[str, Any]) -> float:
+    """The width of a legend row's key: room for both strokes of a pair when
+    the chart draws two sources."""
+    return 2 * _LEGEND_KEY if legend.get("sources") else _LEGEND_KEY
+
+
+def _sources_width(legend: Mapping[str, Any]) -> float:
+    """The width of the header row that keys each of two sources."""
+    return sum(
+        _LEGEND_KEY + 6 + cs.text_width(str(source["label"]), _SIZE["legend"]) + 16
+        for source in legend.get("sources") or ()
+    )
+
+
 def _legend_layout(legend: Mapping[str, Any], width: float) -> tuple[bool, float]:
     """Whether the legend goes in a right-hand column, and that column's width:
     only when every label fits in 30 % of the chart's width and there are no
@@ -273,10 +292,11 @@ def _legend_layout(legend: Mapping[str, Any], width: float) -> tuple[bool, float
     if legend.get("columns"):
         return False, 0.0
     widest = max(
-        (cs.text_width(str(r["label"]), _SIZE["legend"]) for r in legend.get("rows") or ()),
+        (cs.text_width(_row_text(r), _SIZE["legend"]) for r in legend.get("rows") or ()),
         default=0.0,
     )
-    return widest + _LEGEND_KEY + 6 <= column, column
+    fits = widest + _key_width(legend) + 6 <= column and _sources_width(legend) <= column
+    return fits, column
 
 
 def _legend_height(legend: Mapping[str, Any], width: float) -> float:
@@ -284,8 +304,10 @@ def _legend_height(legend: Mapping[str, Any], width: float) -> float:
     if not rows:
         return 0.0
     label_width, _ = _label_width(legend, width)
-    lines = sum(len(cs.wrap(str(r["label"]), _SIZE["legend"], label_width)) for r in rows)
-    head = _LEGEND_ROW if legend.get("columns") else 0
+    lines = sum(len(cs.wrap(_row_text(r), _SIZE["legend"], label_width)) for r in rows)
+    head = (_LEGEND_ROW if legend.get("columns") else 0) + (
+        _LEGEND_ROW if legend.get("sources") else 0
+    )
     return head + lines * _LEGEND_ROW
 
 
@@ -305,21 +327,68 @@ def _column_widths(legend: Mapping[str, Any]) -> list[float]:
 
 def _label_width(legend: Mapping[str, Any], width: float) -> tuple[float, list[float]]:
     columns = _column_widths(legend)
-    available = width - 2 * _GUTTER - _LEGEND_KEY - 6 - sum(columns)
+    available = width - 2 * _GUTTER - _key_width(legend) - 6 - sum(columns)
     widest = max(
-        (cs.text_width(str(r["label"]), _SIZE["legend"]) for r in legend.get("rows") or ()),
+        (cs.text_width(_row_text(r), _SIZE["legend"]) for r in legend.get("rows") or ()),
         default=0.0,
     )
     return max(120.0, min(available, widest + 24)), columns
 
 
-def _key(canvas: _Canvas, x: float, y: float, role: Mapping[str, Any]) -> None:
-    color = cs.role_color(role, canvas.theme)
+def _stroke(role: Mapping[str, Any]) -> str:
+    """A line's width, opacity and dash in its role's style."""
+    dash = cs.role_dash(role)
+    return (
+        f'stroke-opacity="{cs.role_opacity(role):g}" stroke-width="{cs.role_width(role):g}"'
+        + (f' stroke-dasharray="{" ".join(str(d) for d in dash)}"' if dash else "")
+    )
+
+
+def _key(
+    canvas: _Canvas,
+    x: float,
+    y: float,
+    role: Mapping[str, Any],
+    color: str | None = None,
+) -> None:
+    color = color or cs.role_color(role, canvas.theme)
+    cap = "butt" if cs.role_dash(role) else "round"
     canvas.parts.append(
         f'<line class="legend-key" x1="{x:.1f}" y1="{y:.1f}" x2="{x + _LEGEND_KEY - 4:.1f}" '
-        f'y2="{y:.1f}" stroke="{color}" stroke-opacity="{cs.role_opacity(role):g}" '
-        f'stroke-width="{_SIZE["line"]}" stroke-linecap="round"/>'
+        f'y2="{y:.1f}" stroke="{color}" {_stroke(role)} stroke-linecap="{cap}"/>'
     )
+
+
+def _row_key(canvas: _Canvas, x: float, y: float, row: Mapping[str, Any], two: bool) -> None:
+    """A legend row's key: its line, or, in a chart of two sources, a stroke
+    for each source the row draws (the first's dashed and faded, then the
+    second's) in the place of each."""
+    if not two:
+        _key(canvas, x, y, row["role"])
+        return
+    for source in row.get("sources") or (1,):
+        role = {**row["role"], "first_source": True} if source == 0 else row["role"]
+        _key(canvas, x + source * _LEGEND_KEY, y, role)
+
+
+def _bar_width(mark: Mapping[str, Any]) -> float:
+    """A mark bar's width: thinner for the first of two sources."""
+    return cs.FIRST_SOURCE["width"] if (mark.get("role") or {}).get("first_source") else 2.0
+
+
+def _sources_header(canvas: _Canvas, legend: Mapping[str, Any], x: float, y: float) -> None:
+    """The header row of a chart of two sources: each source's line, in the
+    secondary ink, and the name the chart draws it by."""
+    tokens = canvas.tokens
+    for source in legend.get("sources") or ():
+        role: dict[str, Any] = {"scale": "blue", "step": 0}
+        if source.get("first_source"):
+            role["first_source"] = True
+        _key(canvas, x, y - 4.5, role, tokens["ink2"])
+        x += _LEGEND_KEY + 6
+        label = str(source["label"])
+        canvas.text(x, y, label, size=_SIZE["legend"], fill=tokens["ink2"], cls="legend-source")
+        x += cs.text_width(label, _SIZE["legend"]) + 16
 
 
 def _draw_legend(
@@ -329,18 +398,28 @@ def _draw_legend(
     rows = list(legend.get("rows") or ())
     label_width, columns = _label_width(legend, width)
     heads = list(legend.get("columns") or ())
+    two = bool(legend.get("sources"))
+    key_width = _key_width(legend)
     y = top + 14
+    if two:
+        _sources_header(canvas, legend, x, y)
+        y += _LEGEND_ROW
     if heads:
-        cx = x + _LEGEND_KEY + 6 + label_width
+        cx = x + key_width + 6 + label_width
         for head, w in zip(heads, columns, strict=True):
             canvas.text(cx, y, head, size=_SIZE["legend_head"], fill=tokens["ink2"],
                         cls="legend-head")  # fmt: skip
             cx += w
         y += _LEGEND_ROW
     for row in rows:
+        if "heading" in row:
+            canvas.text(x, y, str(row["heading"]), size=_SIZE["legend"], fill=tokens["ink2"],
+                        weight=500, cls="legend-heading")  # fmt: skip
+            y += _LEGEND_ROW
+            continue
         lines = cs.wrap(str(row["label"]), _SIZE["legend"], label_width)
-        _key(canvas, x, y - 4.5, row["role"])
-        lx = x + _LEGEND_KEY + 6
+        _row_key(canvas, x, y - 4.5, row, two)
+        lx = x + key_width + 6
         if len(lines) == 1:
             canvas.text(lx, y, lines[0], size=_SIZE["legend"], cls="legend-label")
         else:
@@ -497,7 +576,7 @@ def render_plot_svg(spec: Mapping[str, Any], *, theme: str = "light") -> str:
                     role = roles[j] if j < len(roles) else {"scale": "blue", "step": 4}
                     canvas.parts.append(
                         f'<path class="trace" stroke="{cs.role_color(role, theme)}" '
-                        f'stroke-opacity="{cs.role_opacity(role):g}" d="{_path(runs)}"/>'
+                        f'{_stroke(role)} d="{_path(runs)}"/>'
                     )
                     canvas.lines.extend(runs)
                 j += 1
@@ -625,7 +704,8 @@ def _mark(
         canvas.parts.append(
             f'<line class="mark-bar" x1="{px:.1f}" y1="{sy(float(mark["y0"])):.1f}" '
             f'x2="{px:.1f}" y2="{sy(float(mark["y1"])):.1f}" stroke="{color}" '
-            f'stroke-width="2" data-x="{_num(mark["x"])}" data-y0="{_num(mark["y0"])}" '
+            f'stroke-width="{_bar_width(mark):g}" data-x="{_num(mark["x"])}" '
+            f'data-y0="{_num(mark["y0"])}" '
             f'data-y1="{_num(mark["y1"])}"/>'
         )
         return
@@ -633,8 +713,15 @@ def _mark(
         px, py = sx(float(mark["x"])), sy(float(mark["y"]))
         canvas.parts.append(
             f'<circle class="mark-dot" cx="{px:.1f}" cy="{py:.1f}" r="{_SIZE["dot_r"]}" '
-            f'fill="{color}" stroke="{tokens["surface"]}" stroke-width="{_SIZE["dot_ring"]}" '
-            f'data-x="{_num(mark["x"])}" data-y="{_num(mark["y"])}" '
+            + (
+                # The first of two sources: a hollow dot, ringed in its colour.
+                f'fill="{tokens["surface"]}" stroke="{color}" '
+                f'stroke-width="{cs.FIRST_SOURCE["width"]:g}" '
+                if (mark.get("role") or {}).get("first_source")
+                else f'fill="{color}" stroke="{tokens["surface"]}" '
+                f'stroke-width="{_SIZE["dot_ring"]}" '
+            )
+            + f'data-x="{_num(mark["x"])}" data-y="{_num(mark["y"])}" '
             f'data-panel-kind="{panel_kind}"/>'
         )
         label = str(mark.get("label") or "")

@@ -157,21 +157,16 @@ def _steps(text: str) -> list[dict[str, float]]:
     return rows
 
 
-def _check_device_rows(text: str) -> None:
-    inside, devices = False, 0
-    for line in io.StringIO(text):
-        if line.startswith("Semiconductor Device Operating Points:"):
-            inside = True
-            continue
-        if not inside:
-            continue
-        if re.match(r"^\s*--- .* ---\s*$", line):
+def _check_device_rows(table: str) -> None:
+    """Refuse a row of the device table (``log_parser.device_op_table``)
+    that has not one value per device of its group."""
+    devices = 0
+    for line in io.StringIO(table):
+        if log_parser.DEVICE_OP_TITLE.match(line):
             devices = 0
         tokens = line.split()
         if not tokens:
-            # A blank line ends a group of devices. LTspice XVII goes on to
-            # "Date:" and "Total elapsed time:" after the last one, which are
-            # labelled lines of the log and not rows of the block.
+            # A blank line ends a group of devices.
             devices = 0
             continue
         if tokens[0] == "Name:":
@@ -287,12 +282,13 @@ def decode_logs(
         and not sections["temperatures"]["nonfinite_count"]
     ):
         sections["temperatures"]["status"] = "absent"
-    device_present = "Semiconductor Device Operating Points:" in body
+    device_table = log_parser.device_op_table(body)
+    device_present = bool(device_table)
 
     def device_op() -> dict[str, float]:
         if not device_present:
             return {}
-        _check_device_rows(body)
+        _check_device_rows(device_table)
         values = log_parser.read_device_op_points(log_path, scratch_dir=directory, strict=True)
         if not values:
             raise LogDecodeError("Device operating-point block was not decoded")
