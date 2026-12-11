@@ -1176,6 +1176,71 @@ class TestLibraryProbes:
         assert not (library / "sub" / "ltmcp_probe_a.lib").exists()
         assert (library / "cmp" / "ltmcp_probe_b.lib").read_bytes() == b"someone's own"
 
+    @staticmethod
+    def _failing_write(monkeypatch: pytest.MonkeyPatch) -> None:
+        """A probe's write that stops part way, as a full disk stops it."""
+        opened = Path.open
+
+        class HalfWriter:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.handle.close()
+
+            def write(self, data: bytes) -> int:
+                self.handle.write(data[:3])
+                self.handle.flush()
+                raise OSError(28, "No space left on device")
+
+        def open_(path: Path, mode: str = "r", *args, **kwargs):
+            handle = opened(path, mode, *args, **kwargs)
+            return HalfWriter(handle) if mode == "xb" else handle
+
+        monkeypatch.setattr(Path, "open", open_)
+
+    def test_a_probe_whose_write_fails_is_removed(
+        self, tmp_path: Path, library: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+        self._failing_write(monkeypatch)
+
+        with (
+            pytest.raises(OSError, match="No space left"),
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            pytest.fail("the case ran")
+
+        assert recorder.leftover_probes(library) == []
+
+    def test_a_failed_probe_that_cannot_be_removed_is_named(
+        self, tmp_path: Path, library: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+        self._failing_write(monkeypatch)
+        target = library / "sub" / "ltmcp_probe_a.lib"
+        unlink = Path.unlink
+
+        def kept(path: Path, missing_ok: bool = False) -> None:
+            if path == target:
+                raise PermissionError(13, "in use")
+            unlink(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", kept)
+
+        with (
+            pytest.raises(RecorderError, match=r"could not be removed") as refused,
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            pytest.fail("the case ran")
+
+        assert str(target) in str(refused.value)
+
     def test_the_probe_is_removed_when_the_case_raises(self, tmp_path: Path, library: Path):
         inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
         case = load_cases(inputs).case("deck/x")

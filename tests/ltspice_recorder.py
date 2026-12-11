@@ -627,8 +627,9 @@ def probes_in_library(
 
     Nothing is written when any destination already exists. A file is
     removed only while it still holds the bytes written; one that does not
-    is left and listed under ``left``. Folders made for a probe are removed
-    once empty. The record names each file as written in the case
+    is left and listed under ``left``. A file whose write fails is removed
+    before the error leaves, or the error names it. Folders made for a probe
+    are removed once empty. The record names each file as written in the case
     (``sub/ltmcp_probe_a.lib``).
     """
     record: dict[str, list[str]] = {"written": [], "removed": [], "left": []}
@@ -662,9 +663,22 @@ def probes_in_library(
             for folder in missing:
                 folder.mkdir()
                 made.append(folder)
-            with target.open("xb") as handle:
-                written.append((destination, target, sha256_bytes(data)))
-                handle.write(data)
+            handle = target.open("xb")
+            try:
+                with handle:
+                    handle.write(data)
+            except BaseException as error:
+                # The file is this run's own: whatever part of it was written
+                # goes, or the error names it for the person to remove.
+                try:
+                    target.unlink()
+                except OSError:
+                    raise RecorderError(
+                        f"{case.case_id}: writing {target} failed ({error!r}), and the part "
+                        "written could not be removed: remove it before recording again"
+                    ) from error
+                raise
+            written.append((destination, target, sha256_bytes(data)))
             record["written"].append(destination)
         yield record
     finally:
