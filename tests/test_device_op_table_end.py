@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -150,7 +151,7 @@ def test_each_door_reads_a_last_group_of_five_as_the_recording_printed_it(
     points = api.device_op_points(raw.with_suffix(".log"))
     assert {device: dict(params) for device, params in points.items()} == _by_device(expected)
 
-    arguments = {
+    arguments: dict[str, Any] = {
         "sources": [{"path": str(raw), "label": "dut"}],
         "recipes": [{"key": "op", "metric": "operating_point"}],
     }
@@ -226,10 +227,10 @@ def test_a_table_past_its_first_empty_line_is_read_whole(tmp_path: Path, made: C
 
 
 def test_a_later_line_shaped_as_a_row_of_the_last_group_is_not_read(tmp_path: Path):
-    """Four devices and a made line after the footer with four words after its
-    key: past the table, it is not a row whatever the count."""
+    """Four devices and a made line after the footer with four numbers after
+    its key: past the table, it is not a row whatever the count."""
     group = _recording()[2][0]
-    text = _made([(group, range(4))]) + "Warning: node n001 is floating\n"
+    text = _made([(group, range(4))]) + "Vnoise: 1.0 2.0 3.0 4.0\n"
     log = _write(tmp_path / "four.log", text)
     expected = _expected((group, range(4)))
     assert read_device_op_points(log, strict=True) == expected
@@ -247,6 +248,7 @@ def test_a_word_in_place_of_a_number_inside_the_table_still_fails_strictly(tmp_p
         read_device_op_points(log, strict=True)
     section = _decoded_section(tmp_path, log)
     assert section["status"] == "error"
+    assert "Device operating-point field 'Gm' is not numeric" in section["error"]["message"]
 
 
 def test_a_log_with_no_table_reads_empty(tmp_path: Path):

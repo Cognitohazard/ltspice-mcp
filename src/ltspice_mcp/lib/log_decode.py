@@ -162,7 +162,7 @@ def _check_device_rows(table: str) -> None:
     that has not one value per device of its group."""
     devices = 0
     for line in io.StringIO(table):
-        if re.match(r"^\s*--- .* ---\s*$", line):
+        if log_parser.DEVICE_OP_TITLE.match(line):
             devices = 0
         tokens = line.split()
         if not tokens:

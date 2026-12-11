@@ -466,7 +466,7 @@ DEVICE_OP_TABLE_DIGITS = 3
 
 #: The line each build opens the device operating-point table with.
 DEVICE_OP_HEADER = "Semiconductor Device Operating Points:"
-_DEVICE_OP_TITLE = re.compile(r"^\s*--- .* ---\s*$")
+DEVICE_OP_TITLE = re.compile(r"^\s*--- .* ---\s*$")
 
 
 def device_op_table(text: str) -> str:
@@ -495,7 +495,7 @@ def device_op_table(text: str) -> str:
         if not words:
             after_empty = True
         elif after_empty:
-            if not (_DEVICE_OP_TITLE.match(line) or words[0] == "Name:"):
+            if not (DEVICE_OP_TITLE.match(line) or words[0] == "Name:"):
                 break
             after_empty = False
         table.append(line)
