@@ -828,9 +828,10 @@ selector too, beside `simulators` (keyed by family) and `named_executables`
 
 `[simulator] default` takes a family, not a named build: a request without
 `execution.simulator` runs the family's own executable, which `[simulator]
-path` sets. A selector there leaves the default on the selector's family and
-adds a startup diagnostic that says how to pin the build with `[simulator]
-path`. The LTspice that serves a request naming none (a run's sheet export on
+path` sets. A selector there names its own family (`simulator.default_family`,
+which both the `[simulator] path` override and the choice of the default
+read): `[simulator] path` applies to that family, the default stays on it, and
+a startup diagnostic says how to pin the build with `[simulator] path`. The LTspice that serves a request naming none (a run's sheet export on
 another family, the exports of `edit_schematic` and `verify_circuit`) is one
 answer, `services.request_ltspice`.
 

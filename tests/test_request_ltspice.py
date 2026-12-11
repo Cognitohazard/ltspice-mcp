@@ -270,3 +270,70 @@ def test_a_default_naming_a_build_of_another_family_keeps_that_family(
         f"the build every request uses, set [simulator] path (LTSPICE_MCP_SIMULATOR_EXE) "
         f"to {other}."
     ]
+
+
+# ---------------------------------------------------------------------------
+# [simulator] path under a default that names a build
+# ---------------------------------------------------------------------------
+
+
+def _start(config: ServerConfig) -> SessionState:
+    """A session as startup builds one: the path override and detection, the
+    named executables, then the default."""
+    from ltspice_mcp.lib.simulator import detect_named_simulators, detect_simulators
+
+    diagnostics: list[str] = []
+    available = detect_simulators(config, diagnostics)
+    named = detect_named_simulators(config, diagnostics)
+    return SessionState.create(config, available, diagnostics, named=named)
+
+
+@pytest.fixture
+def fresh_ltspice(monkeypatch: pytest.MonkeyPatch) -> type:
+    """The LTspice family as a class of this test's own, which the path
+    override binds, with WSL interop off."""
+    import ltspice_mcp.lib.wsl as wsl_mod
+    from ltspice_mcp.lib import simulator as simulator_mod
+
+    family = type("LTspice", (RecordingLTspice,), {"spice_exe": []})
+    monkeypatch.setitem(simulator_mod.SIMULATORS, "ltspice", family)
+    monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+    monkeypatch.setattr(simulator_mod, "is_wsl", lambda: False)
+    return family
+
+
+def test_a_path_of_the_named_builds_family_is_applied(
+    config: ServerConfig, work_dir: Path, fresh_ltspice: type
+):
+    pinned = stand_in_program(work_dir / "programs" / "LTC" / "XVIIx64.exe", b"17")
+    config.simulator = "ltspice:xvii"
+    config.simulator_exe = pinned
+    config.enabled_simulators = ["ltspice"]
+
+    state = _start(config)
+
+    assert state.available_simulators == {"ltspice": fresh_ltspice}
+    assert state.default_simulator is fresh_ltspice
+    assert Path(fresh_ltspice.spice_exe[-1]) == pinned
+    # Only the note that the default names no bound build.
+    (note,) = state.diagnostics
+    assert note.startswith("[simulator] default (LTSPICE_MCP_SIMULATOR) is 'ltspice:xvii', which")
+
+
+def test_a_path_of_another_family_is_refused_naming_the_family(
+    config: ServerConfig, work_dir: Path, fresh_ltspice: type
+):
+    other = stand_in_program(work_dir / "programs" / "ngspice", b"ngspice-42")
+    config.simulator = "ltspice:xvii"
+    config.simulator_exe = other
+    config.enabled_simulators = ["ltspice"]
+
+    state = _start(config)
+
+    assert fresh_ltspice.spice_exe == []
+    assert state.diagnostics[0] == (
+        f"Configured simulator path {other} looks like a ngspice executable, but "
+        "[simulator] default is 'ltspice:xvii', of the ltspice family. Ignoring the path "
+        "to avoid binding the wrong binary — set the correct path or change "
+        "[simulator] default."
+    )

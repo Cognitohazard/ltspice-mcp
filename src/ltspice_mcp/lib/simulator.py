@@ -200,6 +200,18 @@ def _exe_simulator_hint(exe_path: object) -> str | None:
     return None
 
 
+def default_family(config: ServerConfig) -> str | None:
+    """The simulator family ``[simulator] default`` names, or None when unset.
+
+    ``default`` takes a family; a selector there (``ltspice:xvii``) names its
+    own family. The one answer for every reader of the setting: the
+    ``[simulator] path`` override applies to this family, and the session's
+    default simulator is chosen from it (``select_default_simulator``).
+    """
+    preferred = (config.simulator or "").strip().lower()
+    return preferred.partition(":")[0] or None
+
+
 def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = None) -> bool:
     """Apply config.simulator_exe to the appropriate spicelib simulator class.
 
@@ -221,7 +233,13 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
         return False
 
     exe_path = config.simulator_exe
-    target_name = config.simulator or "ltspice"
+    target_name = default_family(config) or "ltspice"
+    # The setting as written, with its family where it names a build.
+    named_default = (
+        f"'{config.simulator}', of the {target_name} family"
+        if config.simulator and config.simulator.strip().lower() != target_name
+        else f"'{target_name}'"
+    )
     if not exe_path.exists():
         msg = (
             f"Configured simulator path does not exist: {exe_path} "
@@ -240,7 +258,7 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
     if guessed is not None and guessed != target_name:
         msg = (
             f"Configured simulator path {exe_path} looks like a {guessed} "
-            f"executable, but [simulator] default is '{target_name}'. Ignoring "
+            f"executable, but [simulator] default is {named_default}. Ignoring "
             f"the path to avoid binding the wrong binary — set the correct path "
             f"or change [simulator] default."
         )
@@ -985,7 +1003,8 @@ def select_default_simulator(
         if preferred in available:
             logger.info(f"Using configured simulator: {preferred}")
             return available[preferred]
-        family = preferred.split(":", 1)[0] if ":" in preferred else None
+        # A build named there (``family:name``) leaves the default on its family.
+        family = default_family(config) if ":" in preferred else None
         # Requested simulator missing — pick a fallback and record WHY, so the
         # user isn't silently handed results from a simulator they didn't ask
         # for. A selector falls back to its own family.
