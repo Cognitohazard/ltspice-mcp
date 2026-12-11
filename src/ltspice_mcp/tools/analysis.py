@@ -36,7 +36,7 @@ import math
 import os
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypeVar
@@ -93,8 +93,10 @@ from ltspice_mcp.lib.plot_html import (
 )
 from ltspice_mcp.lib.plot_svg import render_plot_svg
 from ltspice_mcp.lib.points import (
+    PairingKey,
     label_assignments,
     legend_parts,
+    pairing_keys,
     point_label,
     values_text,
 )
@@ -114,6 +116,7 @@ from ltspice_mcp.lib.recipes import (
     Window,
     dormant_pointer,
 )
+from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.result_kinds import AC_SHAPED, kind_named, plot_analysis, sampled_axis
 from ltspice_mcp.lib.sheet_results import (
@@ -153,6 +156,7 @@ from ltspice_mcp.tools._base import (
     window_difference,
 )
 from ltspice_mcp.tools._schema import prune_unreferenced_defs, schema_from_typeddict
+from ltspice_mcp.tools.analyze import AnalyzeSourceInput, unique_source_labels
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -771,6 +775,8 @@ class TraceSummary(TraceStats):
     run_index: NotRequired[int]
     step: NotRequired[int]
     label: NotRequired[str]
+    #: With two sources: the label of the source it draws.
+    source: NotRequired[str]
     panel: int
     unit: str | None
     phase_initial_deg: NotRequired[float | None]
@@ -790,12 +796,16 @@ class _Trace:
     ys: tuple[np.ndarray, ...]
     #: The signal it draws, as the plan names it.
     signal: str = ""
-    #: Its point: ``(case_id, run_index, step)``.
-    point: tuple[str | None, int | None, int] = (None, None, 0)
+    #: Its point: ``(case_id, run_index, step, source)``.
+    point: tuple[str | None, int | None, int, int] = (None, None, 0, 0)
     #: What its point assigns: its case's assignments and its step's values.
     values: Mapping[str, Any] = field(default_factory=dict)
     #: What its legend row writes of its point (``points.legend_parts``).
     parts: tuple[str, ...] = ()
+    #: With two sources: which it draws, and its colour group (the pairing key
+    #: it shares with its pair, else its own point).
+    source: int = 0
+    pair: Any = None
 
 
 @dataclass(frozen=True)
@@ -817,6 +827,10 @@ class PlotData:
     facts: dict[str, Any]
     #: What the points drawn are: the cases of a job, or the steps of one results file.
     noun: str = "steps"
+    #: With two sources: the names the drawing gives them, first and second,
+    #: and what they are in words (two jobs, two files or two runs).
+    sources: tuple[str, ...] = ()
+    sources_noun: str = "two runs"
 
 
 @dataclass(frozen=True)
@@ -846,6 +860,12 @@ class PlotCase:
     label_assignments: Mapping[str, Any] | None = None
     #: Every assignment of the case, which orders a sweep's colours.
     assignments: Mapping[str, Any] = field(default_factory=dict)
+    #: With two sources: which source the case is of (0 or 1), that source's
+    #: label in the reply, and each drawn step's pairing key with whether a
+    #: point of the other source shares it (``points.pairing_keys``).
+    source: int = 0
+    source_label: str | None = None
+    keys: Mapping[int, tuple[PairingKey, bool]] | None = None
 
     @classmethod
     def of_plan(cls, raw: Any, plan: PlotPlan) -> "PlotCase":
@@ -862,6 +882,23 @@ class PlotCase:
     def values_at(self, step: int) -> dict[str, Any]:
         """The values of ``step``, where its results give them."""
         return dict(self.step_dicts[step]) if step < len(self.step_dicts) else {}
+
+    def group(self, step: int) -> tuple[Any, dict[str, Any]]:
+        """With two sources, the colour group of this case at ``step`` and the
+        values that order it: a paired point's key, which its pair shares,
+        else its own point; and its case's and step's values of the names its
+        key holds."""
+        point = (self.case_id, self.run_index, step, self.source)
+        if self.keys is None or step not in self.keys:
+            return point, {**self.assignments, **self.values_at(step)}
+        key, paired = self.keys[step]
+        names = {name for name, _ in key}
+        values = {
+            name: value
+            for name, value in {**self.assignments, **self.values_at(step)}.items()
+            if name.casefold() in names
+        }
+        return (("pair", key) if paired else point), values
 
     def parts(self, step: int) -> tuple[str, ...]:
         """What a chart's legend writes of this case at ``step`` (as
@@ -945,7 +982,7 @@ def extract_cases(
 
     windows: list[dict[int, tuple[np.ndarray, int, int]]] = []
     empty_steps: list[int | str] = []
-    empty_cases: list[str] = []
+    empty_cases: list[tuple[int, str]] = []
     for case in cases:
         held: dict[int, tuple[np.ndarray, int, int]] = {}
         outside: list[int] = []
@@ -962,7 +999,7 @@ def extract_cases(
             empty_steps.extend(outside)
         elif not held:
             # A case of several the window leaves nothing of is not drawn.
-            empty_cases.append(case.case_id)
+            empty_cases.append((case.source, case.case_id))
         else:
             empty_steps.extend(f"{case.case_id} step {step}" for step in outside)
         windows.append(held)
@@ -994,9 +1031,10 @@ def extract_cases(
     non_finite = 0
     phase_warnings: list[str] = []
     summaries: list[TraceSummary] = []
-    summarized_cases: set[str] = set()
+    summarized_cases: set[tuple[int, str]] = set()
     total = 0
-    lacking: dict[str, list[str]] = {}
+    #: Each signal's cases that do not hold it, as ``(source, case_id)``.
+    lacking: dict[str, list[tuple[int, str | None]]] = {}
     groups: list[tuple[list[dict[str, Any]], list[_Trace]]] = []
     drawn = (
         _by_response(plan, lambda sig: np.iscomplexobj(first_wave(sig))) if is_ac else plan.groups
@@ -1018,64 +1056,71 @@ def extract_cases(
         traces: list[_Trace] = []
 
         def identity(case: PlotCase, sig: str, step: int) -> dict[str, Any]:
+            pair, values = case.group(step)
             return {
                 "signal": sig,
-                "point": (case.case_id, case.run_index, step),
-                "values": {**case.assignments, **case.values_at(step)},
+                "point": (case.case_id, case.run_index, step, case.source),
+                "values": values,
                 "parts": case.parts(step),
+                "source": case.source,
+                "pair": pair,
             }
 
-        for col in group:
-            for case, held in zip(cases, windows, strict=True):
-                own = case.signal(col)
-                if own is None:
-                    if case.case_id is not None:
-                        lacking.setdefault(col.name, []).append(case.case_id)
-                    continue
-                for step, (axis_w, lo, hi) in held.items():
-                    wave = own.wave(case.raw, step)[lo:hi]
-                    if response:
-                        x, h = prepare_ac_arrays(axis_w, wave)
-                        phase, warns = unwrap_phase_safe(h)
-                        phase_warnings.extend(warns)
-                        ys: tuple[np.ndarray, ...] = (safe_magnitude_db(h), phase)
-                        if annotate_one:
-                            annotations, nmp = _ac_annotations(x, h)
-                    else:
-                        x, ys = axis_w, (np.real(wave) if np.iscomplexobj(wave) else wave,)
-                        if np.iscomplexobj(wave):
-                            traces.append(
-                                _Trace(
-                                    f"{case.label(col.name, step)} (imag)",
-                                    x,
-                                    (np.imag(wave),),
-                                    **identity(case, f"{col.name} (imag)", step),
-                                )
+        # The first of two sources is drawn first, so under the second.
+        for col, case, held in (
+            (col, case, held)
+            for source in sorted({case.source for case in cases})
+            for col in group
+            for case, held in zip(cases, windows, strict=True)
+            if case.source == source
+        ):
+            own = case.signal(col)
+            if own is None:
+                if case.case_id is not None or case.keys is not None:
+                    lacking.setdefault(col.name, []).append((case.source, case.case_id))
+                continue
+            for step, (axis_w, lo, hi) in held.items():
+                wave = own.wave(case.raw, step)[lo:hi]
+                if response:
+                    x, h = prepare_ac_arrays(axis_w, wave)
+                    phase, warns = unwrap_phase_safe(h)
+                    phase_warnings.extend(warns)
+                    ys: tuple[np.ndarray, ...] = (safe_magnitude_db(h), phase)
+                    if annotate_one:
+                        annotations, nmp = _ac_annotations(x, h)
+                else:
+                    x, ys = axis_w, (np.real(wave) if np.iscomplexobj(wave) else wave,)
+                    if np.iscomplexobj(wave):
+                        traces.append(
+                            _Trace(
+                                f"{case.label(col.name, step)} (imag)",
+                                x,
+                                (np.imag(wave),),
+                                **identity(case, f"{col.name} (imag)", step),
                             )
-                            non_finite += int(np.count_nonzero(~np.isfinite(np.imag(wave))))
-                    non_finite += sum(int(np.count_nonzero(~np.isfinite(y))) for y in ys)
-                    label = case.label(col.name, step)
-                    if not is_ac and np.iscomplexobj(wave):
-                        label += " (real)"
-                    if total < summary_limit:
-                        summaries.append(
-                            _trace_summary(plan, case, col, step, label, panel, x, ys)
                         )
-                        if case.case_id is not None:
-                            summarized_cases.add(case.case_id)
-                    total += 1
-                    traces.append(
-                        _Trace(
-                            label,
-                            x,
-                            ys,
-                            **identity(
-                                case,
-                                f"{col.name} (real)" if label.endswith(" (real)") else col.name,
-                                step,
-                            ),
-                        )
+                        non_finite += int(np.count_nonzero(~np.isfinite(np.imag(wave))))
+                non_finite += sum(int(np.count_nonzero(~np.isfinite(y))) for y in ys)
+                label = case.label(col.name, step)
+                if not is_ac and np.iscomplexobj(wave):
+                    label += " (real)"
+                if total < summary_limit:
+                    summaries.append(_trace_summary(plan, case, col, step, label, panel, x, ys))
+                    if case.case_id is not None:
+                        summarized_cases.add((case.source, case.case_id))
+                total += 1
+                traces.append(
+                    _Trace(
+                        label,
+                        x,
+                        ys,
+                        **identity(
+                            case,
+                            f"{col.name} (real)" if label.endswith(" (real)") else col.name,
+                            step,
+                        ),
                     )
+                )
         groups.append((rows, traces))
 
     everything = [t for _, traces in groups for t in traces]
@@ -1093,6 +1138,8 @@ def extract_cases(
         "traces": summaries,
         "traces_total": total,
     }
+    facts["cases_window_empty"] = empty_cases
+    facts["signals_lacking"] = lacking
     if named:
         # Each stepped case's labels name its steps (PlotCase.label), by
         # their values where its .log gave them.
@@ -1102,12 +1149,10 @@ def extract_cases(
             if (len(case.steps) > 1 or case.holds_steps)
             and not any(bool(values) for values in case.step_dicts)
         ]
-        facts["cases_window_empty"] = empty_cases
-        facts["signals_lacking"] = lacking
         facts["cases_unsummarized"] = sum(
             1
             for case, held in zip(cases, windows, strict=True)
-            if held and case.case_id not in summarized_cases
+            if held and (case.source, case.case_id) not in summarized_cases
         )
     return PlotData(plan, groups, annotations, nmp, facts, "cases" if named else "steps")
 
@@ -1138,6 +1183,8 @@ def _trace_summary(
         entry["run_index"] = case.run_index
     if case.holds_steps:
         entry["step"] = step
+    if case.source_label is not None:
+        entry["source"] = case.source_label
     # One case's summary carries its label only where it names a step.
     if (case.holds_steps or case.case_id is not None) and label != col.name:
         entry["label"] = label
@@ -1163,7 +1210,9 @@ def chart_look(
     chart, before anything is drawn, and shared by every rendering of it."""
     plan = plot.plan
     series = [
-        look_words.Series(t.signal, g, t.point, t.values, t.parts, plot.noun)
+        look_words.Series(
+            t.signal, g, t.point, t.values, t.parts, plot.noun, source=t.source, pair=t.pair
+        )
         for g, (_, traces) in enumerate(plot.groups)
         for t in traces
     ]
@@ -1176,6 +1225,8 @@ def chart_look(
         readings=readings,
         nmp=bool(plot.nmp),
         unit_of=plan.units,
+        sources=plot.sources,
+        sources_noun=plot.sources_noun,
     )
 
 
@@ -1196,9 +1247,11 @@ def _draw_order(y: np.ndarray) -> np.ndarray:
     return out
 
 
-def _point_fields(point: Any) -> dict[str, Any]:
-    case_id, run_index, step = point
+def _point_fields(point: Any, two: bool) -> dict[str, Any]:
+    """A spec mark's point: its case, its step and, with two sources, which."""
+    case_id, run_index, step, source = point
     return {
+        **({"source": source} if two else {}),
         **({"case_id": case_id, "run_index": run_index} if case_id is not None else {}),
         "step": step,
     }
@@ -1273,7 +1326,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
                     key = (mark.pop("signal", None), mark["point"])
                     if key in index_of:
                         mark["series"] = index_of[key]
-                    mark.update(_point_fields(mark.pop("point")))
+                    mark.update(_point_fields(mark.pop("point"), bool(plot.sources)))
                 kept.append(mark)
             marks = kept
             if marks:
@@ -1454,6 +1507,16 @@ class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, N
             "takes them. Not with run_index or case_id."
         ),
     )
+    sources: list[AnalyzeSourceInput] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=2,
+        description=(
+            "One or two result sources as analyze_results takes them (job_id or path, "
+            "runs, label); with two, points are paired by what they assign and the "
+            "first is drawn dashed underneath."
+        ),
+    )
     signals: list[str] | Literal["all"] = Field(
         default="all",
         description=(
@@ -1560,6 +1623,48 @@ class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, N
     @classmethod
     def _palette_named(cls, value: Any) -> Any:
         return chart_style.palette_named(value)
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _two_at_most(cls, value: Any) -> Any:
+        if isinstance(value, list) and len(value) > 2:
+            raise ValueError(_THREE_SOURCES)
+        return value
+
+    @model_validator(mode="after")
+    def _cases_inside_sources(self) -> "PlotWaveformInput":
+        if self.sources is None:
+            return self
+        beside = [
+            name
+            for name, given in (
+                ("path", self.path is not None),
+                ("job_id", self.job_id is not None),
+                ("run_index", "run_index" in self.model_fields_set),
+                ("case_id", self.case_id is not None),
+                ("runs", self.runs is not None),
+                ("plot_index", self.plot_index is not None),
+                ("other_raw", self.other_raw is not None),
+                ("dialect", self.dialect is not None),
+            )
+            if given
+        ]
+        if beside:
+            raise ValueError(
+                f"sources names the results to draw, and so does {', '.join(beside)}: "
+                "pass the cases inside sources"
+            )
+        if any(
+            source.path is not None and "runs" in source.model_fields_set
+            for source in self.sources
+        ):
+            raise ValueError(
+                "a source named by path draws its file's steps: pick one with step, not with runs"
+            )
+        if len(self.sources) == 2 and self.in_ltspice:
+            raise ValueError(_IN_LTSPICE_TWO_SOURCES)
+        unique_source_labels(self.sources)
+        return self
 
     def annotates(self) -> bool:
         """Whether corner markers are drawn: as ``annotate`` says, except that
@@ -2022,7 +2127,9 @@ def _rest_of_summary(
     source = (
         "the path or job_id this call named, with its plot_index, other_raw and dialect if any"
     )
-    if args.job_id is not None:
+    if args.sources:
+        source = "the sources this call named"
+    elif args.job_id is not None:
         # The runs this call named, as it named them: a chart of several
         # cases passes its selection on whole, never a list of every case.
         if args.runs is not None:
@@ -2471,6 +2578,11 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
     },
 )
 async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
+    if args.sources is not None:
+        if len(args.sources) == 2:
+            return await _plot_two(args, state)
+        # One source is drawn as its job's cases by runs, or its file by path.
+        args = _source_args(args, args.sources[0])
     if args.runs is not None:
         chosen = await _cases_chosen(args, state)
         if isinstance(chosen, _SeveralCases):
@@ -2612,6 +2724,22 @@ class _SeveralCases:
     readable: list[tuple[ExperimentCase, services.RunContext]]
     not_drawn: list[dict[str, Any]]
 
+
+#: Why a third source is refused: the chart has two ways to draw a run.
+_THREE_SOURCES = (
+    "sources takes at most two: the first is drawn dashed under the second, and a "
+    "third would have no way of its own to be told apart. Draw two at a time, each "
+    "with the reference first; read every source's numbers in one analyze_results "
+    "call with the same sources; or, for runs of one job, draw them as its cases "
+    "with job_id and runs."
+)
+
+#: Why ``in_ltspice`` is refused for a chart of two sources.
+_IN_LTSPICE_TWO_SOURCES = (
+    "in_ltspice takes one source, and sources names two: an LTspice window shows "
+    "one case's results, from its sheet. Pass one source with in_ltspice, or leave "
+    "in_ltspice out to chart both here."
+)
 
 #: Why ``in_ltspice`` is refused for a chart of several cases.
 _IN_LTSPICE_ONE_CASE = (
@@ -2844,9 +2972,17 @@ def _steps_not_as_recorded(
     ]
 
 
-def _analyses_differ(by_analysis: dict[str, list[str]]) -> ResultError:
-    """The refusal of cases whose plots differ in analysis, named by analysis."""
+def _analyses_differ(by_analysis: dict[str, list[str]], *, sources: bool = False) -> ResultError:
+    """The refusal of cases, or of two sources, whose plots differ in
+    analysis, named by analysis."""
     kinds = "; ".join(f"{kind}: {', '.join(ids)}" for kind, ids in by_analysis.items())
+    if sources:
+        return ResultError(
+            f"These sources' plots differ in analysis ({kinds}), and one chart has one "
+            "kind of axis. Plot them in separate calls, or pick another plot_index in "
+            "a source.",
+            show_hint=False,
+        )
     return ResultError(
         f"These cases' plots differ in analysis ({kinds}), and one chart has one kind "
         "of axis. Plot them in separate calls, each with runs naming cases of one "
@@ -2895,15 +3031,17 @@ def _cells_from_headers(
     args: PlotWaveformInput,
     readable: list[tuple[ExperimentCase, services.RunContext]],
     shapes: list[FirstPlotShape | None],
+    start: Mapping[str, tuple[int, int]] | None = None,
 ) -> tuple[int, int] | None:
     """Whether the chart, were every one of ``readable`` drawn, would be over
     its cell limit, read from their records (their steps), the request and
     each first plot's header: its variables and its points shared among its
     steps (a case's longest step holds at least that many, and it is drawn
-    whole where all its points are under max_points)."""
+    whole where all its points are under max_points), added to ``start``
+    (what a chart of two sources draws of the source already loaded)."""
     max_points = args.max_points or _DEFAULT_PLOT_MAX_POINTS
     asked = _asked_names(args)
-    counted: dict[str, tuple[int, int]] = {}
+    counted: dict[str, tuple[int, int]] = dict(start or {})
     for (case, _), shape in zip(readable, shapes, strict=True):
         if shape is None or shape.points is None:
             continue
@@ -2947,6 +3085,8 @@ async def _load_cases(
     state: SessionState,
     readable: list[tuple[ExperimentCase, services.RunContext]],
     not_drawn: list[dict[str, Any]],
+    *,
+    counted: dict[str, tuple[int, int]] | None = None,
 ) -> list[tuple[ExperimentCase, services.AnalysisSource, DecodedRaw]]:
     """Load the results file of each of ``readable``, at most
     ``_LOADS_AT_ONCE`` side by side through the parse service, within one
@@ -2966,6 +3106,12 @@ async def _load_cases(
     whose points are known only from the axis; those load every file and are
     held to the limit on the loaded files.
 
+    With ``counted`` (a chart of two sources, which loads one source after the
+    other) the count starts from what the source loaded before draws, every
+    case loaded adds to it, and a chart the headers put over the limit is
+    refused before any of this source's files loads: the two sources are one
+    chart, and the second is not loaded to learn that it does not fit.
+
     A file that cannot be parsed, or whose parse ran past its own deadline,
     costs only its case; so does a case not loaded when the time bound ends:
     each is named in ``not_drawn`` with its code, and the others are drawn.
@@ -2978,11 +3124,9 @@ async def _load_cases(
         services.source_for_run(ctx, plot_index=args.plot_index or 0, dialect=args.dialect)
         for _, ctx in readable
     ]
-    watched = (
-        (args.plot_index or 0) == 0
-        and args.t_start is None
-        and args.t_end is None
-        and _cells_from_headers(
+    countable = (args.plot_index or 0) == 0 and args.t_start is None and args.t_end is None
+    headers_over = (
+        _cells_from_headers(
             args,
             readable,
             await asyncio.to_thread(
@@ -2991,10 +3135,15 @@ async def _load_cases(
                     for _, ctx in readable
                 ]
             ),
+            counted,
         )
-        is not None
+        if countable
+        else None
     )
-    counted: dict[str, tuple[int, int]] = {}
+    if counted is not None and headers_over is not None:
+        raise _plot_cells_exceeded(*headers_over)
+    watched = countable and (counted is not None or headers_over is not None)
+    total = counted if counted is not None else {}
     analyses: dict[str, list[str]] = {}
     over: list[tuple[int, int]] = []
 
@@ -3014,8 +3163,8 @@ async def _load_cases(
                     analyses.setdefault(raw.descriptor.analysis, []).append(
                         readable[index][0].case_id
                     )
-                    _count_into(counted, *drawn)
-                if (found := _cells_over(counted)) is not None:
+                    _count_into(total, *drawn)
+                if (found := _cells_over(total)) is not None:
                     over.append(found)
 
     gathered = asyncio.gather(
@@ -3062,14 +3211,218 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
     labelled by what tells its point from the others drawn, with every case
     selected and not drawn named."""
     assert args.job_id is not None and args.runs is not None
+    job_id, runs = args.job_id, args.runs
     if isinstance(args.signals, list) and not args.signals:
         raise ResultError("Pass at least one signal, or 'all'.")
     not_drawn = list(chosen.not_drawn)
     loaded = await _load_cases(args, state, chosen.readable, not_drawn)
-    if not loaded:
-        raise _nothing_to_draw(not_drawn, args.job_id, args.runs)
+    return await _draw_loaded(
+        args,
+        state,
+        [_Loaded(case, source, raw) for case, source, raw in loaded],
+        not_drawn,
+        nothing=lambda: _nothing_to_draw(not_drawn, job_id, runs),
+    )
 
-    no_axis = [case.case_id for case, _, raw in loaded if raw.descriptor.axis is None]
+
+@dataclass(frozen=True)
+class _Loaded:
+    """One results file a chart of several cases, or of two sources, draws:
+    the case of a job it holds (None for a file named by path), its source
+    and its raw, and which of two sources it is of."""
+
+    case: ExperimentCase | None
+    source: services.AnalysisSource
+    raw: DecodedRaw
+    of: int = 0
+
+
+@dataclass(frozen=True)
+class _TwoSources:
+    """The two sources a chart draws: as the call gave them (their labels made
+    unique), the name the drawing gives each (:func:`_drawn_names`), and what
+    they are in words."""
+
+    given: list[AnalyzeSourceInput]
+    drawn: tuple[str, str]
+    noun: str
+
+
+def _drawn_names(sources: Sequence[AnalyzeSourceInput]) -> tuple[str, str]:
+    """The names a chart of two sources draws them by: the label the caller
+    gave, else a file's stem, else the source's place (first run, second run);
+    and both by place where the two would read alike. A job or case id is
+    never drawn: the reply's ``sources`` names each."""
+    places = ("first run", "second run")
+    names = [
+        source.label
+        if "label" in source.model_fields_set
+        else Path(source.path).stem
+        if source.path is not None
+        else place
+        for source, place in zip(sources, places, strict=True)
+    ]
+    return places if names[0] == names[1] else (names[0], names[1])
+
+
+def _sources_noun(sources: Sequence[AnalyzeSourceInput]) -> str:
+    """What two sources are, in words, for the chart's subtitle."""
+    if all(source.job_id is not None for source in sources):
+        return "two jobs"
+    if all(source.path is not None for source in sources):
+        return "two files"
+    return "two runs"
+
+
+def _source_args(args: PlotWaveformInput, source: AnalyzeSourceInput) -> PlotWaveformInput:
+    """The call ``args`` makes of one of its sources: its results named as a
+    call without ``sources`` names them (a job's cases by ``runs``)."""
+    return args.model_copy(
+        update={
+            "sources": None,
+            "job_id": source.job_id,
+            "path": source.path,
+            "runs": source.runs if source.job_id is not None else None,
+            "plot_index": source.plot_index,
+            "other_raw": source.other_raw,
+            "dialect": source.dialect,
+        }
+    )
+
+
+async def _plot_two(args: PlotWaveformInput, state: SessionState):
+    """Draw two sources in one chart: each point paired with the point of the
+    other that assigns the same (``points.pairing_keys``), the first source
+    under the second, and every point that pairs with none named. The cell
+    limit counts both together: the second source is not loaded once the
+    first and its headers are over it."""
+    assert args.sources is not None and len(args.sources) == 2
+    if isinstance(args.signals, list) and not args.signals:
+        raise ResultError("Pass at least one signal, or 'all'.")
+    two = _TwoSources(list(args.sources), _drawn_names(args.sources), _sources_noun(args.sources))
+    direct = [
+        None
+        if given.path is None
+        else await asyncio.to_thread(
+            _direct_source,
+            given.path,
+            None,
+            state,
+            plot_index=given.plot_index or 0,
+            dialect=given.dialect,
+        )
+        for given in two.given
+    ]
+    await _refuse_same_cases(two.given, direct, state)
+    countable = args.t_start is None and args.t_end is None
+    counted: dict[str, tuple[int, int]] = {}
+    loaded: list[_Loaded] = []
+    not_drawn: list[dict[str, Any]] = []
+    for of, (given, path_source) in enumerate(zip(two.given, direct, strict=True)):
+        part = _source_args(args, given)
+        if path_source is None:
+            assert given.job_id is not None
+            chosen = await _cases_chosen(part, state)
+            if isinstance(chosen, _SeveralCases):
+                readable, missed = chosen.readable, list(chosen.not_drawn)
+            else:
+                readable, missed = [(chosen[1], chosen[2])], []
+            got = await _load_cases(
+                part, state, readable, missed, counted=counted if countable else None
+            )
+            if not got:
+                raise _nothing_to_draw(missed, given.job_id, given.runs)
+            not_drawn += [{"source": given.label, **row} for row in missed]
+            loaded += [_Loaded(case, source, raw, of) for case, source, raw in got]
+            continue
+        raw = await services.load_raw(path_source, state)
+        if countable and (given.plot_index or 0) == 0:
+            drawn = await asyncio.to_thread(_drawn_of_loaded, part, raw)
+            if drawn is not None:
+                _count_into(counted, *drawn)
+            if (found := _cells_over(counted)) is not None:
+                raise _plot_cells_exceeded(*found)
+        loaded.append(_Loaded(None, path_source, raw, of))
+    return await _draw_loaded(args, state, loaded, not_drawn, nothing=None, two=two)
+
+
+async def _refuse_same_cases(
+    sources: Sequence[AnalyzeSourceInput],
+    direct: Sequence[services.AnalysisSource | None],
+    state: SessionState,
+) -> None:
+    """Refuse two sources that name the same cases of one job, or one file:
+    each would be drawn over itself."""
+    first, second = sources
+    if first.job_id is not None and first.job_id == second.job_id:
+        job = await services.resolve_job_async(first.job_id, state)
+        ours = {case.case_id for case in services.select_cases(job, second.runs)[0]}
+        shared = [
+            case.case_id
+            for case in services.select_cases(job, first.runs)[0]
+            if case.case_id in ours
+        ]
+        if shared:
+            named = ", ".join(shared[:_NOTHING_TO_DRAW_NAMED])
+            more = (
+                f" and {len(shared) - _NOTHING_TO_DRAW_NAMED} more"
+                if len(shared) > _NOTHING_TO_DRAW_NAMED
+                else ""
+            )
+            raise ResultError(
+                f"Both sources name the same cases of job {first.job_id}: {named}{more}. "
+                "Name other cases in one of them with runs, or draw the job's cases "
+                "with one source.",
+                show_hint=False,
+            )
+    a, b = direct
+    if (
+        a is not None
+        and b is not None
+        and a.raw is not None
+        and b.raw is not None
+        and a.plot_index == b.plot_index
+        and await asyncio.to_thread(same_location, a.raw, b.raw)
+    ):
+        raise ResultError(
+            f"Both sources name the same cases: the plot of {a.raw.name} they both "
+            "read. Name another results file, or another plot_index, in one of them.",
+            show_hint=False,
+        )
+
+
+async def _draw_loaded(
+    args: PlotWaveformInput,
+    state: SessionState,
+    loaded: list[_Loaded],
+    not_drawn: list[dict[str, Any]],
+    *,
+    nothing: Callable[[], ResultError] | None,
+    two: _TwoSources | None = None,
+):
+    """Draw the results ``loaded``: the cases of one job, or two sources.
+    ``nothing`` is the refusal of a chart none of whose cases can be drawn
+    (None: two sources, which each refuse a source with none)."""
+    if not loaded:
+        assert nothing is not None
+        raise nothing()
+
+    def who(item: _Loaded) -> str:
+        if two is None:
+            assert item.case is not None
+            return item.case.case_id
+        label = two.given[item.of].label
+        return label if item.case is None else f"{label} {item.case.case_id}"
+
+    def row_of(item: _Loaded) -> dict[str, Any]:
+        """A case not drawn, as ``cases_not_drawn`` names it."""
+        assert item.case is not None
+        return {
+            **({"source": two.given[item.of].label} if two is not None else {}),
+            **_case_named(item.case),
+        }
+
+    no_axis = [who(item) for item in loaded if item.raw.descriptor.axis is None]
     if no_axis:
         raise NoAxisError(
             f"The plots of {', '.join(no_axis)} have no sampled axis to chart. "
@@ -3078,46 +3431,47 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
             show_hint=False,
         )
     by_analysis: dict[str, list[str]] = {}
-    for case, _, raw in loaded:
-        by_analysis.setdefault(raw.descriptor.analysis, []).append(case.case_id)
+    for item in loaded:
+        named = by_analysis.setdefault(item.raw.descriptor.analysis, [])
+        name = two.given[item.of].label if two is not None else who(item)
+        if name not in named:
+            named.append(name)
     if len(by_analysis) > 1:
-        raise _analyses_differ(by_analysis)
-    for _, _, raw in loaded:
+        raise _analyses_differ(by_analysis, sources=two is not None)
+    for item in loaded:
         # Refuse unsupported coordinates before building a plot.
-        guarded_axis(raw, 0)
+        guarded_axis(item.raw, 0)
 
-    stepped: list[tuple[ExperimentCase, services.AnalysisSource, DecodedRaw, list[int]]] = []
-    for case, source, raw in loaded:
+    stepped: list[tuple[_Loaded, list[int]]] = []
+    for item in loaded:
         try:
             steps = _steps_named(
-                args, raw, [dict(step.parameters) for step in raw.descriptor.steps]
+                args, item.raw, [dict(step.parameters) for step in item.raw.descriptor.steps]
             )
         except ResultError as exc:
-            not_drawn.append(
-                {
-                    **_case_named(case),
-                    "code": "step_not_found",
-                    "detail": str(exc),
-                }
-            )
+            if item.case is None:
+                # A file's step is asked for as one file's is, and refused so.
+                raise
+            not_drawn.append({**row_of(item), "code": "step_not_found", "detail": str(exc)})
             continue
-        stepped.append((case, source, raw, steps))
+        stepped.append((item, steps))
     if not stepped:
-        raise _nothing_to_draw(not_drawn, args.job_id, args.runs)
+        assert nothing is not None
+        raise nothing()
 
-    first_raw = stepped[0][2]
-    first_path = stepped[0][1].raw
+    first_raw = stepped[0][0].raw
+    first_path = stepped[0][0].source.raw
     assert first_path is not None
     analysis_type = first_raw.descriptor.analysis
-    axes = {raw.descriptor.axis.name for _, _, raw, _ in stepped if raw.descriptor.axis}
+    axes = {item.raw.descriptor.axis.name for item, _ in stepped if item.raw.descriptor.axis}
     # The spelling each signal was asked by, to read it in every case.
     asked: dict[str, str] = {}
 
     def resolve(name: str) -> services.Signal:
         first_refusal: ResultError | None = None
-        for _, _, raw, _ in stepped:
+        for item, _ in stepped:
             try:
-                sig = services.resolve_signal(raw, name)
+                sig = services.resolve_signal(item.raw, name)
             except ResultError as exc:
                 first_refusal = first_refusal or exc
                 continue
@@ -3128,9 +3482,9 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
 
     def every() -> list[str]:
         names: dict[str, None] = {}
-        for _, _, raw, _ in stepped:
-            axis = raw.descriptor.axis.name if raw.descriptor.axis else None
-            names.update(dict.fromkeys(n for n in raw.get_trace_names() if n != axis))
+        for item, _ in stepped:
+            axis = item.raw.descriptor.axis.name if item.raw.descriptor.axis else None
+            names.update(dict.fromkeys(n for n in item.raw.get_trace_names() if n != axis))
         return list(names)
 
     groups = _signal_groups(args, resolve, lambda name: name in axes, every)
@@ -3145,20 +3499,36 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
                 continue
         return held
 
-    labels = label_assignments([dict(case.assignments) for case, _, _, _ in stepped])
+    sources = sorted({item.of for item, _ in stepped})
+    labels: dict[int, Mapping[str, Any] | None] = {}
+    keys: dict[int, dict[int, tuple[PairingKey, bool]]] = {}
+    for of in sources:
+        mine = [(k, item) for k, (item, _) in enumerate(stepped) if item.of == of]
+        if all(item.case is not None for _, item in mine):
+            for (k, _), label in zip(
+                mine,
+                label_assignments([dict(item.case.assignments) for _, item in mine if item.case]),
+                strict=True,
+            ):
+                labels[k] = label
+    if two is not None:
+        keys = _pair_points(stepped)
     plot_cases = [
         PlotCase(
-            raw,
+            item.raw,
             steps,
-            [dict(step.parameters) for step in raw.descriptor.steps],
-            get_step_count(raw) > 1,
-            signals=own_signals(raw),
-            case_id=case.case_id,
-            run_index=case.run_index,
-            label_assignments=label,
-            assignments=dict(case.assignments),
+            [dict(step.parameters) for step in item.raw.descriptor.steps],
+            get_step_count(item.raw) > 1,
+            signals=own_signals(item.raw),
+            case_id=item.case.case_id if item.case is not None else None,
+            run_index=item.case.run_index if item.case is not None else None,
+            label_assignments=labels.get(k),
+            assignments=dict(item.case.assignments) if item.case is not None else {},
+            source=item.of,
+            source_label=two.given[item.of].label if two is not None else None,
+            keys=keys.get(k),
         )
-        for (case, _, raw, steps), label in zip(stepped, labels, strict=True)
+        for k, (item, steps) in enumerate(stepped)
     ]
     sampled = first_raw.descriptor.axis
     assert sampled is not None
@@ -3178,7 +3548,29 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
         annotate=args.annotates(),
         units_read=_units_across(plot_cases, cols),
     )
-    n_cases = len(stepped)
+
+    def case_entry(item: _Loaded) -> dict[str, Any]:
+        assert item.case is not None
+        return {
+            "case_id": item.case.case_id,
+            "run_index": item.case.run_index,
+            "assignments": dict(item.case.assignments),
+            # The plot drawn decides; its record is compared below.
+            "n_steps": get_step_count(item.raw),
+        }
+
+    head: dict[str, Any] = {"analysis_type": analysis_type}
+    if two is None:
+        head["plot_index"] = first_raw.plot_index
+        head["cases"] = [case_entry(item) for item, _ in stepped]
+    else:
+        head["sources"] = [
+            _source_entry(two, of, [item for item, _ in stepped if item.of == of])
+            for of in range(2)
+        ]
+        head["points_unpaired"] = _points_unpaired(plot_cases)
+    head["signals"] = [sig.name for sig in cols]
+    by_job = [(item.case, item.raw) for item, _ in stepped if item.case is not None]
     return await _deliver(
         args,
         state,
@@ -3188,38 +3580,109 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
             file_name=_plot_filename(
                 first_path,
                 analysis_type,
-                args.job_id,
+                None if two is not None else args.job_id,
                 0,
                 plot_index=first_raw.plot_index,
-                cases=n_cases,
+                cases=len(stepped),
             ),
-            read=[(source, raw) for _, source, raw, _ in stepped],
-            head={
-                "analysis_type": analysis_type,
-                "plot_index": first_raw.plot_index,
-                "cases": [
-                    {
-                        "case_id": case.case_id,
-                        "run_index": case.run_index,
-                        "assignments": dict(case.assignments),
-                        # The plot drawn decides; its record is compared below.
-                        "n_steps": get_step_count(raw),
-                    }
-                    for case, _, raw, _ in stepped
-                ],
-                "signals": [sig.name for sig in cols],
-            },
+            read=[(item.source, item.raw) for item, _ in stepped],
+            head=head,
             not_drawn=not_drawn,
-            notes=_steps_not_as_recorded([(case, raw) for case, _, raw, _ in stepped], args),
+            notes=_steps_not_as_recorded(by_job, args),
             show=None,
             rest=lambda: _rest_of_summary(
                 args,
                 analysis_type,
-                n_steps=max(get_step_count(raw) for _, _, raw, _ in stepped),
+                n_steps=max(get_step_count(item.raw) for item, _ in stepped),
                 run_index=0,
             ),
+            sources=two.drawn if two is not None else (),
+            sources_noun=two.noun if two is not None else "two runs",
         ),
     )
+
+
+def _pair_points(
+    stepped: Sequence[tuple[_Loaded, list[int]]],
+) -> dict[int, dict[int, tuple[PairingKey, bool]]]:
+    """Each drawn step's pairing key (``points.pairing_keys``, over the
+    points of its own source), by its place in ``stepped``, with whether it
+    pairs: a point pairs when the other source has a point of its key and
+    neither source has two."""
+    keyed: dict[int, dict[int, PairingKey]] = {}
+    counts: list[dict[PairingKey, int]] = [{}, {}]
+    for of in (0, 1):
+        points = [
+            (k, step, item)
+            for k, (item, steps) in enumerate(stepped)
+            if item.of == of
+            for step in steps
+        ]
+        found = pairing_keys(
+            [
+                (
+                    dict(item.case.assignments) if item.case is not None else {},
+                    dict(item.raw.descriptor.steps[step].parameters)
+                    if step < len(item.raw.descriptor.steps)
+                    else {},
+                )
+                for _, step, item in points
+            ]
+        )
+        for (k, step, _), key in zip(points, found, strict=True):
+            keyed.setdefault(k, {})[step] = key
+            counts[of][key] = counts[of].get(key, 0) + 1
+    return {
+        k: {
+            step: (key, all(count.get(key) == 1 for count in counts))
+            for step, key in steps.items()
+        }
+        for k, steps in keyed.items()
+    }
+
+
+def _points_unpaired(cases: Sequence[PlotCase]) -> list[dict[str, Any]]:
+    """Each point of two sources that pairs with no point of the other: its
+    source, its case and its step where its results are stepped."""
+    return [
+        {
+            "source": case.source_label,
+            **(
+                {"case_id": case.case_id, "run_index": case.run_index}
+                if case.case_id is not None
+                else {}
+            ),
+            **({"step": step} if case.holds_steps else {}),
+        }
+        for case in cases
+        for step, (_, paired) in (case.keys or {}).items()
+        if not paired
+    ]
+
+
+def _source_entry(two: _TwoSources, of: int, items: Sequence[_Loaded]) -> dict[str, Any]:
+    """One source of a chart of two as the reply names it: its label, its job
+    or file, the cases of it drawn, the name the chart draws it by where that
+    is not its label, and the simulator its results were read as."""
+    given = two.given[of]
+    entry: dict[str, Any] = {"label": given.label}
+    if given.job_id is not None:
+        entry["job_id"] = given.job_id
+        entry["cases"] = [
+            {
+                "case_id": item.case.case_id,
+                "run_index": item.case.run_index,
+                "assignments": dict(item.case.assignments),
+                "n_steps": get_step_count(item.raw),
+            }
+            for item in items
+            if item.case is not None
+        ]
+    else:
+        entry["path"] = str(items[0].source.raw) if items else given.path
+    if two.drawn[of] != given.label:
+        entry["drawn_as"] = two.drawn[of]
+    return entry
 
 
 @dataclass(frozen=True)
@@ -3243,6 +3706,9 @@ class _Chart:
     #: Observations of the job's cases drawn, of one case or of several, that
     #: the read of their files does not make (``_steps_not_as_recorded``).
     notes: list[dict[str, Any]] = field(default_factory=list)
+    #: With two sources: the names the drawing gives them, and what they are.
+    sources: tuple[str, ...] = ()
+    sources_noun: str = "two runs"
 
 
 def _check_marks_drawn(args: PlotWaveformInput, chart: _Chart) -> None:
@@ -3300,7 +3766,7 @@ async def _mark_readings(
                 continue
         for (source, _raw), case in zip(chart.read, chart.cases, strict=True):
             for step in case.steps:
-                point = (case.case_id, case.run_index, step)
+                point = (case.case_id, case.run_index, step, case.source)
                 try:
                     value = await _adapter_value(mark, source, step, state)
                 except (LTSpiceMCPError, ValueError, OSError) as exc:
@@ -3322,13 +3788,21 @@ async def _mark_readings(
 
 
 def _point_named(point: Any, chart: _Chart) -> dict[str, Any]:
-    """How a reply names a point: its case where a job's cases are drawn, its
-    step where its results are stepped."""
-    case_id, run_index, step = point
+    """How a reply names a point: with two sources, its source's label; its
+    case where a job's cases are drawn; its step where its results are
+    stepped."""
+    case_id, run_index, step, source = point
     holds_steps = any(
-        case.holds_steps for case in chart.cases if case.case_id == case_id
+        case.holds_steps
+        for case in chart.cases
+        if case.case_id == case_id and case.source == source
+    )
+    label = next(
+        (case.source_label for case in chart.cases if case.source == source and case.source_label),
+        None,
     )
     return {
+        **({"source": label} if label is not None else {}),
         **({"case_id": case_id, "run_index": run_index} if case_id is not None else {}),
         **({"step": step} if holds_steps else {}),
     }
@@ -3377,6 +3851,64 @@ def _mark_warnings(readings: Sequence[look_words.Reading]) -> list[dict[str, Any
     ]
 
 
+def _two_source_fields(data: dict[str, Any], chart: _Chart, facts: Mapping[str, Any]) -> None:
+    """The reply's fields of a chart of two sources that its drawing decides:
+    each case the window leaves nothing of, moved from its source's
+    ``cases`` to ``cases_not_drawn``; and each signal a source does not hold,
+    in ``signals_not_in_sources`` where none of its cases holds it, else in
+    ``signals_not_in_cases`` with the cases that do not."""
+    labels = {case.source: case.source_label for case in chart.cases}
+    empty = set(facts.get("cases_window_empty", ()))
+    not_drawn = list(chart.not_drawn or ())
+    data["sources"] = [dict(entry) for entry in data["sources"]]
+    for of, entry in enumerate(data["sources"]):
+        if "cases" not in entry:
+            continue
+        kept = [case for case in entry["cases"] if (of, case["case_id"]) not in empty]
+        not_drawn += [
+            {
+                "source": entry["label"],
+                "case_id": case["case_id"],
+                "run_index": case["run_index"],
+                "code": "window_empty",
+                "detail": "The [t_start, t_end] window holds no sample of its results.",
+            }
+            for case in entry["cases"]
+            if (of, case["case_id"]) in empty
+        ]
+        entry["cases"] = kept
+    if not_drawn:
+        cap_list(
+            data,
+            "cases_not_drawn",
+            not_drawn,
+            _NOT_DRAWN_MAX,
+            "analyze_results with the same sources lists every case it cannot read under "
+            "coverage.missing_cases, a page at a time.",
+        )
+    drawn = {
+        of: {
+            case.case_id
+            for case in chart.cases
+            if case.source == of and (of, case.case_id) not in empty
+        }
+        for of in labels
+    }
+    whole: list[dict[str, Any]] = []
+    some: list[dict[str, Any]] = []
+    for signal, lacking in facts.get("signals_lacking", {}).items():
+        for of, label in labels.items():
+            ids = [case_id for source, case_id in lacking if source == of]
+            if not ids:
+                continue
+            if set(ids) >= drawn[of]:
+                whole.append({"signal": signal, "source": label})
+            else:
+                some.append({"signal": signal, "source": label, "case_ids": ids})
+    data["signals_not_in_sources"] = whole
+    data["signals_not_in_cases"] = some
+
+
 async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     """Write the chart, deliver it (widget, browser, image, LTspice window) and
     build the reply: what was drawn, each trace's summary, and what was not."""
@@ -3402,6 +3934,8 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         )
     except ValueError as e:
         raise ResultError(f"Failed to build the plot (corrupt or truncated .raw?): {e}") from e
+    if chart.sources:
+        plot = replace(plot, sources=chart.sources, sources_noun=chart.sources_noun)
     # Refuses a palette too small for the chart before anything is written.
     look = await asyncio.to_thread(
         chart_look, plot, title=args.title, palette=args.palette, readings=readings
@@ -3641,9 +4175,11 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         ],
         "observations": observations,
     }
-    if chart.not_drawn is not None:
+    if chart.sources:
+        _two_source_fields(data, chart, facts)
+    elif chart.not_drawn is not None:
         # A case the window leaves no sample of is not drawn: said, not listed.
-        empty = set(facts["cases_window_empty"])
+        empty = {case_id for _, case_id in facts["cases_window_empty"]}
         data["cases"] = [case for case in data["cases"] if case["case_id"] not in empty]
         not_drawn = [
             *chart.not_drawn,
@@ -3670,8 +4206,8 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
                 "coverage.missing_cases, a page at a time.",
             )
         data["signals_not_in_cases"] = [
-            {"signal": signal, "case_ids": case_ids}
-            for signal, case_ids in facts["signals_lacking"].items()
+            {"signal": signal, "case_ids": [case_id for _, case_id in lacking]}
+            for signal, lacking in facts["signals_lacking"].items()
         ]
     # format.cap_list's convention: a cut list carries its total beside it. The
     # summaries past the cap were never computed, so the total is counted, not

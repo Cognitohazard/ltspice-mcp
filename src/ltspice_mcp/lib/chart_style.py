@@ -84,6 +84,11 @@ MANY_OPACITY = 0.4
 #: Opacity of the series the widget does not raise while a legend row is hovered.
 DIMMED_OPACITY = 0.3
 
+#: How the first of two sources is drawn, under the second: dashed, thinner,
+#: faded, with hollow dots and thinner mark bars. The second is drawn as one
+#: source is (``SIZE["line"]``, solid, filled dots).
+FIRST_SOURCE: dict[str, Any] = {"dash": [5, 4], "width": 1.5, "opacity": 0.6}
+
 #: The font stacks: the browser's own sans first for the HTML and the widget;
 #: for the static image Segoe UI (Windows), then faces a Linux host has.
 FONT_HTML = 'system-ui, "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif'
@@ -150,8 +155,20 @@ def role_color(role: Mapping[str, Any], theme: str = "light") -> str:
 
 
 def role_opacity(role: Mapping[str, Any]) -> float:
-    """The stroke opacity of a series' role."""
-    return MANY_OPACITY if role["scale"] == "many" else 1.0
+    """The stroke opacity of a series' role: faded for ``many``, and again
+    for the first of two sources."""
+    opacity = MANY_OPACITY if role["scale"] == "many" else 1.0
+    return opacity * FIRST_SOURCE["opacity"] if role.get("first_source") else opacity
+
+
+def role_width(role: Mapping[str, Any]) -> float:
+    """The line width of a series' role (and of its mark bars)."""
+    return FIRST_SOURCE["width"] if role.get("first_source") else SIZE["line"]
+
+
+def role_dash(role: Mapping[str, Any]) -> list[int] | None:
+    """The dash of a series' role: the first of two sources is dashed."""
+    return FIRST_SOURCE["dash"] if role.get("first_source") else None
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +187,10 @@ class SeriesKey:
     panel: int
     point: Any
     values: Mapping[str, Any] = field(default_factory=dict)
+    #: Which of two sources it draws (0 or 1). With two sources ``point`` is
+    #: what pairs a point with its partner in the other source, so a pair is
+    #: one colour group, and ``values`` the pairing key's values.
+    source: int = 0
 
 
 @dataclass(frozen=True)
@@ -230,7 +251,9 @@ def _spread(n: int) -> list[int]:
     return [round(i * 8 / (n - 1)) for i in range(n)]
 
 
-def series_roles(series: Sequence[SeriesKey], palette: str = "auto") -> Roles:
+def series_roles(
+    series: Sequence[SeriesKey], palette: str = "auto", *, two_sources: bool = False
+) -> Roles:
     """Each series' colour role, as a chart of ``series`` draws them.
 
     The colour groups are the signals of a panel when one panel draws several
@@ -241,6 +264,12 @@ def series_roles(series: Sequence[SeriesKey], palette: str = "auto") -> Roles:
     categorical slots, and more in one faded colour (``many``). A named
     palette colours the groups with its scale whatever the chart, and is
     refused when the chart has more groups than the scale has colours.
+
+    With ``two_sources`` a point and its pair in the other source are one
+    group (their ``point`` is equal), the ordered-sweep test runs over the
+    groups of both sources, ``auto`` draws them in the spectrum (an ordered
+    sweep of up to nine groups in value order, one group at step 1), and each
+    role of the first source carries ``first_source``.
     """
     if palette not in PALETTES:
         raise ResultError(f"palette must be one of {', '.join(PALETTES)}")
@@ -269,9 +298,9 @@ def series_roles(series: Sequence[SeriesKey], palette: str = "auto") -> Roles:
     scale: str
     if palette == "auto":
         if n == 1:
-            scale = "blue"
+            scale = "spectrum" if two_sources else "blue"
         elif swept is not None:
-            scale = "blue" if n <= 9 else "many"
+            scale = ("spectrum" if two_sources else "blue") if n <= 9 else "many"
         elif n <= 5:
             scale = "spectrum"
         elif n <= 8:
@@ -300,6 +329,8 @@ def series_roles(series: Sequence[SeriesKey], palette: str = "auto") -> Roles:
     for group, step in zip(groups, steps, strict=True):
         for i in group:
             roles[i] = {"scale": scale, "step": step}
+            if two_sources and series[i].source == 0:
+                roles[i]["first_source"] = True
     return Roles(roles, scale, groups, swept, "signal" if by_signal else "point")
 
 
