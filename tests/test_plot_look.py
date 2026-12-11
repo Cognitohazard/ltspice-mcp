@@ -68,7 +68,7 @@ def _write_ac(path: Path, traces: dict[str, np.ndarray]) -> None:
     from spicelib.raw.raw_write import RawWrite, Trace
 
     # spicelib writes a complex plot point by point under a fastaccess flag
-    # (docs/spicelib_bugs.md, Bug 48).
+    # (docs/spicelib_bugs.md, Bug 49).
     writer = RawWrite(plot_name="AC Analysis", fastacces=False)
     writer.add_trace(
         Trace("frequency", _FREQ.astype(complex), whattype="frequency", numerical_type="complex")

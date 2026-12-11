@@ -5019,7 +5019,7 @@ hold `"failed"` at step 1.
 
 ---
 
-## Bug 48 — `RawWrite` marks a complex plot `fastaccess` but writes it point by point (bug)
+## Bug 49 — `RawWrite` marks a complex plot `fastaccess` but writes it point by point (bug)
 
 **Status:** open; draft for an upstream issue.
 **Affected version:** spicelib 1.5.1 (`spicelib/raw/raw_write.py`,
