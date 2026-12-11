@@ -21,8 +21,10 @@ import textwrap
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
+from types import TracebackType
 from typing import Any
 
+import anyio
 import pytest
 import pytest_asyncio
 from mcp import types as mcp_types
@@ -41,6 +43,7 @@ from tests.conftest import (
     tool_text,
     written,
 )
+from tests.reply_check import check_mcp_reply, refused_reply
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -130,9 +133,21 @@ def _server_params(
     return StdioServerParameters(command=sys.executable, args=args, env=env, cwd=str(work_dir))
 
 
+class _CheckedSession(ClientSession):
+    """A client session that holds every tool result it receives to the reply
+    rules, as it arrived over the wire."""
+
+    async def call_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:  # pyright: ignore[reportIncompatibleMethodOverride]
+        result = await super().call_tool(name, *args, **kwargs)
+        if isinstance(result, mcp_types.CallToolResult):
+            check_mcp_reply(name, result, door="wire")
+        return result
+
+
 @asynccontextmanager
 async def _connect(params: StdioServerParameters) -> AsyncIterator[ClientSession]:
-    """A client session to the server ``params`` starts, not yet negotiated.
+    """A client session to the server ``params`` starts, not yet negotiated,
+    that checks each tool result it receives (:class:`_CheckedSession`).
 
     Each request waits up to ``LIVENESS_S`` for its reply. The SDK waits with
     no limit by default, so a server that never answered would hold the test
@@ -140,9 +155,68 @@ async def _connect(params: StdioServerParameters) -> AsyncIterator[ClientSession
     """
     async with (
         stdio_client(params) as (read_stream, write_stream),
-        ClientSession(read_stream, write_stream, read_timeout_seconds=LIVENESS_S) as session,
+        _CheckedSession(read_stream, write_stream, read_timeout_seconds=LIVENESS_S) as session,
     ):
         yield session
+
+
+class _TextChangedOnTheWire:
+    """A session's read stream that adds a space to the text block of each
+    tool result as it arrives, so the text no longer is its data."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    @property
+    def last_context(self) -> Any:
+        return getattr(self._inner, "last_context", None)
+
+    async def receive(self) -> Any:
+        item = await self._inner.receive()
+        message = getattr(item, "message", None)
+        result = getattr(message, "result", None)
+        if isinstance(result, dict) and "structuredContent" in result:
+            content = result.get("content") or []
+            if content and content[-1].get("type") == "text":
+                content[-1]["text"] += " "
+        return item
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    def __aiter__(self) -> "_TextChangedOnTheWire":
+        return self
+
+    async def __anext__(self) -> Any:
+        try:
+            return await self.receive()
+        except anyio.EndOfStream:
+            raise StopAsyncIteration from None
+
+    async def __aenter__(self) -> "_TextChangedOnTheWire":
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        await self.aclose()
+
+
+async def test_a_tool_result_whose_text_is_not_its_data_on_the_wire_is_refused(work_dir: Path):
+    """The client checks each tool result as it arrived: a real server's
+    reply, its text block changed on the way, is refused."""
+    async with (
+        stdio_client(_server_params(work_dir)) as (read_stream, write_stream),
+        _CheckedSession(
+            _TextChangedOnTheWire(read_stream), write_stream, read_timeout_seconds=LIVENESS_S
+        ) as session,
+    ):
+        await session.initialize()
+        with refused_reply("not its structuredContent serialized"):
+            await session.call_tool("inspect", {"queries": [{"kind": "guide"}]})
 
 
 async def _discover(session: ClientSession) -> mcp_types.DiscoverResult:
