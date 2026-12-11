@@ -122,6 +122,7 @@ _LAYOUT_CSS = (
     f"padding:4px 6px;font-size:{_SIZE['tick']:g}px;font-variant-numeric:tabular-nums}}"
     ".tip div{white-space:nowrap}.tip .key{width:14px;margin-right:6px}"
     ".tip .head{color:var(--ink2)}"
+    ".legend td.keys{width:1%;white-space:nowrap}"
     ".legend .keys .key+.key{margin-left:4px}.legend .src{margin-right:14px}"
     ".legend .src .key{margin-right:6px}.legend td.heading{color:var(--ink2);font-weight:500}"
 )
@@ -267,12 +268,12 @@ function renderSpec(spec, root) {
     return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + alpha + ')';
   }
   // The first of two sources is drawn dashed, thinner and faded, under the second.
-  function first(role) { return !!(role && role.first_source); }
+  function isFirst(role) { return !!(role && role.first_source); }
   function strokeOf(role) {
-    var alpha = (role && role.scale === 'many' ? MANY_OPACITY : 1) * (first(role) ? FIRST.opacity : 1);
+    var alpha = (role && role.scale === 'many' ? MANY_OPACITY : 1) * (isFirst(role) ? FIRST.opacity : 1);
     return rgba(roleColor(role), alpha);
   }
-  function widthOf(role) { return first(role) ? FIRST.width : SIZE.line; }
+  function widthOf(role) { return isFirst(role) ? FIRST.width : SIZE.line; }
   function fmt(v, unit, kind) {
     if (v == null || !isFinite(v)) return '\\u2014';
     if (kind === 'db' || kind === 'deg') return signed(v.toFixed(2)) + ' ' + unit;
@@ -443,7 +444,7 @@ function renderSpec(spec, root) {
           if (m.type !== 'dot' || !shown(u, m)) return;
           var x = u.valToPos(m.x, 'x', true), y = u.valToPos(m.y, 'y', true);
           ctx.beginPath(); ctx.arc(x, y, SIZE.dot_r * d, 0, 2 * Math.PI);
-          if (first(m.role)) {
+          if (isFirst(m.role)) {
             // The first of two sources: a hollow dot, ringed in its colour.
             ctx.fillStyle = surface(); ctx.fill();
             ctx.lineWidth = FIRST.width * d; ctx.strokeStyle = roleColor(m.role); ctx.stroke();
@@ -509,8 +510,8 @@ function renderSpec(spec, root) {
   // A key in a line's style: a dashed key is drawn as a gradient, which
   // gives the dash its lengths, where a dashed border would not.
   function paintKey(k, role, color) {
-    var c = color ? rgba(color, first(role) ? FIRST.opacity : 1) : strokeOf(role);
-    if (first(role)) {
+    var c = color ? rgba(color, isFirst(role) ? FIRST.opacity : 1) : strokeOf(role);
+    if (isFirst(role)) {
       k.style.borderTop = '0';
       k.style.height = FIRST.width + 'px';
       k.style.background = 'repeating-linear-gradient(90deg,' + c + ' 0 ' + FIRST.dash[0] +
@@ -589,7 +590,7 @@ function renderSpec(spec, root) {
     panel.series.forEach(function (s) {
       var line = { label: s.label, width: widthOf(s.role), points: { show: false },
         stroke: function () { return strokeOf(s.role); } };
-      if (first(s.role)) line.dash = FIRST.dash;
+      if (isFirst(s.role)) line.dash = FIRST.dash;
       series.push(line);
     });
     var xAxis = axisStyle(), yAxis = axisStyle();

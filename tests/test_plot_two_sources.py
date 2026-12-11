@@ -510,6 +510,8 @@ const { chromium } = require('playwright');
   const [uri, width] = process.argv.slice(2);
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: Number(width), height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(uri);
   await page.waitForFunction(() => document.querySelectorAll('.u-over').length > 0);
   const found = await page.evaluate(() => {
@@ -517,14 +519,19 @@ const { chromium } = require('playwright');
     const text = document.createRange();
     text.selectNodeContents(xlab);
     const overs = [...document.querySelectorAll('.u-over')];
+    const keys = [...document.querySelectorAll('.legend .key')];
     return {
       side: document.querySelector('.chart').classList.contains('side'),
       title_right: text.getBoundingClientRect().right,
       plot_right: overs[overs.length - 1].getBoundingClientRect().right,
+      sources: [...document.querySelectorAll('.legend .src')].map((e) => e.textContent),
+      headings: [...document.querySelectorAll('.legend td.heading')].map((e) => e.textContent),
+      dashed_keys: keys.filter((k) => k.style.background.includes('repeating-linear-gradient')).length,
+      keys: keys.length,
     };
   });
   await browser.close();
-  process.stdout.write(JSON.stringify(found));
+  process.stdout.write(JSON.stringify({ ...found, errors }));
 })();
 """
 
@@ -574,5 +581,40 @@ class TestXAxisTitle:
             check=True,
         )
         found = json.loads(done.stdout)
+        assert found["errors"] == []
         assert found["side"] == beside
         assert found["title_right"] == pytest.approx(found["plot_right"], abs=1.0), found
+
+
+class TestHtmlOfTwoSources:
+    """The HTML file of a chart of two sources, rendered in Chromium."""
+
+    async def test_it_draws_without_an_error_and_keys_each_source(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        node = _node_with_playwright()
+        before = await _loads(state_no_sim, work_dir, "exp_hb", ["1m", "3m", "10m", "30m"])
+        after = await _loads(state_no_sim, work_dir, "exp_ha", _IN_ORDER)
+        data = await _plot(
+            state_no_sim,
+            sources=[{"job_id": before, "label": "before"}, {"job_id": after, "label": "after"}],
+            signals=["V(loop)"],
+            marks=[_PM_MARK],
+        )
+        script = work_dir / "measure.js"
+        script.write_text(_MEASURE_JS, encoding="utf-8")
+        done = await asyncio.to_thread(
+            subprocess.run,
+            [node, str(script), Path(data["path"]).as_uri(), "1000"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=True,
+        )
+        found = json.loads(done.stdout)
+        assert found["errors"] == []
+        assert found["sources"] == ["before", "after"]
+        # Each of the five rows keys both sources (the load only the second
+        # ran keeps its first key's place, hidden); the header keys each once.
+        assert found["keys"] == 2 + 2 * 5
+        assert found["dashed_keys"] == 1 + 5
