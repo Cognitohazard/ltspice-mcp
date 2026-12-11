@@ -105,10 +105,16 @@ async def _plot(state: SessionState, **kwargs: Any) -> dict:
 
 
 def _labels(data: dict) -> list[str]:
+    """How the reply names each trace drawn."""
+    return [trace["label"] for trace in data["traces"]]
+
+
+def _drawn(data: dict) -> list[str]:
+    """How the chart names each series of its first panel: no case id."""
     html = Path(data["path"]).read_text(encoding="utf-8")
     start = html.index('type="application/json">') + len('type="application/json">')
     blob = json.loads(html[start : html.index("</script>", start)].replace("<\\/", "</"))
-    return [series["label"] for panel in blob["panels"] for series in panel["series"]]
+    return [series["label"] for series in blob["panels"][0]["series"]]
 
 
 async def _three_rc(state: SessionState, work_dir: Path, job_id: str = "sweep") -> ExperimentJob:
@@ -204,6 +210,8 @@ class TestSeveralCases:
         )
         data = await _plot(state_no_sim, job_id="same", runs="all", signals=["V(out)"])
         assert _labels(data) == ["V(out) [case-0000]", "V(out) [case-0001]"]
+        # The chart names the cases by their place in the job, never by an id.
+        assert _drawn(data) == ["run 0", "run 1"]
 
     async def test_a_step_applies_to_every_case_and_a_case_without_it_is_named(
         self, state_no_sim: SessionState, work_dir: Path
@@ -511,7 +519,8 @@ class TestSeveralCases:
         data = await _plot(state_no_sim, job_id="bode", runs="all", signals=["V(out)"])
         assert data["analysis_type"] == "ac"
         assert data["panels"] == 2
-        assert _labels(data) == ["V(out) [C1=1]", "V(out) [C1=2]"] * 2
+        assert _labels(data) == ["V(out) [C1=1]", "V(out) [C1=2]"]
+        assert _drawn(data) == ["C1 1", "C1 2"]
         assert all(t["unit"] == "dB" and "phase_final_deg" in t for t in data["traces"])
 
 

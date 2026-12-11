@@ -77,8 +77,7 @@ about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 
 A chart of one case of a job (by `job_id`, with `run_index`, `case_id`, or
-`runs` naming one) names the run it drew in `run_index` and `case_id`, and its
-title carries the case id. With none of them, the chart draws the job's first
+`runs` naming one) names the run it drew in `run_index` and `case_id`. With none of them, the chart draws the job's first
 run, and where the job holds more than one run a `first_run_read` observation
 (kind `coverage`) says so with the number of runs
 (`tools/analysis._first_run_read`). A plot with no sampled axis opened in
@@ -96,7 +95,10 @@ that differ among the cases drawn, then the step's values where the case is
 stepped (`V(out) [R1=1000;r=22]`); where the assignments do not tell a case
 apart, or more than three differ, the case id stands in for them. One function
 writes that label (`points.point_label`), and a chart of one case keeps its
-labels. Each trace summary names its `case_id` and `run_index`, the reply's
+labels. That label names the trace in the reply; the drawing's legend shows
+only what tells the series apart (`iload 1m`, `run 3`), with the signal when
+the chart draws more than one, and no job or case id appears anywhere in the
+drawing. Each trace summary names its `case_id` and `run_index`, the reply's
 `cases` lists each case drawn with its `assignments` and `n_steps`, the
 number of steps of the plot it drew (a `steps_not_as_recorded` observation
 names a case whose run row's `steps` says otherwise: its results file was
@@ -128,6 +130,45 @@ limit cuts the traces, `cases_unsummarized` counts the cases with no trace
 summarized and `hint` names the `analyze_results` call that reads the rest.
 `in_ltspice` with several cases is refused: an LTspice window shows one
 case's results from its sheet.
+
+The HTML file, the widget and the PNG draw one chart description
+(`tools/analysis.plot_spec`), so they show the same title, colours, legend and
+marks; the PNG is drawn in the light theme, the file follows the system's
+colour scheme and the widget the host's. The title is `title` when given (at
+most 120 characters), else the signals and the analysis in words
+(`V(loop) · AC response`); the subtitle says what differs among the points
+drawn (`iload 1m to 100m, 5 cases`). The `plot` recipe of `analyze_results`
+titles its chart by the same rule and takes the same `palette`.
+
+`palette` sets the line colours. One function decides every series' colour
+(`chart_style.series_roles`): with `auto`, one series or one quantity swept
+over 2 to 9 numeric values is drawn in shades of blue in value order; several
+signals, or points with no numeric order, take evenly spaced colours of a
+spectrum, or distinct colours from six groups on; more than 8 unordered groups,
+or more than 9 swept values, are drawn in one faded colour, the legend counting
+them (`14 cases`). `blue`, `spectrum` and `distinct` apply that scale whatever
+the chart, and a chart with more groups than the scale has colours is refused
+with how to fix it. The reply's `palette` names the scale drawn (`blue`,
+`spectrum`, `distinct` or `many`). The legend names each series in full, never
+cut, beside the plot when every label fits, else below it.
+
+`marks` takes `stability` and `transient_response` recipes as
+`analyze_results` takes them (`key`, `metric`, `signal` and the recipe's own
+fields), each on a signal the chart draws. The recipes run through the recipe
+dispatch `analyze_results` uses, and the chart marks only the values they
+return: for `stability`, a dot at each unity-gain crossover and a bar for its
+phase margin above −180°; for `transient_response`, the minimum or maximum, the
+settling band, the event and settling times and the levels before and after.
+The legend becomes a table of those values, one row per point. The reply's
+`marks` holds each recipe's row at each point drawn, in the `analyze_results`
+value shape, and `marks_not_drawn` names each element a recipe returned no
+value for, with the recipe's reason (`always_below_unity`,
+`not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
+value lies outside the x range drawn (`outside_window`); a legend cell with no
+value shows `—`. A `transient_response` mark with no `window` of its own reads
+the window drawn (`t_start`, `t_end`), and each recipe's columns are filled on
+the rows of its own signal, in that signal's unit. With a `stability` mark, AC corner markers
+are drawn only when `annotate` is passed.
 
 An eighth tool, `run_code`, is always registered and is served unless the
 operator sets `[tools] run_code = false`. It runs a Python snippet in a warm

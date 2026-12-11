@@ -44,7 +44,7 @@ if TYPE_CHECKING:
         compute_resonances,
         compute_return_loss,
         compute_roll_off,
-        compute_stability_metrics,
+        compute_stability_metrics,  # noqa: TID251 - the Python API exports it
         detect_crossings,
         find_crossings_any_quantity,
         gain_at_frequencies,
@@ -76,7 +76,7 @@ if TYPE_CHECKING:
         TimeWeightedQuantilesOutput,
         TimingBetweenOutput,
         ToneOutput,
-        analyze_disturbance_response,
+        analyze_disturbance_response,  # noqa: TID251 - the Python API exports it
         analyze_edge,
         analyze_periodic,
         analyze_pulse_response,

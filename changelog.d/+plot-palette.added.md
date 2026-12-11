@@ -1,0 +1,1 @@
+`plot_waveform` and the `plot` recipe take `palette` (`auto`, `blue`, `spectrum` or `distinct`), and the reply names the colour scale drawn. A named palette with too few colours for the chart is refused with how to fix it.

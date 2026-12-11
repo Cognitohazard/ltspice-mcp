@@ -156,6 +156,11 @@ api.edit_schematic(**args)
 api.verify_circuit(**args)
 ```
 
+The `plot` recipe of `api.analyze_results` writes the chart `plot_waveform`
+draws for the same request, with the same title rule and colours: its
+`palette` takes `auto`, `blue`, `spectrum` or `distinct`, and its row names
+the scale drawn in `palette`.
+
 **Fields left out.** A result leaves out the fields that say nothing (an
 empty list or object, a null, a false flag), by the same rule and with the
 same kept fields as the tool's reply (`docs/design/mcp_surface.md`, §2,

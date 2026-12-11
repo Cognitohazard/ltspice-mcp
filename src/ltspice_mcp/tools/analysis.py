@@ -28,6 +28,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import csv
 import functools
 import json
@@ -41,22 +42,32 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypeVar
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
+    LTSpiceMCPError,
     NetlistError,
     NoAxisError,
     PlotNotFoundError,
     ResultError,
 )
-from ltspice_mcp.lib import atomic_write, atomic_write_bytes, desktop, plot_settings, services
+from ltspice_mcp.lib import (
+    atomic_write,
+    atomic_write_bytes,
+    chart_style,
+    desktop,
+    plot_settings,
+    services,
+)
+from ltspice_mcp.lib import plot_look as look_words
 from ltspice_mcp.lib.ac_analysis import (
     prepare_ac_arrays,
     unwrap_phase_safe,
 )
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.continuation import Unfilled
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor, steps_unvalued
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
@@ -83,6 +94,7 @@ from ltspice_mcp.lib.plot_html import (
 from ltspice_mcp.lib.plot_svg import render_plot_svg
 from ltspice_mcp.lib.points import (
     label_assignments,
+    legend_parts,
     point_label,
     values_text,
 )
@@ -94,7 +106,14 @@ from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     safe_magnitude_db,
 )
-from ltspice_mcp.lib.recipes import WAVEFORM_MAX_POINTS_CAP, StepSelector
+from ltspice_mcp.lib.recipes import (
+    WAVEFORM_MAX_POINTS_CAP,
+    StabilityRecipe,
+    StepSelector,
+    TransientResponseRecipe,
+    Window,
+    dormant_pointer,
+)
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.result_kinds import AC_SHAPED, kind_named, plot_analysis, sampled_axis
 from ltspice_mcp.lib.sheet_results import (
@@ -133,7 +152,7 @@ from ltspice_mcp.tools._base import (
     shown_in_window,
     window_difference,
 )
-from ltspice_mcp.tools._schema import schema_from_typeddict
+from ltspice_mcp.tools._schema import prune_unreferenced_defs, schema_from_typeddict
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -514,6 +533,18 @@ def _unit_groups(
     return list(groups.values())
 
 
+def _value_row(
+    group: list[services.Signal], units: dict[str, str | None], title: str
+) -> dict[str, Any]:
+    """The y axis of a panel of values: its signals and their one unit, or
+    with several units each named in the axis's name."""
+    group_units = list(dict.fromkeys(u for s in group if (u := units[s.name])))
+    names = look_words.signals_text([s.name for s in group])
+    if len(group_units) == 1:
+        return {"name": names, "unit": group_units[0], "kind": None}
+    return {"name": title, "unit": None, "kind": None}
+
+
 def _group_title(group: list[services.Signal], units: dict[str, str | None]) -> str:
     names = ", ".join(s.name for s in group) if len(group) <= 3 else f"{len(group)} signals"
     group_units = list(dict.fromkeys(u for s in group if (u := units[s.name])))
@@ -630,8 +661,7 @@ def _plot_cells_exceeded(n_rows: int, x_len: int) -> ResultError:
 def _panel(
     series: list[tuple[np.ndarray, np.ndarray, str]],
     x_scale: str,
-    x_label: str,
-    y_label: str,
+    y: dict[str, Any],
 ) -> dict:
     """One chart panel from per-series ``(x, y, label)``.
 
@@ -654,19 +684,18 @@ def _panel(
     # merged with np.unique: solver restarts emit duplicate timepoints, which a
     # shared table must keep.
     groups: list[tuple[np.ndarray, list[np.ndarray]]] = []
-    for x, y, _ in series:
+    for x, values, _ in series:
         if groups and len(groups[-1][0]) == len(x) and np.array_equal(groups[-1][0], x):
-            groups[-1][1].append(y)
+            groups[-1][1].append(values)
         else:
-            groups.append((x, [y]))
+            groups.append((x, [values]))
     if len(groups) > 1:
         union = len(np.unique(np.concatenate([x for x, _ in groups])))
         if n_rows * union > _PLOT_MAX_CELLS:
             raise _plot_cells_exceeded(n_rows, union)
     return {
         "x_scale": x_scale,
-        "x_label": x_label,
-        "y_label": y_label,
+        "y": dict(y),
         "series": [{"label": label} for _, _, label in series],
         "tables": [[_to_json_floats(x), *(_to_json_floats(y) for y in ys)] for x, ys in groups],
     }
@@ -759,6 +788,14 @@ class _Trace:
     label: str
     x: np.ndarray
     ys: tuple[np.ndarray, ...]
+    #: The signal it draws, as the plan names it.
+    signal: str = ""
+    #: Its point: ``(case_id, run_index, step)``.
+    point: tuple[str | None, int | None, int] = (None, None, 0)
+    #: What its point assigns: its case's assignments and its step's values.
+    values: Mapping[str, Any] = field(default_factory=dict)
+    #: What its legend row writes of its point (``points.legend_parts``).
+    parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -772,12 +809,14 @@ class PlotData:
     """
 
     plan: PlotPlan
-    #: Per requested panel group: its row titles (one per panel it becomes) and
-    #: its traces.
-    groups: list[tuple[list[str], list[_Trace]]]
+    #: Per requested panel group: its rows (one per panel it becomes: the
+    #: y axis's name, unit and kind) and its traces.
+    groups: list[tuple[list[dict[str, Any]], list[_Trace]]]
     annotations: list[dict] | None
     nmp: bool | None
     facts: dict[str, Any]
+    #: What the points drawn are: the cases of a job, or the steps of one results file.
+    noun: str = "steps"
 
 
 @dataclass(frozen=True)
@@ -805,6 +844,8 @@ class PlotCase:
     #: What its labels name of the case: the assignments that tell it from
     #: the other cases drawn, else (None) its case id.
     label_assignments: Mapping[str, Any] | None = None
+    #: Every assignment of the case, which orders a sweep's colours.
+    assignments: Mapping[str, Any] = field(default_factory=dict)
 
     @classmethod
     def of_plan(cls, raw: Any, plan: PlotPlan) -> "PlotCase":
@@ -815,11 +856,36 @@ class PlotCase:
         """``sig`` as this case's raw holds it, or None when it holds none."""
         return sig if self.signals is None else self.signals.get(sig.name)
 
+    def _several_steps(self) -> bool:
+        return len(self.steps) > 1 or (self.case_id is not None and self.holds_steps)
+
+    def values_at(self, step: int) -> dict[str, Any]:
+        """The values of ``step``, where its results give them."""
+        return dict(self.step_dicts[step]) if step < len(self.step_dicts) else {}
+
+    def parts(self, step: int) -> tuple[str, ...]:
+        """What a chart's legend writes of this case at ``step`` (as
+        :meth:`label` names it, with the run index in place of the case id)."""
+        several_steps = self._several_steps()
+        values = self.values_at(step) if several_steps else None
+        return tuple(
+            legend_parts(
+                run_index=(
+                    self.run_index
+                    if self.case_id is not None and self.label_assignments is None
+                    else None
+                ),
+                assignments=self.label_assignments,
+                step_values=values,
+                step_index=step if several_steps else None,
+            )
+        )
+
     def label(self, signal: str, step: int) -> str:
         """The legend label of ``signal`` at ``step`` of this case: its step
         where it draws several, and, in a chart of several cases, wherever its
         results are stepped, so each trace says which case and which step it is."""
-        several_steps = len(self.steps) > 1 or (self.case_id is not None and self.holds_steps)
+        several_steps = self._several_steps()
         values = self.step_dicts[step] if several_steps and step < len(self.step_dicts) else None
         return point_label(
             signal,
@@ -931,7 +997,7 @@ def extract_cases(
     summarized_cases: set[str] = set()
     total = 0
     lacking: dict[str, list[str]] = {}
-    groups: list[tuple[list[str], list[_Trace]]] = []
+    groups: list[tuple[list[dict[str, Any]], list[_Trace]]] = []
     drawn = (
         _by_response(plan, lambda sig: np.iscomplexobj(first_wave(sig))) if is_ac else plan.groups
     )
@@ -941,12 +1007,24 @@ def extract_cases(
         # A trace of an AC plot that holds real values is drawn as its values.
         response = is_ac and np.iscomplexobj(first_wave(group[0]))
         if response:
-            suffix = f" — {title}" if suffix_titles else ""
-            rows = [f"Magnitude (dB){suffix}", f"Phase (deg){suffix}"]
+            suffix = f" · {look_words.signals_text([s.name for s in group])}" if suffix_titles else ""
+            rows: list[dict[str, Any]] = [
+                {"name": f"Magnitude{suffix}", "unit": "dB", "kind": "db"},
+                {"name": f"Phase{suffix}", "unit": "°", "kind": "deg"},
+            ]
         else:
-            rows = [title]
+            rows = [_value_row(group, plan.units, title)]
         panel = sum(len(r) for r, _ in groups)
         traces: list[_Trace] = []
+
+        def identity(case: PlotCase, sig: str, step: int) -> dict[str, Any]:
+            return {
+                "signal": sig,
+                "point": (case.case_id, case.run_index, step),
+                "values": {**case.assignments, **case.values_at(step)},
+                "parts": case.parts(step),
+            }
+
         for col in group:
             for case, held in zip(cases, windows, strict=True):
                 own = case.signal(col)
@@ -967,7 +1045,12 @@ def extract_cases(
                         x, ys = axis_w, (np.real(wave) if np.iscomplexobj(wave) else wave,)
                         if np.iscomplexobj(wave):
                             traces.append(
-                                _Trace(f"{case.label(col.name, step)} (imag)", x, (np.imag(wave),))
+                                _Trace(
+                                    f"{case.label(col.name, step)} (imag)",
+                                    x,
+                                    (np.imag(wave),),
+                                    **identity(case, f"{col.name} (imag)", step),
+                                )
                             )
                             non_finite += int(np.count_nonzero(~np.isfinite(np.imag(wave))))
                     non_finite += sum(int(np.count_nonzero(~np.isfinite(y))) for y in ys)
@@ -981,7 +1064,18 @@ def extract_cases(
                         if case.case_id is not None:
                             summarized_cases.add(case.case_id)
                     total += 1
-                    traces.append(_Trace(label, x, ys))
+                    traces.append(
+                        _Trace(
+                            label,
+                            x,
+                            ys,
+                            **identity(
+                                case,
+                                f"{col.name} (real)" if label.endswith(" (real)") else col.name,
+                                step,
+                            ),
+                        )
+                    )
         groups.append((rows, traces))
 
     everything = [t for _, traces in groups for t in traces]
@@ -1015,7 +1109,7 @@ def extract_cases(
             for case, held in zip(cases, windows, strict=True)
             if held and case.case_id not in summarized_cases
         )
-    return PlotData(plan, groups, annotations, nmp, facts)
+    return PlotData(plan, groups, annotations, nmp, facts, "cases" if named else "steps")
 
 
 def _trace_summary(
@@ -1054,21 +1148,88 @@ def _trace_summary(
     return entry
 
 
-def plot_spec(plot: PlotData, max_points: int) -> tuple[dict, dict]:
+def chart_look(
+    plot: PlotData,
+    *,
+    title: str | None = None,
+    palette: str = "auto",
+    readings: Sequence[look_words.Reading] = (),
+) -> look_words.Look:
+    """The words and colours of a chart of ``plot``: its title (``title``,
+    else the signals and the analysis), subtitle, legend and each trace's
+    colour role (``chart_style.series_roles``, which refuses ``palette`` when
+    it has too few colours for the chart). ``readings`` are the mark recipes'
+    values, read by the recipe dispatch of ``analyze_results``. Built once per
+    chart, before anything is drawn, and shared by every rendering of it."""
+    plan = plot.plan
+    series = [
+        look_words.Series(t.signal, g, t.point, t.values, t.parts, plot.noun)
+        for g, (_, traces) in enumerate(plot.groups)
+        for t in traces
+    ]
+    return look_words.build_look(
+        series,
+        signals=[sig.name for sig in plan.signals],
+        analysis=plan.analysis_type,
+        title=title,
+        palette=palette,
+        readings=readings,
+        nmp=bool(plot.nmp),
+        unit_of=plan.units,
+    )
+
+
+def _draw_order(y: np.ndarray) -> np.ndarray:
+    """A decimated series' values in the order its line visits them: each
+    bucket's pair (its minimum, then its maximum: ``downsample_minmax``)
+    starting from the one nearer the point drawn before it, so a steep edge
+    is one line and not a band going down to each bucket's minimum and back
+    up to its maximum. The values kept, and so every spike, are unchanged;
+    the pair's x values stay its bucket's edges."""
+    out = np.array(y, dtype=float, copy=True)
+    prev = math.nan
+    for i in range(0, len(out) - 1, 2):
+        a, b = out[i], out[i + 1]
+        if math.isfinite(prev) and abs(b - prev) < abs(a - prev):
+            out[i], out[i + 1] = b, a
+        prev = out[i + 1]
+    return out
+
+
+def _point_fields(point: Any) -> dict[str, Any]:
+    case_id, run_index, step = point
+    return {
+        **({"case_id": case_id, "run_index": run_index} if case_id is not None else {}),
+        "step": step,
+    }
+
+
+def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[dict, dict]:
     """Project extracted traces into a renderer-ready spec at ``max_points`` per series.
 
     Returns ``(spec, facts)``: ``spec`` is what :func:`build_plot_html`, the
-    widget and :func:`render_plot_svg` draw; ``facts`` are this projection's
-    own (panel and series counts, points per series, whether decimation
-    engaged). A series over the budget is reduced by min/max-preserving
-    decimation, whose output axis depends only on the input axis, so series
-    that shared an axis still share one.
+    widget and :func:`render_plot_svg` draw: the title, subtitle and legend
+    of ``look``, each panel's axes and series (each with its colour role), the
+    marks drawn from ``look``'s readings, and the corner markers. ``facts``
+    are this projection's own (panel and series counts, points per series,
+    whether decimation engaged). A series over the budget is reduced by
+    min/max-preserving decimation, whose output axis depends only on the
+    input axis, so series that shared an axis still share one; its pairs are
+    put in drawing order (:func:`_draw_order`).
     """
     plan = plot.plan
     x_scale = "log" if plan.analysis_type in AC_SHAPED or plan.x_is_log else "linear"
+    axis = plot_axis_name(plan.x_label, plan.x_unit)
     panels: list[dict] = []
     points_per_series: list[int] = []
     downsampled = False
+    labelled = len({r.point for r in look.readings if r.value}) == 1
+    labels = look_words.series_labels(look.series)
+    first = 0
+    x_end = max(float(t.x[-1]) for _, traces in plot.groups for t in traces)
+    x_lo = min(float(np.nanmin(t.x)) for _, traces in plot.groups for t in traces if len(t.x))
+    x_hi = max(float(np.nanmax(t.x)) for _, traces in plot.groups for t in traces if len(t.x))
+    outside: dict[tuple[Any, str, str], None] = {}
     for rows, traces in plot.groups:
         reduced: list[tuple[str, np.ndarray, list[np.ndarray]]] = []
         for t in traces:
@@ -1076,53 +1237,118 @@ def plot_spec(plot: PlotData, max_points: int) -> tuple[dict, dict]:
             if len(x) > max_points:
                 downsampled = True
                 cut = [downsample_minmax(t.x, y, max_points) for y in t.ys]
-                x, ys = cut[0][0], [y for _, y in cut]
+                x, ys = cut[0][0], [_draw_order(y) for _, y in cut]
             points_per_series.append(len(x))
             reduced.append((t.label, x, ys))
-        for r, title in enumerate(rows):
+        roles = look.roles[first : first + len(traces)]
+        role_of: dict[tuple[str, Any], dict[str, Any]] = {(t.signal, t.point): role for t, role in zip(traces, roles, strict=True)}
+        index_of: dict[tuple[str, Any], int] = {(t.signal, t.point): first + k for k, t in enumerate(traces)}
+        indexes = list(range(first, first + len(traces)))
+        first += len(traces)
+        readings = [
+            (r, role_of[(r.signal, r.point)])
+            for r in look.readings
+            if (r.signal, r.point) in role_of
+        ]
+        for r, row in enumerate(rows):
             series = [(x, ys[r], label) for label, x, ys in reduced]
-            panels.append(_panel(series, x_scale, plan.x_label, title))
-    spec: dict[str, Any] = {"analysis_type": plan.analysis_type, "panels": panels}
-    if plot.annotations is not None:
+            panel = _panel(series, x_scale, row)
+            for entry, role, index in zip(panel["series"], roles, indexes, strict=True):
+                entry.update(label=labels[index], role=role, index=index)
+            kind = row["kind"]
+            stab = [(rd, role) for rd, role in readings if rd.metric == "stability"]
+            tran = [(rd, role) for rd, role in readings if rd.metric == "transient_response"]
+            marks = look_words.stability_marks(
+                stab, "magnitude" if kind == "db" else "phase"
+            ) if kind in ("db", "deg") else []
+            if kind is None:
+                marks += look_words.transient_marks(tran, row["unit"], x_end, labelled=labelled)
+            kept = []
+            for mark in marks:
+                if "point" in mark and look_words.outside(mark, x_lo, x_hi):
+                    element = look_words.ELEMENT_OF_FIELD.get(mark.get("field", ""), "mark")
+                    outside[(mark["point"], mark["key"], element)] = None
+                    continue
+                if "point" in mark:
+                    key = (mark.pop("signal", None), mark["point"])
+                    if key in index_of:
+                        mark["series"] = index_of[key]
+                    mark.update(_point_fields(mark.pop("point")))
+                kept.append(mark)
+            marks = kept
+            if marks:
+                panel["marks"] = marks
+            panels.append(panel)
+    spec: dict[str, Any] = {
+        "analysis_type": plan.analysis_type,
+        "title": look.title,
+        "subtitle": look.subtitle,
+        "x": {"name": axis, "unit": plan.x_unit, "scale": x_scale},
+        "palette": look.palette,
+        "legend": look.legend,
+        "panels": panels,
+    }
+    if plot.annotations:
         spec["annotations"] = plot.annotations
-        spec["nmp"] = plot.nmp
     facts = {
         "panels": len(panels),
         "series_count": sum(len(p["series"]) for p in panels),
         "points_per_series": points_per_series,
         "downsampled": downsampled,
+        # Each mark element whose value lies outside the x range drawn.
+        "marks_outside": [
+            {"point": point, "key": key, "mark": element, "reason": "outside_window"}
+            for point, key, element in outside
+        ],
     }
     return spec, facts
 
 
-def write_plot_file(
-    plot: PlotData, name: str, max_points: int, out_path: Path, title: str
-) -> dict:
-    """Assemble the offline HTML at ``max_points`` and write it atomically; return
-    the projection's facts. ``name`` names what is drawn in the page's summary
-    line (a results file's stem, or a job). Runs in a worker thread (HTML
-    build + file I/O)."""
-    spec, facts = plot_spec(plot, max_points)
-    summary = f"{name} — {plot.plan.analysis_type}: {facts['series_count']} series"
-    html_str = build_plot_html(spec, title=title, summary=summary)
+def plot_axis_name(x_label: str, x_unit: str | None) -> str:
+    """The x axis's name as a chart writes it: a plain lower-case word
+    capitalised (``Time``, ``Frequency``), a swept source's name as it is."""
+    name = x_label.removesuffix(f" ({x_unit})") if x_unit else x_label
+    return name.capitalize() if name.isalpha() and name.islower() else name
+
+
+def write_plot_file(plot: PlotData, max_points: int, out_path: Path, look: look_words.Look) -> dict:
+    """Assemble the offline HTML at ``max_points`` and write it atomically;
+    return the projection's facts. Runs in a worker thread (HTML build + file
+    I/O)."""
+    spec, facts = plot_spec(plot, max_points, look)
+    html_str = build_plot_html(spec)
     with atomic_write(out_path) as f:
         f.write(html_str)
     return facts
 
 
 def build_plot_file(
-    raw, raw_path: Path, plan: PlotPlan, max_points: int, out_path: Path, title: str
+    raw,
+    plan: PlotPlan,
+    max_points: int,
+    out_path: Path,
+    *,
+    title: str | None = None,
+    palette: str = "auto",
 ) -> dict:
-    """Extract, project and write one HTML chart; return its facts.
+    """Extract, project and write one HTML chart; return its facts and the
+    palette drawn.
 
     For a caller that needs only the file (the ``analyze_results`` plot recipe):
-    no trace is summarized. Runs in a worker thread.
+    no trace is summarized. The chart is titled and coloured as
+    ``plot_waveform`` titles and colours the same request. Runs in a worker
+    thread.
     """
     plot = extract_plot(raw, plan)
-    return {**plot.facts, **write_plot_file(plot, raw_path.stem, max_points, out_path, title)}
+    look = chart_look(plot, title=title, palette=palette)
+    return {
+        **plot.facts,
+        **write_plot_file(plot, max_points, out_path, look),
+        "palette": look.palette,
+    }
 
 
-def _widget_spec_json(plot: PlotData, max_points: int) -> str:
+def _widget_spec_json(plot: PlotData, max_points: int, look: look_words.Look) -> str:
     """Build the compact widget chart spec and serialize it — all in the worker.
 
     Returns the spec as a JSON string for the result ``_meta`` (read by the
@@ -1130,12 +1356,12 @@ def _widget_spec_json(plot: PlotData, max_points: int) -> str:
     :func:`plot_spec` (e.g. the cell cap), which the handler catches to fall
     back to local-open delivery.
     """
-    spec, _ = plot_spec(plot, max_points)
+    spec, _ = plot_spec(plot, max_points, look)
     return json.dumps(spec, ensure_ascii=True, allow_nan=False)
 
 
 def build_plot_image(
-    plot: PlotData, max_points: int, title: str, png_path: Path
+    plot: PlotData, max_points: int, look: look_words.Look, png_path: Path
 ) -> RenderedImage | RasterSupport:
     """Render the plot as a PNG and write it, or say why this host cannot.
 
@@ -1151,15 +1377,50 @@ def build_plot_image(
     n_series = sum(len(t.ys) for _, traces in plot.groups for t in traces)
     lo, hi = _IMAGE_SERIES_POINTS
     per_series = min(max_points, max(lo, min(hi, _IMAGE_TOTAL_POINTS // n_series)))
-    spec, _ = plot_spec(plot, per_series)
-    image = render_image(render_plot_svg(spec, title=title), image_format="png", scale=1.0)
+    spec, _ = plot_spec(plot, per_series, look)
+    image = render_image(render_plot_svg(spec), image_format="png", scale=1.0)
     if image.png_unavailable is not None:
         return image.png_unavailable
     atomic_write_bytes(png_path, image.data, durable=False)
     return image
 
 
+#: The recipes whose values a chart marks.
+_MarkRecipe = Annotated[StabilityRecipe | TransientResponseRecipe, Field(discriminator="metric")]
+#: Most mark recipes one chart takes.
+_MAX_MARKS = 4
+
+#: What the wire says one mark is: an analyze_results recipe of a metric a
+#: chart marks, and where its fields live. analyze_results publishes those
+#: recipes in full on the same wire; a second copy here measured 3.6 KB on
+#: every session. As with an attached analysis of run_experiments, the model
+#: behind it is the real union and validates every mark, and the stub has no
+#: ``additionalProperties``, so a client checking a full recipe against it
+#: still sends it.
+_MARK_WIRE_STUB: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))
+    ),
+    "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "metric": {"type": "string", "enum": ["stability", "transient_response"]},
+        "signal": {"type": "string"},
+    },
+    "required": ["key", "metric", "signal"],
+}
+
+
 class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, NotedModel):
+    @classmethod
+    def wire_input_schema(cls) -> dict[str, Any]:
+        """Advertise a mark as its stub, not a second copy of the recipes."""
+        schema = copy.deepcopy(super().wire_input_schema())
+        marks = schema["properties"]["marks"]
+        branch = next((b for b in marks.get("anyOf", []) if b.get("type") == "array"), marks)
+        branch["items"] = copy.deepcopy(_MARK_WIRE_STUB)
+        return prune_unreferenced_defs(schema)
+
     path: str | None = Field(
         default=None,
         min_length=1,
@@ -1271,6 +1532,41 @@ class PlotWaveformInput(OptionalRawSelectionFields, OtherRawFields, ToolInput, N
             "directory unless LTSPICE_MCP_STORE_DIR moves it."
         ),
     )
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=120,
+        description="Chart title; by default the signals and the analysis. Never needs an id.",
+    )
+    marks: list[_MarkRecipe] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=_MAX_MARKS,
+        description=(
+            "Recipes as analyze_results takes them (stability, transient_response) whose "
+            "values are marked on the chart and returned in marks; each reads its own signal."
+        ),
+    )
+    palette: chart_style.Palette = Field(
+        default="auto",
+        description=(
+            "Line colours: auto uses blue for one quantity swept in one run, else the "
+            "spectrum, or distinct colours for six or more unordered groups. Pass blue, "
+            "spectrum or distinct only when the user asks for those colours."
+        ),
+    )
+
+    @field_validator("palette", mode="before")
+    @classmethod
+    def _palette_named(cls, value: Any) -> Any:
+        return chart_style.palette_named(value)
+
+    def annotates(self) -> bool:
+        """Whether corner markers are drawn: as ``annotate`` says, except that
+        with a ``stability`` mark they are left out unless asked for."""
+        if "annotate" in self.model_fields_set:
+            return self.annotate
+        return self.annotate and not any(m.metric == "stability" for m in self.marks or ())
 
     @model_validator(mode="after")
     def _hold_max_points(self) -> "PlotWaveformInput":
@@ -1994,6 +2290,60 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
             "delivery": {"type": "string", "enum": ["terminal", "ui"]},
             "opened": {"type": "boolean"},
             "opener": {"type": ["string", "null"]},
+            "palette": {
+                "type": "string",
+                "enum": ["blue", "spectrum", "distinct", "many"],
+                "description": (
+                    "The colour scale drawn: what palette asked for, or what auto chose "
+                    "(many: every series in one faded colour)."
+                ),
+            },
+            "marks": {
+                "type": "array",
+                CUT: ITEMS,
+                "description": (
+                    "With marks: each recipe's value at each point drawn, as analyze_results "
+                    "returns it; the chart marks these values only."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "case_id": {"type": "string"},
+                        "run_index": {"type": "integer"},
+                        "step": {"type": "integer"},
+                        "key": {"type": "string"},
+                        "metric": {"type": "string"},
+                        "value": {"type": "object"},
+                    },
+                    "required": ["key", "metric", "value"],
+                },
+            },
+            "marks_not_drawn": {
+                "type": "array",
+                CUT: ITEMS,
+                "description": (
+                    "Each mark element not drawn because its recipe returned no value "
+                    "for it (crossover, extreme, settling, event or band), with the recipe's reason: "
+                    "always_below_unity, flat_at_unity, not_in_band_at_end, "
+                    "deviation_inside_band, no_deviation, not_returned, outside_window "
+                    "(the value lies outside the x range drawn), or recipe_failed "
+                    "with the failure in detail."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "case_id": {"type": "string"},
+                        "run_index": {"type": "integer"},
+                        "step": {"type": "integer"},
+                        "key": {"type": "string"},
+                        "mark": {"type": "string"},
+                        "reason": {"type": "string"},
+                        "detail": {"type": "string"},
+                    },
+                    "required": ["key", "mark", "reason"],
+                    "additionalProperties": False,
+                },
+            },
             "ltspice": {
                 "type": "object",
                 "description": "Present with in_ltspice: what happened in the LTspice window.",
@@ -2206,7 +2556,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
         x_is_log=x_is_log,
         ts=ts,
         te=te,
-        annotate=args.annotate,
+        annotate=args.annotates(),
     )
 
     async def show() -> dict[str, Any]:
@@ -2227,12 +2577,6 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
             cases=[PlotCase.of_plan(raw, plan)],
             file_name=_plot_filename(
                 raw_path, analysis_type, args.job_id, run_index, plot_index=raw.plot_index
-            ),
-            name=raw_path.stem,
-            title=(
-                f"{raw_path.stem} — {analysis_type}"
-                if ran is None
-                else f"{ran[0].job_id} — {analysis_type}: {ran[1].case_id}"
             ),
             read=[(source, raw)],
             head={
@@ -2812,6 +3156,7 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
             case_id=case.case_id,
             run_index=case.run_index,
             label_assignments=label,
+            assignments=dict(case.assignments),
         )
         for (case, _, raw, steps), label in zip(stepped, labels, strict=True)
     ]
@@ -2830,7 +3175,7 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
         x_is_log=sampled.quantity == "frequency",
         ts=parse_time(args.t_start, "t_start"),
         te=parse_time(args.t_end, "t_end"),
-        annotate=args.annotate,
+        annotate=args.annotates(),
         units_read=_units_across(plot_cases, cols),
     )
     n_cases = len(stepped)
@@ -2848,8 +3193,6 @@ async def _plot_several(args: PlotWaveformInput, state: SessionState, chosen: _S
                 plot_index=first_raw.plot_index,
                 cases=n_cases,
             ),
-            name=args.job_id,
-            title=f"{args.job_id} — {analysis_type}: {n_cases} cases",
             read=[(source, raw) for _, source, raw, _ in stepped],
             head={
                 "analysis_type": analysis_type,
@@ -2887,9 +3230,6 @@ class _Chart:
     cases: list[PlotCase]
     #: The HTML file's name, in the plots folder or ``out_dir``.
     file_name: str
-    #: What is drawn, for the page's summary line.
-    name: str
-    title: str
     #: Each source drawn with its raw, whose read observations the reply carries.
     read: list[tuple[services.AnalysisSource, DecodedRaw]]
     #: The reply's fields that say what was drawn, after its path.
@@ -2903,6 +3243,138 @@ class _Chart:
     #: Observations of the job's cases drawn, of one case or of several, that
     #: the read of their files does not make (``_steps_not_as_recorded``).
     notes: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _check_marks_drawn(args: PlotWaveformInput, chart: _Chart) -> None:
+    """Refuse a mark recipe whose signal the chart does not draw."""
+    drawn = [sig.name for sig in chart.plan.signals]
+    for mark in args.marks or ():
+        name: str | None = None
+        for _, raw in chart.read:
+            try:
+                name = services.resolve_signal(raw, mark.signal).name
+            except ResultError:
+                continue
+            break
+        if name not in drawn:
+            raise ResultError(
+                f"marks: {mark.key!r} reads {mark.signal!r}, which this chart does not draw; "
+                f"it draws {', '.join(drawn)}. Pass a signal it draws, or add "
+                f"{mark.signal!r} to signals.",
+                show_hint=False,
+            )
+
+
+async def _mark_readings(
+    args: PlotWaveformInput, chart: _Chart, state: SessionState
+) -> list[look_words.Reading]:
+    """Each mark recipe's value at every point drawn, read by the recipe
+    dispatch of ``analyze_results`` (so a mark shows the value that call
+    returns), or the failure it reports there. A recipe that fails at every
+    point is refused with that failure."""
+    if not args.marks:
+        return []
+    from ltspice_mcp.tools.analyze import _adapter_value  # pyright: ignore[reportPrivateUsage]
+
+    window = {
+        edge: value
+        for edge, value in (("start", args.t_start), ("end", args.t_end))
+        if value is not None
+    }
+    readings: list[look_words.Reading] = []
+    for mark in args.marks:
+        if window and isinstance(mark, TransientResponseRecipe) and mark.window is None:
+            # A transient response is read over the window drawn, as an
+            # analyze_results recipe with that window reads it.
+            mark = mark.model_copy(update={"window": Window.model_validate(window)})
+        asked = mark.model_dump(mode="json")
+        of_mark: list[look_words.Reading] = []
+        # The signal's name as the chart draws it, from a case that has it;
+        # a case that lacks it gets a failure row.
+        signal = mark.signal
+        for _source, raw in chart.read:
+            try:
+                signal = services.resolve_signal(raw, mark.signal).name
+                break
+            except LTSpiceMCPError:
+                continue
+        for (source, _raw), case in zip(chart.read, chart.cases, strict=True):
+            for step in case.steps:
+                point = (case.case_id, case.run_index, step)
+                try:
+                    value = await _adapter_value(mark, source, step, state)
+                except (LTSpiceMCPError, ValueError, OSError) as exc:
+                    of_mark.append(
+                        look_words.Reading(
+                            mark.key, mark.metric, signal, point, None, str(exc), asked
+                        )
+                    )
+                    continue
+                of_mark.append(
+                    look_words.Reading(mark.key, mark.metric, signal, point, value, None, asked)
+                )
+        if of_mark and all(r.value is None for r in of_mark):
+            raise ResultError(
+                f"marks: {mark.key!r} could not be read: {of_mark[0].failure}", show_hint=False
+            )
+        readings += of_mark
+    return readings
+
+
+def _point_named(point: Any, chart: _Chart) -> dict[str, Any]:
+    """How a reply names a point: its case where a job's cases are drawn, its
+    step where its results are stepped."""
+    case_id, run_index, step = point
+    holds_steps = any(
+        case.holds_steps for case in chart.cases if case.case_id == case_id
+    )
+    return {
+        **({"case_id": case_id, "run_index": run_index} if case_id is not None else {}),
+        **({"step": step} if holds_steps else {}),
+    }
+
+
+#: What a mark row's value leaves out of the recipe's value, as an
+#: ``analyze_results`` row does: its warnings, said once in the reply's
+#: observations, and its quality codes, given by ``marks_not_drawn``.
+_MARK_VALUE_OMITTED = frozenset({"warnings", "quality"})
+
+
+def _mark_rows(readings: Sequence[look_words.Reading], chart: _Chart) -> list[dict[str, Any]]:
+    """The reply's mark rows: each value as ``analyze_results`` returns it,
+    with the metric's headline leaves."""
+    from ltspice_mcp.tools.analyze import _promote_headlines  # pyright: ignore[reportPrivateUsage]
+
+    return [
+        {
+            **_point_named(r.point, chart),
+            "key": r.key,
+            "metric": r.metric,
+            "value": _promote_headlines(
+                r.metric, {k: v for k, v in r.value.items() if k not in _MARK_VALUE_OMITTED}
+            ),
+        }
+        for r in readings
+        if r.value is not None
+    ]
+
+
+def _mark_warnings(readings: Sequence[look_words.Reading]) -> list[dict[str, Any]]:
+    """Each warning a mark recipe gave, once, with how many points gave it."""
+    counts: dict[tuple[str, str], int] = {}
+    for r in readings:
+        for warning in (r.value or {}).get("warnings") or ():
+            counts[(r.key, str(warning))] = counts.get((r.key, str(warning)), 0) + 1
+    n_points = len({r.point for r in readings})
+    return [
+        {
+            "code": "mark_recipe_warning",
+            "kind": "value",
+            "detail": f"{key}: {text}"
+            + (f" ({count} of {n_points} points)" if n_points > 1 else ""),
+        }
+        for (key, text), count in counts.items()
+    ]
 
 
 async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
@@ -2922,14 +3394,20 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     dest_dir = safe_path(args.out_dir, state) if args.out_dir else state.store.plots_dir
     out_path = dest_dir / chart.file_name
 
-    title = chart.title
+    _check_marks_drawn(args, chart)
+    readings = await _mark_readings(args, chart, state)
     try:
         plot = await asyncio.to_thread(
             extract_cases, chart.cases, plan, summary_limit=_TRACE_SUMMARY_MAX
         )
-        written = await asyncio.to_thread(
-            write_plot_file, plot, chart.name, max_points, out_path, title
-        )
+    except ValueError as e:
+        raise ResultError(f"Failed to build the plot (corrupt or truncated .raw?): {e}") from e
+    # Refuses a palette too small for the chart before anything is written.
+    look = await asyncio.to_thread(
+        chart_look, plot, title=args.title, palette=args.palette, readings=readings
+    )
+    try:
+        written = await asyncio.to_thread(write_plot_file, plot, max_points, out_path, look)
     except ValueError as e:
         raise ResultError(f"Failed to build the plot (corrupt or truncated .raw?): {e}") from e
     facts = {**plot.facts, **written}
@@ -2950,7 +3428,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     if is_ui:
         budget = min(max_points, _WIDGET_SPEC_MAX_POINTS)
         try:
-            widget_spec_json = await asyncio.to_thread(_widget_spec_json, plot, budget)
+            widget_spec_json = await asyncio.to_thread(_widget_spec_json, plot, budget, look)
         except ResultError as e:
             widget_skipped = str(e)
         if widget_spec_json is not None and len(widget_spec_json) > _WIDGET_MAX_BYTES:
@@ -2977,7 +3455,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     png_path = out_path.with_suffix(".png")
     if attach:
         try:
-            rendered = await asyncio.to_thread(build_plot_image, plot, max_points, title, png_path)
+            rendered = await asyncio.to_thread(build_plot_image, plot, max_points, look, png_path)
         # An optional add-on: the chart and its numbers are already built, so a
         # render failure is reported beside them rather than failing the call.
         except Exception as e:
@@ -3112,6 +3590,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
             }
         )
     observations.extend(chart.notes)
+    observations.extend(_mark_warnings(readings))
     if image_problem is not None:
         observations.append(
             {"code": "image_unavailable", "kind": "coverage", "detail": image_problem}
@@ -3154,6 +3633,12 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         "delivery": "ui" if widget_spec_json is not None else "terminal",
         "opened": opened,
         "opener": opener,
+        "palette": look.palette,
+        "marks": _mark_rows(readings, chart),
+        "marks_not_drawn": [
+            {**_point_named(row["point"], chart), **{k: v for k, v in row.items() if k != "point"}}
+            for row in [*look.not_drawn, *facts["marks_outside"]]
+        ],
         "observations": observations,
     }
     if chart.not_drawn is not None:
