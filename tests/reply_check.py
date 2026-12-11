@@ -587,8 +587,10 @@ def _enforce_output_schema_conformance():
         if sc is not None:
             # 0=this wrapper, 1=its caller.
             frame = sys._getframe(1)
+            tool = _replying_tool(frame)
+            counted["emission", tool or "unattributed"] += 1
             check_reply(
-                _replying_tool(frame),
+                tool,
                 sc,
                 door="emission",
                 contract=_stacked_contract(frame),

@@ -183,7 +183,8 @@ beside the item's fields that no branch takes.
 `tests/test_refusals_name_the_fix.py` holds every tool to this. A
 failure a tool raises instead of reporting in its envelope is `{error, code,
 hint?, suggestions?}` with the failure's own code, or `internal_error` for an
-unclassified one; a `path_denied` refusal is `{error, code, hint}`. A
+unclassified one, declared as `server.TOOL_ERROR_SCHEMA` and leaving out a
+`hint` or `suggestions` that says nothing, as every reply does; a `path_denied` refusal is `{error, code, hint}`. A
 `run_experiments` or `jobs` refusal is the envelope's `error`, and its `hint`
 is the message followed by the same recovery step. A resource read that fails
 this way is a JSON-RPC invalid-params error whose message is the failure
@@ -521,8 +522,12 @@ The Python API's automatic mode returns every row.
 A cut reply carries two fields, declared once in `tools/_base.py`:
 
 - `cut`: by the JSON Pointer of each list it cut, `{total, returned, offset?,
-  next?}`. `offset` is the index of the first entry the reply holds, absent
+  next?, rest?}`. `offset` is the index of the first entry the reply holds, absent
   for 0; `next` is the cursor for the entries after them, absent on the last.
+  An entry that leaves entries out and has no `next` says where they are in
+  `rest` (a receipt with no job: its stored file; a thinned series: the call
+  that sends every point; an answer not kept: that no cursor reads them), and
+  no hint or warning of the reply says it again.
 - `stored_answer`: `{id, path, snapshot}`. `path` is the stored JSON file,
   whose `answer` is the complete answer; `snapshot` is what it was computed
   from, such as a file's `sha256`. When the file cannot be written (a full
@@ -530,8 +535,8 @@ A cut reply carries two fields, declared once in `tools/_base.py`:
   only `not_kept` (`{code: "stored_answer_not_kept", message}`, saying why
   and to ask again with a larger budget, a narrower request or, for a
   waveform, the CSV format), and no `cut` entry carries a cursor. Every page
-  object still says what it left out (`truncated`, with a `hint` saying no
-  cursor reads the rest), and every count stands.
+  object still says what it left out (`truncated`, with its cut entry's
+  `rest` saying no cursor reads the rest), and every count stands.
 
 A stored answer's file has its expiry as its modification time, so deciding
 which have expired reads none of them. A cut reply sweeps the expired ones
@@ -1368,11 +1373,11 @@ reply's `cut` names `/runs/items` with `{total, returned, next}`, the `runs`
 block's `returned` says how many were sent, and the hint names the page call
 (§2), which reads the rest from the job's record. At least one run row always stays, and a row is sent whole or
 not at all.
-When findings are cut, the `cut` entry of `/circuit_checks/findings` carries
-no `next`, since no call reads them on: `circuit_checks.not_shown.counts`
-gives the findings left out per `rule_id`, and the hint's first sentence says
-that `verify_circuit` on the circuit's file reports them in full and that the
-Python API's results hold all of them.
+When findings are cut, `circuit_checks.not_shown.counts` gives the findings
+left out per `rule_id`. A job's findings are read on from its record, and the
+hint names the page call; a receipt with no job has no record, so the `cut`
+entry of `/circuit_checks/findings` carries no `next`, and its `rest` says
+that `verify_circuit` on the circuit's file reports them in full.
 
 **What a run checks.** Each circuit a run submits is checked at submission,
 whatever `lint` is, and the findings go in `circuit_checks`
