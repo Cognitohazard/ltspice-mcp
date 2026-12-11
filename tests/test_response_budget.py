@@ -586,10 +586,10 @@ class TestWaveformSamplesFitTheBudget:
         # The warning says what was done; the cut entry says where every point is.
         rest = thinned["cut"]["/results/w/values/0/value/x"]["rest"]
         assert rest not in warning
-        assert rest.endswith(" or a csv file")
+        assert rest.endswith(" sends every point; format 'csv' writes every sample to a file")
         assert _observation(thinned, "budget_not_met") is None
         # The call the rest names sends every point.
-        called = re.fullmatch(r"analyze_results\(\.\.\., budget=(\d+)\) or .*", rest)
+        called = re.fullmatch(r"analyze_results\(\.\.\., budget=(\d+)\) sends .*", rest)
         assert called is not None, rest
         again = await _waveform_reply(state_no_sim, raw, budget=int(called.group(1)))
         (every,) = _inline_values(again["results"]["w"])

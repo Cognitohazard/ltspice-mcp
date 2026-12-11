@@ -236,3 +236,66 @@ def test_an_inner_answers_cursor_is_read_by_its_own_tool(tmp_path: Path):
     assert stored.snapshot == {"inner": 1}
     with pytest.raises(Exception, match="not a cursor"):
         open_page(entry["next"], _OUTER_SCHEMA, tool="outer_tool", store=store, gone="")
+
+
+@pytest.mark.parametrize("target", [900, 1500, 2500])
+def test_the_rows_a_reply_shows_do_not_depend_on_how_many_it_leaves_out(
+    target: int, tmp_path: Path
+):
+    """How many rows fit is decided with the reply the rows make: a row the
+    reply leaves out adds no thinned entry to its cut. The same waveform in
+    30 rows or in 60 shows the same rows, each drawn at the same points."""
+
+    def shown(rows: int) -> dict[str, Any]:
+        wave = _wave(random.Random(7), 221, 1)
+        return present(
+            {"rows": [{"value": wave} for _ in range(rows)]},
+            _WAVE_SCHEMA,
+            target=target,
+            tool="t",
+            snapshot={},
+            store=_store(tmp_path / str(rows)),
+            ttl_hours=1,
+            series=SERIES,
+        ).reply
+
+    thirty, sixty = shown(30), shown(60)
+    assert 1 <= len(thirty["rows"]) < 30
+    assert [len(row["value"]["x"]) for row in sixty["rows"]] == [
+        len(row["value"]["x"]) for row in thirty["rows"]
+    ]
+
+
+@pytest.mark.parametrize("target", [900, 1400, 2000])
+def test_a_series_is_drawn_at_the_most_points_the_reply_as_sent_holds(target: int, tmp_path: Path):
+    """A reply that cuts no list carries no ``stored_answer``, so the points
+    its series are drawn at are measured without one: the next drawing that
+    holds more points would not fit, whatever the store's path."""
+    wave = _wave(random.Random(3), 221, 1)
+    answer = {"rows": [{"value": wave}, {"value": wave}]}
+    reply = present(
+        answer,
+        _WAVE_SCHEMA,
+        target=target,
+        tool="t",
+        snapshot={},
+        store=_store(tmp_path / ("l" * 200) / ("l" * 200)),
+        ttl_hours=1,
+        series=SERIES,
+    ).reply
+    assert "stored_answer" not in reply
+    assert len(reply["rows"]) == 2
+    drawn = len(reply["rows"][0]["value"]["x"])
+    assert drawn < 221
+    more = next(
+        redrawn
+        for points in range(drawn + 1, 222)
+        if len((redrawn := SERIES.redraw(wave, points))["x"]) > drawn
+    )
+    returned = {"total": 221, "returned": len(more["x"])}
+    bigger = {
+        **reply,
+        "rows": [{"value": more}, {"value": more}],
+        "cut": {"/rows/0/value/x": returned, "/rows/1/value/x": returned},
+    }
+    assert estimate_tokens(bigger) > target

@@ -582,9 +582,13 @@ def _cut_lists(
             key=lambda p: len(json.dumps(sources[p][: keep[p]], default=str)),
         )
         settled.add(largest)
-        best = None if hopeless else _largest(
-            lambda count, at=largest: bare({**keep, at: count}) + reserve <= target,
-            keep[largest] - 1,
+        best = (
+            None
+            if hopeless
+            else _largest(
+                lambda count, at=largest: bare({**keep, at: count}) + reserve <= target,
+                keep[largest] - 1,
+            )
         )
         if best is None and apart and not hopeless:
             most = _largest(
@@ -1166,6 +1170,7 @@ def _present_lists(
         if pointer not in owners:
             owners[pointer] = _owner(pointer, placed)
         return owners[pointer]
+
     caps = {pointer: cap for part in placed for pointer, cap in part.caps.items()}
     apart = {pointer: bound for part in placed for pointer, bound in part.apart.items()}
 
@@ -1193,8 +1198,29 @@ def _present_lists(
                 offset=offset,
                 next=next_cursor(pointer, end) if end < total else None,
             )
-        made.update(fixed or {})
+        # A thinned list inside an entry the reply leaves out is not named:
+        # the rows that fit are decided with the reply they make.
+        made.update(
+            (pointer, entry) for pointer, entry in (fixed or {}).items() if held(pointer, keep)
+        )
         return made
+
+    def cuts_any(made: Mapping[str, ListCut]) -> bool:
+        """Whether the reply cuts a list short. A reply that cuts none is
+        measured, and sent, without a ``stored_answer``; one that cuts any
+        is measured with every stored copy, so its size grows with every
+        entry it keeps (:func:`_fit`)."""
+        return any(entry.left_out for pointer, entry in made.items() if pointer in sources)
+
+    def held(pointer: str, keep: Mapping[str, int]) -> bool:
+        """Whether the reply holds the entry ``pointer`` lies in, by each
+        list of ``sources`` it lies inside."""
+        for source in sources:
+            if pointer != source and _within(pointer, source):
+                index = _segments(_relative(pointer, source))[0]
+                if not index.isdigit() or int(index) >= keep[source]:
+                    return False
+        return True
 
     def build(keep: Mapping[str, int]) -> dict[str, Any]:
         reply = _with_lists(
@@ -1218,7 +1244,7 @@ def _present_lists(
                 if owner_of(pointer) is part
             }
             node["cut"] = {pointer: entry.as_reply() for pointer, entry in mine.items()}
-            if part.stored is not None:
+            if part.stored is not None and (part.answer.page is not None or cuts_any(made)):
                 node["stored_answer"] = part.stored.as_reply()
             if part.answer.annotate is not None:
                 part.answer.annotate(
@@ -1377,8 +1403,7 @@ def present_many(
     pointers = [
         pointer
         for pointer, _ in _all_lists(reply, placed)
-        if _owner(pointer, placed).answer.page is None
-        and len(resolve_pointer(reply, pointer)) > 1
+        if _owner(pointer, placed).answer.page is None and len(resolve_pointer(reply, pointer)) > 1
     ] + sorted(paged)
     # Stored as computed, before any series is thinned: a page thins its own.
     for part in placed:
@@ -1657,7 +1682,9 @@ def refused(text: str, unread: Unread, *, returned_by: str, gone: str) -> Invali
             f"The stored answer {unread.answer_id} cannot be read: {unread.detail}. {gone}"
         )
     if unread.why == "not_readable":
-        return InvalidCursorError(f"The stored answer {unread.answer_id} is not readable here. {gone}")
+        return InvalidCursorError(
+            f"The stored answer {unread.answer_id} is not readable here. {gone}"
+        )
     return InvalidCursorError(_refusal(text, returned_by))
 
 
@@ -1678,9 +1705,7 @@ def _record_at(body: Mapping[str, Any], kinds: AbstractSet[str]) -> RecordAt | U
         return NOT_A_CURSOR
     assert isinstance(kind, str)
     carried = "fields" in body
-    record = Record(
-        kind, key, None if fields is None else tuple(fields), projected=carried
-    )
+    record = Record(kind, key, None if fields is None else tuple(fields), projected=carried)
     return RecordAt(record, offset, carried)
 
 

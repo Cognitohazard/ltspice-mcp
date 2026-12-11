@@ -10,18 +10,22 @@ part on rows left out names at most three kinds, whatever a recipe is keyed.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import functools
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import analysis_snapshot, not_shown
 from ltspice_mcp.lib.experiment_types import AnalysisStage
+from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import KIND_ANALYSIS_SNAPSHOT
 from ltspice_mcp.lib.store import envelope as store_envelope
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
-from tests.conftest import SyncApi, make_experiment_job, read_page_entry
+from tests.conftest import SyncApi, dispatched, make_experiment_job, read_page_entry
 from tests.test_analyze_results_through_the_presenter import _analyze, _job
 
 
@@ -66,6 +70,46 @@ async def test_following_next_from_page_to_page_ends_and_reads_every_list(
         assert seen[key] == whole["results"][key]["per_run"]["items"], key
 
 
+def _at_the_floor(row: dict[str, Any]) -> dict[str, Any]:
+    """``row`` with its series drawn at the floor."""
+    floor = analyze_mod.THIN_FLOOR_POINTS
+    value = row["value"]
+    return {
+        **row,
+        "value": {
+            **value,
+            "x": value["x"][:floor],
+            "series": [{**entry, "y": entry["y"][:floor]} for entry in value["series"]],
+            "points_returned": floor,
+        },
+    }
+
+
+def _holds_the_rule(reply: dict[str, Any], budget: int, runs: int) -> None:
+    """The rule of a thinned series cut by rows: every series is thinned to
+    the floor before a row is left out, so each series shown holds at least
+    the floor, and the rows shown fill the budget: the reply with every row
+    drawn at the floor, and one more row at the floor, would not fit."""
+    floor = analyze_mod.THIN_FLOOR_POINTS
+    items = "/results/w/per_run/items"
+    shown = reply["results"]["w"]["per_run"]["items"]
+    rows = reply["cut"][items]
+    assert rows["returned"] == len(shown) < rows["total"] == runs
+    assert all(len(row["value"]["x"]) >= floor for row in shown)
+    assert estimate_tokens(reply) <= budget
+    entry = {**reply["cut"][f"{items}/0/value/x"], "returned": floor}
+    drawn = [_at_the_floor(row) for row in shown]
+    at_floor = {
+        **reply,
+        "results": {"w": {**reply["results"]["w"], "per_run": {"items": [*drawn, drawn[0]]}}},
+        "cut": {
+            **reply["cut"],
+            **{f"{items}/{index}/value/x": entry for index in range(len(shown) + 1)},
+        },
+    }
+    assert estimate_tokens(at_floor) > budget
+
+
 @pytest.mark.asyncio
 async def test_a_series_is_thinned_for_the_rows_the_reply_shows(
     state_no_sim: SessionState, work_dir: Path
@@ -92,12 +136,57 @@ async def test_a_series_is_thinned_for_the_rows_the_reply_shows(
         if pointer.endswith("/value/x"):
             index = int(pointer.split("/")[-3])
             assert index < len(shown), pointer
-    # Rows the reply leaves out do not hold the rows it shows at the floor:
-    # drawn for 30 rows, every row was at 32 points.
-    assert len(shown[0]["value"]["x"]) > analyze_mod.THIN_FLOOR_POINTS
+    _holds_the_rule(many, request["budget"], 30)
+    # A reply of fewer rows draws each with at least as many points.
     assert len(few["results"]["w"]["per_run"]["items"][0]["value"]["x"]) >= len(
         shown[0]["value"]["x"]
     )
+
+
+#: A request whose thinned waveform is cut to fit, over a few runs and over
+#: many, the second leaving rows out.
+_THINNED = {
+    "recipes": [{"key": "w", "metric": "waveform", "signals": ["V(out)"], "max_points": 400}],
+    "include": {"per_run": {"limit": 100}},
+}
+
+
+def _drawn(reply: dict[str, Any]) -> list[int]:
+    """The points each row of the reply holds, in order."""
+    return [len(row["value"]["x"]) for row in reply["results"]["w"]["per_run"]["items"]]
+
+
+@pytest.mark.parametrize("runs", [3, 30], ids=["few runs", "rows left out"])
+@pytest.mark.asyncio
+async def test_a_store_path_changes_a_reply_only_by_the_path_it_carries_and_the_python_api_sends_every_point(
+    config: ServerConfig, tmp_path: Path, runs: int
+):
+    """A reply cut to fit is measured as it is sent, whether the server's
+    store path is short or long, as on Windows, whose escaped separators
+    lengthen it. A reply that carries no path holds the same rows at the same
+    points at either; one that carries the path of its stored answer fills
+    its budget by the rule at each. The Python API sends the whole answer at
+    either path."""
+    replies: list[dict[str, Any]] = []
+    for name in ("s", f"{'l' * 200}/{'l' * 200}"):
+        work = tmp_path / name
+        work.mkdir(parents=True)
+        state = SessionState.create(
+            dataclasses.replace(config, working_dir=work, allowed_paths=[work]), available={}
+        )
+        job = _job(state, work, runs, "dut")
+        request = {"sources": [{"job_id": job, "label": "d"}], **_THINNED}
+        replies.append(await dispatched(state, "analyze_results", **request, budget=3000))
+        api = SyncApi(state)
+        whole = await asyncio.to_thread(functools.partial(api.analyze_results, **request))
+        assert _drawn(whole) == [221] * runs
+    short, long = replies
+    if "stored_answer" not in short and "stored_answer" not in long:
+        assert _drawn(short) == _drawn(long)
+        assert min(_drawn(short)) >= analyze_mod.THIN_FLOOR_POINTS
+    else:
+        for reply in replies:
+            _holds_the_rule(reply, 3000, runs)
 
 
 def test_the_python_api_gets_an_attached_analysis_with_every_failure(

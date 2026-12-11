@@ -503,12 +503,18 @@ The Python API's automatic mode returns every row.
 - Before any list is cut, the samples a schema declares one `series` (an
   inline waveform's axis `x` and its `series`) are redrawn at the most points
   that let the reply fit, by a function the tool supplies, every list of the
-  series at the same points and never below 32 points drawn. A thinned series
-  is drawn for the entries the reply keeps, is not paged and has no cursor:
-  its `cut` entry, at the pointer of its axis,
-  gives the points the answer holds (`total`) and those sent (`returned`), and
-  the tool's words name how to get more (`max_points`, the CSV format). The
-  stored answer holds the series as computed, and a page thins its own.
+  series at the same points and never below 32 points drawn. A series is
+  thinned to that floor before any entry holding it is left out: the entries
+  a reply keeps are as many as fit with each series at the floor, and their
+  series are then drawn again at the most points that fit. The size is
+  measured on the reply as it is sent: an entry left out adds no `cut` entry,
+  and a reply that cuts no list carries no `stored_answer`, so where the
+  server stores answers changes a reply only by the path it carries. A
+  thinned series is not paged and has no cursor: its `cut` entry, at the
+  pointer of its axis, gives the points the answer holds (`total`) and those
+  sent (`returned`), and its `rest` names the call that sends every point
+  and that format `csv` writes every sample to a file. The stored answer
+  holds the series as computed, and a page thins its own.
 - Several answers can share one reply and one target
   (`presenter.present_many`): a receipt and the analysis attached to it, or
   the answers of the queries of one `inspect` call, each at
