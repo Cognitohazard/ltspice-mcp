@@ -122,6 +122,9 @@ _LAYOUT_CSS = (
     f"padding:4px 6px;font-size:{_SIZE['tick']:g}px;font-variant-numeric:tabular-nums}}"
     ".tip div{white-space:nowrap}.tip .key{width:14px;margin-right:6px}"
     ".tip .head{color:var(--ink2)}"
+    ".legend td.keys{width:1%;white-space:nowrap}"
+    ".legend .keys .key+.key{margin-left:4px}.legend .src{margin-right:14px}"
+    ".legend .src .key{margin-right:6px}.legend td.heading{color:var(--ink2);font-weight:500}"
 )
 
 # The file follows the reader's colour scheme.
@@ -242,7 +245,7 @@ function axisTitle(name, unit, prefix) { return unit ? name + ' (' + prefix + un
 _RENDER_JS = (
     TICK_JS
     + """
-var SIZE = __SIZE__, MANY_OPACITY = __MANY__, DIMMED = __DIMMED__;
+var SIZE = __SIZE__, MANY_OPACITY = __MANY__, DIMMED = __DIMMED__, FIRST = __FIRST__;
 var renderCount = 0;
 function renderSpec(spec, root) {
   var syncKey = 'plot' + (++renderCount);
@@ -264,7 +267,13 @@ function renderSpec(spec, root) {
     if (!m || alpha >= 1) return color;
     return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + alpha + ')';
   }
-  function strokeOf(role) { return rgba(roleColor(role), role && role.scale === 'many' ? MANY_OPACITY : 1); }
+  // The first of two sources is drawn dashed, thinner and faded, under the second.
+  function isFirst(role) { return !!(role && role.first_source); }
+  function strokeOf(role) {
+    var alpha = (role && role.scale === 'many' ? MANY_OPACITY : 1) * (isFirst(role) ? FIRST.opacity : 1);
+    return rgba(roleColor(role), alpha);
+  }
+  function widthOf(role) { return isFirst(role) ? FIRST.width : SIZE.line; }
   function fmt(v, unit, kind) {
     if (v == null || !isFinite(v)) return '\\u2014';
     if (kind === 'db' || kind === 'deg') return signed(v.toFixed(2)) + ' ' + unit;
@@ -281,8 +290,11 @@ function renderSpec(spec, root) {
   measure.font = SIZE.legend + 'px ' + getComputedStyle(document.body).fontFamily;
   function sideLegend(w) {
     if ((legend.columns || []).length || !legend.rows.length) return false;
-    for (var i = 0; i < legend.rows.length; i++)
-      if (measure.measureText(legend.rows[i].label).width + 40 > w * SIZE.legend_column) return false;
+    var keyed = legend.sources ? 66 : 40;
+    for (var i = 0; i < legend.rows.length; i++) {
+      var text = legend.rows[i].label || legend.rows[i].heading || '';
+      if (measure.measureText(text).width + keyed > w * SIZE.legend_column) return false;
+    }
     return true;
   }
   var box = document.createElement('div');
@@ -420,7 +432,7 @@ function renderSpec(spec, root) {
             if (x >= L && x <= R && shown(u, m)) line(x, T, x, B, tok('ref'), 1);
           } else if (m.type === 'bar' && shown(u, m)) {
             var bx = u.valToPos(m.x, 'x', true);
-            line(bx, u.valToPos(m.y0, 'y', true), bx, u.valToPos(m.y1, 'y', true), roleColor(m.role), SIZE.line);
+            line(bx, u.valToPos(m.y0, 'y', true), bx, u.valToPos(m.y1, 'y', true), roleColor(m.role), widthOf(m.role));
           } else if (m.type === 'dim' && shown(u, m)) {
             var a = u.valToPos(m.x0, 'x', true), c = u.valToPos(m.x1, 'x', true), yy = T + 16 * d;
             line(a, yy, c, yy, tok('ink2'), 1);
@@ -432,8 +444,14 @@ function renderSpec(spec, root) {
           if (m.type !== 'dot' || !shown(u, m)) return;
           var x = u.valToPos(m.x, 'x', true), y = u.valToPos(m.y, 'y', true);
           ctx.beginPath(); ctx.arc(x, y, SIZE.dot_r * d, 0, 2 * Math.PI);
-          ctx.fillStyle = roleColor(m.role); ctx.fill();
-          ctx.lineWidth = SIZE.dot_ring * d; ctx.strokeStyle = surface(); ctx.stroke();
+          if (isFirst(m.role)) {
+            // The first of two sources: a hollow dot, ringed in its colour.
+            ctx.fillStyle = surface(); ctx.fill();
+            ctx.lineWidth = FIRST.width * d; ctx.strokeStyle = roleColor(m.role); ctx.stroke();
+          } else {
+            ctx.fillStyle = roleColor(m.role); ctx.fill();
+            ctx.lineWidth = SIZE.dot_ring * d; ctx.strokeStyle = surface(); ctx.stroke();
+          }
         });
         // Labels last, each where it clears the others.
         marks.forEach(function (m) {
@@ -489,10 +507,23 @@ function renderSpec(spec, root) {
   var tip = document.createElement('div');
   tip.className = 'tip';
   document.body.appendChild(tip);
+  // A key in a line's style: a dashed key is drawn as a gradient, which
+  // gives the dash its lengths, where a dashed border would not.
+  function paintKey(k, role, color) {
+    var c = color ? rgba(color, isFirst(role) ? FIRST.opacity : 1) : strokeOf(role);
+    if (isFirst(role)) {
+      k.style.borderTop = '0';
+      k.style.height = FIRST.width + 'px';
+      k.style.background = 'repeating-linear-gradient(90deg,' + c + ' 0 ' + FIRST.dash[0] +
+        'px,transparent ' + FIRST.dash[0] + 'px ' + (FIRST.dash[0] + FIRST.dash[1]) + 'px)';
+    } else {
+      k.style.borderTopColor = c;
+    }
+  }
   function keyOf(role) {
     var k = document.createElement('span');
     k.className = 'key';
-    k.style.borderTopColor = strokeOf(role);
+    paintKey(k, role);
     return k;
   }
   function tipPlugin(panel) {
@@ -545,6 +576,10 @@ function renderSpec(spec, root) {
   }
   var xlab = document.createElement('div');
   xlab.className = 'xlab';
+  function alignX(u) {
+    var area = u.over.getBoundingClientRect(), left = plots.getBoundingClientRect().left;
+    xlab.style.width = Math.max(0, Math.round(area.right - left)) + 'px';
+  }
   panels.forEach(function (panel, q) {
     var last = q === panels.length - 1;
     var ylab = document.createElement('div');
@@ -553,8 +588,10 @@ function renderSpec(spec, root) {
     plots.appendChild(ylab);
     var series = [{}];
     panel.series.forEach(function (s) {
-      series.push({ label: s.label, width: SIZE.line, points: { show: false },
-        stroke: function () { return strokeOf(s.role); } });
+      var line = { label: s.label, width: widthOf(s.role), points: { show: false },
+        stroke: function () { return strokeOf(s.role); } };
+      if (isFirst(s.role)) line.dash = FIRST.dash;
+      series.push(line);
     });
     var xAxis = axisStyle(), yAxis = axisStyle();
     xAxis.splits = xSplits;
@@ -593,6 +630,9 @@ function renderSpec(spec, root) {
       series: series,
       plugins: [marksPlugin(panel, q === 0), tipPlugin(panel)],
     };
+    // The x axis title ends where the plot area ends, not at the chart's
+    // right padding.
+    if (last) opts.hooks = { ready: [alignX], setSize: [alignX] };
     var holder = document.createElement('div');
     plots.appendChild(holder);
     var data = panel.tables.length === 1 ? panel.tables[0] : uPlot.join(panel.tables);
@@ -608,7 +648,30 @@ function renderSpec(spec, root) {
   // click hides or shows them.
   var table = document.createElement('table');
   table.className = 'legend';
+  // Each key's painter, run again when the colour scheme changes.
   var keys = [];
+  function addKey(cell, role, color) {
+    var k = document.createElement('span');
+    k.className = 'key';
+    cell.appendChild(k);
+    var paint = function () { paintKey(k, role, color ? tok(color) : null); };
+    paint();
+    keys.push(paint);
+    return k;
+  }
+  var span = 2 + (legend.columns || []).length;
+  if (legend.sources) {
+    // The header of two sources: each one's line in the secondary ink, and its name.
+    var top = table.insertRow().insertCell();
+    top.colSpan = span;
+    legend.sources.forEach(function (src) {
+      var item = document.createElement('span');
+      item.className = 'src';
+      addKey(item, { first_source: !!src.first_source }, 'ink2');
+      item.appendChild(document.createTextNode(src.label));
+      top.appendChild(item);
+    });
+  }
   if ((legend.columns || []).length) {
     var head = table.insertRow();
     ['', ''].concat(legend.columns).forEach(function (text) {
@@ -619,10 +682,29 @@ function renderSpec(spec, root) {
   }
   legend.rows.forEach(function (row) {
     var tr = table.insertRow();
+    if (row.heading != null) {
+      // A block of one source's points, where no point pairs.
+      var h = tr.insertCell();
+      h.colSpan = span;
+      h.className = 'heading';
+      h.textContent = row.heading;
+      return;
+    }
     tr.className = 'row';
-    var key = keyOf(row.role);
-    keys.push([key, row.role]);
-    tr.insertCell().appendChild(key);
+    var cell = tr.insertCell();
+    if (legend.sources) {
+      // A stroke for each source the row draws, in its place: the first's, then the second's.
+      cell.className = 'keys';
+      [0, 1].forEach(function (source) {
+        var role = {};
+        for (var name in row.role) role[name] = row.role[name];
+        if (source === 0) role.first_source = true;
+        var k = addKey(cell, role);
+        if ((row.sources || [1]).indexOf(source) < 0) k.style.visibility = 'hidden';
+      });
+    } else {
+      addKey(cell, row.role);
+    }
     tr.insertCell().textContent = row.label;
     (row.cells || []).forEach(function (text) { tr.insertCell().textContent = text; });
     var members = row.series || [];
@@ -645,7 +727,7 @@ function renderSpec(spec, root) {
   box.appendChild(table);
   function refresh() {
     styles = getComputedStyle(document.documentElement);
-    keys.forEach(function (k) { k[0].style.borderTopColor = strokeOf(k[1]); });
+    keys.forEach(function (paint) { paint(); });
     charts.forEach(function (u) { u.redraw(false, true); });
   }
   function onResize() {
@@ -669,6 +751,7 @@ function renderSpec(spec, root) {
 """.replace("__SIZE__", json.dumps(cs.SIZE))
     .replace("__MANY__", json.dumps(cs.MANY_OPACITY))
     .replace("__DIMMED__", json.dumps(cs.DIMMED_OPACITY))
+    .replace("__FIRST__", json.dumps(cs.FIRST_SOURCE))
     .replace("__HEIGHTS__", json.dumps([cs.panel_height(max(n, 1)) for n in range(6)]))
 )
 

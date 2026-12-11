@@ -5116,3 +5116,102 @@ one empty line and assert that all seven devices are read.
 `tests/test_device_op_table_end.py` pins the bound on every route that reads
 the table: `read_device_op_points` strict and lenient, the decoded log's
 `device_op` section, `api.device_op_points` and the `operating_point` recipe.
+
+---
+
+## Bug 49 — `RawWrite` marks a complex plot `fastaccess` but writes it point by point (bug)
+
+**Status:** open; draft for an upstream issue.
+**Affected version:** spicelib 1.5.1 (`spicelib/raw/raw_write.py`,
+`RawWrite._str_flags` and `RawWrite.save`).
+**Our workaround:** none in the server, which reads raw files and never writes
+them. The tests that write a complex (AC) raw file with `RawWrite` pass
+`fastacces=False`, so the header and the data agree.
+
+### Summary
+
+`RawWrite(fastacces=True)`, the default, puts `fastaccess` in the header's
+`Flags:` line of every plot. `save` then writes a real plot trace by trace (the
+fast-access layout), but writes a complex plot point by point, whatever the
+flag says (the code carries the comment "Don't know why, but complex RAW files
+aren't converted to FastAccess"). The header of a complex plot so says
+`complex fastaccess` over data stored point by point. A reader that follows
+the header, spicelib's own `RawRead` among them, reads every trace from the
+wrong offsets: the frequency axis interleaves frequencies with response
+values, and every response is shuffled.
+
+### Affected code
+
+`spicelib/raw/raw_write.py`:
+
+```python
+def _str_flags(self):
+    flags = [self.flag_numtype]
+    ...
+    if self.flag_fastaccess:
+        flags.append('fastaccess')          # written for a complex plot too
+
+def save(self, filename):
+    ...
+    if self.flag_fastaccess and self.flag_numtype != 'complex':
+        for trace in self._traces:          # trace by trace: real only
+            f.write(trace.data.tobytes())
+    else:                                   # point by point, complex included
+        ...
+```
+
+### Reproduction
+
+```python
+import numpy as np
+from spicelib.raw.raw_write import RawWrite, Trace
+from spicelib.raw.raw_read import RawRead
+
+f = np.logspace(1, 3, 5)
+h = 1 / (1 + 1j * f / 100)
+w = RawWrite(plot_name="AC Analysis")              # fastacces=True by default
+w.add_trace(Trace("frequency", f.astype(complex), whattype="frequency",
+                  numerical_type="complex"))
+w.add_trace(Trace("V(out)", h, whattype="voltage", numerical_type="complex"))
+w.save("ac.raw")
+r = RawRead("ac.raw")
+print(np.abs(r.get_trace("frequency").get_wave()))
+# [10. 0.995 31.62 0.953 100.]   expected [10. 31.62 100. 316.2 1000.]
+```
+
+With `RawWrite(plot_name="AC Analysis", fastacces=False)` the header says
+`complex` and the same read returns the frequencies and the response as
+written.
+
+### Impact
+
+- Any complex plot written with the default arguments (an AC analysis, a
+  transfer function over frequency) is read back wrong by every reader that
+  honours the header, spicelib's included, with no error.
+- A test that builds an AC results file with `RawWrite` and the default
+  arguments checks a reader against shuffled data.
+
+### Proposed fix
+
+Write the flag only for the layout `save` writes: either leave `fastaccess`
+out of the flags of a complex plot, or write a complex plot trace by trace as
+well. The first is the smaller change:
+
+```python
+if self.flag_fastaccess and self.flag_numtype != 'complex':
+    flags.append('fastaccess')
+```
+
+### Suggested upstream test
+
+Write the plot of the reproduction with the default arguments, read it with
+`RawRead`, and assert that the frequency trace and `V(out)` equal the arrays
+written; assert also that the `Flags:` line holds `fastaccess` only when the
+data is stored trace by trace.
+
+### Cross-reference
+
+Downstream: the tests that write AC raw files with `RawWrite` pass
+`fastacces=False`: `tests/test_plot_look.py` (`_write_ac`), which
+`tests/test_plot_two_sources.py` also uses. Once the upstream fix is released,
+they can drop the argument.

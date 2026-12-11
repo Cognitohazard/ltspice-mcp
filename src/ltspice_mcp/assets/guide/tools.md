@@ -191,6 +191,17 @@ and by its step, each trace summary names its `case_id`, and
 `cases_not_drawn` names each case it left out and why. Cases of different
 analyses go in separate calls, and `in_ltspice` takes one case.
 
+### Before and after in one chart
+
+`plot_waveform` with `sources=[{"job_id": <before>, "label": "before"},
+{"job_id": <after>, "label": "after"}]` draws both runs in one chart: each
+case keeps its colour in both, the first is drawn dashed and faded under the
+second, and the legend pairs them by what they assign. Name the reference
+first, and give each a short `label`; the chart never draws a job id.
+`points_unpaired` names each point that has no partner, and `marks` reads
+both. Two sources at most: for more, draw two at a time, or read the numbers
+in one `analyze_results` call with the same `sources`.
+
 ## Notes per tool
 
 - `run_experiments`: a reused `request_id` returns `idempotency_conflict` when
