@@ -80,6 +80,7 @@ from ltspice_mcp.lib.experiment_types import (
 from ltspice_mcp.lib.format import held_to_cap
 from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile, unestablished_reason
 from ltspice_mcp.lib.instance_targeting import RECORDING_LINEAGE
+from ltspice_mcp.lib.job_simulator import build_change
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.lint_rules import RULES_BY_ID, lint_deck, linter_version
 from ltspice_mcp.lib.native_inputs import NativeCaseValidator
@@ -115,6 +116,7 @@ from ltspice_mcp.lib.simulator import (
     run_ngbehavior,
     simulator_dialect,
     simulator_library_roots,
+    simulator_selector,
 )
 from ltspice_mcp.lib.simulator_build import Producer, SimulatorExecutable, executable_identity
 from ltspice_mcp.lib.store import Store
@@ -317,7 +319,8 @@ class ExperimentExecution(StrictModel):
             "Simulator for every case; its family decides the dialect the results are "
             "parsed with. 'family:name' (e.g. 'ltspice:xvii') runs a named executable. "
             "inspect capabilities lists those and which simulators a run can select. "
-            "Defaults to the server's default simulator."
+            "Without it a run uses the server's default (default_simulator in inspect "
+            "capabilities), whose build [simulator] path sets."
         ),
     )
 
@@ -839,7 +842,13 @@ async def handle_run_experiments(
         # (the first identification in a process digests the executable): the
         # gate's replay check compares it with what a recorded job ran on, and
         # a new job records it.
-        executable, reader = await asyncio.to_thread(_job_reader, state, simulator)
+        executable, reader, build_notes = await asyncio.to_thread(
+            _job_reader_and_build_note,
+            state,
+            simulator,
+            args.execution.simulator,
+            [circuit.path for circuit in circuit_inputs],
+        )
         runner = state.runners.get_experiment_runner(
             loop=asyncio.get_running_loop(),
             simulator_class=simulator,
@@ -869,6 +878,7 @@ async def handle_run_experiments(
             analysis_callback=(
                 attached_analysis_callback(state) if analysis_request is not None else None
             ),
+            observations=build_notes,
         )
         receipt = await asyncio.shield(runner.submit(request))
         # Holding the receipt means the cases are live and durable: submission
@@ -1101,6 +1111,26 @@ def _job_reader(
         executable_identity(simulator),
         deck_producer(state, simulator_dialect(simulator), simulator),
     )
+
+
+def _job_reader_and_build_note(
+    state: SessionState, simulator: type, requested: str | None, circuits: list[Path]
+) -> tuple[SimulatorExecutable | None, Producer, tuple[dict[str, Any], ...]]:
+    """``_job_reader``, and the ``build_differs_from_last_job`` observation
+    for ``circuits`` (``job_simulator.build_change``), in one thread hop.
+
+    ``requested`` is the request's ``execution.simulator``. A request that
+    names a build by selector (``ltspice:xvii``) chose it and gets no
+    observation; one that names none, or only a family, is told when a
+    circuit's last job ran another build. Blocking: call off the loop."""
+    executable, reader = _job_reader(state, simulator)
+    if requested is not None and ":" in requested:
+        return executable, reader, ()
+    offered = state.offered_simulators
+    note = build_change(
+        circuits, simulator_selector(simulator, offered), executable, offered, state.working_dir
+    )
+    return executable, reader, (note,) if note is not None else ()
 
 
 def _recorded_spelling(reader: Producer) -> bool | None:

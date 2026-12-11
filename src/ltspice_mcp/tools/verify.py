@@ -150,7 +150,12 @@ from ltspice_mcp.lib.schematic_scene import (
     Scene,
     sheet_view,
 )
-from ltspice_mcp.lib.services import cp1252_ltspice, session_ltspice_builds, session_reader
+from ltspice_mcp.lib.services import (
+    cp1252_ltspice,
+    request_ltspice,
+    session_ltspice_builds,
+    session_reader,
+)
 from ltspice_mcp.lib.sheet_findings import RULES, Finding
 from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for
 from ltspice_mcp.lib.simulator_build import executable_identity, is_cp1252_ltspice_build
@@ -1292,7 +1297,7 @@ async def _export_reference(
     reference: Path, staging: Path, state: SessionState
 ) -> ReferenceNetlist:
     """Stage an ``.asc`` reference in ``staging`` and export it with LTspice."""
-    simulator_cls = state.available_simulators.get("ltspice")
+    simulator_cls = request_ltspice(state)
     if simulator_cls is None:
         return ReferenceNetlist(
             None,
@@ -2794,7 +2799,7 @@ async def evaluate_verify_circuit(
     # first identification in a process digests the executable), and only for
     # a check that reads value suffixes.
     cp1252_reader: str | None = None
-    ltspice = state.available_simulators.get("ltspice")
+    ltspice = request_ltspice(state)
     if ltspice is not None and (wanted.get("syntax") or wanted.get("export")):
         executable = await asyncio.to_thread(executable_identity, ltspice)
         # Off the loop: it may read the program file (its version resource).
@@ -2908,7 +2913,7 @@ async def evaluate_verify_circuit(
         # --- export ---------------------------------------------------------
         candidate: Path | None = path if kind == "netlist" else None
         if wanted.get("export"):
-            simulator_cls = state.available_simulators.get("ltspice")
+            simulator_cls = request_ltspice(state)
             if simulator_cls is None:
                 skip("export", "LTspice not detected")
             else:

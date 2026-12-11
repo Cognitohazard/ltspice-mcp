@@ -6,6 +6,7 @@
 
 [simulator]
 # Preferred simulator: ltspice, ngspice, qspice, xyce
+# A family, not a named build: path below sets the build it runs
 # Unset: auto-detect, preferring LTspice when it is found
 # default = "ltspice"
 
