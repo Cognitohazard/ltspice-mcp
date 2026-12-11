@@ -3833,10 +3833,7 @@ _THINNED_WARNING = (
 )
 
 #: Where every point of a thinned series is: the ``rest`` of its cut entry.
-_THINNED_REST = (
-    "analyze_results with budget {whole} sends every point, and format 'csv' writes "
-    "every sample to a file."
-)
+_THINNED_REST = "analyze_results(..., budget={whole}) or format 'csv'"
 
 
 def answer_caps(

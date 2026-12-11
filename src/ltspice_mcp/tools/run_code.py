@@ -92,8 +92,8 @@ class RunCodeInput(ToolInput, NotedModel):
         ge=1.0,
         description=(
             f"Wall-clock bound in seconds, held to {RUN_CODE_TIMEOUT_CAP_S:g}; a wait on a "
-            "run ends just before it, naming the job, which keeps running. A run longer "
-            f"than this belongs to api.run_experiments(wait=False) and {_WAIT_CALL}."
+            "run ends just before it, naming the job, which keeps running. A longer run "
+            "belongs to api.run_experiments(wait=False), then api.wait(job_id)."
         ),
     )
     reset: bool = Field(

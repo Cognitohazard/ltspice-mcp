@@ -606,7 +606,7 @@ class TestWaveformSamplesFitTheBudget:
         assert "next" not in cut
         assert "csv" in cut["rest"]
         # The budget the cut entry names sends every point the caller asked for.
-        named = re.search(r"budget (\d+) sends every point", cut["rest"])
+        named = re.search(r"analyze_results\(\.\.\., budget=(\d+)\)", cut["rest"])
         assert named is not None, cut
         every = await _waveform_reply(
             state_no_sim, raw, budget=int(named.group(1)), max_points=2000
@@ -650,7 +650,14 @@ class TestWaveformSamplesFitTheBudget:
             for value in values:
                 assert value["points_returned"] == len(value["x"]) < value["points_total"]
             (warning,) = _thinning_warnings(entry)
-            assert "analyze_results with budget" in warning
+            result_cut = data["analysis"]["result"]["cut"]
+            rests = [
+                cut_entry["rest"]
+                for pointer, cut_entry in result_cut.items()
+                if pointer.endswith("/value/x")
+            ]
+            assert rests and all("analyze_results(..., budget=" in rest for rest in rests)
+            assert not any(rest in warning for rest in rests)
 
 
 @pytest.mark.asyncio
