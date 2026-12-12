@@ -113,6 +113,8 @@ from ltspice_mcp.lib.services import (
 from ltspice_mcp.lib.sheet_results import NotPlaced, check_request
 from ltspice_mcp.lib.simulator import (
     SIMULATOR_SELECTOR_PATTERN,
+    ltspice_library_of,
+    ltspice_search_path_of,
     run_ngbehavior,
     simulator_dialect,
     simulator_library_roots,
@@ -1190,6 +1192,13 @@ async def _prepare_circuit(
         cp1252_reader = await asyncio.to_thread(
             cp1252_ltspice, state, await asyncio.to_thread(executable_identity, simulator)
         )
+        # Where the LTspice this job runs on finds a bare name: its build's
+        # library and its LibrarySearchPath (deck_staging.locate_reference).
+        # Off the loop: both may read the program file.
+        library = await asyncio.to_thread(ltspice_library_of, simulator)
+        search_path = await asyncio.to_thread(
+            ltspice_search_path_of, simulator, state.config.ltspice_ini
+        )
         staged = await asyncio.to_thread(
             stage_deck,
             runnable,
@@ -1212,6 +1221,8 @@ async def _prepare_circuit(
             simulator_roots=await asyncio.to_thread(simulator_library_roots, simulator),
             cp1252_reader=cp1252_reader,
             stated_builds=await asyncio.to_thread(session_ltspice_builds, state),
+            library=library,
+            search_path=search_path,
         )
         findings = (
             []
@@ -1235,6 +1246,9 @@ async def _prepare_circuit(
                 codec=staged.codec,
                 cp1252_reader=cp1252_reader,
                 reader=reader,
+                library=library,
+                search_path=search_path,
+                authored=staged.authored_files,
             )
         )
         source = SourceRecord(

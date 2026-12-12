@@ -1,0 +1,6 @@
+* a bare .include of a file that is nowhere
+.include ltmcp_absent.inc
+V1 a 0 1
+R1 a 0 1k
+.op
+.end

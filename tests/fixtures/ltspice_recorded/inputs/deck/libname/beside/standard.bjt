@@ -1,0 +1,2 @@
+* beside the deck: a 2N3904 told apart by its gain
+.model 2N3904 NPN(BF=50)

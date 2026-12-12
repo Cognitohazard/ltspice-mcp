@@ -27,8 +27,8 @@ from ltspice_mcp.lib.deck_staging import (
     card_sections,
     closure_depth,
     library_read,
-    resolve_reference,
     scan_include_references,
+    staged_reference_target,
     unreadable_references,
 )
 from ltspice_mcp.lib.decoded_log import DecodedLog
@@ -226,7 +226,7 @@ def _deck_items(path: Path, *, root: bool, family: str | None) -> _DeckFile:
         elif head == ".save":
             items.append(_DeckItem("save", "", owner))
         elif (reference := references.get(id(card))) is not None:
-            target = resolve_reference(path.parent, reference.raw_path)
+            target = staged_reference_target(path, reference.raw_path)
             items.append(_DeckItem("include", target, owner, reference))
     return _DeckFile(tuple(items), tuple(sections))
 

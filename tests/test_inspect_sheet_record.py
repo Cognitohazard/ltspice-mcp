@@ -94,7 +94,7 @@ def _components(item: dict[str, Any]) -> dict[str, Any]:
     if not item["ok"]:
         return {"error": item["error"]["code"]}
     data = item["data"]
-    return {"total": data["total"], "rows": data["components"]}
+    return {"total": data["total"], "rows": data.get("components", [])}
 
 
 async def _ask(state: SessionState, queries: list[dict[str, Any]]) -> list[dict[str, Any]]:

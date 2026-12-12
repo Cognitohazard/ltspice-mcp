@@ -242,6 +242,12 @@ def is_windows_native_path(path: Path) -> bool:
     return len(parts) >= 3 and parts[0] == "/" and parts[1] == "mnt" and len(parts[2]) == 1
 
 
+def windows_env_path(var: str) -> Path | None:
+    """A Windows environment variable naming a folder (``APPDATA``), as a WSL
+    path, or None when interop cannot answer."""
+    return _resolve_win_env(var)
+
+
 def get_ltspice_lib_paths(generation: str | None = None) -> list[str]:
     """Discover LTspice symbol library paths on WSL.
 

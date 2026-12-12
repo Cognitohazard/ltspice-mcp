@@ -1,0 +1,4 @@
+* in the second Library Search Path folder: 4k
+.subckt ltmcp_load p
+R1 p 0 4k
+.ends ltmcp_load

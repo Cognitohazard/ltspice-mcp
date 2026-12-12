@@ -569,6 +569,20 @@ The recorder keeps a recording reproducible and free of personal data:
   itself or its library under the recordings, and the recorder prints each
   case it answered one in. The manifest does not record it.
 
+- **No file left in the person's library.** A case that needs a file in the
+  build's own model library names it with a `library` key, destination to
+  input (`library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/a.lib" }`).
+  A destination must be named `ltmcp_probe_*` and lie in `lib`, `lib/sub` or
+  `lib/cmp`, or the case is refused when the cases are loaded. Such cases run
+  only after the person at the machine agrees to every file they would write,
+  listed by full path at a prompt or with `--write-library` on the command
+  line; without that they are left out. Before any of them runs, a
+  `ltmcp_probe_*` file already in the library stops the recording and is named
+  for the person to remove. Nothing is written over an existing file. Each
+  file is removed when its case ends, however it ends, and only while it still
+  holds the bytes written; a file that changed is left and reported. The
+  manifest entry of the case lists the files written and removed.
+
 Command-line details:
 
 - `-ini <file>` goes after the input. Given before it, LTspice 26 exits 0
