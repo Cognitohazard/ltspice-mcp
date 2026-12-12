@@ -27,6 +27,7 @@ from ltspice_mcp.lib import now, recent
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.said_once import SHORTENS
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import _base as base_module
@@ -215,7 +216,7 @@ _DIAGNOSED = {
         }
     ]
 }
-_MEASURED = {"failed": ["vmax"]}
+_MEASURED = {"printed": True, "failed": ["vmax"]}
 
 
 def _running_job(state: SessionState) -> str:
@@ -253,7 +254,7 @@ async def test_a_wait_says_a_standing_note_in_full_once_and_by_its_code_after(
         assert "detail" not in sent
         assert sent["said_before"] == 1
     assert second["source"][0] == {"circuit": "dut", "said_before": 1}
-    assert 'jobs(action="status", job_id="exp_standing")' in second["hint"]
+    assert say("notes_said_before") in second["hint"]
     # What is about this reply's outcome is never shortened: progress, and the
     # run rows with their diagnostics and measurement fields.
     assert second["progress"] == first["progress"]
@@ -293,7 +294,7 @@ async def test_the_route_to_the_measurements_recipe_is_said_once(state_no_sim: S
     assert route in first["hint"]
     assert route not in second["hint"]
     assert "measurements recipe" in second["hint"]
-    assert 'jobs(action="status", job_id="exp_route")' in second["hint"]
+    assert say("notes_said_before") in second["hint"]
     assert route in status["hint"]
     # The rows that name the failed .meas are never shortened.
     assert [row["failed_measurements"] for row in second["runs"]["items"]] == [["vmax"]] * 2
@@ -308,6 +309,7 @@ def test_status_sends_in_full_and_a_wait_and_a_run_shorten():
         "wait": True,
         "run": True,
         "resume": True,
+        "check": True,
     }
 
 
