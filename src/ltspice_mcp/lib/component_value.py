@@ -514,7 +514,9 @@ def _apply_model_and_tail(ctx: _ApplyCtx, element: str) -> ApplyResult:
     elif reading.parameters or inst.params:
         unrecorded = f"an area factor followed by KEY=VALUE parameters on a {element} card"
     elif any(word.casefold() == "off" for word in old_tail):
-        unrecorded = f"an area factor together with the 'off' the {element} card already has"
+        unrecorded = (
+            f"an area factor together with the 'off' the {element} card already has"
+        )
     if unrecorded is not None:
         raise NetlistError(
             f"Component {ctx.ref!r}: no recording shows how LTspice reads "

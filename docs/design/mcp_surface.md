@@ -1608,8 +1608,8 @@ a job of one row. It holds whether or not the reply is cut, on a run receipt,
 its replay, a wait, a status and a resume, and only for the fields `run_fields`
 keeps. A row read as the reply states it is the row with `runs.every_row`
 added. The session's first reply that carries `runs.every_row` says so once in
-its hint (pointer `rows_state_every_row`); a status says it again. A row read
-from a page (`jobs(action="runs")`, the page call) is sent whole, and so is
+its hint (pointer `rows_state_every_row`); a status and a replay say it again. A row read
+from a page (`jobs(action="runs", job_id=<job_id>)`, the page call) is sent whole, and so is
 every row the Python API's automatic mode returns.
 
 **What the rows left out carry.** When run rows are left out, `runs_not_shown`

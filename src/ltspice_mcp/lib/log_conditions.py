@@ -65,7 +65,8 @@ COVERAGE: dict[str, str] = {
     ),
     "log_unread": "the run's log could not be read, so nothing it said is reported",
     "log_of_another_run": (
-        "the log beside the results names another run than they do, so nothing it said is reported"
+        "the log beside the results names another run than they do, so nothing "
+        "it said is reported"
     ),
     "not_classified": (
         "the run was recorded before the server classified simulator logs, or its "
@@ -592,7 +593,6 @@ def severity_word(line: str) -> str | None:
     m = _SEVERITY.match(line.strip())
     return None if m is None else m[1]
 
-
 #: How strong each word ``_SEVERITY`` reads is, for a condition written with
 #: more than one: its severity is the strongest.
 _SEVERITY_RANK: dict[str, int] = {
@@ -989,7 +989,9 @@ def said_lines(condition: Mapping[str, Any]) -> list[dict[str, str]]:
 
 def diagnostic_codes() -> frozenset[str]:
     """Every code a diagnostic can carry: each rule's, and :data:`UNCLASSIFIED`."""
-    return frozenset({rule.code for rule in _RULES if rule.code} | {UNCLASSIFIED})
+    return frozenset(
+        {rule.code for rule in _RULES if rule.code} | {UNCLASSIFIED}
+    )
 
 
 def reply_fields(found: Mapping[str, Any]) -> dict[str, Any]:

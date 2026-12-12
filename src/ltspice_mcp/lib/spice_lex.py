@@ -1683,9 +1683,7 @@ class DefinitionRule:
 #: A rule that keeps no definition of a name given more than once in one
 #: scope, for a reader of a file as written (a structural diff, a components
 #: listing): it asks only which definitions share a scope and a name.
-AS_WRITTEN = DefinitionRule(
-    "a reading as written", "unestablished", "unestablished", "unestablished"
-)
+AS_WRITTEN = DefinitionRule("a reading as written", "unestablished", "unestablished", "unestablished")
 
 
 def definition_rule(producer: Producer) -> DefinitionRule:

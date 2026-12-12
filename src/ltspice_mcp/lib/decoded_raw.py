@@ -382,7 +382,9 @@ def steps_held(
         return CaseSteps(
             count=len(descriptor.steps) or None,
             kind=descriptor.stepped_kind,
-            not_established=(f"Its log is another run's{named}, so its steps carry no values."),
+            not_established=(
+                f"Its log is another run's{named}, so its steps carry no values."
+            ),
         )
     if descriptor.step_status == "mismatch":
         return CaseSteps(
@@ -499,11 +501,7 @@ class DecodedPlot:
             else:
                 step_status = "unstepped"
         if step_status not in (
-            "unstepped",
-            "matched",
-            "unresolved",
-            "mismatch",
-            "log_of_other_run",
+            "unstepped", "matched", "unresolved", "mismatch", "log_of_other_run"
         ):
             raise ValueError("Unknown step reconciliation status")
         if step_status == "unstepped" and (len(descriptors) != 1 or stepped):

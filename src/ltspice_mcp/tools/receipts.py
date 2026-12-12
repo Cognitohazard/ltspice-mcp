@@ -916,10 +916,8 @@ def row_facts(row: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(kinds))
 
 
-def facts_on_every_row(
-    rows: Sequence[Mapping[str, Any]], fields: Sequence[str] = EVERY_ROW_FIELDS
-) -> dict[str, Any]:
-    """The ``fields`` that every one of ``rows``, a job's whole table as its
+def facts_on_every_row(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The fields of :data:`EVERY_ROW_FIELDS` that every one of ``rows``, a job's whole table as its
     reply holds it, carries with one value, each with that value: equal as
     canonical JSON, never as a place, so two spellings of one path stay
     apart. A field a row leaves out, or holds empty, is on no fact of every
@@ -927,7 +925,7 @@ def facts_on_every_row(
     if len(rows) < 2:
         return {}
     found: dict[str, Any] = {}
-    for name in fields:
+    for name in EVERY_ROW_FIELDS:
         value = rows[0].get(name)
         if says_nothing(value):
             continue
@@ -1189,10 +1187,7 @@ class _FindingsLeftOut:
             return 0
         total = len(self.findings)
         return estimate_tokens(
-            {
-                "not_shown": {"counts": self._counts(self.findings)},
-                "hint": self._said(total, total),
-            }
+            {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
         )
 
     def _said(self, left_out: int, total: int) -> str:
@@ -1215,7 +1210,9 @@ class _FindingsLeftOut:
         left_out = entry.total - shown
         if left_out <= 0:
             return
-        reply["circuit_checks"]["not_shown"] = {"counts": self._counts(self.findings[shown:])}
+        reply["circuit_checks"]["not_shown"] = {
+            "counts": self._counts(self.findings[shown:])
+        }
         if not self.kept:
             # No record holds them, and no call reads a stored receipt: the
             # cut entry says where they are.
@@ -1409,14 +1406,10 @@ def receipt_parts(
 
 def _facts_of_the_rows(data: Mapping[str, Any]) -> dict[str, Any]:
     """:func:`facts_on_every_row` of the run rows ``data``, a job's complete
-    answer, holds; nothing when it holds fewer than the job's whole table."""
+    answer, holds: the job's whole table (``project_receipt_runs``)."""
     runs = data.get("runs")
-    if not isinstance(runs, Mapping):
-        return {}
-    rows = runs.get("items")
-    if not isinstance(rows, list) or runs.get("total") != len(rows):
-        return {}
-    return facts_on_every_row(rows)
+    rows = runs.get("items") if isinstance(runs, Mapping) else None
+    return facts_on_every_row(rows) if isinstance(rows, list) else {}
 
 
 #: How many assign points an ``identical_samples`` observation names; the
@@ -2405,7 +2398,9 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
+def _with_findings_said(
+    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
+) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,

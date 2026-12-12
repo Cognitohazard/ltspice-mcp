@@ -418,7 +418,7 @@ A row is sent whole or not at all. A field every row of the job holds with
 one value (`simulator_version`, `diagnostics`, `failed_measurements` and the
 other measurement fields) is stated once, under `runs.every_row`, and left out
 of each row; read a row with `runs.every_row` beside it. The Python API's
-automatic mode, `jobs(action="runs", job_id=...)` and the page call send whole rows.
+automatic mode, `jobs(action="runs", job_id=<job_id>)` and the page call send whole rows.
 For the rows left out, `runs_not_shown` names, except a kind
 `runs.every_row` states, per kind (`diagnostics.<code>`, `failed_measurements`,
 `measurements_not_established`, `measurements_not_printed`, a coverage that

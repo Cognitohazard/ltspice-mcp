@@ -404,7 +404,9 @@ class _ModuleWatch:
         with _interrupts_held() as held:
             holding = signal.getsignal(signal.SIGINT)
             watched = {
-                name: seen for name, seen in self._seen.items() if sys.modules.get(name) is seen[0]
+                name: seen
+                for name, seen in self._seen.items()
+                if sys.modules.get(name) is seen[0]
             }
             for name, (module, _path, _stamp_then) in watched.items():
                 sys.modules.pop(name, None)
@@ -469,9 +471,7 @@ class _ModuleWatch:
             for key, (owner, qualname) in holders.items():
                 new = sys.modules.get(owner) if owner not in failed else None
                 if new is None and owner not in failed:
-                    failed[owner] = (
-                        "ImportError: the module was not in sys.modules after its import"
-                    )
+                    failed[owner] = "ImportError: the module was not in sys.modules after its import"
                 if new is None:
                     unbound.setdefault(owner, []).append(key)
                 elif qualname is None:

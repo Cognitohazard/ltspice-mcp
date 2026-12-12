@@ -187,6 +187,8 @@ async def test_no_route_to_the_recipe_where_no_log_printed_a_measurement(
         assert "measurements recipe" not in hint, (route, hint)
     for route in ("run_experiments", "jobs status", "api jobs status", "api jobs wait"):
         assert say("measurements_not_printed", job_id=job_id) in replies[route]["hint"], route
+    # Every row names it, so the receipt states it once.
+    assert receipt["runs"]["every_row"]["measurements_not_printed"] == ["vfinal"]
     for row in rows_as_stated(receipt):
         assert row["measurements_not_printed"] == ["vfinal"]
         assert any("Voltage not found" in d["first_text"] for d in row["diagnostics"]), row

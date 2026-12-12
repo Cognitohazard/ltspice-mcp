@@ -1141,12 +1141,8 @@ def generate_default_config(path: Path) -> None:
     tools_tbl = table()
     tools_tbl.add(comment('How much of each tool definition the tool list includes. "compact"'))
     tools_tbl.add(comment("(the default) advertises the tools with the per-argument descriptions"))
-    tools_tbl.add(
-        comment('removed, read on demand through inspect(queries=[{"kind": "reference"}]);')
-    )
-    tools_tbl.add(
-        comment('"full" advertises them as registered. Both give the same capabilities.')
-    )
+    tools_tbl.add(comment('removed, read on demand through inspect(queries=[{"kind": "reference"}]);'))
+    tools_tbl.add(comment('"full" advertises them as registered. Both give the same capabilities.'))
     _shown_default(tools_tbl, "tool_listing")
     tools_tbl.add(comment("run_code = false removes the tool that runs a Python snippet with the"))
     tools_tbl.add(

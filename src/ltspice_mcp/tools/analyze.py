@@ -1307,7 +1307,9 @@ def _measurements_failed_everywhere(
     observations: list[Observation] = []
     for key, (read, circuits, printed) in groups.items():
         circuit = ", ".join(sorted(circuits)) if len(groups) > 1 else None
-        found = measurements_failed_in_every_run(read, key, printed=any(printed), circuit=circuit)
+        found = measurements_failed_in_every_run(
+            read, key, printed=any(printed), circuit=circuit
+        )
         if found is not None:
             observations.append(Observation.of(found))
     return observations
@@ -2404,7 +2406,9 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        functools.partial(an.build_plot_file, title=recipe.title, palette=recipe.palette),
+        functools.partial(
+            an.build_plot_file, title=recipe.title, palette=recipe.palette
+        ),
         raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
@@ -3569,7 +3573,7 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                         "additionalProperties": True,
                     },
                     # In an analysis attached to a run receipt: the receipt's
-                    # observations hold this one, whole.
+                    # observations carry this one.
                     {
                         "type": "object",
                         "properties": {
@@ -3582,7 +3586,9 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                                 "type": "boolean",
                                 "enum": [True],
                                 "description": (
-                                    "The receipt's observations hold this observation whole."
+                                    "The run receipt's observations carry this "
+                                    "observation: whole, or by its code once this "
+                                    "session was sent it."
                                 ),
                             },
                         },

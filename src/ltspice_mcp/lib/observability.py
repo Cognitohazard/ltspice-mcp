@@ -585,8 +585,7 @@ def emit_parser_event(event: Literal["parser_memory_unknown"], **extra: Any) -> 
     payload: dict[str, Any] = {"ts": datetime.now(UTC).isoformat(), "event": event}
     payload.update(extra)
     logger.warning(
-        "%s: the parser process is not kept between calls",
-        event,
+        "%s: the parser process is not kept between calls", event,
         extra={"ltspice_event": payload},
     )
 
@@ -607,9 +606,6 @@ def emit_store_event(
     }
     logger.warning(
         "%s: %d stored answers hold %.1f MB, over the limit of %s MB",
-        event,
-        count,
-        size_mb,
-        limit_mb,
+        event, count, size_mb, limit_mb,
         extra={"ltspice_event": payload},
     )

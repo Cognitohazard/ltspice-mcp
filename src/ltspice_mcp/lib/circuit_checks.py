@@ -563,7 +563,6 @@ def export_findings(
 # What a run reports
 # ---------------------------------------------------------------------------
 
-
 def _not_checked(check: str, reason: str, detail: str, **extra: Any) -> dict[str, Any]:
     return {"check": check, "reason": reason, "detail": detail, **extra}
 

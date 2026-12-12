@@ -595,7 +595,8 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                     "undo": {
                         "type": "object",
                         "description": (
-                            "After a find edit: the replace_directive op that puts the words back."
+                            "After a find edit: the replace_directive op that puts the "
+                            "words back."
                         ),
                         "properties": {
                             "op": {"type": "string", "const": "replace_directive"},
@@ -1958,9 +1959,7 @@ async def _evaluate_edit_schematic(
         newline = (
             "\n" if original is None else sheet_newline(original.decode(loaded_as, "replace"))
         )
-        reading_notes = list(
-            filter(None, [note_reading(original or b"", loaded_as, "sheet", target)])
-        )
+        reading_notes = list(filter(None, [note_reading(original or b"", loaded_as, "sheet", target)]))
         # Set once the atomic rename lands. From that point every escape must be
         # reported on a committed envelope instead of re-raised (see the except
         # clauses below); post_commit_stage names the stage that was in flight,

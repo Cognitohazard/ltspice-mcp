@@ -429,7 +429,9 @@ def why_not(
     if not note and suggest and not _respellings(plot, signal):
         # Where an instance's X relates the name to traces, the naming rules
         # answer (``_respelled``), and decline a guess between two.
-        note = did_you_mean(signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS)
+        note = did_you_mean(
+            signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS
+        )
     return f"Signal '{signal}' not found.{note}{listed}"
 
 

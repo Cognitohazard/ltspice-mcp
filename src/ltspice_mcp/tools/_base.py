@@ -434,7 +434,9 @@ def register_page_reader(
     admits functions run off the loop."""
     if tool in _PAGE_READERS:
         raise RuntimeError(f"a page reader for {tool!r} is already registered")
-    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources, series, admits)
+    _PAGE_READERS[tool] = _PageReader(
+        schema, gone, again, annotate, caps, sources, series, admits
+    )
 
 
 def register_record_reader(kind: str, *, tool: str, page: RecordReader) -> None:

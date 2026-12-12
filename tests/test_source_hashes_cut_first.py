@@ -97,7 +97,9 @@ async def test_an_attached_analysis_cuts_its_source_entries_before_the_receipts_
     )
     result = receipt["analysis"]["result"]
     assert _held(result, "/source_hashes") == 1
-    assert _held(result, _VALUES) > 1 or len(receipt["runs"]["items"]) > 1
+    # The space the source entries gave up holds run rows: the earlier order
+    # sent every entry and one row.
+    assert len(receipt["runs"]["items"]) > 1
 
 
 async def test_a_stored_answer_first_cut_in_the_earlier_order_pages_as_before(

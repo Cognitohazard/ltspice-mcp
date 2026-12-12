@@ -735,15 +735,11 @@ def _token_number(token: str) -> float:
     if not (token.startswith("{") and token.endswith("}")):
         return parse_spice_value(token)
     try:
-        ltspice = evaluate(
-            token, _no_names, simulator="ltspice", ngbehavior=None, element_value=True
-        )
+        ltspice = evaluate(token, _no_names, simulator="ltspice", ngbehavior=None, element_value=True)
     except (SyntaxError, ArithmeticError, RecursionError) as exc:
         raise ValueError(f"{token} is no constant: {exc}") from exc
     try:
-        ngspice = evaluate(
-            token, _no_names, simulator="ngspice", ngbehavior="", element_value=True
-        )
+        ngspice = evaluate(token, _no_names, simulator="ngspice", ngbehavior="", element_value=True)
     except (ValueError, SyntaxError, ArithmeticError, RecursionError):
         return ltspice
     if not same_value(ltspice, ngspice, 0.0):

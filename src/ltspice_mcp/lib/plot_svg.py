@@ -338,8 +338,9 @@ def _label_width(legend: Mapping[str, Any], width: float) -> tuple[float, list[f
 def _stroke(role: Mapping[str, Any]) -> str:
     """A line's width, opacity and dash in its role's style."""
     dash = cs.role_dash(role)
-    return f'stroke-opacity="{cs.role_opacity(role):g}" stroke-width="{cs.role_width(role):g}"' + (
-        f' stroke-dasharray="{" ".join(str(d) for d in dash)}"' if dash else ""
+    return (
+        f'stroke-opacity="{cs.role_opacity(role):g}" stroke-width="{cs.role_width(role):g}"'
+        + (f' stroke-dasharray="{" ".join(str(d) for d in dash)}"' if dash else "")
     )
 
 

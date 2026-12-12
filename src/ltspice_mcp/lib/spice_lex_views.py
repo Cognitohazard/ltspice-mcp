@@ -1430,7 +1430,9 @@ def repeated_references(cards: Sequence[SpiceCard]) -> list[RepeatedReference]:
         if card.kind == "instance" and card.name and i not in aside:
             found.setdefault((card.scope, fold_name(card.name)), []).append(card)
     return [
-        RepeatedReference(scope, same[0].name or "", tuple(c.line_start for c in same), same[0])
+        RepeatedReference(
+            scope, same[0].name or "", tuple(c.line_start for c in same), same[0]
+        )
         for (scope, _), same in found.items()
         if len(same) > 1
     ]

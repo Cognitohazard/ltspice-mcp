@@ -767,15 +767,11 @@ def validate_netlist_dangling_nodes(
             # Probed identifiers in an expression (a B/E/G body, a behavioural
             # parameter) are connections too: they feed the suppressor set,
             # never a terminal count.
-            suppressed.update(
-                fold_name(name) for probe in probe_refs(card) for name in probe.names
-            )
+            suppressed.update(fold_name(name) for probe in probe_refs(card) for name in probe.names)
         elif card.kind in ("directive", "meas"):
             # A node that exists only to be probed by a .meas/.print/.plot/.save
             # is intentional, not dangling — suppress it like instance probe refs.
-            suppressed.update(
-                fold_name(name) for probe in probe_refs(card) for name in probe.names
-            )
+            suppressed.update(fold_name(name) for probe in probe_refs(card) for name in probe.names)
 
     issues: list[dict[str, object]] = []
     for scope, nodes in occurrences.items():

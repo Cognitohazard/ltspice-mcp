@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -35,15 +36,21 @@ from ltspice_mcp.lib.presenter import Answer, present_many
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
+from tests import _ltspice_recorded as rec
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     dispatched,
     make_experiment_job,
+    needs_controlled_startup,
     read_page_entry,
+    recorded_fixture_simulator,
+    replaying_simulator,
     rows_as_stated,
 )
 from tests.test_job_facts_said_once import _meas_grid_deck, _replay_meas_grid
+from tests.test_resume_surface import _DECK, _LIVE, _submit
+from tests.test_resume_surface import _state as _resume_state
 
 
 @pytest.fixture
@@ -163,6 +170,31 @@ async def test_every_delivery_states_the_facts_every_row_holds_once(
         for data in deliveries:
             entry = data["cut"]["/runs/items"]
             assert (entry["total"], entry["returned"]) == (12, 1) and entry["next"]
+
+
+async def test_the_ltspice_26_recording_states_its_facts_once(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The same deck as LTspice 26 ran it (``log/meas_grid_tran_failed``): a
+    wait with no target states the build, the diagnostics, their coverage and
+    the failed names once, each the value every whole row holds."""
+    log = work_dir / "recorded.log"
+    raw = work_dir / "recorded.raw"
+    shutil.copyfile(rec.recorded("ltspice26", "log/meas_grid_tran_failed.log"), log)
+    shutil.copyfile(rec.recorded("ltspice26", "raw/tran_uncompressed.raw"), raw)
+    replaying_simulator(monkeypatch, raw, log)
+    receipt = await _run(state_with_sim, [_meas_grid_deck(work_dir)], "every-row-26")
+    waited = await dispatched(
+        state_with_sim, "jobs", action="wait", job_id=receipt["job_id"], wait_s=0
+    )
+    whole = (await dispatched(state_with_sim, "jobs", action="runs", job_id=receipt["job_id"]))[
+        "runs"
+    ]["items"]
+    every_row = waited["runs"]["every_row"]
+    assert set(every_row) == set(_EVERY_ROW)
+    assert every_row["simulator_version"] != _EVERY_ROW["simulator_version"]
+    assert all({**row, **every_row} == row for row in whole)
+    assert rows_as_stated(waited) == whole
 
 
 async def test_the_python_api_returns_whole_rows_and_raw_page_the_reply_as_sent(
@@ -334,7 +366,8 @@ async def test_the_first_reply_that_states_facts_once_says_so_once_per_session(
     state_with_sim: SessionState, recorded: Path
 ):
     """The sentence is said by the session's first reply that carries
-    ``every_row`` and left out of a later wait; a status says it again."""
+    ``every_row`` and left out of a later wait; a status and a replay say it
+    again."""
     sentence = say("rows_state_every_row")
     receipt = await _run(state_with_sim, [recorded], "every-row-said")
     assert sentence in receipt["hint"]
@@ -345,6 +378,8 @@ async def test_the_first_reply_that_states_facts_once_says_so_once_per_session(
     assert sentence not in waited.get("hint", "")
     status = await dispatched(state_with_sim, "jobs", action="status", job_id=receipt["job_id"])
     assert sentence in status["hint"]
+    replay = await _run(state_with_sim, [recorded], "every-row-said")
+    assert sentence in replay["hint"]
 
 
 # ---------------------------------------------------------------------------
@@ -370,6 +405,8 @@ async def test_a_lint_entry_states_its_findings_file_once(
         circuits=[{"path": str(deck), "id": "trig"}],
         execution={"wait_s": LIVENESS_S},
     )
+    # Five findings of one rule: the hint gives its remedy once.
+    assert receipt["hint"].count("meas-trig-degrees:") == 1
     (entry,) = receipt["lint"]
     staged = state_with_sim.all_jobs[receipt["job_id"]].sources[0].staged_deck
     assert Path(entry["file"]) == Path(staged)
@@ -478,9 +515,13 @@ async def test_the_attached_analysis_sends_the_receipts_observation_by_in_receip
             stored["answer"].pop(delivered, None)
         assert stored["answer"]["observations"] == complete["observations"]
         assert "in_receipt" not in json.dumps(stored["answer"])
+        # The id is the id of what is stored, the answer before the cut with
+        # the receipt's observation, not of the reply's in_receipt copy.
         assert stored["id"] == presenter._answer_id(
             stored["tool"], _stored(result["stored_answer"]["path"])["answer"], stored["snapshot"]
         )
+    # One answer, so one stored id, whichever delivery sent it.
+    assert len({data["analysis"]["result"]["stored_answer"]["id"] for data in deliveries}) == 1
     automatic = await asyncio.to_thread(lambda: api.jobs(action="wait", job_id=job_id))
     assert _observation(automatic["analysis"]["result"], _EVERY_RUN) == built
 
@@ -569,3 +610,33 @@ def test_the_presenter_calls_the_outer_answers_annotation_before_the_inner_ones(
     )
     assert len(order) >= 2
     assert order == ["outer", "inner"] * (len(order) // 2)
+
+
+@_LIVE
+@needs_controlled_startup
+async def test_a_resume_states_the_facts_every_row_holds_once(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A resume of a finished job (a no-op) is a delivery of the job's answer:
+    it states what every row holds once, and its rows read as stated are the
+    rows ``jobs(action="runs")`` sends whole."""
+    (work_dir / "divider.cir").write_text(_DECK)
+    state = _resume_state(work_dir)
+    recorded_fixture_simulator(monkeypatch)
+    root = await _submit(state, variations=_cases(3))
+    assert root["status"] == "completed", root
+    resumed = await dispatched(
+        state,
+        "jobs",
+        action="resume",
+        job_id=root["job_id"],
+        resume_request_id="no-op",
+        control_token=root["control_token"],
+    )
+    whole = (await dispatched(state, "jobs", action="runs", job_id=root["job_id"]))["runs"][
+        "items"
+    ]
+    assert len(whole) == 3
+    assert resumed["runs"]["every_row"]
+    assert rows_as_stated(resumed) == whole
+    await state.job_registry.drain_pending()

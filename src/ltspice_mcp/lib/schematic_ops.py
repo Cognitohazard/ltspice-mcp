@@ -413,7 +413,6 @@ def _parse_rotation(rotation: str) -> ERotation:
 # node. A behavioural source's expression is the same case, taken first.
 _SPEC_VALUE_CLASSES = frozenset("VI")
 
-
 def _head_then_parameters(tokens: Sequence[Token]) -> bool:
     """Whether ``tokens`` read as ``[MODEL] KEY=VALUE ...``: at most one token,
     then one or more ``KEY=VALUE`` tokens and nothing else."""
@@ -1566,7 +1565,6 @@ def _listed_texts(texts: Sequence[Text], shown: int = 10) -> str:
         shown,
     )
 
-
 def _text_place(text: Text) -> dict[str, Any]:
     return {"kind": _text_kind(text), "x": int(text.coord.X), "y": int(text.coord.Y)}
 
@@ -1706,9 +1704,7 @@ def _replace_found_words(editor: AscEditor, op: "OpReplaceDirective", find: str)
     return result
 
 
-def _undo_found_words(
-    editor: AscEditor, text: Text, shown: str, was: str, now: str
-) -> dict[str, Any]:
+def _undo_found_words(editor: AscEditor, text: Text, shown: str, was: str, now: str) -> dict[str, Any]:
     """The replace_directive op that gives ``text`` back the words ``shown`` it
     had: ``now`` as ``find`` when it is found once on the text's anchor, else
     the whole new text as ``instruction`` (a pattern of its record when it
@@ -1717,15 +1713,11 @@ def _undo_found_words(
     break the op also gives the whole new text as ``find``, whose ``text`` is
     written as given."""
     x, y = _xy(text.coord)
-    if (
-        now
-        and sum(
-            len(_occurrences(_shown_text(other.text), now))
-            for other in editor.directives
-            if _xy(other.coord) == (x, y)
-        )
-        == 1
-    ):
+    if now and sum(
+        len(_occurrences(_shown_text(other.text), now))
+        for other in editor.directives
+        if _xy(other.coord) == (x, y)
+    ) == 1:
         return {"op": "replace_directive", "x": x, "y": y, "find": now, "text": was}
     new = _shown_text(text.text)
     instruction = f"regex:^{re.escape(text.text)}\\Z" if new.startswith("regex:") else new
@@ -1752,6 +1744,7 @@ def _words_not_found(find: str, searched: Sequence[Text], *, named: bool) -> Net
             f"backslash doubled; as the text reads it is {reading!r}."
         )
     return NetlistError(message)
+
 
 
 # ---------------------------------------------------------------------------
@@ -2087,9 +2080,7 @@ def _drop_dangling_wires_at(
 
     freed = set(freed)
     kept = set(copies)
-    by_end: dict[tuple[int, int], list[tuple[tuple[int, int], tuple[int, int]]]] = defaultdict(
-        list
-    )
+    by_end: dict[tuple[int, int], list[tuple[tuple[int, int], tuple[int, int]]]] = defaultdict(list)
     for key in copies:
         for end in key:
             by_end[end].append(key)
@@ -2152,9 +2143,7 @@ def _drop_dangling_wires_at(
     editor.labels = labels_kept
     found = {
         "removed_wires": removed_wires,
-        "removed_labels": sorted(
-            removed_labels, key=lambda label: (label["x"], label["y"], label["text"])
-        ),
+        "removed_labels": sorted(removed_labels, key=lambda label: (label["x"], label["y"], label["text"])),
         "kept_wires": kept_wires,
     }
     return {name: items for name, items in found.items() if items}
@@ -2982,7 +2971,9 @@ class OpReplaceDirective(StrictModel):
         ),
     )
     text: _ExactText = Field(description="The new text, or with find the words that replace it.")
-    x: int | None = Field(default=None, description="With y, picks the text anchored there.")
+    x: int | None = Field(
+        default=None, description="With y, picks the text anchored there."
+    )
     y: int | None = None
 
     @model_validator(mode="after")
@@ -3793,7 +3784,9 @@ def _no_wire_text(editor: AscEditor, ends: set[tuple[int, int]]) -> str:
 def _no_label_text(editor: AscEditor, point: tuple[int, int]) -> str:
     """The refusal of a ``remove_net_label`` that finds nothing: what is at the
     point instead."""
-    pins = sorted(pin.qualified_name for pin in sheet_nets(editor).nets.pins if pin.point == point)
+    pins = sorted(
+        pin.qualified_name for pin in sheet_nets(editor).nets.pins if pin.point == point
+    )
     wires = [
         segment_text((*_xy(w.V1), *_xy(w.V2)))
         for w in editor.wires
@@ -3801,7 +3794,9 @@ def _no_label_text(editor: AscEditor, point: tuple[int, int]) -> str:
     ]
     there = [*(f"pin {name}" for name in pins), *(f"wire {wire}" for wire in wires)]
     at = f"({point[0]},{point[1]})"
-    fix = f"To see the labels of a net with their points, call {_NET_CALL} on a point of it."
+    fix = (
+        f"To see the labels of a net with their points, call {_NET_CALL} on a point of it."
+    )
     if not there:
         return f"No net label at {at}, and nothing else is there. {fix}"
     return f"No net label at {at}; there: {_listed(there)}. {fix}"
