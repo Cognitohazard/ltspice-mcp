@@ -711,8 +711,10 @@ async def test_syntax_flags_trig_in_a_measurement_on_ltspice(state_no_sim, work_
         ("p", 4, ["atan2"]),
     ]
     assert {f["severity"] for f in found} == {"error"}
-    assert found[0]["evidence"]["reason"] == MEAS_ANGLE_REASON
-    # verify_circuit has no suppress: the reason names run_experiments' own.
+    # The linter's text is the rule's remedy, said once in the hint.
+    assert all("reason" not in f["evidence"] for f in found)
+    assert data["hint"].count(f"meas-trig-degrees: {MEAS_ANGLE_REASON}") == 1
+    # verify_circuit has no suppress: the remedy names run_experiments' own.
     assert 'run_experiments\' suppress: ["meas-trig-degrees"]' in MEAS_ANGLE_REASON
     assert "left at its default (off)" in MEAS_ANGLE_REASON
 

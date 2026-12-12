@@ -30,12 +30,14 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Final, Literal
 
-from ltspice_mcp.lib.continuation import PAGE_CALL, mcp_call
+from ltspice_mcp.lib import lint_rules, sheet_findings
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, cancel_call, mcp_call
+from ltspice_mcp.lib.sheet import SYMBOLS_CALL
 
 #: The scope a session pointer is remembered under, in place of a job id.
 SESSION: Final = "session"
@@ -91,8 +93,52 @@ def _measurements_cards_route(job_id: str, **_facts: Any) -> str:
 #: The status call as a session pointer writes it: the job is the reply's.
 _STATUS_CALL_ANY_JOB = 'jobs(action="status", job_id=<the job\'s id>)'
 
+#: The reference entry of a rule, which gives its remedy again.
+_RULE_REFERENCE_CALL = mcp_call(
+    "inspect", {"queries": [{"kind": "reference", "query": Unfilled("the rule's id")}]}
+)
+
 #: The guide's core, as the reminder names it.
 _GUIDE_CALL = mcp_call("inspect", {"queries": [{"kind": "guide"}]})
+
+#: The token a cancel call names where it writes no reply's own.
+_RECEIPT_TOKEN = Unfilled("the receipt's control_token")
+
+#: The code a rule's remedy is said by: this prefix, then the rule's id.
+REMEDY_PREFIX: Final = "remedy:"
+
+
+def _rule_remedies() -> dict[str, str]:
+    """Every rule's remedy, by rule id: the lint rules', then the sheet rules'."""
+    found: dict[str, str] = {}
+    for rule in lint_rules.RULES:
+        if rule.remedy is not None:
+            found[rule.rule_id] = rule.remedy
+    for rule_id, rule in sheet_findings.RULES.items():
+        if rule.remedy is not None:
+            found[rule_id] = rule.remedy
+    return found
+
+
+_RULE_REMEDIES: Final = _rule_remedies()
+
+#: Every call a remedy writes; ``tests/test_pointers_followed.py`` holds each
+#: remedy's text to the calls listed here, and follows each.
+_REMEDY_CALLS: Final = (SYMBOLS_CALL,)
+
+
+def _remedy_pointer(rule_id: str, remedy: str) -> Pointer:
+    """A rule's remedy as a hint says it: the rule's id, then its text. It
+    holds no fact of a reply, so it is one note for the session."""
+    sentence = f"{rule_id}: {remedy}"
+    calls = tuple(call for call in _REMEDY_CALLS if call in remedy)
+    return Pointer(
+        f"{REMEDY_PREFIX}{rule_id}",
+        "session",
+        lambda **_: sentence,
+        calls=lambda **_: calls,
+    )
+
 
 #: The route to the measurements recipe once this session was sent it in full.
 _SHORT_MEASUREMENTS_ROUTE: Final = (
@@ -158,9 +204,10 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             lambda **_: (
                 "Standing notes sent in full earlier in this session are sent by "
                 "code (said_before), shortened or left out; "
-                f"{_STATUS_CALL_ANY_JOB} sends every note in full."
+                f"for a job, {_STATUS_CALL_ANY_JOB} sends every note in full, and "
+                f"{_RULE_REFERENCE_CALL} gives a rule's remedy again."
             ),
-            calls=lambda **_: (_STATUS_CALL_ANY_JOB,),
+            calls=lambda **_: (_STATUS_CALL_ANY_JOB, _RULE_REFERENCE_CALL),
         ),
         # The first reply of a server no guide read has reached.
         Pointer(
@@ -180,8 +227,47 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             lambda **_: PAGE_CALL,
             calls=lambda **_: (PAGE_CALL,),
         ),
+        # A job that runs on with findings of its circuit checks: the call
+        # that stops it, in the reply that carries the job's token.
+        Pointer(
+            "cancel_call",
+            "reply",
+            lambda job_id, control_token, **_: (
+                "The run goes on with the findings in circuit_checks; "
+                f"{cancel_call(job_id, control_token)} stops it."
+            ),
+            calls=lambda job_id, control_token=_RECEIPT_TOKEN, **_: (
+                cancel_call(job_id, control_token),
+            ),
+        ),
+        *(_remedy_pointer(rule_id, remedy) for rule_id, remedy in _RULE_REMEDIES.items()),
     )
 }
+
+
+def remedies(findings: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The remedy of each rule the findings name that has one, said once per
+    rule, in the order of each rule's first finding.
+
+    A finding names its rule by ``rule_id`` (a lint, check or sheet finding)
+    or ``kind`` (a sheet finding of ``edit_schematic``); a lint rule spelled
+    as ``verify_circuit`` writes it is read as its rule
+    (``lint_rules.lint_rule_of``). The one writer of the remedies a reply's
+    hint says: a rule's text set in its table reaches every reply that
+    reports the rule.
+    """
+    said: list[str] = []
+    seen: set[str] = set()
+    for finding in findings:
+        code = finding.get("rule_id") or finding.get("kind")
+        if not isinstance(code, str):
+            continue
+        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)
+        if rule is None or rule not in _RULE_REMEDIES or rule in seen:
+            continue
+        seen.add(rule)
+        said.append(say(f"{REMEDY_PREFIX}{rule}"))
+    return said
 
 
 @dataclass(frozen=True)
@@ -275,6 +361,10 @@ def _ends(reason: str) -> tuple[Way, str]:
     return (Way.ENDS_NO_PATH, reason)
 
 
+def _remedy(rule_id: str) -> tuple[Way, str]:
+    return (Way.POINTER, f"{REMEDY_PREFIX}{rule_id}")
+
+
 # Reasons shared by many codes that end no path.
 _PROVENANCE = "Says where an input or a result came from; the answer stands as given."
 _COVERAGE = "Says what the answer covers or how it was read; no argument changes it."
@@ -293,6 +383,21 @@ _NOT_RECORDED = (
     "is known to be wrong."
 )
 _METHOD = "A value of a reply's method field, which names how corners were read; no condition."
+# The sheet rules say what is drawn and where; none is a verdict on the sheet
+# (``lib/sheet_findings.py``), so where the next step depends on what the
+# sheet is meant to be, no remedy is written.
+_DRAWING = (
+    "Says how the sheet reads where it is drawn; how to lay it out is the designer's "
+    "choice, and the netlist is the same either way."
+)
+_UNDONE = (
+    "Says what is left connected to nothing; whether to connect it, and to what, "
+    "depends on what the sheet is meant to be."
+)
+_INTENT = (
+    "Says how LTspice reads what is drawn there; whether that is what the sheet is "
+    "meant to say is the designer's to decide."
+)
 
 #: The frozen error vocabulary (``tests/test_error_codes.py``).
 _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
@@ -626,24 +731,22 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
 #: The lint rules (``lint_rules.RULES_BY_ID``). ``verify_circuit`` spells a
 #: rule with ``_`` (``lint_rules.finding_rule_id``); :func:`way_on` reads it.
 _LINT_RULES: Final[Mapping[str, tuple[Way, str]]] = {
-    "analysis-count-ltspice": _own("give the deck one analysis LTspice runs"),
+    "analysis-count-ltspice": _remedy("analysis-count-ltspice"),
     "bsource-value-prefix": _own("write the B source's value as V= or I="),
-    "byte-85-ltspice": _own("replace byte 0x85 in the line"),
+    "byte-85-ltspice": _remedy("byte-85-ltspice"),
     "duplicate-param": _own("keep one copy of the parameter"),
     "element-arity": _own("give the element its nodes"),
     "include-not-read": _own("put the file beside the deck, or give its path"),
-    "include-relative": _own("give the include an absolute path"),
+    "include-relative": _remedy("include-relative"),
     "lib-section-ltspice": _own("name a section the library declares"),
-    "lib-section-ngspice": _own('set [simulator] ngbehavior = "hsa"'),
+    "lib-section-ngspice": _remedy("lib-section-ngspice"),
     "lib-sections-dropped-ngspice": _own("name a section of the library"),
     "lib-without-section-ngspice": _own("name a section of the library"),
     "meas-function-ltspice": _own("use a .meas function LTspice takes"),
     "meas-name-ltspice": _own("rename the .meas to a name LTspice takes"),
-    "meas-ngspice-batch": _own(
-        "measure with analyze_results, or move the .meas into a .control block"
-    ),
-    "meas-subckt-node-unsaved-ltspice": _own("save the subcircuit node the .meas reads"),
-    "meas-trig-degrees": _own("write the angle in the unit the .meas reads"),
+    "meas-ngspice-batch": _remedy("meas-ngspice-batch"),
+    "meas-subckt-node-unsaved-ltspice": _remedy("meas-subckt-node-unsaved-ltspice"),
+    "meas-trig-degrees": _remedy("meas-trig-degrees"),
     "meas-unclosed-paren-ltspice": _own("close the parenthesis of the .meas"),
     "model-missing": _own("define the model, or include its library"),
     "node-control-byte-ltspice": _own("rename the node without a control byte"),
@@ -652,13 +755,13 @@ _LINT_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "save-meas-coverage": _own("save the signal the .meas reads"),
     "save-meas-spelling-unestablished": _ends(_NOT_RECORDED),
     "save-name-not-stored": _own("save a node the circuit has"),
-    "save-pattern-unrecorded": _ends(_NOT_RECORDED),
-    "step-ngspice": _own("sweep with variations instead of .step"),
+    "save-pattern-unrecorded": _remedy("save-pattern-unrecorded"),
+    "step-ngspice": _remedy("step-ngspice"),
     "step-without-values-ltspice": _own("give the .step its values"),
     "subckt-defined-twice": _own("keep one definition of the subcircuit"),
     "subckt-defined-twice-unrecorded": _ends(_NOT_RECORDED),
-    "suffix-mega-milli": _own("write mega as Meg"),
-    "temp-as-param": _own("sweep temperature with .temp or a variation"),
+    "suffix-mega-milli": _remedy("suffix-mega-milli"),
+    "temp-as-param": _remedy("temp-as-param"),
     "unreadable-card": _own("correct the card the message names"),
     "value-expression-remnant": _own("correct the value expression"),
     "value-keyword-ltspice": _own("write the value without the keyword"),
@@ -671,28 +774,28 @@ _SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "a_device_open_pins": _ends(
         "Says the device's open pins are written as node 0; the sheet is read as drawn."
     ),
-    "attribute_text_overlap": _own("move the attribute text off the wire"),
-    "dangling_label": _own("connect the label to a wire or pin, or remove it"),
-    "dangling_wire_end": _own("end the wire on a pin, a label or another wire"),
-    "diagonal_wire": _own("redraw the wire as straight segments"),
-    "dropped_wire": _own("remove the wire between the instance's own pins"),
-    "duplicate_parameter": _own("keep one copy of the parameter"),
-    "duplicate_wire": _own("remove the duplicate wire"),
-    "floating_pin": _own("connect the pin, or mark it as left open"),
-    "joined_at_crossing": _own("move the label off the crossing"),
-    "label_island": _own("draw a wire between the labelled stubs"),
-    "label_over_component": _own("move the label out of the part's box"),
-    "net_with_two_names": _own("give the net one label name"),
-    "pin_inside_wire": _own("end the wire on the pin, or move the part"),
-    "shared_reference": _own("give each part its own reference"),
-    "sheet_text_overlap": _own("move one of the texts"),
-    "stacked_directive": _own("move one of the directives"),
-    "subcircuit_value_slot": _own("put the subcircuit name in the part's Value"),
-    "symbol_overlap": _own("move one of the parts"),
-    "text_in_symbol_body": _own("move the text out of the part's body"),
-    "unjoined_crossing": _own("join the wires with a junction, or reroute one"),
-    "unresolved_symbol": _own("put the symbol file where the sheet's search reaches it"),
-    "wire_through_symbol": _own("reroute the wire around the part"),
+    "attribute_text_overlap": _ends(_DRAWING),
+    "dangling_label": _ends(_UNDONE),
+    "dangling_wire_end": _ends(_UNDONE),
+    "diagonal_wire": _ends(_INTENT),
+    "dropped_wire": _ends(_INTENT),
+    "duplicate_parameter": _ends(_INTENT),
+    "duplicate_wire": _remedy("duplicate_wire"),
+    "floating_pin": _ends(_UNDONE),
+    "joined_at_crossing": _ends(_INTENT),
+    "label_island": _ends(_INTENT),
+    "label_over_component": _ends(_DRAWING),
+    "net_with_two_names": _ends(_INTENT),
+    "pin_inside_wire": _ends(_INTENT),
+    "shared_reference": _remedy("shared_reference"),
+    "sheet_text_overlap": _ends(_DRAWING),
+    "stacked_directive": _ends(_DRAWING),
+    "subcircuit_value_slot": _ends(_INTENT),
+    "symbol_overlap": _ends(_DRAWING),
+    "text_in_symbol_body": _ends(_DRAWING),
+    "unjoined_crossing": _ends(_INTENT),
+    "unresolved_symbol": _remedy("unresolved_symbol"),
+    "wire_through_symbol": _ends(_DRAWING),
 }
 
 #: The codes a run's failure row carries that are not error codes: the causes

@@ -487,10 +487,15 @@ def test_lib_section_ngspice_names_the_setting_that_fixes_it(tmp_path, monkeypat
     )
     finding = next(item for item in findings if item["rule_id"] == "lib-section-ngspice")
 
-    reason = finding["evidence"]["reason"]
-    assert '[simulator] ngbehavior = "hsa"' in reason
-    assert "LTSPICE_MCP_NGBEHAVIOR=hsa" in reason
-    assert "restart" in reason
+    # The cause is the mode's, in the finding; the setting is the rule's
+    # remedy, said once in a reply's hint.
+    assert finding["evidence"]["reason"].startswith("this compatibility mode ")
+    remedy = RULES_BY_ID["lib-section-ngspice"].remedy
+    assert remedy is not None
+    assert remedy not in finding["evidence"]["reason"]
+    assert '[simulator] ngbehavior = "hsa"' in remedy
+    assert "LTSPICE_MCP_NGBEHAVIOR=hsa" in remedy
+    assert "restart" in remedy
 
 
 #: Probe spellings, with what each reader of a probe makes of them: the names
@@ -591,9 +596,11 @@ def test_temp_as_param_blocks_and_names_the_directives_that_work(tmp_path: Path)
 
     assert RULES_BY_ID["temp-as-param"].disposition == "blocking"
     assert finding["severity"] == "error"
-    reason = finding["evidence"]["reason"]
+    assert "reason" not in finding["evidence"]
+    remedy = RULES_BY_ID["temp-as-param"].remedy
+    assert remedy is not None
     for directive in (".temp", ".step temp", ".options temp"):
-        assert directive in reason
+        assert directive in remedy
 
 
 def test_step_ngspice_says_what_to_use_instead(tmp_path: Path):
@@ -610,7 +617,8 @@ def test_step_ngspice_says_what_to_use_instead(tmp_path: Path):
     finding = next(item for item in findings if item["rule_id"] == "step-ngspice")
 
     assert finding["severity"] == "warning"
-    assert "variations" in finding["evidence"]["reason"]
+    assert "reason" not in finding["evidence"]
+    assert "variations" in (RULES_BY_ID["step-ngspice"].remedy or "")
 
 
 def test_step_ngspice_is_quiet_on_ltspice(tmp_path: Path):
@@ -886,9 +894,10 @@ class TestMeasTrigDegrees:
             ("ph", ["atan2", "cos", "atan"]),
         ]
         assert {f["severity"] for f in findings} == {"error"}
-        reason = findings[0]["evidence"]["reason"]
-        assert "RadianMeasure" in reason
-        assert "B source" in reason
+        assert all("reason" not in f["evidence"] for f in findings)
+        remedy = RULES_BY_ID["meas-trig-degrees"].remedy or ""
+        assert "RadianMeasure" in remedy
+        assert "B source" in remedy
 
     @pytest.mark.parametrize(
         "card",
@@ -1089,13 +1098,15 @@ def test_rule_metadata_is_limited_to_fields_something_reads():
     absent when it names an execution stage: ``lint_deck`` runs every rule of
     the deck's family unconditionally, so a rule declaring a later stage would
     run at preflight anyway. Add such a field together with the code that
-    honours it.
+    honours it. ``remedy`` is what a reply's hint says once for the rule's
+    findings (``pointers.remedies``).
     """
     assert {field.name for field in dataclasses.fields(LintRule)} == {
         "rule_id",
         "disposition",
         "check",
         "family",
+        "remedy",
     }
 
 

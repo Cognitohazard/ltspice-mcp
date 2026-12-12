@@ -82,7 +82,7 @@ from ltspice_mcp.lib.spice_validator import (
 Disposition = Literal["blocking", "warning", "observation"]
 LintFinding = dict[str, Any]
 
-linter_version = "15"
+linter_version = "16"
 
 # A capital M straight after a number is milli unless the letters after it
 # make it Meg or mil. Other letters do not: LTspice reads 1MHz as a millihertz.
@@ -108,6 +108,10 @@ class LintRule:
     disposition: Disposition
     check: RuleCheck
     family: str | None = None
+    #: What to do about any finding of the rule, the same text for every one,
+    #: said once in a reply's hint (``pointers.remedies``) and in no finding;
+    #: None where what to do depends on the finding.
+    remedy: str | None = None
 
 
 class _LintFile(NamedTuple):
@@ -541,13 +545,6 @@ def _save_pattern_unrecorded(
                 "unchecked_signals": unsaved.unchecked,
                 "patterns": unsaved.patterns,
                 "directive": unsaved.card.body,
-                "reason": (
-                    "A .save names signals by a pattern, or a name whose reading is not "
-                    "established (save-meas-spelling-unestablished), and which signals "
-                    "it saves is not known, so these were not checked. Name them in "
-                    "the .save, spelled as the run's simulator stores them, to have "
-                    "them checked."
-                ),
             },
         )
         for unsaved in _unsaved(context)
@@ -624,8 +621,7 @@ def _meas_subckt_node_unsaved_ltspice(
                     "reason": (
                         "LTspice keeps a node inside a subcircuit only when its 'Save "
                         "subcircuit node voltages' setting is on, which is off by default "
-                        "on LTspice 26 and XVII, and the measurement fails without it. "
-                        f"Name it in a .save ({entry.text.strip()}) to have it kept."
+                        "on LTspice 26 and XVII, and the measurement fails without it."
                     ),
                 },
             )
@@ -645,13 +641,6 @@ def _meas_ngspice_batch(
             subject=card.name or ".meas",
             evidence={
                 "directive": card.body,
-                "reason": (
-                    "ngspice batch mode with a raw output skips top-level .meas: "
-                    "the deck runs but this measurement is not evaluated, and "
-                    "reading the run relays ngspice's notice of the skip. Measure "
-                    "the waveform with analyze_results (signal_stats or value), or "
-                    "inside a .control block."
-                ),
             },
         )
         for card in context.cards
@@ -715,7 +704,6 @@ def _meas_trig_degrees(
             evidence={
                 "functions": functions,
                 "directive": card.body,
-                "reason": MEAS_ANGLE_REASON,
             },
         )
         for card, functions in meas_angle_sites(context.cards)
@@ -738,13 +726,6 @@ def _step_ngspice(
                 subject=".step",
                 evidence={
                     "directive": card.body,
-                    "reason": (
-                        "ngspice has no .step: in batch mode it ignores the line, so "
-                        "the deck runs once at the base value and reports no error — "
-                        "the sweep never happens. Run the sweep as run_experiments "
-                        "variations (one deck per value) instead, or set the parameter "
-                        "to a fixed value."
-                    ),
                 },
             )
         )
@@ -793,12 +774,7 @@ def _lib_section_ngspice(
                 evidence={
                     "directive": card.body,
                     "ngbehavior": mode,
-                    "reason": (
-                        f"this compatibility mode {cause}. Set [simulator] "
-                        'ngbehavior = "hsa" in the server config (or '
-                        "LTSPICE_MCP_NGBEHAVIOR=hsa) and restart the server; ngspice "
-                        "then loads the section."
-                    ),
+                    "reason": f"this compatibility mode {cause}.",
                 },
             )
         )
@@ -830,11 +806,6 @@ def _analysis_count_ltspice(
             subject=directive_head(second),
             evidence={
                 "directives": [card.body for _, card in analyses],
-                "reason": (
-                    "LTspice runs one analysis per deck (.op may sit beside it) and "
-                    "refuses a deck with more. Keep one, and run the others as "
-                    "separate circuits or a variation."
-                ),
             },
         )
     ]
@@ -1303,10 +1274,7 @@ def _include_relative(
                 rule,
                 line=reference.card.line_start,
                 subject=reference.raw_path,
-                evidence={
-                    "directive": reference.card.body,
-                    "reason": "relative references depend on deck placement",
-                },
+                evidence={"directive": reference.card.body},
             )
         )
     return findings
@@ -1329,10 +1297,7 @@ def _suffix_mega_milli(
                 rule,
                 line=card.line_start,
                 subject=matches[0],
-                evidence={
-                    "tokens": matches,
-                    "reason": "SPICE interprets M as milli; mega is written Meg",
-                },
+                evidence={"tokens": matches},
             )
         )
     return findings
@@ -1361,14 +1326,6 @@ def _temp_as_param(
                 subject="TEMP",
                 evidence={
                     "directive": card.body,
-                    "reason": (
-                        "temperature is a simulator axis, not a parameter: a .param "
-                        "named TEMP is never read as the simulation temperature, so "
-                        "every point of a temperature sweep solves at the same "
-                        "temperature and the rows come back identical. Set it with "
-                        "'.temp <value ...>', '.step temp <list>', or "
-                        "'.options temp=<value>' instead."
-                    ),
                 },
             )
         )
@@ -1682,13 +1639,6 @@ def _byte_85_ltspice(context: _LintContext, rule: LintRule) -> list[LintFinding]
                     evidence={
                         "line": line.strip(),
                         "read_as_cards": cards,
-                        "reason": (
-                            "byte 0x85, shown here as an ellipsis, ends the line for "
-                            "LTspice 24 and later, which read an 8-bit file as Latin-1, "
-                            "where it is the next-line control. What follows it is read "
-                            "as a card of its own; LTspice XVII reads one line. Remove "
-                            "the byte, or save the file as UTF-8."
-                        ),
                     },
                 )
             )
@@ -1809,21 +1759,63 @@ RULES: tuple[LintRule, ...] = (
         "warning",
         _meas_subckt_node_unsaved_ltspice,
         family="ltspice",
+        remedy="Name the node in a .save to have it kept.",
     ),
     # A warning: the run goes on, under names ngspice changed (measured).
     LintRule("node-non-ascii-ngspice", "warning", _node_non_ascii_ngspice, family="ngspice"),
-    LintRule("save-pattern-unrecorded", "warning", _save_pattern_unrecorded),
+    LintRule(
+        "save-pattern-unrecorded",
+        "warning",
+        _save_pattern_unrecorded,
+        remedy=(
+            "A .save names signals by a pattern, or a name whose reading is not "
+            "established (save-meas-spelling-unestablished), and which signals "
+            "it saves is not known, so the measurements that read them were "
+            "not checked. Name the signals in the .save, spelled as the run's "
+            "simulator stores them, to have them checked."
+        ),
+    ),
     # A warning, not blocking: ngspice runs the deck and skips only the
     # top-level .meas, and reading the run relays ngspice's own notice of the
     # skip. Refusing the deck would cost the caller the rest of the run.
-    LintRule("meas-ngspice-batch", "warning", _meas_ngspice_batch, family="ngspice"),
+    LintRule(
+        "meas-ngspice-batch",
+        "warning",
+        _meas_ngspice_batch,
+        family="ngspice",
+        remedy=(
+            "ngspice batch mode with a raw output skips top-level .meas: "
+            "the deck runs but such a measurement is not evaluated, and "
+            "reading the run relays ngspice's notice of the skip. Measure "
+            "the waveform with analyze_results (signal_stats or value), or "
+            "inside a .control block."
+        ),
+    ),
     # Blocking: on both builds' defaults a .meas that calls a trig function
     # runs cleanly and reads its angle in degrees, where the same expression
     # in a B source is in radians, and a user setting outside the deck can
     # change that unit. The number that comes back is wrong without any sign
     # in the log, which a warning under the default lint mode does not stop.
-    LintRule("meas-trig-degrees", "blocking", _meas_trig_degrees, family="ltspice"),
-    LintRule("lib-section-ngspice", "blocking", _lib_section_ngspice, family="ngspice"),
+    LintRule(
+        "meas-trig-degrees",
+        "blocking",
+        _meas_trig_degrees,
+        family="ltspice",
+        remedy=MEAS_ANGLE_REASON,
+    ),
+    # The cause, which depends on the mode, is each finding's; what to do is
+    # the rule's.
+    LintRule(
+        "lib-section-ngspice",
+        "blocking",
+        _lib_section_ngspice,
+        family="ngspice",
+        remedy=(
+            'Set [simulator] ngbehavior = "hsa" in the server config (or '
+            "LTSPICE_MCP_NGBEHAVIOR=hsa) and restart the server; ngspice "
+            "then loads the section."
+        ),
+    ),
     # Blocking: native and hsa ngspice stop on a .lib that names no section,
     # and a mode that reads .lib as an include drops every card of a file
     # that declares sections. ngspice-42 then runs on without them, a wrong
@@ -1837,7 +1829,17 @@ RULES: tuple[LintRule, ...] = (
     ),
     # Blocking: LTspice refuses each of these decks before it runs, or, on XVII
     # for a .meas function or name, fails the measurement the caller asked for.
-    LintRule("analysis-count-ltspice", "blocking", _analysis_count_ltspice, family="ltspice"),
+    LintRule(
+        "analysis-count-ltspice",
+        "blocking",
+        _analysis_count_ltspice,
+        family="ltspice",
+        remedy=(
+            "LTspice runs one analysis per deck (.op may sit beside it) and "
+            "refuses a deck with more. Keep one, and run the others as "
+            "separate circuits or a variation."
+        ),
+    ),
     LintRule("meas-function-ltspice", "blocking", _meas_function_ltspice, family="ltspice"),
     LintRule("meas-name-ltspice", "blocking", _meas_name_ltspice, family="ltspice"),
     LintRule("meas-unclosed-paren-ltspice", "blocking", _unreadable_card, family="ltspice"),
@@ -1848,7 +1850,19 @@ RULES: tuple[LintRule, ...] = (
     # A warning, not blocking: LTspice 24 and later run another circuit than
     # the one the server reads, XVII the same one, and which build will run
     # the deck is not always known here.
-    LintRule("byte-85-ltspice", "warning", _byte_85_ltspice, family="ltspice"),
+    LintRule(
+        "byte-85-ltspice",
+        "warning",
+        _byte_85_ltspice,
+        family="ltspice",
+        remedy=(
+            "byte 0x85, shown as an ellipsis in a finding, ends the line for "
+            "LTspice 24 and later, which read an 8-bit file as Latin-1, "
+            "where it is the next-line control. What follows it is read "
+            "as a card of its own; LTspice XVII reads one line. Remove "
+            "the byte, or save the file as UTF-8."
+        ),
+    ),
     # A warning: LTspice 26 refuses the card and says so in its log, while
     # XVII runs it under a name the server does not spell the same way.
     LintRule("node-control-byte-ltspice", "warning", _node_control_byte_ltspice, family="ltspice"),
@@ -1865,14 +1879,51 @@ RULES: tuple[LintRule, ...] = (
     # A warning, not blocking: the run still answers a real question at the base
     # value. What matters is that the caller learns the sweep did not happen,
     # since ngspice itself says nothing.
-    LintRule("step-ngspice", "warning", _step_ngspice, family="ngspice"),
-    LintRule("include-relative", "warning", _include_relative),
-    LintRule("suffix-mega-milli", "warning", _suffix_mega_milli),
+    LintRule(
+        "step-ngspice",
+        "warning",
+        _step_ngspice,
+        family="ngspice",
+        remedy=(
+            "ngspice has no .step: in batch mode it ignores the line, so "
+            "the deck runs once at the base value and reports no error — "
+            "the sweep never happens. Run the sweep as run_experiments "
+            "variations (one deck per value) instead, or set the parameter "
+            "to a fixed value."
+        ),
+    ),
+    LintRule(
+        "include-relative",
+        "warning",
+        _include_relative,
+        remedy=(
+            "Give the include an absolute path: relative references depend "
+            "on deck placement."
+        ),
+    ),
+    LintRule(
+        "suffix-mega-milli",
+        "warning",
+        _suffix_mega_milli,
+        remedy="SPICE interprets M as milli; write mega as Meg.",
+    ),
     # Blocking, not a warning: a .param TEMP does not set temperature, so the
     # deck simulates cleanly and returns one temperature's answers labelled as
     # several. That silent-wrong-answer class is what this linter exists to
     # stop, and a warning under the default lint mode does not stop it.
-    LintRule("temp-as-param", "blocking", _temp_as_param),
+    LintRule(
+        "temp-as-param",
+        "blocking",
+        _temp_as_param,
+        remedy=(
+            "temperature is a simulator axis, not a parameter: a .param "
+            "named TEMP is never read as the simulation temperature, so "
+            "every point of a temperature sweep solves at the same "
+            "temperature and the rows come back identical. Set it with "
+            "'.temp <value ...>', '.step temp <list>', or "
+            "'.options temp=<value>' instead."
+        ),
+    ),
     # A warning: the deck runs, but a parameter given twice is read one way or
     # the other, and which is not recorded here.
     LintRule("duplicate-param", "warning", _duplicate_param),

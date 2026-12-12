@@ -126,6 +126,20 @@ def _spy_on_staging(
 # ---------------------------------------------------------------------------
 
 
+#: The two edits of the race, each with a value no other test sets, so the
+#: record keys them for these tests alone.
+_RACED_EDITS = (("R1", "2.7k"), ("C1", "2.2u"))
+
+
+def _edit_on(asc_file: Path, sha: str, reference: str, value: str) -> dict[str, Any]:
+    return {
+        "path": str(asc_file),
+        "expected_sha256": sha,
+        "ops": [{"op": "set_component_value", "reference": reference, "value": value}],
+    }
+
+
+@pytest.mark.edit_reply_race
 async def test_simultaneous_edits_on_one_sha_commit_exactly_one(
     asc_state: SessionState, asc_file: Path
 ):
@@ -139,24 +153,10 @@ async def test_simultaneous_edits_on_one_sha_commit_exactly_one(
     before = _sha(asc_file)
 
     first, second = await asyncio.gather(
-        _call(
-            asc_state,
-            "edit_schematic",
-            {
-                "path": str(asc_file),
-                "expected_sha256": before,
-                "ops": [{"op": "set_component_value", "reference": "R1", "value": "2k"}],
-            },
-        ),
-        _call(
-            asc_state,
-            "edit_schematic",
-            {
-                "path": str(asc_file),
-                "expected_sha256": before,
-                "ops": [{"op": "set_component_value", "reference": "C1", "value": "2u"}],
-            },
-        ),
+        *(
+            _call(asc_state, "edit_schematic", _edit_on(asc_file, before, *edit))
+            for edit in _RACED_EDITS
+        )
     )
 
     committed = [d for d in (first, second) if d["commit_state"] == "committed"]
@@ -178,7 +178,26 @@ async def test_simultaneous_edits_on_one_sha_commit_exactly_one(
 
     # Exactly one batch is on disk: no interleaving of the two whole-file writes.
     values = _component_values(asc_file)
-    assert ("2k" in values) ^ ("2u" in values), f"both edits landed on the sheet: {values}"
+    assert ("2.7k" in values) ^ ("2.2u" in values), f"both edits landed on the sheet: {values}"
+
+
+@pytest.mark.edit_reply_race
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)], ids=["R1 first", "C1 first"])
+async def test_the_first_edit_on_one_sha_commits_and_the_second_is_refused(
+    asc_state: SessionState, asc_file: Path, order: tuple[int, int]
+):
+    """The race's two edits one after the other, in each order: the first
+    commits and the second, quoting the same digest, is refused. These give
+    the record each answer the race can give."""
+    before = _sha(asc_file)
+    first, second = [
+        await _call(asc_state, "edit_schematic", _edit_on(asc_file, before, *_RACED_EDITS[i]))
+        for i in order
+    ]
+    assert first["commit_state"] == "committed"
+    assert second["commit_state"] != "committed"
+    assert second["error"]["code"] == "revision_conflict"
+    assert second["sha256"] == first["sha256"] == _sha(asc_file)
 
 
 # ---------------------------------------------------------------------------
