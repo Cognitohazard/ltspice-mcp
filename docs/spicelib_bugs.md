@@ -5215,3 +5215,99 @@ Downstream: the tests that write AC raw files with `RawWrite` pass
 `fastacces=False`: `tests/test_plot_look.py` (`_write_ac`), which
 `tests/test_plot_two_sources.py` also uses. Once the upstream fix is released,
 they can drop the argument.
+
+## Bug 50 — An ngspice found on PATH is recorded by its bare name (limitation)
+
+**Status:** known limitation; draft for an upstream issue. The ngspice
+behaviour is read from the ngspice-47 source.
+**Affected version:** spicelib 1.5.1 (`spicelib/simulators/ngspice_simulator.py`
+and `spicelib/simulators/xyce_simulator.py`, the class body that fills
+`spice_exe`).
+**Our workaround:** `src/ltspice_mcp/lib/simulator.py`, `_launched_by_path`,
+which `detect_simulators` applies to each class it detects: a class whose
+`spice_exe` ends in a bare name is replaced by a subclass bound
+(`bind_named_executable`, so spicelib's class is not written on; see Bug 18)
+to the file `shutil.which` finds for that name. Pinned by
+`tests/test_simulator_launched_by_full_path.py::test_a_simulator_found_on_path_is_started_by_its_full_path`
+and, on Windows,
+`tests/test_staged_data_files.py::test_ngspice_started_from_any_folder_reads_its_code_models`.
+
+### Summary
+
+When none of the absolute paths `NGspiceSimulator` lists exists, it falls back
+to the name `ngspice` and, when `shutil.which` finds it, keeps the bare name:
+`spice_exe == ["ngspice"]`. Every run then starts `ngspice` by that name.
+`XyceSimulator` does the same with `xyce`.
+
+ngspice on Windows finds its start-up file `spinit` relative to the name it
+was started by. In ngspice-47, `src/misc/ivars.c` sets `Spice_Lib_Dir` to
+`ngdirname(argv[0]) + "/../share/ngspice"` on Windows builds (unless
+`SPICE_LIB_DIR` is set), and `Lib_Path` to `Spice_Lib_Dir/scripts` (unless
+`SPICE_SCRIPTS` is set); `ngdirname` (`src/misc/util.c`) gives `"."` for a
+name with no separator; `src/frontend/cpitf.c` opens `Lib_Path/spinit`, then
+`./spinit`. The console build has a plain `main`, so `argv[0]` is the first
+word of the command line, and a process started by the bare name looks for
+`spinit` under the parent of its working folder. Without `spinit`, ngspice
+loads none of its XSPICE code models and does not set `filetype=ascii`.
+
+### Affected code
+
+```python
+# spicelib/simulators/ngspice_simulator.py, NGspiceSimulator class body
+for exe in _spice_exe_paths:
+    ...
+    if os.path.exists(exe):
+        spice_exe = [exe]
+        break
+    else:
+        # check if file in path
+        if shutil.which(exe):
+            spice_exe = [exe]
+            break
+```
+
+### Reproduction
+
+On Windows, with the official ngspice build unpacked anywhere but the paths
+spicelib lists, and its `bin` folder on `PATH`:
+
+```python
+import os, tempfile
+from pathlib import Path
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+
+print(NGspiceSimulator.spice_exe)  # ['ngspice']
+folder = Path(tempfile.mkdtemp())
+(folder / "gain.cir").write_text(
+    "* gain\nV1 1 0 1\nA1 1 2 amp\n.model amp gain(gain=2)\nR1 2 0 1k\n"
+    ".control\nop\nprint v(2)\n.endc\n.end\n"
+)
+os.chdir(folder)
+NGspiceSimulator.run(folder / "gain.cir")
+# The log reports that ngspice cannot find spinit, and the gain model is unknown.
+```
+
+### Impact
+
+Whether a deck with an XSPICE model (`filesource`, `gain` and the others)
+runs, and whether raw files are written as text, depends on the folder the
+calling program happens to work in. A run reports an unknown model, or writes
+a binary raw file, though the same deck runs from another folder.
+
+### Proposed fix
+
+Keep the file `shutil.which` found, not the name it was given:
+
+```python
+found = shutil.which(exe)
+if found:
+    spice_exe = [found]
+    break
+```
+
+### Suggested upstream test
+
+Put an executable file named `ngspice` (`ngspice.exe` on Windows) in a
+temporary folder, make that folder the only entry of `PATH`, reload
+`spicelib.simulators.ngspice_simulator`, and assert that
+`NGspiceSimulator.spice_exe[-1]` is an absolute path naming that file.

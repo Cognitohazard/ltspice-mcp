@@ -297,7 +297,8 @@ def simulator_selector(
     simulator: type | None, offered: Mapping[str, type] | None = None
 ) -> str | None:
     """The selector a run names ``simulator`` by in ``execution.simulator``:
-    ``family:name`` for a class bound to a named executable, else the key the
+    the selector a class bound to an executable declares (``family:name`` for
+    a named executable, the family for a detected one), else the key the
     session holds it under in ``offered`` (``SessionState.offered_simulators``),
     else its family. None for a class outside all of them.
 
@@ -326,7 +327,9 @@ def bind_named_executable(base: type, selector: str, exe_path: Path) -> type:
     keeps ``base.__name__``, which records, the raw dialect and the linter key
     on; a job's ``simulator_executable`` is what tells two builds apart. The
     selector it is bound to is declared on it (:data:`SELECTOR_ATTRIBUTE`),
-    which :func:`simulator_selector` reads.
+    which :func:`simulator_selector` reads. ``detect_simulators`` binds a
+    family's own class the same way, under the family as its selector, when
+    spicelib holds it by a bare name.
     """
     cls = type(
         base.__name__,
@@ -738,7 +741,7 @@ def detect_simulators(
         try:
             if cls.is_available():
                 logger.info(f"Detected simulator: {name}")
-                available[name] = cls
+                available[name] = _launched_by_path(name, cls)
             else:
                 logger.debug(f"Simulator not available: {name}")
         except Exception as e:
@@ -751,6 +754,30 @@ def detect_simulators(
         logger.info(f"Total simulators detected: {len(available)}")
 
     return available
+
+
+def _launched_by_path(family: str, cls: type) -> type:
+    """``cls``, or a subclass bound to the file its bare command name finds on
+    ``PATH``, so a run starts the simulator by its full path.
+
+    spicelib keeps a simulator it found only on ``PATH`` (ngspice, Xyce) as the
+    bare name (``docs/spicelib_bugs.md``, Bug 50). ngspice on Windows finds its
+    ``spinit``, which loads its code models and sets ``filetype=ascii``,
+    relative to the folder of the name it was started by, so a bare name
+    makes that depend on the server's working folder. The file is the one
+    ``executable_path`` names for the class, which is what a run records; a
+    name ``PATH`` does not find leaves the class as spicelib holds it.
+    LTspice and QSPICE are always held by an absolute path.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    command = getattr(cls, "spice_exe", None) or []
+    if not command or Path(str(command[-1])).is_absolute():
+        return cls
+    found = executable_path(cls)
+    if found is None or not Path(found).is_absolute():
+        return cls
+    return bind_named_executable(cls, family, Path(found))
 
 
 def install_hint() -> str:

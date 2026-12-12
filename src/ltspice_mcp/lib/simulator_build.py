@@ -349,7 +349,9 @@ def executable_path(simulator_class: type | None) -> str | None:
     simulator: ``["wine", ".../LTspice.exe"]`` under Wine, a single element
     everywhere else (``Simulator.create_from`` requires the executable last). A
     bare command name, which is how spicelib records an ngspice it found on
-    ``PATH``, is resolved through ``PATH`` the way the launch resolves it.
+    ``PATH``, is resolved through ``PATH`` the way the launch resolves it;
+    ``detect_simulators`` binds the class a session runs to the file this
+    names, so the launch and this answer name one file.
     """
     command = getattr(simulator_class, "spice_exe", None) or []
     if not command:

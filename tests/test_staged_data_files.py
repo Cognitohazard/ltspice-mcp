@@ -20,6 +20,7 @@ import dataclasses
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -526,20 +527,87 @@ async def test_every_ngspice_case_reads_the_data_file_beside_the_deck(
 
     receipt = await terminal_experiment(ngspice_state, payload)
 
-    assert receipt["status"] == "completed", receipt
+    _assert_completed(receipt)
     levels = await _levels(ngspice_state, receipt["job_id"])
     assert len(levels) == receipt["completeness"]["expanded"]
     assert levels == pytest.approx([BESIDE_THE_DECK] * len(levels))
+
+
+def _assert_completed(receipt: dict) -> None:
+    """The receipt ended ``completed``; otherwise the failures it names, each
+    with the exit code and the end of ngspice's log."""
+    assert receipt["status"] == "completed", receipt.get("failures", receipt)
+
+
+def _api_levels(api: Api, job_id: str) -> list[float]:
+    """``_levels`` through the Python API."""
+    data = api.analyze_results(
+        sources=[{"job_id": job_id, "runs": "all", "label": "dut"}],
+        recipes=[{"key": "va", "metric": "value", "expr": "v(a)", "at": "0.5"}],
+    )
+    return [row["value"]["value"] for row in data["results"]["va"]["values"]]
+
+
+def _started_elsewhere(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The bench, with the process working in a temporary folder that has no
+    ngspice tree around it."""
+    if sys.platform != "win32":
+        pytest.skip("ngspice looks for its spinit from the name it was started by on Windows only")
+    deck_path = _bench(work_dir)
+    started_in = work_dir / "started here"
+    started_in.mkdir()
+    monkeypatch.chdir(started_in)
+    return deck_path
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_ngspice_started_from_any_folder_reads_its_code_models(
+    ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """ngspice on Windows looks for its ``spinit``, which loads the code
+    models a ``filesource`` needs, relative to the folder of the name it was
+    started by. Started by its full path, it finds it whatever folder the
+    server works in."""
+    deck_path = _started_elsewhere(work_dir, monkeypatch)
+
+    receipt = await terminal_experiment(
+        ngspice_state,
+        {
+            "request_id": "ng-started-elsewhere",
+            "circuits": [{"path": str(deck_path), "id": "dut"}],
+            "execution": {"wait_s": 90, "simulator": "ngspice"},
+        },
+    )
+
+    _assert_completed(receipt)
+    assert await _levels(ngspice_state, receipt["job_id"]) == pytest.approx([BESIDE_THE_DECK])
+
+
+@needs_ngspice
+def test_ngspice_started_from_any_folder_through_the_api_reads_its_code_models(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``test_ngspice_started_from_any_folder_reads_its_code_models`` through
+    the Python API."""
+    deck_path = _started_elsewhere(work_dir, monkeypatch)
+
+    with Api(
+        working_dir=work_dir, simulator="ngspice", allowed_paths=[work_dir], max_parallel_sims=1
+    ) as api:
+        receipt = api.run_experiments(
+            request_id="ng-started-elsewhere-api",
+            circuits=[{"path": str(deck_path), "id": "dut"}],
+        )
+        _assert_completed(receipt)
+        assert _api_levels(api, receipt["job_id"]) == pytest.approx([BESIDE_THE_DECK])
 
 
 @needs_ngspice
 def test_a_detached_ngspice_job_hands_ngspice_the_staged_copy(work_dir: Path):
     """The detached owner stages the deck in a process of its own; the deck it
     hands ngspice names the staged copy of the data file, which holds the
-    source's bytes. That ngspice reads the copy at run time is shown by the
-    runs in this process (``test_every_ngspice_case_reads_the_data_file_beside_the_deck``):
-    on the Windows runner the detached owner's ngspice finds no ``spinit``, so
-    it loads no code models and no ``filesource`` runs there at all."""
+    source's bytes, and the run reads the level the copy holds."""
     deck_path = _bench(work_dir)
     with Api(
         working_dir=work_dir, simulator="ngspice", allowed_paths=[work_dir], max_parallel_sims=1
@@ -551,7 +619,9 @@ def test_a_detached_ngspice_job_hands_ngspice_the_staged_copy(work_dir: Path):
             circuits=[{"path": str(deck_path), "id": "dut"}],
         )
         final = api.wait(receipt["job_id"], timeout=120)
-    assert not final.get("timed_out"), final
+        assert not final.get("timed_out"), final
+        _assert_completed(final)
+        assert _api_levels(api, receipt["job_id"]) == pytest.approx([BESIDE_THE_DECK])
     (handed,) = (work_dir / ".ltspice-mcp" / "runs").rglob(f"{receipt['job_id']}_case_*.cir")
     (reference,) = scan_data_references(lex_deck(handed.read_text()).cards, "ngspice")
     copy = Path(reference.raw_path)
