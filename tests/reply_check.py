@@ -20,7 +20,7 @@ from types import ModuleType
 import jsonschema
 import pytest
 
-from ltspice_mcp.errors import LTSpiceMCPError
+from ltspice_mcp.errors import LTSpiceMCPError, reply_error_code
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
 from tests.call_check import calls_named, calls_refused
 
@@ -773,6 +773,31 @@ def registered_contract(tool: str) -> tuple[str, typing.Any]:
     return tool, jsonschema.Draft202012Validator(schema)
 
 
+#: The six operations that share the response envelope: a reply of one of
+#: them is a refusal exactly when it carries a call-level error code.
+ENVELOPED_OPERATIONS = frozenset(
+    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
+)
+
+
+def hold_refusal_to_its_code(tool: str, refused: bool, reply: typing.Any, *, door: str) -> None:
+    """A reply of the six operations is a refusal (``isError`` at the tool
+    call, a raised ``ApiCallError`` in the Python API) when, and only when, it
+    carries a call-level error code (``errors.reply_error_code``)."""
+    if tool not in ENVELOPED_OPERATIONS:
+        return
+    code = reply_error_code(reply) if isinstance(reply, typing.Mapping) else None
+    if refused != (code is not None):
+        _violation(
+            f"{tool} ({door}): "
+            + (
+                f"refused with no error code: {reply!r:.300}"
+                if refused
+                else f"answered, yet carries the error code {code!r}"
+            )
+        )
+
+
 def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None:
     """Hold one result or error payload of the Python API to the rules, as
     the plain JSON a script reads (a ``SentResult`` answers a field it left
@@ -806,6 +831,8 @@ def _check_the_api_exit() -> Iterator[None]:
             result = original_run(self, as_sent, args, kwargs)
         except ApiCallError as exc:
             _check_api_reply(self.__name__, exc.payload)
+            if not _stand_in:
+                hold_refusal_to_its_code(self.__name__, True, exc.payload, door="api")
             raise
         except (LTSpiceMCPError, ApiValidationError) as exc:
             if not _stand_in:
@@ -819,6 +846,8 @@ def _check_the_api_exit() -> Iterator[None]:
                 )
             raise
         _check_api_reply(self.__name__, result)
+        if not _stand_in:
+            hold_refusal_to_its_code(self.__name__, False, result, door="api")
         return result
 
     @functools.wraps(original_wait)
@@ -888,6 +917,7 @@ def check_mcp_reply(name: str, result: typing.Any, *, door: str) -> None:
         contract=_tool_error_contract() if raised else registered_contract(tool),
     )
     _hold_text_to_the_data(tool, result)
+    hold_refusal_to_its_code(tool, bool(result.is_error), sc, door=door)
 
 
 @pytest.fixture(scope="session", autouse=True)
