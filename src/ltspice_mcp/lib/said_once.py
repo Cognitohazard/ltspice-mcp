@@ -1,16 +1,16 @@
 """Standing notes and pointers, said in full once per session and short after.
 
 A standing note describes a job or the request that made it and reads the same
-on every reply about that job: a micro sign folded at staging, a run whose
-ngspice mode could not be checked, results left in the job folder, a build
-other than the circuit's last job's, the request's lint findings, and its
-source block. A pointer (``lib/pointers.py``) is a sentence of a reply's hint
-that points the caller on; one of job or session scope reads the same on every
-reply of its scope. A caller that waits on a job sees each one on every reply,
-so after the first time a note is sent as its code and how many replies
-carried it before (``said_before``), and a pointer in its short form or not at
-all; the first reply of the session that shortens anything says so once
-(the ``notes_said_before`` pointer).
+on every reply about that job: each observation of the job's answer, each row
+of what its circuit checks did not read (``circuit_checks.not_checked``), each
+failure's recovery hint, the request's lint findings, and its source block. A
+pointer (``lib/pointers.py``) is a sentence of a reply's hint that points the
+caller on; one of job or session scope reads the same on every reply of its
+scope. A caller that waits on a job sees each one on every reply, so after the
+first time a note is sent as its code and how many replies carried it before
+(``said_before``, or ``hint_said_before`` in place of a failure's hint), and a
+pointer in its short form or not at all; the first reply of the session that
+shortens anything says so once (the ``notes_said_before`` pointer).
 
 One table says which deliveries shorten (:data:`SHORTENS`):
 ``jobs(action="status")`` always sends every note in full, which is how a
@@ -26,15 +26,17 @@ and a digest of its text, and needs no caller identity. A note whose text
 changed is a new note and is sent in full. The memory is bounded and never
 written to disk, so a new session starts with nothing remembered.
 
-Never shortened, because they are about this reply's outcome: failures, run
-rows and their diagnostics and measurement fields, progress, and every
-observation whose code is not in :data:`STANDING_CODES`.
+Never shortened, because they are about this reply's outcome or a short form
+could not tell them apart: failures (their code, message and case ids), run
+rows and their diagnostics and measurement fields, progress, every observation
+whose kind is in :data:`NOT_NOTES_KINDS`, and an observation whose code occurs
+more than once in the reply.
 """
 
 from __future__ import annotations
 
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
@@ -62,17 +64,15 @@ SHORTENS: Final[Mapping[Delivery, bool]] = {
     "check": True,
 }
 
-#: The observations that describe the job or its request and do not change
-#: between replies about it.
-STANDING_CODES: Final = frozenset(
-    {
-        "build_differs_from_last_job",
-        "micro_sign_folded",
-        "ngspice_mode_unverified",
-        "results_not_beside_sheet",
-        "value_read_otherwise",
-    }
-)
+#: The kinds of observation that are about the reply that carries them (a
+#: reply over its target says so), not about the job: never a note.
+NOT_NOTES_KINDS: Final = frozenset({"presentation"})
+
+#: The code a row of what a circuit check did not read is remembered by.
+NOT_CHECKED_CODE: Final = "not_checked"
+
+#: The code a failure's recovery hint is remembered by.
+FAILURE_HINT_CODE: Final = "failure_hint"
 
 #: The code the request's lint findings for one circuit are remembered by.
 LINT_CODE: Final = "lint"
@@ -151,19 +151,58 @@ def _pointer_key(use: PointerUse) -> _Key:
     return (use.key, use.code, digest(use.full))
 
 
+def _observation_codes(answer: Mapping[str, Any]) -> Counter[str]:
+    return Counter(
+        str(item.get("code"))
+        for item in answer.get("observations") or ()
+        if isinstance(item, dict)
+    )
+
+
+def _observation_key(job_id: str, item: Any, codes: Counter[str]) -> _Key | None:
+    """An observation as a note: not one about the reply itself, and not one
+    whose code the reply carries twice, which its short form could not tell
+    apart."""
+    if not isinstance(item, dict) or item.get("kind") in NOT_NOTES_KINDS:
+        return None
+    code = str(item.get("code"))
+    return (job_id, code, digest(item)) if codes[code] == 1 else None
+
+
+def _not_checked_key(job_id: str, entry: Any) -> _Key | None:
+    return (job_id, NOT_CHECKED_CODE, digest(entry)) if isinstance(entry, dict) else None
+
+
+def _failure_hint_key(job_id: str, failure: Any) -> _Key | None:
+    """A failure's hint as a note, by the failure's code and the hint's text:
+    a hint that changed (the sandbox guidance of a denied path) is new."""
+    if not isinstance(failure, dict) or not isinstance(failure.get("hint"), str):
+        return None
+    return (job_id, FAILURE_HINT_CODE, digest([failure.get("code"), failure["hint"]]))
+
+
+def _not_checked(answer: Mapping[str, Any]) -> list[Any]:
+    checks = answer.get("circuit_checks")
+    rows = checks.get("not_checked") if isinstance(checks, Mapping) else None
+    return rows if isinstance(rows, list) else []
+
+
 def _notes(answer: Mapping[str, Any], said: Sequence[PointerUse]) -> list[_Key]:
-    keys: list[_Key] = []
+    keys: list[_Key | None] = []
     job_id = answer.get("job_id")
     if isinstance(job_id, str):
-        for item in answer.get("observations") or ():
-            if isinstance(item, dict) and item.get("code") in STANDING_CODES:
-                keys.append((job_id, str(item["code"]), digest(item)))
+        codes = _observation_codes(answer)
+        keys.extend(
+            _observation_key(job_id, item, codes) for item in answer.get("observations") or ()
+        )
+        keys.extend(_not_checked_key(job_id, entry) for entry in _not_checked(answer))
+        keys.extend(_failure_hint_key(job_id, failure) for failure in answer.get("failures") or ())
         for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
             for entry in answer.get(field) or ():
                 if isinstance(entry, dict) and "circuit" in entry:
                     keys.append((job_id, code, digest(entry)))
     keys.extend(_pointer_key(use) for use in said)
-    return keys
+    return [key for key in keys if key is not None]
 
 
 def plan(
@@ -214,37 +253,65 @@ def apply(answer: dict[str, Any], planned: Plan | None) -> int:
     short = planned.short
     count = 0
 
-    def said(scope: str, code: str, text: Any) -> int | None:
+    def said(key: _Key | None) -> int | None:
         nonlocal count
-        before = short.get((scope, code, digest(text)))
+        before = None if key is None else short.get(key)
         if before is not None:
             count += 1
         return before
 
     job_id = answer.get("job_id")
-    observations = answer.get("observations")
-    if isinstance(observations, list) and isinstance(job_id, str):
-        kept: list[Any] = []
-        for item in observations:
-            if isinstance(item, dict) and item.get("code") in STANDING_CODES:
-                code = str(item["code"])
-                before = said(job_id, code, item)
+    if isinstance(job_id, str):
+        codes = _observation_codes(answer)
+        observations = answer.get("observations")
+        if isinstance(observations, list):
+            kept: list[Any] = []
+            for item in observations:
+                before = said(_observation_key(job_id, item, codes))
                 if before is not None:
-                    item = {"code": code, "kind": item.get("kind", ""), "said_before": before}
-            kept.append(item)
-        answer["observations"] = kept
-    for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
-        entries = answer.get(field)
-        if not isinstance(entries, list) or not isinstance(job_id, str):
-            continue
-        rendered: list[Any] = []
-        for entry in entries:
-            if isinstance(entry, dict) and "circuit" in entry:
-                before = said(job_id, code, entry)
+                    item = {
+                        "code": item["code"],
+                        "kind": item.get("kind", ""),
+                        "said_before": before,
+                    }
+                kept.append(item)
+            answer["observations"] = kept
+        rows = _not_checked(answer)
+        if rows:
+            shown: list[Any] = []
+            for entry in rows:
+                before = said(_not_checked_key(job_id, entry))
                 if before is not None:
-                    entry = {"circuit": entry["circuit"], "said_before": before}
-            rendered.append(entry)
-        answer[field] = rendered
+                    entry = {
+                        **{name: entry[name] for name in ("circuit", "check", "reason")},
+                        "said_before": before,
+                    }
+                shown.append(entry)
+            answer["circuit_checks"] = {**answer["circuit_checks"], "not_checked": shown}
+        failures = answer.get("failures")
+        if isinstance(failures, list):
+            rendered_failures: list[Any] = []
+            for failure in failures:
+                before = said(_failure_hint_key(job_id, failure))
+                if before is not None:
+                    failure = {
+                        **{name: value for name, value in failure.items() if name != "hint"},
+                        "hint_said_before": before,
+                    }
+                rendered_failures.append(failure)
+            answer["failures"] = rendered_failures
+        for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
+            entries = answer.get(field)
+            if not isinstance(entries, list):
+                continue
+            rendered: list[Any] = []
+            for entry in entries:
+                if isinstance(entry, dict) and "circuit" in entry:
+                    before = said((job_id, code, digest(entry)))
+                    if before is not None:
+                        entry = {"circuit": entry["circuit"], "said_before": before}
+                rendered.append(entry)
+            answer[field] = rendered
     hint = answer.get("hint")
     if isinstance(hint, str):
         for key, use in planned.said.items():

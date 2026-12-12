@@ -166,6 +166,7 @@ CASE_FAILURE_SCHEMA: dict[str, Any] = {
         "message": {"type": "string"},
         "evidence": {"type": "object"},
         "hint": {"type": "string"},
+        "hint_said_before": SAID_BEFORE_SCHEMA,
     },
     "required": ["case_id", "code", "message"],
 }
@@ -562,61 +563,66 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
             "type": "array",
             # One row per circuit and reason: the request bounds it.
             CUT: NEVER,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "circuit": {"type": "string"},
-                    "check": {"type": "string"},
-                    "reason": {
-                        "type": "string",
-                        "enum": [
-                            "symbol_not_found",
-                            "sheet_unreadable",
-                            "block_sheets_not_checked",
-                            "export_failed",
-                            "staging_failed",
-                            "read_as_ltspice",
-                            "subcircuit_not_read",
-                            "check_failed",
-                            "not_recorded",
-                        ],
-                    },
-                    "detail": {"type": "string"},
-                    "remedy": {
-                        "type": "string",
-                        "description": (
-                            "Only on a symbol_not_found row of a job recorded by an earlier "
-                            "version, sent as stored; the hint says the remedy now."
-                        ),
-                    },
-                    "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
-                    "symbols": {
-                        "type": "array",
-                        CUT: NEVER,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "symbol": {"type": "string"},
-                                "parts": {
-                                    "type": "array",
-                                    "items": {"type": "string"},
-                                    CUT: NEVER,
-                                },
-                                "problem": {
-                                    "type": "string",
-                                    "description": (
-                                        "What is wrong with the symbol file found; absent "
-                                        "when no file of the name was found."
-                                    ),
-                                },
-                            },
-                            "required": ["symbol", "parts"],
+            "items": said_before_or_whole(
+                {
+                    "type": "object",
+                    "properties": {
+                        "circuit": {"type": "string"},
+                        "check": {"type": "string"},
+                        "reason": {
+                            "type": "string",
+                            "enum": [
+                                "symbol_not_found",
+                                "sheet_unreadable",
+                                "block_sheets_not_checked",
+                                "export_failed",
+                                "staging_failed",
+                                "read_as_ltspice",
+                                "subcircuit_not_read",
+                                "check_failed",
+                                "not_recorded",
+                            ],
                         },
+                        "detail": {"type": "string"},
+                        "remedy": {
+                            "type": "string",
+                            "description": (
+                                "Only on a symbol_not_found row of a job recorded by an earlier "
+                                "version, sent as stored; the hint says the remedy now."
+                            ),
+                        },
+                        "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                        "symbols": {
+                            "type": "array",
+                            CUT: NEVER,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "symbol": {"type": "string"},
+                                    "parts": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        CUT: NEVER,
+                                    },
+                                    "problem": {
+                                        "type": "string",
+                                        "description": (
+                                            "What is wrong with the symbol file found; absent "
+                                            "when no file of the name was found."
+                                        ),
+                                    },
+                                },
+                                "required": ["symbol", "parts"],
+                            },
+                        },
+                        "subcircuits": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                     },
-                    "subcircuits": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                    "required": ["circuit", "check", "reason", "detail"],
                 },
-                "required": ["circuit", "check", "reason", "detail"],
-            },
+                "circuit",
+                "check",
+                "reason",
+            ),
         },
         "not_shown": {
             "type": "object",
@@ -1034,7 +1040,10 @@ class _FindingsLeftOut:
             return 0
         total = len(self.findings)
         return estimate_tokens(
-            {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
+            {
+                "not_shown": {"counts": self._counts(self.findings)},
+                "hint": self._said(total, total),
+            }
         )
 
     def _said(self, left_out: int, total: int) -> str:
@@ -1057,9 +1066,7 @@ class _FindingsLeftOut:
         left_out = entry.total - shown
         if left_out <= 0:
             return
-        reply["circuit_checks"]["not_shown"] = {
-            "counts": self._counts(self.findings[shown:])
-        }
+        reply["circuit_checks"]["not_shown"] = {"counts": self._counts(self.findings[shown:])}
         if not self.kept:
             # No record holds them, and no call reads a stored receipt: the
             # cut entry says where they are.
@@ -2137,9 +2144,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(
-    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
-) -> str:
+def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,

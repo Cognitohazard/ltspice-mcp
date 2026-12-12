@@ -468,11 +468,11 @@ sample to a file.
 
 ### Notes sent once per session
 
-A note that describes the job or your request (a micro sign read as micro, an
-ngspice mode that could not be checked, results left in the job folder, the
-request's `lint` and `source`, the route to the `measurements` recipe) is sent
-in full once per session. After that it comes back as its code with
-`said_before` in place of its text, and the hint names
+A note that describes the job or your request (each observation of a job, a
+`circuit_checks.not_checked` entry, a failure's `hint`, the request's `lint`
+and `source`, the route to the `measurements` recipe) is sent in full once per
+session. After that it comes back as its code with `said_before` (on a
+failure, `hint_said_before`) in place of its text, and the hint names
 `jobs(action="status", job_id=<job_id>)`, which always sends every note in full, as
 does repeating a `run_experiments` call with the same `request_id`.
 A lint or sheet rule's advice, the same for every finding of the rule, is

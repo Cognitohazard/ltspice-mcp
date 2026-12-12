@@ -626,15 +626,6 @@ async def test_a_receipt_over_the_default_cuts_its_analysis_with_a_cursor(
     assert any("next" in entry for entry in result["cut"].values())
 
 
-def test_a_placement_that_describes_this_calls_outcome_is_never_shortened():
-    """What a placement of results did is about the call that made it, so no
-    delivery sends it by code; the standing note of where results are is."""
-    from ltspice_mcp.lib.said_once import STANDING_CODES
-
-    assert "results_not_beside_sheet" in STANDING_CODES
-    assert not {"results_placed_beside_sheet", "results_not_placed"} & STANDING_CODES
-
-
 @pytest.mark.asyncio
 async def test_a_receipt_over_its_target_names_every_list_cut_by_its_pointer(
     state_with_sim: SessionState, grid_deck: Path
