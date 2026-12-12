@@ -95,6 +95,36 @@ def worker_of(reply: dict) -> psutil.Process:
     return worker
 
 
+def _start_timeout_when_written(monkeypatch: pytest.MonkeyPatch, started: Path) -> None:
+    """Start the snippet's timeout once the snippet wrote ``started``, so the
+    interrupt lands inside it however late the worker starts it."""
+    snippet_started = written(started, str.strip)
+    start_when(
+        monkeypatch,
+        CodeWorker,
+        "_await_reply",
+        lambda *_: snippet_started(),
+        what="the snippet to start",
+    )
+
+
+#: A snippet blocked in each wait a timeout has to end; ``hold`` outlasts the test.
+_BLOCKING_WAITS = {
+    "sleep": "time.sleep({hold})",
+    "event": "threading.Event().wait()",
+    "lock": "held = threading.Lock()\nheld.acquire()\nheld.acquire()",
+    "subprocess": (
+        "subprocess.run([sys.executable, '-c', 'import time; time.sleep({hold})'], "
+        "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"
+    ),
+}
+
+#: The waits the Windows interrupt (``_thread.interrupt_main`` in the worker)
+#: ends, as the Windows job runs them. A wait not listed does not see it, so
+#: the worker is killed after the grace. On POSIX, SIGINT ends every one.
+_ENDED_BY_THE_WINDOWS_INTERRUPT: frozenset[str] = frozenset()
+
+
 # ---------------------------------------------------------------------------
 # The surface: registered always, served only when the operator turned it on
 # ---------------------------------------------------------------------------
@@ -225,13 +255,30 @@ class TestExecution:
         assert reply["stdout"] == "numpy True True True True True\n"
         assert reply["result"].startswith("(6, ")
 
-    async def test_each_call_is_a_fresh_namespace(self, state: SessionState):
-        await run(state, "leftover = 1")
-        reply = await run(state, "leftover")
+    async def test_a_name_set_in_one_snippet_is_there_in_the_next(self, state: SessionState):
+        await run(state, "x = 41")
+        reply = await run(state, "x + 1")
+        assert reply["status"] == "ok", reply
+        assert reply["result"] == "42"
+
+    async def test_a_name_never_set_is_not_said_to_be_lost(self, state: SessionState):
+        """A NameError on a name no snippet set has nothing to explain: the
+        hint neither says that calls start fresh nor that the name was lost."""
+        reply = await run(state, "never_set_by_any_snippet")
         assert reply["status"] == "error"
         assert reply["error"]["type"] == "NameError"
-        # The NameError alone does not say why the name is gone.
-        assert "fresh namespace" in reply["hint"]
+        assert "never_set_by_any_snippet" not in reply.get("hint", "")
+        assert "fresh" not in reply.get("hint", "")
+
+    async def test_a_snippet_that_rebinds_a_starting_name_does_not_break_the_next(
+        self, state: SessionState
+    ):
+        """Guards the starting names being set again before each snippet:
+        without that, one snippet's ``np = None`` breaks every later one."""
+        rebound = await run(state, "np = None\napi = None\nreference = 3")
+        assert rebound["status"] == "ok", rebound
+        reply = await run(state, "(np.__name__, callable(api.jobs), callable(reference))")
+        assert reply["result"] == "('numpy', True, True)", reply
 
     async def test_stdout_keeps_head_and_tail_and_counts_the_rest(self, state: SessionState):
         reply = await run(state, "print('x' * 30000)")
@@ -280,37 +327,190 @@ class TestExecution:
 
 
 # ---------------------------------------------------------------------------
+# Names kept between snippets, and lost with the worker
+# ---------------------------------------------------------------------------
+
+
+@ASYNC
+class TestNamesLost:
+    async def test_a_reset_names_what_it_lost_and_a_lost_name_says_so(self, state: SessionState):
+        await run(state, "", reset=True)
+        held = await run(state, "import json\n_hidden = 1\nx = 41")
+        assert held["status"] == "ok", held
+        reset = await run(state, "", reset=True)
+        # Every name the snippets set, an import's and one with an underscore
+        # included, in the order they were set.
+        assert reset["worker_restarted"]["names_lost"] == ["json", "_hidden", "x"]
+        assert "names_lost_count" not in reset["worker_restarted"]
+
+        lost = await run(state, "x")
+        assert lost["error"]["type"] == "NameError"
+        # Reported once, on the reset's reply; the NameError names this one name.
+        assert "worker_restarted" not in lost
+        assert "'x'" in lost["hint"] and "reset requested" in lost["hint"]
+        assert "_hidden" not in lost["hint"]
+
+        # A name set again leaves the list: its later NameError is the snippet's own.
+        await run(state, "x = 1")
+        again = await run(state, "del x\nx")
+        assert again["error"]["type"] == "NameError"
+        assert "reset requested" not in again.get("hint", "")
+
+    async def test_names_lost_holds_the_fifty_set_last_and_counts_the_rest(
+        self, state: SessionState
+    ):
+        await run(state, "", reset=True)
+        held = await run(
+            state, "import json\n_hidden = 1\nfor i in range(60):\n    globals()[f'n{i}'] = i"
+        )
+        assert held["status"] == "ok", held
+        reset = await run(state, "", reset=True)
+        # json, _hidden, i and n0..n59: 63 names, of which the last 50 are n10..n59.
+        assert reset["worker_restarted"]["names_lost"] == [f"n{i}" for i in range(10, 60)]
+        assert reset["worker_restarted"]["names_lost_count"] == 63
+
+
+# ---------------------------------------------------------------------------
+# A module of the user's that changed on disk
+# ---------------------------------------------------------------------------
+
+
+def _write_module(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+@ASYNC
+class TestModulesReread:
+    async def test_a_module_that_changed_on_disk_is_read_again(
+        self, state: SessionState, tmp_path: Path
+    ):
+        lib = tmp_path / "reread_lib.py"
+        _write_module(lib, "VALUE = 1\n\ndef f():\n    return 1\n\nclass C:\n    n = 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import reread_lib\nfrom reread_lib import f, VALUE, C\nreread_lib.f()",
+        )
+        assert first["result"] == "1", first
+        assert "modules_reread" not in first
+        # A different size, so the change is seen whatever the clock's resolution.
+        _write_module(lib, "VALUE = 2\n\ndef f():\n    return 2\n\nclass C:\n    n = 2\n# two\n")
+        second = await run(state, "import reread_lib\n(reread_lib.f(), f(), C.n, VALUE)")
+        # The module, a function and a class taken from it are the new code; a
+        # value taken with from-import keeps the value it had.
+        assert second["result"] == "(2, 2, 2, 1)", second
+        assert second["modules_reread"] == ["reread_lib"]
+        unchanged = await run(state, "reread_lib.f()")
+        assert unchanged["result"] == "2"
+        assert "modules_reread" not in unchanged
+
+    async def test_a_changed_package_is_dropped_with_its_submodules(
+        self, state: SessionState, tmp_path: Path
+    ):
+        package = tmp_path / "reread_pkg"
+        package.mkdir()
+        _write_module(package / "__init__.py", "from . import sub\nTOP = 1\n")
+        _write_module(package / "sub.py", "def g():\n    return 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import reread_pkg\n(reread_pkg.TOP, reread_pkg.sub.g())",
+        )
+        assert first["result"] == "(1, 1)", first
+        _write_module(package / "__init__.py", "from . import sub\nTOP = 2\n# two\n")
+        second = await run(state, "(reread_pkg.TOP, reread_pkg.sub.g())")
+        assert second["result"] == "(2, 1)", second
+        assert second["modules_reread"] == ["reread_pkg", "reread_pkg.sub"]
+
+    @pytest.mark.parametrize(
+        ("change", "error"),
+        [("broken", "SyntaxError"), ("deleted", "ModuleNotFoundError")],
+    )
+    async def test_a_module_that_cannot_be_read_again_unbinds_its_names(
+        self, state: SessionState, tmp_path: Path, change: str, error: str
+    ):
+        """No snippet runs against code its file no longer holds: the names
+        bound to the module and to its functions are unbound, the reply says
+        which and why, and a later use of one says the same."""
+        module = f"unread_{change}"
+        lib = tmp_path / f"{module}.py"
+        _write_module(lib, "def g():\n    return 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            f"import {module}\nfrom {module} import g as g_{change}\ng_{change}()",
+        )
+        assert first["result"] == "1", first
+        if change == "broken":
+            _write_module(lib, "def g(:\n    return 2\n")
+        else:
+            lib.unlink()
+        reply = await run(state, "1")
+        assert "modules_reread" not in reply
+        [entry] = reply["modules_not_reread"]
+        assert entry["module"] == module
+        assert entry["error"].startswith(f"{error}: ")
+        assert "\n" not in entry["error"]
+        assert entry["names_unbound"] == [module, f"g_{change}"]
+
+        unbound = await run(state, f"g_{change}")
+        assert unbound["error"]["type"] == "NameError"
+        assert module in unbound["hint"] and error in unbound["hint"]
+        # The snippet's own import raises the real error.
+        imported = await run(state, f"import {module}")
+        assert imported["error"]["type"] == error
+
+    @pytest.mark.skipif(POSIX, reason="a path spelled in another case is another path on POSIX")
+    async def test_a_module_imported_through_another_spelling_of_its_folder_is_read_again(
+        self, state: SessionState, tmp_path: Path
+    ):
+        lib = tmp_path / "spelled_lib.py"
+        _write_module(lib, "VALUE = 1\n")
+        spelled = str(tmp_path).swapcase()
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {spelled!r})\nimport spelled_lib\nspelled_lib.VALUE",
+        )
+        assert first["result"] == "1", first
+        _write_module(lib, "VALUE = 2\n# two\n")
+        second = await run(state, "spelled_lib.VALUE")
+        assert second["result"] == "2", second
+        assert second["modules_reread"] == ["spelled_lib"]
+
+
+class TestUserFiles:
+    """Which modules are the user's: a file under the interpreter, its
+    site-packages or this package is not, however its path is spelled."""
+
+    def test_a_file_under_the_interpreter_reached_through_a_link_is_not_the_users(
+        self, tmp_path: Path
+    ):
+        if sys.platform == "win32":
+            pytest.skip("a symlink needs a privilege on Windows")
+        from ltspice_mcp.code_worker import _ModuleWatch  # pyright: ignore[reportPrivateUsage]
+
+        link = tmp_path / "prefix-link"
+        link.symlink_to(sys.prefix, target_is_directory=True)
+        watch = _ModuleWatch()
+        assert watch.user_file(str(link / "lib" / "anything.py")) is None
+        assert watch.user_file(str(tmp_path / "mine.py")) is not None
+
+    def test_a_file_under_the_interpreter_spelled_in_another_case_is_not_the_users(self):
+        if sys.platform != "win32":
+            pytest.skip("a path spelled in another case is another path on POSIX")
+        from ltspice_mcp.code_worker import _ModuleWatch  # pyright: ignore[reportPrivateUsage]
+
+        watch = _ModuleWatch()
+        assert watch.user_file(os.path.join(sys.prefix.swapcase(), "Lib", "anything.py")) is None
+
+
+# ---------------------------------------------------------------------------
 # Time, concurrency, lifetime
 # ---------------------------------------------------------------------------
 
 
 @ASYNC
 class TestLifetime:
-    @pytest.mark.skipif(POSIX, reason="Windows kills and replaces a timed-out worker")
-    async def test_windows_timeout_reports_timeout_and_restarts(self, state: SessionState):
-        before = worker_of(await run(state, "1"))
-        # timing: the snippet timeout under test
-        reply = await run(state, "import time\ntime.sleep(60)", timeout_s=1)
-        assert reply["status"] == "timeout", reply
-        after = await run(state, "'ready'")
-        assert after["status"] == "ok", after
-        assert worker_of(after) != before
-        assert not process_running(before)
-
-    @pytest.mark.skipif(POSIX, reason="Windows kills and replaces a cancelled worker")
-    async def test_windows_cancellation_restarts_worker(self, state: SessionState):
-        before = worker_of(await run(state, "1"))
-        task = asyncio.create_task(run(state, "import time\ntime.sleep(60)"))
-        await await_until(lambda: worker_for(state).running is not None)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        await await_until(lambda: worker_for(state).running is None)
-        after = await run(state, "'ready'")
-        assert after["status"] == "ok", after
-        assert worker_of(after) != before
-        assert not process_running(before)
-
     async def test_a_fresh_worker_has_the_tool_modules_loaded(self, state: SessionState):
         """An op's first call imported the tool modules inside the snippet, over
         a second of its timeout_s; on Windows that carried a bounded wait past
@@ -344,37 +544,66 @@ class TestLifetime:
         assert after["worker_pid"] == before
         assert "worker_restarted" not in after
 
-    @pytest.mark.skipif(not POSIX, reason="the graceful interrupt is POSIX-only")
-    async def test_timeout_interrupts_and_keeps_the_worker(
-        self, state: SessionState, monkeypatch: pytest.MonkeyPatch
+    async def test_timeout_interrupts_and_keeps_the_worker_and_its_names(
+        self, state: SessionState, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        before = (await run(state, "1"))["worker_pid"]
-        started = state.working_dir / "timeout-started"
-        snippet_started = written(started, str.strip)
-        # The snippet's timeout counts from once it is running, so the interrupt
-        # lands inside it however late the worker starts it.
-        start_when(
-            monkeypatch,
-            CodeWorker,
-            "_await_reply",
-            lambda *_: snippet_started(),
-            what="the snippet to start",
-        )
+        """A snippet running Python code ends at its timeout and the worker,
+        with every name it holds, is kept, on every platform. Before, Windows
+        killed the worker at the timeout."""
+        before = (await run(state, "kept_past_the_timeout = 7"))["worker_pid"]
+        started = tmp_path / "timeout-started"
+        _start_timeout_when_written(monkeypatch, started)
         snippet = (
             "import pathlib, time\nprint('started')\n"
-            f"pathlib.Path({str(started)!r}).write_text('1')\ntime.sleep({2 * LIVENESS_S})"
+            f"pathlib.Path({str(started)!r}).write_text('1')\n"
+            "while True:\n    time.sleep(0.01)"
         )
         # timing: the snippet timeout under test
         reply = await run(state, snippet, timeout_s=1)
-        assert reply["status"] == "timeout"
+        assert reply["status"] == "timeout", reply
         assert reply["stdout"] == "started\n"
         assert "timeout_s" in reply["hint"]
-        after = await run(state, "1")
+        after = await run(state, "kept_past_the_timeout")
+        assert after["result"] == "7", after
         assert after["worker_pid"] == before
         assert after["exec_seq"] == reply["exec_seq"] + 1
         assert "worker_restarted" not in after
 
-    @pytest.mark.skipif(not POSIX, reason="the graceful interrupt is POSIX-only")
+    @pytest.mark.parametrize("wait", sorted(_BLOCKING_WAITS))
+    async def test_a_timeout_ends_a_snippet_blocked_in_a_wait(
+        self, state: SessionState, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, wait: str
+    ):
+        """What a timeout does to a snippet blocked in each wait: the interrupt
+        ends it and the worker keeps its names, or the wait does not see the
+        interrupt and the worker is killed after the grace, and the next reply
+        names what it held. Either way the reply comes within the grace."""
+        before = (await run(state, "held_through_the_wait = 1"))["worker_pid"]
+        started = tmp_path / "wait-started"
+        _start_timeout_when_written(monkeypatch, started)
+        snippet = (
+            "import pathlib, subprocess, sys, threading, time\n"
+            f"pathlib.Path({str(started)!r}).write_text('1')\n"
+            + _BLOCKING_WAITS[wait].format(hold=2 * LIVENESS_S)
+        )
+        # The snippet blocks past LIVENESS_S, so a call that waited it out fails here.
+        reply = await asyncio.wait_for(
+            # timing: the snippet timeout under test
+            run(state, snippet, timeout_s=1),
+            LIVENESS_S,
+        )
+        assert reply["status"] == "timeout", reply
+        after = await run(state, "held_through_the_wait")
+        if POSIX or wait in _ENDED_BY_THE_WINDOWS_INTERRUPT:
+            assert after["result"] == "1", after
+            assert after["worker_pid"] == before
+            assert "worker_restarted" not in after
+        else:
+            assert after["error"]["type"] == "NameError", after
+            restarted = after["worker_restarted"]
+            assert restarted["previous_pid"] == before
+            assert restarted["reason"] == "killed after a timeout"
+            assert "held_through_the_wait" in restarted["names_lost"]
+
     async def test_a_snippet_that_swallows_the_interrupt_is_killed(
         self, state: SessionState, monkeypatch: pytest.MonkeyPatch
     ):
@@ -383,24 +612,29 @@ class TestLifetime:
         # A call that has already returned makes the worker ignore the
         # interrupt, so it is ignored wherever it lands: before the timed
         # snippet starts or inside it.
-        ignore = "import signal\nsignal.signal(signal.SIGINT, lambda *_: None)\n"
+        ignore = "import signal\nsignal.signal(signal.SIGINT, lambda *_: None)\nswallowed = 1"
         ignoring = await run(state, ignore)
         assert ignoring["status"] == "ok", ignoring
         before = ignoring["worker_pid"]
-        # The snippet sleeps past LIVENESS_S, so a call that waited it out fails here.
+        # The snippet runs past LIVENESS_S, so a call that waited it out fails here.
         reply = await asyncio.wait_for(
-            # timing: the snippet timeout under test
-            run(state, f"import time\ntime.sleep({2 * LIVENESS_S})", timeout_s=1),
+            run(
+                state,
+                f"import time\nend = time.monotonic() + {2 * LIVENESS_S}\n"
+                "while time.monotonic() < end:\n    time.sleep(0.01)",
+                # timing: the snippet timeout under test
+                timeout_s=1,
+            ),
             LIVENESS_S,
         )
         assert reply["status"] == "timeout"
         after = await run(state, "'fresh'")
         assert after["status"] == "ok"
         assert after["worker_pid"] != before
-        assert after["worker_restarted"] == {
-            "previous_pid": before,
-            "reason": "killed after a timeout",
-        }
+        restarted = after["worker_restarted"]
+        assert restarted["previous_pid"] == before
+        assert restarted["reason"] == "killed after a timeout"
+        assert "swallowed" in restarted["names_lost"]
         assert not process_running(before)
 
     @pytest.mark.parametrize("stop", ["reset", "exit"])
@@ -458,7 +692,10 @@ class TestLifetime:
         monkeypatch.undo()
 
         assert reply["status"] == "ok"
-        assert reply["worker_restarted"] == {"previous_pid": before, "reason": "the worker exited"}
+        assert {k: reply["worker_restarted"][k] for k in ("previous_pid", "reason")} == {
+            "previous_pid": before,
+            "reason": "the worker exited",
+        }
         assert before not in signalled
 
     async def test_a_second_call_while_one_runs_is_busy(self, state: SessionState):
@@ -515,9 +752,11 @@ class TestLifetime:
         assert second["running"]["exec_seq"] == done["exec_seq"]
 
     async def test_reset_restarts_the_worker(self, state: SessionState):
+        await run(state, "", reset=True)
         before = (await run(state, "1"))["worker_pid"]
         reply = await run(state, "", reset=True)
         assert reply["status"] == "reset"
+        # A worker that held no names loses none, and the reply says nothing of names.
         assert reply["worker_restarted"] == {"previous_pid": before, "reason": "reset requested"}
         after = await run(state, "1")
         assert after["worker_pid"] != before
@@ -533,17 +772,21 @@ class TestLifetime:
         assert after["status"] == "ok"
         assert after["result"] == "'back'"
         assert after["worker_pid"] != before
-        assert after["worker_restarted"] == {"previous_pid": before, "reason": "the worker exited"}
+        assert {k: after["worker_restarted"][k] for k in ("previous_pid", "reason")} == {
+            "previous_pid": before,
+            "reason": "the worker exited",
+        }
         assert "interrupted" in after["hint"]
 
-    @pytest.mark.skipif(not POSIX, reason="the graceful interrupt is POSIX-only")
     async def test_a_cancelled_call_interrupts_and_the_next_call_is_served(
-        self, state: SessionState
+        self, state: SessionState, tmp_path: Path
     ):
+        """On every platform; before, Windows killed the worker of a cancelled call."""
         before = (await run(state, "1"))["worker_pid"]
-        started = state.working_dir / "started"
+        started = tmp_path / "started"
         snippet = (
-            f"import pathlib, time\npathlib.Path({str(started)!r}).write_text('1')\ntime.sleep(30)"
+            f"import pathlib, time\npathlib.Path({str(started)!r}).write_text('1')\n"
+            "while True:\n    time.sleep(0.01)"
         )
         task = asyncio.ensure_future(run(state, snippet))
         # The interrupt must land in the snippet's sleep, not before it starts.
@@ -616,13 +859,15 @@ class TestLifetime:
         worker = worker_for(state)
         held = worker._held_bytes()
         assert held is not None
-        kept = await run(state, "import builtins\nbuiltins._kept = b'x' * (256 * 1024 * 1024)")
+        kept = await run(state, "rows = [b'x' * (256 * 1024 * 1024)]")
         assert kept["status"] == "ok", kept
         monkeypatch.setattr(worker, "memory_limit_bytes", held + 128 * 1024 * 1024)
         reply = await run(state, "print('ran')")
         assert reply["status"] == "ok", reply
         assert reply["stdout"] == "ran\n"
         assert "before this snippet" in reply["worker_restarted"]["reason"]
+        # The names that held the memory went with the worker, and the reply says so.
+        assert "rows" in reply["worker_restarted"]["names_lost"]
         assert not process_running(before)
 
     async def test_a_limit_below_a_fresh_workers_size_is_refused_without_running(
@@ -696,7 +941,20 @@ class TestWorkerProcess:
                 if process.is_running():
                     process.kill()
 
-    def test_parent_death_exits_a_worker_mid_snippet(self, tmp_path: Path):
+    def test_parent_death_interrupts_the_snippet_and_exits_the_worker(self, tmp_path: Path):
+        """The end of the request pipe interrupts a running snippet on every
+        platform, so the worker closes its session before it exits. Before,
+        Windows left the snippet running until the exit timer."""
+        interrupted = tmp_path / "interrupted"
+        snippet = (
+            "import pathlib, time\n"
+            "try:\n"
+            "    while True:\n"
+            "        time.sleep(0.01)\n"
+            "except KeyboardInterrupt:\n"
+            f"    pathlib.Path({str(interrupted)!r}).write_text('1')\n"
+            "    raise"
+        )
         env = {**os.environ, "LTSPICE_MCP_DISABLE_SIMULATOR_DETECTION": "1"}
         proc = subprocess.Popen(
             [sys.executable, "-m", "ltspice_mcp.code_worker", str(tmp_path), ""],
@@ -711,13 +969,24 @@ class TestWorkerProcess:
             assert proc.stdin is not None and proc.stdout is not None
             ready = json.loads(proc.stdout.readline())
             assert ready["op"] == "ready"
+            started = tmp_path / "started"
             proc.stdin.write(
-                json.dumps({"op": "run", "seq": 1, "code": "import time\ntime.sleep(60)"}) + "\n"
+                json.dumps(
+                    {
+                        "op": "run",
+                        "seq": 1,
+                        "code": f"import pathlib\npathlib.Path({str(started)!r}).write_text('1')\n"
+                        + snippet,
+                    }
+                )
+                + "\n"
             )
             proc.stdin.flush()
+            wait_until(written(started, str.strip), what="the snippet to start")
             # The parent "dies": its end of the request pipe closes.
             proc.stdin.close()
-            assert proc.wait(timeout=30) == 0
+            assert wait_until(written(interrupted, str.strip), what="the interrupt") == "1"
+            assert proc.wait(timeout=LIVENESS_S) == 0
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -759,9 +1028,9 @@ def test_the_numpy_names_the_guide_says_to_replace_fail_and_their_replacements_w
 
 def test_the_description_and_the_timeout_field_say_the_same_of_a_timeout():
     """A wait on a run ends before ``timeout_s`` and the job keeps running
-    (``Api._waits_ending_at``); a timeout elsewhere interrupts the snippet and
-    kills the worker, with its jobs, on Windows or past the grace
-    (``RunCodeWorker._interrupt``, ``_lost``)."""
+    (``Api._waits_ending_at``); a timeout elsewhere interrupts the snippet, on
+    every platform, and kills the worker, with its jobs and names, only past
+    the grace (``CodeWorker._interrupt``, ``_lost``)."""
     from ltspice_mcp.tools import registry
     from ltspice_mcp.tools.run_code import INTERRUPT_GRACE_S, RunCodeInput
 
@@ -771,4 +1040,6 @@ def test_the_description_and_the_timeout_field_say_the_same_of_a_timeout():
     for text in (description, field):
         assert "ends just before it, naming the job, which keeps running" in text, text
     assert "cancels a run" not in description
-    assert f"on Windows or when it does not stop within {INTERRUPT_GRACE_S:g} s" in description
+    assert f"when it does not stop within {INTERRUPT_GRACE_S:g} s" in description
+    assert "on Windows" not in description
+    assert "fresh namespace" not in description
