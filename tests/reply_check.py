@@ -576,15 +576,19 @@ _TICKED = re.compile(r"`([^`]+)`")
 
 
 @functools.cache
-@functools.cache
 def _arguments_of(tool: str | None) -> frozenset[str]:
-    """Every argument ``tool`` takes, by name, at any depth of its input."""
+    """Every argument ``tool`` takes, by name, at any depth of its input: a
+    recipe's fields too, which its schema leaves to ``lib/recipes``."""
+    from ltspice_mcp.lib.recipes import RECIPE_MODELS
     from ltspice_mcp.tools import get_tools
 
     registered = get_tools()[1].get(tool) if tool is not None else None
     if registered is None:
         return frozenset()
-    return frozenset(_keys_named(registered.definition.input_schema, "properties"))
+    names = _keys_named(registered.definition.input_schema, "properties")
+    if "recipes" in names:
+        names = names.union(*(model.model_fields for model in RECIPE_MODELS))
+    return frozenset(names)
 
 
 def _keys_named(value: typing.Any, under: str | None = None) -> set[str]:
