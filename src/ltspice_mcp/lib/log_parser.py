@@ -1721,10 +1721,7 @@ def _printed_once(producer: Producer, solves: int) -> PrintedOnce:
         )
     elif found.generation == "current":
         release = f"LTspice {found.major}" if found.major is not None else "An LTspice 24 or later"
-        who = (
-            f"{release} wrote it, and a recording establishes the step for "
-            "LTspice 26 alone"
-        )
+        who = f"{release} wrote it, and a recording establishes the step for LTspice 26 alone"
     else:
         who = (
             f"LTspice {'XVII' if found.generation == 'xvii' else 'IV'} wrote it, and "

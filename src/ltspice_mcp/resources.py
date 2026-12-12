@@ -330,9 +330,7 @@ def _read_config(
         "simulator": cfg.simulator,
         "simulator_exe": str(cfg.simulator_exe) if cfg.simulator_exe else None,
         "detected_simulators": list(state.available_simulators.keys()),
-        "default_simulator": simulator_selector(
-            state.default_simulator, state.offered_simulators
-        ),
+        "default_simulator": simulator_selector(state.default_simulator, state.offered_simulators),
         "max_parallel_sims": cfg.max_parallel_sims,
         "default_timeout": cfg.default_timeout,
         "run_timeout": cfg.run_timeout,

@@ -60,6 +60,7 @@ def fold_name(name: str) -> str:
     """
     return name.translate(_ASCII_FOLD)
 
+
 #: A ``@device[param]`` name, bare or as ngspice wraps it (``v(@m1[vth])``).
 _DEVICE_PARAM = re.compile(r"@([^\[\]()]+)\[([^\]]*)\]")
 #: A caller's ``dev.param`` shorthand: everything before the last dot is the
@@ -189,7 +190,9 @@ def split_path(text: str) -> DevicePath:
     return tuple(segment for segment in re.split(r"[.:]", fold_name(text)) if segment)
 
 
-def instance_readings(written: Sequence[str], *, xvii: bool, schematic: bool) -> tuple[DevicePath, ...]:
+def instance_readings(
+    written: Sequence[str], *, xvii: bool, schematic: bool
+) -> tuple[DevicePath, ...]:
     """Every path of instances that the instances ``written`` (as a result of
     LTspice writes them, folded) may stand for, each instance by the name it
     has where it was placed: a deck's card, a sheet's reference. The one
@@ -372,8 +375,7 @@ def _param_owner(name: str, *, xvii: bool, schematic: bool) -> _Owner | None:
         return _Owner(device, path, path, (path,), param=param)
     instances, own = written
     readings = tuple(
-        (*reading, own)
-        for reading in instance_readings(instances, xvii=xvii, schematic=schematic)
+        (*reading, own) for reading in instance_readings(instances, xvii=xvii, schematic=schematic)
     )
     return _Owner(device, path, (*instances, own), readings, param=param)
 
@@ -837,9 +839,7 @@ def find_device_param(
     # each device it reaches.
     if len(found) > 1:
         reached = dict(owned)
-        raise AmbiguousName(
-            device, sorted({":".join(reached[name].written) for name in found})
-        )
+        raise AmbiguousName(device, sorted({":".join(reached[name].written) for name in found}))
     return next(iter(found)) if found else None
 
 
@@ -1002,7 +1002,7 @@ def deck_signal(
             f"({naming.note}; {_SPELLING_RECORDED})",
             established=False,
         )
-    if (with_x if not naming.xvii else without_x):
+    if with_x if not naming.xvii else without_x:
         return DeckSignal(_deck_key(text, xvii=naming.xvii))
     spelled = None
     if with_x or without_x:
@@ -1018,7 +1018,7 @@ def deck_signal(
         return DeckSignal(
             None,
             f"to {naming.read_as} {text} {names}, so it refuses the whole .save "
-            "(\"Invalid .save command. Just saving everything...\") and saves every "
+            '("Invalid .save command. Just saving everything...") and saves every '
             f"signal outside subcircuits instead ({_SPELLING_RECORDED})",
             spelled=spelled,
             voids_save=True,

@@ -113,10 +113,14 @@ async def test_a_stored_answer_first_cut_in_the_earlier_order_pages_as_before(
     path = Path(reply["stored_answer"]["path"])
     cursors = {pointer: entry["next"] for pointer, entry in reply["cut"].items()}
     before = {pointer: await read_page_entry(state_with_sim, c) for pointer, c in cursors.items()}
-    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored = json.loads(await asyncio.to_thread(path.read_text, encoding="utf-8"))
     assert "/source_hashes" in stored["first_cut"]
-    stored["first_cut"] = [pointer for pointer in stored["first_cut"] if pointer != "/source_hashes"]
-    path.write_text(json.dumps(stored), encoding="utf-8")
+    stored["first_cut"] = [
+        pointer for pointer in stored["first_cut"] if pointer != "/source_hashes"
+    ]
+    await asyncio.to_thread(path.write_text, json.dumps(stored), encoding="utf-8")
     after = {pointer: await read_page_entry(state_with_sim, c) for pointer, c in cursors.items()}
     assert after == before
-    assert stored["id"] == presenter._answer_id(stored["tool"], stored["answer"], stored["snapshot"])
+    assert stored["id"] == presenter._answer_id(
+        stored["tool"], stored["answer"], stored["snapshot"]
+    )

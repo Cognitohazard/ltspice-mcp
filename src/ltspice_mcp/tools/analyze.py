@@ -1307,9 +1307,7 @@ def _measurements_failed_everywhere(
     observations: list[Observation] = []
     for key, (read, circuits, printed) in groups.items():
         circuit = ", ".join(sorted(circuits)) if len(groups) > 1 else None
-        found = measurements_failed_in_every_run(
-            read, key, printed=any(printed), circuit=circuit
-        )
+        found = measurements_failed_in_every_run(read, key, printed=any(printed), circuit=circuit)
         if found is not None:
             observations.append(Observation.of(found))
     return observations
@@ -2406,9 +2404,7 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        functools.partial(
-            an.build_plot_file, title=recipe.title, palette=recipe.palette
-        ),
+        functools.partial(an.build_plot_file, title=recipe.title, palette=recipe.palette),
         raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
@@ -4121,6 +4117,10 @@ def _row_facts(whole: Mapping[str, Any]) -> dict[str, not_shown.Facts]:
     }
 
 
+#: What the hint of a cut reply says first: the call that reads the rest.
+READ_ON_SENTENCE: Final = f"This reply is cut: read the rest with {PAGE_CALL}."
+
+
 def say_what_was_cut(
     whole: Mapping[str, Any],
 ) -> tuple[Annotate, dict[str, int]]:
@@ -4207,9 +4207,8 @@ def say_what_was_cut(
         if stored is not None:
             _point_evidence_at_rows(reply, cut, stored)
         if read_on is not None:
-            sentence = f"This reply is cut: read the rest with {PAGE_CALL}."
             hint = reply.get("hint")
-            reply["hint"] = f"{sentence} {hint}" if hint else sentence
+            reply["hint"] = f"{READ_ON_SENTENCE} {hint}" if hint else READ_ON_SENTENCE
 
     reserve = 0
     first = part({p: ListCut(len(rows), 1) for p, rows in _row_lists(whole).items()}, None)

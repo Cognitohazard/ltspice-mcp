@@ -983,12 +983,10 @@ def _collect_circuit_groups(
     groups: list[dict[str, Any]] = []
     observations: list[dict[str, Any]] = []
     for circuit_path, last_touched in candidates:
-        experiment_jobs, pointer_observations, unreadable = (
-            experiment_store.load_jobs_for_circuit(
-                circuit_path,
-                state.working_dir,
-                prefer=own_experiments,
-            )
+        experiment_jobs, pointer_observations, unreadable = experiment_store.load_jobs_for_circuit(
+            circuit_path,
+            state.working_dir,
+            prefer=own_experiments,
         )
         try:
             resolved_circuit = circuit_path.resolve()
@@ -1864,9 +1862,7 @@ def _runs_evaluation(args: JobsRunsInput, job: Any, state: SessionState) -> Jobs
     )
 
 
-async def _run_rows(
-    evaluation: JobsEvaluation, at: RecordAt | None, target: int | None
-) -> Answer:
+async def _run_rows(evaluation: JobsEvaluation, at: RecordAt | None, target: int | None) -> Answer:
     """One page of a job's run rows, read from its record now, from the
     cursor's offset (none: from the first row), each row keeping the fields
     of the evaluation's ``run_fields``: the one answer to which rows a
@@ -1910,9 +1906,7 @@ def _rows_cap(target: int | None) -> int | None:
     return ROWS_WITHOUT_TARGET if target is None and not in_automatic_door() else None
 
 
-async def _read_circuit_findings(
-    at: RecordAt, state: SessionState, target: int | None
-) -> Answer:
+async def _read_circuit_findings(at: RecordAt, state: SessionState, target: int | None) -> Answer:
     """The page a circuit-findings cursor names: the findings of the job's
     circuits as its record holds them, from the cursor's offset. The record
     reader of ``job_checks``."""

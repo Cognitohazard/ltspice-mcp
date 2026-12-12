@@ -295,7 +295,7 @@ async def test_a_projection_states_only_the_fields_it_keeps(
     projected = ["case_id", "failed_measurements"]
     receipt = await _run(state_with_sim, [recorded], "every-row-projected", run_fields=projected)
     assert receipt["runs"]["every_row"] == {"failed_measurements": _FAILED}
-    assert {tuple(sorted(row)) for row in receipt["runs"]["items"]} == {("case_id", "run_index")}
+    assert {tuple(row) for row in receipt["runs"]["items"]} == {("case_id",)}
 
 
 async def test_runs_not_shown_still_names_a_kind_not_every_row_holds(
@@ -535,7 +535,7 @@ async def test_the_analysis_keeps_its_page_call_when_the_receipts_rows_are_whole
         [recorded],
         "page-call-kept",
         analyze=_MEASUREMENTS,
-        budget=900,
+        budget=1800,
         run_fields=["case_id"],
     )
     assert "/runs/items" not in receipt.get("cut", {})

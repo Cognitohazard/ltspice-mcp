@@ -804,7 +804,9 @@ class WarmParser:
                 remaining = deadline - _deadline_clock()
                 if remaining <= 0:
                     raise ParserProcessError(
-                        "deadline", "Parser call exceeded its deadline while it waited", reaped=True
+                        "deadline",
+                        "Parser call exceeded its deadline while it waited",
+                        reaped=True,
                     )
                 self._lock.wait(min(remaining, _CANCEL_CHECK_S))
             self._busy = True

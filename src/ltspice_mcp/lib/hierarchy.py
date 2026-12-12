@@ -521,9 +521,7 @@ def walk_active(
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
         existence = FileFacts.replay(dict(captured.existence), dict(captured.listings))
         _refuse_unreadable_references(cards, path)
-        sections = card_sections(
-            cards, path, len(stack), exists=existence, reader=reader
-        )
+        sections = card_sections(cards, path, len(stack), exists=existence, reader=reader)
         read = library_read(reference, sections, reader)
         if read.unread is not None:
             raise NetlistError(f"{read.unread} ({path})")

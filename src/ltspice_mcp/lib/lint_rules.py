@@ -352,7 +352,7 @@ def _absent_node(xvii: bool, node: str) -> DeckSignal:
         return DeckSignal(
             None,
             f"the circuit has no node {node}: XVII stores nothing for it, and a .save "
-            "naming only such nodes it refuses (\"Invalid .save command\") and saves "
+            'naming only such nodes it refuses ("Invalid .save command") and saves '
             "every signal instead",
         )
     return DeckSignal(
@@ -432,8 +432,7 @@ def _coverage(context: _LintContext) -> _Coverage | None:
         # raw/save_only_missing on XVII; beside V(b), raw/save_one_missing,
         # it stores V(b) alone).
         saved = [
-            _Read(entry.card, entry.text, replace(entry.read, voids_save=True))
-            for entry in saved
+            _Read(entry.card, entry.text, replace(entry.read, voids_save=True)) for entry in saved
         ]
     if any(entry.read.voids_save for entry in saved):
         if len(saves) == 1:
@@ -474,9 +473,7 @@ def _unsaved(context: _LintContext) -> list[_Unsaved]:
     coverage = _coverage(context)
     if coverage is None:
         return []
-    stored = {
-        entry.read.key for entry in coverage.saves if entry.read.key is not None
-    }
+    stored = {entry.read.key for entry in coverage.saves if entry.read.key is not None}
     unsettled = any(not entry.read.established for entry in coverage.saves)
     saved = sorted({_shown(entry.text) for entry in coverage.saves if entry.read.key})
     by_card: dict[int, _Unsaved] = {}
@@ -574,9 +571,7 @@ def _save_name_not_stored(context: _LintContext, rule: LintRule) -> list[LintFin
     return found
 
 
-def _save_meas_spelling_unestablished(
-    context: _LintContext, rule: LintRule
-) -> list[LintFinding]:
+def _save_meas_spelling_unestablished(context: _LintContext, rule: LintRule) -> list[LintFinding]:
     """Each ``.save`` or ``.meas`` name whose reading by the run's reader is
     not established, so no rule refuses on it."""
     coverage = _coverage(context)
@@ -595,9 +590,7 @@ def _save_meas_spelling_unestablished(
     ]
 
 
-def _meas_subckt_node_unsaved_ltspice(
-    context: _LintContext, rule: LintRule
-) -> list[LintFinding]:
+def _meas_subckt_node_unsaved_ltspice(context: _LintContext, rule: LintRule) -> list[LintFinding]:
     """A ``.meas`` of a node inside a subcircuit in a deck with no ``.save``
     list: LTspice keeps such nodes only with "Save subcircuit node voltages"
     on, which is off by default on both builds (recorded:
@@ -1211,9 +1204,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         # reference nested inside it.
         visited.add((staged_path, None))
         walk(cards, staged_path, 1, None, live=False)
-    return _ReachedModels(
-        declared, complete, complete and staged_only, unread, unread_libraries
-    )
+    return _ReachedModels(declared, complete, complete and staged_only, unread, unread_libraries)
 
 
 def _arity_check(
@@ -1897,8 +1888,7 @@ RULES: tuple[LintRule, ...] = (
         "warning",
         _include_relative,
         remedy=(
-            "Give the include an absolute path: relative references depend "
-            "on deck placement."
+            "Give the include an absolute path: relative references depend on deck placement."
         ),
     ),
     LintRule(

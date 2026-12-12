@@ -555,9 +555,7 @@ def _fit(
     # reply, so the lists as held then can fit after all: the search runs
     # from the start.
     if bare({pointer: min(count, 1) for pointer, count in keep.items()}) > target:
-        held = _cut_lists(
-            sources, keep, current, target, bare, whole, apart, reserve, True, first
-        )
+        held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True, first)
         if bare(held) > target:
             return held
     return _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, False, first)
@@ -932,6 +930,11 @@ class Answer:
     #: The files the answer was computed from (:func:`stamp_sources`), kept
     #: with it when it is stored.
     stamps: tuple[SourceStamp, ...] = ()
+    #: What is stored, and what the stored answer's id is computed from, when
+    #: the answer at ``root`` sends less than the complete answer (an attached
+    #: analysis that sends an observation of the receipt by reference); None
+    #: for the answer at ``root`` as the reply holds it before the cut.
+    complete: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -1273,9 +1276,7 @@ def _present_lists(
                 )
         return with_closing_note(reply)
 
-    keep = (
-        dict(counts) if counts is not None else _fit(sources, build, target, caps, apart, first)
-    )
+    keep = dict(counts) if counts is not None else _fit(sources, build, target, caps, apart, first)
     reply = build(keep)
     size = _size(reply)
     made = cuts(keep)
@@ -1431,7 +1432,11 @@ def present_many(
             _owner(p, placed) is part and p not in part.records for p in pointers
         ):
             assert store is not None, "an answer is cut with no store to keep it in"
-            node = resolve_pointer(reply, part.answer.root)
+            node = (
+                dict(part.answer.complete)
+                if part.answer.complete is not None
+                else resolve_pointer(reply, part.answer.root)
+            )
             taken = (
                 part.answer.snapshot() if callable(part.answer.snapshot) else part.answer.snapshot
             )

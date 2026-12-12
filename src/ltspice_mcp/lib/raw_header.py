@@ -664,9 +664,7 @@ def _layout(
     return widths, "trace" if "fastaccess" in flags else "point"
 
 
-def _read_variables(
-    scanner: _Scanner, encoding: str, count: int
-) -> tuple[list[RawVariable], str]:
+def _read_variables(scanner: _Scanner, encoding: str, count: int) -> tuple[list[RawVariable], str]:
     """The ``count`` variable rows after ``Variables:`` and the storage the
     marker after them names (``binary`` or ``values``)."""
     variables: list[RawVariable] = []
@@ -738,7 +736,9 @@ def _read_plot(
         positive=scanner.plot_index > 0,
     )
     if points == 0:
-        raise scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
+        raise scanner.error(
+            RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)"
+        )
     variables, storage = _read_variables(scanner, text_codec, count)
     resolved, evidence = _resolve_dialect(
         scanner, header, tuple(variables), encoding, explicit, producing, previous

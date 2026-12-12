@@ -1474,9 +1474,7 @@ def _value_suffix_findings(
         evidence["encoding"] = encoding
         if misread:
             evidence["reader"] = cp1252_reader
-            evidence["read_otherwise"] = value_readings(
-                readings, {CP1252_BUILD: None, **session}
-            )
+            evidence["read_otherwise"] = value_readings(readings, {CP1252_BUILD: None, **session})
             rule_id, severity = "value_suffix_micro_sign", "warning"
         elif site.mojibake:
             rule_id, severity = "value_suffix_mojibake", rule_severity("value-suffix-mojibake")
@@ -2274,9 +2272,7 @@ def compare_netlists(
         stated, unchecked = _sheet_readings(
             readings, reference, candidate, ref_source, cand_source
         )
-        comparison["values_read_otherwise"] = summaries(
-            stated, session_ltspice_builds(state)
-        )
+        comparison["values_read_otherwise"] = summaries(stated, session_ltspice_builds(state))
         comparison["values_read_otherwise_not_checked"] = unchecked
     return compared
 
@@ -3093,8 +3089,7 @@ def _say_how_to_read_the_rest(
             for f in stored.answer.get("findings", ())[findings.offset + findings.returned :]
         )
         reply["findings_omitted"] = {
-            rule: {"omitted": count, "total": every[rule]}
-            for rule, count in sorted(after.items())
+            rule: {"omitted": count, "total": every[rule]} for rule, count in sorted(after.items())
         }
     said: list[str] = []
     if paged is not None:

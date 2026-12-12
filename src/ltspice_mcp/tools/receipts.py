@@ -18,15 +18,16 @@ import functools
 import json
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal, get_args
 
 from ltspice_mcp.errors import PathSecurityError
-from ltspice_mcp.lib import not_shown, services
+from ltspice_mcp.lib import not_shown, said_once, services
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.circuit_checks import rows_of
 from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
+from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
     ACTIVE_CASE_STATUSES,
@@ -64,6 +65,7 @@ from ltspice_mcp.lib.projection import (
 )
 from ltspice_mcp.lib.raw_parser import other_raw_path
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
+from ltspice_mcp.lib.reply_fields import says_nothing
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_observations import measurements_failed_in_every_run
 from ltspice_mcp.lib.sheet_results import places_results, sheets_reported
@@ -358,9 +360,51 @@ RUN_RECORD_SCHEMA: dict[str, Any] = {
 #: which ``run_fields`` may project out of the reply.
 RUN_ROWS_CUT: dict[str, Any] = rows("case_id", "run_index", projected_by="run_fields")
 
+#: A lint finding as a receipt's entry holds it: its file is the entry's
+#: ``file`` when every finding of the entry is in one.
+_LINT_FINDING_SCHEMA: dict[str, Any] = {
+    **FINDING_SCHEMA,
+    "properties": {
+        **FINDING_SCHEMA["properties"],
+        "at": {
+            key: value
+            for key, value in FINDING_SCHEMA["properties"]["at"].items()
+            if key != "required"
+        },
+    },
+}
+
+#: The run-row fields a reply about a job states once, under
+#: ``runs.every_row``, when every row of the job holds one value of it.
+EVERY_ROW_FIELDS: tuple[str, ...] = (
+    "simulator_version",
+    "diagnostics",
+    "diagnostics_coverage",
+    "failed_measurements",
+    "failed_measurement_steps",
+    "measurements_not_established",
+    "measurements_not_printed",
+    "measurements_coverage",
+)
+
 RUNS_PAGE_SCHEMA: dict[str, Any] = page_schema(
-    {"type": "array", "items": RUN_RECORD_SCHEMA, CUT: RUN_ROWS_CUT},
+    {
+        "type": "array",
+        "items": RUN_RECORD_SCHEMA,
+        CUT: RUN_ROWS_CUT,
+        "description": "A field stated under every_row is left out of each row.",
+    },
     with_cursor=False,
+    every_row={
+        "type": "object",
+        "properties": {name: RUN_RECORD_SCHEMA["properties"][name] for name in EVERY_ROW_FIELDS},
+        "additionalProperties": False,
+        "description": (
+            "The fields every run row of the job holds with this one value, each left "
+            "out of the rows (unlike evidence.every_row of an analyze_results "
+            "observation, a flag, these are the values)."
+        ),
+    },
     hint={
         "type": "string",
         "description": (
@@ -710,9 +754,13 @@ RUN_EXPERIMENTS_OUTPUT_SCHEMA: dict[str, Any] = {
                     "type": "object",
                     "properties": {
                         "circuit": {"type": "string"},
+                        "file": {
+                            "type": "string",
+                            "description": "The file every finding of the entry is in.",
+                        },
                         "findings": {
                             "type": "array",
-                            "items": FINDING_SCHEMA,
+                            "items": _LINT_FINDING_SCHEMA,
                             CUT: FINDING_LIST_CUT,
                             # Lint lists only the circuits with findings; the
                             # reply rule would otherwise let a whole entry
@@ -868,6 +916,80 @@ def row_facts(row: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(kinds))
 
 
+def facts_on_every_row(
+    rows: Sequence[Mapping[str, Any]], fields: Sequence[str] = EVERY_ROW_FIELDS
+) -> dict[str, Any]:
+    """The ``fields`` that every one of ``rows``, a job's whole table as its
+    reply holds it, carries with one value, each with that value: equal as
+    canonical JSON, never as a place, so two spellings of one path stay
+    apart. A field a row leaves out, or holds empty, is on no fact of every
+    row. Nothing for fewer than two rows."""
+    if len(rows) < 2:
+        return {}
+    found: dict[str, Any] = {}
+    for name in fields:
+        value = rows[0].get(name)
+        if says_nothing(value):
+            continue
+        held = canonical_json(value)
+        if all(
+            not says_nothing(row.get(name)) and canonical_json(row.get(name)) == held
+            for row in rows[1:]
+        ):
+            found[name] = value
+    return found
+
+
+def _state_once(data: dict[str, Any], facts: Mapping[str, Any]) -> None:
+    """State once what a reply about a job would repeat: ``facts``
+    (:func:`facts_on_every_row` of its rows) under ``runs.every_row``, each
+    left out of every row, and, in each whole ``lint`` entry whose findings
+    all name one file, that file as the entry's ``file``."""
+    runs = data.get("runs")
+    if facts and isinstance(runs, dict):
+        stated: dict[str, Any] = {}
+        for name, value in runs.items():
+            if name == "items":
+                value = [
+                    {key: held for key, held in row.items() if key not in facts} for row in value
+                ]
+            stated[name] = value
+            if name == "items":
+                stated["every_row"] = dict(facts)
+        data["runs"] = stated
+    lint = data.get("lint")
+    if isinstance(lint, list):
+        data["lint"] = [_file_once(entry) for entry in lint]
+
+
+def _file_once(entry: Any) -> Any:
+    """A lint entry with the file every finding names said once, as its
+    ``file``; as it is when its findings name two files or none, or it was
+    sent by its circuit alone (``said_before``)."""
+    findings = entry.get("findings") if isinstance(entry, dict) else None
+    if not findings:
+        return entry
+    files = {
+        at.get("file") if isinstance(at := finding.get("at"), dict) else None
+        for finding in findings
+    }
+    if len(files) != 1 or not isinstance(file := next(iter(files)), str):
+        return entry
+    stated: dict[str, Any] = {}
+    for name, value in entry.items():
+        if name == "findings":
+            stated["file"] = file
+            value = [
+                {
+                    **finding,
+                    "at": {key: held for key, held in finding["at"].items() if key != "file"},
+                }
+                for finding in value
+            ]
+        stated[name] = value
+    return stated
+
+
 def _run_identity(index: int, row: Mapping[str, Any]) -> dict[str, Any]:
     """What names a run in ``runs_not_shown``: its case and run index."""
     return {"case_id": str(row.get("case_id")), "run_index": int(row.get("run_index", index))}
@@ -885,19 +1007,31 @@ class RowFacts:
         return cls(not_shown.Facts.of(rows, row_facts, _run_identity))
 
     def not_shown(
-        self, start: int, record: Record | None, *, statuses: bool = True
+        self,
+        start: int,
+        record: Record | None,
+        *,
+        statuses: bool = True,
+        stated: Collection[str] = (),
     ) -> dict[str, Any]:
         """``runs_not_shown`` for the rows from ``start`` on (:func:`runs_not_shown`)."""
-        return runs_not_shown(self, start, record, statuses=statuses)
+        return runs_not_shown(self, start, record, statuses=statuses, stated=stated)
 
-    def reserve(self, start: int, record: Record | None, *, statuses: bool = True) -> int:
+    def reserve(
+        self,
+        start: int,
+        record: Record | None,
+        *,
+        statuses: bool = True,
+        stated: Collection[str] = (),
+    ) -> int:
         """A first estimate of what ``runs_not_shown`` takes in a reply that
         holds rows from ``start - 1`` on: its size when one row is kept, with
         the margin of a longer name, never above :data:`NOT_SHOWN_BOUND_TOKENS`.
         A larger count can take more (the runs left out then name more
         kinds apart), so the presenter measures the whole reply at the count
         it picks and takes rows off while it is over (``presenter._fit``)."""
-        note = self.not_shown(start, record, statuses=statuses)
+        note = self.not_shown(start, record, statuses=statuses, stated=stated)
         if not note:
             return 0
         return min(
@@ -911,14 +1045,21 @@ _RUNS_GROUP = "runs"
 
 
 def runs_not_shown(
-    table: RowFacts, start: int, record: Record | None, *, statuses: bool = True
+    table: RowFacts,
+    start: int,
+    record: Record | None,
+    *,
+    statuses: bool = True,
+    stated: Collection[str] = (),
 ) -> dict[str, Any]:
     """What the runs from ``start`` on carry, by ``lib/not_shown.py``, bounded
     by :data:`NOT_SHOWN_BOUND_TOKENS`: every kind's count, and the first run of
     each of the first :data:`NOT_SHOWN_NAMED` kinds that not every run carries,
     with a record cursor that starts at its row. Rows keep their order, so a
     cursor names a row by its index. ``statuses`` False leaves out the kinds
-    a reply's failures already name (a receipt with no job)."""
+    a reply's failures already name (a receipt with no job). ``stated`` are
+    the kinds the reply states of every row (``runs.every_row``), which every
+    row left out carries, so none is counted."""
     part = not_shown.not_shown(
         {
             _RUNS_GROUP: not_shown.LeftOut(
@@ -930,7 +1071,7 @@ def runs_not_shown(
         bound=NOT_SHOWN_BOUND_TOKENS,
         field="runs_not_shown",
         entries="runs",
-        keep=(lambda _kind: True) if statuses else (lambda kind: not kind.startswith("status.")),
+        keep=lambda kind: kind not in stated and (statuses or not kind.startswith("status.")),
     )
     return part.get(_RUNS_GROUP, {})
 
@@ -979,6 +1120,10 @@ def _say_where_the_runs_are(
         record = run_rows_record(job_id, run_fields) if job_id is not None else None
         # A receipt with no job names every failed case in its failures.
         statuses = job_id is not None
+        # What the reply states of every row, every row left out carries.
+        runs_block = _answer.get("runs")
+        every_row = runs_block.get("every_row") if isinstance(runs_block, Mapping) else None
+        stated = frozenset(row_facts(every_row)) if isinstance(every_row, Mapping) else frozenset()
 
         def annotate(
             reply: dict[str, Any], cut: Mapping[str, ListCut], stored: Any, _paged: str | None
@@ -998,7 +1143,9 @@ def _say_where_the_runs_are(
                 say_where_the_rest_is(reply, RUN_ROWS, entry, rest)
             else:
                 said.append(_the_rest_of_the_rows(entry, job_id, stored))
-            left_out = facts.not_shown(entry.offset + entry.returned, record, statuses=statuses)
+            left_out = facts.not_shown(
+                entry.offset + entry.returned, record, statuses=statuses, stated=stated
+            )
             if left_out:
                 reply["runs_not_shown"] = left_out
             hint = reply.get("hint")
@@ -1015,7 +1162,7 @@ def _say_where_the_runs_are(
             annotate(reply, cut, stored, paged)
             checks.annotate(reply, cut)
 
-        reserve = facts.reserve(1, record, statuses=statuses)
+        reserve = facts.reserve(1, record, statuses=statuses, stated=stated)
         apart = {"runs_not_shown": reserve} if reserve else {}
         if checks.reserve:
             apart[CHECKS_NOT_SHOWN] = checks.reserve
@@ -1042,7 +1189,10 @@ class _FindingsLeftOut:
             return 0
         total = len(self.findings)
         return estimate_tokens(
-            {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
+            {
+                "not_shown": {"counts": self._counts(self.findings)},
+                "hint": self._said(total, total),
+            }
         )
 
     def _said(self, left_out: int, total: int) -> str:
@@ -1065,9 +1215,7 @@ class _FindingsLeftOut:
         left_out = entry.total - shown
         if left_out <= 0:
             return
-        reply["circuit_checks"]["not_shown"] = {
-            "counts": self._counts(self.findings[shown:])
-        }
+        reply["circuit_checks"]["not_shown"] = {"counts": self._counts(self.findings[shown:])}
         if not self.kept:
             # No record holds them, and no call reads a stored receipt: the
             # cut entry says where they are.
@@ -1104,27 +1252,124 @@ def _the_rest_of_the_rows(entry: ListCut, job_id: str | None, stored: Any = None
     return f"{left}; read them from the job's record with {PAGE_CALL}."
 
 
+@dataclass
+class _PageCallNamed:
+    """Whether the receipt's hint names the page call, as its annotation last
+    left it: one cell the receipt's annotation sets and the attached
+    analysis's reads, so one reply names the call once.
+
+    The presenter calls the annotations of a reply's answers outermost first
+    (``presenter._present_lists``), on every reply its fit builds, so the
+    receipt's, at the reply's root, has set the cell for the reply the
+    analysis's annotates. ``tests/test_run_row_facts_stated_once.py`` pins
+    that order."""
+
+    named: bool = False
+
+
+def _telling_the_analysis(
+    annotate: Callable[
+        [str | None, Mapping[str, Any]],
+        tuple[Callable[[dict[str, Any], Mapping[str, ListCut], Any, str | None], None], Any],
+    ],
+    page_call: _PageCallNamed,
+) -> Callable[
+    [str | None, Mapping[str, Any]],
+    tuple[Callable[[dict[str, Any], Mapping[str, ListCut], Any, str | None], None], Any],
+]:
+    """The receipt's ``annotate``, which also sets ``page_call``."""
+
+    def for_job(job_id: str | None, answer: Mapping[str, Any]) -> tuple[Any, Any]:
+        words, apart = annotate(job_id, answer)
+
+        def told(
+            reply: dict[str, Any], cut: Mapping[str, ListCut], stored: Any, paged: str | None
+        ) -> None:
+            words(reply, cut, stored, paged)
+            hint = reply.get("hint")
+            page_call.named = isinstance(hint, str) and PAGE_CALL in hint
+
+        return told, apart
+
+    return for_job
+
+
 def _attached_answer(
-    snapshot: ReceiptSnapshot | None, fields: list[str] | None
-) -> Callable[[Mapping[str, Any], int | None, bool], Answer | None]:
+    snapshot: ReceiptSnapshot | None,
+    fields: list[str] | None,
+    page_call: _PageCallNamed | None = None,
+) -> Callable[[dict[str, Any], int | None, bool, Sequence[Any]], Answer | None]:
     """The attached analysis of a receipt as the second answer under its
     target: an answer of ``analyze_results`` at :data:`ATTACHED_ANALYSIS`,
     with that tool's caps, words and snapshot (``analyze.analysis_answer``),
-    rendered in the row view ``fields`` the delivery asked for."""
+    rendered in the row view ``fields`` the delivery asked for.
 
-    def attached(data: Mapping[str, Any], target: int | None, whole: bool) -> Answer | None:
+    Presented (not ``whole``), it sends an observation equal to one of the
+    receipt's (``built``, before any is sent by its code) by ``in_receipt``,
+    and its hint leaves out the page call when the receipt's names it
+    (``page_call``); its stored copy is the analysis as built."""
+
+    def attached(
+        data: dict[str, Any], target: int | None, whole: bool, built: Sequence[Any]
+    ) -> Answer | None:
         result = _attached_result(data)
         if result is None or snapshot is None or snapshot.analysis_result is None:
             return None
-        return analyze.analysis_answer(
+        complete = dict(result)
+        if not whole:
+            result["observations"] = _in_receipt(result.get("observations"), built)
+        answer = analyze.analysis_answer(
             result,
             analyze.attached_snapshot(snapshot.analysis_result, fields),
             root=ATTACHED_ANALYSIS,
             target=target,
             whole=whole,
         )
+        if whole:
+            return answer
+        return replace(
+            answer,
+            annotate=_without_the_page_call(answer.annotate, page_call),
+            complete=complete,
+        )
 
     return attached
+
+
+def _in_receipt(observations: Any, built: Sequence[Any]) -> Any:
+    """``observations`` with each equal to one of the receipt's (by code and
+    digest) sent by its code and ``in_receipt``."""
+    if not isinstance(observations, list):
+        return observations
+    held = {said_once.digest(item) for item in built if isinstance(item, dict)}
+    return [
+        {"code": item["code"], "kind": item.get("kind", ""), "in_receipt": True}
+        if isinstance(item, dict) and said_once.digest(item) in held
+        else item
+        for item in observations
+    ]
+
+
+def _without_the_page_call(annotate: Any, page_call: _PageCallNamed | None) -> Any:
+    """The analysis's ``annotate``, leaving its page sentence out of its hint
+    when the receipt's hint names the page call."""
+    if annotate is None or page_call is None:
+        return annotate
+
+    def quiet(
+        reply: dict[str, Any], cut: Mapping[str, ListCut], stored: Any, paged: str | None
+    ) -> None:
+        annotate(reply, cut, stored, paged)
+        hint = reply.get("hint")
+        if not page_call.named or not isinstance(hint, str):
+            return
+        rest = hint.replace(analyze.READ_ON_SENTENCE, "", 1).strip()
+        if rest:
+            reply["hint"] = rest
+        else:
+            reply.pop("hint", None)
+
+    return quiet
 
 
 def receipt_parts(
@@ -1149,14 +1394,27 @@ def receipt_parts(
             return list(snapshot.runs_by_key.values())
         return rows or ()
 
+    page_call = _PageCallNamed()
     return JobAnswerParts(
         rows=RUN_ROWS,
         record=lambda job_id: run_rows_record(job_id, run_fields),
-        annotate=_say_where_the_runs_are(run_fields, whole),
-        attached=_attached_answer(snapshot, analysis_fields),
+        annotate=_telling_the_analysis(_say_where_the_runs_are(run_fields, whole), page_call),
+        attached=_attached_answer(snapshot, analysis_fields, page_call),
         series=analyze.SERIES,
         other_records=lambda job_id: {CHECK_ROWS: checks_record(job_id)},
+        every_row=_facts_of_the_rows,
+        state=_state_once,
     )
+
+
+def _facts_of_the_rows(data: Mapping[str, Any]) -> dict[str, Any]:
+    """:func:`facts_on_every_row` of the run rows ``data``, a job's complete
+    answer, holds; nothing when it holds fewer than the job's whole table."""
+    runs = data.get("runs")
+    rows = runs.get("items") if isinstance(runs, Mapping) else None
+    if not isinstance(rows, list) or runs.get("total") != len(rows):
+        return {}
+    return facts_on_every_row(rows)
 
 
 #: How many assign points an ``identical_samples`` observation names; the
@@ -2145,9 +2403,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(
-    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
-) -> str:
+def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,

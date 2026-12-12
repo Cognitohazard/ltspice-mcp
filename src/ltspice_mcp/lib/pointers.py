@@ -220,6 +220,16 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             ),
             calls=lambda **_: (_STATUS_CALL_ANY_JOB, _RULE_REFERENCE_CALL),
         ),
+        # The first reply of a session that states a fact of every run row
+        # once: a reader of one row reads it beside the rows.
+        Pointer(
+            "rows_state_every_row",
+            "session",
+            lambda **_: (
+                "A field stated under runs.every_row holds that value on every row of "
+                "the job and is left out of the rows."
+            ),
+        ),
         # The first reply of a server no guide read has reached.
         Pointer(
             "guide_reminder",

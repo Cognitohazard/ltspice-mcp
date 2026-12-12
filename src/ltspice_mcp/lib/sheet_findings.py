@@ -905,9 +905,7 @@ def _dangling_labels(ix: _Index) -> list[Finding]:
         # export/label_on_nothing). A label whose name another label shares,
         # a ground flag and a port are not recorded, so nothing is claimed
         # for them.
-        return (
-            names[text.casefold()] == 1 and not is_ground(text) and (x, y, text) not in ports
-        )
+        return names[text.casefold()] == 1 and not is_ground(text) and (x, y, text) not in ports
 
     return [
         Finding(
@@ -1475,7 +1473,9 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
     elif rule == "dangling_label":
         labels = tuple(one.facts["label"] for one in found)
         facts["labels"] = labels
-        named = ", ".join(f"'{text}' at {_at(point)}" for text, point in zip(labels, points, strict=True))
+        named = ", ".join(
+            f"'{text}' at {_at(point)}" for text, point in zip(labels, points, strict=True)
+        )
         detail = (
             f"{len(points)} net label{' is' if one_place else 's are'} on no wire and no pin: "
             f"{named}. {clause} and "
@@ -1612,7 +1612,9 @@ def not_compared(
     for ground, comparing in ((False, _COMPARE_LABEL_TEXT), (True, _COMPARE_GROUND)):
         ran = _and([rule for rule in comparing if rule in wanted] or [""])
         flags = [
-            label for label in view.unplaced_labels if label.ground == ground and (label.x, label.y, label.text) not in known
+            label
+            for label in view.unplaced_labels
+            if label.ground == ground and (label.x, label.y, label.text) not in known
         ]
         if not ran or not flags:
             continue

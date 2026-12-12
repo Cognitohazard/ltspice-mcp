@@ -1352,9 +1352,7 @@ async def _prepare_circuit(
             for finding in findings
             if RULES_BY_ID[finding["rule_id"]].disposition == "blocking"
         ]
-        stopped = [
-            finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
-        ]
+        stopped = [finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES]
         if args.lint == "block" and (blocking or stopped):
             _append_terminal_cases(
                 cases,
@@ -1576,11 +1574,7 @@ def _check_cases(
     base = connectivity_of(staged.text)
     for variant in materialized:
         case_includes, differs = _case_includes(staged, variant)
-        if (
-            every_case
-            or differs
-            or connectivity_of(variant.text, _copy_names(variant)) != base
-        ):
+        if every_case or differs or connectivity_of(variant.text, _copy_names(variant)) != base:
             checks.add_case(variant.case_id, variant.text, case_includes)
     checks.settle([variant.case_id for variant in materialized])
     return checks

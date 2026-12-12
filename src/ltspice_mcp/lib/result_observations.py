@@ -736,9 +736,7 @@ def relay_observations(summary: dict, said: Sequence[Mapping[str, Any]] = ()) ->
 #: raw holds, or how its names are spelled, which a read of one signal would
 #: otherwise not see. ``partial_raw`` (a stopped run's kept raw) is added to
 #: the read by ``services.partial_raw_observation`` itself.
-READ_BY_JOB = frozenset(
-    {"subcircuit_nodes_not_saved", "raw_names_disagree", "saves_not_stored"}
-)
+READ_BY_JOB = frozenset({"subcircuit_nodes_not_saved", "raw_names_disagree", "saves_not_stored"})
 
 #: Every other code a run's case can carry, and why a read of the run by job
 #: does not repeat it. A case's observations are on the job's receipt
@@ -808,9 +806,7 @@ def saves_not_stored(
         # No recording or live run shows what this simulator's .save stores
         # (Xyce's .SAVE writes an initial-condition file), so nothing is
         # said to be missing.
-        reason = (
-            f"what {naming.family or 'this simulator'}'s .save stores is not recorded"
-        )
+        reason = f"what {naming.family or 'this simulator'}'s .save stores is not recorded"
         entries = [text for text, _ in saves.entries] + list(saves.patterns)
         if saves.unreadable:
             entries.append(".save")
@@ -1038,9 +1034,7 @@ def measurements_failed_in_every_run(
     )
 
 
-def measurements_not_read_observation(
-    reason: str, requested: Sequence[str] | None
-) -> Observation:
+def measurements_not_read_observation(reason: str, requested: Sequence[str] | None) -> Observation:
     """Say that the run's measurements have no value here because they were
     not read, and why (``reason``, from ``services.measurements_unread``, the
     run row's ``measurements_coverage``); ``requested`` is the ``.meas`` the

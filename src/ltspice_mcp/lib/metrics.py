@@ -313,10 +313,7 @@ def _no_axis_error(raw: DecodedRaw | DecodedPlot) -> NoAxisError:
             "or api.load_raw(...).value(name, step=k)."
         )
     else:
-        hint = (
-            f"Read its quantities through {RESULTS_TABLE_CALL} "
-            "or api.load_raw(...).table()."
-        )
+        hint = f"Read its quantities through {RESULTS_TABLE_CALL} or api.load_raw(...).table()."
     return NoAxisError(
         f"Selected plot {raw.descriptor.plot_index} ({raw.descriptor.analysis}) "
         f"is a table with no sampled axis. {hint}"
@@ -1345,8 +1342,7 @@ async def measurement_rows(
                 named = {
                     name: [step]
                     for name in stats
-                    if step < len(why := whole_reasons.get(name, ()))
-                    and why[step] == reason.field
+                    if step < len(why := whole_reasons.get(name, ())) and why[step] == reason.field
                 }
             if named:
                 row[reason.field] = _ROW_REASONS[reason.field](whole, named)
@@ -1449,9 +1445,7 @@ async def _value_from_operating_point(
                 "warnings": op.get("warnings", []),
             }
     if match is None:
-        candidates = ambiguous_candidates(
-            list(flat), recipe.expr, xvii=xvii, schematic=schematic
-        )
+        candidates = ambiguous_candidates(list(flat), recipe.expr, xvii=xvii, schematic=schematic)
         if candidates:
             raise ResultError(ambiguous_detail(recipe.expr, candidates), show_hint=False)
         present = ", ".join(sorted(flat)[:8])
@@ -3090,9 +3084,7 @@ async def operating_point(
     # and the raw names its writer. api.device_op_points has the log alone
     # and reads the build its first line names (device_names.table_naming);
     # the two differ only for a raw and a log of different runs.
-    if names := device_names(
-        table, op_data.get("currents", {}), xvii=xvii, schematic=schematic
-    ):
+    if names := device_names(table, op_data.get("currents", {}), xvii=xvii, schematic=schematic):
         op_data["device_names"] = names
 
     # Unit per trace, only where the simulator declared the type.

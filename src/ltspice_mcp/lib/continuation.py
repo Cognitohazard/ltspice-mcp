@@ -98,9 +98,7 @@ def inspect_call(kind: str, **fields: Any) -> str:
 
 def cancel_call(job_id: str | Unfilled, control_token: str | Unfilled) -> str:
     """The call that cancels a job, as the ``jobs`` tool takes it."""
-    return mcp_call(
-        "jobs", {"action": "cancel", "job_id": job_id, "control_token": control_token}
-    )
+    return mcp_call("jobs", {"action": "cancel", "job_id": job_id, "control_token": control_token})
 
 
 def python_call(tool: str, arguments: Mapping[str, Any] | Unfilled) -> str:

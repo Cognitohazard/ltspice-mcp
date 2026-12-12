@@ -225,7 +225,9 @@ class RawResult:
                 )
         return rows
 
-    def _keyed_traces(self) -> tuple[tuple[bool, bool], list[int], list[tuple[str, tuple[TraceKey, ...]]]]:
+    def _keyed_traces(
+        self,
+    ) -> tuple[tuple[bool, bool], list[int], list[tuple[str, tuple[TraceKey, ...]]]]:
         """How this result spells names (an XVII-spelling build's, a
         schematic's run), and its signals but its axis, each index with its
         name and keys (``trace_keys``)."""
@@ -321,8 +323,7 @@ class RawResult:
         pairs: list[tuple[str, _Read, _Read]]
         if signals is None:
             pairs = [
-                (names[here[i]], _trace_at(here[i]), _trace_at(there[j]))
-                for i, j in pairing.pairs
+                (names[here[i]], _trace_at(here[i]), _trace_at(there[j])) for i, j in pairing.pairs
             ]
         else:
             pairs, missing, reasons = [], [], []

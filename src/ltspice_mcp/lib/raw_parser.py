@@ -951,9 +951,7 @@ def build_simulation_summary(
             for name in ("temp_c", "tnom_c"):
                 if temperatures[name] is not None:
                     summary[name] = temperatures[name]
-        stepped, temperature = (
-            (False, None) if raw is None else _step_temperature(raw, step, logs)
-        )
+        stepped, temperature = (False, None) if raw is None else _step_temperature(raw, step, logs)
         if stepped:
             # The header holds one step's temperature (parse_temperatures),
             # never the step summarised here unless by chance.
@@ -962,9 +960,7 @@ def build_simulation_summary(
                 summary["temp_c"] = temperature
 
         meas_data = (
-            section_value("measurements", "measurements")
-            if measurements_unread is None
-            else None
+            section_value("measurements", "measurements") if measurements_unread is None else None
         )
         if meas_data is not None:
             # The whole run's measurements, whichever ``step`` this summarises:
@@ -1079,12 +1075,7 @@ def build_simulation_summary(
                     for d in demoted
                 )
 
-        if (
-            raw is not None
-            and op_solve_count > 1
-            and step_count <= 1
-            and is_operating_point(raw)
-        ):
+        if raw is not None and op_solve_count > 1 and step_count <= 1 and is_operating_point(raw):
             if op_log_steps:
                 param_name = next(iter(op_log_steps[0].keys()), "param")
                 suggestion = (

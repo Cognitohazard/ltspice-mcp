@@ -130,14 +130,17 @@ def create(
     are stored on disk and requests are repeatable")."""
     cleanup(working_dir)
     created = now()
-    result_set_id = "rs_" + canonical_hash(
-        {
-            "inputs": inputs,
-            "work": work,
-            "source_manifests": source_manifests,
-            "source_jobs": source_jobs,
-        }
-    )[:32]
+    result_set_id = (
+        "rs_"
+        + canonical_hash(
+            {
+                "inputs": inputs,
+                "work": work,
+                "source_manifests": source_manifests,
+                "source_jobs": source_jobs,
+            }
+        )[:32]
+    )
     created_at = created.isoformat()
     expires_at = (created + timedelta(hours=ttl_hours)).isoformat()
     item = ResultSet(
