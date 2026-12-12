@@ -688,7 +688,7 @@ def test_compact_provenance_preserves_scientific_facts(prepared):
     assert compact["validated"]["coverage_count"] == len(sample.coverage)
     assert compact["prepared"]["dependency_count"] == len(launch.dependencies)
     assert len(compact["prepared"]["dependency_digest"]) == 64
-    assert "jobs(runs, run_fields=['native_statistics'])" in compact["detail_hint"]
+    assert 'jobs(action="runs", job_id=<job_id>, run_fields=["native_statistics"])' in compact["detail_hint"]
     assert len(json.dumps(compact)) < len(json.dumps(full))
 
 

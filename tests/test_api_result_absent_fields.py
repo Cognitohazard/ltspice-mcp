@@ -596,6 +596,7 @@ def _returning(name: str, value: Any) -> _CataloguedMethod:
 
 @pytest.mark.parametrize("tool", sorted(_catalogued()))
 @pytest.mark.parametrize("raw_page", [False, True])
+@pytest.mark.reply_stand_in("each operation, with a result and an error payload of one field")
 async def test_no_catalogued_result_leaves_run_as_a_plain_dict(tool: str, raw_page: bool):
     """Every catalogued operation is a registered tool with an output schema,
     and ``_run`` hands back its result and its error payload wrapped."""

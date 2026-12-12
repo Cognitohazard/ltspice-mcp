@@ -280,15 +280,38 @@ longer needed.
 
 These design principles in `docs/DESIGN.md`, "Principles", are each held by a
 test that fails when a tool breaks it, except run speed, which a benchmark
-script measures. Separately, the output-schema conformance
-hook in `tests/conftest.py` checks every reply the suite produces against its
-schema, and `tests/test_conformance_hook_armed.py` checks that the hook is live.
+script measures.
+
+Separately, one reply check (`tests/reply_check.py`, a plugin `tests/conftest.py`
+registers) holds every reply the suite produces to the same rules: its shape
+against the tool's output schema (a failure the server raised and turned into a
+result against `server.TOOL_ERROR_SCHEMA`), no field that says nothing, a place
+for each finding, a way on for each list cut short, pages held to their tool's
+schema, and every call a text names one its tool takes
+(`tests/call_check.calls_refused`). The product has no switch for it; the
+plugin wraps the code each reply leaves through, at five points:
+
+|point|what it reads|armed test|
+|-|-|-|
+|a tool's reply as a handler builds it (`format_response`)|every handler's payload, held to the nearest declared contract|`tests/test_conformance_hook_armed.py`|
+|the server's answer to a tool call (`server._answer_tool_call`)|the result an MCP client gets, its text block included, which must be its structured data serialized|`tests/test_reply_check_armed.py::test_every_tool_reaches_the_mcp_exit` and the tests after it|
+|the Python API (`_CataloguedMethod._run`, `Api.wait`)|each result and each `ApiCallError` payload; the message of any other error is read for calls|`tests/test_reply_check_armed.py::test_every_operation_of_the_python_api_reaches_its_exit`|
+|the end-to-end client (`tests/test_e2e.py`, `_connect`)|each tool result as it arrived over stdio|`tests/test_e2e.py::test_a_tool_result_whose_text_is_not_its_data_on_the_wire_is_refused`|
+|the recovery hints (`errors.ERROR_HINTS`, the argument hint, the guide reminder)|each hint, read once whether or not a test raises its failure|`tests/test_documented_calls.py::test_each_recovery_hint_names_calls_the_tools_take`|
+
+A reply that breaks a rule raises where it is built, and the raise is also kept
+for the test, so a test whose reply broke a rule fails at teardown even when
+product code caught the raise (`tests/test_reply_check_armed.py`, the pytester
+test). A test that hands the Python API a stand-in payload, not a reply a tool
+built, carries `@pytest.mark.reply_stand_in("what it stands in for")`, which
+turns off the server and Python API points for that test;
+`tests/test_test_hygiene.py` holds the marked tests to a closed list.
 
 |principle|test|
 |-|-|
 |Refusals say how to fix the request|`tests/test_validation_errors.py` pins what each argument refusal names; `tests/test_refusals_name_the_fix.py` generates a misspelled, missing and misplaced argument for every tool|
-|A finding gives its place|`tests/conftest.py` (`unplaced_findings`) refuses any reply in the suite whose finding gives no line, coordinates or part reference|
-|Every check reports what's not covered|`tests/test_check_scope_is_stated.py`; `tests/test_capped_lists_say_how_to_continue.py` and `tests/conftest.py` hold a list cut short to saying how to read the rest; `tests/test_analyze_results_signal_listing.py`|
+|A finding gives its place|`tests/reply_check.py` (`unplaced_findings`) refuses any reply in the suite whose finding gives no line, coordinates or part reference|
+|Every check reports what's not covered|`tests/test_check_scope_is_stated.py`; `tests/test_capped_lists_say_how_to_continue.py` and `tests/reply_check.py` hold a list cut short to saying how to read the rest; `tests/test_analyze_results_signal_listing.py`|
 |One call for one intent|`tests/test_one_call_per_task.py` counts the calls each task takes|
 |Jobs and results are stored on disk and requests are repeatable|`tests/test_short_reply_data_behind_an_id.py`, and the presenter tests (`tests/test_presenter.py`, `tests/test_reply_cuts.py`); `tests/test_argument_names_are_kept.py` holds renamed arguments to one release and to a refusal that names the new name|
 |Simulator and file-format quirks are recorded from real LTspice builds and covered by tests|`tests/test_files_ltspice_reads_are_recorded.py` ties each file the server writes for LTspice to a recording of LTspice reading it|
@@ -319,7 +342,7 @@ rely on. They are grouped by the outcome each confirms. A test not named with it
 |A refused `move` region names the fields it takes (`x1, y1, x2, y2`)|`test_a_refused_move_region_names_its_fields_x1_y1_x2_y2`|
 |Text drawn across a wire comes back with the text's anchor and the wire's ends|`test_a_parts_name_drawn_across_a_wire_gives_the_names_anchor_and_the_wires_ends`; a value's text: `test_verify_circuit.py::test_layout_reports_attribute_text_drawn_across_a_wire`, `test_edit_schematic.py::test_a_value_that_makes_an_overlap_is_the_batchs`|
 |The ngspice `remediation` block in `capabilities` says what is missing and where to set it|`test_capabilities_says_what_ngspice_is_missing_and_where_to_set_it`|
-|Failures, warnings and observations are structured data|`test_failures_warnings_and_observations_come_back_as_structured_records`, `test_a_failed_edit_names_the_op_by_index_and_writes_nothing`; every finding in the suite is held to a place by `tests/conftest.py`|
+|Failures, warnings and observations are structured data|`test_failures_warnings_and_observations_come_back_as_structured_records`, `test_a_failed_edit_names_the_op_by_index_and_writes_nothing`; every finding in the suite is held to a place by `tests/reply_check.py`|
 |**Checks run where the work happens**||
 |The equivalence check runs on the commit, and a mismatch is reported without undoing the edit|`test_one_call_per_task.py::test_an_edit_is_compared_with_its_reference_in_the_same_call`, `test_one_call_per_task.py::test_a_mismatch_is_reported_in_the_same_call_without_undoing_the_edit`|
 |After a rewire, the export diff shows no component change|`test_a_rewired_sheets_export_diff_shows_no_component_change`, on both builds' exports of each benchmark circuit drawn with wires and with labels|

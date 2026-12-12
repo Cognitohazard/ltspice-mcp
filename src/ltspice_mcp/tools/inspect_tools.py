@@ -1450,7 +1450,7 @@ async def _do_symbol(q: SymbolQuery, state: SessionState) -> dict[str, Any]:
         raise _QueryError(
             "symbol_not_found",
             f"symbol '{q.name}' did not resolve against the active symbol libraries; "
-            "inspect(symbols) lists the legal names and their resolution precedence",
+            f"{inspect_call('symbols')} lists the legal names and their resolution precedence",
         )
     return {"data": payload}
 
@@ -2324,7 +2324,7 @@ def _windows_error(exc: BridgeError) -> _QueryError:
 _DIFFERING_ROW_HINT = (
     "A sheet whose window differs from its file is refused by edit_schematic until "
     "the user chooses which to keep; then "
-    + open_window_call("its row's path", "its row's sha256", "'save'|'discard'")
+    + open_window_call("its row's path", "its row's sha256", None)
     + " saves or drops the window's copy, a save with window_pid set to its row's pid "
     "where other windows hold other copies. A run or a check reads the file, not the "
     "window. only_in_window and only_in_file list where the two differ."

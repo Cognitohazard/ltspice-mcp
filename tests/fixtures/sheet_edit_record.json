@@ -1683,6 +1683,15 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_cleanup_off_takes_nothing_and_reports_nothing"
   ]
  },
+ "55d152fccb0affd4": {
+  "answer": {
+   "reply": "3a5b2ec51ee4f805",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_reply_check_armed.py::test_every_operation_of_the_python_api_reaches_its_exit"
+  ]
+ },
  "5657b124be8d7eb1": {
   "answer": {
    "reply": "be10f3b66c1b5372",
@@ -4933,7 +4942,7 @@
  },
  "fb87493e75e12e8d": {
   "answer": {
-   "reply": "54cfda17494dda4d",
+   "reply": "d971c13fc1313833",
    "sheet": null
   },
   "tests": [
