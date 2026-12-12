@@ -626,14 +626,21 @@ class JobAnswerParts:
     ]
     #: The answer of another tool the answer carries (a receipt's attached
     #: analysis), as the presenter presents it beside the job's own under one
-    #: target: ``(answer, target, whole)``, whole for the Python API's
-    #: automatic mode; None when it carries none.
-    attached: Callable[[Mapping[str, Any], int | None, bool], presenter.Answer | None]
+    #: target: ``(answer, target, whole, built)``, whole for the Python API's
+    #: automatic mode, ``built`` the answer's observations as built, before
+    #: any is sent by its code; None when it carries none.
+    attached: Callable[[dict[str, Any], int | None, bool, Sequence[Any]], presenter.Answer | None]
     #: How the presenter redraws the attached answer's series.
     series: presenter.Series | None
     #: The other lists of the answer the job's record holds, by pointer, each
     #: with its record, by job id.
     other_records: Callable[[str], Mapping[str, presenter.Record]] = lambda _job_id: {}
+    #: The run-row fields every row of the complete answer holds with one
+    #: value, each with that value.
+    every_row: Callable[[Mapping[str, Any]], dict[str, Any]] = lambda _data: {}
+    #: States once, in the answer, what each row or finding would repeat:
+    #: ``(answer, every_row)``, with ``every_row`` as given by ``every_row``.
+    state: Callable[[dict[str, Any], Mapping[str, Any]], None] = lambda _data, _facts: None
 
 
 def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str = "") -> None:
@@ -784,8 +791,20 @@ def _present_job_answer(
     data = build()
     job_id = data.get("job_id")
     named = isinstance(job_id, str)
+    # A presented reply about a job states once what each of its rows would
+    # repeat; the Python API's automatic mode returns the answer whole. An
+    # answer that names no job is stored when cut, so it is stored as built.
+    stating = named and not whole
+    # The observations as built, before a note is sent by its code: what the
+    # attached answer compares its own with.
+    built = list(data.get("observations") or ())
+    every_row = parts.every_row(data) if stating else {}
+    if every_row:
+        response_budget.append_hint(data, pointers.say("rows_state_every_row"))
     planned = said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
     said_once.apply(data, planned)
+    if stating:
+        parts.state(data, every_row)
     annotate, apart = parts.annotate(job_id if named else None, data)
     answer = reply_payload(data)
     answers = [
@@ -804,7 +823,7 @@ def _present_job_answer(
             apart=apart,
         )
     ]
-    attached = parts.attached(answer, budget.tokens, whole)
+    attached = parts.attached(answer, budget.tokens, whole, built)
     if attached is not None:
         answers.append(attached)
     shown = presenter.present_many(

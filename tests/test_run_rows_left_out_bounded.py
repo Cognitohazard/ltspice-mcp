@@ -96,18 +96,21 @@ async def test_runs_not_shown_keeps_its_bound_and_every_kinds_count(
 
 
 @pytest.mark.asyncio
-async def test_a_kind_every_run_carries_is_counted_and_names_no_run(state_no_sim: SessionState):
+async def test_a_kind_every_run_carries_is_stated_once_and_not_counted(
+    state_no_sim: SessionState,
+):
+    """The reply states once under runs.every_row a fact every run carries,
+    so runs_not_shown neither counts nor names its kind."""
     job = _job(state_no_sim, "exp_every", 300)
     for case in job.cases:
         case.measurement_facts = {"coverage": "simulator_unsupported"}
     job.cases[250].log_diagnostics = _diagnosed([_CODES[0]])
     data = await _jobs(state_no_sim, action="status", job_id=job.job_id, budget=600)
 
+    assert data["runs"]["every_row"]["measurements_coverage"] == "simulator_unsupported"
     note = data["runs_not_shown"]
-    left = 300 - len(data["runs"]["items"])
-    assert note["counts"]["measurements_coverage.simulator_unsupported"] == left
+    assert "measurements_coverage.simulator_unsupported" not in note["counts"]
     named = [kind for run in note["runs"] for kind in run["kinds"]]
-    assert "measurements_coverage.simulator_unsupported" not in named
     assert named == [f"diagnostics.{_CODES[0]}"]
 
 

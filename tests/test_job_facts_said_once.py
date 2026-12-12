@@ -40,6 +40,7 @@ from tests.conftest import (
     dispatched,
     make_experiment_job,
     replaying_simulator,
+    rows_as_stated,
 )
 from tests.ltspice_recorder import INPUTS
 
@@ -140,8 +141,8 @@ async def test_a_wait_sends_the_jobs_facts_by_code_once_sent_and_a_status_in_ful
         ]
         # Run rows are never shortened.
         assert (
-            waited["runs"]["items"][0]["failed_measurements"]
-            == (receipt["runs"]["items"][0]["failed_measurements"])
+            rows_as_stated(waited)[0]["failed_measurements"]
+            == rows_as_stated(receipt)[0]["failed_measurements"]
         )
 
     status = await dispatched(state_with_sim, "jobs", action="status", job_id=job_id, **extra)

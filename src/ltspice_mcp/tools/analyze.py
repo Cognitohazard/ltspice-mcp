@@ -109,7 +109,7 @@ from ltspice_mcp.lib.recipes import (
     WaveformRecipe,
     validate_recipe,  # noqa: TID251 - recipe_of_request, its owner, is in this module
 )
-from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows, series
+from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, ITEMS_FIRST, NEVER, rows, series
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_kinds import AC_SHAPED
 from ltspice_mcp.lib.result_observations import (
@@ -3559,15 +3559,43 @@ OUTPUT_SCHEMA: dict[str, Any] = {
             "type": "array",
             CUT: NEVER,
             "items": {
-                "type": "object",
-                "properties": {
-                    "code": {"type": "string"},
-                    "kind": {"type": "string"},
-                    "detail": {"type": "string"},
-                    "evidence": {"type": "object"},
-                },
-                "required": ["code", "kind", "detail"],
-                "additionalProperties": True,
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            "detail": {"type": "string"},
+                            "evidence": {"type": "object"},
+                        },
+                        "required": ["code", "kind", "detail"],
+                        "not": {"required": ["in_receipt"]},
+                        "additionalProperties": True,
+                    },
+                    # In an analysis attached to a run receipt: the receipt's
+                    # observations carry this one.
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            # Only ever true. An enum, not a const: the
+                            # whole branch carries no discriminator, so the
+                            # field marks this form as said_before does.
+                            "in_receipt": {
+                                "type": "boolean",
+                                "enum": [True],
+                                "description": (
+                                    "The run receipt's observations carry this "
+                                    "observation: whole, or by its code once this "
+                                    "session was sent it."
+                                ),
+                            },
+                        },
+                        "required": ["code", "kind", "in_receipt"],
+                        "additionalProperties": False,
+                    },
+                ]
             },
         },
         "failures": {
@@ -3604,9 +3632,11 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                 "required": ["manifest_id", "signals"],
             },
         },
+        # What the answer was computed from, one entry per source read: a cut
+        # reply gives up these before a row of the answer.
         "source_hashes": {
             "type": "array",
-            CUT: ITEMS,
+            CUT: ITEMS_FIRST,
             "items": {
                 "type": "object",
                 "properties": {
@@ -4097,6 +4127,10 @@ def _row_facts(whole: Mapping[str, Any]) -> dict[str, not_shown.Facts]:
     }
 
 
+#: What the hint of a cut reply says first: the call that reads the rest.
+READ_ON_SENTENCE: Final = f"This reply is cut: read the rest with {PAGE_CALL}."
+
+
 def say_what_was_cut(
     whole: Mapping[str, Any],
 ) -> tuple[Annotate, dict[str, int]]:
@@ -4183,9 +4217,8 @@ def say_what_was_cut(
         if stored is not None:
             _point_evidence_at_rows(reply, cut, stored)
         if read_on is not None:
-            sentence = f"This reply is cut: read the rest with {PAGE_CALL}."
             hint = reply.get("hint")
-            reply["hint"] = f"{sentence} {hint}" if hint else sentence
+            reply["hint"] = f"{READ_ON_SENTENCE} {hint}" if hint else READ_ON_SENTENCE
 
     reserve = 0
     first = part({p: ListCut(len(rows), 1) for p, rows in _row_lists(whole).items()}, None)

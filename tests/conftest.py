@@ -1248,6 +1248,14 @@ async def inspect_whole(state: SessionState, query: dict[str, typing.Any]) -> di
     return entry
 
 
+def rows_as_stated(data: typing.Mapping[str, typing.Any]) -> list[dict[str, typing.Any]]:
+    """Each run row a reply about a job sends, read with what the reply
+    states once of every row (``runs.every_row``)."""
+    runs = data["runs"]
+    every_row = runs.get("every_row", {})
+    return [{**row, **every_row} for row in runs["items"]]
+
+
 async def read_page_entry(state: SessionState, cursor: str, **arguments: typing.Any) -> dict:
     """The page a cut entry's ``next`` names, read with the page call
     (``inspect`` kind ``page``): the ``reply`` of its entry, in the output

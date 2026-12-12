@@ -5985,7 +5985,7 @@
      "total": 64
     }
    },
-   "hint": "14 of 64 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). Experiment <id:1> is completed.",
+   "hint": "14 of 64 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). Experiment <id:1> is completed. A field stated under runs.every_row holds that value on every row of the job and is left out of the rows.",
    "job_id": "<id:1>",
    "job_type": "experiment",
    "outcome": "complete",
@@ -5996,6 +5996,10 @@
    },
    "request_id": "grid-receipt",
    "runs": {
+    "every_row": {
+     "diagnostics_coverage": "producer_unknown",
+     "simulator_version": "LTspice 26.0.2 for Windows"
+    },
     "items": [
      {
       "assignments": {
@@ -6005,11 +6009,9 @@
       },
       "case_id": "dut-case-0000",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_0.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_0.raw",
       "run_index": 0,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6020,11 +6022,9 @@
       },
       "case_id": "dut-case-0001",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_1.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_1.raw",
       "run_index": 1,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6035,11 +6035,9 @@
       },
       "case_id": "dut-case-0002",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_2.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_2.raw",
       "run_index": 2,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6050,11 +6048,9 @@
       },
       "case_id": "dut-case-0003",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_3.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_3.raw",
       "run_index": 3,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6065,11 +6061,9 @@
       },
       "case_id": "dut-case-0004",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_4.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_4.raw",
       "run_index": 4,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6080,11 +6074,9 @@
       },
       "case_id": "dut-case-0005",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_5.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_5.raw",
       "run_index": 5,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6095,11 +6087,9 @@
       },
       "case_id": "dut-case-0006",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_6.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_6.raw",
       "run_index": 6,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6110,11 +6100,9 @@
       },
       "case_id": "dut-case-0007",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_7.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_7.raw",
       "run_index": 7,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6125,11 +6113,9 @@
       },
       "case_id": "dut-case-0008",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_8.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_8.raw",
       "run_index": 8,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6140,11 +6126,9 @@
       },
       "case_id": "dut-case-0009",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_9.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_9.raw",
       "run_index": 9,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6155,11 +6139,9 @@
       },
       "case_id": "dut-case-0010",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_10.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_10.raw",
       "run_index": 10,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6170,11 +6152,9 @@
       },
       "case_id": "dut-case-0011",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_11.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_11.raw",
       "run_index": 11,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6185,11 +6165,9 @@
       },
       "case_id": "dut-case-0012",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_12.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_12.raw",
       "run_index": 12,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6200,11 +6178,9 @@
       },
       "case_id": "dut-case-0013",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_13.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_13.raw",
       "run_index": 13,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6215,11 +6191,9 @@
       },
       "case_id": "dut-case-0014",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_14.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_14.raw",
       "run_index": 14,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6230,11 +6204,9 @@
       },
       "case_id": "dut-case-0015",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_15.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_15.raw",
       "run_index": 15,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6245,11 +6217,9 @@
       },
       "case_id": "dut-case-0016",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_16.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_16.raw",
       "run_index": 16,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6260,11 +6230,9 @@
       },
       "case_id": "dut-case-0017",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_17.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_17.raw",
       "run_index": 17,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6275,11 +6243,9 @@
       },
       "case_id": "dut-case-0018",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_18.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_18.raw",
       "run_index": 18,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6290,11 +6256,9 @@
       },
       "case_id": "dut-case-0019",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_19.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_19.raw",
       "run_index": 19,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6305,11 +6269,9 @@
       },
       "case_id": "dut-case-0020",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_20.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_20.raw",
       "run_index": 20,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6320,11 +6282,9 @@
       },
       "case_id": "dut-case-0021",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_21.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_21.raw",
       "run_index": 21,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6335,11 +6295,9 @@
       },
       "case_id": "dut-case-0022",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_22.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_22.raw",
       "run_index": 22,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6350,11 +6308,9 @@
       },
       "case_id": "dut-case-0023",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_23.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_23.raw",
       "run_index": 23,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6365,11 +6321,9 @@
       },
       "case_id": "dut-case-0024",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_24.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_24.raw",
       "run_index": 24,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6380,11 +6334,9 @@
       },
       "case_id": "dut-case-0025",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_25.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_25.raw",
       "run_index": 25,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6395,11 +6347,9 @@
       },
       "case_id": "dut-case-0026",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_26.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_26.raw",
       "run_index": 26,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6410,11 +6360,9 @@
       },
       "case_id": "dut-case-0027",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_27.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_27.raw",
       "run_index": 27,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6425,11 +6373,9 @@
       },
       "case_id": "dut-case-0028",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_28.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_28.raw",
       "run_index": 28,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6440,11 +6386,9 @@
       },
       "case_id": "dut-case-0029",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_29.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_29.raw",
       "run_index": 29,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6455,11 +6399,9 @@
       },
       "case_id": "dut-case-0030",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_30.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_30.raw",
       "run_index": 30,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6470,11 +6412,9 @@
       },
       "case_id": "dut-case-0031",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_31.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_31.raw",
       "run_index": 31,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6485,11 +6425,9 @@
       },
       "case_id": "dut-case-0032",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_32.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_32.raw",
       "run_index": 32,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6500,11 +6438,9 @@
       },
       "case_id": "dut-case-0033",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_33.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_33.raw",
       "run_index": 33,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6515,11 +6451,9 @@
       },
       "case_id": "dut-case-0034",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_34.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_34.raw",
       "run_index": 34,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6530,11 +6464,9 @@
       },
       "case_id": "dut-case-0035",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_35.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_35.raw",
       "run_index": 35,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6545,11 +6477,9 @@
       },
       "case_id": "dut-case-0036",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_36.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_36.raw",
       "run_index": 36,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6560,11 +6490,9 @@
       },
       "case_id": "dut-case-0037",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_37.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_37.raw",
       "run_index": 37,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6575,11 +6503,9 @@
       },
       "case_id": "dut-case-0038",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_38.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_38.raw",
       "run_index": 38,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6590,11 +6516,9 @@
       },
       "case_id": "dut-case-0039",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_39.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_39.raw",
       "run_index": 39,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6605,11 +6529,9 @@
       },
       "case_id": "dut-case-0040",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_40.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_40.raw",
       "run_index": 40,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6620,11 +6542,9 @@
       },
       "case_id": "dut-case-0041",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_41.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_41.raw",
       "run_index": 41,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6635,11 +6555,9 @@
       },
       "case_id": "dut-case-0042",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_42.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_42.raw",
       "run_index": 42,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6650,11 +6568,9 @@
       },
       "case_id": "dut-case-0043",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_43.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_43.raw",
       "run_index": 43,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6665,11 +6581,9 @@
       },
       "case_id": "dut-case-0044",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_44.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_44.raw",
       "run_index": 44,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6680,11 +6594,9 @@
       },
       "case_id": "dut-case-0045",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_45.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_45.raw",
       "run_index": 45,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6695,11 +6607,9 @@
       },
       "case_id": "dut-case-0046",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_46.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_46.raw",
       "run_index": 46,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6710,11 +6620,9 @@
       },
       "case_id": "dut-case-0047",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_47.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_47.raw",
       "run_index": 47,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6725,11 +6633,9 @@
       },
       "case_id": "dut-case-0048",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_48.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_48.raw",
       "run_index": 48,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      },
      {
@@ -6740,21 +6646,14 @@
       },
       "case_id": "dut-case-0049",
       "circuit": "dut",
-      "diagnostics_coverage": "producer_unknown",
       "log": "<store>/runs/<id:1>/<id:1>_case_49.log",
       "raw": "<store>/runs/<id:1>/<id:1>_case_49.raw",
       "run_index": 49,
-      "simulator_version": "LTspice 26.0.2 for Windows",
       "status": "produced"
      }
     ],
     "returned": 50,
     "total": 64
-   },
-   "runs_not_shown": {
-    "counts": {
-     "diagnostics_coverage.producer_unknown": 14
-    }
    },
    "simulator": "fake",
    "source": [

@@ -808,27 +808,59 @@
    },
    "observations": {
     "items": {
-     "additionalProperties": true,
-     "properties": {
-      "code": {
-       "type": "string"
-      },
-      "detail": {
-       "type": "string"
-      },
-      "evidence": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "not": {
+        "required": [
+         "in_receipt"
+        ]
+       },
+       "properties": {
+        "code": {
+         "type": "string"
+        },
+        "detail": {
+         "type": "string"
+        },
+        "evidence": {
+         "type": "object"
+        },
+        "kind": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "code",
+        "kind",
+        "detail"
+       ],
        "type": "object"
       },
-      "kind": {
-       "type": "string"
+      {
+       "additionalProperties": false,
+       "properties": {
+        "code": {
+         "type": "string"
+        },
+        "in_receipt": {
+         "enum": [
+          true
+         ],
+         "type": "boolean"
+        },
+        "kind": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "code",
+        "kind",
+        "in_receipt"
+       ],
+       "type": "object"
       }
-     },
-     "required": [
-      "code",
-      "kind",
-      "detail"
-     ],
-     "type": "object"
+     ]
     },
     "type": "array",
     "x-cut": "never"
@@ -1911,7 +1943,7 @@
      "type": "object"
     },
     "type": "array",
-    "x-cut": "items"
+    "x-cut": "items-first"
    },
    "source_not_checked": {
     "properties": {
@@ -2169,27 +2201,59 @@
        },
        "observations": {
         "items": {
-         "additionalProperties": true,
-         "properties": {
-          "code": {
-           "type": "string"
-          },
-          "detail": {
-           "type": "string"
-          },
-          "evidence": {
+         "anyOf": [
+          {
+           "additionalProperties": true,
+           "not": {
+            "required": [
+             "in_receipt"
+            ]
+           },
+           "properties": {
+            "code": {
+             "type": "string"
+            },
+            "detail": {
+             "type": "string"
+            },
+            "evidence": {
+             "type": "object"
+            },
+            "kind": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "code",
+            "kind",
+            "detail"
+           ],
            "type": "object"
           },
-          "kind": {
-           "type": "string"
+          {
+           "additionalProperties": false,
+           "properties": {
+            "code": {
+             "type": "string"
+            },
+            "in_receipt": {
+             "enum": [
+              true
+             ],
+             "type": "boolean"
+            },
+            "kind": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "code",
+            "kind",
+            "in_receipt"
+           ],
+           "type": "object"
           }
-         },
-         "required": [
-          "code",
-          "kind",
-          "detail"
-         ],
-         "type": "object"
+         ]
         },
         "type": "array",
         "x-cut": "never"
@@ -3272,7 +3336,7 @@
          "type": "object"
         },
         "type": "array",
-        "x-cut": "items"
+        "x-cut": "items-first"
        },
        "source_not_checked": {
         "properties": {
@@ -3794,6 +3858,9 @@
         "circuit": {
          "type": "string"
         },
+        "file": {
+         "type": "string"
+        },
         "findings": {
          "items": {
           "properties": {
@@ -3812,9 +3879,6 @@
               "type": "integer"
              }
             },
-            "required": [
-             "file"
-            ],
             "type": "object"
            },
            "evidence": {},
@@ -3835,7 +3899,6 @@
            "rule_id",
            "severity",
            "ok",
-           "at",
            "subject"
           ],
           "type": "object"
@@ -3964,6 +4027,107 @@
    },
    "runs": {
     "properties": {
+     "every_row": {
+      "additionalProperties": false,
+      "properties": {
+       "diagnostics": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "channel": {
+           "enum": [
+            "log",
+            "console"
+           ],
+           "type": "string"
+          },
+          "code": {
+           "type": "string"
+          },
+          "count": {
+           "minimum": 1,
+           "type": "integer"
+          },
+          "first_text": {
+           "type": "string"
+          },
+          "severity": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "code",
+          "count",
+          "first_text",
+          "channel"
+         ],
+         "type": "object"
+        },
+        "type": "array",
+        "x-cut": "never"
+       },
+       "diagnostics_coverage": {
+        "enum": [
+         "producer_unknown",
+         "build_unrecorded",
+         "unverified",
+         "log_unread",
+         "log_of_another_run",
+         "not_classified"
+        ],
+        "type": "string"
+       },
+       "failed_measurement_steps": {
+        "additionalProperties": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array",
+         "x-cut": "never"
+        },
+        "type": "object"
+       },
+       "failed_measurements": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "x-cut": "never"
+       },
+       "measurements_coverage": {
+        "enum": [
+         "not_read",
+         "log_unread",
+         "simulator_unsupported"
+        ],
+        "type": "string"
+       },
+       "measurements_not_established": {
+        "additionalProperties": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array",
+         "x-cut": "never"
+        },
+        "type": "object"
+       },
+       "measurements_not_printed": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "x-cut": "never"
+       },
+       "simulator_version": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "type": "object"
+     },
      "hint": {
       "type": "string"
      },
@@ -5935,27 +6099,59 @@
          },
          "observations": {
           "items": {
-           "additionalProperties": true,
-           "properties": {
-            "code": {
-             "type": "string"
-            },
-            "detail": {
-             "type": "string"
-            },
-            "evidence": {
+           "anyOf": [
+            {
+             "additionalProperties": true,
+             "not": {
+              "required": [
+               "in_receipt"
+              ]
+             },
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "detail": {
+               "type": "string"
+              },
+              "evidence": {
+               "type": "object"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "detail"
+             ],
              "type": "object"
             },
-            "kind": {
-             "type": "string"
+            {
+             "additionalProperties": false,
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "in_receipt": {
+               "enum": [
+                true
+               ],
+               "type": "boolean"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "in_receipt"
+             ],
+             "type": "object"
             }
-           },
-           "required": [
-            "code",
-            "kind",
-            "detail"
-           ],
-           "type": "object"
+           ]
           },
           "type": "array",
           "x-cut": "never"
@@ -7038,7 +7234,7 @@
            "type": "object"
           },
           "type": "array",
-          "x-cut": "items"
+          "x-cut": "items-first"
          },
          "source_not_checked": {
           "properties": {
@@ -7557,6 +7753,9 @@
           "circuit": {
            "type": "string"
           },
+          "file": {
+           "type": "string"
+          },
           "findings": {
            "items": {
             "properties": {
@@ -7575,9 +7774,6 @@
                 "type": "integer"
                }
               },
-              "required": [
-               "file"
-              ],
               "type": "object"
              },
              "evidence": {},
@@ -7598,7 +7794,6 @@
              "rule_id",
              "severity",
              "ok",
-             "at",
              "subject"
             ],
             "type": "object"
@@ -7726,6 +7921,107 @@
      },
      "runs": {
       "properties": {
+       "every_row": {
+        "additionalProperties": false,
+        "properties": {
+         "diagnostics": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "channel": {
+             "enum": [
+              "log",
+              "console"
+             ],
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "count": {
+             "minimum": 1,
+             "type": "integer"
+            },
+            "first_text": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "code",
+            "count",
+            "first_text",
+            "channel"
+           ],
+           "type": "object"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "diagnostics_coverage": {
+          "enum": [
+           "producer_unknown",
+           "build_unrecorded",
+           "unverified",
+           "log_unread",
+           "log_of_another_run",
+           "not_classified"
+          ],
+          "type": "string"
+         },
+         "failed_measurement_steps": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "failed_measurements": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "measurements_coverage": {
+          "enum": [
+           "not_read",
+           "log_unread",
+           "simulator_unsupported"
+          ],
+          "type": "string"
+         },
+         "measurements_not_established": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "measurements_not_printed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "simulator_version": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       },
        "hint": {
         "type": "string"
        },
@@ -8346,27 +8642,59 @@
          },
          "observations": {
           "items": {
-           "additionalProperties": true,
-           "properties": {
-            "code": {
-             "type": "string"
-            },
-            "detail": {
-             "type": "string"
-            },
-            "evidence": {
+           "anyOf": [
+            {
+             "additionalProperties": true,
+             "not": {
+              "required": [
+               "in_receipt"
+              ]
+             },
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "detail": {
+               "type": "string"
+              },
+              "evidence": {
+               "type": "object"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "detail"
+             ],
              "type": "object"
             },
-            "kind": {
-             "type": "string"
+            {
+             "additionalProperties": false,
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "in_receipt": {
+               "enum": [
+                true
+               ],
+               "type": "boolean"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "in_receipt"
+             ],
+             "type": "object"
             }
-           },
-           "required": [
-            "code",
-            "kind",
-            "detail"
-           ],
-           "type": "object"
+           ]
           },
           "type": "array",
           "x-cut": "never"
@@ -9449,7 +9777,7 @@
            "type": "object"
           },
           "type": "array",
-          "x-cut": "items"
+          "x-cut": "items-first"
          },
          "source_not_checked": {
           "properties": {
@@ -9968,6 +10296,9 @@
           "circuit": {
            "type": "string"
           },
+          "file": {
+           "type": "string"
+          },
           "findings": {
            "items": {
             "properties": {
@@ -9986,9 +10317,6 @@
                 "type": "integer"
                }
               },
-              "required": [
-               "file"
-              ],
               "type": "object"
              },
              "evidence": {},
@@ -10009,7 +10337,6 @@
              "rule_id",
              "severity",
              "ok",
-             "at",
              "subject"
             ],
             "type": "object"
@@ -10137,6 +10464,107 @@
      },
      "runs": {
       "properties": {
+       "every_row": {
+        "additionalProperties": false,
+        "properties": {
+         "diagnostics": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "channel": {
+             "enum": [
+              "log",
+              "console"
+             ],
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "count": {
+             "minimum": 1,
+             "type": "integer"
+            },
+            "first_text": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "code",
+            "count",
+            "first_text",
+            "channel"
+           ],
+           "type": "object"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "diagnostics_coverage": {
+          "enum": [
+           "producer_unknown",
+           "build_unrecorded",
+           "unverified",
+           "log_unread",
+           "log_of_another_run",
+           "not_classified"
+          ],
+          "type": "string"
+         },
+         "failed_measurement_steps": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "failed_measurements": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "measurements_coverage": {
+          "enum": [
+           "not_read",
+           "log_unread",
+           "simulator_unsupported"
+          ],
+          "type": "string"
+         },
+         "measurements_not_established": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "measurements_not_printed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "simulator_version": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       },
        "hint": {
         "type": "string"
        },
@@ -11974,27 +12402,59 @@
          },
          "observations": {
           "items": {
-           "additionalProperties": true,
-           "properties": {
-            "code": {
-             "type": "string"
-            },
-            "detail": {
-             "type": "string"
-            },
-            "evidence": {
+           "anyOf": [
+            {
+             "additionalProperties": true,
+             "not": {
+              "required": [
+               "in_receipt"
+              ]
+             },
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "detail": {
+               "type": "string"
+              },
+              "evidence": {
+               "type": "object"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "detail"
+             ],
              "type": "object"
             },
-            "kind": {
-             "type": "string"
+            {
+             "additionalProperties": false,
+             "properties": {
+              "code": {
+               "type": "string"
+              },
+              "in_receipt": {
+               "enum": [
+                true
+               ],
+               "type": "boolean"
+              },
+              "kind": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "code",
+              "kind",
+              "in_receipt"
+             ],
+             "type": "object"
             }
-           },
-           "required": [
-            "code",
-            "kind",
-            "detail"
-           ],
-           "type": "object"
+           ]
           },
           "type": "array",
           "x-cut": "never"
@@ -13077,7 +13537,7 @@
            "type": "object"
           },
           "type": "array",
-          "x-cut": "items"
+          "x-cut": "items-first"
          },
          "source_not_checked": {
           "properties": {
@@ -13606,6 +14066,9 @@
           "circuit": {
            "type": "string"
           },
+          "file": {
+           "type": "string"
+          },
           "findings": {
            "items": {
             "properties": {
@@ -13624,9 +14087,6 @@
                 "type": "integer"
                }
               },
-              "required": [
-               "file"
-              ],
               "type": "object"
              },
              "evidence": {},
@@ -13647,7 +14107,6 @@
              "rule_id",
              "severity",
              "ok",
-             "at",
              "subject"
             ],
             "type": "object"
@@ -13787,6 +14246,107 @@
      },
      "runs": {
       "properties": {
+       "every_row": {
+        "additionalProperties": false,
+        "properties": {
+         "diagnostics": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "channel": {
+             "enum": [
+              "log",
+              "console"
+             ],
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "count": {
+             "minimum": 1,
+             "type": "integer"
+            },
+            "first_text": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "code",
+            "count",
+            "first_text",
+            "channel"
+           ],
+           "type": "object"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "diagnostics_coverage": {
+          "enum": [
+           "producer_unknown",
+           "build_unrecorded",
+           "unverified",
+           "log_unread",
+           "log_of_another_run",
+           "not_classified"
+          ],
+          "type": "string"
+         },
+         "failed_measurement_steps": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "failed_measurements": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "measurements_coverage": {
+          "enum": [
+           "not_read",
+           "log_unread",
+           "simulator_unsupported"
+          ],
+          "type": "string"
+         },
+         "measurements_not_established": {
+          "additionalProperties": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "type": "object"
+         },
+         "measurements_not_printed": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
+         "simulator_version": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       },
        "hint": {
         "type": "string"
        },

@@ -9,6 +9,9 @@ what may happen to it when its reply does not fit:
   entry per code and channel, or one per op in the call.
 - :data:`ITEMS`: entries may be left out from the end, and the caller is told
   how to read the rest.
+- :data:`ITEMS_FIRST`: as :data:`ITEMS`, and cut before every other list of
+  the reply: a list that names what the answer was computed from, such as
+  its sources' hashes, gives up entries before the answer's own rows do.
 - :func:`rows`: each entry stands on its own and is named by its key fields.
   A cut leaves out whole rows, never part of one, so a row's fields never part
   from each other. The key fields are required in the row unless a caller's
@@ -38,6 +41,9 @@ NEVER: Final = "never"
 
 #: Entries may be left out from the end.
 ITEMS: Final = "items"
+
+#: Entries may be left out from the end, before any other list is cut.
+ITEMS_FIRST: Final = "items-first"
 
 CutKind = Literal["never", "items", "rows", "series"]
 
@@ -84,6 +90,9 @@ class ReplyList:
     #: The object schema whose property the list is; None for a list that is
     #: an entry of another list, a value of a map, or the whole schema.
     parent: Mapping[str, Any] | None = None
+    #: Whether the list is cut before the reply's other lists
+    #: (:data:`ITEMS_FIRST`); its kind is then ``items``.
+    first: bool = False
 
     @property
     def row(self) -> Mapping[str, Any]:
@@ -102,12 +111,14 @@ def read_cut(
     path: str, schema: Mapping[str, Any], parent: Mapping[str, Any] | None = None
 ) -> ReplyList:
     """The list at ``path`` with its declaration read. A declaration that is
-    not one of the four forms raises ``ValueError`` naming the path."""
+    not one of the five forms raises ``ValueError`` naming the path."""
     declared = schema.get(CUT)
     if declared is None:
         return ReplyList(path, schema, None, parent=parent)
     if declared in (NEVER, ITEMS):
         return ReplyList(path, schema, declared, parent=parent)
+    if declared == ITEMS_FIRST:
+        return ReplyList(path, schema, ITEMS, parent=parent, first=True)
     if isinstance(declared, Mapping):
         keys = declared.get("rows")
         if (
@@ -124,7 +135,7 @@ def read_cut(
             return ReplyList(path, schema, "series", series=name, parent=parent)
     raise ValueError(
         f"{path or '<root>'}: {CUT} is {declared!r}; declare {NEVER!r}, {ITEMS!r}, "
-        "rows(key, ...) or series(name)"
+        f"{ITEMS_FIRST!r}, rows(key, ...) or series(name)"
     )
 
 

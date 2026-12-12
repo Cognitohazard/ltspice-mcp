@@ -484,7 +484,9 @@ own warnings and failures are never scoped. `edit_schematic`'s `preexisting`
 block (§3.4) applies this rule.
 
 A circuit absent from `lint` had no findings; findings themselves are always
-emitted. Pages and run rows follow "Fields left out" below like every other
+emitted. In a reply about a job a `lint` entry whose findings are all in one
+file names that file once, as the entry's `file`, and its findings leave
+`at.file` out; the Python API's automatic mode gives each finding its file. Pages and run rows follow "Fields left out" below like every other
 part of a reply, so a row that produced no raw has no `raw`. Use `run_fields`
 for a narrower row.
 
@@ -569,9 +571,13 @@ The Python API's automatic mode returns every row.
   `results/` folder, under the expiry of `[analysis] result_set_ttl_hours`.
   Its id is the digest of the answer and of its snapshot, what it was computed
   from, so the same answer of the same inputs is one file.
-- Then the lists the schema declares `items` or `rows` (`x-cut`,
-  `lib/reply_cuts.py`) are cut from the end, whole entries only, the largest
-  list first, until the reply fits or each holds one entry; a list whose cut
+- Then the lists the schema declares `items`, `items-first` or `rows`
+  (`x-cut`, `lib/reply_cuts.py`) are cut from the end, whole entries only,
+  until the reply fits or each holds one entry. A list declared `items-first`
+  (`source_hashes`, which names what the answer was computed from) is chosen
+  before any other list of the whole reply, and searched as any list is: it
+  keeps the most entries that fit with the others as they are, else one.
+  Then the largest list is chosen first; a list whose cut
   to one entry would not shorten the reply (a short list, whose `cut` entry
   costs more than its entries) is left whole, and a list that is over at one
   entry is held there while the next is cut. A reply is over its target only
@@ -1589,6 +1595,23 @@ from the plot it drew, and where this record gives another number a
 first or of an `other_raw` draws a plot this record does not describe, so
 neither is compared.
 
+**What every row holds, stated once.** A reply about a job that is presented
+(the tool call, or the Python API with `raw_page=True`) states a run-row field
+whose value is the same on every row of the job's whole table once, under
+`runs.every_row`, and leaves it out of each row it sends: `simulator_version`,
+`diagnostics`, `diagnostics_coverage`, `failed_measurements`,
+`failed_measurement_steps`, `measurements_not_established`,
+`measurements_not_printed` and `measurements_coverage`. Equal means equal as
+canonical JSON; a field a row leaves out is on no fact of every row, so a job
+still running, whose queued rows carry no facts, states none, and neither does
+a job of one row. It holds whether or not the reply is cut, on a run receipt,
+its replay, a wait, a status and a resume, and only for the fields `run_fields`
+keeps. A row read as the reply states it is the row with `runs.every_row`
+added. The session's first reply that carries `runs.every_row` says so once in
+its hint (pointer `rows_state_every_row`); a status and a replay say it again. A row read
+from a page (`jobs(action="runs", job_id=<job_id>)`, the page call) is sent whole, and so is
+every row the Python API's automatic mode returns.
+
 **What the rows left out carry.** When run rows are left out, `runs_not_shown`
 states the facts on the rows after the ones sent, from the job's whole table
 whatever `run_fields` keeps: per kind (`diagnostics.<code>`,
@@ -1610,15 +1633,20 @@ reserves (its size at one row, a first estimate). The whole reply at the
 count found decides: the note can be larger there, and while the reply is
 over, a row comes off. When no count fits beside the reserve, counts are tried
 whole; a reply says it is over its target only when one row is. Rows keep their
-order, so a cursor names a row by its index. It is absent when no row is left
-out or none left out carries such a fact, and it is never cut and never
-shortened. A receipt with no job (a routing failure) has no record: its cut
+order, so a cursor names a row by its index. A kind the reply states under
+`runs.every_row` is carried by every row left out, so it is not counted. It
+is absent when no row is left out or none left out carries a fact the reply
+does not state, and it is never cut and never shortened. A receipt with no job (a routing failure) has no record: its cut
 rows are stored, its `runs` block names the stored file, and its failed runs
 are left to its `failures`, which name each one. Fact channels, completeness, progress, verdicts and the
 ids, token and cursors a caller needs to continue are never cut. If they and
 one run row exceed the target, the reply goes out over it with one
 `budget_not_met` observation. The attached analysis's lists are cut beside the
-run rows, each to at least one entry, and read on with the page call.
+run rows, each to at least one entry, and read on with the page call; its
+hint leaves the page call out when the receipt's hint names it. An
+observation of the attached analysis equal to one of the receipt's (by code
+and text) is sent as `{code, kind, in_receipt: true}`; the stored copy of a
+cut analysis holds it whole.
 
 **Standing notes, said once.** Some notes describe the job or the request and
 read the same on every reply about it: every observation of the job's answer
