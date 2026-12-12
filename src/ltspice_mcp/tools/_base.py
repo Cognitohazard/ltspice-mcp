@@ -1184,7 +1184,54 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
             },
-            "count": {"type": "integer"},
+            "count": {
+                "type": "integer",
+                "description": (
+                    "How many copies are at one place; for a finding gathered beside "
+                    "parts with no usable symbol, how many places it names."
+                ),
+            },
+            "unknown_pins": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": (
+                    "The parts with no usable symbol whose unknown pins any of the "
+                    "finding's places may be on; its places are gathered into this one finding."
+                ),
+            },
+            "pins": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": (
+                    "The pins the finding names: bare pin names of its one part, or, "
+                    "beside unknown_pins, qualified as part.pin."
+                ),
+            },
+            "labels": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+            "problem": {
+                "type": "string",
+                "description": "unresolved_symbol: what is wrong with the symbol file found.",
+            },
+            "searched": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": "unresolved_symbol: every folder searched for a symbol not found.",
+            },
+            "not_known": {
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                CUT: NEVER,
+                "description": "floating_pin: each pin whose node is not known, with why.",
+            },
+            "nodes": {
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                CUT: NEVER,
+                "description": "a_device_open_pins: each pin with the node LTspice writes it as.",
+            },
         },
         "required": ["kind", "message"],
     },

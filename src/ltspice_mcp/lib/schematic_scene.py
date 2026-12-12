@@ -12,7 +12,7 @@ records do not read is reported in ``Scene.diagnostics`` with its line number.
 
 The output :class:`Scene` holds semantic groups of primitives in stable source
 order, plus a content bounding box for cropping and a list of human-readable
-diagnostics (e.g. an unresolved symbol). :mod:`schematic_renderer` turns a
+diagnostics, and the symbols it could not use (``Scene.unresolved``). :mod:`schematic_renderer` turns a
 ``Scene`` into SVG; nothing here emits markup.
 
 A part's pins and boxes are the ones the sheet placed; its drawing is the
@@ -36,6 +36,7 @@ from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.sheet import (
     Sheet,
     SheetPart,
+    UnresolvedSymbol,
     read_sheet,
     read_sheet_text,
 )
@@ -69,7 +70,7 @@ WINDOW_ATTRIBUTES: dict[int, str] = {
 
 # Fixed placeholder-box extent (symbol-local) for an unresolved symbol. The
 # real body is unknown, so a stable default box is drawn at the placement
-# origin and flagged as a diagnostic.
+# origin, and the scene names the symbol (``Scene.unresolved``).
 _PLACEHOLDER = BBox(0, 0, 64, 48)
 
 # Number of straight segments used to approximate an arc as a polyline. Chosen
@@ -693,6 +694,9 @@ class Scene:
     directives: list[Directive] = field(default_factory=list)
     sheet_graphics: list[Graphic] = field(default_factory=list)
     diagnostics: list[str] = field(default_factory=list)
+    #: Each symbol the sheet places that cannot be used, drawn as a placeholder
+    #: (``Sheet.unresolved``). A reader that speaks of one says its ``detail``.
+    unresolved: tuple[UnresolvedSymbol, ...] = ()
     #: The byte order mark the file starts with, when it is one neither LTspice
     #: build reads a sheet behind (``encoding.refused_sheet_mark``). The drawing
     #: decodes past it, so the scene keeps it here.
@@ -951,19 +955,8 @@ def scene_of_sheet(
         )
     )
 
-    for part in sheet.parts:
-        instance = f" (instance {part.reference})" if part.reference else ""
-        if part.symbol is None:
-            scene.diagnostics.append(
-                f"symbol '{part.symbol_name}'{instance} not found in any library path; "
-                "placeholder rendered"
-            )
-        elif part.symbol.problem:
-            scene.diagnostics.append(
-                f"symbol '{part.symbol_name}'{instance} {part.symbol.problem}; "
-                "placeholder rendered"
-            )
-        scene.symbols.append(_place_symbol(part))
+    scene.unresolved = sheet.unresolved()
+    scene.symbols.extend(_place_symbol(part) for part in sheet.parts)
 
     wires = [Wire(*wire) for wire in sheet.wires]
     scene.wires.extend(wires)
@@ -1082,4 +1075,5 @@ def sheet_view(scene: Scene) -> SheetView:
             for flag in scene.flags
             if not flag.placement_recorded
         ),
+        unresolved=scene.unresolved,
     )

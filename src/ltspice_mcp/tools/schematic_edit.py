@@ -47,7 +47,7 @@ from spicelib import AscEditor
 from ltspice_mcp.errors import InvalidCursorError, NetlistError
 from ltspice_mcp.lib import O_BINARY, fsync_dir, fsync_fd, replace_file
 from ltspice_mcp.lib.asc_document import sheet_newline
-from ltspice_mcp.lib.circuit_checks import sheet_findings_of
+from ltspice_mcp.lib.circuit_checks import plain, sheet_findings_of
 from ltspice_mcp.lib.connectivity import build_on_wire_predicate
 from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.deck_prep import export_netlist_text, stage_sheet
@@ -963,7 +963,7 @@ def finding_row(finding: Finding) -> dict[str, Any]:
         row["x"], row["y"] = finding.points[0]
         if len(points) > 1:
             row["points"] = points
-    row.update(finding.facts)
+    row.update(plain(finding.facts))
     row["message"] = finding.detail
     return row
 

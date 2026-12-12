@@ -282,6 +282,9 @@ class FoundSymbol:
     path: Path
     file: SymbolFile
     problem: str = ""
+    #: Every file a name that could mean more than one of them matches
+    #: (``AmbiguousName``); empty for a name that means one file.
+    files: tuple[Path, ...] = ()
 
 
 #: Symbol files as read, each with why it cannot be used ("" for a usable
@@ -508,7 +511,11 @@ class SymbolResolver:
                 path = self.resolve(symbol)
             except AmbiguousName as ambiguous:
                 self._found[symbol] = FoundSymbol(
-                    spellings(symbol)[1], ambiguous.files[0], SymbolFile(), ambiguous.problem
+                    spellings(symbol)[1],
+                    ambiguous.files[0],
+                    SymbolFile(),
+                    ambiguous.problem,
+                    ambiguous.files,
                 )
                 return self._found[symbol]
             found = None

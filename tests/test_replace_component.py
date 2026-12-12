@@ -211,7 +211,7 @@ def test_a_new_pin_with_no_old_one_is_named(work_dir: Path, asc_symbols: Path):
 @pytest.mark.parametrize(
     ("change", "refused"),
     [
-        ({"symbol": "nosuch"}, "Symbol 'nosuch' not found"),
+        ({"symbol": "nosuch"}, "Symbol 'nosuch' was not found: searched beside the sheet in "),
         ({"reference": "R9"}, "R9"),
         ({"pins": {"7": "A"}}, "Pin '7' not found on R1 (res)"),
         ({"pins": {"1": "A", "2": "A"}}, "pairs each pin once"),
