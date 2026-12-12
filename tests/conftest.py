@@ -17,6 +17,7 @@ import threading
 import time
 import typing
 from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from datetime import datetime
 from pathlib import Path
 
 import psutil
@@ -666,8 +667,12 @@ def persist_experiment_record(
     status: str = "completed",
     owner_pid: int = 0,
     expanded: int = 0,
+    completed_at: datetime | None = None,
 ) -> Path:
     """Write one experiment record for *circuit* into *working_dir*'s store.
+
+    ``completed_at`` sets a completed job's completion time; by default it is
+    the time of the call.
 
     The record and the per-circuit index entry are what a later session finds,
     so a test about loading persisted work writes them the way the coordinator
@@ -697,7 +702,7 @@ def persist_experiment_record(
         completeness=Completeness(declared=1, expanded=expanded),
         status=typing.cast(typing.Any, status),
         owner_pid=owner_pid,
-        completed_at=now() if status == "completed" else None,
+        completed_at=(completed_at or now()) if status == "completed" else None,
     )
     path = experiment_store.save_job(job)
     experiment_store.register_circuits(job, working_dir)
