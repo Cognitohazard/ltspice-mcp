@@ -344,7 +344,7 @@ async def test_each_run_records_the_ngspice_build_that_ran_it(
         ngspice_state,
     )
     assert runs.structured_content is not None
-    (row,) = runs.structured_content["items"]
+    (row,) = runs.structured_content["runs"]["items"]
     # Asked directly, as the native statistics path asks it (-n --version).
     installed = await asyncio.to_thread(
         observe_simulator, ngspice_state.available_simulators["ngspice"]
@@ -986,8 +986,8 @@ async def test_job_status_reports_result_files_that_exist(
         include={"provenance": True},
     )
     (hashes,) = analysis["source_hashes"]
-    assert Path(hashes["raw_path"]).exists()  # noqa: ASYNC240
-    assert Path(hashes["log_path"]).exists()  # noqa: ASYNC240
+    assert Path(hashes["raw"]).exists()  # noqa: ASYNC240
+    assert Path(hashes["log"]).exists()  # noqa: ASYNC240
     assert hashes["raw_sha256"]
 
 
@@ -1033,7 +1033,7 @@ async def test_a_four_in_batch_mode_is_reported_skipped_where_ngspice_says_so(
     # Whatever a version writes, a line it starts with ".fourier" is the
     # notice and must be read as one.
     (hashes,) = data["source_hashes"]
-    log = Path(hashes["log_path"])
+    log = Path(hashes["log"])
     written = "".join(
         p.read_text(errors="replace")
         for p in (log, log.with_suffix(".exe.log"))

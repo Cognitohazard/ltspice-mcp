@@ -143,7 +143,7 @@ async def test_native_modes_use_pinned_models_and_match_direct_run(native_state,
     )
     assert public.structured_content is not None
     assert (
-        public.structured_content["items"][0]["native_statistics"]["validated"]["effective_seed"]
+        public.structured_content["runs"]["items"][0]["native_statistics"]["validated"]["effective_seed"]
         == record.sample.effective_seed
     )
 

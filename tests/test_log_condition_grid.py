@@ -677,10 +677,10 @@ async def test_ngspice_names_a_conditions_line_the_same_on_every_route(
     (row,) = receipt["runs"]["items"]
     routes = {"run_experiments row": _fields(row)}
     job_id = receipt["job_id"]
-    (jobs_row,) = (await dispatched(state, "jobs", action="runs", job_id=job_id))["items"]
+    (jobs_row,) = (await dispatched(state, "jobs", action="runs", job_id=job_id))["runs"]["items"]
     routes["jobs row"] = _fields(jobs_row)
     api = SyncApi(state)
-    (api_row,) = (await asyncio.to_thread(api.jobs, action="runs", job_id=job_id))["items"]
+    (api_row,) = (await asyncio.to_thread(api.jobs, action="runs", job_id=job_id))["runs"]["items"]
     routes["api jobs row"] = _fields(api_row)
     if row["status"] == "produced":
         by_job = await dispatched(
