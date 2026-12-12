@@ -13,6 +13,7 @@ import secrets
 import sys
 from collections.abc import Mapping
 from dataclasses import asdict, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -879,6 +880,44 @@ def load_jobs_for_circuit(
             # so nothing is lost by keeping it out of a library's boot output.
             logger.debug(observation["detail"])
     return jobs, observations, unreadable
+
+
+def last_job_on(circuit_path: Path, working_dir: Path) -> ExperimentJob | None:
+    """The last job in this store that ran ``circuit_path``: the entry of the
+    circuit's index with the latest ``created_at``, read as a datetime (two
+    entries written either side of a change of UTC offset order by the
+    instant, not by the text), whose job record loads. None when no entry's
+    record loads. Blocking: reads the index entries and one record.
+
+    An entry that cannot be read, or whose record is gone or cannot be read,
+    is passed over for the next newest, as ``load_jobs_for_circuit`` skips it.
+    """
+    store = Store(working_dir)
+    index_dir = store.circuit_index_dir(circuit_path)
+    if not index_dir.is_dir():
+        return None
+    entries: list[tuple[datetime, str]] = []
+    for path in index_dir.glob("*.json"):
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            if not accept(data, path, kind=KIND_CIRCUIT_INDEX, log=logger):
+                continue
+            created = parse_iso_datetime(data.get("created_at"))
+            if created is None:
+                continue
+            # A stamp without an offset is the machine's local time.
+            entries.append((created.astimezone(), validate_job_id(str(data.get("job_id", "")))))
+        except (OSError, ValueError, OverflowError) as exc:
+            logger.debug("Passing over experiment index entry %s: %s", path, exc)
+    for _created, job_id in sorted(entries, reverse=True):
+        try:
+            job = load_job_from_path(store.job_record(job_id), working_dir)
+        except JobRecordUnreadableError:
+            continue
+        if job is not None:
+            return job
+    return None
 
 
 def guard_recovery_retention(job: ExperimentJob, working_dir: Path) -> None:

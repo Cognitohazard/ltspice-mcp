@@ -201,6 +201,18 @@ def _exe_simulator_hint(exe_path: object) -> str | None:
     return None
 
 
+def default_family(config: ServerConfig) -> str | None:
+    """The simulator family ``[simulator] default`` names, or None when unset.
+
+    ``default`` takes a family; a selector there (``ltspice:xvii``) names its
+    own family. The one answer for every reader of the setting: the
+    ``[simulator] path`` override applies to this family, and the session's
+    default simulator is chosen from it (``select_default_simulator``).
+    """
+    preferred = (config.simulator or "").strip().lower()
+    return preferred.partition(":")[0] or None
+
+
 def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = None) -> bool:
     """Apply config.simulator_exe to the appropriate spicelib simulator class.
 
@@ -222,7 +234,13 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
         return False
 
     exe_path = config.simulator_exe
-    target_name = config.simulator or "ltspice"
+    target_name = default_family(config) or "ltspice"
+    # The setting as written, with its family where it names a build.
+    named_default = (
+        f"'{config.simulator}', of the {target_name} family"
+        if config.simulator and config.simulator.strip().lower() != target_name
+        else f"'{target_name}'"
+    )
     if not exe_path.exists():
         msg = (
             f"Configured simulator path does not exist: {exe_path} "
@@ -241,7 +259,7 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
     if guessed is not None and guessed != target_name:
         msg = (
             f"Configured simulator path {exe_path} looks like a {guessed} "
-            f"executable, but [simulator] default is '{target_name}'. Ignoring "
+            f"executable, but [simulator] default is {named_default}. Ignoring "
             f"the path to avoid binding the wrong binary — set the correct path "
             f"or change [simulator] default."
         )
@@ -280,7 +298,8 @@ def simulator_selector(
     simulator: type | None, offered: Mapping[str, type] | None = None
 ) -> str | None:
     """The selector a run names ``simulator`` by in ``execution.simulator``:
-    ``family:name`` for a class bound to a named executable, else the key the
+    the selector a class bound to an executable declares (``family:name`` for
+    a named executable, the family for a detected one), else the key the
     session holds it under in ``offered`` (``SessionState.offered_simulators``),
     else its family. None for a class outside all of them.
 
@@ -309,7 +328,9 @@ def bind_named_executable(base: type, selector: str, exe_path: Path) -> type:
     keeps ``base.__name__``, which records, the raw dialect and the linter key
     on; a job's ``simulator_executable`` is what tells two builds apart. The
     selector it is bound to is declared on it (:data:`SELECTOR_ATTRIBUTE`),
-    which :func:`simulator_selector` reads.
+    which :func:`simulator_selector` reads. ``detect_simulators`` binds a
+    family's own class the same way, under the family as its selector, when
+    spicelib holds it by a bare name.
     """
     cls = type(
         base.__name__,
@@ -888,7 +909,7 @@ def detect_simulators(
         try:
             if cls.is_available():
                 logger.info(f"Detected simulator: {name}")
-                available[name] = cls
+                available[name] = _launched_by_path(name, cls)
             else:
                 logger.debug(f"Simulator not available: {name}")
         except Exception as e:
@@ -901,6 +922,30 @@ def detect_simulators(
         logger.info(f"Total simulators detected: {len(available)}")
 
     return available
+
+
+def _launched_by_path(family: str, cls: type) -> type:
+    """``cls``, or a subclass bound to the file its bare command name finds on
+    ``PATH``, so a run starts the simulator by its full path.
+
+    spicelib keeps a simulator it found only on ``PATH`` (ngspice, Xyce) as the
+    bare name (``docs/spicelib_bugs.md``, Bug 50). ngspice on Windows finds its
+    ``spinit``, which loads its code models and sets ``filetype=ascii``,
+    relative to the folder of the name it was started by, so a bare name
+    makes that depend on the server's working folder. The file is the one
+    ``executable_path`` names for the class, which is what a run records; a
+    name ``PATH`` does not find leaves the class as spicelib holds it.
+    LTspice and QSPICE are always held by an absolute path.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    command = getattr(cls, "spice_exe", None) or []
+    if not command or Path(str(command[-1])).is_absolute():
+        return cls
+    found = executable_path(cls)
+    if found is None or not Path(found).is_absolute():
+        return cls
+    return bind_named_executable(cls, family, Path(found))
 
 
 def install_hint() -> str:
@@ -1068,25 +1113,77 @@ def _resolve_enabled_names(
     return names
 
 
+def _default_names_a_selector(
+    selector: str,
+    family: str,
+    fallback_name: str,
+    fallback: type,
+    available: Mapping[str, type],
+    named: Mapping[str, type],
+) -> str:
+    """The startup note for a ``[simulator] default`` that names a build
+    (``family:name``): default takes a family, what a request without
+    ``execution.simulator`` runs instead, and how to pin a build."""
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    setting = f"[{SIM_SECTION}] default (LTSPICE_MCP_SIMULATOR) is '{selector}'"
+    families = ", ".join(available)
+    path_setting = f"[{SIM_SECTION}] {SIM_PATH_KEY} ({SIM_PATH_ENV})"
+    bound = named.get(selector)
+    if bound is None:
+        return (
+            f"{setting}, which names no executable this server bound (named: "
+            f"{sorted(named)}; a skipped [{SIM_SECTION}.{SIM_EXECUTABLES_KEY}] entry has "
+            f"its own startup note). default takes a simulator family ({families}); a "
+            f"request without execution.simulator runs '{fallback_name}'. To make a build "
+            f"the default, set {path_setting} to its executable."
+        )
+    runs = f"'{fallback_name}' ({executable_path(fallback)})"
+    pin = f"set {path_setting} to {executable_path(bound)}"
+    if family == "ltspice":
+        pin = (
+            "To make it the build every request uses, and the LTspice that exports "
+            f"sheets for edit_schematic and verify_circuit, {pin} and default to "
+            f"'{family}'; to keep the other build selectable, name it in "
+            f"[{SIM_SECTION}.{SIM_EXECUTABLES_KEY}]."
+        )
+    else:
+        pin = f"To make it the build every request uses, {pin}."
+    return (
+        f"{setting}, a named executable; default takes a simulator family ({families}), "
+        f"so a request without execution.simulator runs {runs}. "
+        f"execution.simulator='{selector}' runs that build per request. {pin}"
+    )
+
+
 def select_default_simulator(
     available: dict[str, type],
     config: ServerConfig,
     diagnostics: list[str] | None = None,
+    *,
+    named: Mapping[str, type] | None = None,
 ) -> type | None:
     """Select the default simulator based on config and availability.
 
     Selection logic:
     1. If config.simulator is set and available, use it
-    2. If config.simulator is set but NOT available, log warning and fall back
-    3. If no config preference, prefer LTSpice if available
-    4. Otherwise use first available simulator
-    5. If no simulators available, return None
+    2. If config.simulator is a selector (``family:name``), use its family
+       when detected, else fall back, and say how to pin a build
+    3. If config.simulator is set but NOT available, log warning and fall back
+    4. If no config preference, prefer LTSpice if available
+    5. Otherwise use first available simulator
+    6. If no simulators available, return None
+
+    ``[simulator] default`` takes a family only: a request that names no
+    simulator runs a family's own executable, which ``[simulator] path`` sets.
 
     Args:
         available: Dictionary of available simulators from detect_simulators()
         config: Server configuration with simulator preference
         diagnostics: Optional list to collect a human-readable note when the
             requested simulator is unavailable and a fallback is chosen.
+        named: The named executables ``detect_named_simulators`` bound, by
+            selector, which the note for a selector names.
 
     Returns:
         Simulator class to use as default, or None if no simulators available
@@ -1101,12 +1198,22 @@ def select_default_simulator(
         if preferred in available:
             logger.info(f"Using configured simulator: {preferred}")
             return available[preferred]
+        # A build named there (``family:name``) leaves the default on its family.
+        family = default_family(config) if ":" in preferred else None
+        # Requested simulator missing — pick a fallback and record WHY, so the
+        # user isn't silently handed results from a simulator they didn't ask
+        # for. A selector falls back to its own family.
+        fallback_name = (
+            family
+            if family in available
+            else ("ltspice" if "ltspice" in available else next(iter(available)))
+        )
+        fallback = available[fallback_name]
+        if family is not None:
+            msg = _default_names_a_selector(
+                preferred, family, fallback_name, fallback, available, named or {}
+            )
         else:
-            # Requested simulator missing — pick a fallback and record WHY,
-            # so the user isn't silently handed results from a simulator they
-            # didn't ask for.
-            fallback_name = "ltspice" if "ltspice" in available else next(iter(available))
-            fallback = available[fallback_name]
             msg = (
                 f"Requested simulator '{config.simulator}' is not available "
                 f"(detected: {list(available.keys())}). Using '{fallback_name}' instead. "
@@ -1114,10 +1221,10 @@ def select_default_simulator(
                 f"To use '{config.simulator}', {install_hint()}, then restart; "
                 "if it is installed, check it isn't excluded by [simulator] enabled."
             )
-            logger.warning(msg)
-            if diagnostics is not None:
-                diagnostics.append(msg)
-            return fallback
+        logger.warning(msg)
+        if diagnostics is not None:
+            diagnostics.append(msg)
+        return fallback
 
     # Prefer LTSpice if available (default when multiple simulators detected)
     if "ltspice" in available:

@@ -650,7 +650,7 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
     # the edge in the other direction has to stay late-bound.
     from ltspice_mcp.lib.ac_analysis import (
         HALF_POWER_DB,
-        compute_stability_metrics,
+        compute_stability_metrics,  # noqa: TID251 - the AC summary of a raw file
         detect_crossings,
         prepare_ac_arrays,
     )

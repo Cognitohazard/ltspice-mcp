@@ -94,12 +94,13 @@ from ltspice_mcp.lib import (
 )
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.circuit_checks import RULES_OF_CHECK as _RULES_OF_CHECK
-from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import (
+    SheetCheck,
     export_findings,
     netlist_findings,
     sheet_findings_of,
 )
+from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
 from ltspice_mcp.lib.circuit_checks import symbol_findings as _symbol_findings
@@ -149,7 +150,12 @@ from ltspice_mcp.lib.schematic_scene import (
     Scene,
     sheet_view,
 )
-from ltspice_mcp.lib.services import cp1252_ltspice, session_ltspice_builds, session_reader
+from ltspice_mcp.lib.services import (
+    cp1252_ltspice,
+    request_ltspice,
+    session_ltspice_builds,
+    session_reader,
+)
 from ltspice_mcp.lib.sheet_findings import RULES, Finding
 from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for
 from ltspice_mcp.lib.simulator_build import executable_identity, is_cp1252_ltspice_build
@@ -1192,19 +1198,16 @@ VERIFY_DESCRIPTION = (
 # ---------------------------------------------------------------------------
 
 
-def _analyze_scene(
-    asc_path: Path, state: SessionState, *, checks: Collection[str]
-) -> tuple[Scene, list[Finding]]:
+def _analyze_scene(asc_path: Path, state: SessionState, *, checks: Collection[str]) -> SheetCheck:
     """Build the scene and what the sheet rules of ``checks`` find of it.
 
     Only the rules a requested check reports are run, so a pure render does not
     pay for any.
     """
     wanted = {rule for check in checks for rule in _RULES_OF_CHECK.get(check, ())}
-    read = sheet_findings_of(
+    return sheet_findings_of(
         asc_path.read_bytes(), asc_path, state.symbols.for_sheet(asc_path), wanted
     )
-    return read.scene, read.findings
 
 
 def _scratch_dir(state: SessionState, name: str) -> Path:
@@ -1294,7 +1297,7 @@ async def _export_reference(
     reference: Path, staging: Path, state: SessionState
 ) -> ReferenceNetlist:
     """Stage an ``.asc`` reference in ``staging`` and export it with LTspice."""
-    simulator_cls = state.available_simulators.get("ltspice")
+    simulator_cls = request_ltspice(state)
     if simulator_cls is None:
         return ReferenceNetlist(
             None,
@@ -2796,7 +2799,7 @@ async def evaluate_verify_circuit(
     # first identification in a process digests the executable), and only for
     # a check that reads value suffixes.
     cp1252_reader: str | None = None
-    ltspice = state.available_simulators.get("ltspice")
+    ltspice = request_ltspice(state)
     if ltspice is not None and (wanted.get("syntax") or wanted.get("export")):
         executable = await asyncio.to_thread(executable_identity, ltspice)
         # Off the loop: it may read the program file (its version resource).
@@ -2845,6 +2848,7 @@ async def evaluate_verify_circuit(
     # --- scene-derived checks (symbols, layout, quality, dropped wires) -----
     scene: Scene | None = None
     sheet_found: list[Finding] = []
+    unplaced: list[str] = []
     # The sheet rules that ran, each with its count before any cap: a rule
     # that found nothing is listed with zero, so it is told from one not run.
     rules_run: dict[str, int] = {}
@@ -2857,9 +2861,10 @@ async def evaluate_verify_circuit(
     )
     if needs_scene:
         try:
-            scene, sheet_found = await asyncio.to_thread(
+            read = await asyncio.to_thread(
                 _analyze_scene, path, state, checks=[name for name, on in wanted.items() if on]
             )
+            scene, sheet_found, unplaced = read.scene, read.findings, read.not_compared
         except (OSError, ValueError) as exc:
             failures.append(_failure("scene", str(exc), where=str(path)))
 
@@ -2883,6 +2888,7 @@ async def evaluate_verify_circuit(
             findings.extend(layout_findings)
             rules_run |= dict.fromkeys(_RULES_OF_CHECK["layout"], 0) | totals
             observations.append(LAYOUT_COVERAGE)
+            observations.extend(unplaced)
             checks_run.append("layout")
         if wanted.get("quality"):
             quality_findings, totals = _check_findings(sheet_found, path, "quality")
@@ -2907,7 +2913,7 @@ async def evaluate_verify_circuit(
         # --- export ---------------------------------------------------------
         candidate: Path | None = path if kind == "netlist" else None
         if wanted.get("export"):
-            simulator_cls = state.available_simulators.get("ltspice")
+            simulator_cls = request_ltspice(state)
             if simulator_cls is None:
                 skip("export", "LTspice not detected")
             else:

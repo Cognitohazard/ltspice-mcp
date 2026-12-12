@@ -22,6 +22,7 @@ from ltspice_mcp.lib import desktop, services
 from ltspice_mcp.lib.ac_analysis import prepare_ac_arrays
 from ltspice_mcp.lib.metrics import guarded_axis
 from ltspice_mcp.lib.plot_html import build_plot_html
+from ltspice_mcp.lib.plot_look import NMP_SENTENCE
 from ltspice_mcp.lib.raw_parser import safe_magnitude_db
 from ltspice_mcp.lib.signal_analysis import compute_signal_stats, downsample_minmax
 from ltspice_mcp.state import SessionState
@@ -92,10 +93,13 @@ class TestDownsampleMinmax:
         assert min(ys) == pytest.approx(float(np.min(y)), rel=1e-6)
 
 
+_Y = {"name": "v", "unit": None, "kind": None}
+
+
 class TestPanel:
     def test_shared_x_is_one_table(self):
         x = np.array([0.0, 1.0, 2.0])
-        panel = _panel([(x, x * 2, "a"), (x, x * 3, "b")], "linear", "t", "v")
+        panel = _panel([(x, x * 2, "a"), (x, x * 3, "b")], "linear", _Y)
         assert panel["tables"] == [[[0.0, 1.0, 2.0], [0.0, 2.0, 4.0], [0.0, 3.0, 6.0]]]
         assert panel["series"] == [{"label": "a"}, {"label": "b"}]
 
@@ -103,7 +107,7 @@ class TestPanel:
         # Solver restarts emit duplicate x samples. Merging axes with np.unique
         # would collapse them; a shared axis must be kept verbatim, dups and all.
         x = np.array([0.0, 1.0, 1.0, 2.0, 3.0])
-        panel = _panel([(x, x * 2, "a"), (x, x * 3, "b")], "linear", "t", "v")
+        panel = _panel([(x, x * 2, "a"), (x, x * 3, "b")], "linear", _Y)
         assert len(panel["tables"]) == 1
         assert len(panel["tables"][0][0]) == len(x)
 
@@ -118,8 +122,7 @@ class TestPanel:
                 (np.array([0.0, 0.5, 2.0]), np.array([20.0, 21.0, 22.0]), "b"),
             ],
             "linear",
-            "t",
-            "v",
+            _Y,
         )
         assert panel["tables"] == [
             [[0.0, 1.0, 2.0], [10.0, None, 12.0]],
@@ -138,7 +141,7 @@ class TestPanel:
             (np.array([0.5, 1.5]), np.array([5.0, 6.0]), "b"),
         ]
         with pytest.raises(ResultError, match="cells"):
-            _panel(s, "linear", "t", "v")
+            _panel(s, "linear", _Y)
 
     def test_refuses_long_series_before_concat(self, monkeypatch):
         # Many long series must trip the cap (stage 1) before concatenating.
@@ -147,19 +150,23 @@ class TestPanel:
         monkeypatch.setattr(mod, "_PLOT_MAX_CELLS", 10)
         big = np.arange(6.0)
         with pytest.raises(ResultError, match="cells"):
-            _panel([(big, big, "a"), (big, big, "b")], "linear", "t", "v")
+            _panel([(big, big, "a"), (big, big, "b")], "linear", _Y)
 
 
 class TestBuildPlotHtml:
-    def _spec(self, label="V(out)", n_panels=1):
+    def _spec(self, label="V(out)", n_panels=1, title="t"):
         return {
             "analysis_type": "transient",
+            "title": title,
+            "subtitle": ["s"],
+            "x": {"name": "Time", "unit": "s", "scale": "linear"},
+            "palette": "blue",
+            "legend": {"rows": [{"label": label, "role": {"scale": "blue", "step": 4}}]},
             "panels": [
                 {
                     "x_scale": "linear",
-                    "x_label": "Time (s)",
-                    "y_label": label,
-                    "series": [{"label": label}],
+                    "y": {"name": label, "unit": "V", "kind": None},
+                    "series": [{"label": label, "role": {"scale": "blue", "step": 4}, "index": 0}],
                     "tables": [[[0.0, 1.0], [0.1, 0.2]]],
                 }
                 for _ in range(n_panels)
@@ -167,7 +174,7 @@ class TestBuildPlotHtml:
         }
 
     def test_inlines_uplot_and_roundtrips_data(self):
-        html = build_plot_html(self._spec(), title="t", summary="s")
+        html = build_plot_html(self._spec())
         assert "uPlot" in html  # the library is inlined
         assert 'id="plot-data"' in html
         blob = _data_blob(html)
@@ -175,57 +182,54 @@ class TestBuildPlotHtml:
 
     def test_neutralizes_script_breakout(self):
         evil = "V(</script><img src=x onerror=alert(1)>)"
-        html = build_plot_html(self._spec(label=evil), title="t")
+        html = build_plot_html(self._spec(label=evil, title=evil))
         # the raw breakout sequence must not appear unescaped in the document
         assert "</script><img" not in html
         # but the label round-trips intact through the JSON blob
         assert _data_blob(html)["panels"][0]["series"][0]["label"] == evil
 
     def test_escapes_title_chrome(self):
-        html = build_plot_html(self._spec(), title="<b>x</b>")
+        html = build_plot_html(self._spec(title="<b>x</b>"))
         assert "<b>x</b>" not in html
-        assert "&lt;b&gt;x&lt;/b&gt;" in html
+        assert "<title>&lt;b&gt;x&lt;/b&gt;</title>" in html
+        assert "<h1>&lt;b&gt;x&lt;/b&gt;</h1>" in html
 
     def test_nan_in_data_raises_not_silent(self):
         spec = self._spec()
         spec["panels"][0]["tables"] = [[[0.0, 1.0], [0.1, float("nan")]]]
         with pytest.raises(ValueError, match="JSON compliant"):
-            build_plot_html(spec, title="t")
+            build_plot_html(spec)
 
-    def test_render_js_has_annotation_draw_hook(self):
-        # The shared render core carries the canvas draw-hook that paints AC
-        # corner markers + the out-of-phase-zero / delay tag.
-        html = build_plot_html(self._spec(), title="t")
-        assert "annotPlugin" in html
-        assert "hooks: { draw:" in html
+    def test_render_core_draws_marks_and_corner_markers(self):
+        # The shared render core paints the marks and the AC corner markers on
+        # the panel canvases, and sets every text from the spec as text.
+        html = build_plot_html(self._spec())
+        assert "marksPlugin" in html
         assert "spec.annotations" in html
-        assert "OUT-OF-PHASE ZERO / DELAY" in html
+        assert ".innerHTML" not in html.split("function renderSpec", 1)[1]
 
     def test_every_multi_panel_chart_shares_one_x_cursor(self):
-        html = build_plot_html(self._spec(n_panels=3), title="t")
-        # The cursor sync used to be wired only for a two-panel Bode pair.
-        assert "spec.bode && spec.panels.length === 2" not in html
-        assert "spec.panels.length > 1 ? 'panels'" in html
+        html = build_plot_html(self._spec(n_panels=3))
+        assert "cursor: { sync: { key: syncKey" in html
 
     def test_render_core_aligns_tables_with_uplot_join(self):
         # uPlot.join fills an alignment slot with undefined (the line is joined
         # across it) and keeps a series' own null (the line breaks there).
-        assert "uPlot.join(panel.tables)" in build_plot_html(self._spec(), title="t")
+        assert "uPlot.join(panel.tables)" in build_plot_html(self._spec())
 
     def test_render_core_takes_its_constants_from_python(self):
-        from ltspice_mcp.lib.plot_html import PALETTE
+        from ltspice_mcp.lib import chart_style
 
-        html = build_plot_html(self._spec(), title="t")
-        assert json.dumps(PALETTE[0]) in html
-        assert "__PALETTE__" not in html and "__PREFIXES__" not in html
+        html = build_plot_html(self._spec())
+        for theme in ("light", "dark"):
+            assert chart_style.THEMES[theme]["blue"][4] in html
+        assert "__SIZE__" not in html and "__PREFIXES__" not in html
 
     def test_annotations_roundtrip_into_blob(self):
         spec = self._spec()
         spec["annotations"] = [{"x": 1234.0, "label": "pole ~1.2k", "kind": "real_pole"}]
-        spec["nmp"] = True
-        blob = _data_blob(build_plot_html(spec, title="t"))
+        blob = _data_blob(build_plot_html(spec))
         assert blob["annotations"][0]["label"] == "pole ~1.2k"
-        assert blob["nmp"] is True
 
 
 @pytest.fixture
@@ -430,7 +434,10 @@ class TestErrors:
         assert str(refused.value).startswith(
             "This plot has no sampled axis to chart: its op results are one table of values."
         )
-        assert "inspect(queries=[{\"kind\": \"results\", \"job_id\": <job_id>, \"view\": \"table\"}])" in str(refused.value)
+        assert (
+            'inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "table"}])'
+            in str(refused.value)
+        )
         assert "in_ltspice=true" in str(refused.value)
         assert refused.value.show_hint is False
 
@@ -495,9 +502,9 @@ class TestRender:
         assert data["panels"] == 2  # stacked magnitude + phase
         blob = _data_blob(_read(Path(data["path"])))
         assert blob["analysis_type"] == "ac"
-        assert blob["panels"][0]["y_label"] == "Magnitude (dB)"
-        assert blob["panels"][1]["y_label"] == "Phase (deg)"
-        assert blob["panels"][0]["x_scale"] == "log"
+        assert blob["panels"][0]["y"] == {"name": "Magnitude", "unit": "dB", "kind": "db"}
+        assert blob["panels"][1]["y"] == {"name": "Phase", "unit": "°", "kind": "deg"}
+        assert blob["x"]["scale"] == "log"
         # One RC pole stays within ±180 deg, where unwrapped and wrapped agree.
         assert not any(o["code"] == "phase_unwrapped" for o in data.get("observations", []))
 
@@ -534,13 +541,14 @@ class TestRender:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         # Single-trace AC + annotate=True -> the spec carries corner markers near
-        # the RC corner plus a non-minimum-phase flag.
+        # the RC corner; the RC response is minimum phase, so no subtitle line
+        # says otherwise.
         raw = stage_recorded_fixture(work_dir, "ltspice_ac_rc")
         data = await _plot(state_no_sim, path=str(raw), signals=["V(out)"], annotate=True)
         blob = _data_blob(_read(Path(data["path"])))
         anns = blob["annotations"]
         assert isinstance(anns, list) and len(anns) >= 1
-        assert "nmp" in blob and isinstance(blob["nmp"], bool)
+        assert NMP_SENTENCE not in blob.get("subtitle", [])
         # The RC fixture has a single real pole somewhere in the swept decade(s).
         xs = [a["x"] for a in anns]
         lo = blob["panels"][0]["tables"][0][0][0]
@@ -556,7 +564,7 @@ class TestRender:
         blob = _data_blob(_read(Path(data["path"])))
         # No annotation keys when annotate is off (or an empty list at most).
         assert not blob.get("annotations")
-        assert "nmp" not in blob
+        assert NMP_SENTENCE not in blob.get("subtitle", [])
 
     async def test_dc_sweep(self, state_no_sim: SessionState, work_dir: Path):
         raw = stage_recorded_fixture(work_dir, "ltspice_dc_div")
@@ -1243,8 +1251,8 @@ class TestPanelLayout:
         assert data["panels"] == 2
         blob = _data_blob(_read(Path(data["path"])))
         assert _series_labels(blob) == [["V(out)", "V(in)"], ["I(C1)"]]
-        assert blob["panels"][0]["y_label"].endswith("(V)")
-        assert blob["panels"][1]["y_label"].endswith("(A)")
+        assert blob["panels"][0]["y"]["unit"] == "V"
+        assert blob["panels"][1]["y"]["unit"] == "A"
         assert {t["signal"]: t["panel"] for t in data["traces"]} == {
             "V(out)": 0,
             "V(in)": 0,
@@ -1266,8 +1274,9 @@ class TestPanelLayout:
         assert data["panels"] == 2
         blob = _data_blob(_read(Path(data["path"])))
         assert _series_labels(blob) == [["V(out)"], ["V(in)", "I(C1)"]]
-        # A panel the caller mixed keeps both units in its label.
-        assert blob["panels"][1]["y_label"].endswith("(V, A)")
+        # A panel the caller mixed keeps both units in its axis name.
+        assert blob["panels"][1]["y"]["name"].endswith("(V, A)")
+        assert blob["panels"][1]["y"]["unit"] is None
 
     async def test_a_signal_no_panel_plots_is_refused(
         self, state_no_sim: SessionState, work_dir: Path
@@ -1303,9 +1312,10 @@ class TestPanelLayout:
         assert data["panels"] == 4
         blob = _data_blob(_read(Path(data["path"])))
         assert _series_labels(blob) == [["V(out)"], ["V(out)"], ["I(C1)"], ["I(C1)"]]
-        labels = [p["y_label"] for p in blob["panels"]]
-        assert "Magnitude (dB)" in labels[0] and "Phase (deg)" in labels[1]
-        assert "Magnitude (dB)" in labels[2] and "Phase (deg)" in labels[3]
+        axes = [(p["y"]["name"], p["y"]["unit"]) for p in blob["panels"]]
+        assert [unit for _, unit in axes] == ["dB", "°", "dB", "°"]
+        assert axes[0][0].startswith("Magnitude") and axes[1][0].startswith("Phase")
+        assert axes[2][0].startswith("Magnitude") and axes[3][0].startswith("Phase")
         assert {t["signal"]: t["panel"] for t in data["traces"]} == {"V(out)": 0, "I(C1)": 2}
 
     async def test_noise_gain_is_kept_off_the_density_axis(

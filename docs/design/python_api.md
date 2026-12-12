@@ -156,6 +156,11 @@ api.edit_schematic(**args)
 api.verify_circuit(**args)
 ```
 
+The `plot` recipe of `api.analyze_results` writes the chart `plot_waveform`
+draws for the same request, with the same title rule and colours: its
+`palette` takes `auto`, `blue`, `spectrum` or `distinct`, and its row names
+the scale drawn in `palette`.
+
 **Fields left out.** A result leaves out the fields that say nothing (an
 empty list or object, a null, a false flag), by the same rule and with the
 same kept fields as the tool's reply (`docs/design/mcp_surface.md`, §2,
@@ -166,13 +171,33 @@ anything else, a field whose schema names no type among them. A sub-answer the
 answer beside it implies reads as that answer (`structurally_equivalent` is
 true beside `equivalent: true`). So `row["assignments"]` is `{}` for a run with
 no variation, and `result.get("failures")` is `[]`. The rule holds in nested
-objects and rows, a field one branch of the schema declares counts as declared
-(a `jobs` result answers `timed_out` for every action), and a raw page and an
-`ApiCallError`'s `payload` answer the same way. `get(key, default)` gives your
-default. Two kinds of key still raise `KeyError`: a key the schema does not
-declare, so a misspelt name fails, and a field the tool keeps even when empty
-(§2's kept fields, such as `export.diff_vs_prior`), whose absence means
-something else and is not answered. Everything else is the result as sent:
+objects and rows, and a raw page and an `ApiCallError`'s `payload` answer the
+same way. `get(key, default)` gives your default.
+
+A result answers only the fields of its own form. A form is one branch of a
+`oneOf` or `anyOf` in the output schema; `allOf` branches are not forms. A
+value is not of a form when it carries a property whose value that branch
+excludes by `const`, or by an `enum` that does not hold it, compared exactly
+(`true` is not `1`). The value's own fields are those of the schema parts left
+once the forms it is not of are removed, at the top level, in nested objects
+and in rows alike. So a `jobs` result answers the fields of its `action`, which
+are the fields the MCP reply of that action may carry. Reading a field:
+
+- of its own form, left out, gives the value the rule left out, as above;
+- that the tool keeps, left out, raises `KeyError` (below); present, it is
+  returned as sent, `ok: false` included;
+- that only the forms it is not of declare raises `KeyError`, whose message
+  names the key, the form the result is (`action='runs'`) and that form's
+  fields; `get(key)` gives `None`, `get(key, default)` your default, and
+  `key in result` is false;
+- that no form declares raises `KeyError(key)`.
+
+A value that carries no discriminating property, or one that every branch of
+a list excludes, answers by every branch of it.
+
+So a misspelt name fails, and a field the tool keeps even when empty (§2's
+kept fields, such as `export.diff_vs_prior`) is not answered when absent,
+since its absence means something else. Everything else is the result as sent:
 `in`, `len`, iteration, equality, `repr` and `json.dumps` see only the fields
 the reply carried, so `"failures" in result` still tells whether the reply
 carried the field. `dict(result)`, `result.copy()` and `copy.copy(result)` give

@@ -77,13 +77,49 @@ about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 
 A chart of one case of a job (by `job_id`, with `run_index`, `case_id`, or
-`runs` naming one) names the run it drew in `run_index` and `case_id`, and its
-title carries the case id. With none of them, the chart draws the job's first
+`runs` naming one) names the run it drew in `run_index` and `case_id`. With none of them, the chart draws the job's first
 run, and where the job holds more than one run a `first_run_read` observation
 (kind `coverage`) says so with the number of runs
 (`tools/analysis._first_run_read`). A plot with no sampled axis opened in
 LTspice with `in_ltspice` names its run the same way. A chart by `path` names
 no run.
+
+`plot_waveform` draws two runs in one chart, before and after, when `sources`
+names them, each as an `analyze_results` source takes it (`job_id` or `path`,
+`runs`, `label`). Beside `sources`, `path`, `job_id`, `run_index`, `case_id`,
+`runs`, `plot_index`, `other_raw` and `dialect` are refused ("pass the cases
+inside sources"), as are a third source (the chart has two ways to draw a run;
+the refusal says to draw two at a time, to read the numbers of more in one
+`analyze_results` call, or to draw runs of one job as its cases), two sources
+naming the same cases of one job or the same file, `in_ltspice` with two
+sources, and `runs` in a source named by `path`. One source draws as `job_id`
+with `runs`, or `path`, does. With two, each point is paired with the point of
+the other source that assigns the same: its key is the assignments that differ
+among its own source's points and its step's values, compared after SPICE
+parsing, so `1m` pairs with `0.001` and a `.step` sweep pairs with a job that
+assigns the same name (`points.pairing_keys`). A pair shares one colour role
+and one legend row, and `chart_style.series_roles` assigns both sources' colours
+at once: by default the spectrum, in value order for an ordered sweep. The first
+source is drawn underneath, dashed (`5 4`), 1.5 px, at 60 % opacity, with
+hollow mark dots and 1.5 px mark bars; the second solid and 2 px with filled
+dots. Its roles carry `first_source`. The legend's header keys each source by
+name; with marks, each source has its own value columns (`before: Phase
+margin`), and a side a row does not draw shows `—`. Where no point pairs, the
+legend lists each source's points in a block under its name. A source is drawn
+by the `label` the caller gave, else a file by its stem and a job by its place
+(`first run`, `second run`), and both by place when the two names would read
+alike: no job or case id is drawn. The reply's `sources` lists each source by
+`label` (its job id or file stem by default), its `job_id` with the `cases`
+drawn or its `path`, its `dialect`, and `drawn_as` where the name drawn is not
+its label. `points_unpaired` names each point that pairs with none (its
+source, case and step), `signals_not_in_sources` each signal a source does not
+hold, and trace summaries, `marks`, `marks_not_drawn`, `cases_not_drawn` and
+`signals_not_in_cases` name their source. Sources of different analyses are
+refused, naming each. The cell limit counts both sources together; a chart
+that the first source and the headers of a second job's files put over it is
+refused before that job's files load (a case among them that would fail to
+load still counts), and a second source that is a file is held to the limit
+once it has loaded.
 
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,
@@ -96,7 +132,10 @@ that differ among the cases drawn, then the step's values where the case is
 stepped (`V(out) [R1=1000;r=22]`); where the assignments do not tell a case
 apart, or more than three differ, the case id stands in for them. One function
 writes that label (`points.point_label`), and a chart of one case keeps its
-labels. Each trace summary names its `case_id` and `run_index`, the reply's
+labels. That label names the trace in the reply; the drawing's legend shows
+only what tells the series apart (`iload 1m`, `run 3`), with the signal when
+the chart draws more than one, and no job or case id appears anywhere in the
+drawing. Each trace summary names its `case_id` and `run_index`, the reply's
 `cases` lists each case drawn with its `assignments` and `n_steps`, the
 number of steps of the plot it drew (a `steps_not_as_recorded` observation
 names a case whose run row's `steps` says otherwise: its results file was
@@ -128,6 +167,45 @@ limit cuts the traces, `cases_unsummarized` counts the cases with no trace
 summarized and `hint` names the `analyze_results` call that reads the rest.
 `in_ltspice` with several cases is refused: an LTspice window shows one
 case's results from its sheet.
+
+The HTML file, the widget and the PNG draw one chart description
+(`tools/analysis.plot_spec`), so they show the same title, colours, legend and
+marks; the PNG is drawn in the light theme, the file follows the system's
+colour scheme and the widget the host's. The title is `title` when given (at
+most 120 characters), else the signals and the analysis in words
+(`V(loop) · AC response`); the subtitle says what differs among the points
+drawn (`iload 1m to 100m, 5 cases`). The `plot` recipe of `analyze_results`
+titles its chart by the same rule and takes the same `palette`.
+
+`palette` sets the line colours. One function decides every series' colour
+(`chart_style.series_roles`): with `auto`, one series or one quantity swept
+over 2 to 9 numeric values is drawn in shades of blue in value order; several
+signals, or points with no numeric order, take evenly spaced colours of a
+spectrum, or distinct colours from six groups on; more than 8 unordered groups,
+or more than 9 swept values, are drawn in one faded colour, the legend counting
+them (`14 cases`). `blue`, `spectrum` and `distinct` apply that scale whatever
+the chart, and a chart with more groups than the scale has colours is refused
+with how to fix it. The reply's `palette` names the scale drawn (`blue`,
+`spectrum`, `distinct` or `many`). The legend names each series in full, never
+cut, beside the plot when every label fits, else below it.
+
+`marks` takes `stability` and `transient_response` recipes as
+`analyze_results` takes them (`key`, `metric`, `signal` and the recipe's own
+fields), each on a signal the chart draws. The recipes run through the recipe
+dispatch `analyze_results` uses, and the chart marks only the values they
+return: for `stability`, a dot at each unity-gain crossover and a bar for its
+phase margin above −180°; for `transient_response`, the minimum or maximum, the
+settling band, the event and settling times and the levels before and after.
+The legend becomes a table of those values, one row per point. The reply's
+`marks` holds each recipe's row at each point drawn, in the `analyze_results`
+value shape, and `marks_not_drawn` names each element a recipe returned no
+value for, with the recipe's reason (`always_below_unity`,
+`not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
+value lies outside the x range drawn (`outside_window`); a legend cell with no
+value shows `—`. A `transient_response` mark with no `window` of its own reads
+the window drawn (`t_start`, `t_end`), and each recipe's columns are filled on
+the rows of its own signal, in that signal's unit. With a `stability` mark, AC corner markers
+are drawn only when `annotate` is passed.
 
 An eighth tool, `run_code`, is always registered and is served unless the
 operator sets `[tools] run_code = false`. It runs a Python snippet in a warm
@@ -783,7 +861,33 @@ the session's tables: no reply reads or hashes an executable to decide them,
 and `provenance` carries `simulator_executable` for a caller that needs the
 exact build. `inspect(queries=[{"kind": "capabilities"}])` gives `default_simulator` as a
 selector too, beside `simulators` (keyed by family) and `named_executables`
-(keyed by selector). Each build has its own limit on concurrent runs, so each gets the
+(keyed by selector).
+
+`[simulator] default` takes a family, not a named build: a request without
+`execution.simulator` runs the family's own executable, which `[simulator]
+path` sets. A selector there names its own family (`simulator.default_family`,
+which both the `[simulator] path` override and the choice of the default
+read): `[simulator] path` applies to that family, the default stays on it, and
+a startup diagnostic says how to pin the build with `[simulator] path`. The LTspice that serves a request naming none (a run's sheet export on
+another family, the exports of `edit_schematic` and `verify_circuit`) is one
+answer, `services.request_ltspice`.
+
+A run whose request names no build, or only a family, carries the job-level
+observation `build_differs_from_last_job` (kind `provenance`) when, for a
+circuit of the request, the last job in this working directory's store that
+ran it (its index entry with the latest `created_at`, read as a datetime, whose
+record loads) ran another build. Builds are compared by recorded executable
+identity (`same_executable`), or by selector where either record holds none
+(`evidence.circuits[].compared` is `"executable"` or `"selector"`). The
+evidence names this job's selector and executable, and per circuit the earlier
+job, its selector, executable and the distinct `simulator_version` values its
+runs reported. The detail ends with the `execution.simulator` value that runs
+the earlier build when every earlier job ran one selector, other than this
+job's, that the session offers. A request that names a build by selector, a
+resumed attempt and a replay carry none of their own. It does not cover a
+baseline on another file of the circuit, in another store or outside this
+server, a sheet export, or equal selectors on a record without an executable
+identity. Each build has its own limit on concurrent runs, so each gets the
 full `[simulation] max_parallel` (`limits.max_parallel_sims` in
 `inspect(queries=[{"kind": "capabilities"}])`), as each family does. A named LTspice build
 exports a `.asc` with its own executable, and with a sandbox set, a deck run
@@ -1496,8 +1600,8 @@ one run row exceed the target, the reply goes out over it with one
 run rows, each to at least one entry, and read on with the page call.
 
 **Standing notes, said once.** Some notes describe the job or the request and
-read the same on every reply about it: the `micro_sign_folded`,
-`ngspice_mode_unverified`, `results_not_beside_sheet` and
+read the same on every reply about it: the `build_differs_from_last_job`,
+`micro_sign_folded`, `ngspice_mode_unverified`, `results_not_beside_sheet` and
 `value_read_otherwise` observations, each
 `lint` entry and `source` entry, and the hint's route to the `measurements`
 recipe (when a row names a `.meas` that gave no value, or, on a terminal
@@ -2673,8 +2777,19 @@ its point and an apex 18 units away, turned as LTspice turns it. The render
 draws the same triangle.
 `sheet_text_overlap` reports a comment, directive or net label drawn across
 another, by the same estimate and slack; texts at one anchor are
-`stacked_directive`'s. The layout check states in `observations` what its scan
-compares. No op moves a part's text apart from the part, so the remedy is to
+`stacked_directive`'s. A net label's text is laid out where both LTspice
+builds draw it: across a wire's end, turned along an upright one, centred
+above a level wire's middle and above a corner of wires below it, turned and
+centred on the left of an upright wire's middle, and centred below a corner of
+wires to its left and above. Where no recording shows where LTspice draws a
+label or a ground (a corner of wires to its right and above, three or four
+wires meeting, a diagonal wire, or a ground where two or more wires meet), the
+overlap rules compare nothing with it, and the layout check names each such
+flag, its place and the wires there in one line of `observations`;
+`edit_schematic` says the same of a flag its batch placed or moved. A flag
+named GND is drawn by both builds as a ground with no text, so
+no text of it is compared. The layout check states in `observations` what its
+scan compares. No op moves a part's text apart from the part, so the remedy is to
 move the part or the item its text crosses. `wire_through_symbol` and `text_in_symbol_body` likewise test
 what a part draws, not its box, so a wire or a text anchor in the empty corner
 beside an amplifier's triangle is not in the part.

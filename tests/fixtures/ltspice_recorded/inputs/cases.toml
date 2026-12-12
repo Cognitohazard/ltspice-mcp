@@ -360,7 +360,7 @@ summary = "The bytes a build writes when it saves a sheet from its window: its e
 model = ["lib/asc_document.py", "lib/encoding.py", "lib/schematic_scene.py"]
 
 [behaviour.sheet-drawing]
-summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground, a net label in the middle of a level and an upright wire and at a corner, and a port drawn as an outline around its name. The text and the triangle both follow the SchFontSize setting."
+summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. A label or a ground at any other junction of wires is pending (draw/label_junctions). The text and the triangle both follow the SchFontSize setting."
 model = ["lib/schematic_scene.py", "lib/sheet_findings.py", "lib/schematic_renderer.py"]
 # Each [[case]] of kind "draw" opens its sheet in the window and has the window
 # write an image of it; see drive_draw. Each sheet starts with the two longest
@@ -1079,8 +1079,8 @@ inputs = ["log/fourier.cir"]
 keep = ["log"]
 
 [behaviour.log-device-op]
-summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit."
-model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py"]
+summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit, and where it ends: the first line after an empty line that opens neither a section nor a group of devices (XVII's Date: footer, LTspice 26's Total elapsed time:)."
+model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py", "lib/log_parser.py:device_op_table"]
 inputs = ["log/device_op.cir", "log/device_op_off.cir", "log/device_op_tran.cir"]
 keep = ["log"]
 
@@ -2690,6 +2690,23 @@ id = "draw/label_mid_span_and_corner"
 behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_mid_span_and_corner.asc"
+
+# A net label at each junction of wires no recording shows yet: a corner of
+# wires to its right and above (ru); a level or upright wire passing with a
+# stub off it below, above, to the left and to the right (t_down, t_up,
+# t_left, t_right); four wires ending at one point (four_way); two wires
+# passing through it (crossing); the right end of a level wire (wire_left);
+# the end and the middle of a diagonal wire (diag_end, diag_mid). And a ground
+# at a corner of wires to its right and above, left and above, right and
+# below, left and below, and on a level wire with a stub above. Until it is
+# recorded, the checks compare nothing with a label or ground placed so
+# (schematic_scene.resolve_flag_placement).
+[[case]]
+id = "draw/label_junctions"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/label_junctions.asc"
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 # A block placed as U1, run from the sheet, with and without logopinfo.
 [[case]]

@@ -102,7 +102,7 @@ from ltspice_mcp.lib.schematic_ops import (
     wire_segments_of,
     wiring_profile,
 )
-from ltspice_mcp.lib.sheet_findings import RULES, Finding
+from ltspice_mcp.lib.sheet_findings import RULES, Finding, not_compared
 from ltspice_mcp.lib.sweep_utils import generate_id
 from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
@@ -923,8 +923,10 @@ _LABEL_ONLY_KIND = "label_only_pin"
 
 def _findings_before_and_after(
     before: str | None, after: str, target: Path, resolver: SymbolResolver
-) -> tuple[list[Finding], list[Finding]]:
-    """The findings of a sheet's text before a batch and after it.
+) -> tuple[list[Finding], list[Finding], list[str]]:
+    """The findings of a sheet's text before a batch and after it, and what
+    the drawing rules compared nothing with that the batch placed or moved
+    (``sheet_findings.not_compared``).
 
     Both are the editor's own rendering, the one before taken ahead of the ops.
     spicelib does not write a sheet back as it read it, so the file itself
@@ -932,12 +934,11 @@ def _findings_before_and_after(
     for a sheet that starts from nothing. One resolver serves both, so each
     symbol is read once.
     """
-    found = sheet_findings_of(after, target, resolver).findings
+    read = sheet_findings_of(after, target, resolver)
     if before is None:
-        return [], found
-    return (
-        found if before == after else sheet_findings_of(before, target, resolver).findings
-    ), found
+        return [], read.findings, read.not_compared
+    earlier = read if before == after else sheet_findings_of(before, target, resolver)
+    return earlier.findings, read.findings, not_compared(read.view, before=earlier.view)
 
 
 def finding_row(finding: Finding) -> dict[str, Any]:
@@ -2003,7 +2004,7 @@ async def _evaluate_edit_schematic(
             # reads a file's, and off the loop: only text and the symbols the
             # edit found, which the loop does not touch meanwhile, go to the
             # thread.
-            found_before, found = await asyncio.to_thread(
+            found_before, found, unplaced = await asyncio.to_thread(
                 _findings_before_and_after,
                 committed_text if sheet_kept else before_text,
                 committed_text,
@@ -2113,7 +2114,7 @@ async def _evaluate_edit_schematic(
                             applied=len(results),
                             warnings=warnings,
                             failures=failures,
-                            observations=revision_notes + reading_notes + window_notes,
+                            observations=revision_notes + reading_notes + window_notes + unplaced,
                             hint=" ".join(
                                 filter(
                                     None,
@@ -2237,7 +2238,7 @@ async def _evaluate_edit_schematic(
                         results=op_results,
                         applied=len(results),
                         warnings=warnings,
-                        observations=reading_notes + window_notes,
+                        observations=reading_notes + window_notes + unplaced,
                         open_in_ltspice=shown,
                         hint=hint,
                     ),

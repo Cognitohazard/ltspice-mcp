@@ -378,6 +378,9 @@ class Case:
     writes outside its own directory, so it runs only with the consent of the
     person at the machine, and every file it writes is removed again
     (``probes_in_library``).
+
+    ``pending`` says why a case of a recorded behaviour has no recording yet
+    and how to make it, as a behaviour's does (:class:`Behaviour`).
     """
 
     case_id: str
@@ -398,6 +401,7 @@ class Case:
     steps: tuple[tuple[str, str], ...] = ()
     cwd: str = ""
     library: Mapping[str, str] = field(default_factory=dict)
+    pending: str = ""
 
     @property
     def copies(self) -> dict[str, str]:
@@ -483,6 +487,10 @@ class CaseFile:
     def of(self, behaviour: str) -> tuple[Case, ...]:
         return tuple(case for case in self.cases if case.behaviour == behaviour)
 
+    def pending(self, case: Case) -> str:
+        """Why ``case`` has no recording yet, its own or its behaviour's, or ""."""
+        return case.pending or self.behaviours[case.behaviour].pending
+
 
 def _kind_of(source: str) -> str:
     return "netlist" if source.endswith(".asc") else "run"
@@ -535,6 +543,7 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
                 steps=tuple(_step(entry["id"], step) for step in entry.get("steps", ())),
                 cwd=entry.get("cwd", ""),
                 library={str(k): str(v) for k, v in entry.get("library", {}).items()},
+                pending=entry.get("pending", ""),
             )
         )
     seen: set[str] = set()
