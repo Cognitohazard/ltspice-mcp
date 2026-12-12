@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import parser_service, response_budget, result_store, services
 from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
 from ltspice_mcp.lib.result_cache import ResultCache
@@ -244,3 +245,34 @@ async def test_stepped_plot_keeps_its_distinct_axes_without_union_facts(
     assert data["steps_plotted"] == data["series_count"] == data["n_steps"] > 1
     assert "observations" not in data
     assert await asyncio.to_thread(Path(data["path"]).is_file)
+
+
+@pytest.mark.asyncio
+async def test_resident_artifacts_of_another_snapshot_are_refused(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Guards the snapshot check on resident artifacts: a capture of another
+    snapshot than the source names is refused, never read as the source's
+    results. A capture of the same snapshot comes back with no new parse."""
+    raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+    original = parser_service.run_parser_sync
+    operations: list[str] = []
+
+    def record_worker(request, **kwargs):
+        operations.append(request["op"])
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(parser_service, "run_parser_sync", record_worker)
+    source = services.source_for_raw_path(raw, state_no_sim)
+    artifacts = await services.load_artifacts(source, state_no_sim, require_raw=True)
+    assert len(operations) == 1
+
+    same = replace(source, identity={"snapshot_id": artifacts.snapshot_id}, captured=artifacts)
+    assert await services.load_artifacts(same, state_no_sim, require_raw=True) is artifacts
+
+    other = replace(source, identity={"snapshot_id": "another-snapshot"}, captured=artifacts)
+    with pytest.raises(
+        ResultError, match=r"^Resident artifacts do not match the analysis source snapshot$"
+    ):
+        await services.load_artifacts(other, state_no_sim, require_raw=True)
+    assert len(operations) == 1

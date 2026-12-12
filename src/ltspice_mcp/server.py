@@ -23,7 +23,7 @@ from ltspice_mcp.api._session import acquire_session_lease, release_session_leas
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.engine import bootstrap_server_engine
 from ltspice_mcp.errors import LTSpiceMCPError, PathSecurityError
-from ltspice_mcp.lib import CIRCUIT_EXTENSIONS, presenter, progress, response_budget
+from ltspice_mcp.lib import presenter, progress, response_budget
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.observability import (
     capturing_request,
@@ -48,9 +48,6 @@ from ltspice_mcp.tools._base import (
 )
 from ltspice_mcp.tools.reference_index import validation_error_detail
 
-# Tool argument keys that carry a circuit file path.
-_CIRCUIT_PATH_KEYS: tuple[str, ...] = ("path", "netlist")
-
 logger = logging.getLogger(__name__)
 
 
@@ -60,50 +57,6 @@ def _get_state(ctx: ServerRequestContext) -> SessionState:
         return ctx.lifespan_context["state"]
     except (AttributeError, KeyError, TypeError) as e:
         raise RuntimeError(f"Session state not available: {e}") from e
-
-
-def _extract_circuit_path(arguments: dict | None) -> str | None:
-    """Pull a circuit path from raw tool arguments, if one is present."""
-    if not isinstance(arguments, dict):
-        return None
-    for key in _CIRCUIT_PATH_KEYS:
-        val = arguments.get(key)
-        if isinstance(val, str) and val.strip():
-            return val
-    return None
-
-
-async def _notice_circuit(arguments: dict | None, state: SessionState) -> None:
-    """Side effects for any tool call that references a circuit file.
-
-    Loads the circuit's persisted jobs (once per session) and bumps it to
-    the top of the recent-circuits index. Best-effort — failures don't
-    break dispatch. Recent-index writes are debounced per session via
-    ``SessionState._touched_recent`` so repeated tool calls on the same
-    circuit don't rewrite the file each time.
-
-    The sidecar job load's file read is offloaded (a glob + JSON reads on a
-    wedged ``/mnt/c`` would otherwise freeze the whole loop from this common
-    dispatch path); its registry mutation stays on the loop. It is awaited so
-    a job the handler is about to read is present. The recent-index write is
-    a session background task, not awaited here: ``recent.touch`` can poll a
-    contended cross-process lock for up to 10 s, and a best-effort
-    bookkeeping write must not gate tool dispatch on that. The debounce set is updated before the write's first
-    await, so back-to-back calls cannot double-write. A touch still in flight
-    at shutdown may be lost — acceptable for best-effort state, and the atomic
-    write keeps ``recent.json`` consistent either way.
-    """
-    raw = _extract_circuit_path(arguments)
-    if not raw:
-        return
-    try:
-        resolved = state.resolve_path(raw)
-    except (PathSecurityError, OSError):
-        return
-    if resolved.suffix.lower() not in CIRCUIT_EXTENSIONS:
-        return
-    await state.ensure_jobs_loaded_for_async(resolved)
-    state.background.spawn(state.note_recent_circuit(resolved))
 
 
 #: The recovery for an argument error: the tool's own argument table.
@@ -489,11 +442,6 @@ async def _answer_tool_call(
     # Bind the caller's capabilities for the life of this request, so a
     # handler can pick its delivery channel (widget vs local open).
     _client_capabilities.set(ctx.session.client_capabilities)
-
-    # Lazy-load persisted jobs for the circuit this tool is operating on,
-    # and bump it in the recent-circuits index. Best-effort; errors swallowed;
-    # the index write runs as a background task so it never gates dispatch.
-    await _notice_circuit(arguments, state)
 
     # A wait that holds the call open reports its progress (``lib/progress``).
     # The reminder is in the reply the presenter measures, so a first reply
