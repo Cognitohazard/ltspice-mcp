@@ -1200,9 +1200,12 @@ class TestWorkerProcess:
         platform, so the worker closes its session before it exits. Before,
         Windows left the snippet running until the exit timer."""
         interrupted = tmp_path / "interrupted"
+        started = tmp_path / "started"
+        # Started inside the try, so the interrupt cannot land before it.
         snippet = (
             "import pathlib, time\n"
             "try:\n"
+            f"    pathlib.Path({str(started)!r}).write_text('1')\n"
             "    while True:\n"
             "        time.sleep(0.01)\n"
             "except KeyboardInterrupt:\n"
@@ -1223,18 +1226,7 @@ class TestWorkerProcess:
             assert proc.stdin is not None and proc.stdout is not None
             ready = json.loads(proc.stdout.readline())
             assert ready["op"] == "ready"
-            started = tmp_path / "started"
-            proc.stdin.write(
-                json.dumps(
-                    {
-                        "op": "run",
-                        "seq": 1,
-                        "code": f"import pathlib\npathlib.Path({str(started)!r}).write_text('1')\n"
-                        + snippet,
-                    }
-                )
-                + "\n"
-            )
+            proc.stdin.write(json.dumps({"op": "run", "seq": 1, "code": snippet}) + "\n")
             proc.stdin.flush()
             wait_until(written(started, str.strip), what="the snippet to start")
             # The parent "dies": its end of the request pipe closes.
