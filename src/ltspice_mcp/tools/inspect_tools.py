@@ -3462,8 +3462,8 @@ _ENTRIES_NOT_SHOWN_SCHEMA: dict[str, Any] = {
     },
 }
 
-#: The fields of both forms of an entry. ``kind`` is null on a query refused
-#: before its kind was read.
+#: The fields of both forms of an entry. ``kind`` is None on a query refused
+#: before its kind was read, which the reply leaves out.
 _ENTRY_COMMON_PROPERTIES: dict[str, Any] = {
     "index": {"type": "integer"},
     "kind": {"type": ["string", "null"]},

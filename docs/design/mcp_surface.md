@@ -3085,8 +3085,9 @@ one of two forms by `ok`. An answered query (`ok: true`) carries its answer:
 `data`, or `tool` and `reply` on a `page` entry, with `cut`, `stored_answer`,
 `page_of`, `source_changed`, `source_not_checked` and `entries_not_shown`
 where they apply, and never `error`. A failed query (`ok: false`) carries
-`error` and nothing else. `kind` is null on a query refused before its kind
-was read.
+`error` and nothing of an answer. A query refused before its kind was read
+has no kind: its entry leaves `kind` out, and the Python API reads it as
+`None`.
 
 **Cut answers.** Each query's answer is computed once, whole, and the
 answers of one call go through the presenter together (§2, "A reply too

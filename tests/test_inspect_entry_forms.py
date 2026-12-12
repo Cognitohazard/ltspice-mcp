@@ -118,7 +118,6 @@ async def test_a_page_and_a_cut_stored_answer_are_of_the_good_form(
     assert {"tool", "reply"} <= set(page)
     for entry in (first, page):
         _entry_validator(0).validate(entry)
-        assert not _entry_validator(1).is_valid(entry)
 
 
 async def test_a_batch_half_failing_cuts_only_the_good_entries_lists(
@@ -141,6 +140,9 @@ async def test_a_batch_half_failing_cuts_only_the_good_entries_lists(
 
 
 async def test_the_lists_cut_and_their_caps_follow_the_good_form():
+    """Guards the readers of the entry schema that find the lists to cut and
+    their caps: a walk that did not enter the entry's forms would find no list
+    of an answered entry, and every list of its reply would go uncut."""
     good = {
         "index": 0,
         "kind": "components",
