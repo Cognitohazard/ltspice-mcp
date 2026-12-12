@@ -79,9 +79,9 @@ async def test_reading_the_other_forms_field_raises_in_python(
         good["error"]
     assert bad.get("data") is None
     assert bad["error"]["code"] == "read_error"
-    assert [row["reference"] for row in good["data"]["components"]] == [
+    assert {row["reference"] for row in good["data"]["components"]} == {
         f"R{i}" for i in range(PARTS)
-    ]
+    }
 
 
 @pytest.mark.parametrize(

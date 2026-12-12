@@ -430,19 +430,12 @@ async def test_a_form_is_named_by_what_the_value_carries(
     )
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
-        {"index": 0, "kind": "results", "ok": True, "data": {}},
-        {"index": 0, "kind": "components", "ok": False, "data": {}},
-    ],
-    ids=["another-query-kind", "a-failed-query"],
-)
-async def test_an_inspect_entry_answers_data_fields_of_every_query_kind(entry: dict[str, Any]):
-    """``inspect`` declares one ``data`` object for every query kind and for a
-    failed query, so its schema holds no forms to narrow by: an entry answers
-    every kind's data field, as before. A schema that splits the entry into
-    forms changes this answer, and this test with it."""
+async def test_an_inspect_entry_answers_data_fields_of_every_query_kind():
+    """``inspect`` declares one ``data`` object for every query kind, so its
+    answered form holds no forms by kind to narrow by: an answered entry
+    answers every kind's data field. A failed entry is of the other form
+    (``tests/test_inspect_entry_forms.py``)."""
+    entry = {"index": 0, "kind": "results", "ok": True, "data": {}}
     result = sent_result({"results": [entry]}, "inspect")
     data = result["results"][0]["data"]
     assert data["components"] == []

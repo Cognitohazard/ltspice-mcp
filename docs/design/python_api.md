@@ -195,7 +195,13 @@ excludes by `const`, or by an `enum` that does not hold it, compared exactly
 (`true` is not `1`). The value's own fields are those of the schema parts left
 once the forms it is not of are removed, at the top level, in nested objects
 and in rows alike. So a `jobs` result answers the fields of its `action`, which
-are the fields the MCP reply of that action may carry. Reading a field:
+are the fields the MCP reply of that action may carry. An `inspect` entry has
+two forms by `ok`: an answered query (`ok=True`) answers `index`, `kind`, `ok`,
+`tool`, `reply`, `data`, `cut`, `stored_answer`, `page_of`, `source_changed`,
+`source_not_checked` and `entries_not_shown`; a failed query (`ok=False`)
+answers `index`, `kind`, `ok` and `error`. So a failed entry's `data`, and an
+answered entry's `error`, raise `KeyError` naming the entry's form, rather
+than read as empty. Reading a field:
 
 - of its own form, left out, gives the value the rule left out, as above;
 - that the tool keeps, left out, raises `KeyError` (below); present, it is
