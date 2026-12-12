@@ -368,6 +368,17 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         if (handler, path) != ("inspect_tools.handle_trace_net", "observations")
         and (handler, path) != ("run_code.handle_run_code", "observations")
     },
+    ("run_code.handle_run_code", "worker_restarted.names_lost"): (
+        "at most 50: the names set last (code_worker.USER_NAMES_CAP)"
+    ),
+    ("run_code.handle_run_code", "modules_reread"): (
+        "one per module of the user's imported again since the last reply"
+    ),
+    ("run_code.handle_run_code", "modules_reread[].names_unbound"): _UNBOUNDED,
+    ("run_code.handle_run_code", "modules_not_reread"): (
+        "one per module of the user's that failed to import again since the last reply"
+    ),
+    ("run_code.handle_run_code", "modules_not_reread[].names_unbound"): _UNBOUNDED,
     ("analyze.handle_analyze_results", "results.*.warnings"): _UNBOUNDED,
     ("experiments.handle_run_experiments", "analysis.observations"): _UNBOUNDED,
     ("jobs.handle_jobs", "analysis.observations"): _UNBOUNDED,
