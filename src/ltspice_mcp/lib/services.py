@@ -1024,8 +1024,7 @@ def select_cases(
     selected = [case for case in job.cases if case.case_id in wanted]
     found = {case.case_id for case in selected}
     return selected, [
-        UnmatchedRun(case_id=case_id, run_index=None, code="case_not_found")
-        for case_id in sorted(wanted - found)
+        UnmatchedRun(case_id=case_id, run_index=None, code="case_not_found") for case_id in sorted(wanted - found)
     ]
 
 

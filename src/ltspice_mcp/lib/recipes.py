@@ -228,9 +228,7 @@ class StepSelector(StrictModel):
     axis: str
     value: float | str
 
-    def pick(
-        self, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
-    ) -> int:
+    def pick(self, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None) -> int:
         """The index of the first step whose ``axis`` value is ``value``.
 
         A string is read as SPICE reads a value (``'2k'`` is 2000), as every
@@ -584,7 +582,9 @@ class TransientResponseRecipe(MultiRecipe):
         default=None,
         description="The event's time in s; 'disturbance' needs it or 'input'.",
     )
-    band: float | None = Field(default=None, gt=0, description="Band half-width in signal units.")
+    band: float | None = Field(
+        default=None, gt=0, description="Band half-width in signal units."
+    )
     band_pct: float | None = Field(
         default=None, gt=0, description="Band as a percent of 'band_of'; default 2."
     )
