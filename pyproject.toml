@@ -212,6 +212,7 @@ known-first-party = ["ltspice_mcp"]
 "ltspice_mcp.tools.analyze.validate_recipe".msg = "Validate a request's recipe with analyze.recipe_of_request, which also checks the source labels it names."
 "ltspice_mcp.lib.log_parser.measurement_answer".msg = "Read a log's measurements through services.answer_measurements, which names the field holding each result."
 "ltspice_mcp.lib.log_parser.answered_measurements".msg = "Read a log's measurements through services.answer_measurements, which names the field holding each result."
+"difflib.get_close_matches".msg = "Ask closest_name.closest_name (or did_you_mean) which known name a name was meant to be; it is the one answer every refusal gives."
 "ltspice_mcp.tools._base.held_to_cap".msg = "Import held_to_cap from ltspice_mcp.lib.format, which owns it."
 "ltspice_mcp.lib.schematic_ops.is_asc".msg = "Import is_asc from ltspice_mcp.lib.asc_document, which owns it."
 "ltspice_mcp.lib.hierarchy.load_hierarchy".msg = "Read a hierarchy only where its mode's rules are established (hierarchy.require_established) or its values are confirmed against ngspice (hierarchy_check); mark the use with which."

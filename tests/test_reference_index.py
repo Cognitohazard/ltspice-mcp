@@ -415,3 +415,39 @@ class TestRandomRuleFieldsSayWhatTheyMean:
         assert "3-sigma" in (fields["tolerance"].description or "")
         assert "fraction of the nominal" in (fields["scale"].description or "")
         assert "3 sigma" in (fields["distribution"].description or "")
+
+
+class TestWholeWordSearch:
+    """A query word matches a whole word of an entry, with or without one
+    final "s", or a declared synonym; it never matches inside another word.
+    An argument whose whole name the query says ranks its tool's argument
+    entry."""
+
+    @staticmethod
+    def _ranked(query: str, limit: int = 3) -> list[tuple[str, str]]:
+        hits, _ = search_branches(query, limit=limit)
+        return [(hit.tool, hit.name) for hit in hits]
+
+    def test_a_word_does_not_match_inside_another_word(self):
+        # "age" is inside "average", "voltage" and "page", and is no word of any entry.
+        hits, total = search_branches("age", limit=5)
+        assert (hits, total) == ([], 0)
+
+    def test_a_word_matches_its_plural_and_its_singular(self):
+        singular, one = search_branches("step", limit=10_000)
+        plural, other = search_branches("steps", limit=10_000)
+        assert one == other
+        assert {(hit.tool, hit.name) for hit in singular} == {
+            (hit.tool, hit.name) for hit in plural
+        }
+        assert ("analyze_results", "time_steps") in self._ranked("step", 5)
+
+    def test_average_reaches_signal_stats_first(self):
+        assert self._ranked("average", 1) == [("analyze_results", "signal_stats")]
+        assert ("analyze_results", "signal_stats") in self._ranked("average of a waveform")
+
+    def test_an_argument_named_in_the_query_ranks_its_tool(self):
+        assert self._ranked("group by step", 2) == [
+            ("analyze_results", "analyze_results"),
+            ("run_experiments", "run_experiments"),
+        ]

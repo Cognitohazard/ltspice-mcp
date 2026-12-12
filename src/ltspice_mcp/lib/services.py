@@ -1857,17 +1857,27 @@ def resolve_signal(raw: DecodedRaw | DecodedPlot, signal: str) -> Signal:
     raise signal_refused(raw, signal, read)
 
 
-def signal_refused(raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead) -> ResultError:
-    """The error for a ``signal`` that reads no trace of ``raw`` (``read``)."""
+def signal_refused(
+    raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead, *, suggest: bool = True
+) -> ResultError:
+    """The error for a ``signal`` that reads no trace of ``raw`` (``read``).
+
+    Its own sentences are the way on (``trace_names.why_not``): the traces
+    there are, and the closest name where one is close, unless ``suggest`` is
+    False (``raw`` holds only some of the file's traces). So it takes no hint
+    of the result family, as the parser's refusal of a name does not
+    (``parser_service``, ``signals_not_found``): that hint is about a job,
+    and a name that reads nothing is no fault of a run.
+    """
     listed = (
         ""
         if read.refused in ("ground_twice", "noise_pair")
         else f" Available signals: {_available_signals(raw)}."
     )
     return ResultError(
-        why_not(read, signal, raw.header, listed=listed)
+        why_not(read, signal, raw.header, listed=listed, suggest=suggest)
         + unmatched_signals_note(raw.header, {signal: read}),
-        show_hint=read.refused not in ("expression", "noise_pair"),
+        show_hint=False,
         python_route=read.refused == "expression",
     )
 

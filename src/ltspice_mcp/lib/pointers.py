@@ -191,6 +191,17 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "reply",
             lambda **_: "Each run's diagnostics give the simulator's message.",
         ),
+        # A terminal receipt with failures: what it holds to inspect, lint
+        # findings only where it has some.
+        Pointer(
+            "failures_route",
+            "reply",
+            lambda lint, **_: (
+                "Inspect failures and lint findings before retrying omitted cases."
+                if lint
+                else "Inspect failures before retrying omitted cases."
+            ),
+        ),
         # The last sentence of first_step_read.
         Pointer(
             "first_step_read_route",
