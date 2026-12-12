@@ -3132,6 +3132,7 @@ async def _present_answer(
             state=state,
             annotate=_say_how_to_read_the_rest,
             stamps=stamps,
+            delivery="check",
         )
     if evaluation.inline_image is not None:
         result.content.append(image_content(evaluation.inline_image))

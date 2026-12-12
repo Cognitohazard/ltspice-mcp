@@ -3,8 +3,9 @@
 A call is written as MCP keyword arguments whose values are JSON literals, as
 ``lib/continuation.mcp_call`` writes them. Each ``<placeholder>`` is replaced
 by a value of its field's type, and the call is validated through the tool's
-input model: ``inspect``'s queries one by one, as the tool validates them, and
-``jobs`` through its action's branch.
+input model: ``inspect``'s queries one by one, as the tool validates them,
+``jobs`` through its action's branch, and each recipe of ``analyze_results``
+and of ``run_experiments``' ``analyze`` as the run validates it.
 
 A call that elides part of itself (``...`` or ``\u2026``, or a placeholder whose
 field cannot be typed) is a short form. It is validated too: every field it
@@ -25,6 +26,7 @@ from typing import Any, get_args
 from pydantic import ValidationError
 
 import ltspice_mcp.tools  # noqa: F401  (registers every tool)
+from ltspice_mcp.lib.recipes import validate_recipe
 from ltspice_mcp.tools._base import registry
 from ltspice_mcp.tools.inspect_tools import QUERY_MODELS, _validate_query
 
@@ -293,7 +295,45 @@ def _validate(tool: str, call: _Call) -> list[str]:
         model.model_validate(arguments)
     except ValidationError as exc:
         return _refusals(exc, call, set(_elided_paths(arguments)))
-    return []
+    return _recipe_refusals(arguments)
+
+
+def _holds_unknown(value: Any) -> bool:
+    """Whether ``value`` holds an elided value or a placeholder no schema typed."""
+    if value is _Elided or value is _Placeholder:
+        return True
+    if isinstance(value, dict):
+        return any(_holds_unknown(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_holds_unknown(item) for item in value)
+    return False
+
+
+def _recipe_refusals(arguments: dict[str, Any]) -> list[str]:
+    """What the tool refuses in the recipes a call names, which its input
+    model leaves to the run (``SkipValidation``): each is validated as the
+    tool validates it (``recipes.validate_recipe``). A recipe that elides
+    part of itself is held to nothing more."""
+    analyze = arguments.get("analyze")
+    lists = {
+        "recipes": arguments.get("recipes"),
+        "analyze.recipes": analyze.get("recipes") if isinstance(analyze, dict) else None,
+    }
+    refused: list[str] = []
+    for where, recipes in lists.items():
+        for index, recipe in enumerate(recipes if isinstance(recipes, list) else ()):
+            if _holds_unknown(recipe):
+                continue
+            try:
+                validate_recipe(recipe)
+            except ValidationError as exc:
+                refused += [
+                    f"{where}[{index}].{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                    for error in exc.errors(include_url=False, include_input=False)
+                ]
+            except ValueError as exc:
+                refused.append(f"{where}[{index}]: {exc}")
+    return refused
 
 
 def _checked(tool: str, text: str) -> str | None:

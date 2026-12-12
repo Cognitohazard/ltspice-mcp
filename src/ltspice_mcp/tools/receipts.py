@@ -47,6 +47,7 @@ from ltspice_mcp.lib.log_parser import diagnostic_collapse_key
 from ltspice_mcp.lib.log_types import given_no_value
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.pagination import page_of
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.points import STEPS_SCHEMA, steps_shown
 from ltspice_mcp.lib.presenter import (
     Answer,
@@ -1133,8 +1134,6 @@ def receipt_parts(
         annotate=_say_where_the_runs_are(run_fields, whole),
         attached=_attached_answer(snapshot, analysis_fields),
         series=analyze.SERIES,
-        route=measurements_routes,
-        short_route=_SHORT_MEASUREMENTS_ROUTE,
         other_records=lambda job_id: {CHECK_ROWS: checks_record(job_id)},
     )
 
@@ -1308,7 +1307,11 @@ def _measurement_observations(cases: Sequence[ExperimentCase]) -> list[dict[str,
         failed = [given_no_value(facts) for facts in read]
         requested = next((facts["requested"] for facts in read if "requested" in facts), None)
         found = measurements_failed_in_every_run(
-            failed, requested, circuit=circuit if len(by_circuit) > 1 else None
+            failed,
+            requested,
+            # A record written before the server kept it does not say.
+            printed=any(facts.get("printed") is True for facts in read),
+            circuit=circuit if len(by_circuit) > 1 else None,
         )
         if found is not None:
             observations.append(dict(found))
@@ -1394,6 +1397,11 @@ class ReceiptSnapshot:
     measures: bool = False
     """Whether a finished job's deck requests a ``.meas``, as the runner kept
     it on its cases (:func:`_requests_measures`)."""
+    measurements_read: bool = False
+    """Whether the ``measurements`` recipe reads the log of at least one of
+    its produced runs (``log_types.measurements_printed``, kept on each case
+    when its run ended): False also where no case's record says, a record
+    written before the server kept it."""
     path_denied_hint: str | None = None
     """The session's sandbox guidance, which a ``path_denied`` failure row
     carries as its hint. Not a job fact: the remedy is the sandbox setting as
@@ -1832,6 +1840,7 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
         )
     if snapshot.failures:
         routes.append("Inspect failures and lint findings before retrying omitted cases.")
+    read = snapshot.measurements_read
     if any(
         key in row
         for row in snapshot.runs_by_key.values()
@@ -1841,9 +1850,17 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
             "measurements_not_printed",
         )
     ):
-        routes.append(measurements_route(snapshot.job_id))
+        # The recipe answers only where a run's log printed a measurement
+        # (log_types.measurements_printed); where none did, or a record does
+        # not say, the simulator's message on each row is the way on.
+        routes.append(
+            say("measurements_route", job_id=snapshot.job_id)
+            if read
+            else say("measurements_not_printed", job_id=snapshot.job_id)
+        )
     elif (
-        snapshot.measures
+        read
+        and snapshot.measures
         and not _attaches_measurements(snapshot.analysis_request)
         # A simulator whose measure output the server does not read: the
         # recipe could not read the values either.
@@ -1852,7 +1869,7 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
             for row in snapshot.runs_by_key.values()
         )
     ):
-        routes.append(measurements_cards_route(snapshot.job_id))
+        routes.append(say("measurements_cards_route", job_id=snapshot.job_id))
     return routes
 
 
@@ -1860,42 +1877,6 @@ def _attaches_measurements(request: Mapping[str, Any] | None) -> bool:
     """Whether the request already attached the ``measurements`` recipe."""
     recipes = (request or {}).get("recipes") or ()
     return any(isinstance(r, Mapping) and r.get("metric") == "measurements" for r in recipes)
-
-
-def measurements_cards_route(job_id: str) -> str:
-    """The sentence of a receipt's hint that routes a deck's ``.meas`` cards
-    to the ``measurements`` recipe: a standing note, said in full once per
-    session (``lib/said_once.py``)."""
-    return (
-        "The deck has .meas cards; read their values with analyze_results("
-        f'sources=[{{"job_id": "{job_id}"}}], recipes=[{{"metric": "measurements"}}]), '
-        "or api.analyze_results in Python."
-    )
-
-
-def measurements_routes(job_id: str) -> tuple[str, ...]:
-    """Every sentence a receipt's hint may route to the ``measurements``
-    recipe with, which said-once shortens alike."""
-    return (measurements_route(job_id), measurements_cards_route(job_id))
-
-
-def measurements_route(job_id: str) -> str:
-    """The sentence of a receipt's hint that routes to the ``measurements``
-    recipe: a standing note, said in full once per session
-    (``lib/said_once.py``)."""
-    return (
-        "A run row names a .meas that gave no value (failed_measurements, "
-        "measurements_not_established, measurements_not_printed); read every value "
-        "with analyze_results("
-        f'sources=[{{"job_id": "{job_id}"}}], recipes=[{{"metric": '
-        '"measurements"}]), or api.analyze_results in Python.'
-    )
-
-
-#: The measurements route once this session was sent it in full.
-_SHORT_MEASUREMENTS_ROUTE = (
-    "The measurements recipe over this job reads every .meas value (said before)."
-)
 
 
 def snapshot_receipt(
@@ -2001,6 +1982,7 @@ def snapshot_receipt(
         simulator_executable=job.simulator_executable,
         simulator=job_simulator(job, state),
         measures=_requests_measures(job),
+        measurements_read=_measurements_read(job),
         lineage=(
             {
                 "root_job_id": job.recovery.root_job_id,
@@ -2074,6 +2056,20 @@ def _requests_measures(job: ExperimentJob) -> bool:
         case.status == "produced"
         and isinstance(case.measurement_facts, dict)
         and bool(case.measurement_facts.get("requested"))
+        for case in job.cases
+    )
+
+
+def _measurements_read(job: ExperimentJob) -> bool:
+    """Whether the log of a produced case of a finished job printed a
+    measurement, as the runner kept it when its run ended
+    (``measurement_facts``' ``printed``). No file is read."""
+    if job.status not in TERMINAL_STATUSES:
+        return False
+    return any(
+        case.status == "produced"
+        and isinstance(case.measurement_facts, dict)
+        and case.measurement_facts.get("printed") is True
         for case in job.cases
     )
 

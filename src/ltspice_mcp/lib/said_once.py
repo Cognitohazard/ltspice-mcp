@@ -1,26 +1,30 @@
-"""Standing notes about a job, said in full once per session and by code after.
+"""Standing notes and pointers, said in full once per session and short after.
 
 A standing note describes a job or the request that made it and reads the same
 on every reply about that job: a micro sign folded at staging, a run whose
 ngspice mode could not be checked, results left in the job folder, a build
-other than the circuit's last job's, the request's lint findings, its source
-block, and the route to the ``measurements`` recipe. A caller that waits on a job sees each one on every
-reply, so after the first time it is sent as its code and how many replies
-carried it before (``said_before``).
+other than the circuit's last job's, the request's lint findings, and its
+source block. A pointer (``lib/pointers.py``) is a sentence of a reply's hint
+that points the caller on; one of job or session scope reads the same on every
+reply of its scope. A caller that waits on a job sees each one on every reply,
+so after the first time a note is sent as its code and how many replies
+carried it before (``said_before``), and a pointer in its short form or not at
+all; the first reply of the session that shortens anything says so once
+(the ``notes_said_before`` pointer).
 
-One table says which deliveries of a job's answer shorten a note
-(:data:`SHORTENS`): ``jobs(action="status")`` always sends every note in full,
-which is how a caller that lost its context reads them again; a wait and a
-run receipt shorten. :func:`shortened` is the one decision, and takes the
-delivery as its argument; :func:`plan` asks it for each note of an answer,
-:func:`apply` sends the shortened ones by code, and :func:`commit` remembers
-what the reply sent carried.
+One table says which deliveries shorten (:data:`SHORTENS`):
+``jobs(action="status")`` always sends every note in full, which is how a
+caller that lost its context reads them again; a wait and a run receipt
+shorten. :func:`shortened` is the one decision, and takes the delivery as its
+argument; :func:`plan` asks it for each note and pointer of an answer,
+:func:`apply` sends the shortened ones by code or short form, and
+:func:`commit` remembers what the reply sent carried.
 
 The memory (:class:`NotesSent`) is the session's: one stdio session is one
-caller, so it is keyed by the job, the note's code and a digest of its text,
-and needs no caller identity. A note whose text changed is a new note and is
-sent in full. The memory is bounded and never written to disk, so a new
-session starts with nothing remembered.
+caller, so it is keyed by the scope (the job, or the session), the note's code
+and a digest of its text, and needs no caller identity. A note whose text
+changed is a new note and is sent in full. The memory is bounded and never
+written to disk, so a new session starts with nothing remembered.
 
 Never shortened, because they are about this reply's outcome: failures, run
 rows and their diagnostics and measurement fields, progress, and every
@@ -31,15 +35,17 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
-from ltspice_mcp.lib.continuation import mcp_call
 from ltspice_mcp.lib.cursor_codec import canonical_hash
+from ltspice_mcp.lib.pointers import SESSION, PointerUse, say
 
-#: How a job's answer is delivered.
-Delivery = Literal["status", "wait", "run", "replay", "resume", "analysis"]
+#: How an answer is delivered: a job's (status, wait, run receipt, replay,
+#: resume), an analysis, or a check of a circuit (``verify_circuit``,
+#: ``edit_schematic``).
+Delivery = Literal["status", "wait", "run", "replay", "resume", "analysis", "check"]
 
 #: Which deliveries send a note already sent in full by its code. A status
 #: call sends every note in full, so a caller that lost its context reads
@@ -53,6 +59,7 @@ SHORTENS: Final[Mapping[Delivery, bool]] = {
     "wait": True,
     "run": True,
     "resume": True,
+    "check": True,
 }
 
 #: The observations that describe the job or its request and do not change
@@ -73,9 +80,6 @@ LINT_CODE: Final = "lint"
 #: The code a source entry is remembered by.
 SOURCE_CODE: Final = "source"
 
-#: The code the route to the ``measurements`` recipe is remembered by.
-MEASUREMENTS_ROUTE_CODE: Final = "measurements_route"
-
 #: How many notes a session remembers; the oldest is forgotten first, and is
 #: then sent in full again.
 MEMORY_LIMIT: Final = 4096
@@ -86,12 +90,13 @@ def digest(text: Any) -> str:
     return canonical_hash(text)[:16]
 
 
-#: A note as the memory names it: the job, the note's code and its digest.
+#: A note as the memory names it: its scope (the job's id, or
+#: ``pointers.SESSION``), the note's code and its digest.
 _Key = tuple[str, str, str]
 
 
 class NotesSent:
-    """What this session has sent: per (job, code, digest), how many replies
+    """What this session has sent: per (scope, code, digest), how many replies
     carried the note. Bounded at :data:`MEMORY_LIMIT` notes."""
 
     def __init__(self, limit: int = MEMORY_LIMIT) -> None:
@@ -130,30 +135,34 @@ def shortened(memory: NotesSent | None, delivery: Delivery, key: _Key) -> int | 
 
 @dataclass(frozen=True)
 class Plan:
-    """The standing notes of one job's answer, and which of them this
-    delivery sends by code. Made once per reply, applied to each candidate the
-    reply is built from, and remembered (:func:`commit`) for the reply sent."""
+    """The standing notes and pointers of one answer, and which of them this
+    delivery shortens. Made once per reply, applied to each candidate the
+    reply is built from, and remembered (:func:`commit`) for the reply sent.
+    ``explain`` is the sentence that says notes were shortened, when the
+    session has not been sent it yet."""
 
-    job_id: str
     seen: tuple[_Key, ...]
     short: Mapping[_Key, int]
-    routes: tuple[str, ...] = ()
-    short_route: str = ""
+    said: Mapping[_Key, PointerUse]
+    explain: str | None = None
 
 
-def _notes(answer: Mapping[str, Any], job_id: str, routes: tuple[str, ...]) -> list[_Key]:
+def _pointer_key(use: PointerUse) -> _Key:
+    return (use.key, use.code, digest(use.full))
+
+
+def _notes(answer: Mapping[str, Any], said: Sequence[PointerUse]) -> list[_Key]:
     keys: list[_Key] = []
-    for item in answer.get("observations") or ():
-        if isinstance(item, dict) and item.get("code") in STANDING_CODES:
-            keys.append((job_id, str(item["code"]), digest(item)))
-    for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
-        for entry in answer.get(field) or ():
-            if isinstance(entry, dict) and "circuit" in entry:
-                keys.append((job_id, code, digest(entry)))
-    hint = answer.get("hint")
-    for route in routes:
-        if isinstance(hint, str) and route in hint:
-            keys.append((job_id, MEASUREMENTS_ROUTE_CODE, digest(route)))
+    job_id = answer.get("job_id")
+    if isinstance(job_id, str):
+        for item in answer.get("observations") or ():
+            if isinstance(item, dict) and item.get("code") in STANDING_CODES:
+                keys.append((job_id, str(item["code"]), digest(item)))
+        for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
+            for entry in answer.get(field) or ():
+                if isinstance(entry, dict) and "circuit" in entry:
+                    keys.append((job_id, code, digest(entry)))
+    keys.extend(_pointer_key(use) for use in said)
     return keys
 
 
@@ -162,83 +171,97 @@ def plan(
     *,
     memory: NotesSent | None,
     delivery: Delivery,
-    routes: tuple[str, ...] = (),
-    short_route: str = "",
+    said: Sequence[PointerUse] = (),
 ) -> Plan | None:
-    """Which standing notes of ``answer`` this delivery sends by code. None
-    for an answer that names no job, or with no memory.
-
-    ``routes`` are the sentences the answer's hint may route to the
-    ``measurements`` recipe with, each replaced by ``short_route`` when
-    shortened.
-    """
-    job_id = answer.get("job_id")
-    if not isinstance(job_id, str) or memory is None:
+    """Which standing notes of ``answer``, and which pointers of ``said``
+    (``pointers.uses``) its hint holds, this delivery sends by code or short
+    form. None with no memory (the Python API, which returns everything in
+    full)."""
+    if memory is None:
         return None
-    seen = tuple(dict.fromkeys(_notes(answer, job_id, routes)))
+    hint = answer.get("hint")
+    held = {
+        _pointer_key(use): use
+        for use in said
+        if isinstance(hint, str) and use.full in hint
+    }
+    seen = tuple(dict.fromkeys(_notes(answer, list(held.values()))))
     short = {
         key: before for key in seen if (before := shortened(memory, delivery, key)) is not None
     }
-    return Plan(job_id, seen, short, routes, short_route)
+    explain = None
+    if short:
+        sentence = say("notes_said_before")
+        key = (SESSION, "notes_said_before", digest(sentence))
+        if not memory.before(key):
+            explain = sentence
+            seen = (*seen, key)
+    return Plan(seen, short, held, explain)
+
+
+def _without(hint: str, full: str, short: str | None) -> str:
+    """``hint`` with the sentence ``full`` replaced by ``short``, or taken out
+    with the space beside it."""
+    if short:
+        return hint.replace(full, short)
+    for spaced in (f" {full}", f"{full} ", full):
+        if spaced in hint:
+            return hint.replace(spaced, "")
+    return hint
 
 
 def apply(answer: dict[str, Any], planned: Plan | None) -> int:
-    """Send the notes ``planned`` shortens by code, in place; how many."""
+    """Send the notes ``planned`` shortens by code or short form, in place;
+    how many."""
     if planned is None or not planned.short:
         return 0
-    job_id, short = planned.job_id, planned.short
+    short = planned.short
     count = 0
 
-    def said(code: str, text: Any) -> int | None:
+    def said(scope: str, code: str, text: Any) -> int | None:
         nonlocal count
-        before = short.get((job_id, code, digest(text)))
+        before = short.get((scope, code, digest(text)))
         if before is not None:
             count += 1
         return before
 
+    job_id = answer.get("job_id")
     observations = answer.get("observations")
-    if isinstance(observations, list):
+    if isinstance(observations, list) and isinstance(job_id, str):
         kept: list[Any] = []
         for item in observations:
             if isinstance(item, dict) and item.get("code") in STANDING_CODES:
                 code = str(item["code"])
-                before = said(code, item)
+                before = said(job_id, code, item)
                 if before is not None:
                     item = {"code": code, "kind": item.get("kind", ""), "said_before": before}
             kept.append(item)
         answer["observations"] = kept
     for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
         entries = answer.get(field)
-        if not isinstance(entries, list):
+        if not isinstance(entries, list) or not isinstance(job_id, str):
             continue
         rendered: list[Any] = []
         for entry in entries:
             if isinstance(entry, dict) and "circuit" in entry:
-                before = said(code, entry)
+                before = said(job_id, code, entry)
                 if before is not None:
                     entry = {"circuit": entry["circuit"], "said_before": before}
             rendered.append(entry)
         answer[field] = rendered
     hint = answer.get("hint")
-    for route in planned.routes:
-        if (
-            isinstance(hint, str)
-            and route in hint
-            and said(MEASUREMENTS_ROUTE_CODE, route) is not None
-        ):
-            hint = hint.replace(route, planned.short_route)
-    if count:
-        repeat = mcp_call("jobs", {"action": "status", "job_id": job_id})
-        sentence = (
-            f"{count} standing note(s) sent in full earlier in this session are sent by "
-            f"their code (said_before) or a shorter sentence; {repeat} sends every note "
-            "in full."
-        )
-        hint = f"{hint} {sentence}" if isinstance(hint, str) and hint else sentence
-        answer["hint"] = hint
+    if isinstance(hint, str):
+        for key, use in planned.said.items():
+            if key in short and use.full in hint:
+                count += 1
+                hint = _without(hint, use.full, use.short)
+        if planned.explain is not None:
+            hint = f"{hint} {planned.explain}" if hint else planned.explain
+        if hint:
+            answer["hint"] = hint
+        else:
+            answer.pop("hint", None)
     return count
-
-
 def commit(planned: Plan | None, memory: NotesSent | None) -> None:
     """Remember that the reply sent carried each of ``planned``'s notes."""
     if planned is None or memory is None:

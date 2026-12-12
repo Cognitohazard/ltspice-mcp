@@ -362,6 +362,7 @@ async def _through_auto_door(
     calling thread would never reach it.
     """
     # Deferred with the tool modules.
+    from ltspice_mcp.lib import pointers
     from ltspice_mcp.lib.encoding import recording_eight_bit_reads
     from ltspice_mcp.lib.job_registry import recording_unread_records
     from ltspice_mcp.tools._base import (
@@ -374,6 +375,7 @@ async def _through_auto_door(
 
     with (
         automatic_door(),
+        pointers.collecting(),
         replying_as(tool),
         recording_eight_bit_reads() as opened,
         recording_unread_records() as unread_opened,
