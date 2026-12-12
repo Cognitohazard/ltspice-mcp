@@ -10,12 +10,16 @@ and holds every reply's ``OWN_MESSAGE`` codes to their text.
 from __future__ import annotations
 
 import ast
+import typing
 from pathlib import Path
 
 import ltspice_mcp
 from ltspice_mcp import errors
 from ltspice_mcp.lib import circuit_checks, lint_rules, sheet_findings
+from ltspice_mcp.lib.experiment_runner import StopReason
+from ltspice_mcp.lib.experiment_types import OWNER_STOPPED
 from ltspice_mcp.lib.pointers import FAMILIES, POINTERS, WAY_ON, Way, way_on
+from tests._source_scan import modules
 from tests.test_error_codes import FROZEN_ERROR_CODES, _codes_in_sources, _error_classes
 
 _PACKAGE = Path(ltspice_mcp.__file__).parent
@@ -32,20 +36,58 @@ def _text(node: ast.expr) -> str | None:
     return None
 
 
+def _literals_in(node: ast.expr) -> set[str]:
+    """The strings an expression can evaluate to where it is written as
+    literals: itself, either arm of ``a if c else b``, or an operand of
+    ``a or b``."""
+    if isinstance(node, ast.IfExp):
+        return _literals_in(node.body) | _literals_in(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return set().union(*(_literals_in(value) for value in node.values))
+    code = _text(node)
+    return set() if code is None else {code}
+
+
+#: The calls that mark a run failed with a ``code`` argument.
+_MARKING_CALLS = ("_mark_case", "_append_terminal_cases")
+
+
 def _run_failure_codes() -> set[str]:
-    """The causes ``log_parser.classify_failure_code`` returns."""
+    """Every code a run's failure row can carry (``failure_row``): the causes
+    ``log_parser.classify_failure_code`` returns, the reasons a run is stopped
+    (``experiment_runner.StopReason``), and each literal written as a run's
+    failure code, as a ``failure_code`` or as the ``code`` of a call that marks
+    a run failed."""
     function = next(
         node
         for node in ast.walk(_tree("lib/log_parser.py"))
         if isinstance(node, ast.FunctionDef) and node.name == "classify_failure_code"
     )
-    return {
+    found = {
         code
         for node in ast.walk(function)
         if isinstance(node, ast.Return)
         and isinstance(node.value, ast.Tuple)
         and (code := _text(node.value.elts[0])) is not None
     }
+    found |= set(typing.get_args(typing.get_args(StopReason)[0]))
+    found.add(OWNER_STOPPED)
+    for tree in modules().values():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                called = node.func.attr if isinstance(node.func, ast.Attribute) else None
+                called = called or (node.func.id if isinstance(node.func, ast.Name) else None)
+                for keyword in node.keywords:
+                    if keyword.arg == "failure_code" or (
+                        keyword.arg == "code" and called in _MARKING_CALLS
+                    ):
+                        found |= _literals_in(keyword.value)
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Attribute) and target.attr == "failure_code"
+                for target in node.targets
+            ):
+                found |= _literals_in(node.value)
+    return found
 
 
 def _rule_ids_written(module: str) -> set[str]:
@@ -77,7 +119,7 @@ def _sources() -> dict[str, set[str]]:
         "errors": set(FROZEN_ERROR_CODES),
         "lint rules": set(lint_rules.RULES_BY_ID),
         "sheet rules": set(sheet_findings.RULES),
-        "run failures": _run_failure_codes(),
+        "run failures": _run_failure_codes() - set(FROZEN_ERROR_CODES),
         "circuit checks": set(circuit_checks.NETLIST_RULES)
         | _rule_ids_written("lib/circuit_checks.py"),
         "verify_circuit rules": _rule_ids_written("tools/verify.py"),
@@ -214,7 +256,9 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "overlapping_mismatch_rules",
     "parse_error",
     "path_denied",
+    "pdk_native_preparation",
     "pdk_native_request",
+    "pdk_native_validation",
     "pin_inside_wire",
     "plot_not_found",
     "preexisting_mismatch",
@@ -246,6 +290,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "resume_not_authorized",
     "revision_conflict",
     "run_not_found",
+    "run_timeout",
     "save-meas-coverage",
     "save-name-not-stored",
     "saves_not_stored",
@@ -534,7 +579,7 @@ def test_an_error_hint_entry_is_its_classes_family_hint():
 
 
 def test_the_rules_that_wait_for_their_remedy():
-    assert len(WAITS_FOR_REMEDY) == 209
+    assert len(WAITS_FOR_REMEDY) == 212
     assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
     for code in WAITS_FOR_REMEDY:
         assert WAY_ON[code][0] is Way.OWN_MESSAGE, code

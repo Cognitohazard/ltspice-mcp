@@ -691,12 +691,17 @@ _SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "wire_through_symbol": _own("reroute the wire around the part"),
 }
 
-#: The causes a failed run is classified by (``log_parser.classify_failure_code``);
-#: ``execution_failed`` is in the frozen vocabulary.
+#: The codes a run's failure row carries that are not error codes: the causes
+#: a failed run is classified by (``log_parser.classify_failure_code``), a run
+#: stopped at its timeout, and a native statistics case that could not be
+#: validated or prepared.
 _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
     "convergence_failed": _own("add a .OPTIONS that eases convergence"),
     "missing_include": _own("give the include an absolute path, or put it beside the circuit"),
     "missing_model": _own("search the model with inspect, or include its library"),
+    "pdk_native_preparation": _own("correct the native statistics input the message names"),
+    "pdk_native_validation": _own("correct the native statistics request the message names"),
+    "run_timeout": _own("resubmit with a larger execution.run_timeout_s"),
     "singular_matrix": _own("trace the floating node or short with inspect"),
 }
 

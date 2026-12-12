@@ -397,14 +397,14 @@ def test_one_function_says_a_measurement_failed_in_every_run():
     receipt both call."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    builders = set()
+    builders = {
+        path for path, node in string_literals() if node.value == "meas_failed_in_every_run"
+    }
     callers = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == "meas_failed_in_every_run":
-                builders.add(path)
             if isinstance(node, ast.Name) and node.id == "measurements_failed_in_every_run":
                 callers.add(path)
     assert builders == {"lib/result_observations.py"}
@@ -798,15 +798,13 @@ def test_each_observation_of_what_a_raw_holds_is_built_in_one_place(
     decided by ``services.compression_drops_points`` alone."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    built = set()
+    built = {path for path, node in string_literals() if node.value == code}
     called = set()
     decides = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == code:
-                built.add(path)
             if isinstance(node, ast.Name) and node.id == builder:
                 called.add(path)
             if (
