@@ -163,7 +163,7 @@
  },
  "jobs list": {
   "action": "list",
-  "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+  "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
   "items": [
    {
     "exists": true,

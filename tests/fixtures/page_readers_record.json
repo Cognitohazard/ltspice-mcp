@@ -3347,7 +3347,7 @@
      "total": 3
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
    "items": [
     {
      "exists": true,
@@ -3379,7 +3379,7 @@
      "total": 3
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 2 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 2 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
    "items": [
     {
      "exists": true,
@@ -3411,7 +3411,7 @@
      "total": 3
     }
    },
-   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(status) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 3 to 3 of 3.",
+   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 3 to 3 of 3.",
    "items": [
     {
      "exists": true,

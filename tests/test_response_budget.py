@@ -583,8 +583,18 @@ class TestWaveformSamplesFitTheBudget:
             assert min(after["y"]) == min(before["y"])
             assert max(after["y"]) == max(before["y"])
         (warning,) = _thinning_warnings(thinned["results"]["w"])
-        assert "budget" in warning and "csv" in warning
+        # The warning says what was done; the cut entry says where every point is.
+        rest = thinned["cut"]["/results/w/values/0/value/x"]["rest"]
+        assert rest not in warning
+        assert rest.endswith(" sends every point; format 'csv' writes every sample to a file")
         assert _observation(thinned, "budget_not_met") is None
+        # The call the rest names sends every point.
+        called = re.fullmatch(r"analyze_results\(\.\.\., budget=(\d+)\) sends .*", rest)
+        assert called is not None, rest
+        again = await _waveform_reply(state_no_sim, raw, budget=int(called.group(1)))
+        (every,) = _inline_values(again["results"]["w"])
+        assert every["points_returned"] == whole["points_returned"]
+        assert "/results/w/values/0/value/x" not in again.get("cut", {})
 
     async def test_a_reply_too_long_thins_an_explicit_max_points_too(
         self, state_no_sim: SessionState, work_dir: Path
@@ -601,11 +611,10 @@ class TestWaveformSamplesFitTheBudget:
         cut = data["cut"]["/results/w/values/0/value/x"]
         assert (cut["total"], cut["returned"]) == (value["points_total"], len(value["x"]))
         assert "next" not in cut
-        (warning,) = _thinning_warnings(data["results"]["w"])
-        assert "csv" in warning
-        # The budget the warning names sends every point the caller asked for.
-        named = re.search(r"budget (\d+) sends every point", warning)
-        assert named is not None, warning
+        assert "csv" in cut["rest"]
+        # The budget the cut entry names sends every point the caller asked for.
+        named = re.search(r"analyze_results\(\.\.\., budget=(\d+)\)", cut["rest"])
+        assert named is not None, cut
         every = await _waveform_reply(
             state_no_sim, raw, budget=int(named.group(1)), max_points=2000
         )
@@ -623,8 +632,8 @@ class TestWaveformSamplesFitTheBudget:
         assert response_budget.estimate_tokens(data) <= 2000
         (value,) = _inline_values(data["results"]["w"])
         assert value["points_returned"] < value["points_total"]
-        (warning,) = _thinning_warnings(data["results"]["w"])
-        assert "budget" in warning
+        assert _thinning_warnings(data["results"]["w"])
+        assert "budget" in data["cut"]["/results/w/values/0/value/x"]["rest"]
         assert _observation(data, "budget_truncated") is None
 
     async def test_receipts_thin_their_attached_waveform_to_fit(
@@ -648,7 +657,14 @@ class TestWaveformSamplesFitTheBudget:
             for value in values:
                 assert value["points_returned"] == len(value["x"]) < value["points_total"]
             (warning,) = _thinning_warnings(entry)
-            assert "analyze_results with budget" in warning
+            result_cut = data["analysis"]["result"]["cut"]
+            rests = [
+                cut_entry["rest"]
+                for pointer, cut_entry in result_cut.items()
+                if pointer.endswith("/value/x")
+            ]
+            assert rests and all("analyze_results(..., budget=" in rest for rest in rests)
+            assert not any(rest in warning for rest in rests)
 
 
 @pytest.mark.asyncio

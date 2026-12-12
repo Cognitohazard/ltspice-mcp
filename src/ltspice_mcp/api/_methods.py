@@ -44,7 +44,7 @@ from ltspice_mcp.errors import (
     state_reading_on,
 )
 from ltspice_mcp.lib import experiment_store, parser_service, services
-from ltspice_mcp.lib.continuation import is_paging_argument
+from ltspice_mcp.lib.continuation import Unfilled, is_paging_argument, python_call
 from ltspice_mcp.lib.device_names import path_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
@@ -520,12 +520,19 @@ def _note_detached_owner(
     if not isinstance(observations, list):
         observations = []
         receipt["observations"] = observations
+    job_id = receipt.get("job_id")
+    job: str | Unfilled = job_id if isinstance(job_id, str) else Unfilled("job_id")
+
+    def call(action: str, **extra: Any) -> str:
+        return python_call("jobs", {"action": action, "job_id": job, **extra})
+
+    cancel = call("cancel", control_token=Unfilled("its control_token"))
     if receipt.get("status") in TERMINAL_STATUSES:
         detail = (
             f"This job is already terminal. Pid {owner_pid} is the process its "
             "record names as having run it; nothing is supervising it now and "
             "there is nothing to cancel. Read its results with "
-            "jobs(action='status'|'runs', job_id=...) or analyze_results by job_id. The "
+            f"{call('status')}, {call('runs')} or api.analyze_results by job_id. The "
             "process this call spawned to look the job up wrote its console "
             f"output to {log_file}."
         )
@@ -534,9 +541,9 @@ def _note_detached_owner(
             f"This job is owned by a detached process (pid {owner_pid}) that "
             "supervises it until it is terminal. This Api's session does not "
             "run it, so closing the Api or exiting the interpreter does not "
-            "stop it. Read it back with jobs(action='status'|'wait', "
-            "job_id=...), and stop it with jobs(action='cancel', job_id=...) and "
-            f"this receipt's control_token. The owner's console output is at {log_file}."
+            f"stop it. Read it back with {call('status')} or {call('wait')}, and stop "
+            f"it with {cancel}. "
+            f"The owner's console output is at {log_file}."
         )
     experiment_store.replace_code(
         observations,

@@ -758,7 +758,8 @@ def test_two_fresh_answers_in_a_list_never_cut_are_each_cut_and_stored(tmp_path:
     entry, or storing two fresh entries as one: each entry's own list is cut,
     each is stored apart, and each cursor reads on in its own entry."""
     store = _store(tmp_path)
-    first_rows, second_rows = _rows("a", 40), _rows("b", 40)
+    # Each entry alone is longer than the target, so each is cut.
+    first_rows, second_rows = _rows("a", 60), _rows("b", 60)
     reply = {
         "results": [
             {"index": 0, "data": {"table": first_rows}},
@@ -780,6 +781,42 @@ def test_two_fresh_answers_in_a_list_never_cut_are_each_cut_and_stored(tmp_path:
     assert second["data"]["table"] == second_rows[: second["cut"]["/data/table"]["returned"]]
     assert _read_on(store, first) == first_rows
     assert _read_on(store, second) == second_rows
+
+
+@pytest.mark.parametrize("folder", ["s", "l" * 30, "l" * 60])
+def test_a_cut_answer_shows_the_most_rows_that_fit_beside_an_answer_sent_whole(
+    tmp_path: Path, folder: str
+):
+    """Guards against one answer of a reply being sized with the stored copy
+    of another answer that goes out whole: that copy is not sent, so it took
+    room from the cut answer's rows, more of it the longer the store's path.
+    The cut answer shows as many rows as fit; one more is over the target.
+    Each folder's full path stays short of the Windows path limit."""
+    store = Store(tmp_path / folder)
+    cut_rows = [{"r": index} for index in range(400)]
+    whole_rows = [{"r": index} for index in range(10)]
+    reply = {
+        "results": [
+            {"index": 0, "data": {"table": cut_rows}},
+            {"index": 1, "data": {"table": whole_rows}},
+        ]
+    }
+    answers = [
+        Answer("", _BATCH_SCHEMA, "t", {}),
+        Answer("/results/0", _ENTRY_SCHEMA, "t", {"entry": 0}),
+        Answer("/results/1", _ENTRY_SCHEMA, "t", {"entry": 1}),
+    ]
+    shown = present_many(reply, answers, target=_BATCH_TARGET, store=store, ttl_hours=1).reply
+    cut, whole = shown["results"]
+    assert whole["data"]["table"] == whole_rows
+    assert not whole.get("cut") and "stored_answer" not in whole
+    returned = cut["cut"]["/data/table"]["returned"]
+    assert cut["data"]["table"] == cut_rows[:returned]
+    assert estimate_tokens(shown, as_sent=False) <= _BATCH_TARGET
+    more = json.loads(json.dumps(shown))
+    more["results"][0]["data"]["table"] = cut_rows[: returned + 1]
+    more["results"][0]["cut"]["/data/table"]["returned"] = returned + 1
+    assert estimate_tokens(more, as_sent=False) > _BATCH_TARGET
 
 
 def test_a_capped_reply_over_a_long_list_is_not_sized_whole(

@@ -10,18 +10,22 @@ part on rows left out names at most three kinds, whatever a recipe is keyed.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import functools
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import analysis_snapshot, not_shown
 from ltspice_mcp.lib.experiment_types import AnalysisStage
+from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import KIND_ANALYSIS_SNAPSHOT
 from ltspice_mcp.lib.store import envelope as store_envelope
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
-from tests.conftest import SyncApi, make_experiment_job, read_page_entry
+from tests.conftest import SyncApi, dispatched, make_experiment_job, read_page_entry
 from tests.test_analyze_results_through_the_presenter import _analyze, _job
 
 
@@ -66,6 +70,62 @@ async def test_following_next_from_page_to_page_ends_and_reads_every_list(
         assert seen[key] == whole["results"][key]["per_run"]["items"], key
 
 
+_ITEMS = "/results/w/per_run/items"
+
+
+def _rows_of(reply: dict[str, Any]) -> list[dict[str, Any]]:
+    return reply["results"]["w"]["per_run"]["items"]
+
+
+def _drawn_at(row: dict[str, Any], points: int) -> dict[str, Any]:
+    """``row`` of the whole answer with its series drawn at ``points``."""
+    return {**row, "value": analyze_mod.SERIES.redraw(row["value"], points)}
+
+
+def _with_rows(reply: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """``reply`` holding ``rows`` instead of its own, each row's cut entry and
+    the count of rows returned said as for those rows."""
+    per_run = {**reply["results"]["w"]["per_run"], "items": rows, "returned": len(rows)}
+    entry = reply["cut"][f"{_ITEMS}/0/value/x"]
+    cut = {pointer: value for pointer, value in reply["cut"].items() if not pointer.endswith("/x")}
+    cut[_ITEMS] = {**cut[_ITEMS], "returned": len(rows)}
+    for index, row in enumerate(rows):
+        cut[f"{_ITEMS}/{index}/value/x"] = {**entry, "returned": len(row["value"]["x"])}
+    return {
+        **reply,
+        "results": {"w": {**reply["results"]["w"], "per_run": per_run}},
+        "cut": cut,
+    }
+
+
+def _holds_the_rule(reply: dict[str, Any], whole: dict[str, Any], budget: int, runs: int) -> None:
+    """The rule of a thinned series cut by rows, held against the whole
+    answer: every series is thinned to the floor before a row is left out,
+    so each row shown is a drawing of its whole row at no fewer points than
+    the floor, and the rows shown fill the budget: the reply with one more
+    row, and every row drawn at the floor, is over it."""
+    floor = analyze_mod.THIN_FLOOR_POINTS
+    shown, rows = _rows_of(reply), _rows_of(whole)
+    assert reply["cut"][_ITEMS]["returned"] == len(shown) < reply["cut"][_ITEMS]["total"] == runs
+    for row, full in zip(shown, rows, strict=False):
+        assert len(row["value"]["x"]) >= floor
+        assert row == _drawn_at(full, len(row["value"]["x"]))
+    assert estimate_tokens(reply) <= budget
+    one_more = [_drawn_at(full, floor) for full in rows[: len(shown) + 1]]
+    assert estimate_tokens(_with_rows(reply, one_more)) > budget
+
+
+async def _whole(state: SessionState, request: dict[str, Any]) -> dict[str, Any]:
+    """The whole answer to ``request``, as the Python API sends it."""
+    api = SyncApi(state)
+    return await asyncio.to_thread(
+        functools.partial(
+            api.analyze_results,
+            **{key: value for key, value in request.items() if key != "budget"},
+        )
+    )
+
+
 @pytest.mark.asyncio
 async def test_a_series_is_thinned_for_the_rows_the_reply_shows(
     state_no_sim: SessionState, work_dir: Path
@@ -79,25 +139,108 @@ async def test_a_series_is_thinned_for_the_rows_the_reply_shows(
         state_no_sim,
         {"sources": [{"job_id": _job(state_no_sim, work_dir, 3, "few"), "label": "d"}], **request},
     )
-    many = await _analyze(
-        state_no_sim,
-        {
-            "sources": [{"job_id": _job(state_no_sim, work_dir, 30, "many"), "label": "d"}],
-            **request,
-        },
-    )
+    many_request = {
+        "sources": [{"job_id": _job(state_no_sim, work_dir, 30, "many"), "label": "d"}],
+        **request,
+    }
+    many = await _analyze(state_no_sim, many_request)
     shown = many["results"]["w"]["per_run"]["items"]
     # Every cut entry names a list the reply holds.
     for pointer in many["cut"]:
         if pointer.endswith("/value/x"):
             index = int(pointer.split("/")[-3])
             assert index < len(shown), pointer
-    # Rows the reply leaves out do not hold the rows it shows at the floor:
-    # drawn for 30 rows, every row was at 32 points.
-    assert len(shown[0]["value"]["x"]) > analyze_mod.THIN_FLOOR_POINTS
+    _holds_the_rule(many, await _whole(state_no_sim, many_request), request["budget"], 30)
+    # A reply of fewer rows draws each with at least as many points.
     assert len(few["results"]["w"]["per_run"]["items"][0]["value"]["x"]) >= len(
         shown[0]["value"]["x"]
     )
+
+
+#: A request whose thinned waveform is cut to fit, over a few runs and over
+#: many, the second leaving rows out.
+_THINNED = {
+    "recipes": [{"key": "w", "metric": "waveform", "signals": ["V(out)"], "max_points": 400}],
+    "include": {"per_run": {"limit": 100}},
+}
+
+
+def _drawn(reply: dict[str, Any]) -> list[int]:
+    """The points each row of the reply holds, in order."""
+    return [len(row["value"]["x"]) for row in reply["results"]["w"]["per_run"]["items"]]
+
+
+def _holds_every_row_at_the_most_points(
+    reply: dict[str, Any], whole: dict[str, Any], budget: int
+) -> None:
+    """A reply that cuts no row and so carries no stored answer: every row is
+    a drawing of its whole row, and the next drawing that holds more points,
+    for every row, is over the budget."""
+    shown, rows = _rows_of(reply), _rows_of(whole)
+    assert "stored_answer" not in reply
+    assert _ITEMS not in reply["cut"] and len(shown) == len(rows)
+    drawn = min(len(row["value"]["x"]) for row in shown)
+    assert all(
+        row == _drawn_at(full, len(row["value"]["x"]))
+        for row, full in zip(shown, rows, strict=True)
+    )
+    more = next(
+        points
+        for points in range(drawn + 1, 222)
+        if len(_drawn_at(rows[0], points)["value"]["x"]) > drawn
+    )
+    bigger = {**reply, "cut": {**reply["cut"]}}
+    bigger["results"] = {
+        "w": {
+            **reply["results"]["w"],
+            "per_run": {
+                **reply["results"]["w"]["per_run"],
+                "items": [_drawn_at(full, more) for full in rows],
+            },
+        }
+    }
+    for index, row in enumerate(_rows_of(bigger)):
+        pointer = f"{_ITEMS}/{index}/value/x"
+        bigger["cut"][pointer] = {**reply["cut"][pointer], "returned": len(row["value"]["x"])}
+    assert estimate_tokens(bigger) > budget
+
+
+#: Store folders of three lengths; each full path stays short of the Windows
+#: path limit, which a session without long-path support cannot pass.
+_FOLDERS = ("s", "l" * 30, "l" * 60)
+
+
+@pytest.mark.parametrize("runs", [3, 30], ids=["few runs", "rows left out"])
+@pytest.mark.asyncio
+async def test_a_store_path_changes_a_reply_only_by_the_path_it_carries_and_the_python_api_sends_every_point(
+    config: ServerConfig, tmp_path: Path, runs: int
+):
+    """A reply cut to fit is measured as it is sent, whatever the length of
+    the server's store path (Windows' escaped separators lengthen it). Over a
+    few runs no row is cut, the reply carries no path, and every row is drawn
+    at the most points that fit, the same at each path; over many, rows are
+    left out and the reply fills its budget by the rule at each path. The
+    Python API sends the whole answer at every path."""
+    replies: list[dict[str, Any]] = []
+    for name in _FOLDERS:
+        work = tmp_path / name
+        work.mkdir(parents=True)
+        state = SessionState.create(
+            dataclasses.replace(config, working_dir=work, allowed_paths=[work]), available={}
+        )
+        job = _job(state, work, runs, "dut")
+        request = {"sources": [{"job_id": job, "label": "d"}], **_THINNED}
+        reply = await dispatched(state, "analyze_results", **request, budget=3000)
+        whole = await _whole(state, request)
+        assert _drawn(whole) == [221] * runs
+        if runs == 3:
+            _holds_every_row_at_the_most_points(reply, whole, 3000)
+        else:
+            assert "stored_answer" in reply
+            _holds_the_rule(reply, whole, 3000, runs)
+        replies.append(reply)
+    if runs == 3:
+        assert all(_drawn(reply) == _drawn(replies[0]) for reply in replies)
 
 
 def test_the_python_api_gets_an_attached_analysis_with_every_failure(
@@ -112,6 +255,7 @@ def test_the_python_api_gets_an_attached_analysis_with_every_failure(
         result=analysis_snapshot.envelope(
             {
                 "answer": {
+                    "result_set_id": "rs_attached",
                     "outcome": "partial",
                     "results": {},
                     "observations": [],
