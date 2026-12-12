@@ -253,6 +253,14 @@ in one `analyze_results` call with the same `sources`.
 - Charts: `plot_waveform` draws an interactive chart (`attach_plot` adds a PNG
   you can look at); the `plot` recipe writes a static chart file.
 
+### Grouping by a .step axis
+
+A `group_by` name that is a `.step` axis reads every step of each source that
+steps it, one group per value, unless `step` names one; the
+`steps_read_for_group_by` observation says so. A name that a source the recipe
+reads does not hold fails that recipe with `group_by_unknown`, which lists what
+each source holds: give the recipe only the sources that hold it (`sources`).
+
 ### Charts
 
 Give `title` only to name what the chart shows; never put a job or case id in
@@ -323,9 +331,10 @@ To read a log that has no RAW, use the `measurements` recipe:
  "recipes": [{"metric": "measurements", "key": "meas"}]}
 ```
 
-The recipe reads every measurement in the log in one pass. Without `step` or
-`all_steps`, a source's one row gives each measurement's statistics over every
-step and names no plot or step. With `all_steps` the recipe returns one row
+The recipe reads every measurement in the log in one pass. Without `step`,
+`all_steps` or a `group_by` that names a `.step` axis, a source's one row gives
+each measurement's statistics over every step and names no plot or step. With
+`all_steps`, or such a `group_by`, the recipe returns one row
 per step, and with `step` the row of the step that has the value, each
 with that step's `step_values`. Row n of a stepped `.meas` table belongs to
 the step on the log's n-th `.step` line, and a log whose `.step` lines do not
