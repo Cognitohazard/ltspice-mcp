@@ -444,27 +444,38 @@ class TestModulesReread:
         assert second["result"] == "2", second
         assert second["modules_reread"] == ["reread_subpkg.sub"]
 
+    @pytest.mark.parametrize("reached", ["directly", "through a link"])
     async def test_a_module_changed_within_its_second_to_the_same_size_is_read_again(
-        self, state: SessionState, tmp_path: Path
+        self, state: SessionState, tmp_path: Path, reached: str
     ):
         """Python's bytecode cache keeps a source's time in whole seconds and
         its size, so such a change imported as the old code while the reply
-        said it was read again."""
-        lib = tmp_path / "same_size_lib.py"
+        said it was read again. Through a link, the cache sits beside the
+        link, not beside the file it points to."""
+        module = "same_size_lib" if reached == "directly" else "linked_same_size_lib"
+        lib = tmp_path / f"{module}.py"
+        if reached != "directly":
+            if sys.platform == "win32":
+                pytest.skip("a symlink needs a privilege on Windows")
+            elsewhere = tmp_path / "elsewhere"
+            elsewhere.mkdir()
+            target = elsewhere / "target.py"
+            target.touch()
+            lib.symlink_to(target)
         second = 1_700_000_000 * 10**9
         _write_module(lib, "VALUE = 1\n")
         os.utime(lib, ns=(second + 1_000, second + 1_000))
         first = await run(
             state,
             f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
-            "import same_size_lib\nsame_size_lib.VALUE",
+            f"import {module}\n{module}.VALUE",
         )
         assert first["result"] == "1", first
         _write_module(lib, "VALUE = 2\n")
         os.utime(lib, ns=(second + 2_000, second + 2_000))
-        reply = await run(state, "same_size_lib.VALUE")
+        reply = await run(state, f"{module}.VALUE")
         assert reply["result"] == "2", reply
-        assert reply["modules_reread"] == ["same_size_lib"]
+        assert reply["modules_reread"] == [module]
 
     async def test_a_changed_module_no_name_holds_is_not_said_to_be_read_again_if_it_fails(
         self, state: SessionState, tmp_path: Path

@@ -83,6 +83,11 @@ _ALLOWED: dict[str, str] = {
         "a call does, lists them all"
     ),
     "api/_detach.py:_prune_handoff_logs": "prunes old handoff logs on disk, not a reply",
+    "code_worker.py:_names_report": (
+        "the names a worker holds, the 50 set last, with their count, which the reply "
+        "gives as names_lost_count when it lists fewer"
+    ),
+    "code_worker.py:_one_line": "cuts one error message, a string and not a list",
     "errors.py:compact_validation_error": (
         "a refusal's sample of validation errors, ending in 'and N more'"
     ),

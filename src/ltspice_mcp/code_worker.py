@@ -47,7 +47,6 @@ import _thread
 import ast
 import contextlib
 import importlib
-import importlib.util
 import inspect
 import io
 import json
@@ -231,16 +230,17 @@ def _stamp(path: str) -> tuple[int, int] | None:
     return status.st_mtime_ns, status.st_size
 
 
-def _forget_bytecode(path: str) -> None:
-    """Remove the cached bytecode of the source at ``path``. The cache holds
-    the source's modification time in whole seconds and its size, so a file
-    changed within the second it was cached, to the same size, would import
-    as its old code."""
-    if not path.endswith(".py"):
-        return
-    # Never cached, cached elsewhere, or caching is off: nothing to remove.
-    with contextlib.suppress(OSError, ValueError, NotImplementedError):
-        os.remove(importlib.util.cache_from_source(path))
+def _forget_bytecode(module: ModuleType) -> None:
+    """Remove the bytecode ``module`` was cached as (``__cached__``, beside the
+    path it was imported through, which a link makes another folder than its
+    file's). The cache holds the source's modification time in whole seconds
+    and its size, so a file changed within the second it was cached, to the
+    same size, would import as its old code."""
+    cached = getattr(module, "__cached__", None)
+    if isinstance(cached, str):
+        # Never written, or already gone: nothing to remove.
+        with contextlib.suppress(OSError):
+            os.remove(cached)
 
 
 def _resolve(module: ModuleType, qualname: str) -> Any:
@@ -336,7 +336,7 @@ class _ModuleWatch:
             sys.modules.pop(key, None)
             seen = self._seen.pop(key, None)
             if seen is not None and key in changed:
-                _forget_bytecode(seen[1])
+                _forget_bytecode(seen[0])
         importlib.invalidate_caches()
 
         imported: dict[str, ModuleType | BaseException] = {}
