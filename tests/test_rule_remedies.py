@@ -36,10 +36,17 @@ from ltspice_mcp.lib.lint_rules import lint_deck
 from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools.receipts import render_receipt_snapshot, snapshot_receipt
 from tests._asc_ops import build_sheet, sha_of
 from tests._fake_netlister import install_fixed_exporter
 from tests.call_check import _arguments, calls_named, calls_refused
-from tests.conftest import LIVENESS_S, FakeSim, SyncApi, dispatched, fake_simulator
+from tests.conftest import (
+    LIVENESS_S,
+    FakeSim,
+    SyncApi,
+    dispatched,
+    fake_simulator,
+)
 from tests.test_run_checks import _LDO_OPEN_STAND_IN, _sheet
 
 #: Each rule's text, as every finding of it carried it in ``evidence.reason``.
@@ -652,6 +659,13 @@ async def test_a_finished_jobs_receipt_with_findings_names_no_cancel_call(
     assert receipt["status"] == "completed"
     assert receipt["circuit_checks"]["findings"]
     assert 'action="cancel"' not in receipt["hint"]
+    # A job of a resume keeps its token once it has ended, for the next
+    # resume: its receipt carries the token and still names no cancel call.
+    snapshot = snapshot_receipt(state.all_jobs[receipt["job_id"]], state, control_token="tok")
+    lineage = {"root_job_id": "exp_root", "parent_job_id": "exp_root", "attempt_index": 1}
+    resumed = render_receipt_snapshot(dataclasses.replace(snapshot, lineage=lineage))
+    assert resumed["control_token"] == "tok"
+    assert 'action="cancel"' not in resumed["hint"]
 
 
 async def test_a_running_jobs_receipt_without_findings_names_no_cancel_call(
