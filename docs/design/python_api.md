@@ -68,7 +68,7 @@ set, widened or removed without a restart. An explicit `Api(allowed_paths=...)`
 pins the sandbox, and an empty list pins the session to no sandbox. A TOML
 file written or edited later does not replace it, including the default config
 that a server session in the same directory writes on its first tool call. In
-that session, the note on a `PathSecurityError` (§6) tells the caller to open a
+that session, the hint of a refused path (§6) tells the caller to open a
 new `Api` with the directory added to `allowed_paths`, rather than to edit the
 config file.
 
@@ -140,7 +140,8 @@ The API states this rule in three places:
 
 Each method takes the operation's arguments as keyword arguments, validates
 them with the operation's own input model, and returns a `dict`. A validation
-failure raises `ApiValidationError` (a `ValueError`) with the message the MCP
+failure raises `ApiValidationError` (an `ApiCallError` and a `ValueError`,
+code `invalid_arguments`) with the message, code and hint the MCP
 server returns for the same arguments: each error's field path and message,
 the field table of each branch the error names, and, for a field this
 operation does not accept, the operations that do. It is not a raw
@@ -270,11 +271,12 @@ returns all of it:
   same `job_record_unreadable` observation as the MCP reply when its fresh
   read failed: an operation's in its `observations`, and a raw or log read's
   (`load_raw`, `measurements`, `device_op_points`) in the result's
-  `observations`; a refusal of the whole call ends with the same words, in
-  the exception's notes for a raw or log read.
+  `observations`; a refusal of the whole call ends with the same words.
 
 If assembling a complete result fails after the submission, `ApiCallError`
-contains the original receipt and control token.
+contains the original receipt and control token, its `commit_state` is
+`committed`, its code is the failure's (`internal_error` for a fault of the
+server) and the failure is its `__cause__`.
 
 **Two-phase `run_experiments`.** The API always submits with
 `execution.wait_s=0`; a `wait_s` the caller passes is dropped with a warning
@@ -486,34 +488,54 @@ folder the server was started in when it is relative); the server's
 
 ## 6. Errors
 
+- A refused call raises `ApiCallError`, and only a refused call: a reply of one
+  of the six operations that carries a call-level error code
+  (`errors.reply_error_code`), the reply a tool call answers with
+  `isError=True`. The two entries give one refusal: `code`, `hint` and the
+  message (`str(exc)`) are the tool call's, built by one function
+  (`errors.refusal`); `payload` is the reply the tool call sends, as a result
+  is; `suggestions` lists the close names it offers. The tool call adds only
+  what is said to a client: the read-the-guide reminder on a session's first
+  reply and the sentence saying where a Python snippet runs.
+- `code` is always set. `hint` is the recovery step, never the message again,
+  and None where the message names its way on; it is also a note (PEP 678) on
+  the exception, so the traceback shows it. A path outside the sandbox is
+  hinted with the sandbox guidance, which names the folder a relative path is
+  taken from.
 - When an operation raises one of the server's own exceptions (subclasses of
-  `LTSpiceMCPError` in `ltspice_mcp.errors`, such as `PathSecurityError` or
-  `AnalysisDeadlineExceeded`), the exception propagates unchanged; the MCP
-  server would return it as an `isError` result instead. A
-  `PathSecurityError` gets one note (PEP 678) with the same guidance as a tool
-  call's `hint`, so the traceback shows what to change (with a sandbox, the
-  setting that defines it); its type and message are not changed. The note
-  names the folder a relative path is taken from: `working_dir`, or the first
-  allowed directory when the sandbox leaves `working_dir` out.
-- A result with `isError=True` raises `ApiCallError`, which contains the
-  complete structured payload and has the attributes `code`, `commit_state`,
-  `job_id` and `control_token`. When the error comes after a job was submitted
-  or a schematic edit was written, the payload still contains what identifies
-  the result, such as the receipt's `job_id` and `control_token`.
-- Per-item failures, and `outcome="partial"|"failed"` envelopes with
-  `isError=False`, are **returned data** and raise no exception, as on the MCP
-  interface.
-- An error code is never turned into a typed exception; read it from
-  `ApiCallError.code`.
+  `LTSpiceMCPError` in `ltspice_mcp.errors`, such as `PathSecurityError`), it
+  raises `ApiCallError` with that exception as its `__cause__`. Any other
+  exception is a fault of the server: `ApiInternalError`, code
+  `internal_error`, with the message a tool call gives
+  (`Internal error in <operation>: <type>: <message>`) and the fault as its
+  `__cause__`.
+- `ApiCallError` has the attributes `code`, `hint`, `payload`, `suggestions`,
+  `commit_state`, `job_id` and `control_token`. When the error comes after a
+  job was submitted or a schematic edit was written, the payload still
+  contains what identifies the result, such as the receipt's `job_id` and
+  `control_token`.
+- A failed `edit_schematic` transaction (`op_failed`, `revision_conflict`,
+  `expected_sha256_required`) is a refusal. Per-item failures, a dry run with
+  a failing op, a `verify_circuit` whose checks did not run, and
+  `outcome="partial"|"failed"` envelopes without an `error`, are **returned
+  data** and raise no exception, as on the MCP interface.
+- An error code is never turned into a typed exception of its own; read it
+  from `ApiCallError.code`.
+- A read of a result object (`RawResult`, a `measurements` read) refuses with
+  `ApiCallError` built by the same function, with the code a tool gives for
+  the same read.
 - A result with no structured payload raises `ApiInternalError`; a method never
   returns `None`.
 
-`ApiError` is the base of the exception hierarchy. `ApiCallError`,
-`ApiSessionError` (with `ApiClosedError` beneath it) and `ApiInternalError`
-derive from it.
-`ApiValidationError` derives from `ValueError` and `ApiInterrupted` from
-`KeyboardInterrupt`, so ordinary `except ValueError` / Ctrl-C handling still
-works.
+`ApiError` is the base of the exception hierarchy. `ApiCallError` and
+`ApiSessionError` (with `ApiClosedError` beneath it) derive from it.
+`ApiValidationError` (code `invalid_arguments`) derives from `ApiCallError`
+and `ValueError`, `ApiInternalError` (code `internal_error`) from
+`ApiCallError`, and `ApiInterrupted` from `KeyboardInterrupt`, so ordinary
+`except ValueError` / Ctrl-C handling still works. An argument only the Python
+API takes is refused with `ApiValidationError` as well: `api.wait`'s is hinted
+with the `jobs` reference lookup, and a result read's carries no hint, its
+message saying what to pass.
 
 ## 7. Policy for wire-only controls
 
