@@ -516,6 +516,18 @@ MEASUREMENTS_UNREAD: dict[str, str] = {
 LOG_OF_ANOTHER_RUN = "LogOfAnotherRun"
 
 
+def measurements_printed(table: Mapping[str, Any]) -> bool:
+    """Whether a log's answered measurement ``table`` holds at least one
+    measurement: the one answer to "does the ``measurements`` recipe read
+    this run's log". The recipe refuses a log whose table holds none
+    (``metrics.aggregate_log_measurements``), and a reply names the route to
+    the recipe only where it answers (``receipts._recovery_routes``,
+    ``result_observations.measurements_failed_in_every_run``). LTspice 26
+    prints no measurement on ``deck/save_omits_meas``, where XVII prints the
+    failed one (recorded)."""
+    return bool(table.get("measurements"))
+
+
 def run_measurement_facts(
     table: Mapping[str, Any], requested: Sequence[str] | None
 ) -> dict[str, Any]:
@@ -537,8 +549,10 @@ def run_measurement_facts(
     is kept whenever the deck's own text requests a ``.meas``: for
     :func:`given_no_value`'s callers to say whether a failure is every one
     the deck requests, and for a receipt to say the deck has ``.meas`` cards
-    without reading it again."""
-    facts: dict[str, Any] = {}
+    without reading it again. ``printed`` is :func:`measurements_printed`,
+    always kept, so a record written before it was kept says that is not
+    known."""
+    facts: dict[str, Any] = {"printed": measurements_printed(table)}
     failed = list(table.get("failed_measurements") or ())
     entries = table.get("measurements") or {}
     if failed:

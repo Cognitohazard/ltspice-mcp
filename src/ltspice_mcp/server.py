@@ -31,6 +31,7 @@ from ltspice_mcp.lib.observability import (
     emit_read_event,
     emit_tool_event,
 )
+from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.simulator import no_simulator_message
 from ltspice_mcp.lib.simulator_build import executable_path
 from ltspice_mcp.resources import (
@@ -237,11 +238,9 @@ CONSOLIDATED_INSTRUCTIONS = _INSTRUCTIONS_TEMPLATE.format(python_door=_PYTHON_DO
 #: obliged to show them, and a model that skipped them meets this instead. A
 #: restarted server has forgotten an earlier read, and a read inside run_code
 #: does not reach it, so the reminder says what the server knows and no more.
-GUIDE_REMINDER = (
-    "This server has not been asked for the guide since it started. If you have not "
-    'read it, read its core first: inspect(queries=[{"kind": "guide"}]), or api.guide() '
-    "in Python. Its index names the section for this task."
-)
+#: Its text is the session pointer ``guide_reminder`` (``lib/pointers.py``);
+#: the claim below keeps it to one reply per server.
+GUIDE_REMINDER = POINTERS["guide_reminder"].text()
 
 
 def build_instructions(

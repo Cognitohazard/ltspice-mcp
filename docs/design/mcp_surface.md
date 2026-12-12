@@ -1619,24 +1619,41 @@ read the same on every reply about it: the `build_differs_from_last_job`,
 `lint` entry and `source` entry, and the hint's route to the `measurements`
 recipe (when a row names a `.meas` that gave no value, or, on a terminal
 receipt, when the deck has `.meas` cards, the request did not attach the
-recipe and the simulator's measure output is read). Whether the deck has
-`.meas` cards is read from the facts the job keeps for each run, never from
-the deck file; a job recorded by an earlier release kept them only beside a
-`.meas` that gave no value, so its receipt names the route only then. The session remembers each one it has sent, by job, code and a digest
-of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
+recipe and the simulator's measure output is read). The route is said only
+where it answers: when the log of at least one run printed a measurement
+(the `printed` fact, `log_types.measurements_printed`), and its call carries
+the recipe's `key`; where no log printed one, the hint says
+`measurements_not_printed` and that each row's diagnostics give the
+simulator's message. Whether the deck has
+`.meas` cards, and whether a log printed a measurement, are read from the
+facts the job keeps for each run, never from the deck or the log; a job
+recorded before the server kept `printed` names neither the route nor
+`measurements_not_printed`. A
+pointer in a hint (`lib/pointers.py`) has one of three scopes: a reply's
+pointer is said in every reply that needs it, a job's once per job, and a
+session's (the explanation of notes said before, code `notes_said_before`,
+and the reminder to read the guide) once per session. The session remembers
+each note and pointer it has sent, by scope (a job or the session), code and
+a digest of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
 repeats one sends it as its code and `said_before`, the number of replies that
 carried it before, in place of its text: an observation as `{code, kind,
 said_before}`, a `lint` or `source` entry as `{circuit, said_before}`, and the
-route as a shorter sentence. The hint then names `jobs(action="status",
-job_id=<job_id>)`, which sends every note in full. A note whose text changed is new and
+route as a shorter sentence. The first reply of the session that shortens
+anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
+every note in full (`notes_said_before`); later replies leave that sentence
+out. A note whose text changed is new and
 is sent in full. Which deliveries shorten is one table: `jobs(action="status", job_id=<job_id>)`
 and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
 and a `resume` do. Each note's schema has two branches: the whole entry, with
 every field it always carries, and the short one, with `said_before` and
 nothing of its text. A new
-session starts with nothing remembered. The Python API sends every note in
-full; `raw_page=True` returns the MCP reply, shortened notes included. Failures, run rows and their diagnostics and measurement fields,
-progress, and every other observation are never shortened.
+session starts with nothing remembered. The Python API sends every note and
+every pointer in full; `raw_page=True` returns the MCP reply, shortened notes included. Failures, run rows and their diagnostics and measurement fields,
+progress, and every other observation are never shortened. Every code a
+reply can carry (an error code, a lint, sheet or `verify_circuit` rule, a run
+failure or a circuit-check finding) has one entry in `pointers.WAY_ON`, which
+says how a caller goes on from it: its own text, the error family's hint, a
+pointer, or nothing to do.
 
 **Deliveries of one answer.** The run receipt, a `wait` and a `status` are
 deliveries of one job's answer. What a delivery adds is marked in the output

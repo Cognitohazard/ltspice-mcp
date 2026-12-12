@@ -86,6 +86,7 @@ from ltspice_mcp.lib.log_types import (
 )
 from ltspice_mcp.lib.netlist_graph import inner_net_prefix
 from ltspice_mcp.lib.ngspice_driver import interp_option, read_option_cards
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.spice_lex import (
     EditCards,
     SpiceLexError,
@@ -974,6 +975,7 @@ def measurements_failed_in_every_run(
     failed_by_run: Sequence[Collection[str]],
     requested: Collection[str] | None,
     *,
+    printed: bool,
     circuit: str | None = None,
 ) -> Observation | None:
     """The ``.meas`` that gave no value in any run read, or None for none.
@@ -987,7 +989,10 @@ def measurements_failed_in_every_run(
     measurements did no run give": the analysis and the job receipt both ask
     it, each over the runs it read. When the names cover every requested
     ``.meas``, the detail says so, and that a ``.meas`` in an included file
-    is not counted among them."""
+    is not counted among them. ``printed`` says whether the log of any of
+    the runs printed a measurement (``log_types.measurements_printed``): the
+    detail then names the recipe that reads the values, and otherwise the
+    runs' diagnostics, which give the simulator's message."""
     runs = [list(names) for names in failed_by_run]
     if not runs:
         return None
@@ -1017,7 +1022,8 @@ def measurements_failed_in_every_run(
             if every
             else "."
         )
-        + " The measurements recipe reads each run's values."
+        + " "
+        + say("measurements_recipe_reads" if printed else "measurements_diagnostics")
     )
     evidence: dict[str, Any] = {"measurements": names, "runs": len(runs)}
     if asked is not None:

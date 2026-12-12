@@ -29,6 +29,7 @@ from ltspice_mcp.errors import (
 from ltspice_mcp.lib import (
     CIRCUIT_EXTENSIONS,
     atomic_write_bytes,
+    pointers,
     presenter,
     response_budget,
     said_once,
@@ -262,6 +263,7 @@ async def presented(
     apart: Mapping[str, int] | None = None,
     series: presenter.Series | None = None,
     stamps: tuple[presenter.SourceStamp, ...] = (),
+    delivery: said_once.Delivery | None = None,
 ) -> dict[str, Any]:
     """``data``, a complete answer, as the reply to send: whole when it fits
     the reply target, else cut by ``lib/presenter.py``, and stored when a list
@@ -271,8 +273,19 @@ async def presented(
     ``series`` are as for ``presenter.present``; ``stamps`` are the source
     files' stamps taken before the answer was computed, which its pages
     check. ``target`` is the call's own
-    (its ``budget``), else :func:`reply_target`. Build the result with
+    (its ``budget``), else :func:`reply_target`. A pointer of the hint
+    already sent in full in this session goes out short when ``delivery``
+    shortens (``lib/said_once.py``). Build the result with
     :func:`format_response`, as :func:`present_reply` does."""
+    _whole, memory = _note_delivery(state)
+    planned = (
+        said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
+        if delivery is not None
+        else None
+    )
+    if planned is not None:
+        data = dict(data)
+        said_once.apply(data, planned)
     shown = await asyncio.to_thread(
         presenter.present,
         reply_payload(data),
@@ -291,6 +304,7 @@ async def presented(
         series=series,
         stamps=stamps,
     )
+    said_once.commit(planned, memory)
     return shown.reply
 
 
@@ -303,6 +317,7 @@ async def present_reply(
     state: SessionState,
     annotate: presenter.Annotate | None = None,
     stamps: tuple[presenter.SourceStamp, ...] = (),
+    delivery: said_once.Delivery | None = None,
 ) -> types.CallToolResult:
     """``data``, a complete answer, as a reply to the reply target
     (:func:`presented`). An answer that fits is what :func:`format_response`
@@ -315,6 +330,7 @@ async def present_reply(
         state=state,
         annotate=annotate,
         stamps=stamps,
+        delivery=delivery,
     )
     # Through format_response, as every reply is built: the presented reply
     # is already as sent, which the rule leaves as it is.
@@ -546,6 +562,15 @@ _NOTES_IN_FULL: contextvars.ContextVar[bool] = contextvars.ContextVar(
 )
 
 
+def _note_delivery(state: SessionState) -> tuple[bool, said_once.NotesSent | None]:
+    """How this call's replies deliver standing notes and pointers: whether
+    it arrived through the Python API's automatic mode, which returns every
+    answer whole, and the memory of notes sent, None where every note goes
+    out in full and none is remembered (that mode, and :func:`notes_in_full`)."""
+    whole = in_automatic_door()
+    return whole, None if whole or _NOTES_IN_FULL.get() else state.notes_sent
+
+
 @contextlib.contextmanager
 def notes_in_full() -> Iterator[None]:
     """Present the replies inside with every standing note in full, and
@@ -586,10 +611,6 @@ class JobAnswerParts:
     attached: Callable[[Mapping[str, Any], int | None, bool], presenter.Answer | None]
     #: How the presenter redraws the attached answer's series.
     series: presenter.Series | None
-    #: The sentences of the hint that are standing notes, by job id.
-    route: Callable[[str], tuple[str, ...]]
-    #: That sentence once the session was sent it in full.
-    short_route: str
     #: The other lists of the answer the job's record holds, by pointer, each
     #: with its record, by job id.
     other_records: Callable[[str], Mapping[str, presenter.Record]] = lambda _job_id: {}
@@ -703,8 +724,7 @@ async def present_job_answer(
     loop: the snapshot behind ``build`` is detached, and the session's note
     memory takes its own lock.
     """
-    whole = in_automatic_door()
-    memory = None if whole or _NOTES_IN_FULL.get() else state.notes_sent
+    whole, memory = _note_delivery(state)
     # With no target an MCP reply still holds a bounded number of run rows;
     # the Python API's automatic mode returns them all.
     caps = {parts.rows: ROWS_WITHOUT_TARGET} if budget.tokens is None and not whole else None
@@ -744,13 +764,7 @@ def _present_job_answer(
     data = build()
     job_id = data.get("job_id")
     named = isinstance(job_id, str)
-    planned = said_once.plan(
-        data,
-        memory=memory,
-        delivery=delivery,
-        routes=parts.route(job_id) if named else (),
-        short_route=parts.short_route,
-    )
+    planned = said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
     said_once.apply(data, planned)
     annotate, apart = parts.annotate(job_id if named else None, data)
     answer = reply_payload(data)
@@ -2283,6 +2297,7 @@ class ToolRegistry:
                 # once any circuit file the call read as 8-bit text and any
                 # job whose status it read as last read.
                 with (
+                    pointers.collecting(),
                     replying_as(name),
                     recording_eight_bit_reads() as opened,
                     recording_unread_records() as unread_opened,

@@ -92,6 +92,7 @@ from ltspice_mcp.lib.log_types import (
     MeasurementsOutput,
     measurement_failed,
     measurement_named,
+    measurements_printed,
     no_number_reasons,
     result_numbers,
 )
@@ -817,7 +818,7 @@ def aggregate_log_measurements(
     for a single-sample read whose result is its value.
     """
     measurements = meas_data.get("measurements", {})
-    if not measurements:
+    if not measurements_printed(meas_data):
         # Surface BOTH errors and warnings — the reason measurements are
         # missing is often a warning (e.g. ngspice "No .measure possible in
         # batch mode"), not an error. Reporting "no diagnostics" while every

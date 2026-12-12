@@ -12,7 +12,6 @@ request, and a refresh of a job another process runs.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import contextlib
 import dataclasses
@@ -33,7 +32,7 @@ from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
 from ltspice_mcp.tools.jobs import handle_jobs
-from tests._source_scan import modules
+from tests._source_scan import string_literals
 from tests.conftest import (
     FakeSim,
     SyncApi,
@@ -745,12 +744,7 @@ def test_one_place_words_the_statement():
     """The statement's code is written in the error that refuses a record
     and in the one function that words the statement, nowhere else, so no
     reader words a second one."""
-    written = {
-        path
-        for path, tree in modules().items()
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and node.value == "job_record_unreadable"
-    }
+    written = {path for path, node in string_literals() if node.value == "job_record_unreadable"}
     assert written == {"errors.py", "lib/job_registry.py"}
 
 

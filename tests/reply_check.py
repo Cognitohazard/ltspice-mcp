@@ -10,6 +10,7 @@ import collections
 import contextlib
 import copy
 import functools
+import re
 import sys
 import typing
 from collections.abc import Callable, Iterator
@@ -21,7 +22,7 @@ import pytest
 
 from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
-from tests.call_check import calls_refused
+from tests.call_check import calls_named, calls_refused
 
 # ---------------------------------------------------------------------------
 # Output-schema conformance hook
@@ -531,6 +532,128 @@ def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tup
             )
 
 
+def carried_codes(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, str, list[str]]]:
+    """Every code a reply carries, with its path and its record's own texts.
+
+    A code is carried by an error (``error.code``, or ``code`` beside a raised
+    failure's ``error`` text), by an item of ``failures`` or ``observations``,
+    and by a finding (its ``rule_id``, or a sheet finding's ``kind``). Its
+    texts are the strings of the record that holds it; a raised failure's
+    ``hint`` is its error family's (``errors.error_hint``), so it is not one.
+    """
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from carried_codes(item, (*path, index))
+        return
+    if not isinstance(value, dict):
+        return
+    if isinstance(value.get("error"), str) and isinstance(value.get("code"), str):
+        yield path, value["code"], [value["error"]]
+        return
+    error = value.get("error")
+    if isinstance(error, dict) and isinstance(error.get("code"), str):
+        yield (*path, "error"), error["code"], [text for _, text in _strings(error)]
+    for key in ("failures", "observations"):
+        items = value.get(key)
+        if isinstance(items, list):
+            for index, item in enumerate(items):
+                if isinstance(item, dict) and isinstance(item.get("code"), str):
+                    texts = [text for _, text in _strings(item)]
+                    yield (*path, key, index), item["code"], texts
+    if _is_check_finding(value):
+        yield path, value["rule_id"], [text for _, text in _strings(value)]
+        return
+    if _is_sheet_finding(value):
+        yield path, value["kind"], [text for _, text in _strings(value)]
+        return
+    for key, item in value.items():
+        if key not in ("failures", "observations", "error"):
+            yield from carried_codes(item, (*path, key))
+
+
+#: Codes tests write into a stored record to weigh a reply or to count its
+#: notes; no source of the package writes them.
+_STAND_IN_CODE = re.compile(r"note_\d+|text-\d{6}-padding-to-weigh-something")
+
+_TICKED = re.compile(r"`([^`]+)`")
+
+
+@functools.cache
+def _arguments_of(tool: str | None) -> frozenset[str]:
+    """Every argument ``tool`` takes, by name, at any depth of its input: a
+    recipe's fields too, which its schema leaves to ``lib/recipes``."""
+    from ltspice_mcp.lib.recipes import RECIPE_MODELS
+    from ltspice_mcp.tools import get_tools
+
+    registered = get_tools()[1].get(tool) if tool is not None else None
+    if registered is None:
+        return frozenset()
+    names = _keys_named(registered.definition.input_schema, "properties")
+    if "recipes" in names:
+        names = names.union(*(model.model_fields for model in RECIPE_MODELS))
+    return frozenset(names)
+
+
+def _keys_named(value: typing.Any, under: str | None = None) -> set[str]:
+    """The keys of every mapping in ``value``, or, with ``under``, the keys
+    of every mapping held under that key."""
+    names: set[str] = set()
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if under is None:
+                names.add(key)
+            elif key == under and isinstance(item, dict):
+                names.update(item)
+            names |= _keys_named(item, under)
+    elif isinstance(value, list):
+        for item in value:
+            names |= _keys_named(item, under)
+    return names
+
+
+def names_a_way(texts: typing.Iterable[str], tool: str | None, reply: typing.Any) -> bool:
+    """Whether a text writes a call its tool takes, or names in backticks an
+    argument of ``tool`` or a field of the same ``reply``."""
+    names = _arguments_of(tool) | _keys_named(reply)
+    for text in texts:
+        if calls_named(text) and not calls_refused(text):
+            return True
+        for ticked in _TICKED.findall(text):
+            if any(part in names for part in re.split(r"[.\[\]=\s]+", ticked) if part):
+                return True
+    return False
+
+
+def _hold_codes_to_their_way_on(tool: str | None, reply: typing.Any) -> None:
+    """Every code a reply carries is in ``pointers.WAY_ON``, and a code whose
+    own text names its way does: ``tests/test_pointers_ways_on.py`` lists
+    those that wait for their remedy."""
+    from ltspice_mcp.lib.lint_rules import lint_rule_of
+    from ltspice_mcp.lib.pointers import WAY_ON, Way, way_on
+    from tests.test_pointers_ways_on import WAITS_FOR_REMEDY
+
+    for path, code, texts in carried_codes(reply):
+        if _STAND_IN_CODE.fullmatch(code):
+            continue
+        found = way_on(code)
+        if found is None:
+            _violation(
+                f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, which "
+                "pointers.WAY_ON does not classify."
+            )
+        key = code if code in WAY_ON else lint_rule_of(code)
+        if (
+            found[0] is Way.OWN_MESSAGE
+            and key not in WAITS_FOR_REMEDY
+            and not names_a_way(texts, tool, reply)
+        ):
+            _violation(
+                f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, whose "
+                "text should name its way on (a call, or in backticks an argument "
+                "of the tool or a field of the reply), and does not."
+            )
+
+
 def check_reply(
     tool: str | None,
     reply: typing.Any,
@@ -549,6 +672,7 @@ def check_reply(
     _hold_cut_lists_to_a_way_on(tool, reply)
     _hold_pages_to_their_tools(reply)
     hold_calls_to_their_tools(tool, _strings(reply))
+    _hold_codes_to_their_way_on(tool, reply)
     _hold_to_contract(contract, reply)
 
 
