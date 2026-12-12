@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError, ApiValidationError
 from ltspice_mcp.errors import ERROR_HINTS, ResultError
 from ltspice_mcp.state import SessionState
 from tests.conftest import (
@@ -191,18 +192,20 @@ async def test_an_attached_analysis_with_an_unknown_metric_names_the_closest_met
     for reply in (
         await dispatch(state_with_sim, "run_experiments", arguments),
         await asyncio.to_thread(
-            lambda: _python_refusal(lambda: SyncApi(state_with_sim).run_experiments(**arguments))
+            lambda: _python_refusal(
+                lambda: SyncApi(state_with_sim).run_experiments(**arguments), ApiCallError
+            )
         ),
     ):
         text = reply if isinstance(reply, str) else str(reply.structured_content)
         assert "unsupported recipe metric 'signal_stat'. Did you mean 'signal_stats'?" in text
 
 
-def _python_refusal(call: Any) -> str:
-    try:
-        return str(call())
-    except Exception as exc:
-        return str(getattr(exc, "payload", None) or exc)
+def _python_refusal(call: Any, error: type[Exception] = ApiValidationError) -> str:
+    """The text of the Python API's refusal of a call: ``error``, raised."""
+    with pytest.raises(error) as refused:
+        call()
+    return str(refused.value)
 
 
 @pytest.mark.parametrize(
@@ -253,8 +256,10 @@ async def test_an_unknown_branch_name_names_the_closest_branch_where_one_is_clos
         assert said in text and "Did you mean" not in text, text
     if tool == "plot_waveform":
         return  # The Python API has no plot_waveform; its marks are recipes, tested above.
+    call = lambda: getattr(SyncApi(state_no_sim), tool)(**filled)  # noqa: E731
+    # A query of inspect fails alone, in its reply; every other refusal is raised.
     in_python = await asyncio.to_thread(
-        lambda: _python_refusal(lambda: getattr(SyncApi(state_no_sim), tool)(**filled))
+        (lambda: str(call())) if tool == "inspect" else (lambda: _python_refusal(call))
     )
     assert said in in_python, in_python
 
@@ -360,13 +365,21 @@ def test_a_missing_windows_path_with_a_non_ascii_name_is_named_as_windows_spells
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("average", ("analyze_results", "signal_stats")),
+        ("group by step", ("analyze_results", "analyze_results")),
+        ("time steps", ("analyze_results", "time_steps")),
+    ],
+)
 async def test_the_reference_search_ranks_alike_at_the_tool_call_and_in_python(
-    state_no_sim: SessionState,
+    query: str, first: tuple[str, str], state_no_sim: SessionState
 ):
-    query = {"kind": "reference", "query": "average", "limit": 2}
-    reply = await dispatched(state_no_sim, "inspect", queries=[query])
-    in_python = await asyncio.to_thread(lambda: SyncApi(state_no_sim).inspect(queries=[query]))
+    asked = {"kind": "reference", "query": query, "limit": 2}
+    reply = await dispatched(state_no_sim, "inspect", queries=[asked])
+    in_python = await asyncio.to_thread(lambda: SyncApi(state_no_sim).inspect(queries=[asked]))
     for answer in (reply, in_python):
         [entry] = answer["results"]
-        names = [match["name"] for match in entry["data"]["matches"]]
-        assert names == ["signal_stats", "bode_slope"], names
+        match = entry["data"]["matches"][0]
+        assert (match["tool"], match["name"]) == first, entry

@@ -905,8 +905,11 @@ def _words(text: str) -> frozenset[str]:
 
 def _says(text: str, phrase: str) -> bool:
     """Whether the normalized ``text`` holds the normalized ``phrase`` as
-    whole words."""
-    return bool(phrase) and f" {phrase} " in f" {text} "
+    whole words, each with or without one final "s" (``_fold``)."""
+    if not phrase:
+        return False
+    folded = " ".join(_fold(word) for word in phrase.split())
+    return f" {folded} " in " " + " ".join(_fold(word) for word in text.split()) + " "
 
 
 @dataclass(frozen=True)
