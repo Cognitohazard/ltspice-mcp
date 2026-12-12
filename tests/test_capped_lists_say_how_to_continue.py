@@ -92,7 +92,7 @@ def test_the_walk_finds_the_cut_lists():
     for expected in (
         ("run_code.handle_run_code", "<root>"),
         ("schematic_edit.handle_edit_schematic", "views.preexisting"),
-        ("inspect_tools.handle_inspect", "results[].data.designs[]:difference_omitted"),
+        ("inspect_tools.handle_inspect", "results[]<oneOf0>.data.designs[]:difference_omitted"),
         ("analysis.handle_plot_waveform", "<root>:traces_truncated"),
         ("verify.handle_verify_circuit", "findings_omitted.*:omitted"),
     ):
