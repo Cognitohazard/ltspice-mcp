@@ -616,7 +616,7 @@ async def test_a_refusal_that_rests_on_the_last_read_status_says_it_is_the_last_
         refused = await dispatch(
             state_no_sim, "plot_waveform", {"job_id": job.job_id, "run_index": 1}
         )
-        with pytest.raises(RunNotFinishedError, match="the last ones read") as raised:
+        with pytest.raises(ApiCallError, match="the last ones read") as raised:
             await asyncio.to_thread(lambda: api.load_raw(job_id=job.job_id, run_index=1))
         note = await _jobs_status_note(state_no_sim, job.job_id)
 
@@ -625,7 +625,10 @@ async def test_a_refusal_that_rests_on_the_last_read_status_says_it_is_the_last_
     assert error is not None
     assert error["code"] == "run_not_finished"
     assert error["error"].endswith(note["detail"])
-    assert raised.value.__notes__ == [note["detail"]]
+    assert raised.value.code == "run_not_finished"
+    assert isinstance(raised.value.__cause__, RunNotFinishedError)
+    assert str(raised.value).endswith(note["detail"])
+    assert str(raised.value) == error["error"]
 
 
 async def test_a_record_refused_at_one_call_and_read_at_the_next_answers_the_fresh_status(

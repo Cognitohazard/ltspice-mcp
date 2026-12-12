@@ -273,15 +273,17 @@ async def test_the_python_api_reads_the_finished_case(one_case_running: _Running
 
 @pytest.mark.parametrize("read", ["load_raw", "measurements", "device_op_points"])
 async def test_the_python_api_refuses_the_running_case(one_case_running: _Running, read: str):
-    from ltspice_mcp.errors import ResultError
+    from ltspice_mcp.api import ApiCallError
+    from ltspice_mcp.errors import RunNotFinishedError
 
     run = one_case_running
     api = SyncApi(run.state)
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         await asyncio.to_thread(
             lambda: getattr(api, read)(job_id=run.job.job_id, case_id=run.running.case_id)
         )
     assert refused.value.code == "run_not_finished"
+    assert isinstance(refused.value.__cause__, RunNotFinishedError)
     assert run.running.case_id in str(refused.value)
 
 

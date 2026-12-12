@@ -230,7 +230,7 @@ def _failure(
         commit_state="unknown",
         # The owner's failure is no kind the hint table names; the message says
         # where its log is, and for a timeout how to replay the request.
-        hint=detail,
+        hint=None,
     )
     return ApiCallError(detail, payload=payload)
 

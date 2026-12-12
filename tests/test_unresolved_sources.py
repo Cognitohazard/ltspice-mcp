@@ -83,11 +83,9 @@ async def _mcp_answers(kind: str, state: SessionState, work_dir: Path) -> dict[s
     if kind == "unknown_job":
         for action in ("status", "wait", "runs", "cancel", "place_beside_sheet"):
             jobs = await _call(state, "jobs", {"action": action, "job_id": _UNKNOWN_JOB})
-            # A jobs hint is its message, then the step.
-            message = jobs["error"]["message"]
-            assert jobs["hint"].startswith(message), jobs
-            step = jobs["hint"][len(message) :].strip() or None
-            answers[f"jobs_{action}"] = _reported(jobs["error"]["code"], step)
+            # A jobs hint is the recovery step alone, without the message.
+            assert jobs["error"]["message"] not in jobs["hint"], jobs
+            answers[f"jobs_{action}"] = _reported(jobs["error"]["code"], jobs["hint"] or None)
     return answers
 
 
@@ -126,16 +124,20 @@ def test_every_api_method_reports_a_source_that_names_nothing_one_way(
         {"job_id": _UNKNOWN_JOB} if kind == "unknown_job" else {"path": source["path"]}
     )
     for method in (api.load_raw, api.measurements, api.device_op_points):
-        with pytest.raises(ResultError) as raised:
+        with pytest.raises(ApiCallError) as raised:
             method(**target)
-        answers[method.__name__] = (raised.value.code, error_hint(raised.value))
+        cause = raised.value.__cause__
+        assert isinstance(cause, ResultError), method.__name__
+        assert (cause.code, error_hint(cause)) == (raised.value.code, raised.value.hint)
+        answers[method.__name__] = (raised.value.code, raised.value.hint)
 
     if kind == "unknown_job":
         with pytest.raises(ApiCallError) as failed:
             api.jobs(action="status", job_id=_UNKNOWN_JOB)
         error = failed.value.payload["error"]
-        hint = failed.value.payload["hint"]
-        answers["jobs"] = (error["code"], hint[len(error["message"]) :].strip())
+        assert error["message"] not in failed.value.payload["hint"]
+        assert failed.value.hint == failed.value.payload["hint"]
+        answers["jobs"] = (failed.value.code, failed.value.hint)
 
     assert answers == dict.fromkeys(answers, (code, step)), answers
 

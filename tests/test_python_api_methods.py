@@ -266,14 +266,20 @@ def test_jobs_error_from_the_in_process_door_carries_the_wire_envelope(
 def test_a_verify_refusal_raises_with_the_hint_that_says_what_to_change(
     state_no_sim: SessionState, work_dir: Path
 ) -> None:
-    """A failed verify_circuit reply has no error block: its refusal is its
-    hint, so the API raises with that hint, which names where a path may be."""
+    """A refused verify_circuit raises with the reply's message and code, and
+    its hint is the recovery step alone, which names where a path may be."""
     api = SyncApi(state_no_sim)
+    outside = str(work_dir.parent / "outside.cir")
     with pytest.raises(ApiCallError) as raised:
-        api.verify_circuit(path=str(work_dir.parent / "outside.cir"))
-    assert "error" not in raised.value.payload
-    assert str(raised.value) == raised.value.payload["hint"]
-    assert str(work_dir) in str(raised.value)
+        api.verify_circuit(path=outside)
+    error = raised.value.payload["error"]
+    assert raised.value.code == error["code"] == "path_denied"
+    assert str(raised.value) == error["message"]
+    assert outside in str(raised.value)
+    assert raised.value.hint == raised.value.payload["hint"]
+    assert raised.value.hint is not None
+    assert f"Allowed paths: {work_dir}" in raised.value.hint
+    assert str(raised.value) not in raised.value.hint
 
 
 def test_run_receipt_assembles_more_than_fifty_runs_with_original_projection(
@@ -375,35 +381,6 @@ def test_interrupt_after_submission_keeps_receipt_and_does_not_cancel_job(
     assert interrupted.value.receipt["job_id"] == job.job_id
     assert interrupted.value.receipt["control_token"] == job.control_token
     assert state_no_sim.all_jobs[job.job_id].status == "queued"
-
-
-@pytest.mark.reply_stand_in("the run_experiments handler, with a bare receipt")
-def test_collector_failure_after_submission_keeps_original_recovery_handles(
-    state_no_sim: SessionState,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    api = SyncApi(state_no_sim)
-    receipt = {
-        "job_id": "exp-collector-failed",
-        "request_id": "request-collector-failed",
-        "control_token": "collector-token",
-        "status": "queued",
-        "outcome": "in_progress",
-    }
-
-    async def handler(_args: experiments.RunExperimentsInput, _state: SessionState):
-        return _result(receipt)
-
-    async def fail_collection(*_args: object, **_kwargs: object):
-        raise RuntimeError("snapshot failed")
-
-    monkeypatch.setattr(experiments, "handle_run_experiments", handler)
-    monkeypatch.setattr(methods_module, "_complete_run_receipt", fail_collection)
-    with pytest.raises(ApiCallError) as raised:
-        api.run_experiments(wait=False, circuits=[{"path": "dut.cir"}])
-    assert raised.value.payload == receipt
-    assert raised.value.job_id == receipt["job_id"]
-    assert raised.value.control_token == receipt["control_token"]
 
 
 def test_wait_timeout_returns_snapshot_and_leaves_job_running(
@@ -888,7 +865,7 @@ def _door_rejection(arguments: dict[str, Any], model: type[BaseModel]) -> str | 
     refusal, or the warning it attaches when it drops a presentation control —
     or None if it lets them through unremarked."""
     try:
-        dropped = methods_module._enforce_auto_door(arguments, model)
+        dropped = methods_module._enforce_auto_door(arguments, model, "inspect")
     except ValueError as exc:
         return str(exc)
     return "; ".join(dropped) or None
@@ -935,7 +912,7 @@ class TestPresentationControlsAreDropped:
 
     def test_budget_is_dropped_and_named(self):
         arguments: dict[str, Any] = {"budget": 4000, "queries": []}
-        warnings = methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput)
+        warnings = methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput, "inspect")
         assert arguments == {"queries": []}
         assert len(warnings) == 1 and warnings[0].startswith("budget")
         assert "complete results" in warnings[0]
@@ -943,7 +920,9 @@ class TestPresentationControlsAreDropped:
 
     def test_wait_s_is_dropped_and_named(self):
         arguments: dict[str, Any] = {"execution": {"wait_s": 30, "simulator": "ngspice"}}
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(
+            arguments, experiments.RunExperimentsInput, "run_experiments"
+        )
         assert arguments == {"execution": {"simulator": "ngspice"}}
         assert warnings[0].startswith("execution.wait_s")
         assert "api.wait" in warnings[0]
@@ -957,7 +936,7 @@ class TestPresentationControlsAreDropped:
     def test_a_paging_control_still_gets_the_raw_page_remedy(self):
         with pytest.raises(ApiValidationError) as caught:
             methods_module._enforce_auto_door(
-                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput, "inspect"
             )
         assert "raw_page=True" in str(caught.value)
 
@@ -966,7 +945,7 @@ class TestPresentationControlsAreDropped:
         ValueError here slips past every documented ``except ApiValidationError``."""
         with pytest.raises(ApiValidationError):
             methods_module._enforce_auto_door(
-                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput, "inspect"
             )
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import PathSecurityError, ResultError
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.store import Store
@@ -175,8 +176,10 @@ def test_explicit_log_ignores_even_malformed_raw_sibling(state_no_sim, work_dir)
     data = reply["results"][0]["data"]
     assert data["capture_facts"]["absent"] == ["raw", "console"]
     assert data["measurements"][0]["value"] == LTSPICE_TRAN_RC_VFINAL
-    with pytest.raises(ResultError):
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(log.with_suffix(".raw"))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_already_produced_record_can_read_measurements_without_raw(state_no_sim, work_dir):
@@ -193,8 +196,10 @@ def test_already_produced_record_can_read_measurements_without_raw(state_no_sim,
     )
     assert reply["coverage"]["runs_analyzed"] == 1
     assert reply["results"]["m"]["per_run"]["items"][0].get("plot_index") is None
-    with pytest.raises(ResultError):
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(job_id=job.job_id)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_log_paging_reads_the_stored_answer(state_no_sim, work_dir):
@@ -274,8 +279,10 @@ def test_log_console_companion_is_authorized_before_capture(state_no_sim, work_d
     except OSError:
         pytest.skip("Creating file symlinks requires platform privileges")
     forbid_parent_reads(monkeypatch, log.with_suffix(".raw"))
-    with pytest.raises(PathSecurityError):
+    with pytest.raises(ApiCallError) as refused:
         SyncApi(state_no_sim).measurements(log)
+    assert refused.value.code == "path_denied"
+    assert isinstance(refused.value.__cause__, PathSecurityError)
 
 
 def test_raw_analysis_retains_decoded_dialect_without_import_hint(state_no_sim, work_dir):

@@ -55,13 +55,13 @@ class TestSweepParametersAreData:
     def test_parameters_named_like_controls_pass_unchanged_and_unremarked(self) -> None:
         arguments = _sweep(*_DATA_KEYS)
         before = copy.deepcopy(arguments)
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         assert warnings == []
         assert arguments == before
 
     def test_the_real_controls_beside_them_are_still_applied(self) -> None:
         arguments = {**_sweep("budget"), "budget": 4000}
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         assert [w.split(":")[0] for w in warnings] == ["budget"]
         assert "budget" not in arguments
         assert arguments["variations"][0]["assign"] == {"budget": ["1", "2"]}
@@ -69,7 +69,7 @@ class TestSweepParametersAreData:
     def test_a_paging_control_is_still_refused(self) -> None:
         arguments = {"queries": [{"kind": "page", "cursor": "abc"}]}
         with pytest.raises(ApiValidationError, match=r"queries\.cursor"):
-            methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput)
+            methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput, "inspect")
 
     @pytest.mark.parametrize("name", ["budget", "bias_cursor"])
     def test_the_api_runs_such_a_sweep_past_the_door(

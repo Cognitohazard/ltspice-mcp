@@ -301,21 +301,21 @@ class PathSecurityError(LTSpiceMCPError):
     code = "path_denied"
 
 
-class CircuitNotFoundError(LTSpiceMCPError):
-    """A circuit file a call names to read is not there.
-
-    Raised by ``lib/circuit_file.existing_circuit``, the one answer to whether
-    a named circuit file is there, for every argument that names one. The
-    message names the argument to correct, so no family hint follows it."""
-
-    code = "circuit_not_found"
-    takes_family_hint = False
-
-
 class NetlistError(LTSpiceMCPError):
     """Invalid netlist or component reference."""
 
     code = "netlist_invalid"
+
+
+class CircuitNotFoundError(NetlistError):
+    """A circuit file a call names to read is not there.
+
+    Raised by ``lib/circuit_file.existing_circuit``, the one answer to whether
+    a named circuit file is there, for every argument that names one. The
+    message names the argument to correct, so the netlist family's hint does not follow it."""
+
+    code = "circuit_not_found"
+    takes_family_hint = False
 
 
 class UnreadableCardError(NetlistError, SpiceLexError):

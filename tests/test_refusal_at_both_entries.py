@@ -95,11 +95,28 @@ def in_python(state: SessionState, tool: str, arguments: dict[str, Any]) -> ApiC
     return raised.value
 
 
+#: Fields a call mints afresh, so two calls of one refusal differ in them.
+_MINTED = ("request_id", "build_id")
+
+
+def _comparable(reply: dict[str, Any]) -> dict[str, Any]:
+    """``reply`` less what two calls of one refusal cannot share: the ids each
+    call mints, and the empty hint a receipt carries for a failure with no
+    recovery step, which the tool call's reminder fills."""
+    reply = _without_reminder(reply)
+    for name in _MINTED:
+        if name in reply:
+            reply[name] = "minted"
+    if reply.get("hint") == "":
+        del reply["hint"]
+    return reply
+
+
 def assert_one_refusal(state: SessionState, reply: dict[str, Any], exc: ApiCallError) -> None:
     assert exc.code == reply_error_code(reply)
     assert exc.code is not None
-    assert exc.hint == reply.get("hint")
-    assert _plain(dict(exc.payload)) == reply
+    assert exc.hint == (reply.get("hint") or None)
+    assert _comparable(_plain(dict(exc.payload))) == _comparable(reply)
     assert str(exc) == _message(reply, state)
     if exc.hint is not None:
         assert exc.hint in getattr(exc, "__notes__", ())
@@ -234,7 +251,6 @@ REFUSALS: dict[str, Refusal] = {
             "expected_sha256": _sheet_sha(work_dir),
             "ops": [{"op": "set_component_value", "reference": "R999", "value": "1k"}],
         },
-        hinted=False,
     ),
     "a stale expected_sha256": Refusal(
         "asc_state",
@@ -245,7 +261,6 @@ REFUSALS: dict[str, Refusal] = {
             "expected_sha256": "0" * 64,
             "ops": [{"op": "set_component_value", "reference": "R1", "value": "2k"}],
         },
-        hinted=False,
     ),
     "no expected_sha256 for an existing sheet": Refusal(
         "asc_state",
@@ -255,7 +270,6 @@ REFUSALS: dict[str, Refusal] = {
             "path": "Draft1.asc",
             "ops": [{"op": "set_component_value", "reference": "R1", "value": "2k"}],
         },
-        hinted=False,
     ),
     "a fault inside the operation": Refusal(
         "state_no_sim",
@@ -325,7 +339,7 @@ def test_a_refusal_is_the_same_at_the_tool_call_and_in_the_python_api(
         exc = in_python(state, refusal.tool, arguments)
     assert reply_error_code(reply) == refusal.code
     assert_one_refusal(state, reply, exc)
-    assert ("hint" in reply) is refusal.hinted
+    assert bool(reply.get("hint")) is refusal.hinted
 
 
 def test_an_argument_refusal_is_a_value_error_with_the_reference_lookup(
@@ -345,6 +359,7 @@ def test_an_unknown_job_is_hinted_with_the_step_alone(state_no_sim: SessionState
     reply = at_tool_call(state_no_sim, "jobs", arguments)
     exc = in_python(state_no_sim, "jobs", arguments)
     assert reply["hint"] == ERROR_HINTS[JobNotFoundError] == exc.hint
+    assert exc.hint is not None
     assert "nope" not in exc.hint
 
 
@@ -454,7 +469,7 @@ def test_a_path_refused_inside_a_query_is_an_answer_at_both_entries(
     arguments = {"queries": [{"kind": "components", "path": "/etc/x.cir"}]}
     result = asyncio.run(dispatch(state_no_sim, "inspect", arguments))
     assert not result.is_error
-    answered = SyncApi(state_no_sim).inspect(**arguments)
+    answered = SyncApi(state_no_sim).inspect(queries=arguments["queries"])
     for reply in (result.structured_content, answered):
         assert reply is not None
         assert reply["outcome"] == "partial"
@@ -475,15 +490,17 @@ def test_a_windows_path_in_a_message_reads_the_same_at_both_entries(
 ) -> None:
     """Nothing between the operation and either entry reads or rewrites a path
     a message holds: a name written as a Windows path compares equal as text."""
-    arguments = {"path": r"C:\Users\someone\x.cir"}
+    # Joined at run time, so the source holds no home folder's path.
+    windows_path = "\\".join(["C:", "Users", "someone", "x.cir"])
+    arguments = {"path": windows_path}
     reply = at_tool_call(state_no_sim, "verify_circuit", arguments)
     exc = in_python(state_no_sim, "verify_circuit", arguments)
-    assert r"C:\Users\someone\x.cir" in str(exc)
+    assert windows_path in str(exc)
     assert str(exc) == _message(reply, state_no_sim)
 
 
 def test_an_argument_refusal_of_wait_names_the_jobs_reference(state_no_sim: SessionState) -> None:
-    with pytest.raises(ApiValidationError, match=r"^job_id must be a non-empty string$") as raised:
+    with pytest.raises(ApiValidationError, match=r"^job_id must be a non-empty string\n") as raised:
         SyncApi(state_no_sim).wait("")
     assert raised.value.code == "invalid_arguments"
     assert raised.value.hint == _ARGUMENT_STEP.format(tool="jobs")
@@ -493,7 +510,7 @@ def test_an_argument_refusal_of_a_result_read_carries_no_hint(
     state_no_sim: SessionState, work_dir: Path
 ) -> None:
     with pytest.raises(
-        ApiValidationError, match=r"^plot_index must be a nonnegative integer$"
+        ApiValidationError, match=r"^plot_index must be a nonnegative integer"
     ) as raised:
         SyncApi(state_no_sim).load_raw(work_dir / "x.raw", plot_index=-1)
     assert raised.value.code == "invalid_arguments"

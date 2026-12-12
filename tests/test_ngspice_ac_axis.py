@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import raw_parser, result_kinds
 from ltspice_mcp.lib.ac_analysis import prepare_ac_arrays
@@ -45,10 +46,15 @@ async def _every_reading(state: SessionState, raw: Path) -> dict[str, Any]:
     axis = loaded._raw.descriptor.axis
     assert axis is not None
     readings["real_coordinates"] = axis.real_coordinates
+    api_refusal: ApiCallError | None = None
     try:
         readings["api"] = loaded.axis()
-    except ResultError as refused:
+    except ApiCallError as refused:
+        api_refusal = refused
         readings["api"] = str(refused)
+    if api_refusal is not None:
+        assert api_refusal.code == "result_unreadable"
+        assert isinstance(api_refusal.__cause__, ResultError)
     try:
         plotted = await handle_plot_waveform(
             PlotWaveformInput.model_validate(
@@ -170,8 +176,10 @@ async def test_an_axis_whose_imaginary_part_can_be_a_coordinate_is_refused_on_ev
     assert stored[3] == pytest.approx(_FREQUENCIES[3] + 100j)
     assert len(loaded.trace("v(out)")) == 16
     # A window of the axis is refused too, rather than kept by its real part.
-    with pytest.raises(ResultError, match="imaginary part that can be a coordinate"):
+    with pytest.raises(ApiCallError, match="imaginary part that can be a coordinate") as refused:
         await asyncio.to_thread(api.load_raw, str(raw), dialect="ngspice", window=(2e3, 2e4))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     failures = readings["analyzed"]["failures"]
     assert sorted(f["where"] for f in failures) == ["ac:0", "ac:0"]
     for failure in failures:

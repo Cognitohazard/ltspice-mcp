@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import parser_service
 from ltspice_mcp.lib.raw_header import leading_parameters
@@ -104,11 +105,15 @@ def test_a_step_parameter_is_a_step_value_to_every_reader(
     full = api.load_raw(path=raw)
     (parameter,) = full.steps[0]
     note = step_value_note(parameter)
-    with pytest.raises(ResultError) as whole:
+    with pytest.raises(ApiCallError) as whole:
         full.trace(parameter)
+    assert whole.value.code == "result_unreadable"
+    assert isinstance(whole.value.__cause__, ResultError)
     assert note in str(whole.value)
-    with pytest.raises(ResultError) as chosen:
+    with pytest.raises(ApiCallError) as chosen:
         api.load_raw(path=raw, signals=[parameter.upper()])
+    assert chosen.value.code == "result_unreadable"
+    assert isinstance(chosen.value.__cause__, ResultError)
     assert step_value_note(parameter.upper()) in str(chosen.value)
     assert full.signals[0] in str(chosen.value).split("This plot's traces:")[1]
 
@@ -116,10 +121,14 @@ def test_a_step_parameter_is_a_step_value_to_every_reader(
 def test_a_pair_of_two_grounds_reads_no_trace(state_no_sim: SessionState, work_dir: Path):
     raw = _rc(work_dir)
     api = SyncApi(state_no_sim)
-    with pytest.raises(ResultError, match="names ground twice"):
+    with pytest.raises(ApiCallError, match="names ground twice") as refused:
         api.load_raw(path=raw).trace("V(0,0)")
-    with pytest.raises(ResultError, match=r"'V\(gnd,0\)' names ground twice"):
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
+    with pytest.raises(ApiCallError, match=r"'V\(gnd,0\)' names ground twice") as refused:
         api.load_raw(path=raw, signals=["V(gnd,0)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_signal_is_looked_for_in_the_plot_read(state_no_sim: SessionState, work_dir: Path):
@@ -130,8 +139,10 @@ def test_a_signal_is_looked_for_in_the_plot_read(state_no_sim: SessionState, wor
     later = api.load_raw(path, plot_index=1, dialect="ngspice", signals=["v(onoise_total)"])
     whole = api.load_raw(path, plot_index=1, dialect="ngspice")
     assert later.value("v(onoise_total)") == whole.value("v(onoise_total)")
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path, plot_index=0, dialect="ngspice", signals=["v(onoise_total)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     listed = str(refused.value).split("This plot's traces:")[1]
     assert "onoise_spectrum" in listed and "onoise_total" not in listed
 
@@ -166,19 +177,25 @@ def test_a_refusal_names_the_way_to_read_the_name(state_no_sim: SessionState, wo
     full = api.load_raw(path=raw)
     chosen = api.load_raw(path=raw, signals=["V(out)"])
     for name in ("V(0,0)", "V(out)-V(in)", "V(out,nowhere)", "V(nowhere)"):
-        with pytest.raises(ResultError) as whole:
+        with pytest.raises(ApiCallError) as whole:
             full.trace(name)
-        with pytest.raises(ResultError) as read:
+        assert whole.value.code == "result_unreadable"
+        assert isinstance(whole.value.__cause__, ResultError)
+        with pytest.raises(ApiCallError) as read:
             chosen.trace(name)
+        assert read.value.code == "result_unreadable"
+        assert isinstance(read.value.__cause__, ResultError)
         advised = "load_raw again" in str(read.value)
         assert advised == (name in ("V(out,nowhere)", "V(nowhere)")), name
         assert str(read.value).startswith(str(whole.value).split(" Available signals:")[0])
-        assert (read.value.show_hint, read.value.python_route) == (
-            whole.value.show_hint,
-            whole.value.python_route,
+        assert (read.value.__cause__.show_hint, read.value.__cause__.python_route) == (
+            whole.value.__cause__.show_hint,
+            whole.value.__cause__.python_route,
         ), name
-    with pytest.raises(ResultError, match=r"read with signals=\['V\(out\)'\]"):
+    with pytest.raises(ApiCallError, match=r"read with signals=\['V\(out\)'\]") as refused:
         full.compare(chosen, signals=["V(in)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -190,8 +207,10 @@ def test_a_step_value_in_a_chosen_result_is_refused_as_one(
     full = api.load_raw(path=raw)
     (parameter,) = full.steps[0]
     chosen = api.load_raw(path=raw, signals=[full.signals[-1]])
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         chosen.trace(parameter)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert step_value_note(parameter) in str(refused.value)
     assert "load_raw again" not in str(refused.value)
 
@@ -224,8 +243,10 @@ def test_a_name_with_no_trace_is_refused_with_the_traces_there_are(
     state_no_sim: SessionState, work_dir: Path
 ):
     raw = _rc(work_dir)
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         SyncApi(state_no_sim).load_raw(path=raw, signals=["V(out)", "V(nowhere)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     message = str(refused.value)
     assert "Signal 'V(nowhere)' not found." in message
     assert "V(out)" in message.split("This plot's traces:")[1]
@@ -236,8 +257,10 @@ def test_an_unread_trace_says_the_result_was_read_for_others(
 ):
     raw = _rc(work_dir)
     chosen = SyncApi(state_no_sim).load_raw(path=raw, signals=[" V(out) "])
-    with pytest.raises(ResultError, match=r"read with signals=\['V\(out\)'\]"):
+    with pytest.raises(ApiCallError, match=r"read with signals=\['V\(out\)'\]") as refused:
         chosen.trace("V(in)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_file_too_large_to_read_whole_is_read_for_its_signals(
@@ -257,15 +280,19 @@ def test_a_file_too_large_to_read_whole_is_read_for_its_signals(
     monkeypatch.setattr(parser_service, "NUMERIC_BYTES", one)
     other = work_dir / "copy.raw"
     other.write_bytes(raw.read_bytes())
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=other)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     message = str(refused.value)
     assert "its traces hold" in message and "one read keeps" in message
     assert "load_raw(..., signals=" in message
     chosen = api.load_raw(path=other, signals=["V(out)"])
     _same(full.trace("V(out)"), chosen.trace("V(out)"))
-    with pytest.raises(ResultError, match="Choose fewer signals"):
+    with pytest.raises(ApiCallError, match="Choose fewer signals") as refused:
         api.load_raw(path=other, signals=["V(out)", "V(in)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_file_stored_a_point_at_a_time_is_held_to_what_decoding_it_holds(
@@ -285,8 +312,10 @@ def test_a_file_stored_a_point_at_a_time_is_held_to_what_decoding_it_holds(
     one = (full.axis().itemsize + full.trace("V(out)").itemsize) * points
     assert one < sum(full.trace(name).itemsize for name in full.signals) * points
     monkeypatch.setattr(parser_service, "DECODE_BYTES", one)
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=stored, signals=["V(out)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     message = str(refused.value)
     assert "stores its numbers a point at a time" in message
     assert "-FastAccess" in message
@@ -350,7 +379,7 @@ def test_a_chosen_read_reads_each_name_as_a_whole_read_does(
     for name in dict.fromkeys(asked):
         try:
             full.trace(name)
-        except ResultError as whole:
+        except ApiCallError as whole:
             refused[name] = str(whole).split(" Available signals:")[0]
         else:
             read.append(name)
@@ -361,8 +390,10 @@ def test_a_chosen_read_reads_each_name_as_a_whole_read_does(
         for name in some:
             for step in range(full.step_count):
                 _same(full.trace(name, step=step), chosen.trace(name, step=step))
-    with pytest.raises(ResultError) as chosen_refusal:
+    with pytest.raises(ApiCallError) as chosen_refusal:
         api.load_raw(path=raw, signals=list(refused))
+    assert chosen_refusal.value.code == "result_unreadable"
+    assert isinstance(chosen_refusal.value.__cause__, ResultError)
     for name, why in refused.items():
         assert why in str(chosen_refusal.value), name
 
@@ -379,12 +410,18 @@ def test_a_noise_node_pair_is_refused_before_it_is_read(
     full = api.load_raw(path=raw)
     voltages = [name for name in full.signals if name.lower().startswith("v(")][:2]
     pair = f"V({voltages[0][2:-1]},{voltages[1][2:-1]})"
-    with pytest.raises(ResultError, match="spectral densities") as whole:
+    with pytest.raises(ApiCallError, match="spectral densities") as whole:
         full.trace(pair)
-    with pytest.raises(ResultError, match="spectral densities") as chosen:
+    assert whole.value.code == "result_unreadable"
+    assert isinstance(whole.value.__cause__, ResultError)
+    with pytest.raises(ApiCallError, match="spectral densities") as chosen:
         api.load_raw(path=raw, signals=[pair])
+    assert chosen.value.code == "result_unreadable"
+    assert isinstance(chosen.value.__cause__, ResultError)
     assert str(whole.value) in str(chosen.value)
     kept = api.load_raw(path=raw, signals=voltages)
-    with pytest.raises(ResultError, match="spectral densities") as read:
+    with pytest.raises(ApiCallError, match="spectral densities") as read:
         kept.trace(pair.lower())
+    assert read.value.code == "result_unreadable"
+    assert isinstance(read.value.__cause__, ResultError)
     assert "load_raw again" not in str(read.value)

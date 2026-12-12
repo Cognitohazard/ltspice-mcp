@@ -92,10 +92,13 @@ async def test_an_unknown_signal_is_refused_with_the_closest_trace_and_no_result
     in_python = await asyncio.to_thread(lambda: api.analyze_results(**_stats(raw, "V(outt)")))
     assert _failure(in_python)["message"] == said
     result = await asyncio.to_thread(lambda: api.load_raw(path=raw))
-    with pytest.raises(ResultError, match=r"Did you mean 'V\(out\)'\?") as refused:
+    with pytest.raises(ApiCallError, match=r"Did you mean 'V\(out\)'\?") as refused:
         result.trace("V(outt)")
     assert str(refused.value) == said
-    assert refused.value.show_hint is False
+    assert refused.value.code == "result_unreadable"
+    assert _RESULT_FAMILY_HINT not in (refused.value.hint or "")
+    assert isinstance(refused.value.__cause__, ResultError)
+    assert refused.value.__cause__.show_hint is False
 
 
 async def test_a_name_with_no_close_trace_is_refused_without_a_suggestion(
@@ -106,9 +109,11 @@ async def test_a_name_with_no_close_trace_is_refused_without_a_suggestion(
     analyzed = await dispatched(state_no_sim, "analyze_results", **_stats(raw, "Q9"))
     assert _failure(analyzed)["message"] == said
     result = await asyncio.to_thread(lambda: SyncApi(state_no_sim).load_raw(path=raw))
-    with pytest.raises(ResultError, match=r"^Signal 'Q9' not found\. Available") as refused:
+    with pytest.raises(ApiCallError, match=r"^Signal 'Q9' not found\. Available") as refused:
         result.trace("Q9")
     assert str(refused.value) == said
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 async def test_a_result_read_for_chosen_signals_suggests_no_closest_trace(
@@ -121,8 +126,10 @@ async def test_a_result_read_for_chosen_signals_suggests_no_closest_trace(
     chosen = await asyncio.to_thread(
         lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(out)"])
     )
-    with pytest.raises(ResultError, match=r"load_raw again with 'V\(outt\)'") as refused:
+    with pytest.raises(ApiCallError, match=r"load_raw again with 'V\(outt\)'") as refused:
         chosen.trace("V(outt)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "Did you mean" not in str(refused.value)
 
 
@@ -133,11 +140,13 @@ async def test_a_read_for_an_unknown_signal_names_the_closest_trace_of_the_file(
     so its suggestion is a trace of the file."""
     raw = _rc(work_dir)
     with pytest.raises(
-        ResultError, match=r"Signal 'V\(outt\)' not found\. Did you mean 'V\(out\)'\?"
-    ):
+        ApiCallError, match=r"Signal 'V\(outt\)' not found\. Did you mean 'V\(out\)'\?"
+    ) as refused:
         await asyncio.to_thread(
             lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(outt)"])
         )
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 # ---------------------------------------------------------------------------

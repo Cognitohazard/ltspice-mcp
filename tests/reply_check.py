@@ -20,7 +20,7 @@ from types import ModuleType
 import jsonschema
 import pytest
 
-from ltspice_mcp.errors import LTSpiceMCPError, reply_error_code
+from ltspice_mcp.errors import reply_error_code
 from ltspice_mcp.tools._base import ENVELOPED_OPERATIONS, VALIDATION_WARNING_KINDS
 from tests.call_check import calls_named, calls_refused
 
@@ -804,7 +804,13 @@ def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None
     if not isinstance(reply, dict):
         _hold_to_contract(registered_contract(tool), reply)
         return
-    check_reply(tool, copy.deepcopy(reply), contract=registered_contract(tool))
+    # A refusal the server raised is the shape a tool call sends for it.
+    raised = isinstance(reply.get("error"), str)
+    check_reply(
+        tool,
+        copy.deepcopy(reply),
+        contract=_tool_error_contract() if raised else registered_contract(tool),
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -813,7 +819,7 @@ def _check_the_api_exit() -> Iterator[None]:
     page among them), every ``ApiCallError`` payload it raises, and the
     result ``wait`` returns, which it sets ``timed_out`` on after its jobs
     result was built."""
-    from ltspice_mcp.api._exceptions import ApiCallError, ApiValidationError
+    from ltspice_mcp.api._exceptions import ApiCallError
     from ltspice_mcp.api._methods import ApiMethodsMixin, _CataloguedMethod
 
     original_run = _CataloguedMethod._run
@@ -827,9 +833,6 @@ def _check_the_api_exit() -> Iterator[None]:
             _check_api_reply(self.__name__, exc.payload)
             if not _stand_in:
                 hold_refusal_to_its_code(self.__name__, True, exc.code, door="api")
-            raise
-        except (LTSpiceMCPError, ApiValidationError) as exc:
-            if not _stand_in:
                 said = [str(exc), *getattr(exc, "__notes__", ())]
                 hold_calls_to_their_tools(
                     self.__name__,

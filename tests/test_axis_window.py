@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ltspice_mcp.api import ApiValidationError
-from ltspice_mcp.errors import ResultError
+from ltspice_mcp.api import ApiCallError, ApiValidationError
+from ltspice_mcp.errors import PlotNotFoundError, ResultError
 from ltspice_mcp.lib import metrics, parser_service, signal_analysis
 from ltspice_mcp.lib.result_observations import compressed_transient
 from ltspice_mcp.lib.signal_analysis import UnorderedAxisError, window_and_clean, window_span
@@ -109,8 +109,10 @@ def test_a_window_that_meets_no_point_is_refused_with_where_the_axis_runs(
     api = SyncApi(state_no_sim)
     axis = api.load_raw(path=raw).axis()
     beyond = float(axis[-1]) * 2
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw, window=(beyond, beyond * 2))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     message = str(refused.value)
     assert "keeps no point of plot 0: axis runs from" in message
     assert f"axis runs from {float(axis[0]):g} to {float(axis[-1]):g}" in message
@@ -128,8 +130,10 @@ def test_a_window_reads_the_plot_it_names(state_no_sim: SessionState, work_dir: 
     kept = api.load_raw(path, dialect="ngspice", window=(start, end))
     _same(full.axis()[lo:hi], kept.axis())
     _same(full.trace("onoise_spectrum")[lo:hi], kept.trace("onoise_spectrum"))
-    with pytest.raises(ResultError, match="has none: it holds one point"):
+    with pytest.raises(ApiCallError, match="has none: it holds one point") as refused:
         api.load_raw(path, plot_index=1, dialect="ngspice", window=(start, end))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_window_past_the_file_s_plots_is_held_to_the_limit_and_refused_by_plot(
@@ -140,13 +144,17 @@ def test_a_window_past_the_file_s_plots_is_held_to_the_limit_and_refused_by_plot
     within it is refused for its plot_index."""
     raw = _rc(work_dir)
     api = SyncApi(state_no_sim)
-    with pytest.raises(ResultError, match="plot_index 1 is outside"):
+    with pytest.raises(ApiCallError, match="plot_index 1 is outside") as refused:
         api.load_raw(path=raw, plot_index=1, window=(0, None))
+    assert refused.value.code == "plot_not_found"
+    assert isinstance(refused.value.__cause__, PlotNotFoundError)
     monkeypatch.setattr(parser_service, "NUMERIC_BYTES", 4096)
     other = work_dir / "copy.raw"
     other.write_bytes(raw.read_bytes())
-    with pytest.raises(ResultError, match="numeric_bytes limit exceeded"):
+    with pytest.raises(ApiCallError, match="numeric_bytes limit exceeded") as refused:
         api.load_raw(path=other, plot_index=1, window=(0, None))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -173,8 +181,10 @@ def test_compression_is_not_judged_from_a_window(
 def test_a_plot_with_no_axis_has_no_window(build: str, state_no_sim: SessionState, work_dir: Path):
     """A stepped .op holds one point a step: no span of an axis to keep."""
     raw = rec.stage_run(build, "raw/step_op", work_dir)
-    with pytest.raises(ResultError, match="has none: it holds one point"):
+    with pytest.raises(ApiCallError, match="has none: it holds one point") as refused:
         SyncApi(state_no_sim).load_raw(path=raw, window=(0, 1))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -188,8 +198,10 @@ def test_steps_not_told_apart_have_no_window(
     window = _span(api.load_raw(path=raw).axis(step=0), 0.3, 0.7)
     alone = work_dir / "alone.raw"
     alone.write_bytes(raw.read_bytes())
-    with pytest.raises(ResultError, match="not in increasing order within a step") as refused:
+    with pytest.raises(ApiCallError, match="not in increasing order within a step") as refused:
         api.load_raw(path=alone, window=window)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "read from the run's .log beside the .raw" in str(refused.value)
 
 
@@ -218,8 +230,10 @@ def test_a_window_alone_over_the_decode_budget_names_what_reads_less(
     window = _span(full.axis(), 0.3, 0.7)
     other = work_dir / "copy.raw"
     other.write_bytes(raw.read_bytes())
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=other, window=window)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     message = str(refused.value)
     assert layout in message
     if case_id == "raw/tran":
@@ -245,13 +259,17 @@ def test_a_window_reads_a_file_with_too_many_points_for_one_read(
     monkeypatch.setattr(parser_service, "NUMERIC_BYTES", widths * (hi - lo))
     other = work_dir / "copy.raw"
     other.write_bytes(raw.read_bytes())
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=other)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "window=('1m', '2m')" in str(refused.value)
     kept = api.load_raw(path=other, window=(start, end))
     _same(full.trace("V(out)")[lo:hi], kept.trace("V(out)"))
-    with pytest.raises(ResultError, match="a shorter window"):
+    with pytest.raises(ApiCallError, match="a shorter window") as refused:
         api.load_raw(path=other, window=_span(axis, 0.1, 0.9))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 @pytest.mark.parametrize("stamps", ["settled_stamps", "unsettled_stamps"])

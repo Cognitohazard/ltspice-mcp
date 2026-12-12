@@ -1247,7 +1247,9 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
         "observations": [],
         "warnings": [],
         "failures": [],
-        "hint": error.hint,
+        # A status reply always carries its hint; an empty one says the
+        # failure has no recovery step.
+        "hint": error.hint or "",
         "error": {
             "code": error.code,
             "message": error.message,
