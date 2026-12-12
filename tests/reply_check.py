@@ -521,7 +521,8 @@ def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tup
     """Every call a text names is one its tool takes."""
     for path, text in texts:
         if tool == "run_code" and (
-            path in _SNIPPET_TEXT or (path[:1] == ("modules_not_reread",) and path[-1:] == ("error",))
+            path in _SNIPPET_TEXT
+            or (path[:1] == ("modules_not_reread",) and path[-1:] == ("error",))
         ):
             continue
         refused = calls_refused(text)
@@ -780,20 +781,20 @@ ENVELOPED_OPERATIONS = frozenset(
 )
 
 
-def hold_refusal_to_its_code(tool: str, refused: bool, reply: typing.Any, *, door: str) -> None:
+def hold_refusal_to_its_code(tool: str, refused: bool, code: str | None, *, door: str) -> None:
     """A reply of the six operations is a refusal (``isError`` at the tool
     call, a raised ``ApiCallError`` in the Python API) when, and only when, it
-    carries a call-level error code (``errors.reply_error_code``)."""
+    carries an error code: the call-level code of the reply
+    (``errors.reply_error_code``), or the code of the raised exception."""
     if tool not in ENVELOPED_OPERATIONS:
         return
-    code = reply_error_code(reply) if isinstance(reply, typing.Mapping) else None
     if refused != (code is not None):
         _violation(
             f"{tool} ({door}): "
             + (
-                f"refused with no error code: {reply!r:.300}"
+                "refused with no error code"
                 if refused
-                else f"answered, yet carries the error code {code!r}"
+                else f"answered with the error code {code!r}"
             )
         )
 
@@ -832,7 +833,7 @@ def _check_the_api_exit() -> Iterator[None]:
         except ApiCallError as exc:
             _check_api_reply(self.__name__, exc.payload)
             if not _stand_in:
-                hold_refusal_to_its_code(self.__name__, True, exc.payload, door="api")
+                hold_refusal_to_its_code(self.__name__, True, exc.code, door="api")
             raise
         except (LTSpiceMCPError, ApiValidationError) as exc:
             if not _stand_in:
@@ -847,7 +848,7 @@ def _check_the_api_exit() -> Iterator[None]:
             raise
         _check_api_reply(self.__name__, result)
         if not _stand_in:
-            hold_refusal_to_its_code(self.__name__, False, result, door="api")
+            hold_refusal_to_its_code(self.__name__, False, reply_error_code(result), door="api")
         return result
 
     @functools.wraps(original_wait)
@@ -917,7 +918,7 @@ def check_mcp_reply(name: str, result: typing.Any, *, door: str) -> None:
         contract=_tool_error_contract() if raised else registered_contract(tool),
     )
     _hold_text_to_the_data(tool, result)
-    hold_refusal_to_its_code(tool, bool(result.is_error), sc, door=door)
+    hold_refusal_to_its_code(tool, bool(result.is_error), reply_error_code(sc), door=door)
 
 
 @pytest.fixture(scope="session", autouse=True)
