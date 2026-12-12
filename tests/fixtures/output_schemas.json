@@ -14356,6 +14356,54 @@
      "null"
     ]
    },
+   "modules_not_reread": {
+    "items": {
+     "properties": {
+      "error": {
+       "type": "string"
+      },
+      "module": {
+       "type": "string"
+      },
+      "names_unbound": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "x-cut": "never"
+      }
+     },
+     "required": [
+      "module",
+      "error"
+     ],
+     "type": "object"
+    },
+    "type": "array",
+    "x-cut": "never"
+   },
+   "modules_reread": {
+    "items": {
+     "properties": {
+      "module": {
+       "type": "string"
+      },
+      "names_unbound": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "x-cut": "never"
+      }
+     },
+     "required": [
+      "module"
+     ],
+     "type": "object"
+    },
+    "type": "array",
+    "x-cut": "never"
+   },
    "result": {
     "type": [
      "string",
@@ -14425,6 +14473,16 @@
    },
    "worker_restarted": {
     "properties": {
+     "names_lost": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "x-cut": "never"
+     },
+     "names_lost_count": {
+      "type": "integer"
+     },
      "previous_pid": {
       "type": [
        "integer",
