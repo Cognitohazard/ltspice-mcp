@@ -584,7 +584,6 @@
  },
  "1aa890dbd3ef0f30": {
   "tests": [
-   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
    "tests/test_parallel_sessions.py::TestCircuitFileLock::test_a_plot_panes_edit_locks_the_plot_settings_file",
    "tests/test_parallel_sessions.py::TestCircuitFileLock::test_contended_lock_times_out_with_clear_error",
    "tests/test_parallel_sessions.py::TestCircuitLockLocation::test_a_session_in_another_working_directory_holds_the_same_lock",
@@ -1216,6 +1215,23 @@
   },
   "tests": [
    "tests/test_replace_directive_find.py::TestWhatTheBatchWrites::test_where_find_cannot_undo_the_reply_gives_the_whole_text_form[now-twice]"
+  ]
+ },
+ "3c03bbeaa11b40b4": {
+  "answers": [
+   {
+    "reply": "2c164f0ef48bd2be",
+    "sheet": "036a01861412a4b4"
+   },
+   {
+    "reply": "dfd391ae6b84b852",
+    "sheet": null
+   }
+  ],
+  "tests": [
+   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[C1 first]",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[R1 first]"
   ]
  },
  "3c56111bd42821a1": {
@@ -2827,6 +2843,23 @@
   ],
   "varies": true
  },
+ "8c535164a2b6f390": {
+  "answers": [
+   {
+    "reply": "c7f179b0b952b1db",
+    "sheet": "a68710c6721678dd"
+   },
+   {
+    "reply": "dfd391ae6b84b852",
+    "sheet": null
+   }
+  ],
+  "tests": [
+   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[C1 first]",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[R1 first]"
+  ]
+ },
  "8ce196424a692a9e": {
   "answer": {
    "reply": "b52d0cb6a784b4e6",
@@ -4134,15 +4167,6 @@
   },
   "tests": [
    "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[separate_nets]"
-  ]
- },
- "c870b4c3c13c9964": {
-  "answer": {
-   "reply": "ca8aa41069249d79",
-   "sheet": "2382b872c89ea6b7"
-  },
-  "tests": [
-   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one"
   ]
  },
  "c878980236b5553b": {
