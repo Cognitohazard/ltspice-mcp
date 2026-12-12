@@ -27,6 +27,15 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_between_labels_of_one_name_stay_as_wiring_joins_them"
   ]
  },
+ "02557c0af6200e91": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "37f792a597d21d7a"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
+  ]
+ },
  "0288ad349ee9895b": {
   "answer": {
    "reply": "d7a56fc64302254b",
@@ -351,6 +360,15 @@
   },
   "tests": [
    "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_without_a_mark_is_read_alike_and_written_back_as_it_was"
+  ]
+ },
+ "1167d846b03eddc7": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "83764c450d485418"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
   ]
  },
  "117f44aede9319b5": {
@@ -2628,6 +2646,15 @@
    "tests/test_edit_schematic.py::test_the_response_carries_each_ops_own_facts[commit]"
   ]
  },
+ "8524187a35f1d8aa": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "de554e758e138bc5"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
+  ]
+ },
  "853337e630a76ce0": {
   "answer": {
    "reply": "35aa9faba75d495f",
@@ -4613,6 +4640,15 @@
   },
   "tests": [
    "tests/test_part_pairing.py::test_edit_schematic_reference_stage[a_fold_two_parts_on_one_side_share_pairs_neither]"
+  ]
+ },
+ "e8eff29a1c92fa32": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "2bab17cf94194787"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
   ]
  },
  "e908c9174a2ec0c1": {
