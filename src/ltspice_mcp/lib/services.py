@@ -1405,14 +1405,15 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
     family, identified as ``cp1252_ltspice`` identifies one
     (``simulator_build.which_ltspice``, from the executable and the build its
     latest run reported). One before 24 is LTspice XVII and a later one
-    LTspice 26, each with no note (``stored_values.recorded_build``). One whose
-    build nothing shows, or of a generation no build was recorded for (LTspice
-    IV), is not known to read alike: it stands for every recorded build, with the note
-    ``stored_values.UNIDENTIFIED``. A session with no LTspice may run none, so
-    a reply states no build's reading to it.
+    LTspice 26, each with no note; LTspice IV, which has no recording, is
+    LTspice XVII with a note that says so (``stored_values.stated_build``).
+    Where two executables give one build, the one with no note is kept. One
+    whose build nothing shows is not known to read alike: it stands for every
+    recorded build, with the note ``stored_values.UNIDENTIFIED``. A session
+    with no LTspice may run none, so a reply states no build's reading to it.
 
     Blocking: identifying an executable may read its program file."""
-    identified: set[str] = set()
+    identified: dict[str, str | None] = {}
     unidentified = False
     # Keyed by family, and a named executable by its selector (ltspice:xvii),
     # as every other reader of the session's LTspice keys them.
@@ -1424,12 +1425,14 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
         found = which_ltspice(program, None)
         if found is None or not found.before_24:
             found = which_ltspice(program, reported_build_of(state, executable)) or found
-        build = stored_values.recorded_build(found.generation) if found is not None else None
-        if build is None:
+        stated = stored_values.stated_build(found.generation) if found is not None else None
+        if stated is None:
             unidentified = True
         else:
-            identified.add(build)
-    builds: dict[str, str | None] = dict.fromkeys(sorted(identified))
+            build, note = stated
+            if build not in identified or note is None:
+                identified[build] = note
+    builds: dict[str, str | None] = {build: identified[build] for build in sorted(identified)}
     if unidentified:
         for build in stored_values.BUILDS:
             builds.setdefault(build, stored_values.UNIDENTIFIED)
