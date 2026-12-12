@@ -37,7 +37,7 @@ from ltspice_mcp.lib.presenter import (
     present_record_page,
     resolve_pointer,
 )
-from ltspice_mcp.lib.reply_cuts import schema_lists
+from ltspice_mcp.lib.reply_cuts import ITEMS_FIRST, schema_lists
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.tools._base import reply_payload
@@ -245,7 +245,7 @@ def test_only_whole_entries_of_cuttable_lists_are_cut(made_up, tmp_path):
 
     cuttable = {pointer: kind for pointer, kind in cuttable_lists(answer, schema)}
     for pointer, entry in shown.cut.items():
-        assert cuttable.get(pointer) in ("items", "rows"), (name, pointer)
+        assert cuttable.get(pointer) in ("items", ITEMS_FIRST, "rows"), (name, pointer)
         whole = resolve_pointer(answer, pointer)
         sent = resolve_pointer(shown.reply, pointer, default=[])
         assert sent == whole[: entry.returned], (name, pointer)

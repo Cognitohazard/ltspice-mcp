@@ -109,7 +109,7 @@ from ltspice_mcp.lib.recipes import (
     WaveformRecipe,
     validate_recipe,  # noqa: TID251 - recipe_of_request, its owner, is in this module
 )
-from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows, series
+from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, ITEMS_FIRST, NEVER, rows, series
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_kinds import AC_SHAPED
 from ltspice_mcp.lib.result_observations import (
@@ -3559,15 +3559,37 @@ OUTPUT_SCHEMA: dict[str, Any] = {
             "type": "array",
             CUT: NEVER,
             "items": {
-                "type": "object",
-                "properties": {
-                    "code": {"type": "string"},
-                    "kind": {"type": "string"},
-                    "detail": {"type": "string"},
-                    "evidence": {"type": "object"},
-                },
-                "required": ["code", "kind", "detail"],
-                "additionalProperties": True,
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            "detail": {"type": "string"},
+                            "evidence": {"type": "object"},
+                        },
+                        "required": ["code", "kind", "detail"],
+                        "not": {"required": ["in_receipt"]},
+                        "additionalProperties": True,
+                    },
+                    # In an analysis attached to a run receipt: the receipt's
+                    # observations hold this one, whole.
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            "in_receipt": {
+                                "const": True,
+                                "description": (
+                                    "The receipt's observations hold this observation whole."
+                                ),
+                            },
+                        },
+                        "required": ["code", "kind", "in_receipt"],
+                        "additionalProperties": False,
+                    },
+                ]
             },
         },
         "failures": {
@@ -3604,9 +3626,11 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                 "required": ["manifest_id", "signals"],
             },
         },
+        # What the answer was computed from, one entry per source read: a cut
+        # reply gives up these before a row of the answer.
         "source_hashes": {
             "type": "array",
-            CUT: ITEMS,
+            CUT: ITEMS_FIRST,
             "items": {
                 "type": "object",
                 "properties": {

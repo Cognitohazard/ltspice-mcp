@@ -33,6 +33,7 @@ from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, mcp_call, p
 from ltspice_mcp.lib.reply_cuts import (
     CUT,
     ITEMS,
+    ITEMS_FIRST,
     NEVER,
     ReplyList,
     read_cut,
@@ -133,6 +134,12 @@ def test_the_four_declarations_read_back():
     sampled = read_cut("a", {"type": "array", CUT: series("waveform")})
     assert (sampled.kind, sampled.series) == ("series", "waveform")
     assert read_cut("a", {"type": "array"}).kind is None
+
+
+def test_a_list_cut_before_the_others_reads_back_as_items_first():
+    first = read_cut("a", {"type": "array", CUT: ITEMS_FIRST})
+    assert (first.kind, first.first) == ("items", True)
+    assert read_cut("a", {"type": "array", CUT: ITEMS}).first is False
 
 
 @pytest.mark.parametrize(
