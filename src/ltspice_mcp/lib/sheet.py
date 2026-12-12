@@ -84,11 +84,19 @@ def and_list(words: Sequence[str]) -> str:
 
 def parts_named(names: Sequence[str]) -> str:
     """The parts ``names``, as a sentence lists them: the first
-    :data:`PARTS_NAMED`, then how many more."""
-    shown = list(names[:PARTS_NAMED])
-    if len(names) > PARTS_NAMED:
-        shown.append(f"{len(names) - PARTS_NAMED} more parts")
+    :data:`PARTS_NAMED`, then how many more; never "1 more part", since
+    naming it takes no more words."""
+    named = _named(len(names), PARTS_NAMED)
+    shown = list(names[:named])
+    if len(names) > named:
+        shown.append(f"{len(names) - named} more parts")
     return and_list(shown)
+
+
+def _named(count: int, limit: int) -> int:
+    """How many of ``count`` things a sentence names when it names at most
+    ``limit``: all of them when only one would be left over."""
+    return count if count <= limit + 1 else limit
 
 
 def searched_phrase(searched: Sequence[tuple[Path, str]]) -> str:
@@ -101,7 +109,7 @@ def searched_phrase(searched: Sequence[tuple[Path, str]]) -> str:
     (``simulator.symbol_library_for``), so a tier with none says so. The one
     writer of this phrase, for a sheet's unusable symbols and for an op that
     names a symbol."""
-    left = FOLDERS_NAMED
+    left = _named(len(searched), FOLDERS_NAMED)
     clauses: list[str] = []
     for tier, where, none in _TIERS:
         folders = [str(folder) for folder, its in searched if its == tier]
@@ -113,7 +121,7 @@ def searched_phrase(searched: Sequence[tuple[Path, str]]) -> str:
         left -= len(named)
         if named:
             clauses.append(f"{where} in {and_list(named)}")
-    more = len(searched) - FOLDERS_NAMED
+    more = len(searched) - _named(len(searched), FOLDERS_NAMED)
     return and_list(clauses) + (f" and {more} more folders" if more > 0 else "")
 
 
@@ -190,7 +198,7 @@ class UnresolvedSymbol:
         names = self.references
         if len(names) == 1:
             who = f"{names[0]} has"
-        elif len(names) <= PARTS_NAMED:
+        elif _named(len(names), PARTS_NAMED) == len(names):
             who = f"{and_list(names)} have"
         else:
             who = f"These {len(names)} parts have"

@@ -1426,7 +1426,8 @@ def _places(points: list[Point]) -> str:
 
 def _fold_at_unknown_pins(found: list[Finding], ix: _Index) -> list[Finding]:
     """``found`` with the findings of each rule of :data:`AT_UNKNOWN_PINS`
-    made one, when a part of the sheet has no usable symbol: its pins are only
+    made one, when a part of the sheet has no usable symbol
+    (``SheetView.unresolved``, as ``Sheet.unresolved`` names them): its pins are only
     in the symbol file, so whether a loose point is on one is not known. The
     one finding is at the first place, keeps every place in the order found,
     and names the parts whose pins are not known. On a sheet where every
@@ -1436,7 +1437,9 @@ def _fold_at_unknown_pins(found: list[Finding], ix: _Index) -> list[Finding]:
     several parts; an unfolded ``a_device_open_pins`` finding names its one
     part and holds that part's bare pin names. :func:`open_pins` reads both.
     """
-    unknown = tuple(dict.fromkeys(part.name for part in ix.view.parts if part.missing))
+    unknown = tuple(
+        dict.fromkeys(name for symbol in ix.view.unresolved for name in symbol.references)
+    )
     if not unknown:
         return found
     by_rule: dict[str, list[Finding]] = {}
@@ -1534,34 +1537,40 @@ def _open_pins_of(found: list[Finding], ix: _Index) -> list[tuple[PinAt, OpenNod
     named = {(pin.reference, pin.name, pin.point): pin for pin in ix.pins}
     pins: list[tuple[PinAt, OpenNode]] = []
     for one in found:
-        names = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
-        for name, point in zip(names, one.points, strict=True):
-            pin = named[(one.refs[0], name, point)]
+        for (reference, name), point in zip(_pins_named(one), one.points, strict=True):
+            pin = named[(reference, name, point)]
             node = ix.nets.open_node(pin)
             assert node is not None, pin
             pins.append((pin, node))
     return pins
 
 
+def _pins_named(one: Finding) -> list[tuple[str, str]]:
+    """The ``(reference, pin)`` a ``floating_pin`` or ``a_device_open_pins``
+    finding names, one per point, in either form: one finding per pin or per
+    part (bare pin names of ``refs[0]``), or one gathered beside parts with no
+    usable symbol, whose ``pins`` are qualified names (``R2.1``), split at the
+    last dot as ``Sheet.net_pin`` splits one. The one reader of those pins."""
+    if "unknown_pins" in one.facts:
+        return [_split_pin(spec) for spec in one.facts["pins"]]
+    names = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
+    return [(one.refs[0], name) for name in names]
+
+
+def _split_pin(spec: str) -> tuple[str, str]:
+    reference, pin = spec.rsplit(".", 1)
+    return reference, pin
+
+
 def open_pins(found: Iterable[Finding]) -> set[tuple[str, str]]:
     """Every ``(reference, pin)`` that a ``floating_pin`` or
-    ``a_device_open_pins`` finding names as on nothing, in either form: one
-    finding per pin or per part, or a folded one whose ``pins`` are qualified
-    names (``R2.1``), split at the last dot as ``Sheet.net_pin`` splits one.
-    The one reader of those findings' pins."""
-    pins: set[tuple[str, str]] = set()
-    for one in found:
-        if one.rule not in ("floating_pin", "a_device_open_pins"):
-            continue
-        if "unknown_pins" in one.facts:
-            for spec in one.facts["pins"]:
-                reference, pin = spec.rsplit(".", 1)
-                pins.add((reference, pin))
-        elif one.rule == "floating_pin":
-            pins.add((one.refs[0], one.facts["pin"]))
-        else:
-            pins.update((one.refs[0], pin) for pin in one.facts["pins"])
-    return pins
+    ``a_device_open_pins`` finding names as on nothing (:func:`_pins_named`)."""
+    return {
+        pin
+        for one in found
+        if one.rule in ("floating_pin", "a_device_open_pins")
+        for pin in _pins_named(one)
+    }
 
 
 #: The rules that compare where a net label's text, or a ground's triangle, is

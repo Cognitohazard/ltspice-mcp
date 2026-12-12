@@ -1332,8 +1332,9 @@ def make_editor(path: Path, symbols: SymbolResolver | None = None) -> Editor:
     except ValueError as e:
         # spicelib's symbol reader fails on a file the server finds and cannot
         # use (a pin line that does not read): the sheet is refused for it as
-        # for a symbol not found. Any other failure is not this one.
-        refused = _unusable_symbols(path, symbols)
+        # for a symbol not found. A sheet with no such file failed otherwise,
+        # and the failure is raised as it came.
+        refused = _unusable_symbols(path, symbols, read_failed=True)
         if refused is None:
             raise
         raise refused from e
@@ -1363,12 +1364,16 @@ def make_editor(path: Path, symbols: SymbolResolver | None = None) -> Editor:
         ) from e
 
 
-def _unusable_symbols(path: Path, symbols: SymbolResolver | None) -> SymbolResolutionError | None:
+def _unusable_symbols(
+    path: Path, symbols: SymbolResolver | None, *, read_failed: bool = False
+) -> SymbolResolutionError | None:
     """The refusal of the sheet at ``path`` for the symbols it places that
     cannot be used (``Sheet.unresolved``), naming each with its parts, their
     places and the folders searched, then the remedy; None when every symbol
     it places is usable, where what is missing is a block's own sheet or what
-    that sheet places."""
+    that sheet places. With ``read_failed`` (the editor failed reading a file),
+    None too unless a symbol file was found and does not read, the one such
+    failure this refusal explains."""
     if symbols is None:
         return None
     try:
@@ -1376,6 +1381,8 @@ def _unusable_symbols(path: Path, symbols: SymbolResolver | None) -> SymbolResol
     except (OSError, ValueError, NetlistError):
         return None
     if not unresolved:
+        return None
+    if read_failed and not any(one.path is not None and one.problem for one in unresolved):
         return None
     said: list[str] = []
     folders_said = False

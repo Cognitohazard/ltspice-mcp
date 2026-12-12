@@ -25,23 +25,23 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import SymbolResolutionError
-from ltspice_mcp.lib import circuit_checks
-from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY
+from ltspice_mcp.lib import circuit_checks, experiment_store, now
+from ltspice_mcp.lib.experiment_types import Completeness, ExperimentJob, SourceRecord
+from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY, UnresolvedSymbol, searched_phrase
 from ltspice_mcp.lib.sheet_findings import AT_UNKNOWN_PINS, open_pins
 from ltspice_mcp.lib.sheet_findings import (
     findings as rules_of,
 )
+from ltspice_mcp.lib.store import Store
 from ltspice_mcp.lib.symbol_library import SymbolLibrary
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools import receipts
 from tests._fake_netlister import install_fixed_exporter
 from tests._schematic_fixtures import SUITE_LIBRARY_DIR
 from tests.conftest import LIVENESS_S, SyncApi, dispatched, fake_simulator
@@ -303,6 +303,48 @@ async def test_a_hundred_loose_ends_beside_twenty_unknown_parts_are_sent_whole(
         )
 
 
+@pytest.mark.parametrize(
+    ("count", "named", "who"),
+    [
+        (
+            5,
+            "U1 at (0,0), U2 at (0,0), U3 at (0,0), U4 at (0,0) and U5 at (0,0)",
+            "U1, U2, U3, U4 and U5 have",
+        ),
+        (
+            6,
+            "U1 at (0,0), U2 at (0,0), U3 at (0,0), U4 at (0,0), U5 at (0,0) and U6 at (0,0)",
+            "U1, U2, U3, U4, U5 and U6 have",
+        ),
+        (
+            7,
+            "U1 at (0,0), U2 at (0,0), U3 at (0,0), U4 at (0,0), U5 at (0,0) and 2 more parts",
+            "These 7 parts have",
+        ),
+    ],
+)
+def test_a_symbols_sentence_names_every_part_or_leaves_out_more_than_one(
+    count: int, named: str, who: str
+):
+    """A sentence names five parts, or six when only one would be left over:
+    it never says "1 more parts"."""
+    symbol = UnresolvedSymbol.of(
+        "chip", None, (), parts=[(f"U{index}", (0, 0)) for index in range(1, count + 1)]
+    )
+    assert symbol.detail.startswith(f"Symbol 'chip' of {named} was not found")
+    assert symbol.detail.endswith(f"{who} no known pins, so what they join is not checked.")
+
+
+@pytest.mark.parametrize(("count", "said"), [(10, ""), (11, ""), (12, " and 2 more folders")])
+def test_the_folders_searched_are_named_or_more_than_one_counted(count: int, said: str):
+    folders = [(Path(f"lib{index}"), "configured") for index in range(count)]
+    phrase = searched_phrase(folders)
+    assert phrase.endswith(f"(none found){said}")
+    assert "1 more" not in phrase
+    named = 10 if count > 11 else count
+    assert all(str(Path(f"lib{index}")) in phrase for index in range(named))
+
+
 async def test_a_loose_end_with_every_symbol_usable_is_said_per_place_as_before(
     config: ServerConfig, work_dir: Path
 ):
@@ -479,6 +521,15 @@ async def test_an_a_device_finding_with_every_symbol_usable_names_its_pins_witho
 _DIRECTIVE = {"op": "add_directive", "instruction": ".param p=1", "x": 0, "y": 600}
 
 
+def _texts(reply: Any) -> list[str]:
+    """Every string a reply holds, at any depth."""
+    if isinstance(reply, dict):
+        return [text for value in reply.values() for text in _texts(value)]
+    if isinstance(reply, list):
+        return [text for value in reply for text in _texts(value)]
+    return [reply] if isinstance(reply, str) else []
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -594,18 +645,23 @@ async def test_an_unknown_symbol_in_an_op_is_refused_with_the_folders_searched_o
                 ops=[{**op, "symbol": symbol}],
             )
             message = json.dumps(reply)
+            refusals = [text for text in _texts(reply) if f"Symbol '{symbol}'" in text]
+            refusal = refusals[0]
             if symbol == "nosuch":
+                folder = refusal.split("beside the sheet in ", 1)[1].split(", under", 1)[0]
+                assert _same(folder, sheet.parent)
                 said = (
-                    "Symbol 'nosuch' was not found: searched beside the sheet in "
-                    f"{sheet.parent!s}, {_NONE_CONFIGURED} and {_NO_STOCK}. "
-                    f"{UNRESOLVED_REMEDY}"
+                    f"Symbol 'nosuch' was not found: searched beside the sheet in {folder}, "
+                    f"{_NONE_CONFIGURED} and {_NO_STOCK}. {UNRESOLVED_REMEDY}"
                 )
             else:
+                read_from = refusal.split("read from ", 1)[1].split(", has a pin line", 1)[0]
+                assert _same(read_from, bad)
                 said = (
-                    f"Symbol 'bad', read from {bad}, has a pin line that does not read "
+                    f"Symbol 'bad', read from {read_from}, has a pin line that does not read "
                     f"('PIN 0'). {UNRESOLVED_REMEDY}"
                 )
-            assert json.dumps(said)[1:-1] in message, (name, symbol, message)
+            assert all(said in text for text in refusals), (name, symbol, refusals)
             assert "not found" not in message or symbol == "nosuch", (name, message)
 
 
@@ -754,22 +810,41 @@ async def test_a_record_written_before_keeps_its_row_remedy_and_its_hint_says_th
         '(LTSPICE_MCP_SYMBOL_PATHS); inspect(queries=[{"kind": "capabilities"}]) lists '
         "the folders searched.",
     }
-    findings, rows = circuit_checks.rows_of(
-        "ldo", {"version": 1, "findings": [], "not_checked": [stored_row]}
+    deck = work_dir / "ldo.cir"
+    deck.write_text("* ldo\nR1 a 0 1k\n.op\n.end\n", encoding="utf-8")
+    job = ExperimentJob(
+        job_id="exp_old",
+        request_id="request-old",
+        fingerprint="fingerprint",
+        canonicalizer_version=1,
+        control_token="control-token",
+        store_path=Store(work_dir).job_record("exp_old"),
+        cases=[],
+        sources=[
+            SourceRecord(
+                circuit="ldo",
+                path=deck.resolve(),
+                sha256="a" * 64,
+                staged_deck=deck,
+                simulator="ltspice",
+                checks={"version": 1, "findings": [], "not_checked": [stored_row]},
+            )
+        ],
+        simulator="ltspice",
+        completeness=Completeness(declared=1, expanded=0),
+        status="completed",
+        owner_pid=0,
+        completed_at=now(),
     )
-    assert findings == []
-    assert rows == [{"circuit": "ldo", **stored_row}]
-    snapshot = SimpleNamespace(
-        circuit_checks={"findings": [], "not_checked": rows},
-        lint=[],
-        status="succeeded",
-        job_id="j",
-    )
-    hint = receipts._with_findings_said(
-        "Job j is done.", cast(receipts.ReceiptSnapshot, snapshot), None
-    )
-    assert _remedy_said(hint) == 1
-    assert json.dumps(rows).count("symbol_paths") == 1
+    experiment_store.save_job(job)
+    experiment_store.register_circuits(job, work_dir)
+    state = _state(config)
+    tool = await dispatched(state, "jobs", action="status", job_id="exp_old")
+    api = await asyncio.to_thread(SyncApi(state).jobs, action="status", job_id="exp_old")
+    for reply in (tool, api):
+        assert reply["circuit_checks"]["not_checked"] == [{"circuit": "ldo", **stored_row}]
+        assert _remedy_said(reply["hint"]) == 1
+        assert json.dumps(reply["circuit_checks"]).count("symbol_paths") == 1
 
 
 # ---------------------------------------------------------------------------
