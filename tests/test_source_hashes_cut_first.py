@@ -97,9 +97,11 @@ async def test_an_attached_analysis_cuts_its_source_entries_before_the_receipts_
     )
     result = receipt["analysis"]["result"]
     assert _held(result, "/source_hashes") == 1
-    # The space the source entries gave up holds run rows: the earlier order
-    # sent every entry and one row.
-    assert len(receipt["runs"]["items"]) > 1
+    # Another list is cut too (how many rows fit depends on the length of
+    # the paths a row holds): the source entries were cut to one first. The
+    # earlier order sent every entry while it cut the run rows.
+    others = [*receipt["cut"], *(p for p in result["cut"] if p != "/source_hashes")]
+    assert others, receipt["cut"]
 
 
 async def test_a_stored_answer_first_cut_in_the_earlier_order_pages_as_before(
