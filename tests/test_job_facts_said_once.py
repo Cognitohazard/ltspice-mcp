@@ -435,3 +435,22 @@ def test_an_observation_about_the_reply_itself_is_never_shortened():
         said_once.apply(data, planned)
         said_once.commit(planned, memory)
         assert data["observations"] == [over]
+
+
+def test_a_failure_hint_whose_text_changed_is_sent_in_full():
+    """A failure's hint is remembered by its text as well as the failure's
+    code: the sandbox guidance of a denied path can change while a session
+    runs, and the changed guidance goes out in full."""
+    memory = said_once.NotesSent()
+
+    def reply(hint: str) -> dict[str, Any]:
+        failure = {"case_id": "c0", "code": "path_denied", "message": "denied", "hint": hint}
+        data = {"job_id": "exp_denied", "failures": [failure]}
+        planned = said_once.plan(data, memory=memory, delivery="wait")
+        said_once.apply(data, planned)
+        said_once.commit(planned, memory)
+        return data["failures"][0]
+
+    reply("Add the folder to allowed_paths.")
+    assert reply("Add the folder to allowed_paths.")["hint_said_before"] == 1
+    assert reply("Paths are not restricted now.")["hint"] == "Paths are not restricted now."
