@@ -275,9 +275,12 @@ async def test_a_routing_failure_receipt_is_presented_like_every_receipt(
     assert data["completeness"]["expanded"] == 120
     cut = data["cut"]["/runs/items"]
     assert (cut["total"], cut["returned"]) == (120, 50)
-    assert data["stored_answer"]["path"] in data["hint"]
-    # No tool reads a stored receipt by cursor: the reply offers none.
+    # No tool reads a stored receipt by cursor: the reply offers none, and
+    # the cut entry says where the rows are, once.
     assert "next" not in cut
+    assert data["stored_answer"]["path"] in cut["rest"]
+    assert cut["rest"] not in data.get("hint", "")
+    assert cut["rest"] not in data["runs"].get("hint", "")
 
 
 @pytest.mark.asyncio
@@ -304,7 +307,8 @@ async def test_a_routing_failure_leaves_the_failed_runs_to_its_failures(
     # carries a fact they do not already name.
     assert len(data["failures"]) == 120
     assert "runs_not_shown" not in data
-    assert "cursor" not in data["hint"].split("complete receipt")[0]
+    assert "complete receipt" in data["cut"]["/runs/items"]["rest"]
+    assert "cursor" not in data.get("hint", "")
     assert experiment_runner is not None
 
 

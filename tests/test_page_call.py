@@ -47,6 +47,7 @@ from tests.conftest import (
     stage_recorded_fixture,
     submit_experiment,
 )
+from tests.reply_check import refused_reply
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "ltspice_mcp"
 
@@ -630,7 +631,7 @@ async def test_the_hook_checks_a_page_against_its_owning_tool_s_schema(
         cursor = stored.reply["cut"]["/items"]["next"]
         # Called below the server, which would turn the hook's failure into an
         # error reply.
-        with pytest.raises(AssertionError, match="test_strict_tool"):
+        with refused_reply("test_strict_tool"):
             await inspect_tools.handle_inspect(
                 inspect_tools.InspectInput.model_validate(
                     {"queries": [{"kind": "page", "cursor": cursor}]}

@@ -430,7 +430,7 @@ class TestReceiptThenDwell:
         assert data["progress"]["expanded"] == 1
         assert data["progress"]["terminal"] == 0
         assert data["progress"]["remaining"] == 1
-        assert "jobs(wait)" in data["hint"]
+        assert 'jobs(action="wait"' in data["hint"]
         # The counts are in 'progress'; the hint does not restate them.
         assert "remaining" not in data["hint"]
 
@@ -475,7 +475,7 @@ class TestReceiptThenDwell:
         )
         assert running["outcome"] == "in_progress", running
         assert "execution.wait_s=300s is above its cap of 0s; 0s was used." in running["warnings"]
-        assert "still running; use jobs(wait)" in running["hint"], running
+        assert 'still running; jobs(action="wait"' in running["hint"], running
         await await_until(lambda: bool(held))
         for finish in held:
             finish()
@@ -3126,7 +3126,7 @@ class TestFailureChannel:
         assert row["evidence"] == {"missing_refs": ["mystery"]}
         # The recovery is a model search over the simulator's own libraries,
         # which the failure names rather than running on the agent's behalf.
-        assert "model query" in row["hint"]
+        assert '"kind": "model", "mode": "search"' in row["hint"]
         assert "simulator's own libraries" in row["hint"]
 
 

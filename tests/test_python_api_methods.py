@@ -50,6 +50,7 @@ def _result(payload: Mapping[str, Any], *, is_error: bool = False) -> types.Call
     )
 
 
+@pytest.mark.reply_stand_in("each handler, with a payload that marks what it was handed")
 def test_raw_page_returns_each_handler_payload_verbatim(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -374,6 +375,7 @@ def test_interrupt_after_submission_keeps_receipt_and_does_not_cancel_job(
     assert state_no_sim.all_jobs[job.job_id].status == "queued"
 
 
+@pytest.mark.reply_stand_in("the run_experiments handler, with a bare receipt")
 def test_collector_failure_after_submission_keeps_original_recovery_handles(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -579,6 +581,7 @@ def test_a_wait_ends_at_the_deadline_it_was_given(state_no_sim: SessionState) ->
     assert api._waits_end_at is None
 
 
+@pytest.mark.reply_stand_in("the complete analysis, with a payload that counts its evaluations")
 def test_analyze_evaluates_once_without_flipping_request_fields(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -731,6 +734,9 @@ def test_analyze_collects_projected_per_run_rows_and_missing_cases_together(
     assert "next" not in data
 
 
+@pytest.mark.reply_stand_in(
+    "the verify and edit evaluations, with findings and pin rows that are not real"
+)
 def test_verify_and_edit_return_uncapped_neutral_data(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,

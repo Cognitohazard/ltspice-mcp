@@ -19,6 +19,7 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
 from ltspice_mcp.lib import atomic_write_bytes
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.cursor_codec import canonical_hash, canonical_json
 from ltspice_mcp.lib.deck_staging import scan_include_references, sha256_file
 from ltspice_mcp.lib.encoding import decode_spice_bytes
@@ -1001,6 +1002,14 @@ def provenance(
     if not detailed and sample is not None:
         result["detail_hint"] = (
             "Full coverage, dependency manifest and artifact paths are available using "
-            "jobs(runs, run_fields=['native_statistics']) for this case."
+            + mcp_call(
+                "jobs",
+                {
+                    "action": "runs",
+                    "job_id": Unfilled("job_id"),
+                    "run_fields": ["native_statistics"],
+                },
+            )
+            + " for this case."
         )
     return project_row(result, projection) if projection is not None else result
