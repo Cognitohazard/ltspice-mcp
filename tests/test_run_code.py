@@ -120,8 +120,9 @@ _BLOCKING_WAITS = {
 }
 
 #: The waits the Windows interrupt (``_thread.interrupt_main`` in the worker)
-#: ends, as the Windows job runs them. A wait not listed does not see it, so
-#: the worker is killed after the grace. On POSIX, SIGINT ends every one.
+#: ends. A wait not listed does not see it, so the worker is killed after the
+#: grace; the Windows job of CI holds the list to what Windows does. On POSIX,
+#: SIGINT ends every one.
 _ENDED_BY_THE_WINDOWS_INTERRUPT: frozenset[str] = frozenset()
 
 
@@ -422,6 +423,67 @@ class TestModulesReread:
         second = await run(state, "(reread_pkg.TOP, reread_pkg.sub.g())")
         assert second["result"] == "(2, 1)", second
         assert second["modules_reread"] == ["reread_pkg", "reread_pkg.sub"]
+
+    async def test_a_changed_submodule_is_read_again_through_its_package(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """``import pkg.sub`` binds the package, not the submodule: the package
+        has to hold the new submodule for ``pkg.sub`` to run the new code."""
+        package = tmp_path / "reread_subpkg"
+        package.mkdir()
+        _write_module(package / "__init__.py", "")
+        _write_module(package / "sub.py", "def g():\n    return 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import reread_subpkg.sub\nreread_subpkg.sub.g()",
+        )
+        assert first["result"] == "1", first
+        _write_module(package / "sub.py", "def g():\n    return 2\n# two\n")
+        second = await run(state, "reread_subpkg.sub.g()")
+        assert second["result"] == "2", second
+        assert second["modules_reread"] == ["reread_subpkg.sub"]
+
+    async def test_a_module_changed_within_its_second_to_the_same_size_is_read_again(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """Python's bytecode cache keeps a source's time in whole seconds and
+        its size, so such a change imported as the old code while the reply
+        said it was read again."""
+        lib = tmp_path / "same_size_lib.py"
+        second = 1_700_000_000 * 10**9
+        _write_module(lib, "VALUE = 1\n")
+        os.utime(lib, ns=(second + 1_000, second + 1_000))
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import same_size_lib\nsame_size_lib.VALUE",
+        )
+        assert first["result"] == "1", first
+        _write_module(lib, "VALUE = 2\n")
+        os.utime(lib, ns=(second + 2_000, second + 2_000))
+        reply = await run(state, "same_size_lib.VALUE")
+        assert reply["result"] == "2", reply
+        assert reply["modules_reread"] == ["same_size_lib"]
+
+    async def test_a_changed_module_no_name_holds_is_not_said_to_be_read_again_if_it_fails(
+        self, state: SessionState, tmp_path: Path
+    ):
+        lib = tmp_path / "unheld_lib.py"
+        _write_module(lib, "VALUE = 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import unheld_lib\ndel unheld_lib",
+        )
+        assert first["status"] == "ok", first
+        _write_module(lib, "VALUE = (\n# no longer imports\n")
+        reply = await run(state, "1")
+        assert "modules_reread" not in reply
+        [entry] = reply["modules_not_reread"]
+        assert entry["module"] == "unheld_lib"
+        assert entry["error"].startswith("SyntaxError: ")
+        assert "names_unbound" not in entry
 
     @pytest.mark.parametrize(
         ("change", "error"),

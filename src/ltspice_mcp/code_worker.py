@@ -45,7 +45,9 @@ from __future__ import annotations
 
 import _thread
 import ast
+import contextlib
 import importlib
+import importlib.util
 import inspect
 import io
 import json
@@ -57,8 +59,11 @@ import sys
 import threading
 import time
 import traceback
+from pathlib import Path
 from types import ModuleType
 from typing import IO, Any
+
+from ltspice_mcp.lib.redirect import canonical
 
 #: Output caps, stated in the tool description so a model slices before it prints.
 STDOUT_HEAD_CHARS = 12_000
@@ -212,8 +217,9 @@ def _one_line(exc: BaseException) -> str:
 
 
 def _normalized(path: str) -> str:
-    """One spelling of a path: case and short names do not matter on Windows."""
-    return os.path.normcase(os.path.realpath(path))
+    """One spelling of a path (``redirect.canonical``), its case folded as the
+    system folds it: case and short names do not matter on Windows."""
+    return os.path.normcase(os.fspath(canonical(Path(path))))
 
 
 def _stamp(path: str) -> tuple[int, int] | None:
@@ -225,11 +231,27 @@ def _stamp(path: str) -> tuple[int, int] | None:
     return status.st_mtime_ns, status.st_size
 
 
+def _forget_bytecode(path: str) -> None:
+    """Remove the cached bytecode of the source at ``path``. The cache holds
+    the source's modification time in whole seconds and its size, so a file
+    changed within the second it was cached, to the same size, would import
+    as its old code."""
+    if not path.endswith(".py"):
+        return
+    # Never cached, cached elsewhere, or caching is off: nothing to remove.
+    with contextlib.suppress(OSError, ValueError, NotImplementedError):
+        os.remove(importlib.util.cache_from_source(path))
+
+
 def _resolve(module: ModuleType, qualname: str) -> Any:
     """The object ``module`` holds at ``qualname``; None when it holds none."""
     target: Any = module
     for part in qualname.split("."):
-        target = getattr(target, part, None)
+        try:
+            target = getattr(target, part, None)
+        except Exception:
+            # A module's own __getattr__ may raise anything.
+            return None
         if target is None:
             return None
     return target
@@ -287,13 +309,16 @@ class _ModuleWatch:
 
     def refresh(self, namespace: dict[str, Any]) -> dict[str, Any]:
         """Drop each user module whose file changed or went, with its
-        submodules, and point the names bound to it at the new code.
+        submodules, import each again, and point the names bound to it at the
+        new code.
 
-        A name bound to a dropped module is bound to it imported again; one
-        bound to a function or class of it, to the new module's object of the
-        same name when it has one. A module that cannot be imported again
-        unbinds its names, so no snippet runs on code its file no longer holds.
-        Returns the reply fields that say so.
+        Every dropped module is imported again, parents first, so a package
+        that was not dropped holds its new submodule too. A name bound to a
+        dropped module is bound to it imported again; one bound to a function
+        or class of it, to the new module's object of the same name when it
+        has one. A module that cannot be imported again unbinds its names, so
+        no snippet runs on code its file no longer holds. Returns the reply
+        fields that say so.
         """
         changed = [
             name
@@ -309,20 +334,19 @@ class _ModuleWatch:
         )
         for key in dropped:
             sys.modules.pop(key, None)
-            self._seen.pop(key, None)
+            seen = self._seen.pop(key, None)
+            if seen is not None and key in changed:
+                _forget_bytecode(seen[1])
         importlib.invalidate_caches()
 
         imported: dict[str, ModuleType | BaseException] = {}
+        for name in dropped:
+            try:
+                imported[name] = importlib.import_module(name)
+            except (Exception, SystemExit) as exc:
+                imported[name] = exc
 
-        def again(name: str) -> ModuleType | BaseException:
-            if name not in imported:
-                try:
-                    imported[name] = importlib.import_module(name)
-                except (Exception, SystemExit) as exc:
-                    imported[name] = exc
-            return imported[name]
-
-        unbound: dict[str, list[str]] = {}
+        unbound: dict[str, list[str]] = {name: [] for name in dropped}
         for key, value in list(namespace.items()):
             if key in SNIPPET_NAMES or _is_dunder(key):
                 continue
@@ -332,12 +356,12 @@ class _ModuleWatch:
                 owner, qualname = getattr(value, "__module__", None), value.__qualname__
             else:
                 continue
-            if owner not in dropped:
+            if owner not in imported:
                 continue
-            new = again(owner)
+            new = imported[owner]
             if isinstance(new, BaseException):
                 del namespace[key]
-                unbound.setdefault(owner, []).append(key)
+                unbound[owner].append(key)
             elif qualname is None:
                 namespace[key] = new
             elif (replacement := _resolve(new, qualname)) is not None:

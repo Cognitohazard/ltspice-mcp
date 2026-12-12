@@ -217,7 +217,8 @@ RUN_CODE_OUTPUT_SCHEMA: dict[str, Any] = {
             CUT: NEVER,
             "description": (
                 "Your modules whose files changed on disk and could not be imported again: "
-                "the names bound to them, and to their functions and classes, were unbound."
+                "the names bound to them, and to their functions and classes, were unbound "
+                "(names_unbound)."
             ),
             "items": {
                 "type": "object",
@@ -231,7 +232,7 @@ RUN_CODE_OUTPUT_SCHEMA: dict[str, Any] = {
                         CUT: NEVER,
                     },
                 },
-                "required": ["module", "error", "names_unbound"],
+                "required": ["module", "error"],
             },
         },
         "hint": {"type": ["string", "null"]},
@@ -567,7 +568,7 @@ class CodeWorker:
         for name in self._user_names:
             self._gone.pop(name, None)
         for entry in reply.get("modules_not_reread") or []:
-            for name in entry["names_unbound"]:
+            for name in entry.get("names_unbound", []):
                 self._gone[name] = (
                     f"{name!r} was unbound: module {entry['module']!r} changed on disk and "
                     f"could not be imported again ({entry['error']})."
