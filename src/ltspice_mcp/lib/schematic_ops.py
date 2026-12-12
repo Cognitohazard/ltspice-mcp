@@ -796,12 +796,11 @@ def symbol_info_for(editor: AscEditor, symbol: str) -> SymbolInfo | None:
     return usable_symbol_info(symbols_of(editor).load(symbol))
 
 
-def _unknown_symbol(editor: AscEditor, symbol: str) -> NetlistError:
+def _unknown_symbol(resolver: SymbolResolver, symbol: str) -> NetlistError:
     """The refusal of an op naming ``symbol``, which ``symbol_info_for`` gives
     nothing for: "not found" with the folders searched when no file of the
     name is found, else the file found and why it cannot be used; then the
     remedy."""
-    resolver = symbols_of(editor)
     found = UnresolvedSymbol.of(symbol, resolver.load(symbol), resolver.precedence)
     return NetlistError(f"{found.statement()} {UNRESOLVED_REMEDY}")
 
@@ -3250,7 +3249,7 @@ def _replace_component(editor: AscEditor, op: OpReplaceComponent) -> dict[str, o
         )
     new_info = symbol_info_for(editor, op.symbol)
     if new_info is None:
-        raise _unknown_symbol(editor, op.symbol)
+        raise _unknown_symbol(symbols_of(editor), op.symbol)
     position, rotation = editor.get_component_position(reference)
     x, y = int(position.X), int(position.Y)
     turn = rotation.name if rotation else "R0"
@@ -3437,7 +3436,7 @@ def apply_op_inplace(
     if isinstance(op, OpAddComponent):
         symbol_info = symbol_info_for(editor, op.symbol)
         if symbol_info is None:
-            raise _unknown_symbol(editor, op.symbol)
+            raise _unknown_symbol(symbols_of(editor), op.symbol)
         if (taken := _reference_taken(editor, op.reference)) is not None:
             raise NetlistError(
                 f"Component '{taken}' already exists in {asc_path.name}."
