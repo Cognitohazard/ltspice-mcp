@@ -3500,6 +3500,9 @@
             "type": "array",
             "x-cut": "never"
            },
+           "problem": {
+            "type": "string"
+           },
            "symbol": {
             "type": "string"
            }
@@ -5188,6 +5191,32 @@
           },
           "total_matches": {
            "type": "integer"
+          },
+          "unresolved_symbols": {
+           "items": {
+            "properties": {
+             "detail": {
+              "type": "string"
+             },
+             "parts": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
+             "symbol": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "symbol",
+             "detail"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-cut": "never"
           },
           "values_read_otherwise": {
            "items": {
@@ -7181,6 +7210,9 @@
               },
               "type": "array",
               "x-cut": "never"
+             },
+             "problem": {
+              "type": "string"
              },
              "symbol": {
               "type": "string"
@@ -9534,6 +9566,9 @@
               },
               "type": "array",
               "x-cut": "never"
+             },
+             "problem": {
+              "type": "string"
              },
              "symbol": {
               "type": "string"
@@ -13075,6 +13110,9 @@
               "type": "array",
               "x-cut": "never"
              },
+             "problem": {
+              "type": "string"
+             },
              "symbol": {
               "type": "string"
              }
@@ -15997,14 +16035,50 @@
             "label": {
              "type": "string"
             },
+            "labels": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
             "message": {
              "type": "string"
             },
             "net": {
              "type": "string"
             },
+            "nodes": {
+             "items": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "not_known": {
+             "items": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
             "pin": {
              "type": "string"
+            },
+            "pins": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
             },
             "points": {
              "items": {
@@ -16021,10 +16095,20 @@
              "type": "array",
              "x-cut": "never"
             },
+            "problem": {
+             "type": "string"
+            },
             "ref": {
              "type": "string"
             },
             "refs": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "searched": {
              "items": {
               "type": "string"
              },
@@ -16047,6 +16131,13 @@
               }
              },
              "type": "object"
+            },
+            "unknown_pins": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
             },
             "x": {
              "type": "integer"

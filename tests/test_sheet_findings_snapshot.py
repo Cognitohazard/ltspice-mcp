@@ -201,11 +201,17 @@ def _marked(scene: Scene) -> set[Label]:
 
 
 def _dangling(found: Iterable[Finding]) -> set[Label]:
-    """The labels ``dangling_label`` names among ``found``."""
+    """The labels ``dangling_label`` names among ``found``: one per finding,
+    or every label of one finding gathered beside parts with no usable symbol."""
     return {
-        (*finding.points[0], finding.facts["label"])
+        (x, y, text)
         for finding in found
         if finding.rule == "dangling_label"
+        for (x, y), text in zip(
+            finding.points,
+            finding.facts.get("labels", (finding.facts.get("label"),)),
+            strict=True,
+        )
     }
 
 

@@ -112,12 +112,12 @@ def finding(
     }
 
 
-def _plain(value: Any) -> Any:
+def plain(value: Any) -> Any:
     """``value`` as JSON holds it: a tuple as a list, at any depth."""
     if isinstance(value, tuple | list):
-        return [_plain(item) for item in value]
+        return [plain(item) for item in value]
     if isinstance(value, Mapping):
-        return {key: _plain(item) for key, item in value.items()}
+        return {key: plain(item) for key, item in value.items()}
     return value
 
 
@@ -149,7 +149,7 @@ def sheet_finding(
             "detail": found.detail,
             "refs": list(found.refs),
             "coords": [list(point) for point in found.points],
-            **_plain(found.facts),
+            **plain(found.facts),
         }
     return finding(
         rule_id=found.rule,

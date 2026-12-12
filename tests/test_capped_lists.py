@@ -94,6 +94,15 @@ _ALLOWED: dict[str, str] = {
     "lib/log_pairing.py:shown_name": (
         "cuts one run name, a string and not a list, and its mark says the name's full length"
     ),
+    "lib/sheet.py:parts_named": (
+        "names the first parts of a symbol in a sentence, ending in 'and N more parts'; "
+        "the finding's refs, a run row's symbols and inspect's unresolved_symbols list "
+        "every one"
+    ),
+    "lib/sheet.py:detail": (
+        "says how many parts have no known pins once the sentence names more than it "
+        "lists; the finding's refs and inspect's unresolved_symbols list every one"
+    ),
     "lib/step_values.py:listed": (
         "a refusal's sample of steps, step values or axes, ending in '(N in all)'"
     ),

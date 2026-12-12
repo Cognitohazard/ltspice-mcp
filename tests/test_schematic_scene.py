@@ -590,9 +590,11 @@ class TestMissingSymbol:
         assert sym.resolved_path is None
         # A placeholder box is drawn.
         assert any(isinstance(g, DrawRect) for g in sym.graphics)
-        # And exactly one diagnostic naming the symbol.
-        assert len(scene.diagnostics) == 1
-        assert "ghost" in scene.diagnostics[0]
+        # The symbol is named once, with its part, as unusable, not as a diagnostic.
+        assert scene.diagnostics == []
+        (unresolved,) = scene.unresolved
+        assert (unresolved.symbol, unresolved.references) == ("ghost", ("U9",))
+        assert unresolved.detail.startswith("Symbol 'ghost' of U9 at (100,100) was not found")
 
 
 class TestAscParsing:
@@ -887,14 +889,12 @@ class TestALineTheDrawingDoesNotRead:
         (part,) = scene.symbols
         problem = "has a pin line that does not read ('PIN 32')"
         assert (part.missing, part.problem, part.pins) == (True, problem, [])
-        assert scene.diagnostics == [
-            "symbol 'broken' (instance U1) has a pin line that does not read ('PIN 32'); "
-            "placeholder rendered"
-        ]
+        assert scene.diagnostics == []
         (found,) = findings(sheet_view(scene), ["unresolved_symbol"])
-        assert found.detail == (
-            "Symbol 'broken' of U1 has a pin line that does not read ('PIN 32'): the part "
-            "has no pins and no extent here, so nothing about them is checked"
+        assert found.detail.startswith("Symbol 'broken' of U1 at (96,0), read from ")
+        assert found.detail.endswith(
+            ", has a pin line that does not read ('PIN 32'). U1 has no known pins, so what "
+            "they join is not checked."
         )
         assert found.facts == {"symbol": "broken", "problem": problem}
 

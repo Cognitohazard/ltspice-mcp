@@ -1244,7 +1244,7 @@ class TestTheServerFindsASymbolWhereEitherBuildDoes:
             data = await apply_ops(state, relative, edit)
             assert data["commit_state"] == "committed", data.get("error") or data.get("failures")
         else:
-            with pytest.raises(SymbolResolutionError, match="not found beside the sheet"):
+            with pytest.raises(SymbolResolutionError, match="was not found: searched beside the sheet in "):
                 await apply_ops(state, relative, edit)
         query = {"kind": "symbol", "name": name, "path": str(sheet)}
         if either:

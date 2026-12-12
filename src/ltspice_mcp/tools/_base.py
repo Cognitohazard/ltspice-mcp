@@ -1222,13 +1222,13 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
             },
             "not_known": {
                 "type": "array",
-                "items": {"type": "array", "items": {"type": "string"}},
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                 CUT: NEVER,
                 "description": "floating_pin: each pin whose node is not known, with why.",
             },
             "nodes": {
                 "type": "array",
-                "items": {"type": "array", "items": {"type": "string"}},
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                 CUT: NEVER,
                 "description": "a_device_open_pins: each pin with the node LTspice writes it as.",
             },
