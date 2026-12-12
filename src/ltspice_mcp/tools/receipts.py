@@ -17,7 +17,7 @@ import copy
 import functools
 import json
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, get_args
 
@@ -1299,8 +1299,7 @@ def _measurement_observations(cases: Sequence[ExperimentCase]) -> list[dict[str,
     from what each case kept when its run ended (``log_types.given_no_value``)."""
     by_circuit: dict[str, list[dict[str, Any]]] = {}
     for case in cases:
-        facts = case.measurement_facts
-        if _ran(case) and facts is not None and "coverage" not in facts:
+        for facts in _read_facts((case,)):
             by_circuit.setdefault(case.circuit, []).append(facts)
     observations: list[dict[str, Any]] = []
     for circuit, read in by_circuit.items():
@@ -1309,8 +1308,7 @@ def _measurement_observations(cases: Sequence[ExperimentCase]) -> list[dict[str,
         found = measurements_failed_in_every_run(
             failed,
             requested,
-            # A record written before the server kept it does not say.
-            printed=any(facts.get("printed") is True for facts in read),
+            printed=_printed(read) is True,
             circuit=circuit if len(by_circuit) > 1 else None,
         )
         if found is not None:
@@ -1397,11 +1395,10 @@ class ReceiptSnapshot:
     measures: bool = False
     """Whether a finished job's deck requests a ``.meas``, as the runner kept
     it on its cases (:func:`_requests_measures`)."""
-    measurements_read: bool = False
-    """Whether the ``measurements`` recipe reads the log of at least one of
-    its produced runs (``log_types.measurements_printed``, kept on each case
-    when its run ended): False also where no case's record says, a record
-    written before the server kept it."""
+    measurements_read: bool | None = None
+    """Whether the ``measurements`` recipe reads the log of at least one run
+    of a finished job (:func:`_printed`); None where no case's record says,
+    a record written before the server kept it, or the job has not ended."""
     path_denied_hint: str | None = None
     """The session's sandbox guidance, which a ``path_denied`` failure row
     carries as its hint. Not a job fact: the remedy is the sandbox setting as
@@ -1851,13 +1848,15 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
         )
     ):
         # The recipe answers only where a run's log printed a measurement
-        # (log_types.measurements_printed); where none did, or a record does
-        # not say, the simulator's message on each row is the way on.
-        routes.append(
-            say("measurements_route", job_id=snapshot.job_id)
-            if read
-            else say("measurements_not_printed", job_id=snapshot.job_id)
-        )
+        # (log_types.measurements_printed); where none did, the simulator's
+        # message on each row is the way on. A record written before the
+        # server kept the fact does not say, so neither is said.
+        if read is not None:
+            routes.append(
+                say("measurements_route", job_id=snapshot.job_id)
+                if read
+                else say("measurements_not_printed", job_id=snapshot.job_id)
+            )
     elif (
         read
         and snapshot.measures
@@ -2060,18 +2059,31 @@ def _requests_measures(job: ExperimentJob) -> bool:
     )
 
 
-def _measurements_read(job: ExperimentJob) -> bool:
-    """Whether the log of a produced case of a finished job printed a
-    measurement, as the runner kept it when its run ended
-    (``measurement_facts``' ``printed``). No file is read."""
-    if job.status not in TERMINAL_STATUSES:
-        return False
-    return any(
-        case.status == "produced"
+def _read_facts(cases: Iterable[ExperimentCase]) -> list[dict[str, Any]]:
+    """The measurement facts of each case whose run ended and whose
+    measurements were read, as the runner kept them when the run ended."""
+    return [
+        case.measurement_facts
+        for case in cases
+        if _ran(case)
         and isinstance(case.measurement_facts, dict)
-        and case.measurement_facts.get("printed") is True
-        for case in job.cases
-    )
+        and "coverage" not in case.measurement_facts
+    ]
+
+
+def _printed(read: Iterable[Mapping[str, Any]]) -> bool | None:
+    """Whether the log of at least one of these runs printed a measurement
+    (their ``printed`` facts, ``log_types.measurements_printed``): None where
+    no record says, one written before the server kept it. No file is read."""
+    said = [facts["printed"] for facts in read if "printed" in facts]
+    return any(said) if said else None
+
+
+def _measurements_read(job: ExperimentJob) -> bool | None:
+    """:func:`_printed` over a finished job's runs; None before it ends."""
+    if job.status not in TERMINAL_STATUSES:
+        return None
+    return _printed(_read_facts(job.cases))
 
 
 def render_jobs_receipt_snapshot(

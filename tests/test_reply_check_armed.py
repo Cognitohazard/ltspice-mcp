@@ -155,8 +155,8 @@ def test_a_code_the_table_lacks_is_refused_wherever_a_reply_carries_it():
 
 def test_a_code_whose_text_names_its_way_must_name_it():
     """``job_not_terminal`` says its way in its own text; a record of it that
-    names no call, argument or field is refused, and a code that waits for
-    its remedy is not held to its text."""
+    names no call, no argument of the tool and no field of the reply is
+    refused, and a code that waits for its remedy is not held to its text."""
     with refused_reply(r"'job_not_terminal', whose text should name its way on"):
         check_reply("jobs", {"error": {"code": "job_not_terminal", "message": "Not yet."}})
     check_reply(
@@ -168,9 +168,19 @@ def test_a_code_whose_text_names_its_way_must_name_it():
             }
         },
     )
+    check_reply("jobs", {"error": {"code": "job_not_terminal", "message": "Pass `wait_s`."}})
     check_reply(
-        "jobs", {"error": {"code": "job_not_terminal", "message": "Read `outcome` first."}}
+        "jobs",
+        {
+            "status": "running",
+            "error": {"code": "job_not_terminal", "message": "Read `status` first."},
+        },
     )
+    # A field of another tool's reply is not this reply's way on.
+    with refused_reply(r"'job_not_terminal', whose text should name its way on"):
+        check_reply(
+            "jobs", {"error": {"code": "job_not_terminal", "message": "Read `outcome` first."}}
+        )
     check_reply("jobs", {"error": {"code": "case_not_found", "message": "No such case."}})
 
 

@@ -576,32 +576,38 @@ _TICKED = re.compile(r"`([^`]+)`")
 
 
 @functools.cache
-def _argument_and_field_names() -> frozenset[str]:
-    """Every argument a tool takes and every field a reply holds, by name."""
+@functools.cache
+def _arguments_of(tool: str | None) -> frozenset[str]:
+    """Every argument ``tool`` takes, by name, at any depth of its input."""
     from ltspice_mcp.tools import get_tools
 
+    registered = get_tools()[1].get(tool) if tool is not None else None
+    if registered is None:
+        return frozenset()
+    return frozenset(_keys_named(registered.definition.input_schema, "properties"))
+
+
+def _keys_named(value: typing.Any, under: str | None = None) -> set[str]:
+    """The keys of every mapping in ``value``, or, with ``under``, the keys
+    of every mapping held under that key."""
     names: set[str] = set()
-
-    def walk(schema: typing.Any) -> None:
-        if isinstance(schema, dict):
-            for key, value in schema.items():
-                if key == "properties" and isinstance(value, dict):
-                    names.update(value)
-                walk(value)
-        elif isinstance(schema, list):
-            for item in schema:
-                walk(item)
-
-    for registered in get_tools()[1].values():
-        walk(registered.definition.input_schema)
-        walk(registered.definition.output_schema)
-    return frozenset(names)
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if under is None:
+                names.add(key)
+            elif key == under and isinstance(item, dict):
+                names.update(item)
+            names |= _keys_named(item, under)
+    elif isinstance(value, list):
+        for item in value:
+            names |= _keys_named(item, under)
+    return names
 
 
-def names_a_way(texts: typing.Iterable[str]) -> bool:
-    """Whether a text writes a call its tool takes, or names an argument or a
-    reply field in backticks."""
-    names = _argument_and_field_names()
+def names_a_way(texts: typing.Iterable[str], tool: str | None, reply: typing.Any) -> bool:
+    """Whether a text writes a call its tool takes, or names in backticks an
+    argument of ``tool`` or a field of the same ``reply``."""
+    names = _arguments_of(tool) | _keys_named(reply)
     for text in texts:
         if calls_named(text) and not calls_refused(text):
             return True
@@ -629,11 +635,15 @@ def _hold_codes_to_their_way_on(tool: str | None, reply: typing.Any) -> None:
                 "pointers.WAY_ON does not classify."
             )
         key = code if code in WAY_ON else lint_rule_of(code)
-        if found[0] is Way.OWN_MESSAGE and key not in WAITS_FOR_REMEDY and not names_a_way(texts):
+        if (
+            found[0] is Way.OWN_MESSAGE
+            and key not in WAITS_FOR_REMEDY
+            and not names_a_way(texts, tool, reply)
+        ):
             _violation(
                 f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, whose "
-                "text should name its way on (a call, or an argument or field in "
-                "backticks), and does not."
+                "text should name its way on (a call, or in backticks an argument "
+                "of the tool or a field of the reply), and does not."
             )
 
 

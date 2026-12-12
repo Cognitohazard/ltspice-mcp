@@ -180,11 +180,7 @@ def plan(
     if memory is None:
         return None
     hint = answer.get("hint")
-    held = {
-        _pointer_key(use): use
-        for use in said
-        if isinstance(hint, str) and use.full in hint
-    }
+    held = {_pointer_key(use): use for use in said if isinstance(hint, str) and use.full in hint}
     seen = tuple(dict.fromkeys(_notes(answer, list(held.values()))))
     short = {
         key: before for key in seen if (before := shortened(memory, delivery, key)) is not None
@@ -262,6 +258,8 @@ def apply(answer: dict[str, Any], planned: Plan | None) -> int:
         else:
             answer.pop("hint", None)
     return count
+
+
 def commit(planned: Plan | None, memory: NotesSent | None) -> None:
     """Remember that the reply sent carried each of ``planned``'s notes."""
     if planned is None or memory is None:

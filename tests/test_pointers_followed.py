@@ -64,7 +64,7 @@ assert _SHORT_ROUTE is not None
 
 
 def _tokens(text: str) -> int:
-    """A text's size as the design measures it: characters of its compact
+    """A text's size in tokens, estimated as the characters of its compact
     JSON divided by 4."""
     return len(json.dumps(text, ensure_ascii=False)) // 4
 
@@ -237,8 +237,9 @@ async def test_a_record_written_before_printed_was_kept_names_no_route(
 ):
     """XVII, ``deck/save_omits_meas``: the same job, its runs' records
     without ``printed`` as one written before the server kept it, does not
-    say the recipe reads its logs. The status names no route, and the rows'
-    diagnostics pointer in its place."""
+    say the recipe reads its logs, nor that they printed nothing, which it does
+    not know. The status names no route, and the observation points to the
+    rows' diagnostics."""
     deck = _save_omits_meas("ltspice17", work_dir, monkeypatch)
     receipt = await _run(state_with_sim, deck, "record-before-printed")
     job_id = receipt["job_id"]
@@ -248,7 +249,7 @@ async def test_a_record_written_before_printed_was_kept_names_no_route(
         assert case.measurement_facts.pop("printed") is True
     status = await dispatched(state_with_sim, "jobs", action="status", job_id=job_id)
     assert _route_calls(status["hint"]) == []
-    assert say("measurements_not_printed", job_id=job_id) in status["hint"]
+    assert say("measurements_not_printed", job_id=job_id) not in status.get("hint", "")
     (observation,) = _every_run_failed(status)
     assert observation["detail"].endswith(say("measurements_diagnostics"))
 
@@ -274,10 +275,10 @@ async def test_three_waits_send_the_explanation_once(
         assert first["hint"] == f"{_SHORT_ROUTE} {_EXPLAINED}"
         assert second["hint"] == third["hint"] == _SHORT_ROUTE
         assert _tokens(second["hint"]) == 19
-        assert _tokens(first["hint"]) == 65
+        assert _tokens(first["hint"]) == 64
     else:
         assert first["hint"] == _EXPLAINED
-        assert _tokens(first["hint"]) == 46
+        assert _tokens(first["hint"]) == 45
         assert "hint" not in second and "hint" not in third
 
 
@@ -331,7 +332,7 @@ async def test_the_python_api_gets_every_pointer_in_full(
         assert _EXPLAINED not in reply["hint"]
 
 
-def test_the_python_api_door_is_asked_in_four_places():
+def test_the_python_api_is_asked_about_in_four_places():
     """Whether a call came through the Python API's automatic mode is asked
     at four places; the reply's notes ask it through one helper."""
     import ast
@@ -385,12 +386,32 @@ async def test_the_guide_reminder_is_the_tables_and_is_said_once(state_no_sim: S
     writes reads the guide."""
     pointer = POINTERS["guide_reminder"]
     assert pointer.scope == "session"
-    assert pointer.text() == GUIDE_REMINDER
+    assert (
+        pointer.text()
+        == GUIDE_REMINDER
+        == (
+            "This server has not been asked for the guide since it started. If you have not "
+            'read it, read its core first: inspect(queries=[{"kind": "guide"}]), or api.guide() '
+            "in Python. Its index names the section for this task."
+        )
+    )
     assert _tokens(GUIDE_REMINDER) == 55
     first = await dispatched(state_no_sim, "inspect", queries=[{"kind": "reference"}])
     second = await dispatched(state_no_sim, "inspect", queries=[{"kind": "reference"}])
     assert GUIDE_REMINDER in first["hint"]
     assert GUIDE_REMINDER not in second.get("hint", "")
+
+
+async def test_a_guide_read_inside_run_code_does_not_reach_the_reminder(
+    state_no_sim: SessionState,
+):
+    """``api.guide()`` inside ``run_code`` is not a read the server records:
+    the reply that ran it carries the reminder, and the session still has no
+    guide read."""
+    reply = await dispatched(state_no_sim, "run_code", code="len(api.guide()) > 0")
+    assert reply["result"] == "True"
+    assert GUIDE_REMINDER in reply["hint"]
+    assert not state_no_sim.guide_read
 
 
 # ---------------------------------------------------------------------------
@@ -523,4 +544,5 @@ async def test_an_ngspice_run_that_printed_no_measurement_gets_its_lint_finding_
     assert [(finding["subject"], finding["evidence"]) for finding in carried] == [
         (expected["subject"], expected["evidence"])
     ]
-    assert '"metric": "measurements"' not in receipt.get("hint", "")
+    assert '"metric": "measurements"' not in receipt["hint"]
+    assert say("measurements_not_printed", job_id=receipt["job_id"]) in receipt["hint"]

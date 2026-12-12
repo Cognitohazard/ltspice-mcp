@@ -35,7 +35,7 @@ Follow a receipt with `jobs`, and measure a finished job with `analyze_results`.
 | nested devices, scoped ports, effective parameters | `inspect(queries=[{"kind": "hierarchy", "path": ..., "simulator": ...}])` |
 | find the recipe, op or check for a job, and its fields | `inspect(queries=[{"kind": "reference", "query": "phase margin"}])` |
 | what the user has open in LTspice, and which sheet is in front | `inspect(queries=[{"kind": "open_in_ltspice"}])` |
-| measure a run the user made in LTspice | LTspice wrote its results beside the sheet in front (row above) as `<sheet>.raw`: `analyze_results(sources=[{"path": "<sheet>.raw"}], recipes=[{"key": "meas", "metric": "measurements"}])` |
+| measure a run the user made in LTspice | `inspect(queries=[{"kind": "open_in_ltspice"}])` names the sheet in front; LTspice wrote `<sheet>.raw`: `analyze_results(sources=[{"path": "<sheet>.raw"}], recipes=[{"key": "meas", "metric": "measurements"}])` |
 | keep or drop the user's unsaved LTspice changes, once they choose | `edit_schematic(path=<path>, expected_sha256=<sha256>, ops=[], open_window="save")` or `"discard"` (guide section 'schematics') |
 | LTspice's own reference: shortcuts, menus, the waveform viewer, `.MEAS` | `inspect(queries=[{"kind": "simulator_docs"}])`, then again with `"name"` set to one of them |
 | create or mutate an `.asc` | `edit_schematic(path=…, ops=[…])` |

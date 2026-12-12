@@ -1625,9 +1625,10 @@ where it answers: when the log of at least one run printed a measurement
 the recipe's `key`; where no log printed one, the hint says
 `measurements_not_printed` and that each row's diagnostics give the
 simulator's message. Whether the deck has
-`.meas` cards is read from the facts the job keeps for each run, never from
-the deck file; a job recorded by an earlier release kept them only beside a
-`.meas` that gave no value, so its receipt names the route only then. A
+`.meas` cards, and whether a log printed a measurement, are read from the
+facts the job keeps for each run, never from the deck or the log; a job
+recorded before the server kept `printed` names neither the route nor
+`measurements_not_printed`. A
 pointer in a hint (`lib/pointers.py`) has one of three scopes: a reply's
 pointer is said in every reply that needs it, a job's once per job, and a
 session's (the explanation of notes said before, code `notes_said_before`,
@@ -1642,8 +1643,8 @@ anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
 every note in full (`notes_said_before`); later replies leave that sentence
 out. A note whose text changed is new and
 is sent in full. Which deliveries shorten is one table: `jobs(action="status", job_id=<job_id>)`
-and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt,
-a `resume` and a `verify_circuit` check do. Each note's schema has two branches: the whole entry, with
+and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
+and a `resume` do. Each note's schema has two branches: the whole entry, with
 every field it always carries, and the short one, with `said_before` and
 nothing of its text. A new
 session starts with nothing remembered. The Python API sends every note and

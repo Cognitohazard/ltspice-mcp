@@ -151,6 +151,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "byte_order_mark",
     "cancel_failed",
     "cancel_not_authorized",
+    "cancel_unavailable",
     "card_unreadable",
     "case_cap",
     "case_cap_exceeded",
@@ -163,6 +164,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "commit_failed",
     "compressed_transient",
     "convergence_failed",
+    "copy_failed",
     "dangling_label",
     "dangling_node",
     "dangling_wire_end",
@@ -176,6 +178,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "device_table_request_unknown",
     "diagonal_wire",
     "directive_syntax",
+    "downsampled",
     "dropped_wire",
     "duplicate-param",
     "duplicate_assignment_target",
@@ -208,6 +211,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "invalid_query",
     "invalid_resume_request",
     "job_deadline",
+    "jobs_failed",
     "joined_at_crossing",
     "kill_unconfirmed",
     "kill_unconfirmed_capacity",
@@ -220,6 +224,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "lint_blocked",
     "load_time_exhausted",
     "mark_recipe_warning",
+    "max_points_not_applied",
     "meas-function-ltspice",
     "meas-name-ltspice",
     "meas-ngspice-batch",
@@ -252,6 +257,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "op_failed",
     "open_failed",
     "open_window_differs",
+    "open_windows_unreachable",
     "overlapping_assignment",
     "overlapping_mismatch_rules",
     "parse_error",
@@ -288,6 +294,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "request_gate_busy",
     "results_not_placed",
     "resume_not_authorized",
+    "review_against_plot",
     "revision_conflict",
     "run_not_found",
     "run_timeout",
@@ -309,12 +316,15 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "singular_matrix",
     "source_drift",
     "source_not_found",
+    "source_unavailable",
+    "sources_not_rechecked",
     "sparse_sweep",
     "stacked_directive",
     "staging_collision",
     "step-ngspice",
     "step-without-values-ltspice",
     "step_not_found",
+    "stored_answer_not_kept",
     "subcircuit_nodes_not_saved",
     "subcircuit_value_slot",
     "subckt-defined-twice",
@@ -331,6 +341,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "unknown_document",
     "unknown_heading",
     "unknown_section",
+    "unmet_request",
     "unreadable-card",
     "unresolved_symbol",
     "unsupported_file",
@@ -579,7 +590,7 @@ def test_an_error_hint_entry_is_its_classes_family_hint():
 
 
 def test_the_rules_that_wait_for_their_remedy():
-    assert len(WAITS_FOR_REMEDY) == 212
+    assert len(WAITS_FOR_REMEDY) == 223
     assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
     for code in WAITS_FOR_REMEDY:
         assert WAY_ON[code][0] is Way.OWN_MESSAGE, code

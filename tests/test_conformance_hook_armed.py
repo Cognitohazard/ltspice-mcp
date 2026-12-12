@@ -48,7 +48,9 @@ async def test_hook_rejects_a_schema_violating_emission(
     # registry state through the (patched) format_response. The cast injects
     # the bad value deliberately — the point is that it is NOT a valid str.
     job = make_experiment_job(state_no_sim, job_id="hook_specimen", status="completed")
-    job.failures = [{"case_id": "case-0000", "code": "execution_failed", "message": cast("str", [123])}]
+    job.failures = [
+        {"case_id": "case-0000", "code": "execution_failed", "message": cast("str", [123])}
+    ]
 
     with refused_reply("output_schema"):
         await handle_jobs(

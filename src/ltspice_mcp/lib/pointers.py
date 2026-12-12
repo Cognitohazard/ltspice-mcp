@@ -156,8 +156,8 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "notes_said_before",
             "session",
             lambda **_: (
-                "Standing notes sent in full earlier in this session are sent by their "
-                "code (said_before) or a shorter sentence; "
+                "Standing notes sent in full earlier in this session are sent by "
+                "code (said_before), shortened or left out; "
                 f"{_STATUS_CALL_ANY_JOB} sends every note in full."
             ),
             calls=lambda **_: (_STATUS_CALL_ANY_JOB,),
@@ -311,7 +311,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "build_differs_from_last_job": _ends(_PROVENANCE),
     "cancel_failed": _own("ask for the job's status, then cancel again"),
     "cancel_not_authorized": _own("cancel with the control token the job returned"),
-    "cancel_unavailable": _ends("The job's coordinator is gone, so nothing runs to cancel."),
+    "cancel_unavailable": _own("ask for the job's status, and cancel again if it still runs"),
     "cancelled": _ends("Says the work was cancelled, as asked."),
     "card_unreadable": _own("correct the card the message names"),
     "case_cap": _own("set max_cases to at least 1"),
@@ -331,7 +331,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "control_write_injected": _ends(
         "Says what the server added to the deck so the run writes results."
     ),
-    "copy_failed": _ends("The results stay in the job's folder, which the observation names."),
+    "copy_failed": _own("place the results beside the sheet later, as the observation says"),
     "dangling_request_index_replaced": _ends(
         "Says the server repaired an index entry of its own."
     ),
@@ -345,7 +345,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "device_op_log_precision": _ends(_PROVENANCE),
     "device_op_points_absent": _own("save the device values the recipe reads"),
     "device_table_request_unknown": _own("run an analysis whose log prints the device table"),
-    "downsampled": _ends(_COVERAGE),
+    "downsampled": _own("pass a larger max_points or a narrower window"),
     "duplicate_assignment_target": _own("assign each target in one entry"),
     "duplicate_circuit_id": _own("give each circuit its own id"),
     "duplicate_native_family": _own("give each native family its own id"),
@@ -385,7 +385,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "job_not_found": _hint("JobNotFoundError"),
     "job_not_terminal": _own("wait for the job, then ask again"),
     "job_record_unreadable": _hint("JobRecordUnreadableError"),
-    "jobs_failed": _ends(_SERVER_FAULT),
+    "jobs_failed": _own("send the call again where the error is retryable"),
     "kill_attempt_failed": _ends(
         "Says a stop of the simulator failed; the raw it left is read as written."
     ),
@@ -411,7 +411,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "log_unread": _ends(_COVERAGE),
     "logopinfo_withheld": _ends(_COVERAGE),
     "mark_recipe_warning": _own("sweep with more points per decade"),
-    "max_points_not_applied": _ends(_COVERAGE),
+    "max_points_not_applied": _own("narrow the recipe window to write fewer rows"),
     "meas_batch_abort": _own("correct the .meas that failed to parse"),
     "meas_failed_in_every_run": _pointer("measurements_recipe_reads"),
     "meas_parse_error": _own("correct the .meas the simulator could not parse"),
@@ -451,7 +451,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "open_failed": _own("open the file the message names yourself"),
     "open_window_differs": _own("choose the window's copy or the file's with open_window"),
     "open_windows_unavailable": _own("run the server on Windows to read LTspice's windows"),
-    "open_windows_unreachable": _ends("LTspice did not answer in time; the message says so."),
+    "open_windows_unreachable": _own("ask again once LTspice answers"),
     "order_disagreement": _ends(_DESCRIPTION),
     "other_raw_not_written": _ends(
         "The run wrote no results of that kind; its row lists what it wrote."
@@ -545,7 +545,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "results_not_placed": _own("place the results beside the sheet with place_beside_sheet"),
     "results_placed_beside_sheet": _ends(_PROVENANCE),
     "resume_not_authorized": _own("resume with the job's control token"),
-    "review_against_plot": _ends(_DESCRIPTION),
+    "review_against_plot": _own("review the value against the Bode plot"),
     "revision_conflict": _own("read the file again and pass its expected_sha256"),
     "run_not_finished": _own("wait for the run to finish"),
     "run_not_found": _own("name run 0 of an imported source"),
@@ -573,9 +573,11 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "source_drift": _own("reload the source, then analyze again"),
     "source_modified_after_staging": _ends(_PROVENANCE),
     "source_not_found": _own("pass the path of an existing circuit"),
-    "source_unavailable": _ends(_SERVER_FAULT),
+    "source_unavailable": _own("make the source file readable, or name another"),
     "source_unavailable_after_staging": _ends(_PROVENANCE),
-    "sources_not_rechecked": _ends(_COVERAGE),
+    "sources_not_rechecked": _own(
+        "ask again for those sources, or with a larger analysis_budget_s"
+    ),
     "sparse_sweep": _own("sweep with more points per decade"),
     "staging_collision": _own("give the two sources distinct file names"),
     "startup_policy": _ends(_LINEAGE),
@@ -583,7 +585,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "step_value_unavailable": _ends(_COVERAGE),
     "steps_not_as_recorded": _ends(_COVERAGE),
     "steps_read_for_group_by": _ends(_COVERAGE),
-    "stored_answer_not_kept": _ends(_COVERAGE),
+    "stored_answer_not_kept": _own("ask again with a larger budget or a narrower request"),
     "subcircuit_nodes_not_saved": _own("save the subcircuit nodes the read needs"),
     "submission_committed": _ends(
         "The submission is recorded; the message names what failed after it."
@@ -599,7 +601,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "unknown_document": _own("name one of the listed documents"),
     "unknown_heading": _own("name one of the listed headings, or none"),
     "unknown_section": _own("name one of the listed sections, or none"),
-    "unmet_request": _ends(_COVERAGE),
+    "unmet_request": _own("correct the .meas the observation names"),
     "unpersisted_runs_recovered": _ends(
         "Says the server recorded runs that ended before they were recorded."
     ),
@@ -637,7 +639,9 @@ _LINT_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "lib-without-section-ngspice": _own("name a section of the library"),
     "meas-function-ltspice": _own("use a .meas function LTspice takes"),
     "meas-name-ltspice": _own("rename the .meas to a name LTspice takes"),
-    "meas-ngspice-batch": _own("move the .meas into the top level of the deck"),
+    "meas-ngspice-batch": _own(
+        "measure with analyze_results, or move the .meas into a .control block"
+    ),
     "meas-subckt-node-unsaved-ltspice": _own("save the subcircuit node the .meas reads"),
     "meas-trig-degrees": _own("write the angle in the unit the .meas reads"),
     "meas-unclosed-paren-ltspice": _own("close the parenthesis of the .meas"),
