@@ -10,8 +10,8 @@ snippet the server sends in one namespace around that same live ``Api``, so a
 name one snippet sets is there for the next. The namespace lives as long as
 the worker: a reset or a replaced worker clears it, and each reply lists the
 names it holds (``user_names``) for the server to say which were lost. Before
-each snippet, a module of the user's whose file changed is dropped so it is
-read again (``_ModuleWatch``).
+each snippet, when a module of the user's changed on disk, the user's modules
+are dropped and those the namespace holds are imported again (``_ModuleWatch``).
 
 Protocol: JSON lines. Requests arrive on the worker's original stdin and
 replies leave on its original stdout, but through private duplicates taken at
@@ -47,6 +47,7 @@ import _thread
 import ast
 import contextlib
 import importlib
+import importlib.machinery
 import inspect
 import io
 import json
@@ -58,6 +59,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import IO, Any
@@ -259,8 +261,43 @@ def _resolve(module: ModuleType, qualname: str) -> Any:
     return target
 
 
+@contextlib.contextmanager
+def _interrupts_held() -> Iterator[list[bool]]:
+    """Hold an interrupt (SIGINT, or ``_thread.interrupt_main`` on Windows,
+    which runs the same handler) while the snippet scope is rewritten, so it
+    never stops halfway; ``held[0]`` says whether one came. Inside, a step
+    that may take long takes interrupts again with ``_interruptible``."""
+    held = [False]
+
+    def hold(signum: int, frame: object) -> None:
+        held[0] = True
+
+    previous = signal.signal(signal.SIGINT, hold)
+    try:
+        yield held
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+@contextlib.contextmanager
+def _interruptible() -> Iterator[None]:
+    """Take interrupts as KeyboardInterrupt again inside ``_interrupts_held``."""
+    holding = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, holding)
+
+
+#: Why a module was not imported again when an interrupt came first.
+_INTERRUPTED = (
+    "KeyboardInterrupt: the snippet's time ran out or the call was cancelled while "
+    "the module was imported again"
+)
+
+
 class _ModuleWatch:
-    """The user's modules, and whether their files changed since first seen.
+    """The user's modules, and whether their files changed since read.
 
     A user module is one whose file lies outside the interpreter
     (``sys.prefix``, ``sys.base_prefix``, ``sys.exec_prefix``), its
@@ -276,10 +313,13 @@ class _ModuleWatch:
         roots.append(site.getusersitepackages())
         roots.append(os.path.dirname(ltspice_mcp.__file__ or ""))
         self._roots = sorted({_normalized(r) for r in roots if r})
-        #: Each user module seen: the module, its file, and its file's stamp then.
+        #: Each user module seen: the module, its file, and its file's stamp
+        #: from before the file was read.
         self._seen: dict[str, tuple[ModuleType, str, tuple[int, int] | None]] = {}
         #: Modules judged not the user's, so each is judged once.
         self._skipped: dict[str, ModuleType] = {}
+        #: The stamp of each user file as an import found it, before its loader read it.
+        self._found: dict[str, tuple[str, tuple[int, int] | None]] = {}
 
     def user_file(self, path: str) -> str | None:
         """``path`` normalized, when it is a user module's file; else None."""
@@ -293,8 +333,26 @@ class _ModuleWatch:
                 continue
         return normal
 
+    def install(self) -> None:
+        """Stamp each file an import finds before its loader reads it, so a
+        change made after the read, in the snippet that imported it, is seen.
+        The finder only looks: the import goes on through the finders after it."""
+        sys.meta_path.insert(0, self)  # pyright: ignore[reportArgumentType]
+
+    def find_spec(self, name: str, path: Any = None, target: Any = None) -> None:
+        try:
+            spec = importlib.machinery.PathFinder.find_spec(name, path, target)
+        except Exception:
+            # The import itself reports what the path finder makes of it.
+            return None
+        origin = getattr(spec, "origin", None)
+        if isinstance(origin, str) and (normal := self.user_file(origin)) is not None:
+            self._found[name] = (normal, _stamp(origin))
+        return None
+
     def note(self) -> None:
-        """Record the stamp of each user module not seen before."""
+        """Record each user module not seen before, with its file's stamp from
+        before the import read it when the finder saw it, else from now."""
         for name, module in list(sys.modules.items()):
             if not isinstance(module, ModuleType):
                 continue
@@ -306,79 +364,135 @@ class _ModuleWatch:
             if path is None:
                 self._skipped[name] = module
                 self._seen.pop(name, None)
-            else:
-                self._seen[name] = (module, path, _stamp(path))
+                continue
+            found = self._found.pop(name, None)
+            stamp = found[1] if found is not None and found[0] == path else _stamp(path)
+            self._seen[name] = (module, path, stamp)
 
-    def refresh(self, namespace: dict[str, Any]) -> dict[str, Any]:
-        """Drop each user module whose file changed or went, with its
-        submodules, import each again, and point the names bound to it at the
-        new code.
+    def refresh(self, namespace: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        """When a user module's file changed or went, drop every user module
+        and import again each that a name holds, with the modules under it.
 
-        Every dropped module is imported again, parents first, so a package
-        that was not dropped holds its new submodule too. A name bound to a
-        dropped module is bound to it imported again; one bound to a function
-        or class of it, to the new module's object of the same name when it
-        has one. A module that cannot be imported again unbinds its names, so
-        no snippet runs on code its file no longer holds. Returns the reply
-        fields that say so.
+        Every user module goes, not only the changed one: a module that holds
+        another's function or module object runs the new code only when it is
+        read again too, and no import graph says which do. The names bound to
+        a dropped module, or to its functions and classes, are unbound before
+        the imports and bound to the new objects after, so no snippet runs on
+        code a file no longer holds: a name whose module could not be imported
+        again, or which the new module no longer defines, stays unbound.
+
+        An interrupt (the timeout, a cancellation) ends the imports; the
+        modules not imported are left for the next import of them. Returns the
+        reply fields that say what happened, and whether an interrupt came,
+        in which case the snippet is not run.
         """
-        changed = [
+        changed = {
             name
             for name, (module, path, stamp) in self._seen.items()
             if sys.modules.get(name) is module and _stamp(path) != stamp
-        ]
+        }
         if not changed:
-            return {}
-        dropped = sorted(
-            key
-            for key in list(sys.modules)
-            if any(key == name or key.startswith(name + ".") for name in changed)
-        )
-        for key in dropped:
-            sys.modules.pop(key, None)
-            seen = self._seen.pop(key, None)
-            if seen is not None and key in changed:
-                _forget_bytecode(seen[0])
-        importlib.invalidate_caches()
+            return {}, False
+        with _interrupts_held() as held:
+            watched = {
+                name: seen
+                for name, seen in self._seen.items()
+                if sys.modules.get(name) is seen[0]
+            }
+            for name, (module, _path, _stamp_then) in watched.items():
+                sys.modules.pop(name, None)
+                if name in changed:
+                    _forget_bytecode(module)
+            self._seen.clear()
+            importlib.invalidate_caches()
 
-        imported: dict[str, ModuleType | BaseException] = {}
-        for name in dropped:
-            try:
-                imported[name] = importlib.import_module(name)
-            except (Exception, SystemExit) as exc:
-                imported[name] = exc
+            holders: dict[str, tuple[str, str | None]] = {}
+            for key, value in list(namespace.items()):
+                if key in SNIPPET_NAMES or _is_dunder(key):
+                    continue
+                if isinstance(value, ModuleType):
+                    owner, qualname = value.__name__, None
+                elif inspect.isfunction(value) or inspect.isclass(value):
+                    owner, qualname = getattr(value, "__module__", None), value.__qualname__
+                else:
+                    continue
+                if owner in watched:
+                    holders[key] = (owner, qualname)
+                    del namespace[key]
+            held_modules = {owner for owner, _ in holders.values()}
+            # Parents first; a package that a name holds keeps its submodules.
+            wanted = sorted(
+                name
+                for name in watched
+                if any(name == m or name.startswith(m + ".") for m in held_modules)
+            )
 
-        unbound: dict[str, list[str]] = {name: [] for name in dropped}
-        for key, value in list(namespace.items()):
-            if key in SNIPPET_NAMES or _is_dunder(key):
-                continue
-            if isinstance(value, ModuleType):
-                owner, qualname = value.__name__, None
-            elif inspect.isfunction(value) or inspect.isclass(value):
-                owner, qualname = getattr(value, "__module__", None), value.__qualname__
-            else:
-                continue
-            if owner not in imported:
-                continue
-            new = imported[owner]
-            if isinstance(new, BaseException):
-                del namespace[key]
-                unbound[owner].append(key)
-            elif qualname is None:
-                namespace[key] = new
-            elif (replacement := _resolve(new, qualname)) is not None:
-                namespace[key] = replacement
-        failed = {name for name, new in imported.items() if isinstance(new, BaseException)}
-        # Stamp what was just imported again, before a snippet can change it.
-        self.note()
-        return {
-            "modules_reread": [name for name in dropped if name not in failed],
+            failed: dict[str, str] = {}
+            for name in wanted:
+                if name in failed or name in sys.modules:
+                    continue
+                if held[0]:
+                    failed[name] = _INTERRUPTED
+                    continue
+                try:
+                    with _interruptible():
+                        importlib.import_module(name)
+                except KeyboardInterrupt:
+                    held[0] = True
+                    if name not in sys.modules:
+                        failed[name] = _INTERRUPTED
+                except (Exception, SystemExit) as exc:
+                    error = _one_line(exc)
+                    for culprit in self._culprits(exc, watched):
+                        failed.setdefault(culprit, error)
+                    failed[name] = error
+
+            unbound: dict[str, list[str]] = {}
+            missing: dict[str, list[str]] = {}
+            for key, (owner, qualname) in holders.items():
+                new = sys.modules.get(owner) if owner not in failed else None
+                if new is None:
+                    unbound.setdefault(owner, []).append(key)
+                elif qualname is None:
+                    namespace[key] = new
+                elif (replacement := _resolve(new, qualname)) is not None:
+                    namespace[key] = replacement
+                else:
+                    missing.setdefault(owner, []).append(key)
+            reread = sorted(n for n in watched if n in sys.modules and n not in failed)
+            # Stamp what was imported again before a snippet can change it.
+            self.note()
+        fields = {
+            "modules_reread": [
+                {"module": name, "names_unbound": missing.get(name, [])} for name in reread
+            ],
             "modules_not_reread": [
-                {"module": name, "error": _one_line(error), "names_unbound": unbound[name]}
-                for name, error in imported.items()
-                if isinstance(error, BaseException)
+                {"module": name, "error": failed[name], "names_unbound": unbound.get(name, [])}
+                for name in sorted(failed)
             ],
         }
+        return fields, held[0]
+
+    @staticmethod
+    def _culprits(
+        exc: BaseException, watched: dict[str, tuple[ModuleType, str, Any]]
+    ) -> list[str]:
+        """The dropped modules a failed import names as the cause: the one a
+        ModuleNotFoundError names, the file a SyntaxError is in, and each
+        dropped module's file in the traceback."""
+        files: set[str] = set()
+        if isinstance(exc, SyntaxError) and exc.filename:
+            files.add(_normalized(exc.filename))
+        tb = exc.__traceback__
+        while tb is not None:
+            files.add(_normalized(tb.tb_frame.f_code.co_filename))
+            tb = tb.tb_next
+        named = getattr(exc, "name", None)
+        return [
+            name
+            for name, (_module, path, _stamp_then) in watched.items()
+            if name not in sys.modules and (name == named or path in files)
+        ]
 
 
 def _exit_after_grace() -> None:
@@ -534,6 +648,7 @@ def _serve_loop(
     namespace = _namespace(api)
     starting = dict(namespace)
     modules = _ModuleWatch()
+    modules.install()
     # What the boot imported is judged now, not inside the first snippet's time.
     modules.note()
     pending: dict[str, Any] | None = None
@@ -563,9 +678,13 @@ def _serve_loop(
                 with api._waits_ending_at(_wait_deadline(message.get("timeout_s"))):
                     # A snippet that rebound api or np does not break this one.
                     namespace.update(starting)
-                    reply.update(modules.refresh(namespace))
-                    reply.update(execute(str(message.get("code", "")), namespace))
+                    # What an interrupted snippet imported is stamped here.
                     modules.note()
+                    news, interrupted = modules.refresh(namespace)
+                    reply.update(news)
+                    if not interrupted:
+                        reply.update(execute(str(message.get("code", "")), namespace))
+                        modules.note()
             finally:
                 busy.clear()
             reply.update(_names_report(namespace))

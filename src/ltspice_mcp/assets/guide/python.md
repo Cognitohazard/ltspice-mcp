@@ -27,12 +27,14 @@ you need, such as the crossing or the worst corner, rather than the whole
 table. A name a snippet sets stays for the next snippet until the worker is
 reset or replaced; the reply then lists the names lost (`names_lost`), so
 keep what must outlive that on disk, in a file or in a job you can find again
-by its `request_id`. A module of yours that changed on disk is read again
-before the next snippet (`modules_reread`), and the names bound to it and to
-its functions and classes then hold the new code. An object made earlier, such
-as an instance or a value taken with `from m import X`, keeps its old value,
-so make it or import it again. A changed module that no longer imports
-unbinds those names, and `modules_not_reread` gives its error. A
+by its `request_id`. When a module of yours changes on disk, all your
+modules are read again before the next snippet (`modules_reread`), so their
+module-level state starts again and their import time counts against
+`timeout_s`; the names bound to them and to their functions and classes then
+hold the new code. An object made earlier, such as an instance or a value
+taken with `from m import X`, keeps its old value, so make it or import it
+again. A name whose module no longer imports, or no longer defines it, is
+unbound, and `modules_not_reread` gives the error. A
 snippet is bounded by `timeout_s` (60 s by default, held to the cap the
 `run_code` tool states), and one runs at a time. A blocking wait in it
 (`run_experiments` with `wait=True`, or `api.wait`) ends just before

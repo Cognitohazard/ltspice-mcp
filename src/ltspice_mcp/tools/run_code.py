@@ -203,22 +203,35 @@ RUN_CODE_OUTPUT_SCHEMA: dict[str, Any] = {
         },
         "modules_reread": {
             "type": "array",
-            "items": {"type": "string"},
-            # One entry per module of the user's that changed.
+            # One entry per module of the user's.
             CUT: NEVER,
             "description": (
-                "Your modules whose files changed on disk, read again before this snippet: "
-                "names bound to them and to their functions and classes hold the new code."
+                "Your modules read again before this snippet, because one of them changed "
+                "on disk: names bound to them and to their functions and classes hold the "
+                "new code, except names_unbound, which the new module no longer defines."
             ),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "module": {"type": "string"},
+                    "names_unbound": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        # An entry left out would be a name that fails unexplained.
+                        CUT: NEVER,
+                    },
+                },
+                "required": ["module"],
+            },
         },
         "modules_not_reread": {
             "type": "array",
-            # One entry per module of the user's that changed and failed.
+            # One entry per module of the user's that failed.
             CUT: NEVER,
             "description": (
-                "Your modules whose files changed on disk and could not be imported again: "
-                "the names bound to them, and to their functions and classes, were unbound "
-                "(names_unbound)."
+                "Your modules that could not be imported again, or whose import the "
+                "timeout or a cancellation ended: the names bound to them, and to their "
+                "functions and classes, were unbound (names_unbound)."
             ),
             "items": {
                 "type": "object",
@@ -322,9 +335,14 @@ class CodeWorker:
         self._user_names: list[str] = []
         self._user_name_count = 0
         #: Names a snippet set that are gone, each with what its NameError
-        #: says: lost with a replaced worker, or unbound because its module
-        #: could not be imported again. A name a snippet sets again leaves.
+        #: says: lost with a replaced worker, or unbound because its module was
+        #: not imported again or no longer defines it. A name a snippet sets
+        #: again leaves.
         self._gone: dict[str, str] = {}
+        #: The modules replies said were read again, or not, that no reply the
+        #: caller got has said yet: a cancelled call's are said by the next.
+        self._modules_reread: list[dict[str, Any]] = []
+        self._modules_not_reread: list[dict[str, Any]] = []
         self._drain: asyncio.Task[None] | None = None
         self._windows_job: WindowsJob | None = None
         #: Reaps each worker as it exits and stops what it left in its group
@@ -412,6 +430,8 @@ class CodeWorker:
             return
         names, count = self._user_names, self._user_name_count
         self._user_names, self._user_name_count = [], 0
+        # The worker's modules go with it; worker_restarted says so.
+        self._modules_reread, self._modules_not_reread = [], []
         if reason is not None:
             restarted: dict[str, Any] = {"previous_pid": process.pid, "reason": reason}
             if names:
@@ -562,16 +582,26 @@ class CodeWorker:
 
     def _note_reply(self, reply: dict[str, Any]) -> None:
         """Keep what a reply says of the snippet scope: the names it holds,
-        which leave ``_gone``, and the names a module not read again unbound."""
+        which leave ``_gone``; the names a module read again unbound; and the
+        modules read again, for the next reply the caller gets, which is a
+        later call's when this one was cancelled."""
         self._user_names = list(reply.get("user_names") or [])
         self._user_name_count = int(reply.get("user_name_count") or 0)
         for name in self._user_names:
             self._gone.pop(name, None)
-        for entry in reply.get("modules_not_reread") or []:
+        for entry in reply.get("modules_reread") or []:
+            self._modules_reread.append(entry)
             for name in entry.get("names_unbound", []):
                 self._gone[name] = (
                     f"{name!r} was unbound: module {entry['module']!r} changed on disk and "
-                    f"could not be imported again ({entry['error']})."
+                    "no longer defines it."
+                )
+        for entry in reply.get("modules_not_reread") or []:
+            self._modules_not_reread.append(entry)
+            for name in entry.get("names_unbound", []):
+                self._gone[name] = (
+                    f"{name!r} was unbound: module {entry['module']!r} was not imported "
+                    f"again ({entry['error']}); import it again."
                 )
 
     async def _finish_interrupt(self, seq: int) -> None:
@@ -790,9 +820,8 @@ class CodeWorker:
         if reply["status"] == "interrupted":
             reply["status"] = "timeout"
         fields = {key: reply[key] for key in empty_reply("ok") if key != "status"}
-        for key in ("modules_reread", "modules_not_reread"):
-            if reply.get(key):
-                fields[key] = reply[key]
+        fields["modules_reread"], self._modules_reread = self._modules_reread, []
+        fields["modules_not_reread"], self._modules_not_reread = self._modules_not_reread, []
         result = self._reply(reply["status"], **fields)
         result["hint"] = _hint(result, self._gone)
         return result

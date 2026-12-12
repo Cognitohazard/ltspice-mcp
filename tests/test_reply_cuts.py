@@ -372,10 +372,11 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         "at most 50: the names set last (code_worker.USER_NAMES_CAP)"
     ),
     ("run_code.handle_run_code", "modules_reread"): (
-        "one per module of the user's whose file changed since the last snippet"
+        "one per module of the user's imported again since the last reply"
     ),
+    ("run_code.handle_run_code", "modules_reread[].names_unbound"): _UNBOUNDED,
     ("run_code.handle_run_code", "modules_not_reread"): (
-        "one per module of the user's whose file changed and that failed to import"
+        "one per module of the user's that failed to import again since the last reply"
     ),
     ("run_code.handle_run_code", "modules_not_reread[].names_unbound"): _UNBOUNDED,
     ("analyze.handle_analyze_results", "results.*.warnings"): _UNBOUNDED,

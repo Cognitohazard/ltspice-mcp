@@ -381,11 +381,18 @@ def _write_module(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+async def _fresh(state: SessionState) -> None:
+    """A worker that holds no module of an earlier test: one change reads
+    every module of the user's again."""
+    await run(state, "", reset=True)
+
+
 @ASYNC
 class TestModulesReread:
     async def test_a_module_that_changed_on_disk_is_read_again(
         self, state: SessionState, tmp_path: Path
     ):
+        await _fresh(state)
         lib = tmp_path / "reread_lib.py"
         _write_module(lib, "VALUE = 1\n\ndef f():\n    return 1\n\nclass C:\n    n = 1\n")
         first = await run(
@@ -401,7 +408,7 @@ class TestModulesReread:
         # The module, a function and a class taken from it are the new code; a
         # value taken with from-import keeps the value it had.
         assert second["result"] == "(2, 2, 2, 1)", second
-        assert second["modules_reread"] == ["reread_lib"]
+        assert second["modules_reread"] == [{"module": "reread_lib"}]
         unchanged = await run(state, "reread_lib.f()")
         assert unchanged["result"] == "2"
         assert "modules_reread" not in unchanged
@@ -409,6 +416,7 @@ class TestModulesReread:
     async def test_a_changed_package_is_dropped_with_its_submodules(
         self, state: SessionState, tmp_path: Path
     ):
+        await _fresh(state)
         package = tmp_path / "reread_pkg"
         package.mkdir()
         _write_module(package / "__init__.py", "from . import sub\nTOP = 1\n")
@@ -422,13 +430,14 @@ class TestModulesReread:
         _write_module(package / "__init__.py", "from . import sub\nTOP = 2\n# two\n")
         second = await run(state, "(reread_pkg.TOP, reread_pkg.sub.g())")
         assert second["result"] == "(2, 1)", second
-        assert second["modules_reread"] == ["reread_pkg", "reread_pkg.sub"]
+        assert second["modules_reread"] == [{"module": "reread_pkg"}, {"module": "reread_pkg.sub"}]
 
     async def test_a_changed_submodule_is_read_again_through_its_package(
         self, state: SessionState, tmp_path: Path
     ):
         """``import pkg.sub`` binds the package, not the submodule: the package
         has to hold the new submodule for ``pkg.sub`` to run the new code."""
+        await _fresh(state)
         package = tmp_path / "reread_subpkg"
         package.mkdir()
         _write_module(package / "__init__.py", "")
@@ -442,7 +451,10 @@ class TestModulesReread:
         _write_module(package / "sub.py", "def g():\n    return 2\n# two\n")
         second = await run(state, "reread_subpkg.sub.g()")
         assert second["result"] == "2", second
-        assert second["modules_reread"] == ["reread_subpkg.sub"]
+        assert second["modules_reread"] == [
+            {"module": "reread_subpkg"},
+            {"module": "reread_subpkg.sub"},
+        ]
 
     @pytest.mark.parametrize("reached", ["directly", "through a link"])
     async def test_a_module_changed_within_its_second_to_the_same_size_is_read_again(
@@ -452,6 +464,7 @@ class TestModulesReread:
         its size, so such a change imported as the old code while the reply
         said it was read again. Through a link, the cache sits beside the
         link, not beside the file it points to."""
+        await _fresh(state)
         module = "same_size_lib" if reached == "directly" else "linked_same_size_lib"
         lib = tmp_path / f"{module}.py"
         if reached != "directly":
@@ -475,11 +488,12 @@ class TestModulesReread:
         os.utime(lib, ns=(second + 2_000, second + 2_000))
         reply = await run(state, f"{module}.VALUE")
         assert reply["result"] == "2", reply
-        assert reply["modules_reread"] == [module]
+        assert reply["modules_reread"] == [{"module": module}]
 
     async def test_a_module_shipped_as_bytecode_alone_is_read_again_not_removed(
         self, state: SessionState, tmp_path: Path
     ):
+        await _fresh(state)
         import py_compile
 
         source = tmp_path / "pyc_only_src.py"
@@ -496,12 +510,13 @@ class TestModulesReread:
         py_compile.compile(str(source), cfile=str(compiled), doraise=True)
         reply = await run(state, "pyc_only_lib.VALUE")
         assert reply["result"] == "22", reply
-        assert reply["modules_reread"] == ["pyc_only_lib"]
+        assert reply["modules_reread"] == [{"module": "pyc_only_lib"}]
         assert compiled.exists()
 
-    async def test_a_changed_module_no_name_holds_is_not_said_to_be_read_again_if_it_fails(
+    async def test_a_changed_module_no_name_holds_is_left_to_the_snippets_own_import(
         self, state: SessionState, tmp_path: Path
     ):
+        await _fresh(state)
         lib = tmp_path / "unheld_lib.py"
         _write_module(lib, "VALUE = 1\n")
         first = await run(
@@ -513,10 +528,9 @@ class TestModulesReread:
         _write_module(lib, "VALUE = (\n# no longer imports\n")
         reply = await run(state, "1")
         assert "modules_reread" not in reply
-        [entry] = reply["modules_not_reread"]
-        assert entry["module"] == "unheld_lib"
-        assert entry["error"].startswith("SyntaxError: ")
-        assert "names_unbound" not in entry
+        assert "modules_not_reread" not in reply
+        imported = await run(state, "import unheld_lib")
+        assert imported["error"]["type"] == "SyntaxError"
 
     @pytest.mark.parametrize(
         ("change", "error"),
@@ -528,6 +542,7 @@ class TestModulesReread:
         """No snippet runs against code its file no longer holds: the names
         bound to the module and to its functions are unbound, the reply says
         which and why, and a later use of one says the same."""
+        await _fresh(state)
         module = f"unread_{change}"
         lib = tmp_path / f"{module}.py"
         _write_module(lib, "def g():\n    return 1\n")
@@ -556,10 +571,153 @@ class TestModulesReread:
         imported = await run(state, f"import {module}")
         assert imported["error"]["type"] == error
 
+    async def test_a_name_the_changed_module_no_longer_defines_is_unbound(
+        self, state: SessionState, tmp_path: Path
+    ):
+        await _fresh(state)
+        lib = tmp_path / "shrunk_lib.py"
+        _write_module(lib, "def f():\n    return 1\n\ndef g():\n    return 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "from shrunk_lib import f, g\n(f(), g())",
+        )
+        assert first["result"] == "(1, 1)", first
+        _write_module(lib, "def g():\n    return 2\n")
+        reply = await run(state, "g()")
+        assert reply["result"] == "2", reply
+        assert reply["modules_reread"] == [{"module": "shrunk_lib", "names_unbound": ["f"]}]
+        gone = await run(state, "f()")
+        assert gone["error"]["type"] == "NameError"
+        assert "'shrunk_lib'" in gone["hint"] and "no longer defines" in gone["hint"]
+
+    async def test_a_change_reads_again_the_modules_that_import_the_changed_one(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """A module that holds another module's object, here ``s3a`` holding
+        ``s3b``, runs the new code only when it is read again too."""
+        await _fresh(state)
+        _write_module(tmp_path / "chain_b.py", "VALUE = 1\n")
+        _write_module(
+            tmp_path / "chain_a.py", "import chain_b\n\ndef h():\n    return chain_b.VALUE\n"
+        )
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\nfrom chain_a import h\nh()",
+        )
+        assert first["result"] == "1", first
+        _write_module(tmp_path / "chain_b.py", "VALUE = 2\n# two\n")
+        reply = await run(state, "h()")
+        assert reply["result"] == "2", reply
+        assert reply["modules_reread"] == [{"module": "chain_a"}, {"module": "chain_b"}]
+
+        _write_module(tmp_path / "chain_b.py", "VALUE = (\n")
+        broken = await run(state, "1")
+        assert "modules_reread" not in broken
+        entries = {e["module"]: e for e in broken["modules_not_reread"]}
+        assert sorted(entries) == ["chain_a", "chain_b"], broken
+        assert entries["chain_a"]["names_unbound"] == ["h"]
+        assert "names_unbound" not in entries["chain_b"]
+        assert all(e["error"].startswith("SyntaxError: ") for e in entries.values())
+        unbound = await run(state, "h()")
+        assert unbound["error"]["type"] == "NameError"
+        assert "'chain_a'" in unbound["hint"]
+
+    async def test_a_module_changed_by_the_snippet_that_imported_it_is_read_again(
+        self, state: SessionState, tmp_path: Path
+    ):
+        await _fresh(state)
+        lib = tmp_path / "rewritten_lib.py"
+        _write_module(lib, "VALUE = 1\n")
+        first = await run(
+            state,
+            f"import sys, pathlib\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import rewritten_lib\nseen = rewritten_lib.VALUE\n"
+            f"pathlib.Path({str(lib)!r}).write_text('VALUE = 2\\n# two\\n')\nseen",
+        )
+        assert first["result"] == "1", first
+        reply = await run(state, "rewritten_lib.VALUE")
+        assert reply["result"] == "2", reply
+        assert reply["modules_reread"] == [{"module": "rewritten_lib"}]
+
+    async def test_a_reread_the_timeout_ends_leaves_the_module_to_the_next_import(
+        self, state: SessionState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """No name is left on the old code: the names the module held are
+        unbound until an import of it completes."""
+        await _fresh(state)
+        lib = tmp_path / "slow_reread_lib.py"
+        started, release = tmp_path / "started", tmp_path / "release"
+        _write_module(lib, "VALUE = 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import slow_reread_lib\nslow_reread_lib.VALUE",
+        )
+        assert first["result"] == "1", first
+        _write_module(
+            lib,
+            f"import pathlib, time\npathlib.Path({str(started)!r}).write_text('1')\n"
+            f"while not pathlib.Path({str(release)!r}).exists():\n"
+            "    time.sleep(0.01)\nVALUE = 2\n",
+        )
+        _start_timeout_when_written(monkeypatch, started)
+        # timing: the snippet timeout under test
+        reply = await run(state, "slow_reread_lib.VALUE", timeout_s=1)
+        assert reply["status"] == "timeout", reply
+        assert reply["worker_pid"] == first["worker_pid"]
+        [entry] = reply["modules_not_reread"]
+        assert entry["module"] == "slow_reread_lib"
+        assert entry["error"].startswith("KeyboardInterrupt")
+        assert entry["names_unbound"] == ["slow_reread_lib"]
+
+        unbound = await run(state, "slow_reread_lib.VALUE")
+        assert unbound["error"]["type"] == "NameError"
+        assert "'slow_reread_lib'" in unbound["hint"]
+        release.touch()
+        imported = await run(state, "import slow_reread_lib\nslow_reread_lib.VALUE")
+        assert imported["result"] == "2", imported
+
+    async def test_a_reread_of_a_cancelled_call_is_reported_by_the_next_reply(
+        self, state: SessionState, tmp_path: Path
+    ):
+        await _fresh(state)
+        lib = tmp_path / "cancelled_reread_lib.py"
+        started = tmp_path / "started"
+        _write_module(lib, "VALUE = 1\n")
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import cancelled_reread_lib\ncancelled_reread_lib.VALUE",
+        )
+        assert first["result"] == "1", first
+        _write_module(lib, "VALUE = 2\n# two\n")
+        snippet = (
+            f"import pathlib, time\npathlib.Path({str(started)!r}).write_text('1')\n"
+            "while True:\n    time.sleep(0.01)"
+        )
+        task = asyncio.ensure_future(run(state, snippet))
+        await await_until(written(started, str.strip), what="the snippet to start")
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        async def served() -> dict | None:
+            reply = await run(state, "cancelled_reread_lib.VALUE")
+            return None if reply["status"] == "busy" else reply
+
+        reply = await await_until(
+            served, what="the interrupted worker to be served", interval_s=0.05
+        )
+        assert reply["result"] == "2", reply
+        assert reply["worker_pid"] == first["worker_pid"]
+        assert reply["modules_reread"] == [{"module": "cancelled_reread_lib"}]
+
     @pytest.mark.skipif(POSIX, reason="a path spelled in another case is another path on POSIX")
     async def test_a_module_imported_through_another_spelling_of_its_folder_is_read_again(
         self, state: SessionState, tmp_path: Path
     ):
+        await _fresh(state)
         lib = tmp_path / "spelled_lib.py"
         _write_module(lib, "VALUE = 1\n")
         spelled = str(tmp_path).swapcase()
@@ -571,7 +729,7 @@ class TestModulesReread:
         _write_module(lib, "VALUE = 2\n# two\n")
         second = await run(state, "spelled_lib.VALUE")
         assert second["result"] == "2", second
-        assert second["modules_reread"] == ["spelled_lib"]
+        assert second["modules_reread"] == [{"module": "spelled_lib"}]
 
 
 class TestUserFiles:
