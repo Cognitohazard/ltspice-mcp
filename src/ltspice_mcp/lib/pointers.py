@@ -853,16 +853,16 @@ _VERIFY_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "value_suffix_micro_sign": _own("write the micro suffix as u"),
 }
 
-#: How each code a reply can carry goes on, by family: its way, and the
-#: pointer's code (``POINTER``), what to do (``OWN_MESSAGE``), the error class
-#: whose family hint says it (``ERROR_HINT``) or why nothing is left to do
-#: (``ENDS_NO_PATH``).
 #: Codes no code of this version writes, which a record it reads may still
 #: carry: a job stored by an earlier version replays its failure as it was
 #: written. Each goes on as the code that replaced it does; ``source_not_found``
 #: is ``circuit_not_found`` as jobs recorded before 0.9.0 wrote it. Only shrinks.
 STORED_ONLY_CODES: Final[tuple[str, ...]] = ("source_not_found",)
 
+#: How each code a reply can carry goes on, by family: its way, and the
+#: pointer's code (``POINTER``), what to do (``OWN_MESSAGE``), the error class
+#: whose family hint says it (``ERROR_HINT``) or why nothing is left to do
+#: (``ENDS_NO_PATH``).
 WAY_ON: Final[Mapping[str, tuple[Way, str]]] = {
     **_ERRORS,
     **_LINT_RULES,

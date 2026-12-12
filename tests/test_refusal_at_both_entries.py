@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.api import ApiCallError, ApiValidationError
 from ltspice_mcp.errors import (
@@ -38,7 +39,13 @@ from ltspice_mcp.errors import (
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import experiments, verify
-from tests.conftest import FIXTURES_DIR, LIVENESS_S, SyncApi, dispatch, fake_simulator
+from tests.conftest import (
+    FIXTURES_DIR,
+    LIVENESS_S,
+    SyncApi,
+    dispatch,
+    fake_simulator,
+)
 from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
 from tests.test_unreadable_job_record import held_open
 
@@ -393,6 +400,27 @@ def test_a_fault_inside_an_operation_keeps_the_fault_as_its_cause(
     assert isinstance(raised.value.__cause__, KeyError)
 
 
+def test_a_model_fault_inside_a_result_read_is_an_internal_error_of_the_read(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A model a result read validates inside is no argument of the caller's:
+    its failure is a fault of the server, raised as one, not an argument
+    refusal of an operation that is no tool."""
+    from ltspice_mcp.api import _methods
+
+    class _Reply(BaseModel):
+        status: str
+
+    async def faulting(**_kwargs: Any) -> Any:
+        _Reply.model_validate({})
+
+    monkeypatch.setattr(_methods, "load_raw_result", faulting)
+    with pytest.raises(ApiCallError, match=r"^Internal error in load_raw: ") as raised:
+        SyncApi(state_no_sim).load_raw(path=str(work_dir / "x.raw"))
+    assert raised.value.code == "internal_error"
+    assert isinstance(raised.value.__cause__, ValidationError)
+
+
 def test_a_failed_transaction_is_a_refusal_that_writes_nothing(
     asc_state: SessionState, work_dir: Path
 ) -> None:
@@ -531,6 +559,7 @@ def _collection_fails(
         "control_token": "collector-token",
         "status": "queued",
         "outcome": "in_progress",
+        "hint": "Poll the job with jobs(action='status').",
     }
 
     async def handler(_args: Any, _state: Any) -> types.CallToolResult:
@@ -546,10 +575,14 @@ def _collection_fails(
 
 @pytest.mark.reply_stand_in("the run_experiments handler, with a bare receipt")
 @pytest.mark.parametrize(
-    ("cause", "code"),
+    ("cause", "code", "hint"),
     [
-        (RuntimeError("snapshot failed"), "internal_error"),
-        (JobNotFoundError("Job not found: exp-collector-failed"), "job_not_found"),
+        (RuntimeError("snapshot failed"), "internal_error", None),
+        (
+            JobNotFoundError("Job not found: exp-collector-failed"),
+            "job_not_found",
+            ERROR_HINTS[JobNotFoundError],
+        ),
     ],
 )
 def test_a_collection_that_fails_after_submission_is_coded_by_its_cause(
@@ -557,7 +590,10 @@ def test_a_collection_that_fails_after_submission_is_coded_by_its_cause(
     monkeypatch: pytest.MonkeyPatch,
     cause: BaseException,
     code: str,
+    hint: str | None,
 ) -> None:
+    """The failure's code and recovery step, not the receipt's hint, which
+    tells how to follow a job that was submitted."""
     with (
         _collection_fails(monkeypatch, cause) as receipt,
         pytest.raises(
@@ -567,6 +603,7 @@ def test_a_collection_that_fails_after_submission_is_coded_by_its_cause(
         SyncApi(state_no_sim).run_experiments(wait=False, circuits=[{"path": "dut.cir"}])
     assert raised.value.payload == receipt
     assert raised.value.code == code
+    assert raised.value.hint == hint
     assert raised.value.commit_state == "committed"
     assert raised.value.job_id == receipt["job_id"]
     assert raised.value.control_token == receipt["control_token"]

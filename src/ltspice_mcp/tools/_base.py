@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from ltspice_mcp.config import SIM_EXECUTABLES_KEY as _SIM_EXECUTABLES_KEY
 from ltspice_mcp.config import SIM_SECTION as _SIM_SECTION
 from ltspice_mcp.errors import (
+    ENVELOPED_OPERATIONS,
     InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
@@ -35,6 +36,7 @@ from ltspice_mcp.lib import (
     said_once,
 )
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
+from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
@@ -2321,17 +2323,6 @@ async def notice_circuit(request: BaseModel, state: SessionState) -> None:
     state.background.spawn(state.note_recent_circuit(resolved))
 
 
-#: The operations that share the response envelope. A reply of one of them is
-#: a refusal exactly when it carries a call-level error code
-#: (``errors.reply_error_code``): ``isError`` at the tool call, a raised
-#: ``ApiCallError`` in the Python API (``api._methods._CataloguedMethod``).
-#: ``run_code`` and ``plot_waveform`` are not in the rule: a snippet's failure
-#: is ``run_code``'s answer, and ``plot_waveform`` raises its refusals.
-ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
-    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
-)
-
-
 def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallToolResult:
     """``result`` with ``is_error`` set exactly when its reply carries a
     call-level error code, for a tool of :data:`ENVELOPED_OPERATIONS`; any
@@ -2712,16 +2703,19 @@ def sandboxed(user_path: str, state: SessionState) -> Path | None:
 def resolve_reference(reference: str, state: SessionState) -> str | Path:
     """A ``CompareSpec.reference`` is literal netlist text when it spans lines,
     else a path. A path the sandbox refuses is refused with the text
-    alternative named, which reaches the same comparison from anywhere."""
+    alternative named, which reaches the same comparison from anywhere; a path
+    that names no file is :class:`~ltspice_mcp.errors.CircuitNotFoundError`,
+    as every argument naming a circuit reports it (``lib.circuit_file``)."""
     if "\n" in reference:
         return reference
     try:
-        return safe_path(reference, state)
+        path = safe_path(reference, state)
     except PathSecurityError as exc:
         raise PathSecurityError(
             f"{exc} A reference may also be the netlist text itself: pass the "
             "deck's lines (with newlines) as compare.reference instead of a path."
         ) from None
+    return existing_circuit(path, reference, state.relative_base(), "`compare.reference`")
 
 
 # ---------------------------------------------------------------------------

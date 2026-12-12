@@ -721,19 +721,26 @@ def argument_hint(tool: str | None) -> str | None:
     return None if tool is None else ARGUMENT_HINT.format(tool=tool)
 
 
-def invalid_arguments(operation: str, detail: str, *, tool: str | None = None) -> dict[str, Any]:
-    """The refusal of the arguments of ``operation``, ``detail`` saying which
-    and why: ``{error, code, hint?}``, the hint the reference lookup of
-    ``tool``, the tool that answers the operation (``operation`` itself when
-    not given)."""
-    hint = argument_hint(tool or operation)
-    reply: dict[str, Any] = {
+def invalid_arguments(operation: str, detail: str) -> dict[str, Any]:
+    """The refusal of the arguments of the tool ``operation``, ``detail``
+    saying which and why: ``{error, code, hint}``, the hint the tool's
+    reference lookup."""
+    return {
         "error": f"Invalid arguments for {operation}: {detail}",
         "code": "invalid_arguments",
+        "hint": ARGUMENT_HINT.format(tool=operation),
     }
-    if hint is not None:
-        reply["hint"] = hint
-    return reply
+
+
+#: The operations that share the response envelope. A reply of one of them is
+#: a refusal exactly when it carries a call-level error code
+#: (``errors.reply_error_code``): ``isError`` at the tool call, a raised
+#: ``ApiCallError`` in the Python API (``api._methods._CataloguedMethod``).
+#: ``run_code`` and ``plot_waveform`` are not in the rule: a snippet's failure
+#: is ``run_code``'s answer, and ``plot_waveform`` raises its refusals.
+ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
+    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
+)
 
 
 def refusal(

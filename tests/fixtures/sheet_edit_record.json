@@ -3997,6 +3997,15 @@
   ],
   "varies": true
  },
+ "bfd1bdd39abb3212": {
+  "answer": {
+   "message": "Circuit file not found: WORK/gone.cir, the relative path 'gone.cir' taken from WORK. Correct `compare.reference`.",
+   "raised": "CircuitNotFoundError"
+  },
+  "tests": [
+   "tests/test_missing_circuit_code.py::test_a_missing_circuit_is_circuit_not_found_wherever_a_circuit_is_read[edit_schematic compare.reference-gone.cir]"
+  ]
+ },
  "bfe93c691e417f2f": {
   "answer": {
    "reply": "1ee39a1256fa8eab",
@@ -4422,6 +4431,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice26]"
+  ]
+ },
+ "d6019e2c67d47ff1": {
+  "answer": {
+   "message": "Circuit file not found: WORK/gone.asc, the relative path 'gone.asc' taken from WORK. Correct `compare.reference`.",
+   "raised": "CircuitNotFoundError"
+  },
+  "tests": [
+   "tests/test_missing_circuit_code.py::test_a_missing_circuit_is_circuit_not_found_wherever_a_circuit_is_read[edit_schematic compare.reference-gone.asc]"
   ]
  },
  "d665f419343930ef": {

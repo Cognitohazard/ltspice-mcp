@@ -508,14 +508,19 @@ folder the server was started in when it is relative); the server's
   exception is a fault of the server: `ApiInternalError`, code
   `internal_error`, with the message a tool call gives
   (`Internal error in <operation>: <type>: <message>`) and the fault as its
-  `__cause__`.
+  `__cause__`. A refusal an operation states in its reply (an enveloped
+  `error`, such as a `verify_circuit` path it could not read) has no
+  `__cause__`: the payload is the whole of it.
 - `ApiCallError` has the attributes `code`, `hint`, `payload`, `suggestions`,
   `commit_state`, `job_id` and `control_token`. When the error comes after a
   job was submitted or a schematic edit was written, the payload still
   contains what identifies the result, such as the receipt's `job_id` and
   `control_token`.
 - A failed `edit_schematic` transaction (`op_failed`, `revision_conflict`,
-  `expected_sha256_required`) is a refusal. Per-item failures, a dry run with
+  `expected_sha256_required`, `commit_failed`, `window_not_discarded`,
+  `window_not_chosen`, `window_not_saved`, `open_window_differs`, and
+  `post_commit_failed`, whose edit was written: `commit_state` is `committed`
+  and the payload holds the new `sha256`) is a refusal. Per-item failures, a dry run with
   a failing op, a `verify_circuit` whose checks did not run, and
   `outcome="partial"|"failed"` envelopes without an `error`, are **returned
   data** and raise no exception, as on the MCP interface.

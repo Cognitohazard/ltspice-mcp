@@ -245,8 +245,11 @@ call-level `error` code is a refusal, and only it: MCP's `isError` is set
 exactly then, and the Python API raises `ApiCallError` with the same code,
 hint and message. A per-item failure sets `outcome: "partial"`, and a failed
 `edit_schematic` transaction (`op_failed`, `revision_conflict`,
-`expected_sha256_required`) is a refusal. A `verify_circuit` refusal is a
-`path` it could not read: `path_denied`, `circuit_not_found` or
+`expected_sha256_required`, `commit_failed`, `window_not_discarded`,
+`window_not_chosen`, `window_not_saved`, `open_window_differs`, and
+`post_commit_failed`, whose edit was written and whose `commit_state` is
+`committed`) is a refusal. A `verify_circuit` refusal is a `path` or
+`compare.reference` it could not read: `path_denied`, `circuit_not_found` or
 `unsupported_file`, with `stage: "read"` and `commit_state: "not_started"`.
 
 **Unknown tool names.** A call to a tool the server does not have fails before
@@ -296,7 +299,7 @@ Codes by kind of failure:
 |-|-|
 | `path_denied` | a sandbox (`allowed_paths`) is set and the path resolves outside it, or the path cannot be resolved; a `hint` describes the change to make (for a sandbox, the config file and key that widen it), returned as an item's `error.hint`, a finding's `evidence.hint`, a failure or coverage row's `hint`, or the envelope's `hint` for a call-level refusal |
 | `invalid_arguments` | the call's arguments failed validation before the tool ran |
-| `circuit_not_found` | no file is at a circuit path the call names to read (`run_experiments` `circuits[].path`, `verify_circuit` `path` and `compare.reference`, `inspect`'s `components`, `net`, `hierarchy` and `open_in_ltspice` `path`); the message names the path looked at, the folder a relative path was taken from, and the argument to correct. Written as `source_not_found` before 0.9.0, which a job recorded then still replays |
+| `circuit_not_found` | no file is at a circuit path the call names to read (`run_experiments` `circuits[].path`, `verify_circuit` `path` and `compare.reference`, `edit_schematic` `compare.reference`, `inspect`'s `components`, `net`, `hierarchy` and `open_in_ltspice` `path`); the message names the path looked at, the folder a relative path was taken from, and the argument to correct. Written as `source_not_found` before 0.9.0, which a job recorded then still replays |
 | `netlist_invalid` | the netlist, or a component reference in it, could not be read |
 | `card_unreadable` | a card the call needs cannot be split into its parts (a quote, brace or parenthesis left open, or a closer with nothing open); the message names the file, the line, the card as written, what is wrong and the fix, whichever tool met it |
 | `symbol_unresolved` | the schematic opened, but a symbol it places cannot be used (no file of its name was found, the file found does not read, or the name could mean more than one file), or a hierarchical block's own sheet or a symbol that sheet places was not found. For the sheet's own symbols the message names each one with its parts and their places, the folders searched or the file and what is wrong with it, then the remedy; `add_component` and `replace_component` refuse a symbol the same way |

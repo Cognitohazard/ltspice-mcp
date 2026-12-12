@@ -501,7 +501,6 @@ _STAGE_FAILURE_SCHEMA: dict[str, Any] = {
         "error": {"type": "string"},
         "where": {"type": ["string", "null"]},
         "remedy": {"type": ["string", "null"]},
-        "code": {"type": "string"},
     },
     "required": ["stage", "error"],
 }
@@ -1066,31 +1065,10 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
 
 
 def _failure(
-    stage: str,
-    error: str,
-    *,
-    where: str | None = None,
-    remedy: str | None = None,
-    code: str | None = None,
+    stage: str, error: str, *, where: str | None = None, remedy: str | None = None
 ) -> dict[str, Any]:
-    """One requested stage that did not produce its result; ``code`` is the
-    failure's code where it has one of the shared table."""
-    return {"stage": stage, "error": error, "where": where, "remedy": remedy, "code": code}
-
-
-async def _missing_reference(
-    reference: Path, given: str, state: SessionState
-) -> dict[str, Any] | None:
-    """The failure row of a ``compare.reference`` path that names no file,
-    else ``None``: ``circuit_not_found``, as every argument that names a
-    circuit reports one that is not there (``lib.circuit_file``)."""
-    try:
-        await asyncio.to_thread(
-            existing_circuit, reference, given, state.relative_base(), "`compare.reference`"
-        )
-    except CircuitNotFoundError as exc:
-        return _failure("compare", str(exc), where=str(reference), code=exc.code)
-    return None
+    """One requested stage that did not produce its result."""
+    return {"stage": stage, "error": error, "where": where, "remedy": remedy}
 
 
 # ---------------------------------------------------------------------------
@@ -2789,6 +2767,8 @@ async def evaluate_verify_circuit(
             )
         ]
         return _error_evaluation(data, exc, state)
+    except CircuitNotFoundError as exc:
+        return _error_evaluation(data, exc, state)
 
     data["path"] = str(path)
     try:
@@ -3022,35 +3002,27 @@ async def evaluate_verify_circuit(
                 # recorded build reads otherwise (stored_values).
                 cand_input: Path | StoredDeck = stored if stored is not None else candidate
                 compared: CompareResult
-                missing = (
-                    await _missing_reference(reference, compare.reference, state)
-                    if isinstance(reference, Path)
-                    else None
-                )
-                if missing is not None:
-                    compared = None, [], missing, []
-                else:
-                    async with reference_netlist(reference, state) as ref_netlist:
-                        observations.extend(ref_netlist.observations)
-                        if ref_netlist.source is None:
-                            failure = _failure(
-                                "compare",
-                                ref_netlist.error,
-                                where=str(ref_source),
-                                remedy=ref_netlist.remedy,
-                            )
-                            compared = None, [], failure, []
-                        else:
-                            compared = await asyncio.to_thread(
-                                compare_netlists,
-                                compare,
-                                ref_netlist.source,
-                                cand_input,
-                                ref_source,
-                                path,
-                                state,
-                                ref_base_dir=ref_netlist.base_dir,
-                            )
+                async with reference_netlist(reference, state) as ref_netlist:
+                    observations.extend(ref_netlist.observations)
+                    if ref_netlist.source is None:
+                        failure = _failure(
+                            "compare",
+                            ref_netlist.error,
+                            where=str(ref_source),
+                            remedy=ref_netlist.remedy,
+                        )
+                        compared = None, [], failure, []
+                    else:
+                        compared = await asyncio.to_thread(
+                            compare_netlists,
+                            compare,
+                            ref_netlist.source,
+                            cand_input,
+                            ref_source,
+                            path,
+                            state,
+                            ref_base_dir=ref_netlist.base_dir,
+                        )
                 comparison, cmp_findings, cmp_failure, cmp_warnings = compared
                 findings.extend(cmp_findings)
                 warnings.extend(cmp_warnings)
@@ -3242,7 +3214,7 @@ def _checked_files(
         return circuit, None
     try:
         return circuit, resolve_reference(args.compare.reference, state)
-    except PathSecurityError:
+    except (PathSecurityError, CircuitNotFoundError):
         return circuit, None
 
 

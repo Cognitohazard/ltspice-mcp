@@ -40,6 +40,7 @@ from ltspice_mcp.api._primitives import (
     measurements_of,
 )
 from ltspice_mcp.errors import (
+    ENVELOPED_OPERATIONS,
     LTSpiceMCPError,
     invalid_arguments,
     refusal,
@@ -446,17 +447,20 @@ def _collector_error(
     ``_marshal`` made of it."""
     cause = exc
     if isinstance(exc, ApiCallError):
-        code = exc.code
+        code, message, hint = exc.code, str(exc), exc.hint
         if isinstance(exc.__cause__, Exception):
             cause = exc.__cause__
     else:
-        code = refusal(
+        refused = refusal(
             exc, operation="run_experiments", sandbox_guidance=state.sandbox_guidance, served=None
-        )["code"]
+        )
+        code, message, hint = refused["code"], refused["error"], refused.get("hint")
     error = ApiCallError(
-        f"Result collection failed after durable submission: {cause}",
+        f"Result collection failed after durable submission: {message}",
         payload=receipt,
         code=code,
+        # The failure's own step, or none: not the receipt's hint.
+        hint=hint or "",
         commit_state="committed",
     )
     error.__cause__ = cause
@@ -908,9 +912,11 @@ class ApiMethodsMixin(ABC):
             )
         except ApiError:
             raise
-        except ValidationError as exc:
-            raise _validation_error(operation, exc, self._state) from exc
         except Exception as exc:
+            # A model that a tool validates inside is that tool's argument
+            # fault; any other operation's is a fault of the server.
+            if isinstance(exc, ValidationError) and operation in ENVELOPED_OPERATIONS:
+                raise _validation_error(operation, exc, self._state) from exc
             raise ApiCallError.from_reply(
                 refusal(
                     exc,

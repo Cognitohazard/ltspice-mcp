@@ -2,7 +2,8 @@
 
 Every argument of every operation that names a circuit file to read asks
 :func:`existing_circuit`: ``run_experiments`` ``circuits[].path``,
-``verify_circuit`` ``path`` and ``compare.reference``, and the ``path`` of
+``verify_circuit`` ``path``, the ``compare.reference`` of ``verify_circuit``
+and ``edit_schematic`` (``tools._base.resolve_reference``), and the ``path`` of
 ``inspect``'s ``components``, ``net``, ``hierarchy`` and ``open_in_ltspice``
 queries. A file that is not there is one failure wherever it is met,
 ``circuit_not_found`` (``errors.CircuitNotFoundError``), whose message names

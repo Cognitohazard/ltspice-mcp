@@ -20,8 +20,8 @@ from types import ModuleType
 import jsonschema
 import pytest
 
-from ltspice_mcp.errors import reply_error_code
-from ltspice_mcp.tools._base import ENVELOPED_OPERATIONS, VALIDATION_WARNING_KINDS
+from ltspice_mcp.errors import ENVELOPED_OPERATIONS, reply_error_code
+from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
 from tests.call_check import calls_named, calls_refused
 
 # ---------------------------------------------------------------------------

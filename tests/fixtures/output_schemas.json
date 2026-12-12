@@ -18170,9 +18170,6 @@
    "failures": {
     "items": {
      "properties": {
-      "code": {
-       "type": "string"
-      },
       "error": {
        "type": "string"
       },

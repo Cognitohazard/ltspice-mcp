@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ltspice_mcp.api._exceptions import ApiCallError, ApiInternalError, ApiValidationError
+from ltspice_mcp.errors import reply_error_code
 from ltspice_mcp.lib import atomic_write_json
 from ltspice_mcp.lib.experiment_runner import REQUEST_GATE_TIMEOUT_S
 from ltspice_mcp.lib.proc_kill import child_start_marker, kill_process_group
@@ -344,8 +345,8 @@ def submit(
         message = error.get("message") if isinstance(error, Mapping) else None
         code = error.get("code") if isinstance(error, Mapping) else None
         payload = error.get("payload") if isinstance(error, Mapping) else None
-        if isinstance(payload, Mapping):
-            raise ApiCallError(str(message or "The detached operation failed"), payload=payload)
+        if isinstance(payload, Mapping) and reply_error_code(payload) is not None:
+            raise ApiCallError.from_reply(payload)
         raise _failure(
             request_id,
             str(code or "detached_submission_failed"),

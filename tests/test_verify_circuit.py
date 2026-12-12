@@ -1618,41 +1618,55 @@ async def test_structural_comparison_declares_every_key_it_emits(state_no_sim, w
 # ---------------------------------------------------------------------------
 
 
-async def test_a_missing_reference_is_a_compare_failure_not_an_empty_diff(state_no_sim, work_dir):
-    """A reference that names no file is refused as every circuit argument
-    refuses one, ``circuit_not_found``, in a compare failure row. It is not
-    diffed as an empty deck, which would read this circuit's whole component
-    set as newly added, so no delta and no parse warning are reported."""
+def _unreadable(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A reference file that is there but that the system refuses to read, as
+    a file without read permission or one another program holds locked is."""
+    unreadable = _write(work_dir, "unreadable.cir", _BASE)
+    read_bytes = Path.read_bytes
+
+    def refuse(path: Path) -> bytes:
+        if path == unreadable:
+            raise PermissionError(13, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    return unreadable
+
+
+async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir, monkeypatch):
+    """A deck that could not be parsed is diffed as empty, so everything on the
+    other side reads as added/removed. That caveat must reach the declared
+    top-level channel — inside ``comparison`` it was invisible to the schema, and
+    a structured-only client would have read the bogus delta as fact."""
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = work_dir / "never_written.cir"
+    missing = _unreadable(work_dir, monkeypatch)
     data = await _run(
         state_no_sim, path=str(deck), reference=str(missing), compare_mode="structural_diff"
     )
-    assert "comparison" not in data
-    assert "warnings" not in data
-    [failure] = data["failures"]
-    assert failure["stage"] == "compare"
-    assert failure["code"] == "circuit_not_found"
-    assert failure["where"] == str(missing)
-    assert failure["error"] == (f"Circuit file not found: {missing}. Correct `compare.reference`.")
+    assert "warnings" not in data["comparison"], "parse warnings must not ride inside comparison"
+    assert any("could not be parsed" in w for w in data["warnings"])
+    assert any("unreadable.cir" in w for w in data["warnings"])
+    # The delta is the bogus one the warning is about — the unparseable reference
+    # read as empty, so this circuit's whole component set looks newly added.
+    assert set(data["comparison"]["components_added"]) == {"V1", "R1", "R2"}
     # Presentation mirrors it: without this the hint reads "No problems found".
-    assert data["hint"] == f"compare failed: {failure['error']}"
+    assert "could not be parsed" in data["hint"]
 
 
-async def test_a_missing_reference_reaches_no_verdict(state_no_sim, work_dir):
-    """Nothing was compared, so there is no verdict, and the outcome stays
-    off 'complete'."""
+async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir, monkeypatch):
+    """A delta measured against a deck nothing could read is not evidence of a
+    difference any more than of a match — the side it was measured against was
+    fabricated. So the verdict is null, and the outcome stays off 'complete'."""
     deck = _write(work_dir, "cand.cir", _BASE)
     data = await _run(
         state_no_sim,
         path=str(deck),
-        reference=str(work_dir / "never_written.cir"),
+        reference=str(_unreadable(work_dir, monkeypatch)),
         compare_mode="structural_diff",
     )
-    assert "comparison" not in data
-    assert "compare" not in data["checks_run"]
+    assert data["comparison"]["equivalent"] is None
     assert data["outcome"] == "partial"
-    assert "compare failed" in data["hint"]
+    assert "no verdict" in data["hint"]
 
 
 def test_two_unparseable_decks_are_not_equivalent(work_dir):
@@ -1684,28 +1698,32 @@ def test_two_unparseable_decks_are_not_equivalent(work_dir):
     assert vc._outcome(ran, {"compare"}) == "partial"
 
 
-async def test_both_modes_refuse_a_missing_reference_with_one_compare_failure(
-    state_no_sim, work_dir
-):
-    """A reference that names no file is a refused argument, not a deck to
-    compare, so equivalence and structural_diff answer it alike: one compare
-    failure, ``circuit_not_found``, no comparison, and the compare check not
-    run. The reason is in the response rather than inferred from silence."""
+async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir, monkeypatch):
+    """The two modes answer an unreadable reference differently, on purpose, and
+    ``compare.mode``'s description promises exactly this. Equivalence cannot build
+    a comparison at all — isomorphism is undefined without both graphs — so it
+    reports a compare failure and no comparison. structural_diff diffs the missing
+    side as empty, so the delta survives with a null verdict and a warning. Pinned
+    because a documented asymmetry that drifts is worse than an undocumented one.
+    """
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = str(work_dir / "never_written.cir")
+    missing = str(_unreadable(work_dir, monkeypatch))
 
     equiv = await _run(state_no_sim, path=str(deck), reference=missing)
+    assert "comparison" not in equiv
+    assert [f["stage"] for f in equiv["failures"]] == ["compare"]
+    assert "compare" not in equiv["checks_run"]
+
     structural = await _run(
         state_no_sim, path=str(deck), reference=missing, compare_mode="structural_diff"
     )
-    for data in (equiv, structural):
-        assert "comparison" not in data
-        assert [(f["stage"], f["code"]) for f in data["failures"]] == [
-            ("compare", "circuit_not_found")
-        ]
-        assert "compare" not in data["checks_run"]
-        assert "warnings" not in data
-    assert equiv["failures"] == structural["failures"]
+    assert structural["comparison"]["equivalent"] is None
+    assert "failures" not in structural
+    assert structural["warnings"]
+    assert "compare" in structural["checks_run"]
+
+    # What the caller CAN rely on across both modes: not a clean result, and the
+    # reason is somewhere in the response rather than inferred from silence.
     assert equiv["outcome"] == structural["outcome"] == "partial"
 
 

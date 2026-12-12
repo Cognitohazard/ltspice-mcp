@@ -49,7 +49,7 @@ class ApiCallError(ApiError):
         if hint is None and isinstance(said, str) and said:
             # An empty hint, which a receipt always carries, says there is none.
             hint = said
-        self.hint: str | None = hint
+        self.hint: str | None = hint or None
         offered = self.payload.get("suggestions") if suggestions is None else suggestions
         self.suggestions: list[dict[str, Any]] = (
             [dict(item) for item in offered] if isinstance(offered, Sequence) else []
