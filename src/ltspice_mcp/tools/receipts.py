@@ -2129,7 +2129,7 @@ def render_runs_envelope(
         "progress": progress_from_completeness(snapshot.completeness),
         **snapshot.simulator.fields(),
         "dialect": snapshot.dialect,
-        "runs": page,
+        JOBS_LIST_NAMES["runs"]: page,
         "observations": [],
         "warnings": run_warnings,
         "failures": [],
@@ -2170,7 +2170,7 @@ def say_which_rows(
         entry = cut.get(RUN_ROWS)
         if entry is None:
             return
-        reply["runs"]["returned"] = entry.returned
+        reply[JOBS_LIST_NAMES["runs"]]["returned"] = entry.returned
         said = [
             f"Run rows {entry.offset + 1} to {entry.offset + entry.returned} of "
             f"{entry.total} of job {job_id}, read from its record now, while it is "

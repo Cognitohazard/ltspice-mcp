@@ -1130,8 +1130,8 @@ class ApiMethodsMixin(ABC):
         job_id: str,
         wait_s: float | None = None,
         *,
-        timeout_s: float | None = None,
-        timeout: float | None = None,
+        timeout_s: Any = _UNSET,
+        timeout: Any = _UNSET,
     ) -> dict[str, Any]:
         """Wait for a job, returning a complete snapshot on terminality or after
         ``wait_s`` seconds. None waits until the job ends.
@@ -1142,7 +1142,7 @@ class ApiMethodsMixin(ABC):
         """
         self._check_process_and_thread()
         for old, given in (("timeout_s", timeout_s), ("timeout", timeout)):
-            if given is not None:
+            if given is not _UNSET:
                 raise ApiValidationError(
                     f"wait takes no {old!r}: the wait's bound is named wait_s, as in "
                     f"api.wait(job_id, wait_s={given!r})"

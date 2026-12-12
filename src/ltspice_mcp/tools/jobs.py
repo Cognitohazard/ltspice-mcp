@@ -239,9 +239,9 @@ class JobsWaitInput(_AddressedJobsInput):
         default=60.0,
         ge=0.0,
         description=(
-            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s; default 60. Timing out is "
-            "not a failure: the response says timed_out and the job keeps running, so "
-            "wait again."
+            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s; default 60. "
+            "Timing out is not a failure: the response says timed_out and the job keeps "
+            "running, so wait again."
         ),
     )
     wait_for: WaitFor = Field(
@@ -491,7 +491,9 @@ def _value_shape(field: dict[str, Any]) -> list[dict[str, Any]]:
     leaving out null, its default and prose."""
     members = [member for member in field.get("anyOf", [field]) if member != _NULL_SCHEMA]
     prose = ("description", "title", "default")
-    return [{key: value for key, value in member.items() if key not in prose} for member in members]
+    return [
+        {key: value for key, value in member.items() if key not in prose} for member in members
+    ]
 
 
 _JOBS_COMMON_PROPERTIES: dict[str, Any] = {
@@ -686,11 +688,7 @@ def _jobs_page_schema(
     addressed: bool,
 ) -> dict[str, Any]:
     name = JOBS_LIST_NAMES[action]
-    page = (
-        RUNS_PAGE_SCHEMA
-        if action == "runs"
-        else page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
-    )
+    page = page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
     properties = {
         "action": {"const": action, DELIVERY: True},
         **_JOBS_COMMON_PROPERTIES,

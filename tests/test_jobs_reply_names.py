@@ -147,6 +147,7 @@ async def test_a_list_cursor_naming_the_list_at_the_top_is_refused_as_invalid(
     assert entry["ok"] is False
     assert entry["error"]["code"] == "invalid_cursor"
     assert "reply" not in entry
+    assert "send the call that gave the cursor again" in entry["error"]["hint"]
 
 
 @pytest.mark.asyncio
@@ -185,10 +186,10 @@ def test_api_wait_takes_wait_s_and_refuses_the_old_names(state_no_sim: SessionSt
     api = SyncApi(state_no_sim)
     job = make_experiment_job(state_no_sim, job_id="exp-waiting", status="queued")
 
-    with pytest.raises(ApiValidationError, match=r"timeout_s.*wait_s"):
-        api.wait(job.job_id, timeout_s=5)  # timing: data; an argument the call refuses, which nothing waits on
-    with pytest.raises(ApiValidationError, match=r"timeout.*wait_s"):
-        api.wait(job.job_id, timeout=5)  # timing: data; an argument the call refuses, which nothing waits on
+    # timing: data; arguments the call refuses, which nothing waits on
+    for old, given in (("timeout_s", 5), ("timeout", 5), ("timeout_s", None)):
+        with pytest.raises(ApiValidationError, match=rf"wait takes no '{old}': .* named wait_s"):
+            api.wait(job.job_id, **{old: given})
     waited = api.wait(job.job_id, wait_s=0)
     assert waited["timed_out"] is True
     assert waited["status"] == "queued"
