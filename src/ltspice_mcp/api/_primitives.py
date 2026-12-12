@@ -5,14 +5,16 @@ from __future__ import annotations
 import asyncio
 import copy
 import dataclasses
+import functools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
 
-from ltspice_mcp.errors import LTSpiceMCPError, ResultError, state_reading_on
+from ltspice_mcp.api._exceptions import ApiCallError
+from ltspice_mcp.errors import LTSpiceMCPError, ResultError, refusal, state_reading_on
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.ac_analysis import log_interp_at, log_interp_complex_at
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
@@ -36,6 +38,30 @@ from ltspice_mcp.lib.raw_parser import OtherRawKind, get_step_count, real_axis
 from ltspice_mcp.lib.step_values import StepValues, listed_steps, step_values_text, step_with
 from ltspice_mcp.lib.trace_names import names_sheet_parts
 from ltspice_mcp.state import SessionState
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _refusing(operation: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
+    """Raise a read's refusal as an operation's is: an :class:`ApiCallError`
+    built by the one refusal function (``errors.refusal``), its code, message
+    and recovery step those a tool refusing the same read gives, and the
+    server's error its ``__cause__``."""
+
+    def decorate(read: Callable[_P, _R]) -> Callable[_P, _R]:
+        @functools.wraps(read)
+        def refused(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+            try:
+                return read(*args, **kwargs)
+            except LTSpiceMCPError as exc:
+                raise ApiCallError.from_reply(
+                    refusal(exc, operation=operation, sandbox_guidance=None, served=None)
+                ) from exc
+
+        return refused
+
+    return decorate
 
 
 class RawResult:
@@ -76,6 +102,7 @@ class RawResult:
         """Trace names available in this result, including its primary axis."""
         return list(self._signals)
 
+    @_refusing("RawResult.trace")
     def trace(self, name: str, *, step: int = 0) -> np.ndarray:
         """Return one step of ``name`` as a detached array.
 
@@ -108,6 +135,7 @@ class RawResult:
             )
         raise refused
 
+    @_refusing("RawResult.value")
     def value(self, name: str, *, step: int = 0) -> float | complex:
         """The one value of ``name`` in this step, for a plot of one point a
         step, such as an operating point (``.op``, one point for each step of a
@@ -126,6 +154,7 @@ class RawResult:
             )
         return samples.item()
 
+    @_refusing("RawResult.axis")
     def axis(self, *, step: int = 0) -> np.ndarray:
         """Return the selected plot's real sampled coordinates as a detached array."""
         self._validate_step(step)
@@ -141,6 +170,7 @@ class RawResult:
         services.validate_step(self._raw, step)
 
     @property
+    @_refusing("RawResult.step_count")
     def step_count(self) -> int:
         """How many steps the plot holds, 1 for a run that is not stepped:
         counted as the tools count them (``raw_parser.get_step_count``), so
@@ -150,6 +180,7 @@ class RawResult:
         return get_step_count(self._raw)
 
     @property
+    @_refusing("RawResult.steps")
     def steps(self) -> list[dict[str, Any]]:
         """Parameter metadata aligned one-for-one with the result steps,
         refused as :attr:`step_count` is.
@@ -201,6 +232,7 @@ class RawResult:
         """Detached plot inventory, in original artifact order."""
         return [asdict(plot.descriptor) for plot in self._raw.plots]
 
+    @_refusing("RawResult.table")
     def table(self, *, step: int = 0) -> list[dict[str, Any]]:
         """Plain native quantities from a plot with no sampled axis."""
         if self._raw.descriptor.axis is not None:
@@ -258,6 +290,7 @@ class RawResult:
             )
         return found
 
+    @_refusing("RawResult.compare")
     def compare(
         self,
         other: RawResult,
@@ -637,6 +670,7 @@ async def load_device_op_points(
     return device_op_points_of(section, observations, xvii=naming.xvii)
 
 
+@_refusing("measurements")
 def measurements_of(section: Any, observations: tuple[dict[str, Any], ...]) -> LogResult[Any]:
     """The ``measurements`` section as ``Api.measurements`` returns it."""
     if section is None:

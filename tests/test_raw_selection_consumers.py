@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from ltspice_mcp.api import ApiValidationError
+from ltspice_mcp.api import ApiCallError, ApiValidationError
 from ltspice_mcp.api._primitives import RawResult
-from ltspice_mcp.errors import PathSecurityError, ResultError
+from ltspice_mcp.errors import NoAxisError, PathSecurityError
 from ltspice_mcp.lib import result_store, services
 from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw
 from ltspice_mcp.tools import analysis, analyze, experiments, inspect_tools
@@ -326,8 +326,10 @@ def test_native_table_wrapper_detaches_inventory_and_keeps_complex_values():
     result.descriptor["traces"][0]["name"] = "changed"
     assert result.plots[0]["traces"][0]["name"] == "pole(1)"
     assert result.table()[0]["value"] == {"real": -2.0, "imag": 3.0}
-    with pytest.raises(ResultError):
+    with pytest.raises(ApiCallError) as refused:
         result.axis()
+    assert refused.value.code == "no_axis"
+    assert isinstance(refused.value.__cause__, NoAxisError)
 
 
 def test_table_pager_materializes_only_a_slice():

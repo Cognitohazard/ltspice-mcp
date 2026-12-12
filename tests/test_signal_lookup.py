@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -76,7 +77,9 @@ def test_a_name_neither_result_has_is_refused_with_why(state_no_sim: SessionStat
     api = SyncApi(state_no_sim)
     raw = api.load_raw(rec.stage_run(rec.BUILDS[0], "raw/tran", work_dir))
     with pytest.raises(
-        ResultError,
+        ApiCallError,
         match=r"Not a signal of both results: V\(in,nowhere\)\. .*'V\(nowhere\)' is not in",
-    ):
+    ) as refused:
         raw.compare(raw, signals=["V(in,nowhere)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
