@@ -515,8 +515,8 @@ async def test_the_attached_analysis_sends_the_receipts_observation_by_in_receip
             stored["answer"].pop(delivered, None)
         assert stored["answer"]["observations"] == complete["observations"]
         assert "in_receipt" not in json.dumps(stored["answer"])
-        # The id is the id of what is stored, the answer before the cut with
-        # the receipt's observation, not of the reply's in_receipt copy.
+        # The id is computed from what is stored (which, by the checks above,
+        # holds the receipt's observation and no in_receipt entry).
         assert stored["id"] == presenter._answer_id(
             stored["tool"], _stored(result["stored_answer"]["path"])["answer"], stored["snapshot"]
         )
