@@ -35,6 +35,11 @@ not its bytes, so two ways of writing the same records compare equal.
   hold the platform (``windows``, ``wsl`` or ``posix``), so each platform
   compares them only with a recording made on it. A marked call with no
   entry for this platform fails nothing; the run's summary names its test.
+- **A test marked** ``edit_reply_race`` makes edits on one sheet whose order
+  a race decides. Each of its calls is keyed by the sheet as it was at the
+  test's first call on it, and its entry lists every answer the recording
+  saw, any one of which matches; tests with the mark that make the same
+  calls in a fixed order give the recording each answer.
 - **A recording keeps the entries of another platform.** It rewrites the
   entries of its own platform and those of no platform, and keeps another
   platform's byte for byte, since no call it makes has their keys. It drops
@@ -93,6 +98,7 @@ from tests.ltspice_recorder import path_pattern
 RECORD = TESTS / "fixtures" / "sheet_edit_record.json"
 RECORD_ENV = "LTSPICE_MCP_RECORD_SHEET_EDITS"
 PER_PLATFORM = "edit_reply_per_platform"
+RACE = "edit_reply_race"
 _OUTPUT = "sheet_edit_record"
 #: The platform a reply that differs by platform is compared on. Read once, from
 #: the machine: a test that forces WSL detection off (``scripts/nonwsl_plugin.py``)
@@ -132,6 +138,11 @@ _unrecorded_here: set[str] = set()
 _mismatches: list[str] = []
 _test = ""
 _per_platform = False
+_race = False
+#: The marked tests: their keys list each answer they gave.
+_race_tests: set[str] = set()
+#: In a marked test: each sheet as it was at the test's first call on it.
+_first_sheets: dict[Path, bytes | None] = {}
 #: Why the run is not one of the whole suite, as each process saw it.
 _partial: set[str] = set()
 #: Each test's outcome as the run reports it: passed, failed or skipped.
@@ -340,6 +351,11 @@ def _observe(key: str, answer: dict[str, Any]) -> None:
             _platform_keys.add(key)
         return
     recorded = _record.get(key)
+    if recorded is not None and "answers" in recorded:
+        _counts["compared"] += 1
+        if answer not in recorded["answers"]:
+            _mismatches.append(f"call {key}: recorded {recorded['answers']}, answered {answer}")
+        return
     if recorded is None and _per_platform:
         _counts["not recorded on this platform"] += 1
         _unrecorded_here.add(_test)
@@ -364,6 +380,9 @@ async def _recorded_evaluate(args: Any, state: Any, *, present_mcp_views: bool =
         return await _evaluate(args, state, present_mcp_views=present_mcp_views)
     folders = (target.parent, Path(state.working_dir))
     before = target.read_bytes() if target.is_file() else None
+    if _race:
+        # The race decides whether the other call has committed yet.
+        before = _first_sheets.setdefault(target, before)
     key = key_of(
         target,
         before,
@@ -419,6 +438,11 @@ def pytest_configure(config: pytest.Config) -> None:
         "WSL and other Linux, so its calls are compared only with a recording made on "
         "the same one",
     )
+    config.addinivalue_line(
+        "markers",
+        f"{RACE}: the test's edits on one sheet race, so each call is keyed by the sheet "
+        "at the test's first call and may answer any way the record lists",
+    )
     schematic_edit._evaluate_edit_schematic = _recorded_evaluate  # pyright: ignore[reportPrivateUsage]
     if RECORD.is_file():
         _record = json.loads(RECORD.read_text(encoding="utf-8"))
@@ -429,6 +453,7 @@ def _merge(seen: dict[str, Any]) -> None:
         for answer, tests in answers.items():
             _answers.setdefault(key, {}).setdefault(answer, set()).update(tests)
     _platform_keys.update(seen["platform_keys"])
+    _race_tests.update(seen["race_tests"])
     _foreign.update(seen["foreign"])
     _foreign_tests.update(seen["foreign_tests"])
     _made.update(seen["made"])
@@ -453,9 +478,13 @@ def pytest_testnodedown(node: Any, error: Any) -> None:
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Name the test whose calls follow, before its fixtures make any."""
-    global _test, _per_platform
+    global _test, _per_platform, _race
     _test = item.nodeid
     _per_platform = item.get_closest_marker(PER_PLATFORM) is not None
+    _race = item.get_closest_marker(RACE) is not None
+    _first_sheets.clear()
+    if _race:
+        _race_tests.add(_test)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -553,12 +582,17 @@ def _new_record() -> dict[str, Any]:
         and any(_status(test) is not None for test in entry.get("tests", []))
     }
     for key, answers in sorted(_answers.items()):
+        tests = set().union(*answers.values())
         entry: dict[str, Any] = (
-            {"answer": json.loads(next(iter(answers)))} if len(answers) == 1 else {"varies": True}
+            {"answer": json.loads(next(iter(answers)))}
+            if len(answers) == 1
+            else {"answers": [json.loads(answer) for answer in sorted(answers)]}
+            if tests <= _race_tests
+            else {"varies": True}
         )
         if key in _platform_keys:
             entry["platform"] = _PLATFORM
-        entry["tests"] = sorted(set().union(*answers.values()))
+        entry["tests"] = sorted(tests)
         record[key] = entry
     return record
 
@@ -571,6 +605,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
         session.config.workeroutput[_OUTPUT] = {  # pyright: ignore[reportAttributeAccessIssue]
             "answers": {k: {a: sorted(t) for a, t in v.items()} for k, v in _answers.items()},
             "platform_keys": sorted(_platform_keys),
+            "race_tests": sorted(_race_tests),
             "foreign": sorted(_foreign),
             "foreign_tests": sorted(_foreign_tests),
             "made": sorted(_made),

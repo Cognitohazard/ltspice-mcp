@@ -26,7 +26,7 @@ from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ERROR_HINTS, RecipeInvalidError, SimulationError
 from ltspice_mcp.lib import experiment_runner as experiment_runner_mod
-from ltspice_mcp.lib import experiment_store, store, wsl
+from ltspice_mcp.lib import experiment_store, lint_rules, store, wsl
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_staging import resolve_experiment_paths, sha256_file
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
@@ -2410,7 +2410,11 @@ class TestLintModes:
         finding = next(
             item for item in data["lint"][0]["findings"] if item["rule_id"] == "step-ngspice"
         )
-        assert "variations" in finding["evidence"]["reason"]
+        assert "reason" not in finding["evidence"]
+        remedy = lint_rules.RULES_BY_ID["step-ngspice"].remedy
+        assert remedy is not None
+        assert "variations" in remedy
+        assert data["hint"].count(f"step-ngspice: {remedy}") == 1
 
     async def test_block_resolves_models_through_staged_includes(
         self,
@@ -4604,10 +4608,11 @@ async def test_a_meas_in_degrees_is_refused_naming_suppress_and_runs_with_it(
         for f in block["findings"]
         if f["rule_id"] == "meas-trig-degrees"
     ]
-    reason = finding["evidence"]["reason"]
-    assert reason == MEAS_ANGLE_REASON
-    assert 'suppress: ["meas-trig-degrees"]' in reason
-    assert "left at its default" in reason
+    # The rule's text is its remedy, said once in the hint, in no finding.
+    assert "reason" not in finding["evidence"]
+    assert data["hint"].count(f"meas-trig-degrees: {MEAS_ANGLE_REASON}") == 1
+    assert 'suppress: ["meas-trig-degrees"]' in MEAS_ANGLE_REASON
+    assert "left at its default" in MEAS_ANGLE_REASON
 
     data = _assert_schema(
         await handle_run_experiments(

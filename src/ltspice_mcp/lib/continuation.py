@@ -96,6 +96,13 @@ def inspect_call(kind: str, **fields: Any) -> str:
     return mcp_call("inspect", {"queries": [{"kind": kind, **fields}]})
 
 
+def cancel_call(job_id: str | Unfilled, control_token: str | Unfilled) -> str:
+    """The call that cancels a job, as the ``jobs`` tool takes it."""
+    return mcp_call(
+        "jobs", {"action": "cancel", "job_id": job_id, "control_token": control_token}
+    )
+
+
 def python_call(tool: str, arguments: Mapping[str, Any] | Unfilled) -> str:
     """The same call through the Python API, which takes a paging argument
     only with ``raw_page=True``. An argument whose name is a Python keyword

@@ -1013,7 +1013,12 @@ calls are then compared only with a recording made on the same platform
 platform and those of no platform, and keeps another platform's entries byte
 for byte, removing one only when none of the tests it names is collected any
 more. A marked call with no entry for this platform fails nothing; the run's
-summary names its test, so a recording on that platform can add it.
+summary names its test, so a recording on that platform can add it. Mark a
+test whose edits on one sheet race with `@pytest.mark.edit_reply_race`: each
+of its calls is keyed by the sheet as it was at the test's first call on it,
+and its entry lists every answer the recording saw, any one of which matches,
+so marked tests that make the same edits in a fixed order give the recording
+each outcome of the race.
 
 ### The schematic build benchmark
 

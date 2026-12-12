@@ -27,6 +27,15 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_between_labels_of_one_name_stay_as_wiring_joins_them"
   ]
  },
+ "02557c0af6200e91": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "37f792a597d21d7a"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
+  ]
+ },
  "0288ad349ee9895b": {
   "answer": {
    "reply": "d7a56fc64302254b",
@@ -353,6 +362,15 @@
    "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_without_a_mark_is_read_alike_and_written_back_as_it_was"
   ]
  },
+ "1167d846b03eddc7": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "83764c450d485418"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
+  ]
+ },
  "117f44aede9319b5": {
   "answer": {
    "message": "Cannot open WORK/bus.asc: line 5 is empty, which the schematic editor does not read, so the sheet cannot be opened for reading or editing here.",
@@ -566,7 +584,6 @@
  },
  "1aa890dbd3ef0f30": {
   "tests": [
-   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
    "tests/test_parallel_sessions.py::TestCircuitFileLock::test_a_plot_panes_edit_locks_the_plot_settings_file",
    "tests/test_parallel_sessions.py::TestCircuitFileLock::test_contended_lock_times_out_with_clear_error",
    "tests/test_parallel_sessions.py::TestCircuitLockLocation::test_a_session_in_another_working_directory_holds_the_same_lock",
@@ -1198,6 +1215,23 @@
   },
   "tests": [
    "tests/test_replace_directive_find.py::TestWhatTheBatchWrites::test_where_find_cannot_undo_the_reply_gives_the_whole_text_form[now-twice]"
+  ]
+ },
+ "3c03bbeaa11b40b4": {
+  "answers": [
+   {
+    "reply": "2c164f0ef48bd2be",
+    "sheet": "036a01861412a4b4"
+   },
+   {
+    "reply": "dfd391ae6b84b852",
+    "sheet": null
+   }
+  ],
+  "tests": [
+   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[C1 first]",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[R1 first]"
   ]
  },
  "3c56111bd42821a1": {
@@ -2628,6 +2662,15 @@
    "tests/test_edit_schematic.py::test_the_response_carries_each_ops_own_facts[commit]"
   ]
  },
+ "8524187a35f1d8aa": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "de554e758e138bc5"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
+  ]
+ },
  "853337e630a76ce0": {
   "answer": {
    "reply": "35aa9faba75d495f",
@@ -2799,6 +2842,23 @@
    "tests/test_part_pairing.py::test_edit_schematic_reference_stage[in_a_subckt_the_part_without_the_sign_is_removed]"
   ],
   "varies": true
+ },
+ "8c535164a2b6f390": {
+  "answers": [
+   {
+    "reply": "c7f179b0b952b1db",
+    "sheet": "a68710c6721678dd"
+   },
+   {
+    "reply": "dfd391ae6b84b852",
+    "sheet": null
+   }
+  ],
+  "tests": [
+   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[C1 first]",
+   "tests/test_concurrent_same_target.py::test_the_first_edit_on_one_sha_commits_and_the_second_is_refused[R1 first]"
+  ]
  },
  "8ce196424a692a9e": {
   "answer": {
@@ -4109,15 +4169,6 @@
    "tests/test_subckt_internal_nets.py::test_structural_diff_paths_say_wiring_is_not_compared[separate_nets]"
   ]
  },
- "c870b4c3c13c9964": {
-  "answer": {
-   "reply": "ca8aa41069249d79",
-   "sheet": "2382b872c89ea6b7"
-  },
-  "tests": [
-   "tests/test_concurrent_same_target.py::test_simultaneous_edits_on_one_sha_commit_exactly_one"
-  ]
- },
  "c878980236b5553b": {
   "answer": {
    "reply": "daedb7d46ce9a435",
@@ -4613,6 +4664,15 @@
   },
   "tests": [
    "tests/test_part_pairing.py::test_edit_schematic_reference_stage[a_fold_two_parts_on_one_side_share_pairs_neither]"
+  ]
+ },
+ "e8eff29a1c92fa32": {
+  "answer": {
+   "reply": "a8335cd3431aeda7",
+   "sheet": "2bab17cf94194787"
+  },
+  "tests": [
+   "tests/test_rule_remedies.py::test_edit_schematic_says_a_sheet_rules_remedy_once_per_session"
   ]
  },
  "e908c9174a2ec0c1": {

@@ -46,7 +46,7 @@ from ltspice_mcp.lib.circuit_checks import (
     connectivity_of,
     run_checks,
 )
-from ltspice_mcp.lib.continuation import Unfilled, mcp_call
+from ltspice_mcp.lib.continuation import Unfilled, cancel_call, mcp_call
 from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
 from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
@@ -2123,13 +2123,11 @@ async def _post_submit_error_response(
     route = (
         "The experiment is committed. "
         f"{mcp_call('jobs', {'action': 'status', 'job_id': job.job_id})} follows it, and "
-        + mcp_call(
-            "jobs",
-            {
-                "action": "cancel",
-                "job_id": job.job_id,
-                "control_token": Unfilled("its control_token"),
-            },
+        + cancel_call(
+            job.job_id,
+            receipt.control_token
+            if receipt.control_token is not None
+            else Unfilled("its control_token"),
         )
         + " stops it."
     )
