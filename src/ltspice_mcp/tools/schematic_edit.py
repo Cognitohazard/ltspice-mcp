@@ -1730,7 +1730,11 @@ async def _evaluate_edit_schematic(
     # resending, not a property of the sheet. Resolving it in the post-commit
     # stage instead would reject the call after the target was already written.
     compare = args.compare
-    reference_path = resolve_reference(compare.reference, state) if compare is not None else None
+    reference_path = (
+        await asyncio.to_thread(resolve_reference, compare.reference, state)
+        if compare is not None
+        else None
+    )
 
     build_id = generate_id("build")
     stages: list[dict] = []

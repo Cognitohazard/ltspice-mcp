@@ -2755,7 +2755,7 @@ async def evaluate_verify_circuit(
         path = safe_path(args.path, state)
         if compare:
             refused = compare.reference
-            reference = resolve_reference(compare.reference, state)
+            reference = await asyncio.to_thread(resolve_reference, compare.reference, state)
     except PathSecurityError as exc:
         data["findings"] = [
             _finding(
