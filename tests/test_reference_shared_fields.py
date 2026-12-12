@@ -121,7 +121,7 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
 
 
 async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
-    """Fails if a field the four recipes and ``jobs:wait`` both take were
+    """Fails if a field the four recipes and ``run_experiments`` both take were
     shared across the two tools, or if a field one recipe alone carries were
     made a stub."""
     (entry,) = (await dispatched(state_no_sim, "inspect", queries=[_reference("rise time")]))[
@@ -135,11 +135,11 @@ async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
         ("analyze_results", "time_steps"),
         ("analyze_results", "transient_response"),
         ("analyze_results", "waveform"),
-        ("jobs", "wait"),
+        ("run_experiments", "run_experiments"),
     ]
     assert list(shared) == ["analyze_results"]
-    (wait,) = (m for m in matches if m["tool"] == "jobs")
-    assert _stubs(wait) == []
+    (run,) = (m for m in matches if m["tool"] == "run_experiments")
+    assert _stubs(run) == []
     # signal: edges and transient_response; window: all four. levels and
     # edge: edges alone, so each stays in full in its one match.
     assert set(shared["analyze_results"]) == {

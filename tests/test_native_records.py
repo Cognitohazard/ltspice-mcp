@@ -79,7 +79,7 @@ async def test_failed_native_case_survives_reload_and_public_runs(
         JobsInput.model_validate({"action": "runs", "job_id": job.job_id}), state_no_sim
     )
     assert result.structured_content is not None
-    rows = result.structured_content["items"]
+    rows = result.structured_content["runs"]["items"]
     # As a reply sends it: without the fields that say nothing.
     assert rows[0]["native_statistics"] == as_sent(restored.public(), "jobs")
     assert rows[0]["assignments"] == {"R1": "1k"}
@@ -97,7 +97,7 @@ async def test_failed_native_case_survives_reload_and_public_runs(
             state_no_sim,
         )
         assert detail.structured_content is not None
-        assert detail.structured_content["items"] == [
+        assert detail.structured_content["runs"]["items"] == [
             {"native_statistics": as_sent(restored.public(detailed=True), "jobs")}
         ]
 

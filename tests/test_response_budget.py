@@ -450,8 +450,8 @@ async def test_a_receipts_cursor_starts_after_the_rows_it_holds(
     follow = await read_page_entry(
         state_no_sim, cut["next"], budget=response_budget.BUDGET_MIN_TOKENS
     )
-    assert follow["cut"]["/items"]["offset"] == page["returned"]
-    assert follow["items"][0]["case_id"] == job.cases[page["returned"]].case_id
+    assert follow["cut"]["/runs/items"]["offset"] == page["returned"]
+    assert follow["runs"]["items"][0]["case_id"] == job.cases[page["returned"]].case_id
 
 
 # ---------------------------------------------------------------------------
@@ -683,7 +683,7 @@ class TestJobsBudget:
     ):
         job = _batch_with_runs(state_no_sim, 60)
         plain = await _jobs(state_no_sim, action="runs", job_id=job.job_id)
-        assert plain["total"] == 60
+        assert plain["runs"]["total"] == 60
         expected = [f"case-{index:04d}" for index in range(60)]
 
         seen: list[str] = []
@@ -695,11 +695,11 @@ class TestJobsBudget:
             budget=response_budget.BUDGET_MIN_TOKENS,
         )
         for _ in range(200):
-            rows = page["items"]
+            rows = page["runs"]["items"]
             assert rows
-            assert page["returned"] < 50, "this budget is supposed to shrink the page"
+            assert page["runs"]["returned"] < 50, "this budget is supposed to shrink the page"
             seen.extend(row["case_id"] for row in rows)
-            cursor = page["cut"]["/items"].get("next")
+            cursor = page["cut"]["/runs/items"].get("next")
             if cursor is None:
                 break
             page = await read_page_entry(
@@ -719,7 +719,7 @@ class TestJobsBudget:
         job.cases[7].raw_file = None
         job.cases[7].log_file = None
         plain = await _jobs(state_no_sim, action="runs", job_id=job.job_id)
-        assert "raw" in plain["items"][0]
+        assert "raw" in plain["runs"]["items"][0]
 
         page = await _jobs(
             state_no_sim,
@@ -727,9 +727,9 @@ class TestJobsBudget:
             job_id=job.job_id,
             budget=response_budget.BUDGET_MIN_TOKENS,
         )
-        rows = page["items"]
-        assert page["returned"] < 60, "this budget is supposed to shrink the page"
-        assert all(set(row) == set(plain["items"][0]) for row in rows)
+        rows = page["runs"]["items"]
+        assert page["runs"]["returned"] < 60, "this budget is supposed to shrink the page"
+        assert all(set(row) == set(plain["runs"]["items"][0]) for row in rows)
 
     async def test_facts_and_handles_survive(self, state_no_sim: SessionState, work_dir: Path):
         job = _batch_with_runs(state_no_sim, 60)
@@ -743,7 +743,7 @@ class TestJobsBudget:
         assert data["job_id"] == job.job_id
         assert data["status"] == job.status
         # The cut says what the page holds; no note claims nothing was cut.
-        cut = data["cut"]["/items"]
+        cut = data["cut"]["/runs/items"]
         assert cut["total"] == 60 and 1 <= cut["returned"] < 60
         assert _observation(data, "budget_truncated") is None
 
@@ -879,8 +879,8 @@ class TestReceiptFloor:
         cursor = large["cut"]["/runs/items"].get("next")
         while cursor is not None:
             page = await read_page_entry(state_with_sim, cursor)
-            seen.extend(row["case_id"] for row in page["items"])
-            cursor = page["cut"]["/items"].get("next")
+            seen.extend(row["case_id"] for row in page["runs"]["items"])
+            cursor = page["cut"]["/runs/items"].get("next")
         assert seen == [f"dut-case-{index:04d}" for index in range(64)]
 
     async def test_a_recipe_failing_on_every_run_is_one_counted_row(
@@ -1301,7 +1301,7 @@ class TestRowsKeepTheirShape:
     ):
         job = _batch_with_runs(state_no_sim, 60)
         plain = await _jobs(state_no_sim, action="runs", job_id=job.job_id)
-        keys = set(plain["items"][0])
+        keys = set(plain["runs"]["items"][0])
 
         data = await _jobs(
             state_no_sim,
@@ -1310,7 +1310,7 @@ class TestRowsKeepTheirShape:
             budget=response_budget.BUDGET_MIN_TOKENS,
         )
         assert _columns_siblings(data) == []
-        _assert_object_rows(data["items"], keys, where="jobs runs")
+        _assert_object_rows(data["runs"]["items"], keys, where="jobs runs")
 
     async def test_inspect_rows_stay_objects(self, state_no_sim: SessionState, work_dir: Path):
         path = _many_component_netlist(work_dir, 250)

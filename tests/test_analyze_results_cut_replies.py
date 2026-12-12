@@ -374,7 +374,7 @@ async def test_a_job_from_an_earlier_release_still_answers_with_its_runs(
     assert not result.is_error, result.content
     data = result.structured_content
     assert data is not None
-    rows = data["items"] if action == "runs" else data["runs"]
+    rows = data["runs"]["items"]
     assert len(rows) == 3
     if action != "runs":
         analysis = data["analysis"]
@@ -392,6 +392,6 @@ def test_the_python_api_answers_a_job_from_an_earlier_release(
         status="completed", request={"recipes": []}, result=_EARLIER_RELEASE_ANALYSIS
     )
     data = SyncApi(state_no_sim).jobs(action=action, job_id=job.job_id)
-    assert len(data["items"] if action == "runs" else data["runs"]) == 3
+    assert len(data["runs"]["items"]) == 3
     if action != "runs":
         assert "analyze_results" in data["analysis"]["error"]

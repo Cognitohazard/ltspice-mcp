@@ -422,7 +422,7 @@ async def test_run_fields_read_the_same_on_run_experiments_and_jobs_runs(
         await jobs.handle_jobs(jobs.JobsInput.model_validate(jobs_request), state_no_sim)
     ).structured_content
     assert page is not None
-    assert receipt["runs"]["items"] == page["items"] == [expected]
+    assert receipt["runs"]["items"] == page["runs"]["items"] == [expected]
     assert receipt.get("warnings", []) == page.get("warnings", [])
     if case == "absent leaf":
         (warning,) = page.get("warnings", [])

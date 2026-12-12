@@ -104,7 +104,7 @@ async def test_an_interrupted_job_whose_runs_were_written_reads_complete(
     runs = _assert_jobs_schema(await handle_jobs(_args("runs", job_id=job.job_id), state_no_sim))
 
     assert status["status"] == runs["status"] == "interrupted"
-    assert [item["status"] for item in runs["items"]] == ["produced", "produced"]
+    assert [item["status"] for item in runs["runs"]["items"]] == ["produced", "produced"]
     assert status["outcome"] == runs["outcome"] == "complete"
     await state_no_sim.job_registry.drain_pending()
     record = json.loads(job.store_path.read_text(encoding="utf-8"))

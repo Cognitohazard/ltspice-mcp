@@ -145,7 +145,7 @@ async def test_a_job_whose_record_is_held_open_is_not_reported_not_found(
     job = _stored_job(work_dir, status="completed", case_status="produced")
     values: dict[str, Any] = {"job_id": job.job_id}
     if action == "wait":
-        values["timeout_s"] = 0
+        values["wait_s"] = 0
 
     with held_open(job.store_path) as refused:
         error = _error(await handle_jobs(_args(action, **values), state_no_sim))
@@ -256,7 +256,7 @@ async def test_a_replay_of_a_request_whose_record_is_held_open_does_not_run_it_a
 
 async def _list_group(state: SessionState, circuit: Path) -> dict[str, Any]:
     data = _assert_jobs_schema(await handle_jobs(_args("list", circuit=str(circuit)), state))
-    (group,) = data["items"]
+    (group,) = data["circuits"]["items"]
     return group
 
 
@@ -281,7 +281,7 @@ async def test_a_list_names_the_job_it_could_not_read_and_lists_the_other(
     (unreadable,) = group["unreadable_jobs"]
     assert unreadable["job_id"] == held.job_id
     assert _HELD in unreadable["reason"]
-    assert listed["items"][0]["unreadable_jobs"] == group["unreadable_jobs"]
+    assert listed["circuits"]["items"][0]["unreadable_jobs"] == group["unreadable_jobs"]
 
 
 async def test_a_list_names_a_record_cut_short(
@@ -767,7 +767,7 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
 
     with held_for_first_refresh(monkeypatch, job.store_path) as refused:
         data = _assert_jobs_schema(
-            await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
+            await handle_jobs(_args("wait", job_id=job.job_id, wait_s=30), state_no_sim)
         )
 
     assert refused

@@ -778,8 +778,8 @@ class TestSimulationDegraded:
             data = _data(result)
             assert data["action"] == "list"
             assert data["outcome"] == "complete"
-            assert "items" not in data
-            assert data["total"] == 0
+            assert "items" not in data["circuits"]
+            assert data["circuits"]["total"] == 0
 
     async def test_jobs_status_nonexistent_returns_job_not_found(
         self, shared_session: ClientSession

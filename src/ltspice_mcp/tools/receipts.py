@@ -757,8 +757,13 @@ RUN_EXPERIMENTS_OUTPUT_SCHEMA: dict[str, Any] = {
     ],
 }
 
-#: Where a receipt's run rows are, as the presenter names a list.
+#: Where a receipt's run rows are, as the presenter names a list; a
+#: ``jobs(action="runs")`` answer holds its rows at the same place.
 RUN_ROWS = "/runs/items"
+
+#: The name each list a ``jobs`` reply carries sits under, by action: what
+#: the list holds, as a receipt's run rows sit under ``runs``.
+JOBS_LIST_NAMES: dict[str, str] = {"list": "circuits", "cancel": "kills", "runs": "runs"}
 
 #: The kind of record run rows are read back from: the job's own record,
 #: which holds every row, so a cut of them stores nothing.
@@ -2124,16 +2129,12 @@ def render_runs_envelope(
         "progress": progress_from_completeness(snapshot.completeness),
         **snapshot.simulator.fields(),
         "dialect": snapshot.dialect,
-        **page,
+        JOBS_LIST_NAMES["runs"]: page,
         "observations": [],
         "warnings": run_warnings,
         "failures": [],
         "hint": f"Returned all recorded runs for job {snapshot.job_id}.",
     }
-
-
-#: Where a ``jobs(action="runs")`` answer's rows are, as the presenter names a list.
-RUNS_PAGE_ROWS = "/items"
 
 
 #: What a page read from a run-rows cursor that carries no row projection
@@ -2166,10 +2167,10 @@ def say_which_rows(
     def annotate(
         reply: dict[str, Any], cut: Mapping[str, ListCut], _stored: Any, _paged: str | None
     ) -> None:
-        entry = cut.get(RUNS_PAGE_ROWS)
+        entry = cut.get(RUN_ROWS)
         if entry is None:
             return
-        reply["returned"] = entry.returned
+        reply[JOBS_LIST_NAMES["runs"]]["returned"] = entry.returned
         said = [
             f"Run rows {entry.offset + 1} to {entry.offset + entry.returned} of "
             f"{entry.total} of job {job_id}, read from its record now, while it is "

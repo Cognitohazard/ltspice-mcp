@@ -153,7 +153,7 @@ def test_wait_caps_are_held_not_advertised_as_a_maximum():
     # A strict client checks a maximum before sending and would refuse on the
     # server's behalf; the descriptions name the cap instead.
     assert "maximum" not in execution_schema["properties"]["wait_s"]
-    assert "maximum" not in jobs_schema["properties"]["timeout_s"]
+    assert "maximum" not in jobs_schema["properties"]["wait_s"]
     assert experiments_mod.ExperimentExecution.model_validate({"wait_s": 900}).wait_s == 900
 
 
@@ -333,7 +333,7 @@ async def _jobs_wait(
                 "action": "wait",
                 "job_id": job_id,
                 "wait_for": wait_for,
-                "timeout_s": timeout_s,
+                "wait_s": timeout_s,
             }
         ),
         state,

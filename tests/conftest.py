@@ -371,7 +371,7 @@ async def terminal_experiment(state, payload: dict, *, wait_timeout_s: int = 120
     if data["outcome"] == "in_progress":
         waited = await handle_jobs(
             JobsInput.model_validate(
-                {"action": "wait", "job_id": data["job_id"], "timeout_s": wait_timeout_s}
+                {"action": "wait", "job_id": data["job_id"], "wait_s": wait_timeout_s}
             ),
             state,
         )
@@ -416,7 +416,7 @@ async def job_runs(
     )
     data = result.structured_content
     assert data is not None
-    return data["items"]
+    return data["runs"]["items"]
 
 
 async def capabilities_report(state: SessionState) -> dict[str, typing.Any]:

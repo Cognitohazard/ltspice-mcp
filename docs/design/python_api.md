@@ -10,13 +10,26 @@ document.
 
 ## 1. Relation to the MCP contract
 
-**The API has no contract of its own.** It exposes the six operations of the
-MCP contract (`docs/design/mcp_surface.md`) as Python methods. It has the same
-operations, argument shapes, validation (through the same Pydantic input
-models), and the same meaning for `completeness` and `observations`. Only the
-presentation differs. Calls are synchronous, returns are complete and
-structured, call-level errors raise exceptions, and the `budget` argument,
-which caps the size of an MCP reply, is dropped (§7).
+**The Python API is the contract.** Each of the six operations
+(`docs/design/mcp_surface.md`) returns its whole answer as a Python method,
+with the same argument shapes, the same validation (through the same Pydantic
+input models), the same names for the same things, and the same meaning for
+`completeness` and `observations`. A tool presents that answer for MCP. Calls
+are synchronous, and call-level errors raise exceptions. The presentation
+rules, the only ways the two doors differ:
+
+- `budget` and `execution.wait_s` are dropped, each with a warning (§7).
+- Paging controls are refused unless `raw_page=True` (§7).
+- A result is complete: no list is cut and no page is stored (§5).
+- `run_experiments` is two-phase: it submits, then waits unless told not to
+  (§5).
+- The guide reminder, the text block and an inline image are MCP's.
+- The sentence that names where a Python snippet runs is MCP's.
+- The default config file is written only on an MCP server's first tool call,
+  never by an `Api`.
+- A standing note is sent in full to Python.
+
+Anything else that differs between the doors is a fault.
 
 ## 2. Limits
 
@@ -134,8 +147,9 @@ operation does not accept, the operations that do. It is not a raw
 `pydantic.ValidationError`, which renders differently.
 
 Every other argument a method takes but cannot use raises `ApiValidationError`
-too: both spellings of one argument (`wait`'s `timeout_s` and `timeout`, a
-result read's `path` and its older keyword), a value `wait` cannot use, a
+too: a name an argument had before (`wait`'s `timeout_s` and `timeout`, which
+became `wait_s`), both spellings of one argument (a result read's `path` and
+its older keyword), a value `wait` cannot use, a
 `wait` or `detach` control that is not a bool, and a value a detached call
 cannot hand to its owner as given: one that is neither JSON, a path nor a
 model, a dictionary key that is not a string (JSON would write a number's as
@@ -267,10 +281,12 @@ successive `jobs(wait)` calls:
 - Ctrl-C cancels only the current wait. The job keeps running, and the API
   raises `ApiInterrupted` (a `KeyboardInterrupt`) **that contains the receipt
   and job id**, so the caller keeps the handle.
-- `api.wait(job_id, timeout_s=None)` waits for a job. The older spelling
-  `timeout=` is still accepted; giving both raises `ApiValidationError`. On
-  timeout it returns the current `jobs(wait)` snapshot with `timed_out: true`
-  and leaves the job running.
+- `api.wait(job_id, wait_s=None)` waits for a job, at most `wait_s` seconds,
+  as `jobs(action="wait", wait_s=...)` does; None waits until the job ends.
+  The names it had before, `timeout_s=` and `timeout=`, raise
+  `ApiValidationError` naming `wait_s`. When `wait_s` runs out it returns the
+  current `jobs(wait)` snapshot with `timed_out: true` and leaves the job
+  running.
 - `wait=False` returns the submission receipt immediately, with the
   `process_owned_job` observation.
 - `wait=False, detach=True` is the only combination that does not submit

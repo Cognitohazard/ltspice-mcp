@@ -1672,7 +1672,7 @@ on disk).
 
 ```
 {action: "status", job_id | request_id}
-{action: "wait",   job_id | request_id, timeout_s (default 60, capped at 300),
+{action: "wait",   job_id | request_id, wait_s (default 60, capped at 300),
                    wait_for: "all" (default) | "runs"}
 {action: "cancel", job_id | request_id, control_token?}
 {action: "resume", job_id, resume_request_id, control_token?, case_ids?,
@@ -1700,13 +1700,13 @@ the echoed `action`:
   for `wait`, `timed_out`. The receipt includes `progress`, terminal states
   included, and follows the same rules for its target, run rows and standing
   notes; `status` sends every standing note in full.
-- `cancel` returns a page with one row per case that had not finished,
+- `cancel` returns `kills`, a page with one row per case that had not finished,
   `{case_id, run_index, prior_status, status}`.
 - `resume` returns the receipt of the addressed parent or of the new child,
   with `resumed`, `replayed`, `resume_request_id`, `addressed_parent_job_id`
   and `head_job_id`. A receipt that created a child contains the child's token,
   even once the child is terminal. §3.1 covers selection and replay.
-- `list` returns a page of circuit groups
+- `list` returns `circuits`, a page of circuit groups
   `{path, exists, last_activity, status_counts, interrupted_job_ids,
   recent_jobs, recent_jobs_total, unreadable_jobs?}`; with no filter, the recently touched
   circuits. `interrupted_job_ids` lists the circuit's jobs with status
@@ -1720,18 +1720,19 @@ the echoed `action`:
   names it. When that read fails, the reply shows the status last read and an
   observation `job_record_unreadable` says it is not current ("A status read
   from an old record" in section 2).
-- `runs` returns the job's `RunRecord` rows, read from its record when the
+- `runs` returns `runs`, a page of the job's `RunRecord` rows, read from its record when the
   call is made, with the job's `status`, `progress` and `simulator` (with any
   `simulator_notes`) at that moment. They
   are cut as rows to the target like a receipt's, at least one kept; `cut`
-  names `/items` with its `offset`, and `next` is the cursor for the rows
-  after, which the page call reads (§2). A receipt's `cut` cursor for
-  `/runs/items` is the same kind of cursor. A cursor names the job, an offset
+  names `/runs/items` with its `offset`, and `next` is the cursor for the rows
+  after, which the page call reads (§2), as a receipt's `cut` cursor for
+  `/runs/items` is. A cursor names the job, an offset
   and the `run_fields` of the call that gave it, and a page of a job still
   running may show rows that changed since the first page. `run_fields`
   projects each row, as on `run_experiments`.
 - `list` is sent whole when it fits, else stored and cut as groups; the page
-  call reads the stored list on from a `cut` entry's `next`. `limit` caps the
+  call reads the stored list on from the `next` of the `cut` entry for
+  `/circuits/items`. `limit` caps the
   groups one reply sends, at most 50.
 - `place_beside_sheet` copies one case's results beside the circuit it ran,
   sheet or netlist, under its name, where LTspice keeps them
@@ -1762,10 +1763,10 @@ the echoed `action`:
   (`sheet_missing`) or changed since the job read it (`sheet_changed`) are
   refused, and nothing is written. The sheet's `.plt` is left as it is.
 
-`wait` blocks for at most `timeout_s`, up to 300 s per call. A timeout is not
+`wait` blocks for at most `wait_s`, up to 300 s per call. A timeout is not
 a failure; the response has `timed_out` set and the job keeps running.
 
-**Capped values.** `execution.wait_s` above 120, `timeout_s` above 300, a
+**Capped values.** `execution.wait_s` above 120, a `jobs` `wait_s` above 300, a
 `list` `limit` above 50 and a `per_run.limit` above 100 are served at the cap
 instead of being refused. The response reports the cap as a warning on
 `run_experiments` and `jobs`, and in the `hint` on `analyze_results`, which
@@ -1878,7 +1879,9 @@ and `all_steps`; LTspice writes no `.step` line for a stepped `.op`. Tables the 
 mixed request, a RAW recipe fails on its own when the RAW is missing or
 malformed, and valid log measurements are still returned. A source's
 `source_hashes` row records whether its RAW, log and console output exist and
-their hashes, and needs no readable RAW. The server does not take the
+their hashes, naming each file's path by its role (`raw`, `log`, `console`)
+and each fact of it `<role>_<fact>` (`raw_sha256`, `log_present`), and needs no
+readable RAW. The server does not take the
 producing simulator from a log's contents or from the session's default
 simulator, so only a job source has one. `include.provenance` reports
 `explicit_dialect` and `producing_dialect` separately; `measurements` rows

@@ -273,7 +273,7 @@ async def test_a_stepped_measurement_counts_each_step_by_why_on_every_route(
     status = await dispatched(state_with_sim, "jobs", action="status", job_id=job_id)
     rows["jobs status"] = _value(status["analysis"]["result"])
     waited = await dispatched(
-        state_with_sim, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S
+        state_with_sim, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S
     )
     rows["jobs wait"] = _value(waited["analysis"]["result"])
 

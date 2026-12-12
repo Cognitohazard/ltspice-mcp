@@ -808,7 +808,7 @@ class TestTheCheckerCatchesWhatItIsFor:
 
     def test_an_unknown_api_keyword_is_reported(self) -> None:
         assert _problems(_Referral("test", "api", "wait", "job_id, timeout_seconds=5", True))
-        assert not _problems(_Referral("test", "api", "wait", "job_id, timeout_s=5", True))
+        assert not _problems(_Referral("test", "api", "wait", "job_id, wait_s=5", True))
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "referrals"

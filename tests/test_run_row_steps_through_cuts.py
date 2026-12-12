@@ -40,9 +40,9 @@ async def _every_page(
     cursor = first["cut"]["/runs/items"].get("next")
     while cursor is not None:
         page = await read_page_entry(state, cursor, budget=_BUDGET)
-        assert page["items"], "every page holds at least one row"
-        rows.extend(page["items"])
-        cursor = page["cut"]["/items"].get("next")
+        assert page["runs"]["items"], "every page holds at least one row"
+        rows.extend(page["runs"]["items"])
+        cursor = page["cut"]["/runs/items"].get("next")
         assert len(rows) <= _CASES
     return rows
 
@@ -70,16 +70,16 @@ async def test_a_rows_steps_are_the_same_on_every_page_and_in_a_replay(
     assert first["runs"]["items"][0]["steps"] == _STEPS
 
     whole = await _jobs(state_with_sim, action="runs", job_id=job_id, budget=10**6)
-    assert "cut" not in whole and len(whole["items"]) == _CASES
-    assert all(row["steps"] == _STEPS for row in whole["items"]), whole["items"]
+    assert "cut" not in whole and len(whole["runs"]["items"]) == _CASES
+    assert all(row["steps"] == _STEPS for row in whole["runs"]["items"]), whole["runs"]["items"]
 
     paged = await _every_page(state_with_sim, job_id, first)
-    assert paged == whole["items"], "a row on a later page is the row of the whole table"
+    assert paged == whole["runs"]["items"], "a row on a later page is the row of the whole table"
 
     replay = await _run(state_with_sim, payload)
     assert replay["replayed"] is True
     assert replay["runs"]["items"] == first["runs"]["items"]
-    assert await _every_page(state_with_sim, job_id, replay) == whole["items"]
+    assert await _every_page(state_with_sim, job_id, replay) == whole["runs"]["items"]
 
     status = await _jobs(state_with_sim, action="status", job_id=job_id, budget=_BUDGET)
     assert status["runs"]["items"] == first["runs"]["items"]

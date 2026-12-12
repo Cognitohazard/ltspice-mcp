@@ -650,7 +650,7 @@ def _net_at(sheet: Sheet, point: tuple[int, int]) -> int:
 
 def _dwell_report() -> dict[str, float]:
     """The dwell defaults and caps, read off what enforces them: the
-    run_experiments ``execution.wait_s`` and jobs ``wait`` ``timeout_s`` fields
+    run_experiments ``execution.wait_s`` and jobs ``wait`` ``wait_s`` fields
     and the caps their handlers hold them to.
 
     Imported here, at report time, rather than at module load: inspect stays
@@ -664,7 +664,7 @@ def _dwell_report() -> dict[str, float]:
             "wait_s"
         ].default,
         "run_experiments_wait_max_s": experiments.SUBMISSION_DWELL_CAP_S,
-        "jobs_wait_default_s": jobs.JobsWaitInput.model_fields["timeout_s"].default,
+        "jobs_wait_default_s": jobs.JobsWaitInput.model_fields["wait_s"].default,
         "jobs_wait_max_s": experiments.JOBS_WAIT_CAP_S,
     }
 
