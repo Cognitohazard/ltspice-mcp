@@ -591,6 +591,30 @@ class TestModulesReread:
         assert gone["error"]["type"] == "NameError"
         assert "'shrunk_lib'" in gone["hint"] and "no longer defines" in gone["hint"]
 
+    async def test_a_closure_or_lambda_of_a_changed_module_keeps_its_value(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """Only what the module defines at a name is bound to the new code;
+        a lambda or a function a factory made is no name of the module's,
+        so it keeps its old value, as an instance does."""
+        await _fresh(state)
+        lib = tmp_path / "made_lib.py"
+        _write_module(
+            lib,
+            "square = lambda x: x * x\n\ndef make(n):\n    def g():\n        return n\n"
+            "    return g\n",
+        )
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import made_lib\nsq = made_lib.square\ng3 = made_lib.make(3)\n(sq(2), g3())",
+        )
+        assert first["result"] == "(4, 3)", first
+        _write_module(lib, lib.read_text(encoding="utf-8") + "# two\n")
+        reply = await run(state, "(sq(2), g3())")
+        assert reply["result"] == "(4, 3)", reply
+        assert reply["modules_reread"] == [{"module": "made_lib"}]
+
     async def test_a_change_reads_again_the_modules_that_import_the_changed_one(
         self, state: SessionState, tmp_path: Path
     ):

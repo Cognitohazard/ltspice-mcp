@@ -341,8 +341,9 @@ class CodeWorker:
         self._gone: dict[str, str] = {}
         #: The modules replies said were read again, or not, that no reply the
         #: caller got has said yet: a cancelled call's are said by the next.
-        self._modules_reread: list[dict[str, Any]] = []
-        self._modules_not_reread: list[dict[str, Any]] = []
+        #: One entry per module, the latest.
+        self._modules_reread: dict[str, dict[str, Any]] = {}
+        self._modules_not_reread: dict[str, dict[str, Any]] = {}
         self._drain: asyncio.Task[None] | None = None
         self._windows_job: WindowsJob | None = None
         #: Reaps each worker as it exits and stops what it left in its group
@@ -431,7 +432,7 @@ class CodeWorker:
         names, count = self._user_names, self._user_name_count
         self._user_names, self._user_name_count = [], 0
         # The worker's modules go with it; worker_restarted says so.
-        self._modules_reread, self._modules_not_reread = [], []
+        self._modules_reread, self._modules_not_reread = {}, {}
         if reason is not None:
             restarted: dict[str, Any] = {"previous_pid": process.pid, "reason": reason}
             if names:
@@ -590,14 +591,16 @@ class CodeWorker:
         for name in self._user_names:
             self._gone.pop(name, None)
         for entry in reply.get("modules_reread") or []:
-            self._modules_reread.append(entry)
+            self._modules_not_reread.pop(entry["module"], None)
+            self._modules_reread[entry["module"]] = entry
             for name in entry.get("names_unbound", []):
                 self._gone[name] = (
                     f"{name!r} was unbound: module {entry['module']!r} changed on disk and "
                     "no longer defines it."
                 )
         for entry in reply.get("modules_not_reread") or []:
-            self._modules_not_reread.append(entry)
+            self._modules_reread.pop(entry["module"], None)
+            self._modules_not_reread[entry["module"]] = entry
             for name in entry.get("names_unbound", []):
                 self._gone[name] = (
                     f"{name!r} was unbound: module {entry['module']!r} was not imported "
@@ -820,8 +823,11 @@ class CodeWorker:
         if reply["status"] == "interrupted":
             reply["status"] = "timeout"
         fields = {key: reply[key] for key in empty_reply("ok") if key != "status"}
-        fields["modules_reread"], self._modules_reread = self._modules_reread, []
-        fields["modules_not_reread"], self._modules_not_reread = self._modules_not_reread, []
+        fields["modules_reread"] = [self._modules_reread[m] for m in sorted(self._modules_reread)]
+        fields["modules_not_reread"] = [
+            self._modules_not_reread[m] for m in sorted(self._modules_not_reread)
+        ]
+        self._modules_reread, self._modules_not_reread = {}, {}
         result = self._reply(reply["status"], **fields)
         result["hint"] = _hint(result, self._gone)
         return result

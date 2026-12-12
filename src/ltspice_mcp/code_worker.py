@@ -313,6 +313,8 @@ class _ModuleWatch:
         roots.append(site.getusersitepackages())
         roots.append(os.path.dirname(ltspice_mcp.__file__ or ""))
         self._roots = sorted({_normalized(r) for r in roots if r})
+        #: The roots as spelled, to pass over most files without resolving them.
+        self._spelled_roots = tuple(r for r in roots if r)
         #: Each user module seen: the module, its file, and its file's stamp
         #: from before the file was read.
         self._seen: dict[str, tuple[ModuleType, str, tuple[int, int] | None]] = {}
@@ -346,7 +348,9 @@ class _ModuleWatch:
             # The import itself reports what the path finder makes of it.
             return None
         origin = getattr(spec, "origin", None)
-        if isinstance(origin, str) and (normal := self.user_file(origin)) is not None:
+        if not isinstance(origin, str) or origin.startswith(self._spelled_roots):
+            return None
+        if (normal := self.user_file(origin)) is not None:
             self._found[name] = (normal, _stamp(origin))
         return None
 
@@ -369,7 +373,7 @@ class _ModuleWatch:
             stamp = found[1] if found is not None and found[0] == path else _stamp(path)
             self._seen[name] = (module, path, stamp)
 
-    def refresh(self, namespace: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    def refresh(self, namespace: dict[str, Any], reply: dict[str, Any]) -> bool:
         """When a user module's file changed or went, drop every user module
         and import again each that a name holds, with the modules under it.
 
@@ -379,12 +383,16 @@ class _ModuleWatch:
         a dropped module, or to its functions and classes, are unbound before
         the imports and bound to the new objects after, so no snippet runs on
         code a file no longer holds: a name whose module could not be imported
-        again, or which the new module no longer defines, stays unbound.
+        again, or which the new module no longer defines, stays unbound. A
+        function or class is the module's only when the module holds it at its
+        name: a lambda or a function a factory made keeps its value, as an
+        instance does.
 
         An interrupt (the timeout, a cancellation) ends the imports; the
-        modules not imported are left for the next import of them. Returns the
-        reply fields that say what happened, and whether an interrupt came,
-        in which case the snippet is not run.
+        modules not imported are left for the next import of them. The reply
+        fields that say what happened go into ``reply`` while interrupts are
+        held, so none is lost. Returns whether an interrupt came, in which
+        case the snippet is not run.
         """
         changed = {
             name
@@ -392,8 +400,9 @@ class _ModuleWatch:
             if sys.modules.get(name) is module and _stamp(path) != stamp
         }
         if not changed:
-            return {}, False
+            return False
         with _interrupts_held() as held:
+            holding = signal.getsignal(signal.SIGINT)
             watched = {
                 name: seen
                 for name, seen in self._seen.items()
@@ -414,6 +423,8 @@ class _ModuleWatch:
                     owner, qualname = value.__name__, None
                 elif inspect.isfunction(value) or inspect.isclass(value):
                     owner, qualname = getattr(value, "__module__", None), value.__qualname__
+                    if owner not in watched or _resolve(watched[owner][0], qualname) is not value:
+                        continue
                 else:
                     continue
                 if owner in watched:
@@ -431,6 +442,11 @@ class _ModuleWatch:
             for name in wanted:
                 if name in failed or name in sys.modules:
                     continue
+                parent = next((p for p in failed if name.startswith(p + ".")), None)
+                if parent is not None:
+                    # Importing it would run the failed package's import again.
+                    failed[name] = failed[parent]
+                    continue
                 if held[0]:
                     failed[name] = _INTERRUPTED
                     continue
@@ -446,11 +462,16 @@ class _ModuleWatch:
                     for culprit in self._culprits(exc, watched):
                         failed.setdefault(culprit, error)
                     failed[name] = error
+            # An interrupt landing as an import ended may have left the
+            # handler that raises it in place.
+            signal.signal(signal.SIGINT, holding)
 
             unbound: dict[str, list[str]] = {}
             missing: dict[str, list[str]] = {}
             for key, (owner, qualname) in holders.items():
                 new = sys.modules.get(owner) if owner not in failed else None
+                if new is None and owner not in failed:
+                    failed[owner] = "ImportError: the module was not in sys.modules after its import"
                 if new is None:
                     unbound.setdefault(owner, []).append(key)
                 elif qualname is None:
@@ -462,16 +483,14 @@ class _ModuleWatch:
             reread = sorted(n for n in watched if n in sys.modules and n not in failed)
             # Stamp what was imported again before a snippet can change it.
             self.note()
-        fields = {
-            "modules_reread": [
+            reply["modules_reread"] = [
                 {"module": name, "names_unbound": missing.get(name, [])} for name in reread
-            ],
-            "modules_not_reread": [
+            ]
+            reply["modules_not_reread"] = [
                 {"module": name, "error": failed[name], "names_unbound": unbound.get(name, [])}
                 for name in sorted(failed)
-            ],
-        }
-        return fields, held[0]
+            ]
+        return held[0]
 
     @staticmethod
     def _culprits(
@@ -479,7 +498,9 @@ class _ModuleWatch:
     ) -> list[str]:
         """The dropped modules a failed import names as the cause: the one a
         ModuleNotFoundError names, the file a SyntaxError is in, and each
-        dropped module's file in the traceback."""
+        dropped module's file in the traceback. With no import graph this can
+        name a module whose old function was running when the error came;
+        that module is then imported again by the next import of it."""
         files: set[str] = set()
         if isinstance(exc, SyntaxError) and exc.filename:
             files.add(_normalized(exc.filename))
@@ -680,9 +701,7 @@ def _serve_loop(
                     namespace.update(starting)
                     # What an interrupted snippet imported is stamped here.
                     modules.note()
-                    news, interrupted = modules.refresh(namespace)
-                    reply.update(news)
-                    if not interrupted:
+                    if not modules.refresh(namespace, reply):
                         reply.update(execute(str(message.get("code", "")), namespace))
                         modules.note()
             finally:
