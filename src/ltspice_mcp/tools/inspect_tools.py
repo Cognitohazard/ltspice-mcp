@@ -1985,6 +1985,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState) -> dict[str, A
     digest: str | None = None
     lex_notes: list[str] = []
     letter_unknown: list[str] = []
+    unresolved: list[dict[str, Any]] = []
     repeats: list[dict[str, object]] = []
 
     if _route_circuit_kind(path, "components") == "asc":
@@ -2008,6 +2009,12 @@ async def _do_components(q: ComponentsQuery, state: SessionState) -> dict[str, A
         lex_notes = sheet.unread_notes(
             "this listing", "a part it holds is not listed", "a part they hold is not listed"
         )
+        # The sheet's symbols no part can use, each once with every part
+        # that names it: the sentence the sheet findings and a run give.
+        unresolved = [
+            {"symbol": symbol.symbol, "parts": list(symbol.references), "detail": symbol.detail}
+            for symbol in sheet.unresolved()
+        ]
     else:
         try:
             text, _ = await asyncio.to_thread(read_circuit_text, path)
@@ -2033,6 +2040,7 @@ async def _do_components(q: ComponentsQuery, state: SessionState) -> dict[str, A
         data["sha256"] = digest
     if letter_unknown:
         data["letter_unknown"] = letter_unknown
+    data["unresolved_symbols"] = unresolved
     # Every page carries them, as it carries the warnings below.
     data["repeated_references"] = repeats
     if lex_notes:
@@ -3389,6 +3397,24 @@ _DATA_PROPERTIES: dict[str, Any] = {
             "a symbol found for it gives a Prefix. The prefix could "
             "not be applied to them, so they are not listed."
         ),
+    },
+    "unresolved_symbols": {
+        "type": "array",
+        CUT: NEVER,
+        "description": (
+            "components on a .asc: each symbol named on the sheet that no part "
+            "can use (not found, or found and unusable), with every part that "
+            "names it, whether listed or not, and why."
+        ),
+        "items": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string"},
+                "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                "detail": {"type": "string"},
+            },
+            "required": ["symbol", "parts", "detail"],
+        },
     },
     "plot_index": {"type": "integer", "minimum": 0},
     "snapshot_id": {"type": "string"},

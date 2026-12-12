@@ -78,9 +78,9 @@ _TEXT = {
         "then loads the section."
     ),
     "unresolved_symbol": (
-        "Put the symbol's .asy file beside the sheet, or add the folder that holds it to "
-        "[schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when "
-        'it starts; inspect(queries=[{"kind": "symbols", "path": <the sheet\'s path>}]) '
+        "Put a readable .asy file of the symbol beside the sheet, or add the folder that "
+        "holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server "
+        'reads when it starts; inspect(queries=[{"kind": "symbols", "path": <the sheet\'s path>}]) '
         "lists the symbol names this sheet resolves."
     ),
     "duplicate_wire": "Remove all but one of the copies; one copy draws the same connection.",

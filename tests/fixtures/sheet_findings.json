@@ -14226,12 +14226,24 @@
   "verify": [
    {
     "at": {
-     "file": "nest_top.asc"
+     "file": "nest_top.asc",
+     "x": 160,
+     "y": 16
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       160,
+       16
+      ]
+     ],
+     "detail": "Symbol 'outer' of X1 at (160,16) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
+     "refs": [
       "X1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "outer"
     },
@@ -14251,90 +14263,40 @@
       [
        0,
        -32
-      ]
-     ],
-     "detail": "Floating pin: V1.+ at (0,-32)",
-     "pin": "+",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
-     "x": 0,
-     "y": 32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        0,
        32
-      ]
-     ],
-     "detail": "Floating pin: V1.- at (0,32)",
-     "pin": "-",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
-     "x": 192,
-     "y": -48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        -48
-      ]
-     ],
-     "detail": "Floating pin: R3.1 at (192,-48)",
-     "pin": "1",
-     "refs": [
-      "R3"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "R3"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
-     "x": 192,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        48
       ]
      ],
-     "detail": "Floating pin: R3.2 at (192,48)",
-     "pin": "2",
+     "count": 4,
+     "detail": "4 pins have nothing else on their nets: V1.+ at (0,-32), V1.- at (0,32), R3.1 at (192,-48), R3.2 at (192,48). X1 has no usable symbol, so its pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "V1.+",
+      "V1.-",
+      "R3.1",
+      "R3.2"
+     ],
      "refs": [
+      "V1",
       "R3"
+     ],
+     "unknown_pins": [
+      "X1"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "R3"
+    "subject": "V1 & R3"
    },
    {
     "at": {
@@ -14347,10 +14309,18 @@
       [
        0,
        16
+      ],
+      [
+       112,
+       16
       ]
      ],
-     "detail": "Wire end at (0,16) meets no pin, net label, or other wire",
-     "refs": []
+     "count": 2,
+     "detail": "2 wire ends meet no pin, net label or other wire: (0,16), (112,16). X1 has no usable symbol, so its pins are not known and any of these may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_wire_end",
@@ -14360,27 +14330,6 @@
    {
     "at": {
      "file": "nest_top.asc",
-     "x": 112,
-     "y": 16
-    },
-    "evidence": {
-     "coords": [
-      [
-       112,
-       16
-      ]
-     ],
-     "detail": "Wire end at (112,16) meets no pin, net label, or other wire",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_wire_end",
-    "severity": "observation",
-    "subject": "(112,16)"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
      "x": 0,
      "y": 96
     },
@@ -14389,60 +14338,32 @@
       [
        0,
        96
-      ]
-     ],
-     "detail": "Dangling label '0' at (0,96)",
-     "label": "0",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(0,96)"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
-     "x": 208,
-     "y": 16
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        208,
        16
-      ]
-     ],
-     "detail": "Dangling label 'out' at (208,16), which LTspice leaves out of the netlist",
-     "label": "out",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(208,16)"
-   },
-   {
-    "at": {
-     "file": "nest_top.asc",
-     "x": 208,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        208,
        96
       ]
      ],
-     "detail": "Dangling label '0' at (208,96)",
-     "label": "0",
-     "refs": []
+     "count": 3,
+     "detail": "3 net labels are on no wire and no pin: '0' at (0,96), 'out' at (208,16), '0' at (208,96). X1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "0",
+      "out",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(208,96)"
+    "subject": "(0,96)"
    },
    {
     "at": {
@@ -18716,12 +18637,24 @@
   "verify": [
    {
     "at": {
-     "file": "sheet_sub_part.asc"
+     "file": "sheet_sub_part.asc",
+     "x": 160,
+     "y": 64
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       160,
+       64
+      ]
+     ],
+     "detail": "Symbol 'OpAmps\\\\UniversalOpAmp2' of U1 at (160,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). U1 has no known pins, so what they join is not checked.",
+     "refs": [
       "U1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "OpAmps\\\\UniversalOpAmp2"
     },
@@ -18740,12 +18673,24 @@
   "verify": [
    {
     "at": {
-     "file": "adevice_and_grounded_input.asc"
+     "file": "adevice_and_grounded_input.asc",
+     "x": 96,
+     "y": 64
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       64
+      ]
+     ],
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "refs": [
       "A1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -18765,90 +18710,40 @@
       [
        -64,
        64
-      ]
-     ],
-     "detail": "Floating pin: V1.+ at (-64,64)",
-     "pin": "+",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": -64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -64,
        128
-      ]
-     ],
-     "detail": "Floating pin: V1.- at (-64,128)",
-     "pin": "-",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": 192,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        48
-      ]
-     ],
-     "detail": "Floating pin: R1.1 at (192,48)",
-     "pin": "1",
-     "refs": [
-      "R1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "R1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": 192,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        144
       ]
      ],
-     "detail": "Floating pin: R1.2 at (192,144)",
-     "pin": "2",
+     "count": 4,
+     "detail": "4 pins have nothing else on their nets: V1.+ at (-64,64), V1.- at (-64,128), R1.1 at (192,48), R1.2 at (192,144). A1 has no usable symbol, so its pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "V1.+",
+      "V1.-",
+      "R1.1",
+      "R1.2"
+     ],
      "refs": [
+      "V1",
       "R1"
+     ],
+     "unknown_pins": [
+      "A1"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "R1"
+    "subject": "V1 & R1"
    },
    {
     "at": {
@@ -18863,8 +18758,12 @@
        112
       ]
      ],
-     "detail": "Wire end at (208,112) meets no pin, net label, or other wire",
-     "refs": []
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (208,112). A1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "A1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_wire_end",
@@ -18882,104 +18781,42 @@
       [
        -64,
        112
-      ]
-     ],
-     "detail": "Dangling label 'in' at (-64,112)",
-     "label": "in",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(-64,112)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": -64,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -64,
        192
-      ]
-     ],
-     "detail": "Dangling label '0' at (-64,192)",
-     "label": "0",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(-64,192)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": 64,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        96
-      ]
-     ],
-     "detail": "Dangling label 'in' at (64,96)",
-     "label": "in",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(64,96)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": 64,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        112
-      ]
-     ],
-     "detail": "Dangling label '0' at (64,112)",
-     "label": "0",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(64,112)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_grounded_input.asc",
-     "x": 208,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        208,
        192
       ]
      ],
-     "detail": "Dangling label '0' at (208,192)",
-     "label": "0",
-     "refs": []
+     "count": 5,
+     "detail": "5 net labels are on no wire and no pin: 'in' at (-64,112), '0' at (-64,192), 'in' at (64,96), '0' at (64,112), '0' at (208,192). A1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "in",
+      "0",
+      "in",
+      "0",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "A1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(208,192)"
+    "subject": "(-64,112)"
    },
    {
     "at": {
@@ -19068,12 +18905,24 @@
   "verify": [
    {
     "at": {
-     "file": "adevice_and_open_input.asc"
+     "file": "adevice_and_open_input.asc",
+     "x": 96,
+     "y": 64
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       64
+      ]
+     ],
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "refs": [
       "A1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -19093,90 +18942,40 @@
       [
        -64,
        64
-      ]
-     ],
-     "detail": "Floating pin: V1.+ at (-64,64)",
-     "pin": "+",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": -64,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -64,
        128
-      ]
-     ],
-     "detail": "Floating pin: V1.- at (-64,128)",
-     "pin": "-",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": 192,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        48
-      ]
-     ],
-     "detail": "Floating pin: R1.1 at (192,48)",
-     "pin": "1",
-     "refs": [
-      "R1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "R1"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": 192,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        192,
        144
       ]
      ],
-     "detail": "Floating pin: R1.2 at (192,144)",
-     "pin": "2",
+     "count": 4,
+     "detail": "4 pins have nothing else on their nets: V1.+ at (-64,64), V1.- at (-64,128), R1.1 at (192,48), R1.2 at (192,144). A1 has no usable symbol, so its pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "V1.+",
+      "V1.-",
+      "R1.1",
+      "R1.2"
+     ],
      "refs": [
+      "V1",
       "R1"
+     ],
+     "unknown_pins": [
+      "A1"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "R1"
+    "subject": "V1 & R1"
    },
    {
     "at": {
@@ -19191,8 +18990,12 @@
        112
       ]
      ],
-     "detail": "Wire end at (208,112) meets no pin, net label, or other wire",
-     "refs": []
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (208,112). A1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "A1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_wire_end",
@@ -19210,82 +19013,37 @@
       [
        -64,
        112
-      ]
-     ],
-     "detail": "Dangling label 'in' at (-64,112)",
-     "label": "in",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(-64,112)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": -64,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -64,
        192
-      ]
-     ],
-     "detail": "Dangling label '0' at (-64,192)",
-     "label": "0",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(-64,192)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": 64,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        64,
        96
-      ]
-     ],
-     "detail": "Dangling label 'in' at (64,96)",
-     "label": "in",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(64,96)"
-   },
-   {
-    "at": {
-     "file": "adevice_and_open_input.asc",
-     "x": 208,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        208,
        192
       ]
      ],
-     "detail": "Dangling label '0' at (208,192)",
-     "label": "0",
-     "refs": []
+     "count": 4,
+     "detail": "4 net labels are on no wire and no pin: 'in' at (-64,112), '0' at (-64,192), 'in' at (64,96), '0' at (208,192). A1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "in",
+      "0",
+      "in",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "A1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(208,192)"
+    "subject": "(-64,112)"
    },
    {
     "at": {
@@ -19711,12 +19469,24 @@
   "verify": [
    {
     "at": {
-     "file": "adevice_open_pin_stock_and.asc"
+     "file": "adevice_open_pin_stock_and.asc",
+     "x": 96,
+     "y": 64
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       64
+      ]
+     ],
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "refs": [
       "A1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -19736,38 +19506,27 @@
       [
        64,
        96
-      ]
-     ],
-     "detail": "Dangling label 'a' at (64,96), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(64,96)"
-   },
-   {
-    "at": {
-     "file": "adevice_open_pin_stock_and.asc",
-     "x": 128,
-     "y": 112
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        128,
        112
       ]
      ],
-     "detail": "Dangling label 'y' at (128,112), which LTspice leaves out of the netlist",
-     "label": "y",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (64,96), 'y' at (128,112). A1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "y"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "A1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(128,112)"
+    "subject": "(64,96)"
    }
   ]
  },
@@ -21951,44 +21710,24 @@
   "verify": [
    {
     "at": {
-     "file": "boilerplate.asc"
+     "file": "boilerplate.asc",
+     "x": 160,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
-      "J1"
+     "coords": [
+      [
+       160,
+       96
+      ]
      ],
-     "symbol": "njf"
-    },
-    "ok": false,
-    "rule_id": "unresolved_symbol",
-    "severity": "error",
-    "subject": "njf"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc"
-    },
-    "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
-      "J2"
-     ],
-     "symbol": "pjf"
-    },
-    "ok": false,
-    "rule_id": "unresolved_symbol",
-    "severity": "error",
-    "subject": "pjf"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc"
-    },
-    "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "detail": "Symbol 'pmos' of M2 at (160,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). M2 has no known pins, so what they join is not checked.",
+     "refs": [
       "M2"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "pmos"
     },
@@ -21999,12 +21738,24 @@
    },
    {
     "at": {
-     "file": "boilerplate.asc"
+     "file": "boilerplate.asc",
+     "x": 480,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Symbol 'pnp' of Q2 at (480,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). Q2 has no known pins, so what they join is not checked.",
+     "refs": [
       "Q2"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "pnp"
     },
@@ -22012,6 +21763,62 @@
     "rule_id": "unresolved_symbol",
     "severity": "error",
     "subject": "pnp"
+   },
+   {
+    "at": {
+     "file": "boilerplate.asc",
+     "x": 640,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       96
+      ]
+     ],
+     "detail": "Symbol 'njf' of J1 at (640,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "J1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "njf"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "njf"
+   },
+   {
+    "at": {
+     "file": "boilerplate.asc",
+     "x": 800,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       800,
+       96
+      ]
+     ],
+     "detail": "Symbol 'pjf' of J2 at (800,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J2 has no known pins, so what they join is not checked.",
+     "refs": [
+      "J2"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "pjf"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "pjf"
    },
    {
     "at": {
@@ -22024,426 +21831,119 @@
       [
        0,
        0
-      ]
-     ],
-     "detail": "Floating pin: M1.D at (0,0)",
-     "pin": "D",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": -48,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -48,
        96
-      ]
-     ],
-     "detail": "Floating pin: M1.G at (-48,96)",
-     "pin": "G",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 0,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        0,
        192
-      ]
-     ],
-     "detail": "Floating pin: M1.S at (0,192)",
-     "pin": "S",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 384,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        384,
        96
-      ]
-     ],
-     "detail": "Floating pin: Q1.C at (384,96)",
-     "pin": "C",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 320,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        144
-      ]
-     ],
-     "detail": "Floating pin: Q1.B at (320,144)",
-     "pin": "B",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 384,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        384,
        192
-      ]
-     ],
-     "detail": "Floating pin: Q1.E at (384,192)",
-     "pin": "E",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 960,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        960,
        48
-      ]
-     ],
-     "detail": "Floating pin: D1.A at (960,48)",
-     "pin": "A",
-     "refs": [
-      "D1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "D1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 960,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        960,
        144
-      ]
-     ],
-     "detail": "Floating pin: D1.K at (960,144)",
-     "pin": "K",
-     "refs": [
-      "D1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "D1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1120,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1120,
        48
-      ]
-     ],
-     "detail": "Floating pin: R1.1 at (1120,48)",
-     "pin": "1",
-     "refs": [
-      "R1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "R1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1120,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1120,
        144
-      ]
-     ],
-     "detail": "Floating pin: R1.2 at (1120,144)",
-     "pin": "2",
-     "refs": [
-      "R1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "R1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1280,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1280,
        64
-      ]
-     ],
-     "detail": "Floating pin: C1.1 at (1280,64)",
-     "pin": "1",
-     "refs": [
-      "C1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "C1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1280,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1280,
        128
-      ]
-     ],
-     "detail": "Floating pin: C1.2 at (1280,128)",
-     "pin": "2",
-     "refs": [
-      "C1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "C1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1440,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1440,
        48
-      ]
-     ],
-     "detail": "Floating pin: L1.1 at (1440,48)",
-     "pin": "1",
-     "refs": [
-      "L1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "L1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1440,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1440,
        144
-      ]
-     ],
-     "detail": "Floating pin: L1.2 at (1440,144)",
-     "pin": "2",
-     "refs": [
-      "L1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "L1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1600,
-     "y": 64
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1600,
        64
-      ]
-     ],
-     "detail": "Floating pin: V1.+ at (1600,64)",
-     "pin": "+",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1600,
-     "y": 128
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1600,
        128
-      ]
-     ],
-     "detail": "Floating pin: V1.- at (1600,128)",
-     "pin": "-",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1760,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1760,
        48
-      ]
-     ],
-     "detail": "Floating pin: I1.In at (1760,48)",
-     "pin": "In",
-     "refs": [
-      "I1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "I1"
-   },
-   {
-    "at": {
-     "file": "boilerplate.asc",
-     "x": 1760,
-     "y": 176
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1760,
        176
       ]
      ],
-     "detail": "Floating pin: I1.Out at (1760,176)",
-     "pin": "Out",
+     "count": 18,
+     "detail": "18 pins have nothing else on their nets: M1.D at (0,0), M1.G at (-48,96), M1.S at (0,192), Q1.C at (384,96), Q1.B at (320,144), Q1.E at (384,192), D1.A at (960,48), D1.K at (960,144), R1.1 at (1120,48), R1.2 at (1120,144), C1.1 at (1280,64), C1.2 at (1280,128), L1.1 at (1440,48), L1.2 at (1440,144), V1.+ at (1600,64), V1.- at (1600,128), I1.In at (1760,48), I1.Out at (1760,176). M2, Q2, J1 and J2 have no usable symbols, so their pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "M1.D",
+      "M1.G",
+      "M1.S",
+      "Q1.C",
+      "Q1.B",
+      "Q1.E",
+      "D1.A",
+      "D1.K",
+      "R1.1",
+      "R1.2",
+      "C1.1",
+      "C1.2",
+      "L1.1",
+      "L1.2",
+      "V1.+",
+      "V1.-",
+      "I1.In",
+      "I1.Out"
+     ],
      "refs": [
+      "M1",
+      "Q1",
+      "D1",
+      "R1",
+      "C1",
+      "L1",
+      "V1",
       "I1"
+     ],
+     "unknown_pins": [
+      "M2",
+      "Q2",
+      "J1",
+      "J2"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "I1"
+    "subject": "M1 & Q1 & D1 & R1 & C1 & L1 & V1 & I1"
    }
   ]
  },
@@ -27606,12 +27106,24 @@
   "verify": [
    {
     "at": {
-     "file": "open_pin_controlled.asc"
+     "file": "open_pin_controlled.asc",
+     "x": 256,
+     "y": 0
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       256,
+       0
+      ]
+     ],
+     "detail": "Symbol 'f' of F1 at (256,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). F1 has no known pins, so what they join is not checked.",
+     "refs": [
       "F1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "f"
     },
@@ -27622,12 +27134,24 @@
    },
    {
     "at": {
-     "file": "open_pin_controlled.asc"
+     "file": "open_pin_controlled.asc",
+     "x": 768,
+     "y": 0
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       768,
+       0
+      ]
+     ],
+     "detail": "Symbol 'h' of H1 at (768,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). H1 has no known pins, so what they join is not checked.",
+     "refs": [
       "H1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "h"
     },
@@ -27647,186 +27171,61 @@
       [
        0,
        16
-      ]
-     ],
-     "detail": "Floating pin: E1.+ at (0,16)",
-     "pin": "+",
-     "refs": [
-      "E1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "E1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": 0,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        0,
        96
-      ]
-     ],
-     "detail": "Floating pin: E1.- at (0,96)",
-     "pin": "-",
-     "refs": [
-      "E1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "E1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": -48,
-     "y": 32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -48,
        32
-      ]
-     ],
-     "detail": "Floating pin: E1.P at (-48,32)",
-     "pin": "P",
-     "refs": [
-      "E1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "E1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": -48,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        -48,
        80
-      ]
-     ],
-     "detail": "Floating pin: E1.N at (-48,80)",
-     "pin": "N",
-     "refs": [
-      "E1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "E1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": 512,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        512,
        96
-      ]
-     ],
-     "detail": "Floating pin: G1.+ at (512,96)",
-     "pin": "+",
-     "refs": [
-      "G1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "G1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": 512,
-     "y": 16
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        512,
        16
-      ]
-     ],
-     "detail": "Floating pin: G1.- at (512,16)",
-     "pin": "-",
-     "refs": [
-      "G1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "G1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": 464,
-     "y": 32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        464,
        32
-      ]
-     ],
-     "detail": "Floating pin: G1.NC+ at (464,32)",
-     "pin": "NC+",
-     "refs": [
-      "G1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "G1"
-   },
-   {
-    "at": {
-     "file": "open_pin_controlled.asc",
-     "x": 464,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        464,
        80
       ]
      ],
-     "detail": "Floating pin: G1.NC- at (464,80)",
-     "pin": "NC-",
+     "count": 8,
+     "detail": "8 pins have nothing else on their nets: E1.+ at (0,16), E1.- at (0,96), E1.P at (-48,32), E1.N at (-48,80), G1.+ at (512,96), G1.- at (512,16), G1.NC+ at (464,32), G1.NC- at (464,80). F1 and H1 have no usable symbols, so their pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "E1.+",
+      "E1.-",
+      "E1.P",
+      "E1.N",
+      "G1.+",
+      "G1.-",
+      "G1.NC+",
+      "G1.NC-"
+     ],
      "refs": [
+      "E1",
       "G1"
+     ],
+     "unknown_pins": [
+      "F1",
+      "H1"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "G1"
+    "subject": "E1 & G1"
    }
   ]
  },
@@ -27838,12 +27237,24 @@
   "verify": [
    {
     "at": {
-     "file": "open_pin_letters.asc"
+     "file": "open_pin_letters.asc",
+     "x": 768,
+     "y": 0
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       768,
+       0
+      ]
+     ],
+     "detail": "Symbol 'njf' of J1 at (768,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
+     "refs": [
       "J1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "njf"
     },
@@ -27854,12 +27265,24 @@
    },
    {
     "at": {
-     "file": "open_pin_letters.asc"
+     "file": "open_pin_letters.asc",
+     "x": 2048,
+     "y": 0
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       2048,
+       0
+      ]
+     ],
+     "detail": "Symbol 'sw' of S1 at (2048,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). S1 has no known pins, so what they join is not checked.",
+     "refs": [
       "S1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "sw"
     },
@@ -27879,378 +27302,106 @@
       [
        0,
        -48
-      ]
-     ],
-     "detail": "Floating pin: D1.A at (0,-48)",
-     "pin": "A",
-     "refs": [
-      "D1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "D1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 0,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        0,
        48
-      ]
-     ],
-     "detail": "Floating pin: D1.K at (0,48)",
-     "pin": "K",
-     "refs": [
-      "D1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "D1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 320,
-     "y": 0
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        0
-      ]
-     ],
-     "detail": "Floating pin: Q1.C at (320,0)",
-     "pin": "C",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 256,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        256,
        48
-      ]
-     ],
-     "detail": "Floating pin: Q1.B at (256,48)",
-     "pin": "B",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 320,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        320,
        96
-      ]
-     ],
-     "detail": "Floating pin: Q1.E at (320,96)",
-     "pin": "E",
-     "refs": [
-      "Q1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "Q1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 512,
-     "y": -96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        512,
        -96
-      ]
-     ],
-     "detail": "Floating pin: M1.D at (512,-96)",
-     "pin": "D",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 464,
-     "y": 0
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        464,
        0
-      ]
-     ],
-     "detail": "Floating pin: M1.G at (464,0)",
-     "pin": "G",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 512,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        512,
        96
-      ]
-     ],
-     "detail": "Floating pin: M1.S at (512,96)",
-     "pin": "S",
-     "refs": [
-      "M1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "M1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1024,
-     "y": -32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1024,
        -32
-      ]
-     ],
-     "detail": "Floating pin: V1.+ at (1024,-32)",
-     "pin": "+",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1024,
-     "y": 32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1024,
        32
-      ]
-     ],
-     "detail": "Floating pin: V1.- at (1024,32)",
-     "pin": "-",
-     "refs": [
-      "V1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "V1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1280,
-     "y": -48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1280,
        -48
-      ]
-     ],
-     "detail": "Floating pin: I1.In at (1280,-48)",
-     "pin": "In",
-     "refs": [
-      "I1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "I1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1280,
-     "y": 80
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1280,
        80
-      ]
-     ],
-     "detail": "Floating pin: I1.Out at (1280,80)",
-     "pin": "Out",
-     "refs": [
-      "I1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "I1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1536,
-     "y": -48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1536,
        -48
-      ]
-     ],
-     "detail": "Floating pin: L1.1 at (1536,-48)",
-     "pin": "1",
-     "refs": [
-      "L1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "L1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1536,
-     "y": 48
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1536,
        48
-      ]
-     ],
-     "detail": "Floating pin: L1.2 at (1536,48)",
-     "pin": "2",
-     "refs": [
-      "L1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "L1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1792,
-     "y": -32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1792,
        -32
-      ]
-     ],
-     "detail": "Floating pin: B1.+ at (1792,-32)",
-     "pin": "+",
-     "refs": [
-      "B1"
-     ]
-    },
-    "ok": false,
-    "rule_id": "floating_pin",
-    "severity": "observation",
-    "subject": "B1"
-   },
-   {
-    "at": {
-     "file": "open_pin_letters.asc",
-     "x": 1792,
-     "y": 32
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        1792,
        32
       ]
      ],
-     "detail": "Floating pin: B1.- at (1792,32)",
-     "pin": "-",
+     "count": 16,
+     "detail": "16 pins have nothing else on their nets: D1.A at (0,-48), D1.K at (0,48), Q1.C at (320,0), Q1.B at (256,48), Q1.E at (320,96), M1.D at (512,-96), M1.G at (464,0), M1.S at (512,96), V1.+ at (1024,-32), V1.- at (1024,32), I1.In at (1280,-48), I1.Out at (1280,80), L1.1 at (1536,-48), L1.2 at (1536,48), B1.+ at (1792,-32), B1.- at (1792,32). J1 and S1 have no usable symbols, so their pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "D1.A",
+      "D1.K",
+      "Q1.C",
+      "Q1.B",
+      "Q1.E",
+      "M1.D",
+      "M1.G",
+      "M1.S",
+      "V1.+",
+      "V1.-",
+      "I1.In",
+      "I1.Out",
+      "L1.1",
+      "L1.2",
+      "B1.+",
+      "B1.-"
+     ],
      "refs": [
+      "D1",
+      "Q1",
+      "M1",
+      "V1",
+      "I1",
+      "L1",
       "B1"
+     ],
+     "unknown_pins": [
+      "J1",
+      "S1"
      ]
     },
     "ok": false,
     "rule_id": "floating_pin",
     "severity": "observation",
-    "subject": "B1"
+    "subject": "D1 & Q1 & M1 & V1 & I1 & L1 & B1"
    }
   ]
  },
@@ -86543,12 +85694,24 @@
   "verify": [
    {
     "at": {
-     "file": "in_subfolder.asc"
+     "file": "in_subfolder.asc",
+     "x": 96,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Symbol 'part' of R1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
       "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "part"
     },
@@ -86568,38 +85731,27 @@
       [
        96,
        48
-      ]
-     ],
-     "detail": "Dangling label 'a' at (96,48), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(96,48)"
-   },
-   {
-    "at": {
-     "file": "in_subfolder.asc",
-     "x": 96,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        96,
        144
       ]
      ],
-     "detail": "Dangling label '0' at (96,144)",
-     "label": "0",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (96,48), '0' at (96,144). R1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(96,144)"
+    "subject": "(96,48)"
    }
   ]
  },
@@ -86611,12 +85763,24 @@
   "verify": [
    {
     "at": {
-     "file": "library_folder_bare.asc"
+     "file": "library_folder_bare.asc",
+     "x": 96,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Symbol 'battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "refs": [
       "V1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "battery"
     },
@@ -86636,38 +85800,27 @@
       [
        96,
        112
-      ]
-     ],
-     "detail": "Dangling label 'a' at (96,112), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(96,112)"
-   },
-   {
-    "at": {
-     "file": "library_folder_bare.asc",
-     "x": 96,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        96,
        192
       ]
      ],
-     "detail": "Dangling label '0' at (96,192)",
-     "label": "0",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (96,112), '0' at (96,192). V1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "V1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(96,192)"
+    "subject": "(96,112)"
    }
   ]
  },
@@ -86679,12 +85832,24 @@
   "verify": [
    {
     "at": {
-     "file": "library_folder_named.asc"
+     "file": "library_folder_named.asc",
+     "x": 96,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Symbol 'Misc\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "refs": [
       "V1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Misc\\\\battery"
     },
@@ -86704,38 +85869,27 @@
       [
        96,
        112
-      ]
-     ],
-     "detail": "Dangling label 'a' at (96,112), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(96,112)"
-   },
-   {
-    "at": {
-     "file": "library_folder_named.asc",
-     "x": 96,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        96,
        192
       ]
      ],
-     "detail": "Dangling label '0' at (96,192)",
-     "label": "0",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (96,112), '0' at (96,192). V1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "V1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(96,192)"
+    "subject": "(96,112)"
    }
   ]
  },
@@ -86747,12 +85901,24 @@
   "verify": [
    {
     "at": {
-     "file": "library_folder_wrong.asc"
+     "file": "library_folder_wrong.asc",
+     "x": 96,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Symbol 'Wrong\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "refs": [
       "V1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Wrong\\\\battery"
     },
@@ -86772,38 +85938,27 @@
       [
        96,
        112
-      ]
-     ],
-     "detail": "Dangling label 'a' at (96,112), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(96,112)"
-   },
-   {
-    "at": {
-     "file": "library_folder_wrong.asc",
-     "x": 96,
-     "y": 192
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        96,
        192
       ]
      ],
-     "detail": "Dangling label '0' at (96,192)",
-     "label": "0",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (96,112), '0' at (96,192). V1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "V1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(96,192)"
+    "subject": "(96,112)"
    }
   ]
  },
@@ -86828,12 +85983,24 @@
   "verify": [
    {
     "at": {
-     "file": "named_folder_absent.asc"
+     "file": "named_folder_absent.asc",
+     "x": 96,
+     "y": 96
     },
     "evidence": {
-     "detail": "drawn as a placeholder box; searched the schematic directory, the configured symbol paths, and the stock library",
-     "instances": [
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Symbol 'lib\\\\part' of R1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
       "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "lib\\\\part"
     },
@@ -86853,38 +86020,27 @@
       [
        96,
        48
-      ]
-     ],
-     "detail": "Dangling label 'a' at (96,48), which LTspice leaves out of the netlist",
-     "label": "a",
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "dangling_label",
-    "severity": "observation",
-    "subject": "(96,48)"
-   },
-   {
-    "at": {
-     "file": "named_folder_absent.asc",
-     "x": 96,
-     "y": 144
-    },
-    "evidence": {
-     "coords": [
+      ],
       [
        96,
        144
       ]
      ],
-     "detail": "Dangling label '0' at (96,144)",
-     "label": "0",
-     "refs": []
+     "count": 2,
+     "detail": "2 net labels are on no wire and no pin: 'a' at (96,48), '0' at (96,144). R1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "a",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
     },
     "ok": false,
     "rule_id": "dangling_label",
     "severity": "observation",
-    "subject": "(96,144)"
+    "subject": "(96,48)"
    }
   ]
  },

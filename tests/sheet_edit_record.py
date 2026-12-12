@@ -397,6 +397,9 @@ async def _recorded_evaluate(args: Any, state: Any, *, present_mcp_views: bool =
         return await _evaluate(args, state, present_mcp_views=present_mcp_views)
     given = _given_paths(args.model_dump(mode="json"))
     tokens = {} if before is None else {hashlib.sha256(before).hexdigest(): "BEFORE"}
+    # A refusal names the configured symbol folders it searched, which lie
+    # elsewhere on each machine.
+    tokens.update({str(folder): "LIBRARY" for folder in state.config.symbol_paths})
     try:
         evaluation = await _evaluate(args, state, present_mcp_views=present_mcp_views)
     except Exception as exc:

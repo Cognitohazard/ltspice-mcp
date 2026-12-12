@@ -52,13 +52,157 @@ NOTHING_TO_READ = frozenset({"DATAFLAG"})
 #: placeholder.
 SYMBOLS_CALL = inspect_call("symbols", path=Unfilled("the sheet's path"))
 
-#: What to do about a part whose symbol is not found. Its call names the sheet
-#: by a placeholder, so the text is one for every sheet.
+#: What to do about a part whose symbol cannot be used, whether no file of its
+#: name is found or the file found does not read. Its call names the sheet by a
+#: placeholder, so the text is one for every sheet.
 UNRESOLVED_REMEDY = (
-    "Put the symbol's .asy file beside the sheet, or add the folder that holds it to "
-    "[schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when "
-    f"it starts; {SYMBOLS_CALL} lists the symbol names this sheet resolves."
+    "Put a readable .asy file of the symbol beside the sheet, or add the folder that "
+    "holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server "
+    f"reads when it starts; {SYMBOLS_CALL} lists the symbol names this sheet resolves."
 )
+
+#: How many parts, and how many folders, a sentence names before it counts the
+#: rest; a finding's own fields hold every one.
+PARTS_NAMED = 5
+FOLDERS_NAMED = 10
+
+#: Each tier of folders a symbol is looked for in (``SymbolResolver.precedence``),
+#: with how a sentence says it, and what it says when the tier has no folder.
+_TIERS = (
+    ("schematic-local", "beside the sheet", None),
+    ("configured", "under [schematic] symbol_paths", "no folder of it exists"),
+    ("stock", "under LTspice's symbol library", "none found"),
+)
+
+
+def and_list(words: Sequence[str]) -> str:
+    """``words`` joined as a sentence lists them: ``a``, ``a and b``, ``a, b and c``."""
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def parts_named(names: Sequence[str]) -> str:
+    """The parts ``names``, as a sentence lists them: the first
+    :data:`PARTS_NAMED`, then how many more; never "1 more part", since
+    naming it takes no more words."""
+    named = _named(len(names), PARTS_NAMED)
+    shown = list(names[:named])
+    if len(names) > named:
+        shown.append(f"{len(names) - named} more parts")
+    return and_list(shown)
+
+
+def _named(count: int, limit: int) -> int:
+    """How many of ``count`` things a sentence names when it names at most
+    ``limit``: all of them when only one would be left over."""
+    return count if count <= limit + 1 else limit
+
+
+def searched_phrase(searched: Sequence[tuple[Path, str]]) -> str:
+    """Where a symbol was looked for, in words, from the folders searched in
+    order with their tiers (``SymbolResolver.precedence``): beside the sheet,
+    under the configured folders, under LTspice's library, each with its
+    folders, the first :data:`FOLDERS_NAMED` of them named. "Under" says a
+    library's subfolders are searched too (``symbol_library.find_in_library``).
+    A configured folder that does not exist is dropped when the session starts
+    (``simulator.symbol_library_for``), so a tier with none says so. The one
+    writer of this phrase, for a sheet's unusable symbols and for an op that
+    names a symbol."""
+    left = _named(len(searched), FOLDERS_NAMED)
+    clauses: list[str] = []
+    for tier, where, none in _TIERS:
+        folders = [str(folder) for folder, its in searched if its == tier]
+        if not folders:
+            if none is not None:
+                clauses.append(f"{where} ({none})")
+            continue
+        named = folders[:left]
+        left -= len(named)
+        if named:
+            clauses.append(f"{where} in {and_list(named)}")
+    more = len(searched) - _named(len(searched), FOLDERS_NAMED)
+    return and_list(clauses) + (f" and {more} more folders" if more > 0 else "")
+
+
+@dataclass(frozen=True)
+class UnresolvedSymbol:
+    """A symbol the server cannot use, with every part that places it.
+
+    ``problem`` says why a file that was found cannot be used, in words that
+    follow the name (``FoundSymbol.problem``), and is empty when no file was
+    found; ``path`` is that file. ``ambiguous`` marks a name that could mean
+    more than one file (``AmbiguousName``). ``parts`` are each part's name and
+    place, in file order, and ``searched`` the folders the session searched,
+    in order, each with its tier.
+    """
+
+    symbol: str
+    problem: str = ""
+    path: Path | None = None
+    ambiguous: bool = False
+    parts: tuple[tuple[str, Point], ...] = ()
+    searched: tuple[tuple[Path, str], ...] = ()
+
+    @classmethod
+    def of(
+        cls,
+        symbol: str,
+        found: FoundSymbol | None,
+        searched: Sequence[tuple[Path, str]],
+        parts: Sequence[tuple[str, Point]] = (),
+    ) -> UnresolvedSymbol:
+        """``symbol`` as a resolver found it (``found``, None when no file of its
+        name was found), placed by ``parts``."""
+        return cls(
+            symbol,
+            problem="" if found is None else found.problem,
+            path=None if found is None or found.files else found.path,
+            ambiguous=found is not None and bool(found.files),
+            parts=tuple(parts),
+            searched=tuple(searched),
+        )
+
+    @property
+    def not_found(self) -> bool:
+        """Whether no file of the name was found."""
+        return not self.problem
+
+    @property
+    def references(self) -> tuple[str, ...]:
+        return tuple(name for name, _at in self.parts)
+
+    @property
+    def searched_phrase(self) -> str:
+        return searched_phrase(self.searched)
+
+    def statement(self, *, folders_said: bool = False) -> str:
+        """What is wrong with the symbol and where its parts are, in one
+        sentence: "was not found" with the folders searched, or the problem of
+        the file found. ``folders_said`` says the folders were named just
+        before, for the same search."""
+        placed = parts_named([f"{name} at ({x},{y})" for name, (x, y) in self.parts])
+        head = f"Symbol '{self.symbol}'" + (f" of {placed}" if placed else "")
+        if self.not_found:
+            if folders_said:
+                return f"{head} was not found in the same folders."
+            return f"{head} was not found: searched {self.searched_phrase}."
+        if self.path is None:
+            return f"{head} {self.problem}."
+        return f"{head}, read from {self.path}, {self.problem}."
+
+    @property
+    def detail(self) -> str:
+        """The one sentence every reply says of the symbol: :meth:`statement`,
+        then that what the parts' pins join is not checked."""
+        names = self.references
+        if len(names) == 1:
+            who = f"{names[0]} has"
+        elif _named(len(names), PARTS_NAMED) == len(names):
+            who = f"{and_list(names)} have"
+        else:
+            who = f"These {len(names)} parts have"
+        return f"{self.statement()} {who} no known pins, so what they join is not checked."
 
 
 @dataclass(frozen=True)
@@ -273,6 +417,30 @@ class Sheet:
 
     document: AscDocument
     parts: tuple[SheetPart, ...]
+    #: The folders the sheet's symbols were looked for in, in order, each with
+    #: its tier (``SymbolResolver.precedence``).
+    searched: tuple[tuple[Path, str], ...] = ()
+
+    def unresolved(self) -> tuple[UnresolvedSymbol, ...]:
+        """Each symbol of the sheet that cannot be used (not found, found and
+        unreadable, or a name that could mean more than one file), once per
+        name as the sheet spells it, in the order of its first part, with every
+        part that places it and where the session looked for it. The one
+        answer to which parts have no usable symbol; every reply that speaks
+        of one says its ``detail``."""
+        placed: dict[str, list[SheetPart]] = {}
+        for part in self.parts:
+            if not part.usable:
+                placed.setdefault(part.symbol_name, []).append(part)
+        return tuple(
+            UnresolvedSymbol.of(
+                symbol,
+                parts[0].symbol,
+                self.searched,
+                [(part.reference or symbol or "<unnamed>", part.at) for part in parts],
+            )
+            for symbol, parts in placed.items()
+        )
 
     @cached_property
     def wires(self) -> tuple[tuple[int, int, int, int], ...]:
@@ -442,7 +610,7 @@ def sheet_of(document: AscDocument, resolver: SymbolResolver) -> Sheet:
         if record.symbol not in found:
             found[record.symbol] = resolver.load(record.symbol)
         parts.append(_placed(record, found[record.symbol]))
-    return Sheet(document, tuple(parts))
+    return Sheet(document, tuple(parts), resolver.precedence)
 
 
 def read_sheet_text(text: str, resolver: SymbolResolver) -> Sheet:

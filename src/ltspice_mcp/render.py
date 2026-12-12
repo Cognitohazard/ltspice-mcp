@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: could not render {asc_path}: {exc}", file=sys.stderr)
         return 2
 
-    for diag in scene.diagnostics:
+    for diag in [*scene.diagnostics, *(symbol.detail for symbol in scene.unresolved)]:
         print(f"warning: {diag}", file=sys.stderr)
     print(f"wrote {out_path}", file=sys.stderr)
     return 0

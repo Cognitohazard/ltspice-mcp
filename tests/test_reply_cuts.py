@@ -615,6 +615,28 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     # A sheet finding's own parts, in edit_schematic's preexisting view.
     ("schematic_edit.handle_edit_schematic", "views.preexisting.items[].refs"): _UNBOUNDED,
     ("schematic_edit.handle_edit_schematic", "views.preexisting.items[].points"): _UNBOUNDED,
+    # A finding gathered beside parts with no usable symbol: its places,
+    # pins and labels are those of its rule on one sheet, and its parts
+    # those of the sheet.
+    **{
+        ("schematic_edit.handle_edit_schematic", f"views.preexisting.items[].{key}"): _UNBOUNDED
+        for key in ("unknown_pins", "pins", "labels", "not_known", "nodes")
+    },
+    **{
+        ("schematic_edit.handle_edit_schematic", f"views.preexisting.items[].{key}[]"): (
+            "a pin and what is said of it: two"
+        )
+        for key in ("not_known", "nodes")
+    },
+    ("schematic_edit.handle_edit_schematic", "views.preexisting.items[].searched"): (
+        "the folders one session searches for a symbol"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.unresolved_symbols"): (
+        "one per symbol name one sheet places"
+    ),
+    ("inspect_tools.handle_inspect", "results[].data.unresolved_symbols[].parts"): (
+        "the parts of one sheet"
+    ),
 }
 
 

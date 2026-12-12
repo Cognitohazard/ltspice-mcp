@@ -284,7 +284,7 @@ Codes by kind of failure:
 | `invalid_arguments` | the call's arguments failed validation before the tool ran |
 | `netlist_invalid` | the netlist, or a component reference in it, could not be read |
 | `card_unreadable` | a card the call needs cannot be split into its parts (a quote, brace or parenthesis left open, or a closer with nothing open); the message names the file, the line, the card as written, what is wrong and the fix, whichever tool met it |
-| `symbol_unresolved` | the schematic opened, but a symbol it, or a hierarchical block's own sheet, places was not found |
+| `symbol_unresolved` | the schematic opened, but a symbol it places cannot be used (no file of its name was found, the file found does not read, or the name could mean more than one file), or a hierarchical block's own sheet or a symbol that sheet places was not found. For the sheet's own symbols the message names each one with its parts and their places, the folders searched or the file and what is wrong with it, then the remedy; `add_component` and `replace_component` refuse a symbol the same way |
 | `simulation_failed` | the simulator could not be started, or the run failed |
 | `result_unreadable` | a `.raw` or `.log` could not be read |
 | `run_not_finished` | a read named a case of a job whose run has not finished (queued, running, or its end-of-run checks not yet made); the message names the case, what its simulator has written so far and the wait. The job's finished cases are read meanwhile |
@@ -1534,12 +1534,13 @@ fact and is left out. A case whose deck changes an instance's model token or an
 include card, and every `pdk_native` case, is checked on its own; a finding
 only it has names it in `evidence.cases`. `suppress` drops a rule of either
 kind. The checks never stop a run. What a check could not read is a
-`not_checked` row `{circuit, check, reason, detail, remedy?, parts?,
-symbols?, subcircuits?}`:
+`not_checked` row `{circuit, check, reason, detail, parts?, symbols?,
+subcircuits?}` (a `symbol_not_found` row of a job recorded by an earlier
+version also has the `remedy` it was stored with):
 
 | check | reason | when |
 |-|-|-|
-| `sheet_rules` | `symbol_not_found` | the session's symbol library has no symbol of a part, so the rules read nothing of its pins |
+| `sheet_rules` | `symbol_not_found` | a part's symbol cannot be used (not found, or found and unreadable), so the rules read nothing of its pins. `detail` says of each such symbol what its `unresolved_symbol` finding says, and that LTspice found it when the export ran; `symbols` names each with its parts and, for a file found, its `problem`; the hint says the rule's remedy |
 | `sheet_rules` | `sheet_unreadable` | the sheet could not be read; the deck checks still run |
 | `sheet_rules` | `block_sheets_not_checked` | a hierarchical block's own sheet is not read; the export holds its contents |
 | `deck_checks` | `export_failed`, `staging_failed` | no deck was staged; the circuit's failure row says why |
@@ -2693,6 +2694,22 @@ because the caller asked for nothing the server could not do.
 `inspect(queries=[{"kind": "capabilities"}])` reports the same facts as
 `render: {png, missing, reason, remedy}` before anything is drawn.
 
+**A part whose symbol cannot be used.** Such a part has no known pins. The
+`symbols` check gives one `unresolved_symbol` finding per symbol, about every
+part that places it (`evidence.refs`, `evidence.coords`): the folders searched
+(`evidence.searched`) for a symbol not found, or what is wrong with the file
+found (`evidence.problem`). A drawing of the sheet, or a check other than
+`symbols`, says the same sentence among the `observations`. On such a sheet a
+wire end, label or pin on one of those parts' pins looks loose, so each rule
+that reports a point meeting nothing (`dangling_wire_end`, `dangling_label`,
+`floating_pin`, `a_device_open_pins`, `unjoined_crossing`) gives one finding
+instead of one per place: it keeps every place in `evidence.coords`, counts
+them (`evidence.count`), names the parts whose pins are not known
+(`evidence.unknown_pins`) and, for pins, names each as `part.pin`
+(`evidence.pins`). A sheet whose symbols are all usable gets one finding per
+place, as before. `edit_schematic` refuses a sheet with such a part (error
+`symbol_unresolved`), so its findings never hold one.
+
 `equivalence` compares the two netlists as graphs of parts and nets: the
 component set, values, normalized parameters, which pins share a node
 (matched by the wiring, not by node names), the number of terminals, and
@@ -2988,7 +3005,9 @@ answers"):
     one spelling reads as its last copy), and `repeated_params` for a
     parameter the card gives more than once, compared without case: every
     copy as `key=value`, in card order. Which copy a simulator reads is not
-    established. On a .asc, a part whose symbol has no pins to place says
+    established. On a .asc, `unresolved_symbols` names each symbol no part
+    can use, once, with every part that places it and the sentence the
+    `unresolved_symbol` finding says. A part whose symbol has no pins to place says
     why in `symbol_problem` at either detail: `"not found"`, or a name that
     two files or folders differing only in letter case could mean, both named
 {kind: "hierarchy", path, simulator: "ltspice"|"ngspice"|"ltspice:<name>", ngbehavior?, instance?, prefix?}
