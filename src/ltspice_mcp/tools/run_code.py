@@ -1,12 +1,13 @@
 """``run_code`` — a Python snippet run in a warm worker that holds the Python API.
 
 The server's side of :mod:`ltspice_mcp.code_worker`: one worker process per
-session, spawned on the first call, supervised here. Every call is a fresh
-namespace around the worker's one live ``Api``; ``exec_seq`` is owned here
-and continues across worker respawns, so a replay after a reset never reads
-as a fresh call. One snippet runs at a time — a second call while one runs is
-answered ``busy``, never queued, because in a chat client a second send is
-usually a correction.
+session, spawned on the first call, supervised here. Every call runs in the
+worker's one namespace around its one live ``Api``, so a name a snippet sets
+stays for the next until the worker is reset or replaced; the next reply then
+names the names lost with it. ``exec_seq`` is owned here and continues across
+worker respawns, so a replay after a reset never reads as a fresh call. One
+snippet runs at a time — a second call while one runs is answered ``busy``,
+never queued, because in a chat client a second send is usually a correction.
 
 Windows workers belong to a Job Object held by their supervisor. Reset,
 timeout, worker exit and supervisor death stop ordinary descendants too;
@@ -24,9 +25,10 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import signal
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -41,11 +43,13 @@ from ltspice_mcp.code_worker import (
     STDERR_TAIL_CHARS,
     STDOUT_HEAD_CHARS,
     STDOUT_TAIL_CHARS,
+    USER_NAMES_CAP,
     empty_reply,
 )
 from ltspice_mcp.lib.background import BackgroundTasks
 from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.proc_kill import reap_process_group
+from ltspice_mcp.lib.reply_cuts import CUT, NEVER
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import NotedModel, ToolInput, format_response, registry
@@ -174,13 +178,61 @@ RUN_CODE_OUTPUT_SCHEMA: dict[str, Any] = {
             "type": ["object", "null"],
             "description": (
                 "Set on the first call after a worker was replaced: jobs the previous "
-                f"worker owned read as interrupted in {_LIST_CALL}."
+                f"worker owned read as interrupted in {_LIST_CALL}, and the names it "
+                "held are gone."
             ),
             "properties": {
                 "previous_pid": {"type": ["integer", "null"]},
                 "reason": {"type": "string"},
+                "names_lost": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    # Capped where it is made (USER_NAMES_CAP).
+                    CUT: NEVER,
+                    "description": (
+                        f"The names earlier snippets set, lost with that worker; the "
+                        f"{USER_NAMES_CAP} set last."
+                    ),
+                },
+                "names_lost_count": {
+                    "type": "integer",
+                    "description": "How many names were lost, when names_lost lists only part.",
+                },
             },
             "required": ["previous_pid", "reason"],
+        },
+        "modules_reread": {
+            "type": "array",
+            "items": {"type": "string"},
+            # One entry per module of the user's that changed.
+            CUT: NEVER,
+            "description": (
+                "Your modules whose files changed on disk, read again before this snippet: "
+                "names bound to them and to their functions and classes hold the new code."
+            ),
+        },
+        "modules_not_reread": {
+            "type": "array",
+            # One entry per module of the user's that changed and failed.
+            CUT: NEVER,
+            "description": (
+                "Your modules whose files changed on disk and could not be imported again: "
+                "the names bound to them, and to their functions and classes, were unbound."
+            ),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "module": {"type": "string"},
+                    "error": {"type": "string"},
+                    "names_unbound": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        # An entry left out would be a name that fails unexplained.
+                        CUT: NEVER,
+                    },
+                },
+                "required": ["module", "error", "names_unbound"],
+            },
         },
         "hint": {"type": ["string", "null"]},
     },
@@ -264,6 +316,14 @@ class CodeWorker:
         self.running: _Running | None = None
         #: Why the previous worker went, reported once on the next reply.
         self.restarted: dict[str, Any] | None = None
+        #: The names the worker's snippet scope holds, as its last reply listed
+        #: them (the ``USER_NAMES_CAP`` set last), and how many there are.
+        self._user_names: list[str] = []
+        self._user_name_count = 0
+        #: Names a snippet set that are gone, each with what its NameError
+        #: says: lost with a replaced worker, or unbound because its module
+        #: could not be imported again. A name a snippet sets again leaves.
+        self._gone: dict[str, str] = {}
         self._drain: asyncio.Task[None] | None = None
         self._windows_job: WindowsJob | None = None
         #: Reaps each worker as it exits and stops what it left in its group
@@ -349,8 +409,22 @@ class CodeWorker:
         process = self.process
         if process is None:
             return
+        names, count = self._user_names, self._user_name_count
+        self._user_names, self._user_name_count = [], 0
         if reason is not None:
-            self.restarted = {"previous_pid": process.pid, "reason": reason}
+            restarted: dict[str, Any] = {"previous_pid": process.pid, "reason": reason}
+            if names:
+                restarted["names_lost"] = names
+            if count > len(names):
+                restarted["names_lost_count"] = count
+            self.restarted = restarted
+            self._gone = {
+                name: (
+                    f"{name!r} was lost when the worker was reset or replaced ({reason}); "
+                    "set it again."
+                )
+                for name in names
+            }
         if self._windows_job is not None:
             self._windows_job.close()
             self._windows_job = None
@@ -378,17 +452,25 @@ class CodeWorker:
         await self._background.settled()
 
     def _interrupt(self) -> None:
-        """Ask the worker to stop the running snippet (POSIX: SIGINT to it alone)."""
+        """Ask the worker to stop the running snippet and keep the worker.
+
+        Every caller that does so (the timeout, a cancelled call) asks here
+        and kills only if no reply comes within ``INTERRUPT_GRACE_S``. POSIX:
+        SIGINT to the worker alone. Windows has no signal for one process, so
+        the interrupt goes on the request pipe and the worker's reader thread
+        raises it in the snippet (``code_worker._interrupt_snippet``).
+        """
         process = self._live()
         if process is None:
             return
         if self.running is not None:
             self.running.phase = "interrupting"
         if os.name == "nt":
-            # No wake-capable interrupt exists for a blocked lock wait on
-            # Windows, so a Windows worker is killed on timeout and respawned;
-            # the graceful path is POSIX-only.
-            process.kill()
+            # Written without a drain, so a cancelled call can send it too: one
+            # short line, which the pipe's buffer takes whole.
+            if process.stdin is not None:
+                with contextlib.suppress(OSError, RuntimeError):
+                    process.stdin.write(b'{"op": "interrupt"}\n')
             return
         # Through the process handle, which signals only a worker not yet
         # reaped, never a pid another process may hold by now.
@@ -403,7 +485,12 @@ class CodeWorker:
         process = self._live()
         if process is not None:
             if self.running is not None:
-                self._interrupt()
+                if os.name == "nt":
+                    # Nothing is kept after a close, so a Windows snippet is
+                    # not given the grace an interrupt there may need.
+                    process.kill()
+                else:
+                    self._interrupt()
             await self._send({"op": "close"})
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(process.wait(), grace_s)
@@ -469,7 +556,22 @@ class CodeWorker:
             if message is None or message is _EOF:
                 return message
             if message.get("op") == "reply" and message.get("seq") == seq:
+                self._note_reply(message)
                 return message
+
+    def _note_reply(self, reply: dict[str, Any]) -> None:
+        """Keep what a reply says of the snippet scope: the names it holds,
+        which leave ``_gone``, and the names a module not read again unbound."""
+        self._user_names = list(reply.get("user_names") or [])
+        self._user_name_count = int(reply.get("user_name_count") or 0)
+        for name in self._user_names:
+            self._gone.pop(name, None)
+        for entry in reply.get("modules_not_reread") or []:
+            for name in entry["names_unbound"]:
+                self._gone[name] = (
+                    f"{name!r} was unbound: module {entry['module']!r} changed on disk and "
+                    f"could not be imported again ({entry['error']})."
+                )
 
     async def _finish_interrupt(self, seq: int) -> None:
         """After an MCP cancellation: hold ``running`` until the interrupted
@@ -537,8 +639,8 @@ class CodeWorker:
                 self._interrupt()
                 reply = await self._await_reply(seq, INTERRUPT_GRACE_S)
                 if reply is _EOF:
-                    # The deadline caused the exit; Windows terminates the worker
-                    # instead of delivering the POSIX graceful interrupt.
+                    # The worker exited within the grace: the timeout cost the
+                    # worker, which the reply says as it says a kill.
                     return None
                 if reply is not None:
                     reply["status"] = "timeout"
@@ -687,20 +789,29 @@ class CodeWorker:
         if reply["status"] == "interrupted":
             reply["status"] = "timeout"
         fields = {key: reply[key] for key in empty_reply("ok") if key != "status"}
+        for key in ("modules_reread", "modules_not_reread"):
+            if reply.get(key):
+                fields[key] = reply[key]
         result = self._reply(reply["status"], **fields)
-        result["hint"] = _hint(result)
+        result["hint"] = _hint(result, self._gone)
         return result
 
 
-def _hint(reply: dict[str, Any]) -> str | None:
+#: The name a NameError's message names.
+_UNDEFINED_NAME = re.compile(r"name '([^']+)' is not defined")
+
+
+def _hint(reply: dict[str, Any], gone: Mapping[str, str]) -> str | None:
+    """The reply's recovery steps; ``gone`` says what became of a name a
+    snippet set and no longer has (``CodeWorker._gone``)."""
     parts: list[str] = []
     if reply["status"] == "timeout":
         parts.append(_TIMEOUT_HINT)
     elif reply["status"] == "error" and reply["error"]["type"] == "NameError":
-        parts.append(
-            "Each call starts from a fresh namespace, so a name an earlier call set "
-            "is gone: set it again here, or keep it on disk (a file, a job by request_id)."
-        )
+        # A name no snippet set needs no word beyond the error's own.
+        named = _UNDEFINED_NAME.match(reply["error"]["message"])
+        if named and named.group(1) in gone:
+            parts.append(gone[named.group(1)])
     elif reply["status"] == "error":
         parts.append("reference('<op>') lists an op's arguments; the traceback names the line.")
     if reply["truncated"]:
@@ -737,15 +848,15 @@ def worker_for(state: SessionState) -> CodeWorker:
         "trace's statistics and quantiles by time, which np.mean and "
         "np.percentile do not (guide section 'signals'). "
         f"In scope: {_IN_SCOPE} — reference('run_experiments') lists an op's "
-        "arguments, so read it before guessing them. Every call is a fresh "
-        "namespace around the same live `api`; keep state on disk (a job by "
-        f"request_id, a file). stdout keeps the first {STDOUT_HEAD_CHARS} and last "
+        "arguments, so read it before guessing them. Names persist until the worker "
+        "restarts (the reply lists those lost); a changed module of yours is read "
+        f"again. stdout keeps the first {STDOUT_HEAD_CHARS} and last "
         f"{STDOUT_TAIL_CHARS} characters of print() output, stderr its last "
         f"{STDERR_TAIL_CHARS}, result the repr of a trailing expression "
         f"({RESULT_CHARS}). Bound: timeout_s, default 60 (max {RUN_CODE_TIMEOUT_CAP_S:g}); "
         "a wait on a run ends just before it, naming the job, which keeps running; a "
         "timeout elsewhere interrupts the snippet, and kills the worker, with the jobs "
-        f"it started, on Windows or when it does not stop within {INTERRUPT_GRACE_S:g} s. "
+        f"it started and its names, when it does not stop within {INTERRUPT_GRACE_S:g} s. "
         "The worker is "
         "stopped if it holds more memory than [tools] run_code_memory_mb (default half "
         "the machine's). One snippet at a time: a call during another is answered busy, "

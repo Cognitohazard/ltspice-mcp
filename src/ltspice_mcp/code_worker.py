@@ -5,10 +5,13 @@ The server spawns this module once, lazily, as
     sys.executable -m ltspice_mcp.code_worker <working-dir> <config-path-or-empty>
 
 and keeps it for the session. It owns one ``Api`` on that working directory
-(its own process, so its own session lease and its own runner) and runs each
-snippet the server sends in a fresh namespace around that same live ``Api``.
-State between calls lives on disk — jobs, artifacts, files — exactly as it
-does for the six tools.
+(its own process, so its own session lease and its own runner) and runs every
+snippet the server sends in one namespace around that same live ``Api``, so a
+name one snippet sets is there for the next. The namespace lives as long as
+the worker: a reset or a replaced worker clears it, and each reply lists the
+names it holds (``user_names``) for the server to say which were lost. Before
+each snippet, a module of the user's whose file changed is dropped so it is
+read again (``_ModuleWatch``).
 
 Protocol: JSON lines. Requests arrive on the worker's original stdin and
 replies leave on its original stdout, but through private duplicates taken at
@@ -18,16 +21,19 @@ prints, or a subprocess the snippet spawns lands in the server's log rather
 than in the reply stream, and no child can inherit the reply pipe and hold it
 open past this process's death. Python-level ``print`` is captured per call.
 
-Interrupt: the server sends SIGINT to this process alone (POSIX; the worker
-sits in its own session, so a terminal Ctrl-C never reaches it and its own
-signal never reaches a simulator). It becomes KeyboardInterrupt in the
-snippet; an API wait it lands in raises ``ApiInterrupted`` naming its job,
-which keeps running, and the reply names that job.
+Interrupt: on POSIX the server sends SIGINT to this process alone (the
+worker sits in its own session, so a terminal Ctrl-C never reaches it and its
+own signal never reaches a simulator). On Windows, which has no signal to
+send one process, it writes ``{"op": "interrupt"}`` on the request pipe and
+the reader thread calls ``_thread.interrupt_main()``. Either becomes
+KeyboardInterrupt in the snippet; an API wait it lands in raises
+``ApiInterrupted`` naming its job, which keeps running, and the reply names
+that job. A snippet blocked where the interrupt does not reach is killed by
+the server after its grace.
 
 Deadline: each request carries the snippet's ``timeout_s``, and the API's
 blocking waits end ``WAIT_MARGIN_S`` before it, so a snippet blocked on a long
-job ends on its own instead of being interrupted, or on Windows killed with
-the jobs it owns.
+job ends on its own instead of being interrupted.
 
 Parent death: the reader thread sees EOF on the request pipe when the server
 dies. It interrupts the snippet, lets the main thread close the ``Api``
@@ -37,16 +43,21 @@ not either finished.
 
 from __future__ import annotations
 
+import _thread
 import ast
+import importlib
+import inspect
 import io
 import json
 import os
 import queue
 import signal
+import site
 import sys
 import threading
 import time
 import traceback
+from types import ModuleType
 from typing import IO, Any
 
 #: Output caps, stated in the tool description so a model slices before it prints.
@@ -112,6 +123,12 @@ def _tail(text: str, cap: int) -> str:
     return text if len(text) <= cap else "..." + text[-cap:]
 
 
+#: The most names a reply lists of those the snippet scope holds.
+USER_NAMES_CAP = 50
+
+#: The longest the one-line error of a module not read again may be.
+MODULE_ERROR_CHARS = 300
+
 #: The names a snippet starts with besides ``__name__``, in the order the
 #: run_code descriptions list them.
 SNIPPET_NAMES: tuple[str, ...] = (
@@ -127,7 +144,8 @@ SNIPPET_NAMES: tuple[str, ...] = (
 
 
 def _namespace(api: Any) -> dict[str, Any]:
-    """The ``SNIPPET_NAMES``, rebuilt around the same live ``Api``. The signal
+    """The ``SNIPPET_NAMES`` around the live ``Api``: the snippet scope at
+    boot, and the starting names set again before each snippet. The signal
     helpers are in scope so a derived trace's statistics and quantiles are
     time-weighted without an import."""
     import numpy as np
@@ -169,6 +187,172 @@ def empty_reply(status: str) -> dict[str, Any]:
         "chars_dropped": 0,
         "elapsed_s": 0.0,
     }
+
+
+def _is_dunder(name: str) -> bool:
+    return len(name) > 4 and name.startswith("__") and name.endswith("__")
+
+
+def _user_names(namespace: dict[str, Any]) -> list[str]:
+    """Every name of the snippet scope beyond the starting names, in the
+    order set; ``__builtins__`` and the like are not a snippet's."""
+    return [n for n in namespace if n not in SNIPPET_NAMES and not _is_dunder(n)]
+
+
+def _names_report(namespace: dict[str, Any]) -> dict[str, Any]:
+    """The protocol fields that tell the server which names the scope holds:
+    the ``USER_NAMES_CAP`` set last, and how many there are."""
+    names = _user_names(namespace)
+    return {"user_names": names[-USER_NAMES_CAP:], "user_name_count": len(names)}
+
+
+def _one_line(exc: BaseException) -> str:
+    text = " ".join(f"{type(exc).__name__}: {exc}".split())
+    return text if len(text) <= MODULE_ERROR_CHARS else text[:MODULE_ERROR_CHARS] + "..."
+
+
+def _normalized(path: str) -> str:
+    """One spelling of a path: case and short names do not matter on Windows."""
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _stamp(path: str) -> tuple[int, int] | None:
+    """What a file's change is read by; None once it is gone."""
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return status.st_mtime_ns, status.st_size
+
+
+def _resolve(module: ModuleType, qualname: str) -> Any:
+    """The object ``module`` holds at ``qualname``; None when it holds none."""
+    target: Any = module
+    for part in qualname.split("."):
+        target = getattr(target, part, None)
+        if target is None:
+            return None
+    return target
+
+
+class _ModuleWatch:
+    """The user's modules, and whether their files changed since first seen.
+
+    A user module is one whose file lies outside the interpreter
+    (``sys.prefix``, ``sys.base_prefix``, ``sys.exec_prefix``), its
+    site-packages folders and this package: the code a session writes, as
+    against the code it runs on, which is never dropped.
+    """
+
+    def __init__(self) -> None:
+        import ltspice_mcp
+
+        roots = [sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix]
+        roots += getattr(site, "getsitepackages", list)()
+        roots.append(site.getusersitepackages())
+        roots.append(os.path.dirname(ltspice_mcp.__file__ or ""))
+        self._roots = sorted({_normalized(r) for r in roots if r})
+        #: Each user module seen: the module, its file, and its file's stamp then.
+        self._seen: dict[str, tuple[ModuleType, str, tuple[int, int] | None]] = {}
+        #: Modules judged not the user's, so each is judged once.
+        self._skipped: dict[str, ModuleType] = {}
+
+    def user_file(self, path: str) -> str | None:
+        """``path`` normalized, when it is a user module's file; else None."""
+        normal = _normalized(path)
+        for root in self._roots:
+            try:
+                if os.path.commonpath([root, normal]) == root:
+                    return None
+            except ValueError:
+                # Another drive on Windows, or a relative path against an absolute one.
+                continue
+        return normal
+
+    def note(self) -> None:
+        """Record the stamp of each user module not seen before."""
+        for name, module in list(sys.modules.items()):
+            if not isinstance(module, ModuleType):
+                continue
+            seen = self._seen.get(name)
+            if (seen is not None and seen[0] is module) or self._skipped.get(name) is module:
+                continue
+            file = getattr(module, "__file__", None)
+            path = self.user_file(file) if isinstance(file, str) else None
+            if path is None:
+                self._skipped[name] = module
+                self._seen.pop(name, None)
+            else:
+                self._seen[name] = (module, path, _stamp(path))
+
+    def refresh(self, namespace: dict[str, Any]) -> dict[str, Any]:
+        """Drop each user module whose file changed or went, with its
+        submodules, and point the names bound to it at the new code.
+
+        A name bound to a dropped module is bound to it imported again; one
+        bound to a function or class of it, to the new module's object of the
+        same name when it has one. A module that cannot be imported again
+        unbinds its names, so no snippet runs on code its file no longer holds.
+        Returns the reply fields that say so.
+        """
+        changed = [
+            name
+            for name, (module, path, stamp) in self._seen.items()
+            if sys.modules.get(name) is module and _stamp(path) != stamp
+        ]
+        if not changed:
+            return {}
+        dropped = sorted(
+            key
+            for key in list(sys.modules)
+            if any(key == name or key.startswith(name + ".") for name in changed)
+        )
+        for key in dropped:
+            sys.modules.pop(key, None)
+            self._seen.pop(key, None)
+        importlib.invalidate_caches()
+
+        imported: dict[str, ModuleType | BaseException] = {}
+
+        def again(name: str) -> ModuleType | BaseException:
+            if name not in imported:
+                try:
+                    imported[name] = importlib.import_module(name)
+                except (Exception, SystemExit) as exc:
+                    imported[name] = exc
+            return imported[name]
+
+        unbound: dict[str, list[str]] = {}
+        for key, value in list(namespace.items()):
+            if key in SNIPPET_NAMES or _is_dunder(key):
+                continue
+            if isinstance(value, ModuleType):
+                owner, qualname = value.__name__, None
+            elif inspect.isfunction(value) or inspect.isclass(value):
+                owner, qualname = getattr(value, "__module__", None), value.__qualname__
+            else:
+                continue
+            if owner not in dropped:
+                continue
+            new = again(owner)
+            if isinstance(new, BaseException):
+                del namespace[key]
+                unbound.setdefault(owner, []).append(key)
+            elif qualname is None:
+                namespace[key] = new
+            elif (replacement := _resolve(new, qualname)) is not None:
+                namespace[key] = replacement
+        failed = {name for name, new in imported.items() if isinstance(new, BaseException)}
+        # Stamp what was just imported again, before a snippet can change it.
+        self.note()
+        return {
+            "modules_reread": [name for name in dropped if name not in failed],
+            "modules_not_reread": [
+                {"module": name, "error": _one_line(error), "names_unbound": unbound[name]}
+                for name, error in imported.items()
+                if isinstance(error, BaseException)
+            ],
+        }
 
 
 def _exit_after_grace() -> None:
@@ -251,33 +435,51 @@ def _send(replies: IO[str], reply: dict[str, Any]) -> None:
             continue
 
 
+def _interrupt_snippet() -> None:
+    """Raise KeyboardInterrupt in the main thread: SIGINT to this process on
+    POSIX, which also wakes a blocking call; on Windows, which has no signal
+    for one process, ``_thread.interrupt_main``, which the main thread sees
+    at its next Python instruction."""
+    if sys.platform == "win32":
+        _thread.interrupt_main()
+    else:
+        os.kill(os.getpid(), signal.SIGINT)
+
+
 def _read_requests(
     requests: IO[str],
     inbox: queue.Queue[dict[str, Any] | None],
     busy: threading.Event,
     parent_gone: threading.Event,
 ) -> None:
-    """The reader thread: requests into the inbox; on EOF, the parent is gone.
+    """The reader thread: requests into the inbox, an interrupt to the snippet;
+    on EOF, the parent is gone.
 
-    The interrupt on EOF is sent only while the main thread is inside a
-    snippet (``busy``), and the main thread checks ``parent_gone`` after
-    raising ``busy`` — so a snippet that was running is interrupted and one
-    that was about to start is not started, whichever side the race falls
-    on. A signal sent to an idle main thread would land outside the snippet's
-    handler, which is how the first draft of this died on its own watchdog.
+    An interrupt, the server's or the one on EOF, is sent only while the main
+    thread is inside a snippet (``busy``), and the main thread checks
+    ``parent_gone`` after raising ``busy`` — so a snippet that was running is
+    interrupted and one that was about to start is not started, whichever
+    side the race falls on. A signal sent to an idle main thread would land
+    outside the snippet's handler, which is how the first draft of this died
+    on its own watchdog.
     """
     try:
         for line in requests:
             try:
-                inbox.put(json.loads(line))
+                message = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(message, dict) and message.get("op") == "interrupt":
+                if busy.is_set():
+                    _interrupt_snippet()
+                continue
+            inbox.put(message)
     except (OSError, ValueError):
         pass
     parent_gone.set()
     inbox.put(None)
-    if busy.is_set() and os.name != "nt":
-        os.kill(os.getpid(), signal.SIGINT)
+    if busy.is_set():
+        _interrupt_snippet()
     _exit_after_grace()
 
 
@@ -303,13 +505,18 @@ def _serve_loop(
     busy: threading.Event,
     parent_gone: threading.Event,
 ) -> None:
+    namespace = _namespace(api)
+    starting = dict(namespace)
+    modules = _ModuleWatch()
+    # What the boot imported is judged now, not inside the first snippet's time.
+    modules.note()
     pending: dict[str, Any] | None = None
     while True:
         try:
             if pending is not None:
                 # An interrupt landed between the snippet's end and the write
                 # of its reply: the reply still goes out, as interrupted.
-                pending.update(status="interrupted")
+                pending.update(status="interrupted", **_names_report(namespace))
                 _send(replies, pending)
                 pending = None
             message = inbox.get()
@@ -328,9 +535,14 @@ def _serve_loop(
                 if parent_gone.is_set():
                     return
                 with api._waits_ending_at(_wait_deadline(message.get("timeout_s"))):
-                    reply.update(execute(str(message.get("code", "")), _namespace(api)))
+                    # A snippet that rebound api or np does not break this one.
+                    namespace.update(starting)
+                    reply.update(modules.refresh(namespace))
+                    reply.update(execute(str(message.get("code", "")), namespace))
+                    modules.note()
             finally:
                 busy.clear()
+            reply.update(_names_report(namespace))
             _send(replies, reply)
             pending = None
         except KeyboardInterrupt:
@@ -341,10 +553,10 @@ def _serve_loop(
 
 def serve(working_dir: str, config_path: str | None) -> int:
     requests, replies = _private_channels()
-    if os.name != "nt":
-        # Installed explicitly: a server started with SIGINT ignored hands
-        # that disposition down, and the interrupt would then be a no-op.
-        signal.signal(signal.SIGINT, signal.default_int_handler)
+    # Installed explicitly: a server started with SIGINT ignored hands that
+    # disposition down, and the interrupt, a signal or interrupt_main, would
+    # then be a no-op.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     from ltspice_mcp.lib.observability import configure_stderr_logging
 
     configure_stderr_logging(os.getenv("LTSPICE_MCP_LOG_LEVEL", "WARNING"))
@@ -374,8 +586,7 @@ def serve(working_dir: str, config_path: str | None) -> int:
     finally:
         # Whether the server said close or vanished: no interrupt may abort
         # the close now, and the close itself is bounded by the exit timer.
-        if os.name != "nt":
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         _exit_after_grace()
         try:
             api.close()

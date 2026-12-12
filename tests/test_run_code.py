@@ -233,7 +233,8 @@ class TestExecution:
         result and its error are not the server's words, so the reply check
         does not hold the calls they name to the tools."""
         reply = await run(
-            state, "print('jobs(status)')\nimport sys\nprint('jobs(wait)', file=sys.stderr)\n'jobs(list)'"
+            state,
+            "print('jobs(status)')\nimport sys\nprint('jobs(wait)', file=sys.stderr)\n'jobs(list)'",
         )
         assert reply["status"] == "ok", reply
         assert reply["stdout"] == "jobs(status)\n"
