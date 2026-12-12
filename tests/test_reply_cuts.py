@@ -33,6 +33,7 @@ from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, mcp_call, p
 from ltspice_mcp.lib.reply_cuts import (
     CUT,
     ITEMS,
+    ITEMS_FIRST,
     NEVER,
     ReplyList,
     read_cut,
@@ -133,6 +134,12 @@ def test_the_four_declarations_read_back():
     sampled = read_cut("a", {"type": "array", CUT: series("waveform")})
     assert (sampled.kind, sampled.series) == ("series", "waveform")
     assert read_cut("a", {"type": "array"}).kind is None
+
+
+def test_a_list_cut_before_the_others_reads_back_as_items_first():
+    first = read_cut("a", {"type": "array", CUT: ITEMS_FIRST})
+    assert (first.kind, first.first) == ("items", True)
+    assert read_cut("a", {"type": "array", CUT: ITEMS}).first is False
 
 
 @pytest.mark.parametrize(
@@ -384,8 +391,13 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("jobs.handle_jobs", "analysis.observations"): _UNBOUNDED,
     ("inspect_tools.handle_inspect", "results[].data.observations"): _UNBOUNDED,
     # Run diagnostics, failed and non-finite measurements.
-    ("experiments.handle_run_experiments", "runs.items[].diagnostics"): _DIAGNOSTICS,
-    ("jobs.handle_jobs", "runs.items[].diagnostics"): _DIAGNOSTICS,
+    # A field every row holds is stated once under runs.every_row, bounded
+    # as the row's field is.
+    **{
+        (handler, f"{rows}.diagnostics"): _DIAGNOSTICS
+        for handler in ("experiments.handle_run_experiments", "jobs.handle_jobs")
+        for rows in ("runs.items[]", "runs.every_row")
+    },
     ("analyze.handle_analyze_results", "results.*.per_run.items[].value.diagnostics"): (
         _DIAGNOSTICS
     ),
@@ -400,10 +412,8 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("inspect_tools.handle_inspect", "results[].data.failed_measurements"): _MEASUREMENT_NAMES,
     **{
         (handler, f"{rows}.{field}"): bound
-        for handler, rows in (
-            ("experiments.handle_run_experiments", "runs.items[]"),
-            ("jobs.handle_jobs", "runs.items[]"),
-        )
+        for handler in ("experiments.handle_run_experiments", "jobs.handle_jobs")
+        for rows in ("runs.items[]", "runs.every_row")
         for field, bound in (
             ("failed_measurements", _MEASUREMENT_NAMES),
             ("failed_measurement_steps.*", _STEP_INDICES),

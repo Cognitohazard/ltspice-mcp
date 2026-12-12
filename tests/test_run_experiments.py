@@ -35,6 +35,7 @@ from ltspice_mcp.lib.filelock import file_lock
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.montecarlo import parse_model_params
+from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.runner_base import RunOutcome, collect_run_outcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -613,7 +614,12 @@ class TestTerminalReceiptHint:
         )
         assert data["completeness"]["expanded"] == 10
         assert data["status"] == "completed"
-        assert data["hint"] == f"Experiment {data['job_id']} is completed."
+        # The one other sentence says how to read runs.every_row: ten runs
+        # of one deck share their simulator.
+        assert data["hint"] == (
+            f"Experiment {data['job_id']} is completed. "
+            f"{POINTERS['rows_state_every_row'].text()}"
+        )
 
     async def test_a_truncated_receipt_names_the_route_to_the_rest(
         self,

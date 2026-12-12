@@ -1,0 +1,1 @@
+An analysis attached to a run receipt sends an observation equal to one of the receipt's as `{code, kind, in_receipt: true}`, and its hint leaves out the page call when the receipt's hint names it; the stored copy of a cut analysis keeps the observation whole.

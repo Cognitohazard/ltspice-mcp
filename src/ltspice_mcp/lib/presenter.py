@@ -65,7 +65,7 @@ from ltspice_mcp.lib.cursor_codec import decode_cursor as _decode_body
 from ltspice_mcp.lib.cursor_codec import encode_cursor as _encode_body
 from ltspice_mcp.lib.file_stamp import ABSENT, content_stamp
 from ltspice_mcp.lib.observability import emit_store_event
-from ltspice_mcp.lib.reply_cuts import ITEMS, schema_lists
+from ltspice_mcp.lib.reply_cuts import ITEMS, ITEMS_FIRST, schema_lists
 from ltspice_mcp.lib.response_budget import append_hint, estimate_tokens
 from ltspice_mcp.lib.store import KIND_STORED_ANSWER, Store, accept, atomic_write_json, envelope
 
@@ -74,8 +74,9 @@ logger = logging.getLogger(__name__)
 #: The prefix of a stored answer's id; the rest is 32 hex digits.
 STORED_PREFIX = "sa_"
 
-#: The two kinds of list the presenter may cut.
-_CUTTABLE = frozenset({ITEMS, "rows"})
+#: The kinds of list the presenter may cut: entries, entries before any other
+#: list, and rows.
+_CUTTABLE = frozenset({ITEMS, ITEMS_FIRST, "rows"})
 
 _MISSING: Any = object()
 
@@ -421,12 +422,13 @@ def _unbranched(path: str) -> str:
 
 def _declarations(schema: Mapping[str, Any]) -> tuple[dict[str, str | None], set[str]]:
     """Each declared list's path with its kind, and every prefix of those
-    paths. A path declared differently in two branches of a union is cut only
-    when every branch lets it be."""
+    paths, a list cut before the others (``first``) by :data:`ITEMS_FIRST`. A
+    path declared differently in two branches of a union is cut only when
+    every branch lets it be."""
     kinds: dict[str, str | None] = {}
     for item in schema_lists(schema):
         path = _unbranched(item.path)
-        kind = item.kind
+        kind: str | None = ITEMS_FIRST if item.first else item.kind
         if path in kinds and kinds[path] != kind:
             kind = kind if kinds[path] in _CUTTABLE and kind in _CUTTABLE else None
         kinds[path] = kind
@@ -440,7 +442,8 @@ def _declarations(schema: Mapping[str, Any]) -> tuple[dict[str, str | None], set
 
 def cuttable_lists(answer: Mapping[str, Any], schema: Mapping[str, Any]) -> list[tuple[str, str]]:
     """The lists of ``answer`` the presenter may cut, with each one's JSON
-    Pointer and declared kind, in the order they appear.
+    Pointer and declared kind (:data:`ITEMS_FIRST` for one cut before the
+    others), in the order they appear.
 
     The walk enters objects and the values of maps, never a list's entries,
     so a list inside a row is cut only with the whole row.
@@ -503,13 +506,16 @@ def _fit(
     target: int,
     caps: Mapping[str, int] | None = None,
     apart: Mapping[str, int] | None = None,
+    first: AbstractSet[str] = frozenset(),
 ) -> dict[str, int]:
     """How many entries of each list in ``sources`` the reply keeps.
 
     A list starts at its cap, when ``caps`` names one (a count the caller set,
-    such as a page size). The largest list still holding more than one entry
-    is cut first, to the most entries that let the reply fit; when none does,
-    to one entry, and the next largest is cut. A list whose cut to one entry
+    such as a page size). A list declared to be cut before the others
+    (``first``, by pointer) is chosen before the rest, and the largest of
+    them first; then the largest list still holding more than one entry. The
+    list chosen is cut to the most entries that let the reply fit; when none
+    does, to one entry, and the next is chosen. A list whose cut to one entry
     would make the reply no shorter (a short list, whose ``cut`` entry costs
     more than its entries) is left as it is.
 
@@ -549,10 +555,10 @@ def _fit(
     # reply, so the lists as held then can fit after all: the search runs
     # from the start.
     if bare({pointer: min(count, 1) for pointer, count in keep.items()}) > target:
-        held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True)
+        held = _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, True, first)
         if bare(held) > target:
             return held
-    return _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, False)
+    return _cut_lists(sources, keep, current, target, bare, whole, apart, reserve, False, first)
 
 
 def _cut_lists(
@@ -565,10 +571,11 @@ def _cut_lists(
     apart: Mapping[str, int],
     reserve: int,
     hopeless: bool,
+    first: AbstractSet[str] = frozenset(),
 ) -> dict[str, int]:
     """The cut :func:`_fit` describes, from ``keep`` (sized ``current``);
     ``hopeless`` holds each list at one entry, where that shortens the reply,
-    with no search."""
+    with no search. A list of ``first`` is chosen before any other."""
     keep = dict(keep)
     settled: set[str] = set()
     while True:
@@ -578,7 +585,7 @@ def _cut_lists(
         if not open_lists:
             return keep
         largest = max(
-            open_lists,
+            [pointer for pointer in open_lists if pointer in first] or open_lists,
             key=lambda p: len(json.dumps(sources[p][: keep[p]], default=str)),
         )
         settled.add(largest)
@@ -923,6 +930,11 @@ class Answer:
     #: The files the answer was computed from (:func:`stamp_sources`), kept
     #: with it when it is stored.
     stamps: tuple[SourceStamp, ...] = ()
+    #: What is stored, and what the stored answer's id is computed from, when
+    #: the answer at ``root`` sends less than the complete answer (an attached
+    #: analysis that sends an observation of the receipt by reference); None
+    #: for the answer at ``root`` as the reply holds it before the cut.
+    complete: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -1152,8 +1164,10 @@ def _present_lists(
     fixed: Mapping[str, ListCut] | None = None,
     over: Over | None = None,
     counts: Mapping[str, int] | None = None,
+    first: AbstractSet[str] = frozenset(),
 ) -> Presented:
-    """``base`` with each list of ``sources`` cut to fit ``target``. A list
+    """``base`` with each list of ``sources`` cut to fit ``target``, a list of
+    ``first`` before the others. A list
     is named in ``cut`` of the answer that owns it when the reply holds less
     than all of it, or when it is a list a page reads (``paged``);
     ``fixed`` names lists the reply leaves out whole or thinned. A list in
@@ -1262,7 +1276,7 @@ def _present_lists(
                 )
         return with_closing_note(reply)
 
-    keep = dict(counts) if counts is not None else _fit(sources, build, target, caps, apart)
+    keep = dict(counts) if counts is not None else _fit(sources, build, target, caps, apart, first)
     reply = build(keep)
     size = _size(reply)
     made = cuts(keep)
@@ -1404,18 +1418,25 @@ def present_many(
             return Presented(whole_reply, {}, None, size, target)
     # A page's own list is its only source: whatever else its skeleton holds
     # was sent by the first reply as it is.
-    pointers = [
-        pointer
-        for pointer, _ in _all_lists(reply, placed)
+    listed = [
+        (pointer, kind)
+        for pointer, kind in _all_lists(reply, placed)
         if _owner(pointer, placed).answer.page is None and len(resolve_pointer(reply, pointer)) > 1
-    ] + sorted(paged)
+    ]
+    pointers = [pointer for pointer, _ in listed] + sorted(paged)
+    # The lists cut before the others, across every answer of the reply.
+    first = frozenset(pointer for pointer, kind in listed if kind == ITEMS_FIRST)
     # Stored as computed, before any series is thinned: a page thins its own.
     for part in placed:
         if part.answer.page is None and any(
             _owner(p, placed) is part and p not in part.records for p in pointers
         ):
             assert store is not None, "an answer is cut with no store to keep it in"
-            node = resolve_pointer(reply, part.answer.root)
+            node = (
+                dict(part.answer.complete)
+                if part.answer.complete is not None
+                else resolve_pointer(reply, part.answer.root)
+            )
             taken = (
                 part.answer.snapshot() if callable(part.answer.snapshot) else part.answer.snapshot
             )
@@ -1455,6 +1476,7 @@ def present_many(
             fixed=thinned,
             over=said,
             counts=counts,
+            first=first,
         )
 
     def measured(document: dict[str, Any], thinned: Mapping[str, ListCut]) -> int:

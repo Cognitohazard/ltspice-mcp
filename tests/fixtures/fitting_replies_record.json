@@ -375,7 +375,7 @@
    "skipped": 0,
    "submitted": 2
   },
-  "hint": "Experiment <id:1> is completed.",
+  "hint": "Experiment <id:1> is completed. A field stated under runs.every_row holds that value on every row of the job and is left out of the rows.",
   "job_id": "<id:1>",
   "job_type": "experiment",
   "outcome": "complete",
@@ -386,6 +386,10 @@
   },
   "request_id": "grid-fits",
   "runs": {
+   "every_row": {
+    "diagnostics_coverage": "producer_unknown",
+    "simulator_version": "LTspice 26.0.2 for Windows"
+   },
    "items": [
     {
      "assignments": {
@@ -393,11 +397,9 @@
      },
      "case_id": "dut-case-0000",
      "circuit": "dut",
-     "diagnostics_coverage": "producer_unknown",
      "log": "<store>/runs/<id:1>/<id:1>_case_0.log",
      "raw": "<store>/runs/<id:1>/<id:1>_case_0.raw",
      "run_index": 0,
-     "simulator_version": "LTspice 26.0.2 for Windows",
      "status": "produced"
     },
     {
@@ -406,11 +408,9 @@
      },
      "case_id": "dut-case-0001",
      "circuit": "dut",
-     "diagnostics_coverage": "producer_unknown",
      "log": "<store>/runs/<id:1>/<id:1>_case_1.log",
      "raw": "<store>/runs/<id:1>/<id:1>_case_1.raw",
      "run_index": 1,
-     "simulator_version": "LTspice 26.0.2 for Windows",
      "status": "produced"
     }
    ],

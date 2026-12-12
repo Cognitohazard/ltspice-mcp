@@ -414,8 +414,13 @@ call, `inspect(queries=[{"kind": "page", "cursor": <the cut entry's next>}])`,
 which reads the rest from the job's record. A page read later shows the
 job as it stands then, with its `status` and `progress`. `jobs(action="list")`
 is cut by circuit groups the same way, and the page call reads on.
-A row is sent whole or not at all. For the rows left out, `runs_not_shown`
-names, per kind (`diagnostics.<code>`, `failed_measurements`,
+A row is sent whole or not at all. A field every row of the job holds with
+one value (`simulator_version`, `diagnostics`, `failed_measurements` and the
+other measurement fields) is stated once, under `runs.every_row`, and left out
+of each row; read a row with `runs.every_row` beside it. The Python API's
+automatic mode, `jobs(action="runs", job_id=<job_id>)` and the page call send whole rows.
+For the rows left out, `runs_not_shown` names, except a kind
+`runs.every_row` states, per kind (`diagnostics.<code>`, `failed_measurements`,
 `measurements_not_established`, `measurements_not_printed`, a coverage that
 says something was not read, `status.failed`), how many runs carry it, and up
 to 3 of those runs, each with a cursor that reads its row. It stays within a
@@ -430,7 +435,8 @@ never cut: a target too small for them still returns them in full, with one
 reply over its target by its lists: each recipe's rows (`values` or
 `per_run.items`), `groups`, `spec.fail_cases` and `outliers`,
 `coverage.missing_cases`, `signals_available` and `source_hashes`, whole
-entries from the end, at least one kept. `reduced` and the counts of `spec`
+entries from the end, at least one kept. `source_hashes` gives up entries
+first, before any row of the answer. `reduced` and the counts of `spec`
 are never cut, and nothing you asked to include is dropped. `cut` names each
 list with its `next`; the page call reads the rest, sliced from the stored
 answer: nothing is evaluated again, so a page shows the rows as computed even
