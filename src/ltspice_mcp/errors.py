@@ -1,11 +1,12 @@
 """Error hierarchy for ltspice-mcp server."""
 
-import difflib
+import re
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
+from ltspice_mcp.lib.closest_name import closest_name, did_you_mean
 from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
@@ -167,8 +168,8 @@ def _accepted_here(
     """
     place = _place(loc)
     names = list(accepted.get(place, ()))
-    close = difflib.get_close_matches(field, names or list(taken), n=1)
-    guess = f" Did you mean {close[0]!r} for {field!r}?" if close else ""
+    close = closest_name(field, names or taken)
+    guess = f" Did you mean {close!r} for {field!r}?" if close is not None else ""
     if not names:
         return guess
     where = "This tool takes" if not place else f"{place} takes"
@@ -197,6 +198,9 @@ def _tag_missing(
 #: How much of a rejected branch name the rewritten message quotes.
 _TAG_QUOTE_CHARS = 60
 
+#: One branch name of pydantic's ``expected_tags``, which quotes each.
+_EXPECTED_TAG = re.compile(r"'([^']*)'")
+
 
 def _tag_mismatch(
     loc: tuple[object, ...], ctx: Mapping[str, Any], message: str
@@ -205,16 +209,19 @@ def _tag_mismatch(
 
     pydantic says it as "Input tag '…' found using 'action' does not match any
     of the expected tags: …", located at the union rather than at the field,
-    and quoting whatever the field held, an object included.
+    and quoting whatever the field held, an object included. The closest
+    branch name follows where one is close.
     """
     discriminator = _discriminator(ctx)
     expected = ctx.get("expected_tags")
     if not discriminator or not expected:
         return loc, message
-    given = str(ctx.get("tag", ""))
-    if len(given) > _TAG_QUOTE_CHARS:
-        given = given[:_TAG_QUOTE_CHARS] + "…"
-    return (*loc, discriminator), f"must be one of {expected}, not {given}"
+    tag = str(ctx.get("tag", ""))
+    given = tag if len(tag) <= _TAG_QUOTE_CHARS else tag[:_TAG_QUOTE_CHARS] + "…"
+    guess = did_you_mean(tag, _EXPECTED_TAG.findall(str(expected)))
+    if guess:
+        guess = "." + guess
+    return (*loc, discriminator), f"must be one of {expected}, not {given}{guess}"
 
 
 class LTSpiceMCPError(Exception):

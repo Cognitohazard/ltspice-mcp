@@ -109,7 +109,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import difflib
 import functools
 import hashlib
 import sys
@@ -151,6 +150,7 @@ from ltspice_mcp.lib import (
 from ltspice_mcp.lib import file_stamp as stamps
 from ltspice_mcp.lib import simulator as simulator_mod
 from ltspice_mcp.lib.asc_document import ROTATIONS, Rotation, is_asc
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.connectivity import (
     GROUND,
     fold_case,
@@ -1072,9 +1072,11 @@ def _validate_query(data: Any) -> Query:
     if isinstance(data, dict):
         kind = data.get("kind")
         if kind not in _SUPPORTED_KIND_SET:
+            guess = did_you_mean(kind, SUPPORTED_KINDS) if isinstance(kind, str) else ""
             raise _QueryError(
                 "unsupported_variant",
-                f"unsupported query kind {kind!r}; supported kinds: {', '.join(SUPPORTED_KINDS)}",
+                f"unsupported query kind {kind!r}.{guess} Supported kinds: "
+                f"{', '.join(SUPPORTED_KINDS)}",
                 supported=list(SUPPORTED_KINDS),
             )
     return _QUERY_ADAPTER.validate_python(data)
@@ -1625,9 +1627,7 @@ def _did_you_mean(name: str, written: Iterable[str]) -> str:
     """The sentence offering the name of ``written`` (as the file spells it)
     closest to ``name``, which a net query names nothing with; empty when none
     is close."""
-    by_key = {fold_case(spelling): spelling for spelling in written}
-    close = difflib.get_close_matches(fold_case(name), list(by_key), n=1)
-    return f" Did you mean '{by_key[close[0]]}'?" if close else ""
+    return did_you_mean(name, written, fold=fold_case)
 
 
 def _readable_global_names(card: SpiceCard) -> tuple[str, ...]:

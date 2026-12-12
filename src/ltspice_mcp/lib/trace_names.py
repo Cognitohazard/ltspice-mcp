@@ -23,6 +23,7 @@ from pathlib import PureWindowsPath
 from typing import Literal
 
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.deck_nodes import GROUND_NAMES
 from ltspice_mcp.lib.device_names import (
     AmbiguousName,
@@ -386,11 +387,19 @@ def looks_like_expression(signal: str) -> bool:
     return False
 
 
-def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "") -> str:
+def why_not(
+    read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "", suggest: bool = True
+) -> str:
     """Why ``signal`` reads no trace of ``plot`` (``read.refused``) and what to
     read instead: the sentences every reader's refusal gives. ``listed`` is
     the reader's own sentence naming the traces there are, placed where it
     helps; a pair of grounds and a noise pair are refused without it.
+
+    A name no trace answers to, which no naming rule explains or relates to a
+    trace, is offered the closest of the plot's own names (``closest_name``)
+    where one is close.
+    ``suggest`` is False where ``plot`` holds only some of the file's traces,
+    so that the closest of them may not be the closest of the file.
     """
     if read.refused == "expression":
         return (
@@ -416,7 +425,20 @@ def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "
             f"Signal '{signal}' reads as a node-pair difference, but node voltage "
             f"'{read.absent}' is not in this result.{naming_note(plot, read.absent)}{listed}"
         )
-    return f"Signal '{signal}' not found.{_missing_note(plot, signal)}{listed}"
+    note = _missing_note(plot, signal)
+    if not note and suggest and not _respellings(plot, signal):
+        # Where an instance's X relates the name to traces, the naming rules
+        # answer (``_respelled``), and decline a guess between two.
+        note = did_you_mean(
+            signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS
+        )
+    return f"Signal '{signal}' not found.{note}{listed}"
+
+
+#: How close a trace's name must be to be offered (``closest_name``): every
+#: node voltage shares ``V(`` and ``)``, which alone make two unrelated short
+#: names look alike at the matcher's default.
+SIGNAL_CLOSENESS = 0.8
 
 
 #: The refusals of a signal that are not of a name the plot may hold spelled
@@ -555,10 +577,33 @@ class _Respelled:
     why: str
 
 
+def _respellings(plot: RawPlotHeader, signal: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Every trace of ``plot`` that ``signal`` names once an instance on its
+    path gains or loses a leading X, each with the instances that differ
+    (asked, spelled). Only an instance is matched this way: the last name on
+    a path is a node or a device, which no X marks."""
+    # Both read literally, as LTspice 26 and a deck spell them: what differs
+    # is told apart below, by the X each instance gains or loses.
+    ((asked_function, asked_path),) = trace_keys(signal, xvii=False, schematic=False)
+    if not asked_function or len(asked_path) < 2:
+        return []
+    found: list[tuple[str, list[tuple[str, str]]]] = []
+    for name in signal_names(plot):
+        ((function, path),) = trace_keys(name, xvii=False, schematic=False)
+        if function != asked_function or len(path) != len(asked_path):
+            continue
+        if path[-1] != asked_path[-1]:
+            continue
+        differ = [(a, b) for a, b in zip(asked_path[:-1], path[:-1], strict=True) if a != b]
+        if differ and all(a == f"x{b}" or b == f"x{a}" for a, b in differ):
+            found.append((name, differ))
+    return found
+
+
 def _respelled(plot: RawPlotHeader, signal: str) -> _Respelled | None:
     """The one trace of ``plot`` that ``signal`` names once an instance on its
-    path gains or loses a leading X, and why the result spells it so; None
-    when no trace does, or more than one.
+    path gains or loses a leading X (``_respellings``), and why the result
+    spells it so; None when no trace does, or more than one.
 
     A part placed on a schematic is named in a raw by its reference, without
     the X its netlist line puts in front: block X1, exported as ``X§X1`` by
@@ -577,21 +622,7 @@ def _respelled(plot: RawPlotHeader, signal: str) -> _Respelled | None:
     deck's for a deck's run. An X the caller added to a deck's instance has no
     rule behind it, and gets none.
     """
-    # Both read literally, as LTspice 26 and a deck spell them: what differs
-    # is told apart below, by the X each instance gains or loses.
-    ((asked_function, asked_path),) = trace_keys(signal, xvii=False, schematic=False)
-    if not asked_function or len(asked_path) < 2:
-        return None
-    found: list[tuple[str, list[tuple[str, str]]]] = []
-    for name in signal_names(plot):
-        ((function, path),) = trace_keys(name, xvii=False, schematic=False)
-        if function != asked_function or len(path) != len(asked_path):
-            continue
-        if path[-1] != asked_path[-1]:
-            continue
-        differ = [(a, b) for a, b in zip(asked_path[:-1], path[:-1], strict=True) if a != b]
-        if differ and all(a == f"x{b}" or b == f"x{a}" for a, b in differ):
-            found.append((name, differ))
+    found = _respellings(plot, signal)
     if len(found) != 1:
         return None
     ((trace, differ),) = found

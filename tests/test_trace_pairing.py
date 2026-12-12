@@ -283,7 +283,7 @@ _KEY_READERS = {
     ("lib/device_names.py", "_deck_key"): "a deck's own names: one reading",
     ("lib/result_observations.py", "saves_not_stored"): "a deck's .save names: one reading",
     ("lib/result_observations.py", "subcircuit_nodes_not_saved"): "a deck's cards: one reading",
-    ("lib/trace_names.py", "_respelled"): "names read literally, then told apart by an X",
+    ("lib/trace_names.py", "_respellings"): "names read literally, then told apart by an X",
     ("api/_primitives.py", "RawResult._keyed_traces"): "every key, for pair_traces",
 }
 #: The scopes that pair two results' traces.

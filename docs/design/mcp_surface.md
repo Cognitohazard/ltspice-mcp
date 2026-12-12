@@ -256,9 +256,16 @@ error names each field it refuses and the way round: an unknown field with
 where the tool takes it, the tool that takes it, its new name, or else the
 names its place takes, the closest first; a field sent to a branch (a `jobs`
 action, an `edit_schematic` op) that does not take it with that branch's
-fields; and a missing field that chooses a branch with the values it takes,
-beside the item's fields that no branch takes.
-`tests/test_refusals_name_the_fix.py` holds every tool to this. A
+fields; a missing field that chooses a branch with the values it takes,
+beside the item's fields that no branch takes; and a branch name no branch
+has (a `jobs` action, an op, a query kind, a mark's or a recipe's metric) with
+the values it takes and, where one is close, "Did you mean '<name>'?".
+`tests/test_refusals_name_the_fix.py` holds every tool to this. Every refusal
+of a name that names nothing asks one function which known name is closest
+(`closest_name`), and offers none where none is close: an unknown signal is
+offered a trace the result holds, before the list of its traces, unless the
+result was read for chosen signals, and takes no hint of the result family,
+its own text being the way on. A
 failure a tool raises instead of reporting in its envelope is `{error, code,
 hint?, suggestions?}` with the failure's own code, or `internal_error` for an
 unclassified one, declared as `server.TOOL_ERROR_SCHEMA` and leaving out a
@@ -3067,7 +3074,9 @@ answers"):
     branches — recipes, ops, variation kinds, query kinds, checks and job
     actions — and each lint and sheet rule (family `rule`, named by its id,
     its remedy in full in its summary, its call the check that reports it). A plain-words `query` returns the closest entries with their full
-    field tables; no `query` returns the table of contents, one line per entry.
+    field tables (a query word matches a whole word, with or without one
+    final "s", or a declared synonym, and a field whose whole name the query
+    says ranks its entry); no `query` returns the table of contents, one line per entry.
     A field entry that two or more matches of one tool carry alike (every
     key the same) is given once, in `shared_fields[<tool>][<name>]`, and
     each such match lists its name, a bare string, in the place of the

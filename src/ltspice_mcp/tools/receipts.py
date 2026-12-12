@@ -1850,7 +1850,7 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
             "that produced data need no re-run."
         )
     if snapshot.failures:
-        routes.append("Inspect failures and lint findings before retrying omitted cases.")
+        routes.append(say("failures_route", lint=bool(snapshot.lint)))
     read = snapshot.measurements_read
     if any(
         key in row

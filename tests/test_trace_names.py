@@ -53,10 +53,11 @@ def test_a_name_two_traces_miss_alike_by_an_x_names_neither(tmp_path: Path):
 
 def test_only_an_instance_on_the_path_is_read_without_its_x(tmp_path: Path):
     """The last name on a path is a node or a device, which no X marks:
-    ``V(xa:xout)`` is not ``V(xa:out)``, nor is a top-level ``V(xout)``."""
+    ``V(xa:xout)`` is not ``V(xa:out)``, nor is a top-level ``V(xout)``. No
+    naming rule is given; the closest name is offered as a guess only."""
     plot = operating_point(tmp_path, "deck.cir", ("V(xa:out)", "V(out)"))
-    assert refusal(plot, "V(xa:xout)") == "Signal 'V(xa:xout)' not found."
-    assert refusal(plot, "V(xout)") == "Signal 'V(xout)' not found."
+    assert refusal(plot, "V(xa:xout)") == "Signal 'V(xa:xout)' not found. Did you mean 'V(xa:out)'?"
+    assert refusal(plot, "V(xout)") == "Signal 'V(xout)' not found. Did you mean 'V(out)'?"
 
 
 def test_a_schematic_parts_netlist_spelling_reads_its_trace_on_ltspices_run_of_a_schematic_only(
