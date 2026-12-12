@@ -163,67 +163,25 @@
  },
  "jobs list": {
   "action": "list",
+  "circuits": {
+   "items": [
+    {
+     "exists": true,
+     "last_activity": "<time>",
+     "path": "<work>/c0.cir",
+     "recent_jobs_total": 0
+    }
+   ],
+   "returned": 1,
+   "total": 1
+  },
   "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
-  "items": [
-   {
-    "exists": true,
-    "last_activity": "<time>",
-    "path": "<work>/c0.cir",
-    "recent_jobs_total": 0
-   }
-  ],
-  "outcome": "complete",
-  "returned": 1,
-  "total": 1
+  "outcome": "complete"
  },
  "jobs runs": {
   "action": "runs",
   "dialect": "ltspice",
   "hint": "Returned all recorded runs for job exp_few.",
-  "items": [
-   {
-    "assignments": {
-     "R": 0
-    },
-    "case_id": "case-0000",
-    "circuit": "dut",
-    "log": "<work>/case-0.log",
-    "raw": "<work>/case-0.raw",
-    "run_index": 0,
-    "status": "produced",
-    "steps": {
-     "not_recorded": true
-    }
-   },
-   {
-    "assignments": {
-     "R": 1
-    },
-    "case_id": "case-0001",
-    "circuit": "dut",
-    "log": "<work>/case-1.log",
-    "raw": "<work>/case-1.raw",
-    "run_index": 1,
-    "status": "produced",
-    "steps": {
-     "not_recorded": true
-    }
-   },
-   {
-    "assignments": {
-     "R": 2
-    },
-    "case_id": "case-0002",
-    "circuit": "dut",
-    "log": "<work>/case-2.log",
-    "raw": "<work>/case-2.raw",
-    "run_index": 2,
-    "status": "produced",
-    "steps": {
-     "not_recorded": true
-    }
-   }
-  ],
   "job_id": "exp_few",
   "outcome": "complete",
   "progress": {
@@ -232,7 +190,54 @@
    "terminal": 3
   },
   "request_id": "request-exp_few",
-  "returned": 3,
+  "runs": {
+   "items": [
+    {
+     "assignments": {
+      "R": 0
+     },
+     "case_id": "case-0000",
+     "circuit": "dut",
+     "log": "<work>/case-0.log",
+     "raw": "<work>/case-0.raw",
+     "run_index": 0,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    },
+    {
+     "assignments": {
+      "R": 1
+     },
+     "case_id": "case-0001",
+     "circuit": "dut",
+     "log": "<work>/case-1.log",
+     "raw": "<work>/case-1.raw",
+     "run_index": 1,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    },
+    {
+     "assignments": {
+      "R": 2
+     },
+     "case_id": "case-0002",
+     "circuit": "dut",
+     "log": "<work>/case-2.log",
+     "raw": "<work>/case-2.raw",
+     "run_index": 2,
+     "status": "produced",
+     "steps": {
+      "not_recorded": true
+     }
+    }
+   ],
+   "returned": 3,
+   "total": 3
+  },
   "simulator": "ltspice",
   "simulator_notes": [
    {
@@ -244,8 +249,7 @@
     "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
    }
   ],
-  "status": "completed",
-  "total": 3
+  "status": "completed"
  },
  "jobs status": {
   "action": "status",

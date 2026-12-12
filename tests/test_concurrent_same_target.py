@@ -672,10 +672,10 @@ async def test_simultaneous_cancels_of_one_job_report_one_outcome(
     # A case is cancelled once. One call carries the transitions it made; the
     # other reports none, because by the time it looked there was nothing left
     # non-terminal to stop — never a second transition out of a terminal status.
-    reporting = [data for data in (first, second) if data.get("items")]
+    reporting = [data for data in (first, second) if data.get("kills", {}).get("items")]
     assert len(reporting) == 1, f"both cancels claimed the same transitions: {reporting}"
-    assert [row["prior_status"] for row in reporting[0]["items"]] == ["queued"]
-    quiet = next(data for data in (first, second) if not data.get("items"))
+    assert [row["prior_status"] for row in reporting[0]["kills"]["items"]] == ["queued"]
+    quiet = next(data for data in (first, second) if not data.get("kills", {}).get("items"))
     assert "no cancellation was needed" in quiet["hint"]
     assert not callbacks, f"a case stopped while queued still reached the simulator: {callbacks}"
 

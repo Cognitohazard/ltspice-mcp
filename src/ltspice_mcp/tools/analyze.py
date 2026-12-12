@@ -3017,23 +3017,32 @@ _RUN_PROVENANCE_KEYS = (
     "raw_bytes",
     "log_bytes",
     "console_bytes",
-    "console_path",
+    "console",
     "console_sha256",
     "job_id",
-    "raw_path",
+    "raw",
     "raw_sha256",
-    "log_path",
+    "log",
     "log_sha256",
     "composite_sha256",
     "selection_sha256",
 )
 
 
+#: The manifest key a reply row's key is read from, where the two differ: the
+#: stored manifest keeps ``<role>_path``, and a reply names a run's file by its
+#: role, as the run row does.
+_STORED_AS = {role: f"{role}_path" for role in ("raw", "log", "console")}
+
+
 def _source_hashes(
     item: result_store.ResultSet, *, provenance: bool = False
 ) -> list[dict[str, Any]]:
     keys = _RUN_IDENTITY_KEYS + (_RUN_PROVENANCE_KEYS if provenance else ())
-    return [{key: manifest.get(key) for key in keys} for manifest in item.source_manifests]
+    return [
+        {key: manifest.get(_STORED_AS.get(key, key)) for key in keys}
+        for manifest in item.source_manifests
+    ]
 
 
 def _page_of(item_schema: dict[str, Any], cut: Any) -> dict[str, Any]:
@@ -3403,16 +3412,16 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                     "snapshot_id": {"type": ["string", "null"]},
                     "explicit_dialect": {"type": ["string", "null"]},
                     "producing_dialect": {"type": ["string", "null"]},
-                    "raw_path": {"type": ["string", "null"]},
+                    "raw": {"type": ["string", "null"]},
                     "raw_sha256": {"type": ["string", "null"]},
-                    "log_path": {"type": ["string", "null"]},
+                    "log": {"type": ["string", "null"]},
                     "raw_present": {"type": ["boolean", "null"]},
                     "log_present": {"type": ["boolean", "null"]},
                     "console_present": {"type": ["boolean", "null"]},
                     "raw_bytes": {"type": ["integer", "null"]},
                     "log_bytes": {"type": ["integer", "null"]},
                     "console_bytes": {"type": ["integer", "null"]},
-                    "console_path": {"type": ["string", "null"]},
+                    "console": {"type": ["string", "null"]},
                     "console_sha256": {"type": ["string", "null"]},
                     "log_sha256": {"type": ["string", "null"]},
                     "composite_sha256": {"type": ["string", "null"]},

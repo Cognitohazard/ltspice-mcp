@@ -217,7 +217,7 @@ async def test_a_runs_page_reads_the_facts_of_every_row_off_the_loop(
 
     monkeypatch.setattr(receipts.RowFacts, "of", classmethod(recording))
     data = await _jobs(state_no_sim, action="runs", job_id=job.job_id, budget=500)
-    assert data["items"]
+    assert data["runs"]["items"]
     assert read_on and loop_thread not in read_on
 
 
@@ -385,7 +385,7 @@ def test_a_whole_lint_entry_has_findings():
 @pytest.mark.asyncio
 async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionState):
     job = _job(state_no_sim, "exp_resume_replay", 2)
-    await _jobs(state_no_sim, action="wait", job_id=job.job_id, timeout_s=0)
+    await _jobs(state_no_sim, action="wait", job_id=job.job_id, wait_s=0)
     args = JobsResumeInput.model_validate(
         {"action": "resume", "job_id": job.job_id, "resume_request_id": "again"}
     )

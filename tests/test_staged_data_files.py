@@ -618,7 +618,7 @@ def test_a_detached_ngspice_job_hands_ngspice_the_staged_copy(work_dir: Path):
             request_id="ng-data-detached",
             circuits=[{"path": str(deck_path), "id": "dut"}],
         )
-        final = api.wait(receipt["job_id"], timeout=120)
+        final = api.wait(receipt["job_id"], wait_s=120)
         assert not final.get("timed_out"), final
         _assert_completed(final)
         assert _api_levels(api, receipt["job_id"]) == pytest.approx([BESIDE_THE_DECK])

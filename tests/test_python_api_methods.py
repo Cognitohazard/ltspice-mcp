@@ -211,10 +211,12 @@ def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
 
     # The wire pages at the limit it was given; the Python API renders the
     # same evaluation complete.
-    assert paged["returned"] == 2
-    assert paged["cut"]["/items"]["returned"] == 2
-    assert sorted(str(group["path"]) for group in collected["items"]) == sorted(expected)
-    assert collected["returned"] == collected["total"] == 7
+    assert paged["circuits"]["returned"] == 2
+    assert paged["cut"]["/circuits/items"]["returned"] == 2
+    assert sorted(str(group["path"]) for group in collected["circuits"]["items"]) == sorted(
+        expected
+    )
+    assert collected["circuits"]["returned"] == collected["circuits"]["total"] == 7
     assert "cut" not in collected
 
 
@@ -243,7 +245,7 @@ def test_jobs_receipt_is_rendered_from_a_single_read_of_the_job(
     monkeypatch.setattr(services, "resolve_job_async", counting_resolve)
     arguments: dict[str, Any] = {"action": action, "job_id": job.job_id}
     if action == "wait":
-        arguments["timeout_s"] = 0
+        arguments["wait_s"] = 0
     data = api.jobs(**arguments)
 
     assert reads == [job.job_id]
@@ -321,9 +323,9 @@ def test_run_receipt_assembles_more_than_fifty_runs_with_original_projection(
     assert set(projected["runs"]["items"][0]) == {"case_id", "raw"}
     direct_runs = api.jobs(action="runs", job_id=job.job_id)
     status = api.jobs(action="status", job_id=job.job_id)
-    assert direct_runs["returned"] == direct_runs["total"] == 61
+    assert direct_runs["runs"]["returned"] == direct_runs["runs"]["total"] == 61
     assert status["runs"]["returned"] == status["runs"]["total"] == 61
-    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["items"][0]
+    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["runs"]["items"][0]
     assert captured[0].execution.wait_s == captured[1].execution.wait_s == 0
     assert captured[0].analyze is not None
     assert captured[0].analyze.include is not None
@@ -414,21 +416,10 @@ def test_wait_timeout_returns_snapshot_and_leaves_job_running(
         count=2,
         status="queued",
     )
-    waited = api.wait(job.job_id, timeout=0)
+    waited = api.wait(job.job_id, wait_s=0)
     assert waited["timed_out"] is True
     assert waited["status"] == "queued"
     assert state_no_sim.all_jobs[job.job_id].status == "queued"
-
-
-def test_wait_takes_the_timeout_the_jobs_tool_takes(state_no_sim: SessionState) -> None:
-    """``jobs(action="wait")`` spells it ``timeout_s``; passing that name to
-    ``api.wait`` raised a TypeError. Both spellings work, and not both at once."""
-    api = SyncApi(state_no_sim)
-    job = make_experiment_job(state_no_sim, job_id="exp-waiting", count=1, status="queued")
-
-    assert api.wait(job.job_id, timeout_s=0)["timed_out"] is True
-    with pytest.raises(ApiValidationError, match="not both"):
-        api.wait(job.job_id, timeout_s=0, timeout=0)
 
 
 _CIRCUITS = [{"path": "d.cir"}]
@@ -442,9 +433,9 @@ _CIRCUITS = [{"path": "d.cir"}]
 _MISUSED_ARGUMENTS: dict[str, typing.Callable[[SyncApi], object]] = {
     "jobs-unknown-action": lambda api: api.jobs(action="nope"),
     "wait-empty-job_id": lambda api: api.wait(""),
-    "wait-timeout_s-and-timeout": lambda api: api.wait("exp", timeout_s=0, timeout=0),
-    "wait-negative-timeout_s": lambda api: api.wait("exp", timeout_s=-1),
-    "wait-timeout_s-not-a-number": lambda api: api.wait("exp", timeout_s=cast(float, "1")),
+    "wait-old-timeout": lambda api: api.wait("exp", timeout=0),
+    "wait-negative-wait_s": lambda api: api.wait("exp", wait_s=-1),
+    "wait-wait_s-not-a-number": lambda api: api.wait("exp", wait_s=cast(float, "1")),
     "run_experiments-wait-not-a-bool": (
         lambda api: api.run_experiments(
             wait=cast(bool, "yes"), request_id="never", circuits=_CIRCUITS
@@ -573,7 +564,7 @@ def test_a_wait_ends_at_the_deadline_it_was_given(state_no_sim: SessionState) ->
     # timing: the deadline under test; the job never ends
     with api._waits_ending_at(time.monotonic() + 0.2):
         # A wait the caller bounded more tightly still ends as the caller asked.
-        assert api.wait(job.job_id, timeout_s=0)["timed_out"] is True
+        assert api.wait(job.job_id, wait_s=0)["timed_out"] is True
         with pytest.raises(ApiInterrupted, match="stopped just before") as stopped:
             api.wait(job.job_id)
     assert stopped.value.job_id == job.job_id
@@ -1198,7 +1189,7 @@ async def test_a_wait_on_a_job_nothing_here_can_change_answers_at_once(
 
     result = await jobs_mod.handle_jobs(
         jobs_mod.JobsInput.model_validate(
-            {"action": "wait", "job_id": job.job_id, "timeout_s": LIVENESS_S}
+            {"action": "wait", "job_id": job.job_id, "wait_s": LIVENESS_S}
         ),
         state,
     )

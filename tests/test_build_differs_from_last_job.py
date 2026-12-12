@@ -469,7 +469,7 @@ async def test_the_note_is_said_in_full_once_then_by_code_through_the_tool(
     assert "detail" in full
     job_id = run["job_id"]
 
-    wait = await dispatched(state, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S)
+    wait = await dispatched(state, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S)
     assert _notes(wait) == [{"code": CODE, "kind": "provenance", "said_before": 1}]
 
     status = await dispatched(state, "jobs", action="status", job_id=job_id)
@@ -499,8 +499,8 @@ async def test_the_python_api_says_the_note_in_full_on_every_reply(
             job_id = run["job_id"]
             return [
                 run,
-                api.wait(job_id, timeout_s=LIVENESS_S),
-                api.jobs(action="wait", job_id=job_id, timeout_s=LIVENESS_S),
+                api.wait(job_id, wait_s=LIVENESS_S),
+                api.jobs(action="wait", job_id=job_id, wait_s=LIVENESS_S),
                 api.jobs(action="status", job_id=job_id),
                 api.run_experiments(**payload),
             ]

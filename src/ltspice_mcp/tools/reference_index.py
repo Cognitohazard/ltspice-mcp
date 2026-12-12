@@ -991,6 +991,7 @@ RENAMED_ARGUMENTS: dict[str, dict[str, str]] = {
         "sources[].log_path": "sources[].path",
     },
     "edit_schematic": {"target": "path", "save_open_window": "open_window"},
+    "jobs": {"timeout_s": "wait_s"},
 }
 
 #: Why a continuation argument is gone: the page call reads on any cut reply.

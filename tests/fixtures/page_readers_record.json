@@ -3340,24 +3340,27 @@
  "jobs list": [
   {
    "action": "list",
+   "circuits": {
+    "items": [
+     {
+      "exists": true,
+      "last_activity": "<time>",
+      "path": "<work>/c2.cir",
+      "recent_jobs_total": 0
+     }
+    ],
+    "returned": 1,
+    "total": 3
+   },
    "cut": {
-    "/items": {
-     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 1}>",
+    "/circuits/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/circuits/items\", \"offset\": 1}>",
      "returned": 1,
      "total": 3
     }
    },
    "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 1 to 1 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'. This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
-   "items": [
-    {
-     "exists": true,
-     "last_activity": "<time>",
-     "path": "<work>/c2.cir",
-     "recent_jobs_total": 0
-    }
-   ],
    "outcome": "complete",
-   "returned": 1,
    "stored_answer": {
     "id": "<id:1>",
     "path": "<store>/results/<id:1>.json",
@@ -3366,31 +3369,33 @@
      "circuit": "",
      "limit": 1
     }
-   },
-   "total": 3
+   }
   },
   {
    "action": "list",
+   "circuits": {
+    "items": [
+     {
+      "exists": true,
+      "last_activity": "<time>",
+      "path": "<work>/c1.cir",
+      "recent_jobs_total": 0
+     }
+    ],
+    "returned": 1,
+    "total": 3
+   },
    "cut": {
-    "/items": {
-     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/items\", \"offset\": 2}>",
+    "/circuits/items": {
+     "next": "<cursor:{\"answer\": \"<id:1>\", \"list\": \"/circuits/items\", \"offset\": 2}>",
      "offset": 1,
      "returned": 1,
      "total": 3
     }
    },
    "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 2 to 2 of 3. Read the next with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)); the complete list is in <store>/results/<id:1>.json under 'answer'.",
-   "items": [
-    {
-     "exists": true,
-     "last_activity": "<time>",
-     "path": "<work>/c1.cir",
-     "recent_jobs_total": 0
-    }
-   ],
    "outcome": "complete",
-   "page_of": "/items",
-   "returned": 1,
+   "page_of": "/circuits/items",
    "stored_answer": {
     "id": "<id:1>",
     "path": "<store>/results/<id:1>.json",
@@ -3399,30 +3404,32 @@
      "circuit": "",
      "limit": 1
     }
-   },
-   "total": 3
+   }
   },
   {
    "action": "list",
+   "circuits": {
+    "items": [
+     {
+      "exists": true,
+      "last_activity": "<time>",
+      "path": "<work>/c0.cir",
+      "recent_jobs_total": 0
+     }
+    ],
+    "returned": 1,
+    "total": 3
+   },
    "cut": {
-    "/items": {
+    "/circuits/items": {
      "offset": 2,
      "returned": 1,
      "total": 3
     }
    },
    "hint": "Recent circuit groups are ordered by the recent-circuits index. Each group's recent_jobs names the job_ids to address with jobs(action=\"status\", job_id=<job_id>) or analyze_results; recent_jobs_total says how many were left out. Circuit groups 3 to 3 of 3.",
-   "items": [
-    {
-     "exists": true,
-     "last_activity": "<time>",
-     "path": "<work>/c0.cir",
-     "recent_jobs_total": 0
-    }
-   ],
    "outcome": "complete",
-   "page_of": "/items",
-   "returned": 1,
+   "page_of": "/circuits/items",
    "stored_answer": {
     "id": "<id:1>",
     "path": "<store>/results/<id:1>.json",
@@ -3431,15 +3438,14 @@
      "circuit": "",
      "limit": 1
     }
-   },
-   "total": 3
+   }
   }
  ],
  "jobs runs, run_fields None": [
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "next": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
      "returned": 50,
      "total": 120
@@ -3447,708 +3453,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
-   "items": [
-    {
-     "assignments": {
-      "R": 0
-     },
-     "case_id": "case-0000",
-     "circuit": "dut",
-     "log": "<work>/case-0.log",
-     "raw": "<work>/case-0.raw",
-     "run_index": 0,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 1
-     },
-     "case_id": "case-0001",
-     "circuit": "dut",
-     "log": "<work>/case-1.log",
-     "raw": "<work>/case-1.raw",
-     "run_index": 1,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 2
-     },
-     "case_id": "case-0002",
-     "circuit": "dut",
-     "log": "<work>/case-2.log",
-     "raw": "<work>/case-2.raw",
-     "run_index": 2,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 3
-     },
-     "case_id": "case-0003",
-     "circuit": "dut",
-     "log": "<work>/case-3.log",
-     "raw": "<work>/case-3.raw",
-     "run_index": 3,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 4
-     },
-     "case_id": "case-0004",
-     "circuit": "dut",
-     "log": "<work>/case-4.log",
-     "raw": "<work>/case-4.raw",
-     "run_index": 4,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 5
-     },
-     "case_id": "case-0005",
-     "circuit": "dut",
-     "log": "<work>/case-5.log",
-     "raw": "<work>/case-5.raw",
-     "run_index": 5,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 6
-     },
-     "case_id": "case-0006",
-     "circuit": "dut",
-     "log": "<work>/case-6.log",
-     "raw": "<work>/case-6.raw",
-     "run_index": 6,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 7
-     },
-     "case_id": "case-0007",
-     "circuit": "dut",
-     "log": "<work>/case-7.log",
-     "raw": "<work>/case-7.raw",
-     "run_index": 7,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 8
-     },
-     "case_id": "case-0008",
-     "circuit": "dut",
-     "log": "<work>/case-8.log",
-     "raw": "<work>/case-8.raw",
-     "run_index": 8,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 9
-     },
-     "case_id": "case-0009",
-     "circuit": "dut",
-     "log": "<work>/case-9.log",
-     "raw": "<work>/case-9.raw",
-     "run_index": 9,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 10
-     },
-     "case_id": "case-0010",
-     "circuit": "dut",
-     "log": "<work>/case-10.log",
-     "raw": "<work>/case-10.raw",
-     "run_index": 10,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 11
-     },
-     "case_id": "case-0011",
-     "circuit": "dut",
-     "log": "<work>/case-11.log",
-     "raw": "<work>/case-11.raw",
-     "run_index": 11,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 12
-     },
-     "case_id": "case-0012",
-     "circuit": "dut",
-     "log": "<work>/case-12.log",
-     "raw": "<work>/case-12.raw",
-     "run_index": 12,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 13
-     },
-     "case_id": "case-0013",
-     "circuit": "dut",
-     "log": "<work>/case-13.log",
-     "raw": "<work>/case-13.raw",
-     "run_index": 13,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 14
-     },
-     "case_id": "case-0014",
-     "circuit": "dut",
-     "log": "<work>/case-14.log",
-     "raw": "<work>/case-14.raw",
-     "run_index": 14,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 15
-     },
-     "case_id": "case-0015",
-     "circuit": "dut",
-     "log": "<work>/case-15.log",
-     "raw": "<work>/case-15.raw",
-     "run_index": 15,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 16
-     },
-     "case_id": "case-0016",
-     "circuit": "dut",
-     "log": "<work>/case-16.log",
-     "raw": "<work>/case-16.raw",
-     "run_index": 16,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 17
-     },
-     "case_id": "case-0017",
-     "circuit": "dut",
-     "log": "<work>/case-17.log",
-     "raw": "<work>/case-17.raw",
-     "run_index": 17,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 18
-     },
-     "case_id": "case-0018",
-     "circuit": "dut",
-     "log": "<work>/case-18.log",
-     "raw": "<work>/case-18.raw",
-     "run_index": 18,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 19
-     },
-     "case_id": "case-0019",
-     "circuit": "dut",
-     "log": "<work>/case-19.log",
-     "raw": "<work>/case-19.raw",
-     "run_index": 19,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 20
-     },
-     "case_id": "case-0020",
-     "circuit": "dut",
-     "log": "<work>/case-20.log",
-     "raw": "<work>/case-20.raw",
-     "run_index": 20,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 21
-     },
-     "case_id": "case-0021",
-     "circuit": "dut",
-     "log": "<work>/case-21.log",
-     "raw": "<work>/case-21.raw",
-     "run_index": 21,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 22
-     },
-     "case_id": "case-0022",
-     "circuit": "dut",
-     "log": "<work>/case-22.log",
-     "raw": "<work>/case-22.raw",
-     "run_index": 22,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 23
-     },
-     "case_id": "case-0023",
-     "circuit": "dut",
-     "log": "<work>/case-23.log",
-     "raw": "<work>/case-23.raw",
-     "run_index": 23,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 24
-     },
-     "case_id": "case-0024",
-     "circuit": "dut",
-     "log": "<work>/case-24.log",
-     "raw": "<work>/case-24.raw",
-     "run_index": 24,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 25
-     },
-     "case_id": "case-0025",
-     "circuit": "dut",
-     "log": "<work>/case-25.log",
-     "raw": "<work>/case-25.raw",
-     "run_index": 25,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 26
-     },
-     "case_id": "case-0026",
-     "circuit": "dut",
-     "log": "<work>/case-26.log",
-     "raw": "<work>/case-26.raw",
-     "run_index": 26,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 27
-     },
-     "case_id": "case-0027",
-     "circuit": "dut",
-     "log": "<work>/case-27.log",
-     "raw": "<work>/case-27.raw",
-     "run_index": 27,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 28
-     },
-     "case_id": "case-0028",
-     "circuit": "dut",
-     "log": "<work>/case-28.log",
-     "raw": "<work>/case-28.raw",
-     "run_index": 28,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 29
-     },
-     "case_id": "case-0029",
-     "circuit": "dut",
-     "log": "<work>/case-29.log",
-     "raw": "<work>/case-29.raw",
-     "run_index": 29,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 30
-     },
-     "case_id": "case-0030",
-     "circuit": "dut",
-     "log": "<work>/case-30.log",
-     "raw": "<work>/case-30.raw",
-     "run_index": 30,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 31
-     },
-     "case_id": "case-0031",
-     "circuit": "dut",
-     "log": "<work>/case-31.log",
-     "raw": "<work>/case-31.raw",
-     "run_index": 31,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 32
-     },
-     "case_id": "case-0032",
-     "circuit": "dut",
-     "log": "<work>/case-32.log",
-     "raw": "<work>/case-32.raw",
-     "run_index": 32,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 33
-     },
-     "case_id": "case-0033",
-     "circuit": "dut",
-     "log": "<work>/case-33.log",
-     "raw": "<work>/case-33.raw",
-     "run_index": 33,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 34
-     },
-     "case_id": "case-0034",
-     "circuit": "dut",
-     "log": "<work>/case-34.log",
-     "raw": "<work>/case-34.raw",
-     "run_index": 34,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 35
-     },
-     "case_id": "case-0035",
-     "circuit": "dut",
-     "log": "<work>/case-35.log",
-     "raw": "<work>/case-35.raw",
-     "run_index": 35,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 36
-     },
-     "case_id": "case-0036",
-     "circuit": "dut",
-     "log": "<work>/case-36.log",
-     "raw": "<work>/case-36.raw",
-     "run_index": 36,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 37
-     },
-     "case_id": "case-0037",
-     "circuit": "dut",
-     "log": "<work>/case-37.log",
-     "raw": "<work>/case-37.raw",
-     "run_index": 37,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 38
-     },
-     "case_id": "case-0038",
-     "circuit": "dut",
-     "log": "<work>/case-38.log",
-     "raw": "<work>/case-38.raw",
-     "run_index": 38,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 39
-     },
-     "case_id": "case-0039",
-     "circuit": "dut",
-     "log": "<work>/case-39.log",
-     "raw": "<work>/case-39.raw",
-     "run_index": 39,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 40
-     },
-     "case_id": "case-0040",
-     "circuit": "dut",
-     "log": "<work>/case-40.log",
-     "raw": "<work>/case-40.raw",
-     "run_index": 40,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 41
-     },
-     "case_id": "case-0041",
-     "circuit": "dut",
-     "log": "<work>/case-41.log",
-     "raw": "<work>/case-41.raw",
-     "run_index": 41,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 42
-     },
-     "case_id": "case-0042",
-     "circuit": "dut",
-     "log": "<work>/case-42.log",
-     "raw": "<work>/case-42.raw",
-     "run_index": 42,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 43
-     },
-     "case_id": "case-0043",
-     "circuit": "dut",
-     "log": "<work>/case-43.log",
-     "raw": "<work>/case-43.raw",
-     "run_index": 43,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 44
-     },
-     "case_id": "case-0044",
-     "circuit": "dut",
-     "log": "<work>/case-44.log",
-     "raw": "<work>/case-44.raw",
-     "run_index": 44,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 45
-     },
-     "case_id": "case-0045",
-     "circuit": "dut",
-     "log": "<work>/case-45.log",
-     "raw": "<work>/case-45.raw",
-     "run_index": 45,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 46
-     },
-     "case_id": "case-0046",
-     "circuit": "dut",
-     "log": "<work>/case-46.log",
-     "raw": "<work>/case-46.raw",
-     "run_index": 46,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 47
-     },
-     "case_id": "case-0047",
-     "circuit": "dut",
-     "log": "<work>/case-47.log",
-     "raw": "<work>/case-47.raw",
-     "run_index": 47,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 48
-     },
-     "case_id": "case-0048",
-     "circuit": "dut",
-     "log": "<work>/case-48.log",
-     "raw": "<work>/case-48.raw",
-     "run_index": 48,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 49
-     },
-     "case_id": "case-0049",
-     "circuit": "dut",
-     "log": "<work>/case-49.log",
-     "raw": "<work>/case-49.raw",
-     "run_index": 49,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -4157,7 +3461,712 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 50,
+   "runs": {
+    "items": [
+     {
+      "assignments": {
+       "R": 0
+      },
+      "case_id": "case-0000",
+      "circuit": "dut",
+      "log": "<work>/case-0.log",
+      "raw": "<work>/case-0.raw",
+      "run_index": 0,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 1
+      },
+      "case_id": "case-0001",
+      "circuit": "dut",
+      "log": "<work>/case-1.log",
+      "raw": "<work>/case-1.raw",
+      "run_index": 1,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 2
+      },
+      "case_id": "case-0002",
+      "circuit": "dut",
+      "log": "<work>/case-2.log",
+      "raw": "<work>/case-2.raw",
+      "run_index": 2,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 3
+      },
+      "case_id": "case-0003",
+      "circuit": "dut",
+      "log": "<work>/case-3.log",
+      "raw": "<work>/case-3.raw",
+      "run_index": 3,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 4
+      },
+      "case_id": "case-0004",
+      "circuit": "dut",
+      "log": "<work>/case-4.log",
+      "raw": "<work>/case-4.raw",
+      "run_index": 4,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 5
+      },
+      "case_id": "case-0005",
+      "circuit": "dut",
+      "log": "<work>/case-5.log",
+      "raw": "<work>/case-5.raw",
+      "run_index": 5,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 6
+      },
+      "case_id": "case-0006",
+      "circuit": "dut",
+      "log": "<work>/case-6.log",
+      "raw": "<work>/case-6.raw",
+      "run_index": 6,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 7
+      },
+      "case_id": "case-0007",
+      "circuit": "dut",
+      "log": "<work>/case-7.log",
+      "raw": "<work>/case-7.raw",
+      "run_index": 7,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 8
+      },
+      "case_id": "case-0008",
+      "circuit": "dut",
+      "log": "<work>/case-8.log",
+      "raw": "<work>/case-8.raw",
+      "run_index": 8,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 9
+      },
+      "case_id": "case-0009",
+      "circuit": "dut",
+      "log": "<work>/case-9.log",
+      "raw": "<work>/case-9.raw",
+      "run_index": 9,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 10
+      },
+      "case_id": "case-0010",
+      "circuit": "dut",
+      "log": "<work>/case-10.log",
+      "raw": "<work>/case-10.raw",
+      "run_index": 10,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 11
+      },
+      "case_id": "case-0011",
+      "circuit": "dut",
+      "log": "<work>/case-11.log",
+      "raw": "<work>/case-11.raw",
+      "run_index": 11,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 12
+      },
+      "case_id": "case-0012",
+      "circuit": "dut",
+      "log": "<work>/case-12.log",
+      "raw": "<work>/case-12.raw",
+      "run_index": 12,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 13
+      },
+      "case_id": "case-0013",
+      "circuit": "dut",
+      "log": "<work>/case-13.log",
+      "raw": "<work>/case-13.raw",
+      "run_index": 13,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 14
+      },
+      "case_id": "case-0014",
+      "circuit": "dut",
+      "log": "<work>/case-14.log",
+      "raw": "<work>/case-14.raw",
+      "run_index": 14,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 15
+      },
+      "case_id": "case-0015",
+      "circuit": "dut",
+      "log": "<work>/case-15.log",
+      "raw": "<work>/case-15.raw",
+      "run_index": 15,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 16
+      },
+      "case_id": "case-0016",
+      "circuit": "dut",
+      "log": "<work>/case-16.log",
+      "raw": "<work>/case-16.raw",
+      "run_index": 16,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 17
+      },
+      "case_id": "case-0017",
+      "circuit": "dut",
+      "log": "<work>/case-17.log",
+      "raw": "<work>/case-17.raw",
+      "run_index": 17,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 18
+      },
+      "case_id": "case-0018",
+      "circuit": "dut",
+      "log": "<work>/case-18.log",
+      "raw": "<work>/case-18.raw",
+      "run_index": 18,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 19
+      },
+      "case_id": "case-0019",
+      "circuit": "dut",
+      "log": "<work>/case-19.log",
+      "raw": "<work>/case-19.raw",
+      "run_index": 19,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 20
+      },
+      "case_id": "case-0020",
+      "circuit": "dut",
+      "log": "<work>/case-20.log",
+      "raw": "<work>/case-20.raw",
+      "run_index": 20,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 21
+      },
+      "case_id": "case-0021",
+      "circuit": "dut",
+      "log": "<work>/case-21.log",
+      "raw": "<work>/case-21.raw",
+      "run_index": 21,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 22
+      },
+      "case_id": "case-0022",
+      "circuit": "dut",
+      "log": "<work>/case-22.log",
+      "raw": "<work>/case-22.raw",
+      "run_index": 22,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 23
+      },
+      "case_id": "case-0023",
+      "circuit": "dut",
+      "log": "<work>/case-23.log",
+      "raw": "<work>/case-23.raw",
+      "run_index": 23,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 24
+      },
+      "case_id": "case-0024",
+      "circuit": "dut",
+      "log": "<work>/case-24.log",
+      "raw": "<work>/case-24.raw",
+      "run_index": 24,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 25
+      },
+      "case_id": "case-0025",
+      "circuit": "dut",
+      "log": "<work>/case-25.log",
+      "raw": "<work>/case-25.raw",
+      "run_index": 25,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 26
+      },
+      "case_id": "case-0026",
+      "circuit": "dut",
+      "log": "<work>/case-26.log",
+      "raw": "<work>/case-26.raw",
+      "run_index": 26,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 27
+      },
+      "case_id": "case-0027",
+      "circuit": "dut",
+      "log": "<work>/case-27.log",
+      "raw": "<work>/case-27.raw",
+      "run_index": 27,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 28
+      },
+      "case_id": "case-0028",
+      "circuit": "dut",
+      "log": "<work>/case-28.log",
+      "raw": "<work>/case-28.raw",
+      "run_index": 28,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 29
+      },
+      "case_id": "case-0029",
+      "circuit": "dut",
+      "log": "<work>/case-29.log",
+      "raw": "<work>/case-29.raw",
+      "run_index": 29,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 30
+      },
+      "case_id": "case-0030",
+      "circuit": "dut",
+      "log": "<work>/case-30.log",
+      "raw": "<work>/case-30.raw",
+      "run_index": 30,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 31
+      },
+      "case_id": "case-0031",
+      "circuit": "dut",
+      "log": "<work>/case-31.log",
+      "raw": "<work>/case-31.raw",
+      "run_index": 31,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 32
+      },
+      "case_id": "case-0032",
+      "circuit": "dut",
+      "log": "<work>/case-32.log",
+      "raw": "<work>/case-32.raw",
+      "run_index": 32,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 33
+      },
+      "case_id": "case-0033",
+      "circuit": "dut",
+      "log": "<work>/case-33.log",
+      "raw": "<work>/case-33.raw",
+      "run_index": 33,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 34
+      },
+      "case_id": "case-0034",
+      "circuit": "dut",
+      "log": "<work>/case-34.log",
+      "raw": "<work>/case-34.raw",
+      "run_index": 34,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 35
+      },
+      "case_id": "case-0035",
+      "circuit": "dut",
+      "log": "<work>/case-35.log",
+      "raw": "<work>/case-35.raw",
+      "run_index": 35,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 36
+      },
+      "case_id": "case-0036",
+      "circuit": "dut",
+      "log": "<work>/case-36.log",
+      "raw": "<work>/case-36.raw",
+      "run_index": 36,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 37
+      },
+      "case_id": "case-0037",
+      "circuit": "dut",
+      "log": "<work>/case-37.log",
+      "raw": "<work>/case-37.raw",
+      "run_index": 37,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 38
+      },
+      "case_id": "case-0038",
+      "circuit": "dut",
+      "log": "<work>/case-38.log",
+      "raw": "<work>/case-38.raw",
+      "run_index": 38,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 39
+      },
+      "case_id": "case-0039",
+      "circuit": "dut",
+      "log": "<work>/case-39.log",
+      "raw": "<work>/case-39.raw",
+      "run_index": 39,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 40
+      },
+      "case_id": "case-0040",
+      "circuit": "dut",
+      "log": "<work>/case-40.log",
+      "raw": "<work>/case-40.raw",
+      "run_index": 40,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 41
+      },
+      "case_id": "case-0041",
+      "circuit": "dut",
+      "log": "<work>/case-41.log",
+      "raw": "<work>/case-41.raw",
+      "run_index": 41,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 42
+      },
+      "case_id": "case-0042",
+      "circuit": "dut",
+      "log": "<work>/case-42.log",
+      "raw": "<work>/case-42.raw",
+      "run_index": 42,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 43
+      },
+      "case_id": "case-0043",
+      "circuit": "dut",
+      "log": "<work>/case-43.log",
+      "raw": "<work>/case-43.raw",
+      "run_index": 43,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 44
+      },
+      "case_id": "case-0044",
+      "circuit": "dut",
+      "log": "<work>/case-44.log",
+      "raw": "<work>/case-44.raw",
+      "run_index": 44,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 45
+      },
+      "case_id": "case-0045",
+      "circuit": "dut",
+      "log": "<work>/case-45.log",
+      "raw": "<work>/case-45.raw",
+      "run_index": 45,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 46
+      },
+      "case_id": "case-0046",
+      "circuit": "dut",
+      "log": "<work>/case-46.log",
+      "raw": "<work>/case-46.raw",
+      "run_index": 46,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 47
+      },
+      "case_id": "case-0047",
+      "circuit": "dut",
+      "log": "<work>/case-47.log",
+      "raw": "<work>/case-47.raw",
+      "run_index": 47,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 48
+      },
+      "case_id": "case-0048",
+      "circuit": "dut",
+      "log": "<work>/case-48.log",
+      "raw": "<work>/case-48.raw",
+      "run_index": 48,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 49
+      },
+      "case_id": "case-0049",
+      "circuit": "dut",
+      "log": "<work>/case-49.log",
+      "raw": "<work>/case-49.raw",
+      "run_index": 49,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     }
+    ],
+    "returned": 50,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -4169,13 +4178,12 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   },
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "next": "<cursor:{\"fields\": null, \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
      "offset": 50,
      "returned": 50,
@@ -4184,708 +4192,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
-   "items": [
-    {
-     "assignments": {
-      "R": 50
-     },
-     "case_id": "case-0050",
-     "circuit": "dut",
-     "log": "<work>/case-50.log",
-     "raw": "<work>/case-50.raw",
-     "run_index": 50,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 51
-     },
-     "case_id": "case-0051",
-     "circuit": "dut",
-     "log": "<work>/case-51.log",
-     "raw": "<work>/case-51.raw",
-     "run_index": 51,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 52
-     },
-     "case_id": "case-0052",
-     "circuit": "dut",
-     "log": "<work>/case-52.log",
-     "raw": "<work>/case-52.raw",
-     "run_index": 52,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 53
-     },
-     "case_id": "case-0053",
-     "circuit": "dut",
-     "log": "<work>/case-53.log",
-     "raw": "<work>/case-53.raw",
-     "run_index": 53,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 54
-     },
-     "case_id": "case-0054",
-     "circuit": "dut",
-     "log": "<work>/case-54.log",
-     "raw": "<work>/case-54.raw",
-     "run_index": 54,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 55
-     },
-     "case_id": "case-0055",
-     "circuit": "dut",
-     "log": "<work>/case-55.log",
-     "raw": "<work>/case-55.raw",
-     "run_index": 55,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 56
-     },
-     "case_id": "case-0056",
-     "circuit": "dut",
-     "log": "<work>/case-56.log",
-     "raw": "<work>/case-56.raw",
-     "run_index": 56,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 57
-     },
-     "case_id": "case-0057",
-     "circuit": "dut",
-     "log": "<work>/case-57.log",
-     "raw": "<work>/case-57.raw",
-     "run_index": 57,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 58
-     },
-     "case_id": "case-0058",
-     "circuit": "dut",
-     "log": "<work>/case-58.log",
-     "raw": "<work>/case-58.raw",
-     "run_index": 58,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 59
-     },
-     "case_id": "case-0059",
-     "circuit": "dut",
-     "log": "<work>/case-59.log",
-     "raw": "<work>/case-59.raw",
-     "run_index": 59,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 60
-     },
-     "case_id": "case-0060",
-     "circuit": "dut",
-     "log": "<work>/case-60.log",
-     "raw": "<work>/case-60.raw",
-     "run_index": 60,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 61
-     },
-     "case_id": "case-0061",
-     "circuit": "dut",
-     "log": "<work>/case-61.log",
-     "raw": "<work>/case-61.raw",
-     "run_index": 61,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 62
-     },
-     "case_id": "case-0062",
-     "circuit": "dut",
-     "log": "<work>/case-62.log",
-     "raw": "<work>/case-62.raw",
-     "run_index": 62,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 63
-     },
-     "case_id": "case-0063",
-     "circuit": "dut",
-     "log": "<work>/case-63.log",
-     "raw": "<work>/case-63.raw",
-     "run_index": 63,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 64
-     },
-     "case_id": "case-0064",
-     "circuit": "dut",
-     "log": "<work>/case-64.log",
-     "raw": "<work>/case-64.raw",
-     "run_index": 64,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 65
-     },
-     "case_id": "case-0065",
-     "circuit": "dut",
-     "log": "<work>/case-65.log",
-     "raw": "<work>/case-65.raw",
-     "run_index": 65,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 66
-     },
-     "case_id": "case-0066",
-     "circuit": "dut",
-     "log": "<work>/case-66.log",
-     "raw": "<work>/case-66.raw",
-     "run_index": 66,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 67
-     },
-     "case_id": "case-0067",
-     "circuit": "dut",
-     "log": "<work>/case-67.log",
-     "raw": "<work>/case-67.raw",
-     "run_index": 67,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 68
-     },
-     "case_id": "case-0068",
-     "circuit": "dut",
-     "log": "<work>/case-68.log",
-     "raw": "<work>/case-68.raw",
-     "run_index": 68,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 69
-     },
-     "case_id": "case-0069",
-     "circuit": "dut",
-     "log": "<work>/case-69.log",
-     "raw": "<work>/case-69.raw",
-     "run_index": 69,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 70
-     },
-     "case_id": "case-0070",
-     "circuit": "dut",
-     "log": "<work>/case-70.log",
-     "raw": "<work>/case-70.raw",
-     "run_index": 70,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 71
-     },
-     "case_id": "case-0071",
-     "circuit": "dut",
-     "log": "<work>/case-71.log",
-     "raw": "<work>/case-71.raw",
-     "run_index": 71,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 72
-     },
-     "case_id": "case-0072",
-     "circuit": "dut",
-     "log": "<work>/case-72.log",
-     "raw": "<work>/case-72.raw",
-     "run_index": 72,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 73
-     },
-     "case_id": "case-0073",
-     "circuit": "dut",
-     "log": "<work>/case-73.log",
-     "raw": "<work>/case-73.raw",
-     "run_index": 73,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 74
-     },
-     "case_id": "case-0074",
-     "circuit": "dut",
-     "log": "<work>/case-74.log",
-     "raw": "<work>/case-74.raw",
-     "run_index": 74,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 75
-     },
-     "case_id": "case-0075",
-     "circuit": "dut",
-     "log": "<work>/case-75.log",
-     "raw": "<work>/case-75.raw",
-     "run_index": 75,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 76
-     },
-     "case_id": "case-0076",
-     "circuit": "dut",
-     "log": "<work>/case-76.log",
-     "raw": "<work>/case-76.raw",
-     "run_index": 76,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 77
-     },
-     "case_id": "case-0077",
-     "circuit": "dut",
-     "log": "<work>/case-77.log",
-     "raw": "<work>/case-77.raw",
-     "run_index": 77,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 78
-     },
-     "case_id": "case-0078",
-     "circuit": "dut",
-     "log": "<work>/case-78.log",
-     "raw": "<work>/case-78.raw",
-     "run_index": 78,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 79
-     },
-     "case_id": "case-0079",
-     "circuit": "dut",
-     "log": "<work>/case-79.log",
-     "raw": "<work>/case-79.raw",
-     "run_index": 79,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 80
-     },
-     "case_id": "case-0080",
-     "circuit": "dut",
-     "log": "<work>/case-80.log",
-     "raw": "<work>/case-80.raw",
-     "run_index": 80,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 81
-     },
-     "case_id": "case-0081",
-     "circuit": "dut",
-     "log": "<work>/case-81.log",
-     "raw": "<work>/case-81.raw",
-     "run_index": 81,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 82
-     },
-     "case_id": "case-0082",
-     "circuit": "dut",
-     "log": "<work>/case-82.log",
-     "raw": "<work>/case-82.raw",
-     "run_index": 82,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 83
-     },
-     "case_id": "case-0083",
-     "circuit": "dut",
-     "log": "<work>/case-83.log",
-     "raw": "<work>/case-83.raw",
-     "run_index": 83,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 84
-     },
-     "case_id": "case-0084",
-     "circuit": "dut",
-     "log": "<work>/case-84.log",
-     "raw": "<work>/case-84.raw",
-     "run_index": 84,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 85
-     },
-     "case_id": "case-0085",
-     "circuit": "dut",
-     "log": "<work>/case-85.log",
-     "raw": "<work>/case-85.raw",
-     "run_index": 85,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 86
-     },
-     "case_id": "case-0086",
-     "circuit": "dut",
-     "log": "<work>/case-86.log",
-     "raw": "<work>/case-86.raw",
-     "run_index": 86,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 87
-     },
-     "case_id": "case-0087",
-     "circuit": "dut",
-     "log": "<work>/case-87.log",
-     "raw": "<work>/case-87.raw",
-     "run_index": 87,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 88
-     },
-     "case_id": "case-0088",
-     "circuit": "dut",
-     "log": "<work>/case-88.log",
-     "raw": "<work>/case-88.raw",
-     "run_index": 88,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 89
-     },
-     "case_id": "case-0089",
-     "circuit": "dut",
-     "log": "<work>/case-89.log",
-     "raw": "<work>/case-89.raw",
-     "run_index": 89,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 90
-     },
-     "case_id": "case-0090",
-     "circuit": "dut",
-     "log": "<work>/case-90.log",
-     "raw": "<work>/case-90.raw",
-     "run_index": 90,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 91
-     },
-     "case_id": "case-0091",
-     "circuit": "dut",
-     "log": "<work>/case-91.log",
-     "raw": "<work>/case-91.raw",
-     "run_index": 91,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 92
-     },
-     "case_id": "case-0092",
-     "circuit": "dut",
-     "log": "<work>/case-92.log",
-     "raw": "<work>/case-92.raw",
-     "run_index": 92,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 93
-     },
-     "case_id": "case-0093",
-     "circuit": "dut",
-     "log": "<work>/case-93.log",
-     "raw": "<work>/case-93.raw",
-     "run_index": 93,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 94
-     },
-     "case_id": "case-0094",
-     "circuit": "dut",
-     "log": "<work>/case-94.log",
-     "raw": "<work>/case-94.raw",
-     "run_index": 94,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 95
-     },
-     "case_id": "case-0095",
-     "circuit": "dut",
-     "log": "<work>/case-95.log",
-     "raw": "<work>/case-95.raw",
-     "run_index": 95,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 96
-     },
-     "case_id": "case-0096",
-     "circuit": "dut",
-     "log": "<work>/case-96.log",
-     "raw": "<work>/case-96.raw",
-     "run_index": 96,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 97
-     },
-     "case_id": "case-0097",
-     "circuit": "dut",
-     "log": "<work>/case-97.log",
-     "raw": "<work>/case-97.raw",
-     "run_index": 97,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 98
-     },
-     "case_id": "case-0098",
-     "circuit": "dut",
-     "log": "<work>/case-98.log",
-     "raw": "<work>/case-98.raw",
-     "run_index": 98,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 99
-     },
-     "case_id": "case-0099",
-     "circuit": "dut",
-     "log": "<work>/case-99.log",
-     "raw": "<work>/case-99.raw",
-     "run_index": 99,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -4894,7 +4200,712 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 50,
+   "runs": {
+    "items": [
+     {
+      "assignments": {
+       "R": 50
+      },
+      "case_id": "case-0050",
+      "circuit": "dut",
+      "log": "<work>/case-50.log",
+      "raw": "<work>/case-50.raw",
+      "run_index": 50,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 51
+      },
+      "case_id": "case-0051",
+      "circuit": "dut",
+      "log": "<work>/case-51.log",
+      "raw": "<work>/case-51.raw",
+      "run_index": 51,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 52
+      },
+      "case_id": "case-0052",
+      "circuit": "dut",
+      "log": "<work>/case-52.log",
+      "raw": "<work>/case-52.raw",
+      "run_index": 52,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 53
+      },
+      "case_id": "case-0053",
+      "circuit": "dut",
+      "log": "<work>/case-53.log",
+      "raw": "<work>/case-53.raw",
+      "run_index": 53,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 54
+      },
+      "case_id": "case-0054",
+      "circuit": "dut",
+      "log": "<work>/case-54.log",
+      "raw": "<work>/case-54.raw",
+      "run_index": 54,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 55
+      },
+      "case_id": "case-0055",
+      "circuit": "dut",
+      "log": "<work>/case-55.log",
+      "raw": "<work>/case-55.raw",
+      "run_index": 55,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 56
+      },
+      "case_id": "case-0056",
+      "circuit": "dut",
+      "log": "<work>/case-56.log",
+      "raw": "<work>/case-56.raw",
+      "run_index": 56,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 57
+      },
+      "case_id": "case-0057",
+      "circuit": "dut",
+      "log": "<work>/case-57.log",
+      "raw": "<work>/case-57.raw",
+      "run_index": 57,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 58
+      },
+      "case_id": "case-0058",
+      "circuit": "dut",
+      "log": "<work>/case-58.log",
+      "raw": "<work>/case-58.raw",
+      "run_index": 58,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 59
+      },
+      "case_id": "case-0059",
+      "circuit": "dut",
+      "log": "<work>/case-59.log",
+      "raw": "<work>/case-59.raw",
+      "run_index": 59,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 60
+      },
+      "case_id": "case-0060",
+      "circuit": "dut",
+      "log": "<work>/case-60.log",
+      "raw": "<work>/case-60.raw",
+      "run_index": 60,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 61
+      },
+      "case_id": "case-0061",
+      "circuit": "dut",
+      "log": "<work>/case-61.log",
+      "raw": "<work>/case-61.raw",
+      "run_index": 61,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 62
+      },
+      "case_id": "case-0062",
+      "circuit": "dut",
+      "log": "<work>/case-62.log",
+      "raw": "<work>/case-62.raw",
+      "run_index": 62,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 63
+      },
+      "case_id": "case-0063",
+      "circuit": "dut",
+      "log": "<work>/case-63.log",
+      "raw": "<work>/case-63.raw",
+      "run_index": 63,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 64
+      },
+      "case_id": "case-0064",
+      "circuit": "dut",
+      "log": "<work>/case-64.log",
+      "raw": "<work>/case-64.raw",
+      "run_index": 64,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 65
+      },
+      "case_id": "case-0065",
+      "circuit": "dut",
+      "log": "<work>/case-65.log",
+      "raw": "<work>/case-65.raw",
+      "run_index": 65,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 66
+      },
+      "case_id": "case-0066",
+      "circuit": "dut",
+      "log": "<work>/case-66.log",
+      "raw": "<work>/case-66.raw",
+      "run_index": 66,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 67
+      },
+      "case_id": "case-0067",
+      "circuit": "dut",
+      "log": "<work>/case-67.log",
+      "raw": "<work>/case-67.raw",
+      "run_index": 67,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 68
+      },
+      "case_id": "case-0068",
+      "circuit": "dut",
+      "log": "<work>/case-68.log",
+      "raw": "<work>/case-68.raw",
+      "run_index": 68,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 69
+      },
+      "case_id": "case-0069",
+      "circuit": "dut",
+      "log": "<work>/case-69.log",
+      "raw": "<work>/case-69.raw",
+      "run_index": 69,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 70
+      },
+      "case_id": "case-0070",
+      "circuit": "dut",
+      "log": "<work>/case-70.log",
+      "raw": "<work>/case-70.raw",
+      "run_index": 70,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 71
+      },
+      "case_id": "case-0071",
+      "circuit": "dut",
+      "log": "<work>/case-71.log",
+      "raw": "<work>/case-71.raw",
+      "run_index": 71,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 72
+      },
+      "case_id": "case-0072",
+      "circuit": "dut",
+      "log": "<work>/case-72.log",
+      "raw": "<work>/case-72.raw",
+      "run_index": 72,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 73
+      },
+      "case_id": "case-0073",
+      "circuit": "dut",
+      "log": "<work>/case-73.log",
+      "raw": "<work>/case-73.raw",
+      "run_index": 73,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 74
+      },
+      "case_id": "case-0074",
+      "circuit": "dut",
+      "log": "<work>/case-74.log",
+      "raw": "<work>/case-74.raw",
+      "run_index": 74,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 75
+      },
+      "case_id": "case-0075",
+      "circuit": "dut",
+      "log": "<work>/case-75.log",
+      "raw": "<work>/case-75.raw",
+      "run_index": 75,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 76
+      },
+      "case_id": "case-0076",
+      "circuit": "dut",
+      "log": "<work>/case-76.log",
+      "raw": "<work>/case-76.raw",
+      "run_index": 76,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 77
+      },
+      "case_id": "case-0077",
+      "circuit": "dut",
+      "log": "<work>/case-77.log",
+      "raw": "<work>/case-77.raw",
+      "run_index": 77,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 78
+      },
+      "case_id": "case-0078",
+      "circuit": "dut",
+      "log": "<work>/case-78.log",
+      "raw": "<work>/case-78.raw",
+      "run_index": 78,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 79
+      },
+      "case_id": "case-0079",
+      "circuit": "dut",
+      "log": "<work>/case-79.log",
+      "raw": "<work>/case-79.raw",
+      "run_index": 79,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 80
+      },
+      "case_id": "case-0080",
+      "circuit": "dut",
+      "log": "<work>/case-80.log",
+      "raw": "<work>/case-80.raw",
+      "run_index": 80,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 81
+      },
+      "case_id": "case-0081",
+      "circuit": "dut",
+      "log": "<work>/case-81.log",
+      "raw": "<work>/case-81.raw",
+      "run_index": 81,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 82
+      },
+      "case_id": "case-0082",
+      "circuit": "dut",
+      "log": "<work>/case-82.log",
+      "raw": "<work>/case-82.raw",
+      "run_index": 82,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 83
+      },
+      "case_id": "case-0083",
+      "circuit": "dut",
+      "log": "<work>/case-83.log",
+      "raw": "<work>/case-83.raw",
+      "run_index": 83,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 84
+      },
+      "case_id": "case-0084",
+      "circuit": "dut",
+      "log": "<work>/case-84.log",
+      "raw": "<work>/case-84.raw",
+      "run_index": 84,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 85
+      },
+      "case_id": "case-0085",
+      "circuit": "dut",
+      "log": "<work>/case-85.log",
+      "raw": "<work>/case-85.raw",
+      "run_index": 85,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 86
+      },
+      "case_id": "case-0086",
+      "circuit": "dut",
+      "log": "<work>/case-86.log",
+      "raw": "<work>/case-86.raw",
+      "run_index": 86,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 87
+      },
+      "case_id": "case-0087",
+      "circuit": "dut",
+      "log": "<work>/case-87.log",
+      "raw": "<work>/case-87.raw",
+      "run_index": 87,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 88
+      },
+      "case_id": "case-0088",
+      "circuit": "dut",
+      "log": "<work>/case-88.log",
+      "raw": "<work>/case-88.raw",
+      "run_index": 88,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 89
+      },
+      "case_id": "case-0089",
+      "circuit": "dut",
+      "log": "<work>/case-89.log",
+      "raw": "<work>/case-89.raw",
+      "run_index": 89,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 90
+      },
+      "case_id": "case-0090",
+      "circuit": "dut",
+      "log": "<work>/case-90.log",
+      "raw": "<work>/case-90.raw",
+      "run_index": 90,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 91
+      },
+      "case_id": "case-0091",
+      "circuit": "dut",
+      "log": "<work>/case-91.log",
+      "raw": "<work>/case-91.raw",
+      "run_index": 91,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 92
+      },
+      "case_id": "case-0092",
+      "circuit": "dut",
+      "log": "<work>/case-92.log",
+      "raw": "<work>/case-92.raw",
+      "run_index": 92,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 93
+      },
+      "case_id": "case-0093",
+      "circuit": "dut",
+      "log": "<work>/case-93.log",
+      "raw": "<work>/case-93.raw",
+      "run_index": 93,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 94
+      },
+      "case_id": "case-0094",
+      "circuit": "dut",
+      "log": "<work>/case-94.log",
+      "raw": "<work>/case-94.raw",
+      "run_index": 94,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 95
+      },
+      "case_id": "case-0095",
+      "circuit": "dut",
+      "log": "<work>/case-95.log",
+      "raw": "<work>/case-95.raw",
+      "run_index": 95,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 96
+      },
+      "case_id": "case-0096",
+      "circuit": "dut",
+      "log": "<work>/case-96.log",
+      "raw": "<work>/case-96.raw",
+      "run_index": 96,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 97
+      },
+      "case_id": "case-0097",
+      "circuit": "dut",
+      "log": "<work>/case-97.log",
+      "raw": "<work>/case-97.raw",
+      "run_index": 97,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 98
+      },
+      "case_id": "case-0098",
+      "circuit": "dut",
+      "log": "<work>/case-98.log",
+      "raw": "<work>/case-98.raw",
+      "run_index": 98,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 99
+      },
+      "case_id": "case-0099",
+      "circuit": "dut",
+      "log": "<work>/case-99.log",
+      "raw": "<work>/case-99.raw",
+      "run_index": 99,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     }
+    ],
+    "returned": 50,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -4906,13 +4917,12 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   },
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "offset": 100,
      "returned": 20,
      "total": 120
@@ -4920,288 +4930,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 101 to 120 of 120 of job exp_runs, read from its record now, while it is completed.",
-   "items": [
-    {
-     "assignments": {
-      "R": 100
-     },
-     "case_id": "case-0100",
-     "circuit": "dut",
-     "log": "<work>/case-100.log",
-     "raw": "<work>/case-100.raw",
-     "run_index": 100,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 101
-     },
-     "case_id": "case-0101",
-     "circuit": "dut",
-     "log": "<work>/case-101.log",
-     "raw": "<work>/case-101.raw",
-     "run_index": 101,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 102
-     },
-     "case_id": "case-0102",
-     "circuit": "dut",
-     "log": "<work>/case-102.log",
-     "raw": "<work>/case-102.raw",
-     "run_index": 102,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 103
-     },
-     "case_id": "case-0103",
-     "circuit": "dut",
-     "log": "<work>/case-103.log",
-     "raw": "<work>/case-103.raw",
-     "run_index": 103,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 104
-     },
-     "case_id": "case-0104",
-     "circuit": "dut",
-     "log": "<work>/case-104.log",
-     "raw": "<work>/case-104.raw",
-     "run_index": 104,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 105
-     },
-     "case_id": "case-0105",
-     "circuit": "dut",
-     "log": "<work>/case-105.log",
-     "raw": "<work>/case-105.raw",
-     "run_index": 105,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 106
-     },
-     "case_id": "case-0106",
-     "circuit": "dut",
-     "log": "<work>/case-106.log",
-     "raw": "<work>/case-106.raw",
-     "run_index": 106,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 107
-     },
-     "case_id": "case-0107",
-     "circuit": "dut",
-     "log": "<work>/case-107.log",
-     "raw": "<work>/case-107.raw",
-     "run_index": 107,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 108
-     },
-     "case_id": "case-0108",
-     "circuit": "dut",
-     "log": "<work>/case-108.log",
-     "raw": "<work>/case-108.raw",
-     "run_index": 108,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 109
-     },
-     "case_id": "case-0109",
-     "circuit": "dut",
-     "log": "<work>/case-109.log",
-     "raw": "<work>/case-109.raw",
-     "run_index": 109,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 110
-     },
-     "case_id": "case-0110",
-     "circuit": "dut",
-     "log": "<work>/case-110.log",
-     "raw": "<work>/case-110.raw",
-     "run_index": 110,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 111
-     },
-     "case_id": "case-0111",
-     "circuit": "dut",
-     "log": "<work>/case-111.log",
-     "raw": "<work>/case-111.raw",
-     "run_index": 111,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 112
-     },
-     "case_id": "case-0112",
-     "circuit": "dut",
-     "log": "<work>/case-112.log",
-     "raw": "<work>/case-112.raw",
-     "run_index": 112,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 113
-     },
-     "case_id": "case-0113",
-     "circuit": "dut",
-     "log": "<work>/case-113.log",
-     "raw": "<work>/case-113.raw",
-     "run_index": 113,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 114
-     },
-     "case_id": "case-0114",
-     "circuit": "dut",
-     "log": "<work>/case-114.log",
-     "raw": "<work>/case-114.raw",
-     "run_index": 114,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 115
-     },
-     "case_id": "case-0115",
-     "circuit": "dut",
-     "log": "<work>/case-115.log",
-     "raw": "<work>/case-115.raw",
-     "run_index": 115,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 116
-     },
-     "case_id": "case-0116",
-     "circuit": "dut",
-     "log": "<work>/case-116.log",
-     "raw": "<work>/case-116.raw",
-     "run_index": 116,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 117
-     },
-     "case_id": "case-0117",
-     "circuit": "dut",
-     "log": "<work>/case-117.log",
-     "raw": "<work>/case-117.raw",
-     "run_index": 117,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 118
-     },
-     "case_id": "case-0118",
-     "circuit": "dut",
-     "log": "<work>/case-118.log",
-     "raw": "<work>/case-118.raw",
-     "run_index": 118,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    },
-    {
-     "assignments": {
-      "R": 119
-     },
-     "case_id": "case-0119",
-     "circuit": "dut",
-     "log": "<work>/case-119.log",
-     "raw": "<work>/case-119.raw",
-     "run_index": 119,
-     "status": "produced",
-     "steps": {
-      "not_recorded": true
-     }
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -5210,7 +4938,292 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 20,
+   "runs": {
+    "items": [
+     {
+      "assignments": {
+       "R": 100
+      },
+      "case_id": "case-0100",
+      "circuit": "dut",
+      "log": "<work>/case-100.log",
+      "raw": "<work>/case-100.raw",
+      "run_index": 100,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 101
+      },
+      "case_id": "case-0101",
+      "circuit": "dut",
+      "log": "<work>/case-101.log",
+      "raw": "<work>/case-101.raw",
+      "run_index": 101,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 102
+      },
+      "case_id": "case-0102",
+      "circuit": "dut",
+      "log": "<work>/case-102.log",
+      "raw": "<work>/case-102.raw",
+      "run_index": 102,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 103
+      },
+      "case_id": "case-0103",
+      "circuit": "dut",
+      "log": "<work>/case-103.log",
+      "raw": "<work>/case-103.raw",
+      "run_index": 103,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 104
+      },
+      "case_id": "case-0104",
+      "circuit": "dut",
+      "log": "<work>/case-104.log",
+      "raw": "<work>/case-104.raw",
+      "run_index": 104,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 105
+      },
+      "case_id": "case-0105",
+      "circuit": "dut",
+      "log": "<work>/case-105.log",
+      "raw": "<work>/case-105.raw",
+      "run_index": 105,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 106
+      },
+      "case_id": "case-0106",
+      "circuit": "dut",
+      "log": "<work>/case-106.log",
+      "raw": "<work>/case-106.raw",
+      "run_index": 106,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 107
+      },
+      "case_id": "case-0107",
+      "circuit": "dut",
+      "log": "<work>/case-107.log",
+      "raw": "<work>/case-107.raw",
+      "run_index": 107,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 108
+      },
+      "case_id": "case-0108",
+      "circuit": "dut",
+      "log": "<work>/case-108.log",
+      "raw": "<work>/case-108.raw",
+      "run_index": 108,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 109
+      },
+      "case_id": "case-0109",
+      "circuit": "dut",
+      "log": "<work>/case-109.log",
+      "raw": "<work>/case-109.raw",
+      "run_index": 109,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 110
+      },
+      "case_id": "case-0110",
+      "circuit": "dut",
+      "log": "<work>/case-110.log",
+      "raw": "<work>/case-110.raw",
+      "run_index": 110,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 111
+      },
+      "case_id": "case-0111",
+      "circuit": "dut",
+      "log": "<work>/case-111.log",
+      "raw": "<work>/case-111.raw",
+      "run_index": 111,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 112
+      },
+      "case_id": "case-0112",
+      "circuit": "dut",
+      "log": "<work>/case-112.log",
+      "raw": "<work>/case-112.raw",
+      "run_index": 112,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 113
+      },
+      "case_id": "case-0113",
+      "circuit": "dut",
+      "log": "<work>/case-113.log",
+      "raw": "<work>/case-113.raw",
+      "run_index": 113,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 114
+      },
+      "case_id": "case-0114",
+      "circuit": "dut",
+      "log": "<work>/case-114.log",
+      "raw": "<work>/case-114.raw",
+      "run_index": 114,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 115
+      },
+      "case_id": "case-0115",
+      "circuit": "dut",
+      "log": "<work>/case-115.log",
+      "raw": "<work>/case-115.raw",
+      "run_index": 115,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 116
+      },
+      "case_id": "case-0116",
+      "circuit": "dut",
+      "log": "<work>/case-116.log",
+      "raw": "<work>/case-116.raw",
+      "run_index": 116,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 117
+      },
+      "case_id": "case-0117",
+      "circuit": "dut",
+      "log": "<work>/case-117.log",
+      "raw": "<work>/case-117.raw",
+      "run_index": 117,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 118
+      },
+      "case_id": "case-0118",
+      "circuit": "dut",
+      "log": "<work>/case-118.log",
+      "raw": "<work>/case-118.raw",
+      "run_index": 118,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     },
+     {
+      "assignments": {
+       "R": 119
+      },
+      "case_id": "case-0119",
+      "circuit": "dut",
+      "log": "<work>/case-119.log",
+      "raw": "<work>/case-119.raw",
+      "run_index": 119,
+      "status": "produced",
+      "steps": {
+       "not_recorded": true
+      }
+     }
+    ],
+    "returned": 20,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -5222,15 +5235,14 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   }
  ],
  "jobs runs, run_fields ['case_id', 'status', 'raw']": [
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "next": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 50, \"record\": \"job_runs\"}>",
      "returned": 50,
      "total": 120
@@ -5238,258 +5250,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 1 to 50 of 120 of job exp_runs, read from its record now, while it is completed. 70 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)). This server has not been asked for the guide since it started. If you have not read it, read its core first: inspect(queries=[{\"kind\": \"guide\"}]), or api.guide() in Python. Its index names the section for this task.",
-   "items": [
-    {
-     "case_id": "case-0000",
-     "raw": "<work>/case-0.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0001",
-     "raw": "<work>/case-1.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0002",
-     "raw": "<work>/case-2.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0003",
-     "raw": "<work>/case-3.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0004",
-     "raw": "<work>/case-4.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0005",
-     "raw": "<work>/case-5.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0006",
-     "raw": "<work>/case-6.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0007",
-     "raw": "<work>/case-7.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0008",
-     "raw": "<work>/case-8.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0009",
-     "raw": "<work>/case-9.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0010",
-     "raw": "<work>/case-10.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0011",
-     "raw": "<work>/case-11.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0012",
-     "raw": "<work>/case-12.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0013",
-     "raw": "<work>/case-13.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0014",
-     "raw": "<work>/case-14.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0015",
-     "raw": "<work>/case-15.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0016",
-     "raw": "<work>/case-16.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0017",
-     "raw": "<work>/case-17.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0018",
-     "raw": "<work>/case-18.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0019",
-     "raw": "<work>/case-19.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0020",
-     "raw": "<work>/case-20.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0021",
-     "raw": "<work>/case-21.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0022",
-     "raw": "<work>/case-22.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0023",
-     "raw": "<work>/case-23.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0024",
-     "raw": "<work>/case-24.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0025",
-     "raw": "<work>/case-25.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0026",
-     "raw": "<work>/case-26.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0027",
-     "raw": "<work>/case-27.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0028",
-     "raw": "<work>/case-28.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0029",
-     "raw": "<work>/case-29.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0030",
-     "raw": "<work>/case-30.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0031",
-     "raw": "<work>/case-31.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0032",
-     "raw": "<work>/case-32.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0033",
-     "raw": "<work>/case-33.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0034",
-     "raw": "<work>/case-34.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0035",
-     "raw": "<work>/case-35.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0036",
-     "raw": "<work>/case-36.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0037",
-     "raw": "<work>/case-37.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0038",
-     "raw": "<work>/case-38.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0039",
-     "raw": "<work>/case-39.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0040",
-     "raw": "<work>/case-40.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0041",
-     "raw": "<work>/case-41.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0042",
-     "raw": "<work>/case-42.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0043",
-     "raw": "<work>/case-43.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0044",
-     "raw": "<work>/case-44.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0045",
-     "raw": "<work>/case-45.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0046",
-     "raw": "<work>/case-46.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0047",
-     "raw": "<work>/case-47.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0048",
-     "raw": "<work>/case-48.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0049",
-     "raw": "<work>/case-49.raw",
-     "status": "produced"
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -5498,7 +5258,262 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 50,
+   "runs": {
+    "items": [
+     {
+      "case_id": "case-0000",
+      "raw": "<work>/case-0.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0001",
+      "raw": "<work>/case-1.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0002",
+      "raw": "<work>/case-2.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0003",
+      "raw": "<work>/case-3.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0004",
+      "raw": "<work>/case-4.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0005",
+      "raw": "<work>/case-5.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0006",
+      "raw": "<work>/case-6.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0007",
+      "raw": "<work>/case-7.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0008",
+      "raw": "<work>/case-8.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0009",
+      "raw": "<work>/case-9.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0010",
+      "raw": "<work>/case-10.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0011",
+      "raw": "<work>/case-11.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0012",
+      "raw": "<work>/case-12.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0013",
+      "raw": "<work>/case-13.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0014",
+      "raw": "<work>/case-14.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0015",
+      "raw": "<work>/case-15.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0016",
+      "raw": "<work>/case-16.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0017",
+      "raw": "<work>/case-17.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0018",
+      "raw": "<work>/case-18.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0019",
+      "raw": "<work>/case-19.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0020",
+      "raw": "<work>/case-20.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0021",
+      "raw": "<work>/case-21.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0022",
+      "raw": "<work>/case-22.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0023",
+      "raw": "<work>/case-23.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0024",
+      "raw": "<work>/case-24.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0025",
+      "raw": "<work>/case-25.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0026",
+      "raw": "<work>/case-26.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0027",
+      "raw": "<work>/case-27.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0028",
+      "raw": "<work>/case-28.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0029",
+      "raw": "<work>/case-29.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0030",
+      "raw": "<work>/case-30.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0031",
+      "raw": "<work>/case-31.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0032",
+      "raw": "<work>/case-32.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0033",
+      "raw": "<work>/case-33.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0034",
+      "raw": "<work>/case-34.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0035",
+      "raw": "<work>/case-35.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0036",
+      "raw": "<work>/case-36.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0037",
+      "raw": "<work>/case-37.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0038",
+      "raw": "<work>/case-38.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0039",
+      "raw": "<work>/case-39.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0040",
+      "raw": "<work>/case-40.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0041",
+      "raw": "<work>/case-41.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0042",
+      "raw": "<work>/case-42.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0043",
+      "raw": "<work>/case-43.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0044",
+      "raw": "<work>/case-44.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0045",
+      "raw": "<work>/case-45.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0046",
+      "raw": "<work>/case-46.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0047",
+      "raw": "<work>/case-47.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0048",
+      "raw": "<work>/case-48.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0049",
+      "raw": "<work>/case-49.raw",
+      "status": "produced"
+     }
+    ],
+    "returned": 50,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -5510,13 +5525,12 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   },
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "next": "<cursor:{\"fields\": [\"case_id\", \"status\", \"raw\"], \"key\": \"exp_runs\", \"offset\": 100, \"record\": \"job_runs\"}>",
      "offset": 50,
      "returned": 50,
@@ -5525,258 +5539,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 51 to 100 of 120 of job exp_runs, read from its record now, while it is completed. 20 of 120 run rows are not in this reply; read them from the job's record with inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}]) (Python: api.inspect(queries=[{\"kind\": \"page\", \"cursor\": <the cut entry's next>}], raw_page=True)).",
-   "items": [
-    {
-     "case_id": "case-0050",
-     "raw": "<work>/case-50.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0051",
-     "raw": "<work>/case-51.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0052",
-     "raw": "<work>/case-52.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0053",
-     "raw": "<work>/case-53.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0054",
-     "raw": "<work>/case-54.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0055",
-     "raw": "<work>/case-55.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0056",
-     "raw": "<work>/case-56.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0057",
-     "raw": "<work>/case-57.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0058",
-     "raw": "<work>/case-58.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0059",
-     "raw": "<work>/case-59.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0060",
-     "raw": "<work>/case-60.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0061",
-     "raw": "<work>/case-61.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0062",
-     "raw": "<work>/case-62.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0063",
-     "raw": "<work>/case-63.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0064",
-     "raw": "<work>/case-64.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0065",
-     "raw": "<work>/case-65.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0066",
-     "raw": "<work>/case-66.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0067",
-     "raw": "<work>/case-67.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0068",
-     "raw": "<work>/case-68.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0069",
-     "raw": "<work>/case-69.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0070",
-     "raw": "<work>/case-70.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0071",
-     "raw": "<work>/case-71.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0072",
-     "raw": "<work>/case-72.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0073",
-     "raw": "<work>/case-73.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0074",
-     "raw": "<work>/case-74.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0075",
-     "raw": "<work>/case-75.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0076",
-     "raw": "<work>/case-76.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0077",
-     "raw": "<work>/case-77.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0078",
-     "raw": "<work>/case-78.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0079",
-     "raw": "<work>/case-79.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0080",
-     "raw": "<work>/case-80.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0081",
-     "raw": "<work>/case-81.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0082",
-     "raw": "<work>/case-82.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0083",
-     "raw": "<work>/case-83.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0084",
-     "raw": "<work>/case-84.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0085",
-     "raw": "<work>/case-85.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0086",
-     "raw": "<work>/case-86.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0087",
-     "raw": "<work>/case-87.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0088",
-     "raw": "<work>/case-88.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0089",
-     "raw": "<work>/case-89.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0090",
-     "raw": "<work>/case-90.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0091",
-     "raw": "<work>/case-91.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0092",
-     "raw": "<work>/case-92.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0093",
-     "raw": "<work>/case-93.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0094",
-     "raw": "<work>/case-94.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0095",
-     "raw": "<work>/case-95.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0096",
-     "raw": "<work>/case-96.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0097",
-     "raw": "<work>/case-97.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0098",
-     "raw": "<work>/case-98.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0099",
-     "raw": "<work>/case-99.raw",
-     "status": "produced"
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -5785,7 +5547,262 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 50,
+   "runs": {
+    "items": [
+     {
+      "case_id": "case-0050",
+      "raw": "<work>/case-50.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0051",
+      "raw": "<work>/case-51.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0052",
+      "raw": "<work>/case-52.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0053",
+      "raw": "<work>/case-53.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0054",
+      "raw": "<work>/case-54.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0055",
+      "raw": "<work>/case-55.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0056",
+      "raw": "<work>/case-56.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0057",
+      "raw": "<work>/case-57.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0058",
+      "raw": "<work>/case-58.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0059",
+      "raw": "<work>/case-59.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0060",
+      "raw": "<work>/case-60.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0061",
+      "raw": "<work>/case-61.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0062",
+      "raw": "<work>/case-62.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0063",
+      "raw": "<work>/case-63.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0064",
+      "raw": "<work>/case-64.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0065",
+      "raw": "<work>/case-65.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0066",
+      "raw": "<work>/case-66.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0067",
+      "raw": "<work>/case-67.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0068",
+      "raw": "<work>/case-68.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0069",
+      "raw": "<work>/case-69.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0070",
+      "raw": "<work>/case-70.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0071",
+      "raw": "<work>/case-71.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0072",
+      "raw": "<work>/case-72.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0073",
+      "raw": "<work>/case-73.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0074",
+      "raw": "<work>/case-74.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0075",
+      "raw": "<work>/case-75.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0076",
+      "raw": "<work>/case-76.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0077",
+      "raw": "<work>/case-77.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0078",
+      "raw": "<work>/case-78.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0079",
+      "raw": "<work>/case-79.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0080",
+      "raw": "<work>/case-80.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0081",
+      "raw": "<work>/case-81.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0082",
+      "raw": "<work>/case-82.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0083",
+      "raw": "<work>/case-83.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0084",
+      "raw": "<work>/case-84.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0085",
+      "raw": "<work>/case-85.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0086",
+      "raw": "<work>/case-86.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0087",
+      "raw": "<work>/case-87.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0088",
+      "raw": "<work>/case-88.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0089",
+      "raw": "<work>/case-89.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0090",
+      "raw": "<work>/case-90.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0091",
+      "raw": "<work>/case-91.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0092",
+      "raw": "<work>/case-92.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0093",
+      "raw": "<work>/case-93.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0094",
+      "raw": "<work>/case-94.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0095",
+      "raw": "<work>/case-95.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0096",
+      "raw": "<work>/case-96.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0097",
+      "raw": "<work>/case-97.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0098",
+      "raw": "<work>/case-98.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0099",
+      "raw": "<work>/case-99.raw",
+      "status": "produced"
+     }
+    ],
+    "returned": 50,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -5797,13 +5814,12 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   },
   {
    "action": "runs",
    "cut": {
-    "/items": {
+    "/runs/items": {
      "offset": 100,
      "returned": 20,
      "total": 120
@@ -5811,108 +5827,6 @@
    },
    "dialect": "ltspice",
    "hint": "Run rows 101 to 120 of 120 of job exp_runs, read from its record now, while it is completed.",
-   "items": [
-    {
-     "case_id": "case-0100",
-     "raw": "<work>/case-100.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0101",
-     "raw": "<work>/case-101.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0102",
-     "raw": "<work>/case-102.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0103",
-     "raw": "<work>/case-103.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0104",
-     "raw": "<work>/case-104.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0105",
-     "raw": "<work>/case-105.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0106",
-     "raw": "<work>/case-106.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0107",
-     "raw": "<work>/case-107.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0108",
-     "raw": "<work>/case-108.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0109",
-     "raw": "<work>/case-109.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0110",
-     "raw": "<work>/case-110.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0111",
-     "raw": "<work>/case-111.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0112",
-     "raw": "<work>/case-112.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0113",
-     "raw": "<work>/case-113.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0114",
-     "raw": "<work>/case-114.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0115",
-     "raw": "<work>/case-115.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0116",
-     "raw": "<work>/case-116.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0117",
-     "raw": "<work>/case-117.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0118",
-     "raw": "<work>/case-118.raw",
-     "status": "produced"
-    },
-    {
-     "case_id": "case-0119",
-     "raw": "<work>/case-119.raw",
-     "status": "produced"
-    }
-   ],
    "job_id": "exp_runs",
    "outcome": "complete",
    "progress": {
@@ -5921,7 +5835,112 @@
     "terminal": 120
    },
    "request_id": "request-exp_runs",
-   "returned": 20,
+   "runs": {
+    "items": [
+     {
+      "case_id": "case-0100",
+      "raw": "<work>/case-100.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0101",
+      "raw": "<work>/case-101.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0102",
+      "raw": "<work>/case-102.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0103",
+      "raw": "<work>/case-103.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0104",
+      "raw": "<work>/case-104.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0105",
+      "raw": "<work>/case-105.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0106",
+      "raw": "<work>/case-106.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0107",
+      "raw": "<work>/case-107.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0108",
+      "raw": "<work>/case-108.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0109",
+      "raw": "<work>/case-109.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0110",
+      "raw": "<work>/case-110.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0111",
+      "raw": "<work>/case-111.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0112",
+      "raw": "<work>/case-112.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0113",
+      "raw": "<work>/case-113.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0114",
+      "raw": "<work>/case-114.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0115",
+      "raw": "<work>/case-115.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0116",
+      "raw": "<work>/case-116.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0117",
+      "raw": "<work>/case-117.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0118",
+      "raw": "<work>/case-118.raw",
+      "status": "produced"
+     },
+     {
+      "case_id": "case-0119",
+      "raw": "<work>/case-119.raw",
+      "status": "produced"
+     }
+    ],
+    "returned": 20,
+    "total": 120
+   },
    "simulator": "ltspice",
    "simulator_notes": [
     {
@@ -5933,8 +5952,7 @@
      "detail": "This session has no simulator named 'ltspice', so execution.simulator='ltspice' is refused here; inspect(queries=[{\"kind\": \"capabilities\"}]) lists the selectors it offers."
     }
    ],
-   "status": "completed",
-   "total": 120
+   "status": "completed"
   }
  ],
  "run_experiments receipt": [

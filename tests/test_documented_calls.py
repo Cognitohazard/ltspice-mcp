@@ -221,8 +221,21 @@ def test_a_short_form_is_held_to_the_fields_it_names(text: str):
         ('Then inspect(queries=[{"kind": "symbol", "name": ...}]).', []),
         (PAGE_CALL, []),
         ('jobs(action="status", id="exp_1") reads it.', ['jobs(action="status", id="exp_1")']),
+        (
+            'Then jobs(action="wait", job_id="exp_1", timeout_s=30).',
+            ['jobs(action="wait", job_id="exp_1", timeout_s=30)'],
+        ),
+        ('Then jobs(action="wait", job_id="exp_1", wait_s=30).', []),
     ],
-    ids=["shorthand", "python form", "short form", "page call", "a field jobs does not take"],
+    ids=[
+        "shorthand",
+        "python form",
+        "short form",
+        "page call",
+        "a field jobs does not take",
+        "a wait bounded by its old name",
+        "a wait bounded by wait_s",
+    ],
 )
 def test_the_calls_a_text_names_are_held_to_what_the_tool_takes(text: str, refused: list[str]):
     assert [why.partition("): ")[0] + ")" for why in calls_refused(text)] == refused

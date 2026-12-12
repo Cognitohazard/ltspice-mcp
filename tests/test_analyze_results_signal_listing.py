@@ -63,7 +63,7 @@ async def test_every_run_is_listed_or_named_with_the_reason(
     )
     runs = {run["manifest_id"]: run for run in data["source_hashes"]}
     assert len(runs) == 4, data["source_hashes"]
-    (damaged,) = [m for m, run in runs.items() if run["raw_path"].endswith("case-2.raw")]
+    (damaged,) = [m for m, run in runs.items() if run["raw"].endswith("case-2.raw")]
     listed = {entry["manifest_id"] for entry in data.get("signals_available", [])}
     assert listed == set(runs) - {damaged}, data.get("signals_available")
     named = [f for f in data.get("failures", []) if f.get("stage") == "signals"]

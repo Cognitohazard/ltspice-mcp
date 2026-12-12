@@ -375,7 +375,6 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     # Run diagnostics, failed and non-finite measurements.
     ("experiments.handle_run_experiments", "runs.items[].diagnostics"): _DIAGNOSTICS,
     ("jobs.handle_jobs", "runs.items[].diagnostics"): _DIAGNOSTICS,
-    ("jobs.handle_jobs", "items[].diagnostics"): _DIAGNOSTICS,
     ("analyze.handle_analyze_results", "results.*.per_run.items[].value.diagnostics"): (
         _DIAGNOSTICS
     ),
@@ -393,7 +392,6 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         for handler, rows in (
             ("experiments.handle_run_experiments", "runs.items[]"),
             ("jobs.handle_jobs", "runs.items[]"),
-            ("jobs.handle_jobs", "items[]"),
         )
         for field, bound in (
             ("failed_measurements", _MEASUREMENT_NAMES),
@@ -513,7 +511,6 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         "one per signal asked for and source, of two sources"
     ),
     ("experiments.handle_run_experiments", "runs.items[].steps.parameters"): _STEP_PARAMETERS,
-    ("jobs.handle_jobs", "items[].steps.parameters"): _STEP_PARAMETERS,
     ("jobs.handle_jobs", "runs.items[].steps.parameters"): _STEP_PARAMETERS,
     ("analysis.handle_plot_waveform", "signals_not_in_cases[].case_ids"): (
         "one per case drawn, bounded by the job's cases"
@@ -569,11 +566,11 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
             ("simulator_notes", "one per code of job_simulator.NOTE_CODES (3)"),
         )
     },
-    ("jobs.handle_jobs", "items[].unreadable_jobs"): (
+    ("jobs.handle_jobs", "circuits.items[].unreadable_jobs"): (
         "one per job of the circuit whose record could not be read at that read, "
         "usually none; each names a job the reply would otherwise leave out"
     ),
-    ("jobs.handle_jobs", "items[].recent_jobs[].simulator_notes"): (
+    ("jobs.handle_jobs", "circuits.items[].recent_jobs[].simulator_notes"): (
         "one per code of job_simulator.NOTE_CODES (3)"
     ),
     ("jobs.handle_jobs", "not_checked"): (

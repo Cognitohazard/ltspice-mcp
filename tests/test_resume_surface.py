@@ -324,7 +324,7 @@ def test_detached_resume_delegates_owning_parent_and_keeps_terminal_child_token(
         jsonschema.Draft202012Validator(JOBS_OUTPUT_SCHEMA).validate(child)
         assert child["resumed"] and child["control_token"] != root["control_token"]
         assert any(item["code"] == "detached_owner" for item in child["observations"])
-        final = api.wait(child["job_id"], timeout=30)
+        final = api.wait(child["job_id"], wait_s=30)
         assert final["status"] == "completed"
         assert final["completeness"]["reused"] == final["completeness"]["submitted"] == 1
         assert "control_token" not in final

@@ -203,7 +203,6 @@
       "retry_cancelled",
       "retry_failed",
       "run_fields",
-      "timeout_s",
       "wait_for",
       "wait_s"
     ],
@@ -352,7 +351,8 @@
       "target": "path"
     },
     "jobs": {
-      "cursor": null
+      "cursor": null,
+      "timeout_s": "wait_s"
     },
     "plot_waveform": {
       "format": null,

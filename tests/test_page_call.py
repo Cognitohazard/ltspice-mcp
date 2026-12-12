@@ -248,8 +248,8 @@ async def test_a_jobs_list_reads_on_through_the_page_call(
         await asyncio.to_thread(recent.touch, circuit)
     first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
     assert first["hint"].count(_said()) == 1
-    pages = await _read_on(state_no_sim, first["cut"], "/items", tool="jobs")
-    paths = [row["path"] for row in (*first["items"], *(r for p in pages for r in p["items"]))]
+    pages = await _read_on(state_no_sim, first["cut"], "/circuits/items", tool="jobs")
+    paths = [row["path"] for row in (*first["circuits"]["items"], *(r for p in pages for r in p["circuits"]["items"]))]
     assert len(paths) == len(set(paths)) == 3
 
 
@@ -263,11 +263,11 @@ async def test_run_rows_read_by_the_page_call_keep_the_run_fields_of_the_first_c
         state_no_sim, "jobs", action="runs", job_id=job.job_id, run_fields=["case_id", "status"]
     )
     assert first["hint"].count(_said()) == 1
-    pages = await _read_on(state_no_sim, first["cut"], "/items", tool="jobs")
+    pages = await _read_on(state_no_sim, first["cut"], "/runs/items", tool="jobs")
     assert len(pages) == 2
     for page in [first, *pages]:
-        assert {tuple(sorted(row)) for row in page["items"]} == {("case_id", "status")}
-    rows = [*first["items"], *(row for page in pages for row in page["items"])]
+        assert {tuple(sorted(row)) for row in page["runs"]["items"]} == {("case_id", "status")}
+    rows = [*first["runs"]["items"], *(row for page in pages for row in page["runs"]["items"])]
     assert [row["case_id"] for row in rows] == [f"case-{index:04d}" for index in range(120)]
 
 
@@ -282,14 +282,14 @@ async def test_a_run_rows_cursor_of_the_old_form_reads_every_field_and_says_so(
     page = await _page(state_no_sim, old)
     assert page["ok"], page
     reply = page["reply"]
-    assert reply["cut"]["/items"]["offset"] == 50
-    assert "raw" in reply["items"][0]
+    assert reply["cut"]["/runs/items"]["offset"] == 50
+    assert "raw" in reply["runs"]["items"][0]
     assert (
         "This cursor is from before run_fields travelled with it; every field is shown."
         in reply["hint"]
     )
     fresh = await dispatched(state_no_sim, "jobs", action="runs", job_id=job.job_id)
-    again = await _page(state_no_sim, fresh["cut"]["/items"]["next"])
+    again = await _page(state_no_sim, fresh["cut"]["/runs/items"]["next"])
     assert "before run_fields" not in again["reply"]["hint"]
 
 
@@ -337,8 +337,8 @@ async def test_a_receipt_cut_over_its_run_rows_reads_on_from_the_job_s_record(
     assert reply["action"] == "runs"
     assert reply["status"] == "completed"
     assert reply["progress"]
-    assert len(reply["items"]) == 14
-    assert reply["items"][0]["run_index"] == receipt["runs"]["items"][-1]["run_index"] + 1
+    assert len(reply["runs"]["items"]) == 14
+    assert reply["runs"]["items"][0]["run_index"] == receipt["runs"]["items"][-1]["run_index"] + 1
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +414,7 @@ async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
     cursors = [
         findings["cut"]["/findings"]["next"],
         analysis["cut"]["/results/v/per_run/items"]["next"],
-        runs["cut"]["/items"]["next"],
+        runs["cut"]["/runs/items"]["next"],
     ]
     budget = 3000
     reply = await dispatched(
@@ -438,7 +438,7 @@ async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
     held = [
         entries[0]["reply"]["cut"]["/findings"],
         entries[1]["reply"]["cut"]["/results/v/per_run/items"],
-        entries[2]["reply"]["cut"]["/items"],
+        entries[2]["reply"]["cut"]["/runs/items"],
         entries[3]["cut"]["/data/components"],
     ]
     # Every list is cut and keeps at least one entry: none is emptied for

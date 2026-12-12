@@ -225,7 +225,7 @@ async def test_jobs_list_pages_are_the_recorded_ones(
         circuit.write_text(_GRID_DECK)
         await asyncio.to_thread(recent.touch, circuit)
     first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
-    replies = await _pages(state_no_sim, first, "/items")
+    replies = await _pages(state_no_sim, first, "/circuits/items")
     assert len(replies) == 3
     _check("jobs list", state_no_sim, replies)
 
@@ -239,7 +239,7 @@ async def test_jobs_runs_pages_are_the_recorded_ones(
     job = make_experiment_job(state_no_sim, job_id="exp_runs", count=120)
     extra: dict[str, Any] = {} if run_fields is None else {"run_fields": run_fields}
     first = await dispatched(state_no_sim, "jobs", action="runs", job_id=job.job_id, **extra)
-    replies = await _pages(state_no_sim, first, "/items")
+    replies = await _pages(state_no_sim, first, "/runs/items")
     assert len(replies) == 3
     _check(f"jobs runs, run_fields {run_fields}", state_no_sim, replies)
 

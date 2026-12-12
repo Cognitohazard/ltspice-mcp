@@ -219,22 +219,22 @@ _ACCEPTED_JOBS_ARGUMENTS: tuple[tuple[str, dict, dict], ...] = (
     (
         "wait-defaults",
         {"action": "wait", "job_id": "exp-1"},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 60.0, "wait_for": "all"},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 60.0, "wait_for": "all"},
     ),
     (
         "wait-with-dwell-and-mode",
-        {"action": "wait", "request_id": "req-1", "timeout_s": 0, "wait_for": "runs"},
-        {"action": "wait", "request_id": "req-1", "timeout_s": 0.0, "wait_for": "runs"},
+        {"action": "wait", "request_id": "req-1", "wait_s": 0, "wait_for": "runs"},
+        {"action": "wait", "request_id": "req-1", "wait_s": 0.0, "wait_for": "runs"},
     ),
     (
         "wait-at-the-cap",
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 300},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 300.0},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 300},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 300.0},
     ),
     (
         "wait-under-a-budget",
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 0, "budget": 800},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 0.0, "budget": 800},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 0, "budget": 800},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 0.0, "budget": 800},
     ),
     (
         "cancel-by-owner",
@@ -283,30 +283,30 @@ _REJECTED_JOBS_ARGUMENTS: tuple[tuple[str, dict], ...] = (
     ("unknown-action", {"action": "frobnicate", "job_id": "exp-1"}),
     ("no-action", {"job_id": "exp-1"}),
     ("status-without-a-selector", {"action": "status"}),
-    ("wait-without-a-selector", {"action": "wait", "timeout_s": 0}),
+    ("wait-without-a-selector", {"action": "wait", "wait_s": 0}),
     ("cancel-without-a-selector", {"action": "cancel", "control_token": "tok"}),
     ("runs-without-a-selector", {"action": "runs"}),
     ("list-with-a-job-id", {"action": "list", "job_id": "exp-1"}),
     ("list-with-a-request-id", {"action": "list", "request_id": "req-1"}),
     ("list-with-a-null-job-id", {"action": "list", "job_id": None}),
     # timing: data; dwells on arguments the tool refuses, which nothing waits on
-    ("status-with-a-dwell", {"action": "status", "job_id": "exp-1", "timeout_s": 5}),
-    ("status-with-the-default-dwell", {"action": "status", "job_id": "exp-1", "timeout_s": 60}),
+    ("status-with-a-dwell", {"action": "status", "job_id": "exp-1", "wait_s": 5}),
+    ("status-with-the-default-dwell", {"action": "status", "job_id": "exp-1", "wait_s": 60}),
     ("status-with-a-cursor", {"action": "status", "job_id": "exp-1", "cursor": "o:0"}),
     ("list-with-a-cursor", {"action": "list", "cursor": "o:1"}),
     ("runs-with-a-cursor", {"action": "runs", "job_id": "exp-1", "cursor": "o:50"}),
     ("status-with-a-control-token", {"action": "status", "job_id": "exp-1", "control_token": "t"}),
     ("wait-with-a-control-token", {"action": "wait", "job_id": "exp-1", "control_token": "t"}),
-    ("cancel-with-a-dwell", {"action": "cancel", "job_id": "exp-1", "timeout_s": 5}),
+    ("cancel-with-a-dwell", {"action": "cancel", "job_id": "exp-1", "wait_s": 5}),
     ("cancel-with-a-wait-mode", {"action": "cancel", "job_id": "exp-1", "wait_for": "runs"}),
     ("runs-with-a-limit", {"action": "runs", "job_id": "exp-1", "limit": 5}),
-    ("runs-with-a-dwell", {"action": "runs", "job_id": "exp-1", "timeout_s": 1}),
+    ("runs-with-a-dwell", {"action": "runs", "job_id": "exp-1", "wait_s": 1}),
     ("list-with-a-control-token", {"action": "list", "control_token": "tok"}),
     ("list-with-a-wait-mode", {"action": "list", "wait_for": "runs"}),
     ("unknown-field", {"action": "status", "job_id": "exp-1", "verbose": True}),
     ("empty-job-id", {"action": "status", "job_id": ""}),
     ("empty-request-id", {"action": "status", "request_id": ""}),
-    ("negative-dwell", {"action": "wait", "job_id": "exp-1", "timeout_s": -1}),
+    ("negative-dwell", {"action": "wait", "job_id": "exp-1", "wait_s": -1}),
     ("unknown-wait-mode", {"action": "wait", "job_id": "exp-1", "wait_for": "cases"}),
     ("limit-below-one", {"action": "list", "limit": 0}),
     ("budget-below-the-floor", {"action": "status", "job_id": "exp-1", "budget": 1}),
@@ -387,19 +387,24 @@ class TestAdvertisedActionFields:
         assert schema["required"] == ["action"]
         assert schema["additionalProperties"] is False
 
-    @pytest.mark.parametrize(
-        "runs_field",
-        [{"type": "string"}, {"type": "integer", "default": 10}],
-        ids=["another-type", "another-default"],
-    )
-    def test_a_field_two_actions_declare_differently_stops_the_build(self, runs_field: dict):
-        """One published field cannot carry two types or two defaults, so the
-        build refuses it rather than publish one action's for both."""
+    def test_a_field_two_actions_declare_differently_stops_the_build(self):
+        """One published field cannot carry two types, so the build refuses
+        it rather than publish one action's for both."""
         with pytest.raises(TypeError, match="'limit'"):
             jobs_module._flat_jobs_field(
                 "limit",
-                [("list", {"type": "integer", "default": 50}), ("runs", runs_field)],
+                [("list", {"type": "integer", "default": 50}), ("runs", {"type": "string"})],
             )
+
+    def test_a_field_two_actions_default_differently_publishes_no_default(self):
+        """wait's wait_s defaults to 60 and resume's to 0: one published
+        default would be wrong for one of them, so none is published and each
+        action's sentence states its own."""
+        field = build_input_schema(JobsInput)["properties"]["wait_s"]
+        assert "default" not in field
+        description = field["description"]
+        assert description.startswith("wait: ") and "default 60" in description
+        assert "resume: " in description and "default 0" in description
 
     @pytest.mark.parametrize(
         ("payload", "expected"),
@@ -488,7 +493,7 @@ def test_the_schemas_tell_a_case_status_from_the_jobs():
     rows = [
         RUN_EXPERIMENTS_OUTPUT_SCHEMA["properties"]["runs"]["properties"]["items"]["items"],
         branch("status")["properties"]["runs"]["properties"]["items"]["items"],
-        branch("runs")["properties"]["items"]["items"],
+        branch("runs")["properties"]["runs"]["properties"]["items"]["items"],
     ]
 
     for row in rows:
@@ -545,7 +550,7 @@ class TestActionShapesAndTokenSecrecy:
         results = [
             await handle_jobs(_args("status", job_id=job.job_id), state_no_sim),
             await handle_jobs(
-                _args("wait", request_id=job.request_id, timeout_s=0),
+                _args("wait", request_id=job.request_id, wait_s=0),
                 state_no_sim,
             ),
             await handle_jobs(_args("cancel", job_id=job.job_id), state_no_sim),
@@ -635,7 +640,7 @@ class TestActionShapesAndTokenSecrecy:
         state_no_sim.all_jobs[job.job_id] = job
 
         for action in ("status", "wait"):
-            kwargs = {"timeout_s": 0} if action == "wait" else {}
+            kwargs = {"wait_s": 0} if action == "wait" else {}
             data = _assert_jobs_schema(
                 await handle_jobs(_args(action, job_id=job.job_id, **kwargs), state_no_sim)
             )
@@ -649,9 +654,9 @@ class TestActionShapesAndTokenSecrecy:
             assert "remaining" not in data["hint"]
 
         follow = await read_page_entry(state_no_sim, cursor, budget=1_000_000)
-        assert follow["returned"] == 60 - runs["returned"]
-        assert follow["items"][0]["run_index"] == runs["returned"]
-        assert "next" not in follow["cut"]["/items"]
+        assert follow["runs"]["returned"] == 60 - runs["returned"]
+        assert follow["runs"]["items"][0]["run_index"] == runs["returned"]
+        assert "next" not in follow["cut"]["/runs/items"]
 
     async def test_completed_with_failures_status_reports_partial_outcome(
         self,
@@ -779,7 +784,7 @@ class TestReceiptSnapshotCoherence:
         result = _assert_jobs_schema(
             await handle_jobs(_args("runs", job_id=job.job_id, run_fields=fields), state_no_sim)
         )
-        check(result["items"])
+        check(result["runs"]["items"])
         receipt = render_receipt_snapshot(snapshot_receipt(job, state_no_sim), run_fields=fields)
         check(receipt["runs"]["items"])
         check(runs_page(job.cases, fields)["items"])
@@ -817,10 +822,10 @@ class TestReceiptSnapshotCoherence:
             state_no_sim, record_cursor(run_rows_record(job.job_id, fields), 200)
         )
 
-        assert data["returned"] == 1 and data["total"] == 201
+        assert data["runs"]["returned"] == 1 and data["runs"]["total"] == 201
         # The row as a reply sends it: without the fields that say nothing.
         lean = as_sent(expected, "jobs")
-        assert all(data["items"][0][key] == value for key, value in lean.items())
+        assert all(data["runs"]["items"][0][key] == value for key, value in lean.items())
         # A page is cut from the job's whole table, read from its record now,
         # so each row's evidence is rendered once, and never for a projection
         # that leaves it out.
@@ -1069,12 +1074,12 @@ class TestReceiptSnapshotCoherence:
         receipt_rows = receipt["runs"]["items"]
         assert [
             {key: row[key] for key in receipt_row}
-            for row, receipt_row in zip(runs["items"], receipt_rows, strict=True)
+            for row, receipt_row in zip(runs["runs"]["items"], receipt_rows, strict=True)
         ] == receipt_rows
         assert runs["status"] == receipt["status"]
         assert runs["outcome"] == receipt["outcome"]
-        assert runs["total"] == receipt["runs"]["total"]
-        assert runs["total"] == receipt["completeness"]["expanded"]
+        assert runs["runs"]["total"] == receipt["runs"]["total"]
+        assert runs["runs"]["total"] == receipt["completeness"]["expanded"]
 
     async def test_projection_is_pure_over_copied_rows(
         self,
@@ -1226,7 +1231,7 @@ class TestWait:
 
         timed_out = _assert_jobs_schema(
             await handle_jobs(
-                _args("wait", job_id=running.job_id, timeout_s=0),
+                _args("wait", job_id=running.job_id, wait_s=0),
                 state_no_sim,
             )
         )
@@ -1248,7 +1253,7 @@ class TestWait:
                 _args(
                     "wait",
                     job_id=analyzing.job_id,
-                    timeout_s=0,
+                    wait_s=0,
                     wait_for="runs",
                 ),
                 state_no_sim,
@@ -1266,7 +1271,7 @@ class TestWait:
         monkeypatch: pytest.MonkeyPatch,
         cap: float,
     ):
-        # A timeout_s above the cap was refused at validation, so asking to wait
+        # A wait_s above the cap was refused at validation, so asking to wait
         # longer cost a round trip; the wait runs at the cap and says so. The
         # cap is read where it is declared, so a changed cap is the one held.
         monkeypatch.setattr(experiments_module, "JOBS_WAIT_CAP_S", cap)
@@ -1282,14 +1287,14 @@ class TestWait:
 
         monkeypatch.setattr(state_no_sim.job_registry, "wait", spy)
         data = _assert_jobs_schema(
-            await handle_jobs(_args("wait", job_id=running.job_id, timeout_s=900), state_no_sim)
+            await handle_jobs(_args("wait", job_id=running.job_id, wait_s=900), state_no_sim)
         )
 
         assert waited == [cap]
         assert data["timed_out"] is True
-        (note,) = [w for w in data["warnings"] if "timeout_s" in w]
+        (note,) = [w for w in data["warnings"] if "wait_s" in w]
         assert note == (
-            f"timeout_s=900s is above its cap of {cap:g}s; {cap:g}s was used. "
+            f"wait_s=900s is above its cap of {cap:g}s; {cap:g}s was used. "
             "Wait again to keep waiting."
         )
 
@@ -1347,7 +1352,7 @@ class TestWait:
         writer = asyncio.create_task(finish_owner())
         data = _assert_jobs_schema(
             await handle_jobs(
-                _args("wait", job_id=owner_job.job_id, timeout_s=LIVENESS_S),
+                _args("wait", job_id=owner_job.job_id, wait_s=LIVENESS_S),
                 foreign_state,
             )
         )
@@ -1400,7 +1405,7 @@ class TestCancellationAuthority:
             await handle_jobs(_args("cancel", job_id=owned.job_id), state_no_sim)
         )
         runner.cancel.assert_awaited_once_with(owned, control_token=None)
-        assert [row["case_id"] for row in by_owner["items"]] == [owned.cases[0].case_id]
+        assert [row["case_id"] for row in by_owner["kills"]["items"]] == [owned.cases[0].case_id]
 
         runner.cancel.reset_mock()
         wrong = await handle_jobs(
@@ -1418,7 +1423,7 @@ class TestCancellationAuthority:
             )
         )
         runner.cancel.assert_awaited_once_with(foreign, control_token=foreign.control_token)
-        assert [row["case_id"] for row in by_token["items"]] == [foreign.cases[0].case_id]
+        assert [row["case_id"] for row in by_token["kills"]["items"]] == [foreign.cases[0].case_id]
 
     async def test_a_second_foreign_cancel_reports_no_transition(
         self,
@@ -1453,11 +1458,11 @@ class TestCancellationAuthority:
 
         args = _args("cancel", job_id=job.job_id, control_token=job.control_token)
         first = _assert_jobs_schema(await handle_jobs(args, state_no_sim))
-        assert [row["case_id"] for row in first["items"]] == [job.cases[0].case_id]
-        assert first["items"][0]["prior_status"] == "running"
+        assert [row["case_id"] for row in first["kills"]["items"]] == [job.cases[0].case_id]
+        assert first["kills"]["items"][0]["prior_status"] == "running"
 
         second = _assert_jobs_schema(await handle_jobs(args, state_no_sim))
-        assert "items" not in second, second["items"]
+        assert "items" not in second["kills"], second["kills"]["items"]
 
     async def test_foreign_token_sets_durable_submission_barrier(
         self,
@@ -1595,10 +1600,10 @@ class TestListAndRunsPagination:
         )
 
         page_one = _assert_jobs_schema(await handle_jobs(_args("list", limit=1), state_no_sim))
-        page_two = await read_page_entry(state_no_sim, page_one["cut"]["/items"]["next"])
+        page_two = await read_page_entry(state_no_sim, page_one["cut"]["/circuits/items"]["next"])
 
-        assert page_one["total"] == 2
-        assert page_one["returned"] == page_two["returned"] == 1
+        assert page_one["circuits"]["total"] == 2
+        assert page_one["circuits"]["returned"] == page_two["circuits"]["returned"] == 1
         # The first page names it; a page after it leaves the reply's notes to it.
         observations = page_one["observations"]
         assert "observations" not in page_two
@@ -1625,8 +1630,8 @@ class TestListAndRunsPagination:
         monkeypatch.setattr(jobs_module, "presented", spy)
         data = _assert_jobs_schema(await handle_jobs(_args("list", limit=500), state_no_sim))
 
-        assert limits == [{"/items": JOBS_PAGE_LIMIT}]
-        assert data["returned"] == data["total"] == 3
+        assert limits == [{"/circuits/items": JOBS_PAGE_LIMIT}]
+        assert data["circuits"]["returned"] == data["circuits"]["total"] == 3
         (note,) = data["warnings"]
         assert "limit=500" in note and f"{JOBS_PAGE_LIMIT} was used" in note
 
@@ -1653,8 +1658,10 @@ class TestListAndRunsPagination:
 
         data = _assert_jobs_schema(await handle_jobs(_args("list"), state_with_sim))
 
-        assert any(item["path"] == str(circuit.resolve()) for item in data["items"])
-        group = next(item for item in data["items"] if item["path"] == str(circuit.resolve()))
+        assert any(item["path"] == str(circuit.resolve()) for item in data["circuits"]["items"])
+        group = next(
+            item for item in data["circuits"]["items"] if item["path"] == str(circuit.resolve())
+        )
         assert group["status_counts"]["completed"] == 1
 
     async def test_list_names_recent_job_ids_and_the_count_it_capped(
@@ -1685,7 +1692,9 @@ class TestListAndRunsPagination:
             await asyncio.to_thread(_persist_experiment, job, work_dir)
 
         data = _assert_jobs_schema(await handle_jobs(_args("list"), state_no_sim))
-        group = next(item for item in data["items"] if item["path"] == str(circuit.resolve()))
+        group = next(
+            item for item in data["circuits"]["items"] if item["path"] == str(circuit.resolve())
+        )
 
         assert group["recent_jobs_total"] == overflow
         assert len(group["recent_jobs"]) == _RECENT_JOBS_CAP
@@ -1716,11 +1725,13 @@ class TestListAndRunsPagination:
         first = _assert_jobs_schema(
             await handle_jobs(_args("runs", job_id=job.job_id, budget=500), state_no_sim)
         )
-        second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=500)
+        second = await read_page_entry(
+            state_no_sim, first["cut"]["/runs/items"]["next"], budget=500
+        )
 
-        assert 1 <= first["returned"] < 51
-        assert second["cut"]["/items"]["offset"] == first["returned"]
-        assert second["items"][0]["run_index"] == first["returned"]
+        assert 1 <= first["runs"]["returned"] < 51
+        assert second["cut"]["/runs/items"]["offset"] == first["runs"]["returned"]
+        assert second["runs"]["items"][0]["run_index"] == first["runs"]["returned"]
 
     async def test_runs_cursor_applies_to_a_fresh_invocation_snapshot(
         self,
@@ -1734,14 +1745,16 @@ class TestListAndRunsPagination:
         first = _assert_jobs_schema(
             await handle_jobs(_args("runs", job_id=job.job_id, budget=500), state_no_sim)
         )
-        after = first["returned"]
+        after = first["runs"]["returned"]
         job.cases[after].status = "produced"
         job.completeness.recount(job.cases)
-        second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=500)
+        second = await read_page_entry(
+            state_no_sim, first["cut"]["/runs/items"]["next"], budget=500
+        )
 
-        assert first["items"][-1]["status"] == "queued"
-        assert second["items"][0]["run_index"] == after
+        assert first["runs"]["items"][-1]["status"] == "queued"
+        assert second["runs"]["items"][0]["run_index"] == after
         # A page is read from the record as it stands, and says so.
-        assert second["items"][0]["status"] == "produced"
+        assert second["runs"]["items"][0]["status"] == "produced"
         assert second["progress"]["terminal"] == 1
         assert "read from its record now" in second["hint"]

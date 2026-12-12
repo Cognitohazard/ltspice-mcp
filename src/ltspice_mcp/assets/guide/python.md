@@ -84,9 +84,9 @@ starting a session.
   only its own action's fields; another action's field raises `KeyError`
   naming the fields it has. A row's status describes its case. A case that ran is
   `"produced"` while the job is `"completed"`, so select rows on `"produced"`.
-- `wait=False` returns the receipt at once; `api.wait(job_id, timeout_s=None)`
-  blocks until the job is terminal. A timeout returns the current snapshot with
-  `timed_out: true`; the job keeps running.
+- `wait=False` returns the receipt at once; `api.wait(job_id, wait_s=None)`
+  blocks until the job is terminal, or at most `wait_s` seconds. Running out
+  returns the current snapshot with `timed_out: true`; the job keeps running.
 - Ctrl-C during a wait raises `ApiInterrupted` with the receipt and job id;
   the job keeps running.
 - A job belongs to the `Api` that submitted it and stops when that `Api`

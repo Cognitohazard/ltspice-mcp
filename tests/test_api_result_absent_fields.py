@@ -105,7 +105,7 @@ async def test_a_run_row_answers_its_left_out_assignments(
     receipt = await asyncio.to_thread(lambda: api.run_experiments(**arguments))
     job_id = receipt["job_id"]
     status = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
-    waited = await asyncio.to_thread(lambda: api.wait(job_id, timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(job_id, wait_s=LIVENESS_S))
     raw = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id, raw_page=True))
     for result in (receipt, status, waited, raw):
         rows = result["runs"]["items"]
@@ -153,9 +153,9 @@ async def test_a_jobs_result_answers_only_its_own_actions_fields(
     job_id = ran.structured_content["job_id"]
     api = SyncApi(state_with_sim)
     runs = await asyncio.to_thread(lambda: api.jobs(action="runs", job_id=job_id))
-    assert runs["items"]
-    with pytest.raises(KeyError, match=_other_form("runs", "runs")):
-        runs["runs"]
+    assert runs["runs"]["items"]
+    with pytest.raises(KeyError, match=_other_form("artifacts", "runs")):
+        runs["artifacts"]
     status = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
     assert status["runs"]["items"]
     with pytest.raises(KeyError, match=_other_form("timed_out", "status")):
@@ -171,9 +171,9 @@ async def test_a_jobs_result_answers_only_its_own_actions_fields(
     payload = caught.value.payload
     assert payload["action"] == "status"
     assert payload["error"]
-    waited = await asyncio.to_thread(lambda: api.wait(job_id, timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(job_id, wait_s=LIVENESS_S))
     assert waited["timed_out"] is False
-    for key in ("timed_out", "items"):
+    for key in ("timed_out", "circuits"):
         with pytest.raises(KeyError, match=_other_form(key, "status")):
             payload[key]
 
@@ -304,9 +304,8 @@ async def test_a_field_of_the_results_own_form_answers():
 
 
 _RUNS_FIELDS = (
-    "action, outcome, observations, warnings, failures, hint, error, cut, items, total, "
-    "returned, job_id, request_id, status, simulator, simulator_notes, dialect, progress, "
-    "runs_not_shown"
+    "action, outcome, observations, warnings, failures, hint, error, cut, runs, job_id, "
+    "request_id, status, simulator, simulator_notes, dialect, progress, runs_not_shown"
 )
 
 
@@ -317,9 +316,9 @@ _RUNS_FIELDS = (
             "jobs",
             {"action": "runs"},
             (),
-            "runs",
-            "'runs' belongs to another form of this result. This one is the form with "
-            f"action='runs'; its fields are {_RUNS_FIELDS}.",
+            "artifacts",
+            "'artifacts' belongs to another form of this result. This one is the form "
+            f"with action='runs'; its fields are {_RUNS_FIELDS}.",
             id="another-actions-field",
         ),
         pytest.param(
@@ -369,7 +368,7 @@ async def test_a_value_of_no_one_form_answers_by_every_form(value: dict[str, Any
     discriminator as excluding a branch, and against narrowing to no branch."""
     result = sent_result(value, "jobs")
     assert result["timed_out"] is False
-    assert result["items"] == []
+    assert result["artifacts"] == []
     with pytest.raises(KeyError) as caught:
         result["timed_outt"]
     assert caught.value.args == ("timed_outt",)
