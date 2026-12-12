@@ -3462,14 +3462,31 @@ _ENTRIES_NOT_SHOWN_SCHEMA: dict[str, Any] = {
     },
 }
 
-#: One entry of ``results``: one query's answer, or its error.
-_ENTRY_SCHEMA: dict[str, Any] = {
+#: The fields of both forms of an entry. ``kind`` is None on a query refused
+#: before its kind was read, which the reply leaves out.
+_ENTRY_COMMON_PROPERTIES: dict[str, Any] = {
+    "index": {"type": "integer"},
+    "kind": {"type": ["string", "null"]},
+}
+
+#: A query that failed: its error, and nothing of an answer.
+_FAILED_ENTRY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "index": {"type": "integer"},
-        "kind": {"type": ["string", "null"]},
-        "ok": {"type": "boolean"},
+        **_ENTRY_COMMON_PROPERTIES,
+        "ok": {"const": False},
         "error": _ERROR_SCHEMA,
+    },
+    "required": ["index", "kind", "ok", "error"],
+    "additionalProperties": False,
+}
+
+#: A query that was answered: its answer, and no error.
+_ANSWERED_ENTRY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        **_ENTRY_COMMON_PROPERTIES,
+        "ok": {"const": True},
         "tool": {
             "type": "string",
             "description": "On a 'page' entry: the tool whose reply the page is of.",
@@ -3490,6 +3507,15 @@ _ENTRY_SCHEMA: dict[str, Any] = {
     },
     "required": ["index", "kind", "ok"],
     "additionalProperties": False,
+}
+
+#: One entry of ``results``: one query's answer, or its error, by ``ok``.
+_ENTRY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    # Declared again here for a client that reads ``properties`` and never
+    # looks at ``oneOf``: the fields every entry carries.
+    "properties": {**_ENTRY_COMMON_PROPERTIES, "ok": {"type": "boolean"}},
+    "oneOf": [_ANSWERED_ENTRY_SCHEMA, _FAILED_ENTRY_SCHEMA],
 }
 
 _OUTPUT_SCHEMA: dict[str, Any] = {

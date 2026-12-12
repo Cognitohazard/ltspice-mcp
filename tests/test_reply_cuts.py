@@ -654,7 +654,11 @@ CUT_TODAY: dict[tuple[str, str], tuple[str, ...]] = {
 
 
 def test_the_lists_cut_today_are_named():
-    found = {(name, path) for name, schema in _schemas().items() for path, _ in _cut_lists(schema)}
+    found = {
+        (name, _unbranched(path))
+        for name, schema in _schemas().items()
+        for path, _ in _cut_lists(schema)
+    }
     assert found == CUT_TODAY.keys(), (
         f"Name the lists each cut cuts: new {sorted(found - CUT_TODAY.keys())}, "
         f"gone {sorted(CUT_TODAY.keys() - found)}"
@@ -663,7 +667,7 @@ def test_the_lists_cut_today_are_named():
 
 def test_a_list_cut_today_is_declared_cuttable():
     exempt = _made_in_schematic_edit()
-    lists = {(name, item.path): item for name, item in _lists()}
+    lists = {(name, _unbranched(item.path)): item for name, item in _lists()}
     wrong = []
     for (name, _), paths in CUT_TODAY.items():
         for path in paths:
