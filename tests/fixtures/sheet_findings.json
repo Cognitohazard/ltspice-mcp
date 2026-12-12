@@ -14237,13 +14237,13 @@
        16
       ]
      ],
-     "detail": "Symbol 'outer' of X1 at (160,16) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet37, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'outer' of X1 at (160,16) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
      "refs": [
       "X1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet37",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "outer"
     },
@@ -18648,13 +18648,13 @@
        64
       ]
      ],
-     "detail": "Symbol 'OpAmps\\\\UniversalOpAmp2' of U1 at (160,64) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet88, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). U1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'OpAmps\\\\UniversalOpAmp2' of U1 at (160,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). U1 has no known pins, so what they join is not checked.",
      "refs": [
       "U1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet88",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "OpAmps\\\\UniversalOpAmp2"
     },
@@ -18684,13 +18684,13 @@
        64
       ]
      ],
-     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet89, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
      "refs": [
       "A1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet89",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -18916,13 +18916,13 @@
        64
       ]
      ],
-     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet90, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
      "refs": [
       "A1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet90",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -19480,13 +19480,13 @@
        64
       ]
      ],
-     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet95, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'Digital\\and' of A1 at (96,64) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). A1 has no known pins, so what they join is not checked.",
      "refs": [
       "A1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet95",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Digital\\and"
     },
@@ -21721,13 +21721,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'pmos' of M2 at (160,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). M2 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'pmos' of M2 at (160,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). M2 has no known pins, so what they join is not checked.",
      "refs": [
       "M2"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "pmos"
     },
@@ -21749,13 +21749,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'pnp' of Q2 at (480,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). Q2 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'pnp' of Q2 at (480,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). Q2 has no known pins, so what they join is not checked.",
      "refs": [
       "Q2"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "pnp"
     },
@@ -21777,13 +21777,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'njf' of J1 at (640,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'njf' of J1 at (640,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
      "refs": [
       "J1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "njf"
     },
@@ -21805,13 +21805,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'pjf' of J2 at (800,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). J2 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'pjf' of J2 at (800,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J2 has no known pins, so what they join is not checked.",
      "refs": [
       "J2"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet104",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "pjf"
     },
@@ -27117,13 +27117,13 @@
        0
       ]
      ],
-     "detail": "Symbol 'f' of F1 at (256,0) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet133, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). F1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'f' of F1 at (256,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). F1 has no known pins, so what they join is not checked.",
      "refs": [
       "F1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet133",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "f"
     },
@@ -27145,13 +27145,13 @@
        0
       ]
      ],
-     "detail": "Symbol 'h' of H1 at (768,0) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet133, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). H1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'h' of H1 at (768,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). H1 has no known pins, so what they join is not checked.",
      "refs": [
       "H1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet133",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "h"
     },
@@ -27248,13 +27248,13 @@
        0
       ]
      ],
-     "detail": "Symbol 'njf' of J1 at (768,0) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet134, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'njf' of J1 at (768,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). J1 has no known pins, so what they join is not checked.",
      "refs": [
       "J1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet134",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "njf"
     },
@@ -27276,13 +27276,13 @@
        0
       ]
      ],
-     "detail": "Symbol 'sw' of S1 at (2048,0) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet134, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). S1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'sw' of S1 at (2048,0) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). S1 has no known pins, so what they join is not checked.",
      "refs": [
       "S1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet134",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "sw"
     },
@@ -85705,13 +85705,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'part' of R1 at (96,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet157, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'part' of R1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
      "refs": [
       "R1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet157",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "part"
     },
@@ -85774,13 +85774,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'battery' of V1 at (96,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet158, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
      "refs": [
       "V1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet158",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "battery"
     },
@@ -85843,13 +85843,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'Misc\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet159, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'Misc\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
      "refs": [
       "V1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet159",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Misc\\\\battery"
     },
@@ -85912,13 +85912,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'Wrong\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet160, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'Wrong\\\\battery' of V1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V1 has no known pins, so what they join is not checked.",
      "refs": [
       "V1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet160",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "Wrong\\\\battery"
     },
@@ -85994,13 +85994,13 @@
        96
       ]
      ],
-     "detail": "Symbol 'lib\\\\part' of R1 at (96,96) was not found: searched beside the sheet in /tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet162, under [schematic] symbol_paths in /home/user/ltspice-mcp/tests/fixtures/symbols and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "detail": "Symbol 'lib\\\\part' of R1 at (96,96) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
      "refs": [
       "R1"
      ],
      "searched": [
-      "/tmp/pytest-of-root/pytest-71/popen-gw1/test_record_the_findings_of_ev0/sheet162",
-      "/home/user/ltspice-mcp/tests/fixtures/symbols"
+      "<sheet>",
+      "<configured 1>"
      ],
      "symbol": "lib\\\\part"
     },

@@ -245,6 +245,15 @@
    "tests/test_edit_schematic.py::test_a_value_with_spaces_its_class_reads_whole_is_written_by_every_writer[voltage-AC 1-add_component attributes]"
   ]
  },
+ "0dc9cabef4da9d0c": {
+  "answer": {
+   "reply": "3ae58e1a2aab3509",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_an_unknown_symbol_in_an_op_is_refused_with_the_folders_searched_or_its_problem"
+  ]
+ },
  "0e14b6b4189e86da": {
   "answer": {
    "reply": "6a59623c4bc527b2",
@@ -806,6 +815,15 @@
   },
   "tests": [
    "tests/test_set_plot_panes.py::test_a_file_ltspice_26_wrote_keeps_its_other_sections"
+  ]
+ },
+ "235ba3b6b4848939": {
+  "answer": {
+   "message": "Cannot open missing_two_symbols.asc for editing: 2 of its symbols are not usable. Symbol 'chipa' of U1 at (128,0), U2 at (328,0) and U3 at (528,0) was not found: searched beside the sheet in WORK, under [schematic] symbol_paths (no folder of it exists) and under LTspice's symbol library (none found). Symbol 'chipb' of U4 at (128,200) was not found in the same folders. Put a readable .asy file of the symbol beside the sheet, or add the folder that holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when it starts; inspect(queries=[{\"kind\": \"symbols\", \"path\": <the sheet's path>}]) lists the symbol names this sheet resolves.",
+   "raised": "SymbolResolutionError"
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_the_editor_refuses_a_sheet_naming_every_unusable_symbol_and_the_folders_searched"
   ]
  },
  "23c3e64eb56feb83": {
@@ -2488,6 +2506,15 @@
    "tests/test_edit_open_window.py::test_a_stale_revision_saves_nothing"
   ]
  },
+ "7b52c635c79c53e5": {
+  "answer": {
+   "reply": "87bbf829aeee3301",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_an_unknown_symbol_in_an_op_is_refused_with_the_folders_searched_or_its_problem"
+  ]
+ },
  "7bab8197553c8b81": {
   "answer": {
    "reply": "077fc4da73c87ade",
@@ -2872,7 +2899,7 @@
  },
  "8cfa998378bae07d": {
   "answer": {
-   "message": "Cannot open .asc schematic: Symbol 'part' not found beside the sheet or in any symbol library\n\nA file the schematic refers to was not found; for a symbol, LTspice symbol libraries (.asy files) are required. Set [schematic] symbol_paths in ltspice-mcp.toml or LTSPICE_MCP_SYMBOL_PATHS environment variable.",
+   "message": "Cannot open in_subfolder.asc for editing: 1 of its symbols is not usable. Symbol 'part' of R1 at (96,96) was not found: searched beside the sheet in WORK, under [schematic] symbol_paths (no folder of it exists) and under LTspice's symbol library (none found). Put a readable .asy file of the symbol beside the sheet, or add the folder that holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when it starts; inspect(queries=[{\"kind\": \"symbols\", \"path\": <the sheet's path>}]) lists the symbol names this sheet resolves.",
    "raised": "SymbolResolutionError"
   },
   "tests": [
@@ -3054,6 +3081,15 @@
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]",
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math.plt]",
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math_grid.plt]"
+  ]
+ },
+ "957f3cfe8df017be": {
+  "answer": {
+   "message": "Cannot open bad_pin.asc for editing: 1 of its symbols is not usable. Symbol 'bad' of X1 at (64,64), read from WORK/bad.asy, has a pin line that does not read ('PIN 0'). Put a readable .asy file of the symbol beside the sheet, or add the folder that holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when it starts; inspect(queries=[{\"kind\": \"symbols\", \"path\": <the sheet's path>}]) lists the symbol names this sheet resolves.",
+   "raised": "SymbolResolutionError"
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_the_editor_refuses_a_sheet_whose_symbol_file_does_not_read_naming_file_and_problem"
   ]
  },
  "961f527a13bf3751": {
@@ -4270,7 +4306,7 @@
  },
  "d109c7f914e40246": {
   "answer": {
-   "reply": "5f6288ea1e0f0e03",
+   "reply": "0cf688b63fc9e5c8",
    "sheet": null
   },
   "tests": [
@@ -4472,7 +4508,7 @@
  },
  "df07a6b81ff34d4e": {
   "answer": {
-   "message": "Cannot open .asc schematic: Symbol 'amp' is ambiguous: 2 files differ from it only in letter case (AMP.asy, Amp.asy) and none is spelled exactly so; rename all but one",
+   "message": "Cannot open two.asc for editing: 1 of its symbols is not usable. Symbol 'amp' of U1 at (0,0) is ambiguous: 2 files differ from it only in letter case (AMP.asy, Amp.asy) and none is spelled exactly so; rename all but one. Put a readable .asy file of the symbol beside the sheet, or add the folder that holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when it starts; inspect(queries=[{\"kind\": \"symbols\", \"path\": <the sheet's path>}]) lists the symbol names this sheet resolves.",
    "raised": "SymbolResolutionError"
   },
   "tests": [
@@ -4758,6 +4794,15 @@
    "tests/test_replace_directive_find.py::TestWhatTheBatchWrites::test_a_crlf_sheet_is_written_as_a_whole_text_edit_writes_it"
   ]
  },
+ "eb9a7176e60e2e16": {
+  "answer": {
+   "reply": "c5d0d76694f98ff5",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_an_unknown_symbol_in_an_op_is_refused_with_the_folders_searched_or_its_problem"
+  ]
+ },
  "ebbed1d26e34bfea": {
   "answer": {
    "reply": "2f638c7cb403b6b9",
@@ -4934,6 +4979,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_row_carries_every_part_and_point_of_its_finding"
+  ]
+ },
+ "f692683467d38d6c": {
+  "answer": {
+   "reply": "2e3d976771564c68",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_an_unknown_symbol_in_an_op_is_refused_with_the_folders_searched_or_its_problem"
   ]
  },
  "f7023a10bd22a8a0": {
@@ -5123,6 +5177,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_value_with_spaces_its_class_reads_whole_is_written_by_every_writer[voltage-PULSE(0 1 0 1n 1n 5n 10n)-add_component value]"
+  ]
+ },
+ "ffd2e2d8b7832944": {
+  "answer": {
+   "message": "Cannot open ambiguous.asc for editing: 1 of its symbols is not usable. Symbol 'foo' of R1 at (16,16) is ambiguous: 2 files differ from it only in letter case (Foo.asy, fOO.asy) and none is spelled exactly so; rename all but one. Put a readable .asy file of the symbol beside the sheet, or add the folder that holds one to [schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when it starts; inspect(queries=[{\"kind\": \"symbols\", \"path\": <the sheet's path>}]) lists the symbol names this sheet resolves.",
+   "raised": "SymbolResolutionError"
+  },
+  "tests": [
+   "tests/test_unusable_symbol.py::test_a_name_that_could_mean_two_files_says_so_and_folds"
   ]
  }
 }
