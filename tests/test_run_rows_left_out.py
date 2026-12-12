@@ -245,7 +245,7 @@ async def test_a_replay_sends_every_note_in_full(state_with_sim: SessionState, g
     assert "path" in replay["source"][0], "a replay recovers a lost reply: in full"
 
     # What it sent in full counts as sent: the next wait sends it by code.
-    waited = await _jobs(state_with_sim, action="wait", job_id=first["job_id"], timeout_s=0)
+    waited = await _jobs(state_with_sim, action="wait", job_id=first["job_id"], wait_s=0)
     assert waited["source"][0]["said_before"] == 2
 
 
@@ -321,5 +321,5 @@ async def test_the_python_apis_own_wait_remembers_no_note(
     job = make_experiment_job(state_no_sim, job_id="exp_api_poll", count=2)
     await asyncio.to_thread(lambda: SyncApi(state_no_sim).wait(job.job_id))
     assert len(state_no_sim.notes_sent) == 0
-    data = await _jobs(state_no_sim, action="wait", job_id=job.job_id, timeout_s=0)
+    data = await _jobs(state_no_sim, action="wait", job_id=job.job_id, wait_s=0)
     assert "path" in data["source"][0]

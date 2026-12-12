@@ -219,22 +219,22 @@ _ACCEPTED_JOBS_ARGUMENTS: tuple[tuple[str, dict, dict], ...] = (
     (
         "wait-defaults",
         {"action": "wait", "job_id": "exp-1"},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 60.0, "wait_for": "all"},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 60.0, "wait_for": "all"},
     ),
     (
         "wait-with-dwell-and-mode",
-        {"action": "wait", "request_id": "req-1", "timeout_s": 0, "wait_for": "runs"},
-        {"action": "wait", "request_id": "req-1", "timeout_s": 0.0, "wait_for": "runs"},
+        {"action": "wait", "request_id": "req-1", "wait_s": 0, "wait_for": "runs"},
+        {"action": "wait", "request_id": "req-1", "wait_s": 0.0, "wait_for": "runs"},
     ),
     (
         "wait-at-the-cap",
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 300},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 300.0},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 300},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 300.0},
     ),
     (
         "wait-under-a-budget",
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 0, "budget": 800},
-        {"action": "wait", "job_id": "exp-1", "timeout_s": 0.0, "budget": 800},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 0, "budget": 800},
+        {"action": "wait", "job_id": "exp-1", "wait_s": 0.0, "budget": 800},
     ),
     (
         "cancel-by-owner",
@@ -283,7 +283,7 @@ _REJECTED_JOBS_ARGUMENTS: tuple[tuple[str, dict], ...] = (
     ("unknown-action", {"action": "frobnicate", "job_id": "exp-1"}),
     ("no-action", {"job_id": "exp-1"}),
     ("status-without-a-selector", {"action": "status"}),
-    ("wait-without-a-selector", {"action": "wait", "timeout_s": 0}),
+    ("wait-without-a-selector", {"action": "wait", "wait_s": 0}),
     ("cancel-without-a-selector", {"action": "cancel", "control_token": "tok"}),
     ("runs-without-a-selector", {"action": "runs"}),
     ("list-with-a-job-id", {"action": "list", "job_id": "exp-1"}),
@@ -306,7 +306,7 @@ _REJECTED_JOBS_ARGUMENTS: tuple[tuple[str, dict], ...] = (
     ("unknown-field", {"action": "status", "job_id": "exp-1", "verbose": True}),
     ("empty-job-id", {"action": "status", "job_id": ""}),
     ("empty-request-id", {"action": "status", "request_id": ""}),
-    ("negative-dwell", {"action": "wait", "job_id": "exp-1", "timeout_s": -1}),
+    ("negative-dwell", {"action": "wait", "job_id": "exp-1", "wait_s": -1}),
     ("unknown-wait-mode", {"action": "wait", "job_id": "exp-1", "wait_for": "cases"}),
     ("limit-below-one", {"action": "list", "limit": 0}),
     ("budget-below-the-floor", {"action": "status", "job_id": "exp-1", "budget": 1}),
@@ -545,7 +545,7 @@ class TestActionShapesAndTokenSecrecy:
         results = [
             await handle_jobs(_args("status", job_id=job.job_id), state_no_sim),
             await handle_jobs(
-                _args("wait", request_id=job.request_id, timeout_s=0),
+                _args("wait", request_id=job.request_id, wait_s=0),
                 state_no_sim,
             ),
             await handle_jobs(_args("cancel", job_id=job.job_id), state_no_sim),
@@ -1226,7 +1226,7 @@ class TestWait:
 
         timed_out = _assert_jobs_schema(
             await handle_jobs(
-                _args("wait", job_id=running.job_id, timeout_s=0),
+                _args("wait", job_id=running.job_id, wait_s=0),
                 state_no_sim,
             )
         )
@@ -1282,7 +1282,7 @@ class TestWait:
 
         monkeypatch.setattr(state_no_sim.job_registry, "wait", spy)
         data = _assert_jobs_schema(
-            await handle_jobs(_args("wait", job_id=running.job_id, timeout_s=900), state_no_sim)
+            await handle_jobs(_args("wait", job_id=running.job_id, wait_s=900), state_no_sim)
         )
 
         assert waited == [cap]
@@ -1347,7 +1347,7 @@ class TestWait:
         writer = asyncio.create_task(finish_owner())
         data = _assert_jobs_schema(
             await handle_jobs(
-                _args("wait", job_id=owner_job.job_id, timeout_s=LIVENESS_S),
+                _args("wait", job_id=owner_job.job_id, wait_s=LIVENESS_S),
                 foreign_state,
             )
         )

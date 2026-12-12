@@ -114,13 +114,14 @@ from ltspice_mcp.tools.receipts import (
     JOB_SIMULATOR_SCHEMA,
     JOB_STATUS_SCHEMA,
     JOB_TYPE_SCHEMA,
+    JOBS_LIST_NAMES,
     JOBS_PAGE_LIMIT,
     OBSERVATION_SCHEMA,
     RUN_EXPERIMENTS_OUTPUT_SCHEMA,
     RUN_RECORD_SCHEMA,
     RUN_ROWS_CUT,
     RUNS_NOT_SHOWN_SCHEMA,
-    RUNS_PAGE_ROWS,
+    RUN_ROWS,
     RUNS_PAGE_SCHEMA,
     ReceiptSnapshot,
     checks_record,
@@ -149,7 +150,7 @@ class JobsInput(ToolInput):
     action: str = Field(
         description=(
             "'status' snapshots a job; 'wait' blocks until it finishes or "
-            "timeout_s elapses; 'cancel' stops it; 'list' pages recent "
+            "wait_s elapses; 'cancel' stops it; 'list' pages recent "
             "circuits; 'runs' pages one job's runs; 'resume' retries eligible "
             "cases of a recoverable job; 'place_beside_sheet' copies a case's "
             "results beside its sheet or netlist. Each action takes only its own fields, "
@@ -234,11 +235,11 @@ class JobsWaitInput(_AddressedJobsInput):
     """Block server-side until one job finishes, then return its receipt."""
 
     action: Literal["wait"]  # pyright: ignore[reportIncompatibleVariableOverride]
-    timeout_s: float = Field(
+    wait_s: float = Field(
         default=60.0,
         ge=0.0,
         description=(
-            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s. Timing out is "
+            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s; default 60. Timing out is "
             "not a failure: the response says timed_out and the job keeps running, so "
             "wait again."
         ),
@@ -469,6 +470,10 @@ def _flat_jobs_field(name: str, entries: list[tuple[str, dict[str, Any]]]) -> di
     published = next(
         (field for field in fields if _NULL_SCHEMA in field.get("anyOf", ())), fields[0]
     )
+    if any(field.get("default") != fields[0].get("default") for field in fields[1:]):
+        # No one default holds for every action: each action's sentence of the
+        # description states its own.
+        published = {key: value for key, value in published.items() if key != "default"}
     by_description: dict[str, list[str]] = {}
     for action, field in entries:
         by_description.setdefault(field.get("description", ""), []).append(action)
@@ -481,15 +486,12 @@ def _flat_jobs_field(name: str, entries: list[tuple[str, dict[str, Any]]]) -> di
     return {**published, "description": description}
 
 
-def _value_shape(field: dict[str, Any]) -> tuple[list[dict[str, Any]], Any]:
-    """What an action accepts when given a value: its types and constraints, and
-    its default, leaving out null, a null default and prose."""
+def _value_shape(field: dict[str, Any]) -> list[dict[str, Any]]:
+    """What an action accepts when given a value: its types and constraints,
+    leaving out null, its default and prose."""
     members = [member for member in field.get("anyOf", [field]) if member != _NULL_SCHEMA]
     prose = ("description", "title", "default")
-    return (
-        [{key: value for key, value in member.items() if key not in prose} for member in members],
-        field.get("default"),
-    )
+    return [{key: value for key, value in member.items() if key not in prose} for member in members]
 
 
 _JOBS_COMMON_PROPERTIES: dict[str, Any] = {
@@ -683,18 +685,23 @@ def _jobs_page_schema(
     *,
     addressed: bool,
 ) -> dict[str, Any]:
-    page = page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
+    name = JOBS_LIST_NAMES[action]
+    page = (
+        RUNS_PAGE_SCHEMA
+        if action == "runs"
+        else page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
+    )
     properties = {
         "action": {"const": action, DELIVERY: True},
         **_JOBS_COMMON_PROPERTIES,
-        **page["properties"],
+        name: page,
     }
     if action == "list":
         properties["stored_answer"] = STORED_ANSWER_SCHEMA
         properties["page_of"] = PAGE_OF_SCHEMA
         properties["source_changed"] = SOURCE_CHANGED_SCHEMA
         properties["source_not_checked"] = SOURCE_NOT_CHECKED_SCHEMA
-    required = [*_JOBS_COMMON_REQUIRED, *page["required"]]
+    required = [*_JOBS_COMMON_REQUIRED, name]
     if addressed:
         properties.update(
             {
@@ -841,7 +848,7 @@ _LIST_PAGED = f"Read the next groups with {PAGE_CALL}."
 _LIST_AGAIN = 'Call jobs(action="list") again for a fresh list.'
 
 #: Where a list answer's circuit groups are, as the presenter names a list.
-_LIST_ROWS = "/items"
+_LIST_ROWS = f"/{JOBS_LIST_NAMES['list']}/items"
 
 
 def _say_which_groups(
@@ -855,7 +862,7 @@ def _say_which_groups(
     entry = cut.get(_LIST_ROWS)
     if entry is None:
         return
-    reply["returned"] = entry.returned
+    reply[JOBS_LIST_NAMES["list"]]["returned"] = entry.returned
     said = [
         f"Circuit groups {entry.offset + 1} to {entry.offset + entry.returned} of {entry.total}."
     ]
@@ -1293,7 +1300,8 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
             if evaluation.resumed and evaluation.control_token is not None:
                 common["control_token"] = evaluation.control_token
         return finalize_receipt(common)
-    common.update(unpaged([]))
+    if not isinstance(args, JobsPlaceBesideSheetInput):
+        common[JOBS_LIST_NAMES[args.action]] = unpaged([])
     if addressed is not None:
         common.update(
             {
@@ -1305,8 +1313,6 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
     if isinstance(args, JobsRunsInput):
         common["dialect"] = None
     if isinstance(args, JobsPlaceBesideSheetInput):
-        for key in ("items", "total", "returned"):
-            common.pop(key)
         common.update(case_id=args.case_id or "", sheet="", files=[], assignments={})
     return common
 
@@ -1488,9 +1494,7 @@ async def evaluate_jobs(args: JobsInput, state: SessionState) -> JobsEvaluation:
         timed_out: bool | None = None
         held: tuple[str, ...] = ()
         if isinstance(args, JobsWaitInput):
-            timeout_s, note = held_to_cap(
-                "timeout_s", args.timeout_s, experiments.JOBS_WAIT_CAP_S, "s"
-            )
+            timeout_s, note = held_to_cap("wait_s", args.wait_s, experiments.JOBS_WAIT_CAP_S, "s")
             held = () if note is None else (f"{note} Wait again to keep waiting.",)
             cannot_end = state.job_registry.wait_cannot_end(job, args.wait_for)
             job, timed_out = await state.job_registry.wait(job, timeout_s, wait_for=args.wait_for)
@@ -1603,7 +1607,7 @@ def render_jobs_data(
         data = {
             "action": "list",
             "outcome": outcome_of(list_failures),
-            **page,
+            JOBS_LIST_NAMES["list"]: page,
             "observations": list(evaluation.observations),
             "warnings": list(evaluation.warnings),
             "failures": list_failures,
@@ -1631,7 +1635,7 @@ def render_jobs_data(
             "job_id": evaluation.job_id,
             "request_id": evaluation.request_id,
             "status": evaluation.status,
-            **unpaged(receipts),
+            JOBS_LIST_NAMES["cancel"]: unpaged(receipts),
             "observations": [],
             "warnings": [],
             "failures": cancel_failures,
@@ -1870,10 +1874,11 @@ async def _run_rows(
     job_id = evaluation.snapshot.job_id
     data = render_jobs_data(evaluation)
     offset = 0 if at is None else at.offset
-    if offset and offset >= data["total"]:
+    total = data[JOBS_LIST_NAMES["runs"]]["total"]
+    if offset and offset >= total:
         raise InvalidCursorError(
             f"This cursor starts at run row {offset + 1}, and job {job_id} has "
-            f"{data['total']}: pass a cut entry's next unchanged."
+            f"{total}: pass a cut entry's next unchanged."
         )
     # The facts of every row are read off the loop: a job can hold many rows.
     annotate, apart = await asyncio.to_thread(
@@ -1889,10 +1894,10 @@ async def _run_rows(
         "jobs",
         {},
         annotate,
-        {RUNS_PAGE_ROWS: run_rows_record(job_id, run_fields)},
+        {RUN_ROWS: run_rows_record(job_id, run_fields)},
         None,
         apart,
-        page=RecordRead(reply_payload(data), RUNS_PAGE_ROWS, offset, _rows_cap(target)),
+        page=RecordRead(reply_payload(data), RUN_ROWS, offset, _rows_cap(target)),
     )
 
 

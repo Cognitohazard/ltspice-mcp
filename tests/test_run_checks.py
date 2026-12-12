@@ -628,7 +628,7 @@ async def test_an_old_job_record_of_a_circuit_that_failed_before_staging_says_so
 
     state.available_simulators["ltspice"] = _Refuses
     data = await _run(state, sheet)
-    await dispatched(state, "jobs", action="wait", job_id=data["job_id"], timeout_s=LIVENESS_S)
+    await dispatched(state, "jobs", action="wait", job_id=data["job_id"], wait_s=LIVENESS_S)
     await state.settled()
     path = Store(state.working_dir).job_record(data["job_id"])
     record = json.loads(path.read_text(encoding="utf-8"))
@@ -1167,7 +1167,7 @@ async def test_every_delivery_of_the_job_carries_its_circuit_checks(ldo_open):
     state, sheet = ldo_open
     data = await _run(state, sheet)
     job_id = data["job_id"]
-    waited = await dispatched(state, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S)
+    waited = await dispatched(state, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S)
     status = await dispatched(state, "jobs", action="status", job_id=job_id)
     assert waited["circuit_checks"] == data["circuit_checks"]
     assert status["circuit_checks"] == data["circuit_checks"]
@@ -1219,7 +1219,7 @@ async def test_a_detached_run_s_findings_are_read_back_from_its_record(
             detach=True,
         )
     )
-    waited = await asyncio.to_thread(lambda: api.wait(receipt["job_id"], timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(receipt["job_id"], wait_s=LIVENESS_S))
     assert json.loads(json.dumps(waited["circuit_checks"])) == attached["circuit_checks"]
 
 

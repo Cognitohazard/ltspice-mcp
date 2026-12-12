@@ -642,7 +642,7 @@ class TestPythonApiCallsEmitOne:
         caller's, so they write nothing, and neither does ``wait``."""
         api = SyncApi(state_no_sim)
         with pytest.raises(ApiCallError):
-            api.wait("exp_missing", timeout_s=0)
+            api.wait("exp_missing", wait_s=0)
         assert _events(events_caplog) == []
         api.inspect(queries=[{"kind": "capabilities"}])
         (event,) = _events(events_caplog)

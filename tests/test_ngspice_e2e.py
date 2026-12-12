@@ -1333,7 +1333,7 @@ async def test_an_unbounded_case_reports_progress_while_it_runs(
         ngspice_state,
     )
     waited = await handle_jobs(
-        JobsInput.model_validate({"action": "wait", "job_id": first["job_id"], "timeout_s": 60}),
+        JobsInput.model_validate({"action": "wait", "job_id": first["job_id"], "wait_s": 60}),
         ngspice_state,
     )
     final = waited.structured_content

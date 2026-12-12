@@ -160,7 +160,7 @@ async def wait_for(session, job_id: str, label: str):
     """Block on a receipt whose dwell ran out, then show what came back."""
     r = await session.call_tool(
         "jobs",
-        {"action": "wait", "job_id": job_id, "timeout_s": 180},
+        {"action": "wait", "job_id": job_id, "wait_s": 180},
         read_timeout_seconds=SIM_TIMEOUT,
     )
     if not expect_ok(r, f"jobs wait ({label})"):

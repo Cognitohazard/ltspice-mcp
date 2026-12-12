@@ -111,14 +111,14 @@ async def _every_receipt(state: SessionState, receipt: dict[str, Any]) -> dict[s
         "run_experiments": receipt,
         "jobs status": await dispatched(state, "jobs", action="status", job_id=job_id),
         "jobs wait": await dispatched(
-            state, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S
+            state, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S
         ),
         "api jobs status": await asyncio.to_thread(
             lambda: api.jobs(action="status", job_id=job_id)
         ),
         # The receipt api.run_experiments returns is this wait's.
         "api jobs wait": await asyncio.to_thread(
-            lambda: api.jobs(action="wait", job_id=job_id, timeout_s=LIVENESS_S)
+            lambda: api.jobs(action="wait", job_id=job_id, wait_s=LIVENESS_S)
         ),
     }
 
@@ -859,7 +859,7 @@ async def test_a_deck_with_meas_cards_names_the_recipe_unless_the_request_attach
     receipt = await _run(state_with_sim, deck, "meas-cards")
     assert "The deck has .meas cards" in receipt["hint"]
     waited = await dispatched(
-        state_with_sim, "jobs", action="wait", job_id=receipt["job_id"], timeout_s=0
+        state_with_sim, "jobs", action="wait", job_id=receipt["job_id"], wait_s=0
     )
     assert "The deck has .meas cards" not in waited["hint"]
     assert "measurements recipe" in waited["hint"]

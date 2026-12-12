@@ -158,7 +158,7 @@ def test_every_operation_of_the_python_api_reaches_its_exit(
     with pytest.raises(ApiCallError):
         api.run_experiments(circuits=[{"path": str(deck)}], request_id="no-simulator")
     # A wait whose timeout ends returns the job's receipt, timed_out set.
-    waited = api.wait(running.job_id, timeout_s=0)
+    waited = api.wait(running.job_id, wait_s=0)
     assert waited["timed_out"] is True
 
     checked = Counter(reply_check.counted)

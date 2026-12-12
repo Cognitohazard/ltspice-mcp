@@ -84,7 +84,7 @@ def _list_rows(reply: dict[str, Any], job_id: str) -> list[dict[str, Any]]:
 async def _tool_replies(state: SessionState, job_id: str, deck: Path) -> dict[str, dict[str, Any]]:
     """Every ``jobs`` reply that names ``job_id``, through the tool."""
     status = await _jobs(state, action="status", job_id=job_id)
-    wait = await _jobs(state, action="wait", job_id=job_id, timeout_s=30)
+    wait = await _jobs(state, action="wait", job_id=job_id, wait_s=30)
     runs = await _jobs(state, action="runs", job_id=job_id)
     (row,) = _list_rows(await _jobs(state, action="list", circuit=str(deck)), job_id)
     return {"status": status, "wait": wait, "runs": runs, "list": row}
@@ -96,7 +96,7 @@ def _api_replies(state: SessionState, job_id: str, deck: Path) -> dict[str, dict
     (row,) = _list_rows(api.jobs(action="list", circuit=str(deck)), job_id)
     return {
         "status": api.jobs(action="status", job_id=job_id),
-        "wait": api.wait(job_id, timeout_s=30),
+        "wait": api.wait(job_id, wait_s=30),
         "runs": api.jobs(action="runs", job_id=job_id),
         "list": row,
     }
@@ -246,7 +246,7 @@ def test_the_python_api_replies_name_the_selector_and_it_runs_the_same_executabl
         (row,) = _list_rows(api.jobs(action="list", circuit=str(deck)), receipt["job_id"])
         replies = {
             "status": api.jobs(action="status", job_id=receipt["job_id"]),
-            "wait": api.wait(receipt["job_id"], timeout_s=30),
+            "wait": api.wait(receipt["job_id"], wait_s=30),
             "runs": api.jobs(action="runs", job_id=receipt["job_id"]),
             "list": row,
         }

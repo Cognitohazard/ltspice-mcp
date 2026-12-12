@@ -105,7 +105,7 @@ async def test_a_run_row_answers_its_left_out_assignments(
     receipt = await asyncio.to_thread(lambda: api.run_experiments(**arguments))
     job_id = receipt["job_id"]
     status = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
-    waited = await asyncio.to_thread(lambda: api.wait(job_id, timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(job_id, wait_s=LIVENESS_S))
     raw = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id, raw_page=True))
     for result in (receipt, status, waited, raw):
         rows = result["runs"]["items"]
@@ -171,7 +171,7 @@ async def test_a_jobs_result_answers_only_its_own_actions_fields(
     payload = caught.value.payload
     assert payload["action"] == "status"
     assert payload["error"]
-    waited = await asyncio.to_thread(lambda: api.wait(job_id, timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(job_id, wait_s=LIVENESS_S))
     assert waited["timed_out"] is False
     for key in ("timed_out", "items"):
         with pytest.raises(KeyError, match=_other_form(key, "status")):

@@ -284,7 +284,7 @@ def test_replaying_a_detached_request_returns_the_same_job(work_dir: Path) -> No
         )
         job_id = first["job_id"]
         assert "replayed" not in first
-        api.wait(job_id, timeout=HANDOFF_TIMEOUT_S)
+        api.wait(job_id, wait_s=HANDOFF_TIMEOUT_S)
 
         # In this process, the ordinary route: the request index already names
         # the job, so nothing is staged or submitted again.

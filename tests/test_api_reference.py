@@ -133,7 +133,7 @@ class TestPerOperationTree:
         for field in (
             "job_id",
             "request_id",
-            "timeout_s",
+            "wait_s",
             "wait_for",
             "control_token",
             "circuit",

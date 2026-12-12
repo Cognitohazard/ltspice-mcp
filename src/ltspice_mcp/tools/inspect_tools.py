@@ -662,7 +662,7 @@ def _dwell_report() -> dict[str, float]:
             "wait_s"
         ].default,
         "run_experiments_wait_max_s": experiments.SUBMISSION_DWELL_CAP_S,
-        "jobs_wait_default_s": jobs.JobsWaitInput.model_fields["timeout_s"].default,
+        "jobs_wait_default_s": jobs.JobsWaitInput.model_fields["wait_s"].default,
         "jobs_wait_max_s": experiments.JOBS_WAIT_CAP_S,
     }
 

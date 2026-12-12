@@ -767,7 +767,7 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
 
     with held_for_first_refresh(monkeypatch, job.store_path) as refused:
         data = _assert_jobs_schema(
-            await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
+            await handle_jobs(_args("wait", job_id=job.job_id, wait_s=30), state_no_sim)
         )
 
     assert refused

@@ -1128,26 +1128,33 @@ class ApiMethodsMixin(ABC):
     def wait(
         self,
         job_id: str,
-        timeout_s: float | None = None,
+        wait_s: float | None = None,
         *,
+        timeout_s: float | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        """Wait for a job, returning a complete snapshot on terminality or timeout.
+        """Wait for a job, returning a complete snapshot on terminality or after
+        ``wait_s`` seconds. None waits until the job ends.
 
-        ``timeout_s`` is spelled as ``jobs(action="wait", job_id=...)`` spells it; ``timeout``
-        is the older spelling, still accepted. None waits until the job ends.
+        ``wait_s`` is spelled as ``jobs(action="wait", job_id=...)`` spells it.
+        ``timeout_s`` and ``timeout`` are the names it had before, refused with
+        the name that replaced them.
         """
         self._check_process_and_thread()
+        for old, given in (("timeout_s", timeout_s), ("timeout", timeout)):
+            if given is not None:
+                raise ApiValidationError(
+                    f"wait takes no {old!r}: the wait's bound is named wait_s, as in "
+                    f"api.wait(job_id, wait_s={given!r})"
+                )
         if not isinstance(job_id, str) or not job_id:
             raise ApiValidationError("job_id must be a non-empty string")
-        if timeout is not None and timeout_s is not None:
-            raise ApiValidationError("give timeout_s or timeout, not both")
-        timeout = timeout_s if timeout is None else timeout
+        timeout = wait_s
         if timeout is not None:
             if not isinstance(timeout, (int, float)) or isinstance(timeout, bool):
-                raise ApiValidationError("timeout_s must be a non-negative number or None")
+                raise ApiValidationError("wait_s must be a non-negative number or None")
             if timeout < 0:
-                raise ApiValidationError("timeout_s must be a non-negative number or None")
+                raise ApiValidationError("wait_s must be a non-negative number or None")
 
         # Read before the clock: the first read imports the tool modules, over a
         # second that must not land on top of a dwell measured against a deadline.
@@ -1173,14 +1180,14 @@ class ApiMethodsMixin(ABC):
                     _polling_wait,
                     _collect_jobs,
                     raw_page=True,
-                    arguments={"action": "wait", "job_id": job_id, "timeout_s": dwell},
+                    arguments={"action": "wait", "job_id": job_id, "wait_s": dwell},
                     cancelable=True,
                     cancel_on_interrupt=True,
                 )
                 if not page.get("timed_out"):
-                    return self.jobs(action="wait", job_id=job_id, timeout_s=0)
+                    return self.jobs(action="wait", job_id=job_id, wait_s=0)
                 if timeout is not None and time.monotonic() - started >= float(timeout):
-                    result = self.jobs(action="wait", job_id=job_id, timeout_s=0)
+                    result = self.jobs(action="wait", job_id=job_id, wait_s=0)
                     result["timed_out"] = True
                     return result
             except ApiInterrupted:

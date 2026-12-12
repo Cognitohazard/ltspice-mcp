@@ -385,7 +385,7 @@ def test_a_whole_lint_entry_has_findings():
 @pytest.mark.asyncio
 async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionState):
     job = _job(state_no_sim, "exp_resume_replay", 2)
-    await _jobs(state_no_sim, action="wait", job_id=job.job_id, timeout_s=0)
+    await _jobs(state_no_sim, action="wait", job_id=job.job_id, wait_s=0)
     args = JobsResumeInput.model_validate(
         {"action": "resume", "job_id": job.job_id, "resume_request_id": "again"}
     )
