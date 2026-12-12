@@ -158,11 +158,11 @@ jobs:
       # The official Windows build of ngspice, the one users install, so the
       # real-ngspice tests run on Windows as well (docs/TESTING.md). In it,
       # ngspice.exe is the GUI program, which writes no console output, and
-      # ngspice_con.exe the console one; the tests and spicelib start
-      # `ngspice` from PATH, so the console program is copied over the GUI
-      # one. It is unpacked to C:\Spice64, where its install notes put it:
-      # started by name from another folder, as the tests and the server start
-      # it, ngspice-47 found no spinit in a tree unpacked elsewhere, so it
+      # ngspice_con.exe the console one; the tests and the server start the
+      # `ngspice` PATH finds (the server by its full path), so the console
+      # program is copied over the GUI one. It is unpacked to C:\Spice64,
+      # where its install notes put it: started by name from another folder,
+      # ngspice-47 found no spinit in a tree unpacked elsewhere, so it
       # loaded no code models and wrote binary raw files. Its spinit loads the
       # code models by paths relative to bin and sets filetype=ascii, so the
       # tree stays whole, and the step fails unless ngspice reads it. The
