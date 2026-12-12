@@ -3080,6 +3080,15 @@ answers"):
 `reference`, `guide`, `simulator_docs` and `open_in_ltspice`; `results`
 accepts either `path` or `job_id`.
 
+**Entries.** Each entry of `results` carries `index`, `kind` and `ok`, and is
+one of two forms by `ok`. An answered query (`ok: true`) carries its answer:
+`data`, or `tool` and `reply` on a `page` entry, with `cut`, `stored_answer`,
+`page_of`, `source_changed`, `source_not_checked` and `entries_not_shown`
+where they apply, and never `error`. A failed query (`ok: false`) carries
+`error` and nothing of an answer. A query refused before its kind was read
+has no kind: its entry leaves `kind` out, and the Python API reads it as
+`None`.
+
 **Cut answers.** Each query's answer is computed once, whole, and the
 answers of one call go through the presenter together (§2, "A reply too
 long to send whole"), each at `/results/<index>` with its own `cut` and

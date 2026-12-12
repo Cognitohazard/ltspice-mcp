@@ -1230,14 +1230,16 @@ async def test_sixty_four_net_queries_size_the_reply_about_once_per_list(
 
 def _inspect_entry_lists() -> dict[str, tuple[str, ...]]:
     """Each list of an inspect entry's data that the presenter may cut, with
-    the key fields of its rows (none for a list cut by items)."""
+    the key fields of its rows (none for a list cut by items). The lists are
+    in the entry's answered form, so each path is read without its branch."""
     entry = inspect_tools._OUTPUT_SCHEMA["properties"]["results"]["items"]
+    paths = ((presenter._unbranched(found.path), found) for found in schema_lists(entry))
     return {
-        found.path.removeprefix("data."): found.keys
-        for found in schema_lists(entry)
-        if found.path.startswith("data.")
-        and "." not in found.path.removeprefix("data.")
-        and "[" not in found.path
+        path.removeprefix("data."): found.keys
+        for path, found in paths
+        if path.startswith("data.")
+        and "." not in path.removeprefix("data.")
+        and "[" not in path
         and found.kind in ("items", "rows")
     }
 
