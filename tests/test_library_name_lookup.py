@@ -955,7 +955,8 @@ class TestEntryPoints:
         (lint,) = data["lint"]
         (finding,) = lint["findings"]
         assert finding["rule_id"] == "include-not-read"
-        assert finding["at"]["file"] == str(deck)
+        # The entry states once the file its findings are in.
+        assert lint["file"] == str(deck)
         evidence = finding["evidence"]
         assert f"no file 'NoSuch.lib' is beside it ({deck.parent})" in evidence["reason"]
         assert self._not_searched(library) in evidence["reason"]

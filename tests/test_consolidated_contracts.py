@@ -275,11 +275,22 @@ class TestFindingsShape:
     @pytest.mark.parametrize("name", ENVELOPE_TOOLS)
     def test_findings_require_at_and_subject(self, name: str):
         schema = _output_schemas()[name]
+        # A receipt's lint entry states once, as its ``file``, the file every
+        # finding names; a finding there with no line or point has no ``at``.
+        stated_once = [
+            obj["properties"]["findings"]["items"]
+            for obj in _property_objects(schema)
+            if "file" in obj["properties"]
+            and "rule_id" in obj["properties"].get("findings", {}).get("items", {}).get(
+                "properties", {}
+            )
+        ]
         for obj in _property_objects(schema):
             if "rule_id" not in obj["properties"]:
                 continue
             required = set(obj.get("required", []))
-            assert {"at", "subject"} <= required, (
+            needed = {"subject"} if any(obj is held for held in stated_once) else {"at", "subject"}
+            assert needed <= required, (
                 f"{name}: a findings object omits at/subject from required "
                 f"(has {sorted(required)})"
             )

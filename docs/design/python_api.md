@@ -536,7 +536,9 @@ through.
 
 `raw_page=True` accepts every wire control as given and returns exactly one
 page, the one the MCP tool would return for the same arguments. It is the
-preview mode, and the only way to get paging identical to the MCP tools'.
+preview mode, and the only way to get paging identical to the MCP tools'. Such
+a reply about a job states once, under `runs.every_row`, each run-row field
+every row holds with one value, as the tool's reply does.
 
 ## 8. Result primitives
 

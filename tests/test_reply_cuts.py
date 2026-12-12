@@ -391,8 +391,13 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("jobs.handle_jobs", "analysis.observations"): _UNBOUNDED,
     ("inspect_tools.handle_inspect", "results[].data.observations"): _UNBOUNDED,
     # Run diagnostics, failed and non-finite measurements.
-    ("experiments.handle_run_experiments", "runs.items[].diagnostics"): _DIAGNOSTICS,
-    ("jobs.handle_jobs", "runs.items[].diagnostics"): _DIAGNOSTICS,
+    # A field every row holds is stated once under runs.every_row, bounded
+    # as the row's field is.
+    **{
+        (handler, f"{rows}.diagnostics"): _DIAGNOSTICS
+        for handler in ("experiments.handle_run_experiments", "jobs.handle_jobs")
+        for rows in ("runs.items[]", "runs.every_row")
+    },
     ("analyze.handle_analyze_results", "results.*.per_run.items[].value.diagnostics"): (
         _DIAGNOSTICS
     ),
@@ -407,10 +412,8 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("inspect_tools.handle_inspect", "results[].data.failed_measurements"): _MEASUREMENT_NAMES,
     **{
         (handler, f"{rows}.{field}"): bound
-        for handler, rows in (
-            ("experiments.handle_run_experiments", "runs.items[]"),
-            ("jobs.handle_jobs", "runs.items[]"),
-        )
+        for handler in ("experiments.handle_run_experiments", "jobs.handle_jobs")
+        for rows in ("runs.items[]", "runs.every_row")
         for field, bound in (
             ("failed_measurements", _MEASUREMENT_NAMES),
             ("failed_measurement_steps.*", _STEP_INDICES),

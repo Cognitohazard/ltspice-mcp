@@ -3575,8 +3575,12 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                         "properties": {
                             "code": {"type": "string"},
                             "kind": {"type": "string"},
+                            # Only ever true. An enum, not a const: the
+                            # whole branch carries no discriminator, so the
+                            # field marks this form as said_before does.
                             "in_receipt": {
-                                "const": True,
+                                "type": "boolean",
+                                "enum": [True],
                                 "description": (
                                     "The receipt's observations hold this observation whole."
                                 ),

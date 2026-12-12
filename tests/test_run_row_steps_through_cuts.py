@@ -17,7 +17,7 @@ import pytest
 
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
-from tests.conftest import read_page_entry, replaying_simulator
+from tests.conftest import read_page_entry, replaying_simulator, rows_as_stated
 from tests.test_run_row_steps import BUILDS, _jobs, _recorded
 
 _CASES = 12
@@ -35,8 +35,9 @@ async def _run(state: SessionState, payload: dict[str, Any]) -> dict[str, Any]:
 async def _every_page(
     state: SessionState, job_id: str, first: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """The rows of ``first`` and of every page its run rows' cursor reads."""
-    rows = list(first["runs"]["items"])
+    """The rows of ``first``, as stated, and of every page its run rows'
+    cursor reads (the page call sends whole rows)."""
+    rows = rows_as_stated(first)
     cursor = first["cut"]["/runs/items"].get("next")
     while cursor is not None:
         page = await read_page_entry(state, cursor, budget=_BUDGET)

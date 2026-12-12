@@ -900,6 +900,13 @@ class TestReceiptFloor:
             f"experiment:dut-case-{index:04d}" for index in range(analyze_mod._FAILURE_WHERE_CAP)
         ]
 
+        # A session sends a pointer once, and says once that it shortened
+        # one: two receipts before the measured ones say both, so the two
+        # measured differ by their counts alone.
+        for cases in (4, 8):
+            await _grid_receipt(
+                state_with_sim, grid_deck, cases, floor, recipes=[_ABSENT_SIGNAL_RECIPE]
+            )
         receipts = {
             cases: await _grid_receipt(
                 state_with_sim, grid_deck, cases, floor, recipes=[_ABSENT_SIGNAL_RECIPE]

@@ -41,6 +41,7 @@ from tests.conftest import (
     dispatched,
     make_experiment_job,
     read_page_entry,
+    rows_as_stated,
 )
 from tests.test_job_facts_said_once import _meas_grid_deck, _replay_meas_grid
 
@@ -111,12 +112,6 @@ async def _run(
     return receipt
 
 
-def _as_stated(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each row the reply sends, read with what it states of every row."""
-    every_row = data["runs"].get("every_row", {})
-    return [{**row, **every_row} for row in data["runs"]["items"]]
-
-
 def _observation(data: dict[str, Any], code: str) -> dict[str, Any]:
     (found,) = [item for item in data.get("observations", []) if item["code"] == code]
     return found
@@ -161,7 +156,7 @@ async def test_every_delivery_states_the_facts_every_row_holds_once(
         assert data["runs"]["every_row"] == _EVERY_ROW
         for row in data["runs"]["items"]:
             assert not set(_EVERY_ROW) & set(row), row
-        assert _as_stated(data) == whole_rows[: len(data["runs"]["items"])]
+        assert rows_as_stated(data) == whole_rows[: len(data["runs"]["items"])]
         # Every kind the rows left out carry is stated, so nothing is counted.
         assert "runs_not_shown" not in data
     if budget is not None:

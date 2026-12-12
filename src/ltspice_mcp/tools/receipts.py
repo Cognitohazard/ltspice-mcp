@@ -1411,7 +1411,9 @@ def _facts_of_the_rows(data: Mapping[str, Any]) -> dict[str, Any]:
     """:func:`facts_on_every_row` of the run rows ``data``, a job's complete
     answer, holds; nothing when it holds fewer than the job's whole table."""
     runs = data.get("runs")
-    rows = runs.get("items") if isinstance(runs, Mapping) else None
+    if not isinstance(runs, Mapping):
+        return {}
+    rows = runs.get("items")
     if not isinstance(rows, list) or runs.get("total") != len(rows):
         return {}
     return facts_on_every_row(rows)

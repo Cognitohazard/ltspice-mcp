@@ -40,6 +40,7 @@ from tests.conftest import (
     make_experiment_job,
     read_page_entry,
     recorded_fixture_simulator,
+    rows_as_stated,
     submit_experiment,
 )
 
@@ -167,7 +168,9 @@ async def test_every_page_of_run_rows_rebuilds_the_jobs_table(
     assert "cut" not in whole, "a target that holds the table sends it whole"
     assert len(whole["runs"]["items"]) == 64
 
-    rows = list(receipt["runs"]["items"])
+    # The receipt states once what every row holds; the page call sends
+    # whole rows.
+    rows = rows_as_stated(receipt)
     cursor = receipt["cut"][_RUN_ROWS].get("next")
     pages = 0
     while cursor is not None:
@@ -296,8 +299,9 @@ async def test_the_route_to_the_measurements_recipe_is_said_once(state_no_sim: S
     assert "measurements recipe" in second["hint"]
     assert say("notes_said_before") in second["hint"]
     assert route in status["hint"]
-    # The rows that name the failed .meas are never shortened.
-    assert [row["failed_measurements"] for row in second["runs"]["items"]] == [["vmax"]] * 2
+    # The failed .meas the rows name is never shortened (here every row
+    # names it, so the reply states it once under runs.every_row).
+    assert [row["failed_measurements"] for row in rows_as_stated(second)] == [["vmax"]] * 2
 
 
 def test_status_sends_in_full_and_a_wait_and_a_run_shorten():
@@ -641,6 +645,9 @@ async def test_a_receipt_over_its_target_names_every_list_cut_by_its_pointer(
         "Cut: /runs/items holds 1 of 64; /analysis/result/results/v_100u/values holds 1 "
         "of 64; /analysis/result/results/v_500u/values holds 1 of 64; "
         "/analysis/result/results/v_900u/values holds 1 of 64; "
-        "/analysis/result/source_hashes holds 1 of 64. runs_not_shown, which is never "
-        "cut, is part of what the target could not hold."
+        "/analysis/result/source_hashes holds 1 of 64."
     ), note["detail"]
+    # Every run holds the same of what a row would leave out, so the reply
+    # states it once under runs.every_row and runs_not_shown is not sent.
+    assert "runs_not_shown" not in data
+    assert data["runs"]["every_row"]

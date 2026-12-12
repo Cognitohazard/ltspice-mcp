@@ -45,6 +45,7 @@ from tests.conftest import (
     fake_simulator,
     read_page_entry,
     replaying_simulator,
+    rows_as_stated,
     stage_recorded_fixture,
 )
 from tests.ltspice_recorder import INPUTS
@@ -186,17 +187,18 @@ async def test_no_route_to_the_recipe_where_no_log_printed_a_measurement(
         assert "measurements recipe" not in hint, (route, hint)
     for route in ("run_experiments", "jobs status", "api jobs status", "api jobs wait"):
         assert say("measurements_not_printed", job_id=job_id) in replies[route]["hint"], route
-    for row in receipt["runs"]["items"]:
+    for row in rows_as_stated(receipt):
         assert row["measurements_not_printed"] == ["vfinal"]
         assert any("Voltage not found" in d["first_text"] for d in row["diagnostics"]), row
-    for where, reply in {
-        "receipt": receipt,
-        "attached analysis": receipt["analysis"]["result"],
-        "analyze_results": analyzed,
-    }.items():
+    for where, reply in {"receipt": receipt, "analyze_results": analyzed}.items():
         (observation,) = _every_run_failed(reply)
         assert "measurements recipe" not in observation["detail"], where
         assert observation["detail"].endswith(say("measurements_diagnostics")), where
+    # The receipt holds the attached analysis's note whole.
+    (said,) = _every_run_failed(receipt)
+    assert _every_run_failed(receipt["analysis"]["result"]) == [
+        {"code": said["code"], "kind": said["kind"], "in_receipt": True}
+    ]
 
 
 async def test_the_route_is_said_with_a_key_where_the_log_printed_the_failure(
