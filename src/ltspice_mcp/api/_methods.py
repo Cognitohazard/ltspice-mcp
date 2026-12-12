@@ -343,11 +343,19 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
     return payload
 
 
-async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
+async def _through_auto_door(
+    coroutine: Coroutine[Any, Any, _T],
+    tool: str,
+    request: BaseModel,
+    state: SessionState,
+) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
     with ``tool``'s reply fields named, as its MCP replies name them, and with
     any circuit file it reads as 8-bit text, and any job whose status it reads
     as last read, stated as a tool call states them.
+
+    The circuit the validated ``request`` names is noticed first, as a tool
+    call notices it (``notice_circuit``).
 
     Marked inside the coroutine, not around the ``_call`` that marshals it: the
     handlers read both from the session loop's task context, and a set on the
@@ -359,6 +367,7 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
     from ltspice_mcp.tools._base import (
         automatic_door,
         call_statement,
+        notice_circuit,
         replying_as,
         state_reading,
     )
@@ -370,6 +379,7 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
         recording_unread_records() as unread_opened,
     ):
         try:
+            await notice_circuit(request, state)
             result = await coroutine
         except ApiCallError as exc:
             if (opened or unread_opened) and isinstance(exc.payload, dict):
@@ -896,7 +906,7 @@ class ApiMethodsMixin(ABC):
         coroutine = (
             _handler_page(handler, request, self._state)
             if raw_page
-            else _through_auto_door(collector(request, self._state), name)
+            else _through_auto_door(collector(request, self._state), name, request, self._state)
         )
         payload = self._marshal(
             coroutine,
@@ -962,6 +972,8 @@ class ApiMethodsMixin(ABC):
             _through_auto_door(
                 _handler_page(experiments.handle_run_experiments, request, self._state),
                 "run_experiments",
+                request,
+                self._state,
             ),
             preserve_interrupt=True,
         )
@@ -981,6 +993,8 @@ class ApiMethodsMixin(ABC):
                 _through_auto_door(
                     _complete_run_receipt(receipt, request, self._state),
                     "run_experiments",
+                    request,
+                    self._state,
                 )
             )
             return _with_warnings(complete if wait else _note_process_owned_job(complete), dropped)
@@ -1040,7 +1054,9 @@ class ApiMethodsMixin(ABC):
             raise ApiValidationError("detach must be a bool")
         if detach:
             if arguments.get("action") != "resume":
-                raise ApiValidationError("Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True.")
+                raise ApiValidationError(
+                    "Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True."
+                )
             if raw_page:
                 raise ApiValidationError("detach=True cannot be combined with raw_page=True.")
             if not self._state.config.persist_jobs:

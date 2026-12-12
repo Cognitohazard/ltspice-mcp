@@ -15,8 +15,9 @@ import pytest
 
 from ltspice_mcp.lib import recent
 from ltspice_mcp.lib.background import BackgroundTasks
-from ltspice_mcp.server import _notice_circuit
 from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools._base import notice_circuit
+from ltspice_mcp.tools.verify import VerifyCircuitInput
 
 
 async def test_settled_waits_for_work_started_while_it_waits():
@@ -86,7 +87,7 @@ async def test_session_settles_after_its_recent_index_write(
     circuit = work_dir / "rc.cir"
     circuit.write_text("* rc\nR1 in out 1k\n.end\n")
 
-    await _notice_circuit({"path": str(circuit)}, state_no_sim)
+    await notice_circuit(VerifyCircuitInput.model_validate({"path": str(circuit)}), state_no_sim)
     await state_no_sim.settled()
 
     assert [entry["path"] for entry in recent.load()] == [str(circuit.resolve())]
