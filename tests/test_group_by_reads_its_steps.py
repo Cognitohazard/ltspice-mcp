@@ -16,15 +16,11 @@ holds. The runs are recordings under ``tests/fixtures/ltspice_recorded``:
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from ltspice_mcp.lib.experiment_runner import ExperimentRunner
-from ltspice_mcp.lib.runner_base import RunOutcome
-from ltspice_mcp.lib.simulator_build import reported_build
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
 from tests import _ltspice_recorded as rec
@@ -32,7 +28,6 @@ from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     dispatched,
-    fake_artifact_paths,
     replaying_simulator,
 )
 
@@ -452,7 +447,12 @@ async def test_a_recipe_of_one_row_per_run_reads_the_first_step_beside_one_read_
     )
     assert _groups(reply, "p") == [({"r": 1000.0}, 1)]
     assert _groups(reply, "s") == [({"r": value}, 1) for value in STEP_TRAN_R]
-    assert _note(reply, "first_step_read")["evidence"]["step_counts"] == {"dut": 3}
+    first = _note(reply, "first_step_read")
+    assert first["evidence"]["step_counts"] == {"dut": 3}
+    assert first["detail"].endswith(
+        "Of dut, only a plot or a csv waveform read step 0 alone: group_by read every "
+        "step for the recipes of a row per step."
+    )
     assert _note(reply, "steps_read_for_group_by")["evidence"]["step_counts"] == {"dut": 3}
 
 
@@ -474,30 +474,6 @@ async def test_a_stepped_log_without_measurements_is_refused_for_that_alone(
     assert [failure["code"] for failure in reply["failures"]] == ["recipe_failed"]
 
 
-def _replaying_by_circuit(monkeypatch: pytest.MonkeyPatch, runs: dict[str, Path]) -> None:
-    """A stand-in simulator whose run of circuit id ``c`` hands back the raw
-    ``runs[c]`` and the log beside it."""
-
-    def submit(self, netlist: Path, run_filename: str, callback, **kwargs):
-        del kwargs
-        # The staged deck sits under a folder named after its circuit id.
-        raw = runs[Path(netlist).parent.name]
-        raw_out, log_out = fake_artifact_paths(self.output_folder, run_filename)
-        shutil.copy(raw, raw_out)
-        shutil.copy(raw.with_suffix(".log"), log_out)
-        outcome = RunOutcome(
-            str(raw_out),
-            str(log_out),
-            raw_out.stat().st_size,
-            None,
-            simulator_version=reported_build(log_out, raw_out),
-        )
-        self.loop.call_soon_threadsafe(callback, outcome)
-        return object()
-
-    monkeypatch.setattr(ExperimentRunner, "submit_netlist", submit)
-
-
 async def _two_circuit_job(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, other: str
 ) -> str:
@@ -510,7 +486,7 @@ async def _two_circuit_job(
         deck = raw.with_suffix(".cir")
         deck.write_bytes((rec.INPUTS / f"{case_id}.cir").read_bytes())
         runs[circuit] = raw
-    _replaying_by_circuit(monkeypatch, runs)
+    replaying_simulator(monkeypatch, None, None, by_circuit=runs)
     receipt = await dispatched(
         state,
         "run_experiments",

@@ -4822,24 +4822,33 @@ def _first_step_read(
     is not one of them, unless a recipe of one row per run read it (the
     sources ``read_first``)."""
     counts: dict[str, int] = {}
+    grouped: dict[str, None] = {}
     for run in runs:
         plan = step_plans.get((_capture_key(run.source), run.source.plot_index))
         if plan is None or plan.count <= 1:
             continue
-        if steps.for_source(group_by, plan.axes).all_steps and run.label not in read_first:
-            continue
+        if steps.for_source(group_by, plan.axes).all_steps:
+            if run.label not in read_first:
+                continue
+            grouped[run.label] = None
         counts.setdefault(run.label, plan.count)
     if not counts:
         return None
     named = ", ".join(f"{label} {count}" for label, count in counts.items())
+    detail = (
+        f"The request named no step, so each recipe that read a waveform read only "
+        f"step 0 of a stepped run (steps per source: {named}); measurements read "
+        "every step. Name one with step, or set all_steps, to read the others."
+    )
+    if grouped:
+        detail += (
+            f" Of {', '.join(grouped)}, only a plot or a csv waveform read step 0 alone: "
+            "group_by read every step for the recipes of a row per step."
+        )
     return Observation(
         code="first_step_read",
         kind="coverage",
-        detail=(
-            f"The request named no step, so each recipe that read a waveform read only "
-            f"step 0 of a stepped run (steps per source: {named}); measurements read "
-            "every step. Name one with step, or set all_steps, to read the others."
-        ),
+        detail=detail,
         evidence={"step_index": 0, "step_counts": counts},
     )
 
