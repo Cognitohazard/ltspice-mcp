@@ -434,8 +434,13 @@ class TestWholeWordSearch:
         assert (hits, total) == ([], 0)
 
     def test_a_word_matches_its_plural_and_its_singular(self):
-        assert self._ranked("time step", 1) == [("analyze_results", "time_steps")]
-        assert ("analyze_results", "time_steps") in self._ranked("time steps")
+        singular, one = search_branches("step", limit=10_000)
+        plural, other = search_branches("steps", limit=10_000)
+        assert one == other
+        assert {(hit.tool, hit.name) for hit in singular} == {
+            (hit.tool, hit.name) for hit in plural
+        }
+        assert ("analyze_results", "time_steps") in self._ranked("step", 5)
 
     def test_average_reaches_signal_stats_first(self):
         assert self._ranked("average", 1) == [("analyze_results", "signal_stats")]

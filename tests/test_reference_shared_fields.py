@@ -124,9 +124,11 @@ async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
     """Fails if a field the four recipes and ``run_experiments`` both take were
     shared across the two tools, or if a field one recipe alone carries were
     made a stub."""
-    (entry,) = (await dispatched(state_no_sim, "inspect", queries=[_reference("rise time")]))[
-        "results"
-    ]
+    # run_experiments is among the matches by the word "timeout" of its
+    # execution.run_timeout_s: a query word matches whole words only.
+    (entry,) = (
+        await dispatched(state_no_sim, "inspect", queries=[_reference("rise time timeout")])
+    )["results"]
     data = entry["data"]
     matches, shared = data["matches"], data["shared_fields"]
 
@@ -148,7 +150,7 @@ async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
     }  # fmt: skip
     (edges,) = (m for m in matches if m["name"] == "edges")
     assert {"levels", "edge"}.isdisjoint(_stubs(edges))
-    whole, _ = search_branches("rise time", limit=5)
+    whole, _ = search_branches("rise time timeout", limit=5)
     assert _resolved(matches, shared) == [branch.as_dict() for branch in whole]
 
 

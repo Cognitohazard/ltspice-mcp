@@ -118,7 +118,7 @@ async def test_a_result_read_for_chosen_signals_suggests_no_closest_trace(
     and says to load again."""
     raw = _rc(work_dir)
     chosen = await asyncio.to_thread(
-        lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(in)"])
+        lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(out)"])
     )
     with pytest.raises(ResultError, match=r"load_raw again with 'V\(outt\)'") as refused:
         chosen.trace("V(outt)")
@@ -166,7 +166,7 @@ async def test_an_unknown_recipe_metric_names_the_closest_metric_where_one_is_cl
     metric: str, said: str, state_no_sim: SessionState, work_dir: Path
 ):
     raw = _rc(work_dir)
-    arguments = {
+    arguments: dict[str, Any] = {
         "sources": [{"path": str(raw)}],
         "recipes": [{"key": "s", "metric": metric, "signal": "V(out)"}],
     }
@@ -340,17 +340,17 @@ def test_a_missing_windows_path_with_a_non_ascii_name_is_named_as_windows_spells
     The folder is named only for a path given relative (``base``)."""
     from ltspice_mcp.tools.experiments import circuit_not_found_message
 
-    base = PureWindowsPath("C:\\Users\\Jürgen\\proj")
+    base = PureWindowsPath("D:\\Läufe\\Jürgen")
     looked = base / "ä.cir"
     said = circuit_not_found_message(looked, "ä.cir", base)
     assert said == (
-        "Circuit file not found: C:\\Users\\Jürgen\\proj\\ä.cir, the relative path 'ä.cir' "
-        "taken from C:\\Users\\Jürgen\\proj. Correct `circuits[].path`: "
+        "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir, the relative path 'ä.cir' "
+        "taken from D:\\Läufe\\Jürgen. Correct `circuits[].path`: "
         f"{_PATH_CALL}."
     )
     absolute = circuit_not_found_message(looked, str(looked), None)
     assert absolute == (
-        "Circuit file not found: C:\\Users\\Jürgen\\proj\\ä.cir. Correct `circuits[].path`: "
+        "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir. Correct `circuits[].path`: "
         f"{_PATH_CALL}."
     )
 
