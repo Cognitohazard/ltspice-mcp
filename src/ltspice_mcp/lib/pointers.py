@@ -259,7 +259,495 @@ class Way(Enum):
     ENDS_NO_PATH = "ends_no_path"
 
 
-#: How each code a reply can carry goes on: its way, and the pointer's code
-#: (``POINTER``), what names the way (``OWN_MESSAGE``, ``ERROR_HINT``) or why
-#: nothing is left to do (``ENDS_NO_PATH``).
-WAY_ON: Final[Mapping[str, tuple[Way, str]]] = {}
+def _pointer(code: str) -> tuple[Way, str]:
+    return (Way.POINTER, code)
+
+
+def _own(way: str) -> tuple[Way, str]:
+    return (Way.OWN_MESSAGE, way)
+
+
+def _hint(error_class: str) -> tuple[Way, str]:
+    return (Way.ERROR_HINT, error_class)
+
+
+def _ends(reason: str) -> tuple[Way, str]:
+    return (Way.ENDS_NO_PATH, reason)
+
+
+# Reasons shared by many codes that end no path.
+_PROVENANCE = "Says where an input or a result came from; the answer stands as given."
+_COVERAGE = "Says what the answer covers or how it was read; no argument changes it."
+_RELAY = "Relays the simulator's own message, which is the fact reported."
+_DESCRIPTION = "Describes the measured response: a fact of the circuit, not a fault to fix."
+_SERVER_FAULT = (
+    "A fault inside the server or its storage; the message is the report, and no "
+    "argument changes it."
+)
+_LINEAGE = (
+    "Recoverable execution refused on its own stored records, not on the request; "
+    "no argument changes it."
+)
+_NOT_RECORDED = (
+    "Says the behaviour has no recording, so it is reported as not known; nothing "
+    "is known to be wrong."
+)
+_METHOD = "A value of a reply's method field, which names how corners were read; no condition."
+
+#: The frozen error vocabulary (``tests/test_error_codes.py``).
+_ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
+    "ambiguous_target": _own("name the target as a .param, a reference or REF@model"),
+    "analysis_deadline": _own("ask for the recipe in a call of its own, or raise the bound"),
+    "analysis_failed": _own("run analyze_results on the job again"),
+    "artifact_publish_failed": _ends(_SERVER_FAULT),
+    "artifact_too_large": _own("ask for fewer signals or a narrower window"),
+    "asc_export_unavailable": _own("export the sheet to a netlist and run that"),
+    "asymptotic_reading": _ends(_METHOD),
+    "attached_analysis_not_rendered": _hint("AttachedAnalysisNotRendered"),
+    "batch_job_error": _own("correct the batch item the message names"),
+    "budget_not_met": _ends(
+        "Says the reply is over its target; each cut entry carries the call that reads the rest."
+    ),
+    "build_differs_from_last_job": _ends(_PROVENANCE),
+    "cancel_failed": _own("ask for the job's status, then cancel again"),
+    "cancel_not_authorized": _own("cancel with the control token the job returned"),
+    "cancel_unavailable": _ends("The job's coordinator is gone, so nothing runs to cancel."),
+    "cancelled": _ends("Says the work was cancelled, as asked."),
+    "card_unreadable": _own("correct the card the message names"),
+    "case_cap": _own("set max_cases to at least 1"),
+    "case_cap_exceeded": _own("vary fewer values, or raise max_cases"),
+    "case_id_required": _own("name one of the listed cases with case_id"),
+    "case_not_found": _own("name a case of the job with case_id"),
+    "case_not_produced": _own("name a case that produced results"),
+    "circuit_id_derived": _own("pass id on the circuit to choose its id"),
+    "circuits_empty": _own("pass at least one circuit"),
+    "coarse_compressed_waveform": _own("run again with waveform compression off"),
+    "commit_failed": _own("send the edit again"),
+    "completeness_mismatch": _ends(_SERVER_FAULT),
+    "compressed_transient": _own("run again with waveform compression off"),
+    "constant_window": _ends(
+        "The signal is constant in the window; the value given is the answer."
+    ),
+    "control_write_injected": _ends(
+        "Says what the server added to the deck so the run writes results."
+    ),
+    "copy_failed": _ends("The results stay in the job's folder, which the observation names."),
+    "dangling_request_index_replaced": _ends(
+        "Says the server repaired an index entry of its own."
+    ),
+    "data_file_missing": _own("put the data file where the card names it"),
+    "data_file_outside_allowed_paths": _own("add the file's folder to allowed_paths, or move it"),
+    "data_file_unestablished": _own("give the data file an absolute path"),
+    "data_file_unstaged": _own("write the data path on one line of the card"),
+    "deadline": _own("ask for the work in a call of its own, or raise the bound"),
+    "deck_sets_simulator_seed": _own("remove the deck's seed option, or drop simulator_draws"),
+    "detached_owner": _ends("Says the job runs in a detached process, which the evidence names."),
+    "device_op_log_precision": _ends(_PROVENANCE),
+    "device_op_points_absent": _own("save the device values the recipe reads"),
+    "device_table_request_unknown": _own("run an analysis whose log prints the device table"),
+    "downsampled": _ends(_COVERAGE),
+    "duplicate_assignment_target": _own("assign each target in one entry"),
+    "duplicate_circuit_id": _own("give each circuit its own id"),
+    "duplicate_native_family": _own("give each native family its own id"),
+    "eight_bit_names": _ends(_PROVENANCE),
+    "execution_failed": _own("correct the deck by the log excerpt the failure carries"),
+    "expected_sha256_required": _own("pass expected_sha256 of the file as it is now"),
+    "experiment_index_invalid": _ends(
+        "The server skipped a damaged index entry; the rest is listed."
+    ),
+    "experiment_index_write_failed": _ends(_SERVER_FAULT),
+    "external_cancellation_requested": _ends("Says another process cancelled the job."),
+    "extreme_value": _own("check that the node has a DC path to ground"),
+    "failures_truncated": _own("read every record with api.analyze_results"),
+    "first_run_read": _own("name another run with run_index or case_id"),
+    "first_step_read": _pointer("first_step_read_route"),
+    "fra_margin_differs": _ends(_DESCRIPTION),
+    "fra_margin_not_checked": _ends(_COVERAGE),
+    "group_by_unknown": _own("group by a field the sources hold"),
+    "hierarchy_write_conflict": _own("write the ancestor or the descendant, not both"),
+    "idempotency_conflict": _own("use a new request_id, or send the first request again"),
+    "identical_samples": _ends(_DESCRIPTION),
+    "image_unavailable": _own("install the renderer the message names"),
+    "include_unstaged": _own("put the included file where the card names it"),
+    "instance_parameter_not_taken": _own("set a parameter the device's model takes"),
+    "instance_parameter_unestablished": _own("set a parameter whose reading is recorded"),
+    "internal_error": _ends(_SERVER_FAULT),
+    "invalid_arguments": _own("correct the argument the message names"),
+    "invalid_assignment_value": _own("give a plain number or an SI-suffixed value"),
+    "invalid_at": _own("address the place as the message says"),
+    "invalid_circuit_id": _own("give an id of the form the message states"),
+    "invalid_cursor": _hint("InvalidCursorError"),
+    "invalid_instance_param_target": _own("write the target as INSTANCE:PARAM"),
+    "invalid_prefix": _own("pass the prefix without a wildcard"),
+    "invalid_query": _own("correct the query field the message names"),
+    "invalid_resume_request": _own("pass resume_request_id"),
+    "job_deadline": _own("resubmit the unfinished cases with a larger job_deadline_s"),
+    "job_not_found": _hint("JobNotFoundError"),
+    "job_not_terminal": _own("wait for the job, then ask again"),
+    "job_record_unreadable": _hint("JobRecordUnreadableError"),
+    "jobs_failed": _ends(_SERVER_FAULT),
+    "kill_attempt_failed": _ends(
+        "Says a stop of the simulator failed; the raw it left is read as written."
+    ),
+    "kill_unconfirmed": _own("wait for late_simulator_exit before resubmitting"),
+    "kill_unconfirmed_capacity": _own("wait for the unconfirmed simulators to exit"),
+    "late_simulator_exit": _ends(
+        "Says when the simulator exited; the raw it left is read as written."
+    ),
+    "lf_integrator": _ends(_DESCRIPTION),
+    "library_error": _hint("LibraryError"),
+    "library_file_read": _ends(_PROVENANCE),
+    "lint_blocked": _own("correct the deck by the blocking findings"),
+    "live_data_file": _ends(_PROVENANCE),
+    "live_include": _ends(_PROVENANCE),
+    "load_time_exhausted": _own("chart fewer cases in one call"),
+    "log_error": _ends(_RELAY),
+    "log_of_another_run": _ends(
+        "The log beside the results is another run's, so its facts are left out."
+    ),
+    "log_pairing_not_checked": _ends(
+        "Says a check is off in the configuration; the answer stands as given."
+    ),
+    "log_unread": _ends(_COVERAGE),
+    "logopinfo_withheld": _ends(_COVERAGE),
+    "mark_recipe_warning": _own("sweep with more points per decade"),
+    "max_points_not_applied": _ends(_COVERAGE),
+    "meas_batch_abort": _own("correct the .meas that failed to parse"),
+    "meas_failed_in_every_run": _pointer("measurements_recipe_reads"),
+    "meas_parse_error": _own("correct the .meas the simulator could not parse"),
+    "measurements_not_read": _ends(_COVERAGE),
+    "memory_limit": _own("read fewer signals or a narrower window"),
+    "merged_corners": _own("sweep with more points per decade"),
+    "micro_sign_folded": _ends(_PROVENANCE),
+    "mismatch_geometry_unresolved": _own("give the device a numeric W and L"),
+    "mismatch_inside_subcircuit_unmodelled": _own("set mismatch on a top-level device"),
+    "mismatch_target_missing": _own("aim the mismatch rule at a MOS device of the deck"),
+    "missing_circuit_id": _own("apply the variation to a circuit id of the call"),
+    "missing_completion": _ends(_SERVER_FAULT),
+    "missing_required_raw": _ends(
+        "The simulator wrote no raw for the analysis; the run's diagnostics say why."
+    ),
+    "model_missing": _own("give the device a model the deck defines"),
+    "multiple_random_variations": _own("apply one random entry to the circuit"),
+    "multiple_stochastic_families": _own("apply one native or random family to the circuit"),
+    "multiplier_rewrite_changed": _own("vary a target the deck can be rewritten for"),
+    "multiplier_rewrite_stops": _own("vary a target the deck can be rewritten for"),
+    "native_log_output": _ends(_COVERAGE),
+    "netlist_invalid": _hint("NetlistError"),
+    "ngspice_lib_section": _own('set [simulator] ngbehavior = "hsa" and restart'),
+    "ngspice_mode_mismatch": _own("remove the 'set ngbehavior' from ngspice's spinit"),
+    "ngspice_mode_unverified": _ends(_COVERAGE),
+    "no_axis": _own("read the plot's table view"),
+    "no_chart": _own("read the plot's table view"),
+    "no_table": _own("read a plot with no sampled axis"),
+    "non_finite": _ends(_DESCRIPTION),
+    "non_minimum_phase": _ends(_DESCRIPTION),
+    "not_found": _own("name one of the listed items"),
+    "not_ltspice": _ends("Only an LTspice run's results are placed beside its sheet."),
+    "not_recoverable": _ends(
+        "The job was not submitted as recoverable, so it has nothing to resume."
+    ),
+    "op_failed": _own("correct the op the message names"),
+    "open_failed": _own("open the file the message names yourself"),
+    "open_window_differs": _own("choose the window's copy or the file's with open_window"),
+    "open_windows_unavailable": _own("run the server on Windows to read LTspice's windows"),
+    "open_windows_unreachable": _ends("LTspice did not answer in time; the message says so."),
+    "order_disagreement": _ends(_DESCRIPTION),
+    "other_raw_not_written": _ends(
+        "The run wrote no results of that kind; its row lists what it wrote."
+    ),
+    "overlapping_assignment": _own("write each field in one assignment"),
+    "overlapping_mismatch_rules": _own("let one mismatch rule claim each device"),
+    "owner_liveness_unknown": _ends(_COVERAGE),
+    "ownership_failed": _ends(_SERVER_FAULT),
+    "parse_error": _own("correct the file the message names"),
+    "parser_cleanup_failed": _ends(_SERVER_FAULT),
+    "partial_progress": _ends("Says how far a stopped run got."),
+    "partial_raw": _ends("Says the raw of a stopped run holds part of the run."),
+    "path_denied": _own("pass a path inside allowed_paths, or add its folder there"),
+    "path_without_deck_provenance": _ends(_PROVENANCE),
+    "pdk_native_request": _own("ask for a native profile the server supports"),
+    "phase_unwrapped": _ends(_DESCRIPTION),
+    "plot_not_found": _own("name a plot the results hold"),
+    "post_commit_failed": _ends(
+        "The edit is committed; a later step failed, as the message says."
+    ),
+    "preexisting_mismatch": _own("vary a device the deck gives no mismatch of its own"),
+    "process_owned_job": _ends("Says the job ends when the process running it ends."),
+    "random_nominal_unavailable": _own("vary a .param the target reads instead"),
+    "raster_unavailable": _own("install the renderer the message names"),
+    "rational_fit": _ends(_METHOD),
+    "raw_holds_no_point": _ends("The results file holds no point; nothing is left to read."),
+    "raw_holds_no_signal": _ends("The results file holds no signal; nothing is left to read."),
+    "raw_names_disagree": _ends(_PROVENANCE),
+    "raw_not_produced": _ends("The run wrote no results file; its diagnostics say why."),
+    "read_as_windows_1252": _ends(_PROVENANCE),
+    "read_error": _own("check the file the message names"),
+    "receipt_failed": _ends(_SERVER_FAULT),
+    "recipe_failed": _own("correct the recipe the failure names"),
+    "recipe_invalid": _hint("RecipeInvalidError"),
+    "recovery_artifact_invalid": _ends(_LINEAGE),
+    "recovery_artifact_missing": _ends(_LINEAGE),
+    "recovery_attempt_invalid": _ends(_LINEAGE),
+    "recovery_case_selection": _own("name cases of the job with case_ids"),
+    "recovery_closure_incomplete": _ends(_LINEAGE),
+    "recovery_control_unsupported": _own("submit without recoverable, or drop the .control block"),
+    "recovery_directive_unsupported": _own("submit without recoverable, or drop the directive"),
+    "recovery_execution_changed": _ends(_LINEAGE),
+    "recovery_execution_invalid": _ends(_LINEAGE),
+    "recovery_execution_unknown": _ends(_LINEAGE),
+    "recovery_expression_unsupported": _own("submit without recoverable, or drop the expression"),
+    "recovery_external_module": _own("submit without recoverable, or drop the module"),
+    "recovery_external_reader": _own("submit without recoverable, or drop the construct"),
+    "recovery_input_drift": _ends(_LINEAGE),
+    "recovery_input_unavailable": _ends(_LINEAGE),
+    "recovery_journal_invalid": _ends(_LINEAGE),
+    "recovery_journal_missing": _ends(_LINEAGE),
+    "recovery_journal_write_failed": _ends(_LINEAGE),
+    "recovery_launch_cancelled": _ends(
+        "Says the attempt was cancelled before its simulator started."
+    ),
+    "recovery_live_dependency": _own(
+        "submit without recoverable, or stage the files the deck reads"
+    ),
+    "recovery_native_preparation": _ends(_LINEAGE),
+    "recovery_native_unprepared": _ends(_LINEAGE),
+    "recovery_ngbehavior_unsupported": _own(
+        "submit without recoverable, or run ngspice in a supported mode"
+    ),
+    "recovery_output_drift": _ends(_LINEAGE),
+    "recovery_owner_active": _own("wait for the earlier attempt to end, then resume"),
+    "recovery_owner_unknown": _ends(_LINEAGE),
+    "recovery_path_escape": _ends(_LINEAGE),
+    "recovery_persistence_failed": _ends(_LINEAGE),
+    "recovery_persistence_required": _own("turn durable job persistence on"),
+    "recovery_process_active": _own("wait for the earlier simulator to exit, then resume"),
+    "recovery_random_unsupported": _own("submit without recoverable, or seed the random draws"),
+    "recovery_record_invalid": _ends(_LINEAGE),
+    "recovery_record_missing": _ends(_LINEAGE),
+    "recovery_refused": _ends(_LINEAGE),
+    "recovery_retained": _ends("Says the lineage's records are kept for a later resume."),
+    "recovery_seed_analysis_unsupported": _own("give the seeded deck exactly one analysis"),
+    "recovery_seed_unsupported": _own("drop the seed, or the native statistics"),
+    "recovery_simulator_unavailable": _own("make the recorded simulator available, then resume"),
+    "recovery_stale_parent": _own("resume the newest attempt the message names"),
+    "recovery_startup_drift": _ends(_LINEAGE),
+    "recovery_startup_io": _ends(_LINEAGE),
+    "recovery_startup_stale": _ends(_LINEAGE),
+    "recovery_startup_unsupported": _own("submit without recoverable on this simulator"),
+    "recovery_syntax_unsupported": _own("submit without recoverable, or correct the card"),
+    "request_gate_busy": _own("send the request again once the other submission ends"),
+    "result_file_not_found": _hint("ResultFileNotFoundError"),
+    "result_unreadable": _hint("ResultError"),
+    "results_belong_to_sheet": _ends(_PROVENANCE),
+    "results_missing": _ends("The case's results are gone, so nothing is left to place."),
+    "results_not_beside_sheet": _ends(_PROVENANCE),
+    "results_not_placed": _own("place the results beside the sheet with place_beside_sheet"),
+    "results_placed_beside_sheet": _ends(_PROVENANCE),
+    "resume_not_authorized": _own("resume with the job's control token"),
+    "review_against_plot": _ends(_DESCRIPTION),
+    "revision_conflict": _own("read the file again and pass its expected_sha256"),
+    "run_not_finished": _own("wait for the run to finish"),
+    "run_not_found": _own("name run 0 of an imported source"),
+    "run_progress": _ends("Says how far a running case has got."),
+    "samples_not_compared": _ends(_COVERAGE),
+    "saves_not_stored": _own("save the signals at the top level of the deck"),
+    "search_error": _own("correct the search the message names"),
+    "selector_conflict": _own("pass one of job_id and request_id"),
+    "semantic_profile_required": _own("pass semantic_profile"),
+    "server_restarted": _own("resume the job, or keep its process running"),
+    "several_cases_per_sheet": _own("name one case with case_id"),
+    "sheet_changed": _own("run the sheet again and place that run"),
+    "sheet_locked": _own("close the sheet in LTspice, then place again"),
+    "sheet_missing": _ends("The sheet is gone, so nothing is placed beside it."),
+    "sheet_not_open": _own("pass one of the listed processes as pid"),
+    "signals_chosen": _ends(_PROVENANCE),
+    "signals_not_found": _own("name signals the results hold"),
+    "simulation_failed": _hint("SimulationError"),
+    "simulator_build_not_recorded": _ends(_NOT_RECORDED),
+    "simulator_docs_unavailable": _own("install an LTspice build that ships its reference"),
+    "simulator_draws_unsupported": _own("run on ngspice, or drop simulator_draws"),
+    "simulator_not_in_session": _ends(_COVERAGE),
+    "simulator_not_recorded": _ends(_NOT_RECORDED),
+    "solve_failure": _ends(_RELAY),
+    "source_drift": _own("reload the source, then analyze again"),
+    "source_modified_after_staging": _ends(_PROVENANCE),
+    "source_not_found": _own("pass the path of an existing circuit"),
+    "source_unavailable": _ends(_SERVER_FAULT),
+    "source_unavailable_after_staging": _ends(_PROVENANCE),
+    "sources_not_rechecked": _ends(_COVERAGE),
+    "sparse_sweep": _own("sweep with more points per decade"),
+    "staging_collision": _own("give the two sources distinct file names"),
+    "startup_policy": _ends(_LINEAGE),
+    "step_not_found": _own("name a step the results hold"),
+    "step_value_unavailable": _ends(_COVERAGE),
+    "steps_not_as_recorded": _ends(_COVERAGE),
+    "steps_read_for_group_by": _ends(_COVERAGE),
+    "stored_answer_not_kept": _ends(_COVERAGE),
+    "subcircuit_nodes_not_saved": _own("save the subcircuit nodes the read needs"),
+    "submission_committed": _ends(
+        "The submission is recorded; the message names what failed after it."
+    ),
+    "submission_failed": _own("correct the submission the message names"),
+    "symbol_not_found": _own("name a symbol the library holds"),
+    "symbol_unresolved": _own("put the symbol file where the sheet's search reaches it"),
+    "time_steps_coverage": _ends(_COVERAGE),
+    "too_large": _own("read fewer signals or a narrower window"),
+    "too_large_to_decode": _own("read fewer signals or a narrower window"),
+    "trace_unit_unknown": _ends(_COVERAGE),
+    "transport_delay": _ends(_DESCRIPTION),
+    "unknown_document": _own("name one of the listed documents"),
+    "unknown_heading": _own("name one of the listed headings, or none"),
+    "unknown_section": _own("name one of the listed sections, or none"),
+    "unmet_request": _ends(_COVERAGE),
+    "unpersisted_runs_recovered": _ends(
+        "Says the server recorded runs that ended before they were recorded."
+    ),
+    "unsupported_file": _own("pass a circuit file of a kind the tool takes"),
+    "unsupported_model": _own("set the parameter on a model that takes it"),
+    "unsupported_variant": _own("name one of the listed kinds"),
+    "unwrap_warning": _own("sweep with more points per decade"),
+    "value_read_otherwise": _ends(_PROVENANCE),
+    "view_too_large": _own("narrow the view with prefix"),
+    "widget_unavailable": _own("plot fewer signals or steps"),
+    "window_chosen": _ends(_PROVENANCE),
+    "window_empty": _own("give a window that holds samples"),
+    "window_empty_steps": _ends(_COVERAGE),
+    "window_not_chosen": _own("choose a window's copy with open_window"),
+    "window_not_discarded": _own("read the sheet again, then discard"),
+    "window_not_saved": _own("save the sheet in LTspice, then edit again"),
+    "window_refused": _own("give a window inside the results' axis"),
+    "windows_native_storage_unavailable": _own("configure a Windows-side folder for LTspice runs"),
+    "worker_crashed": _ends(_SERVER_FAULT),
+}
+
+#: The lint rules (``lint_rules.RULES_BY_ID``). ``verify_circuit`` spells a
+#: rule with ``_`` (``lint_rules.finding_rule_id``); :func:`way_on` reads it.
+_LINT_RULES: Final[Mapping[str, tuple[Way, str]]] = {
+    "analysis-count-ltspice": _own("give the deck one analysis LTspice runs"),
+    "bsource-value-prefix": _own("write the B source's value as V= or I="),
+    "byte-85-ltspice": _own("replace byte 0x85 in the line"),
+    "duplicate-param": _own("keep one copy of the parameter"),
+    "element-arity": _own("give the element its nodes"),
+    "include-not-read": _own("put the file beside the deck, or give its path"),
+    "include-relative": _own("give the include an absolute path"),
+    "lib-section-ltspice": _own("name a section the library declares"),
+    "lib-section-ngspice": _own('set [simulator] ngbehavior = "hsa"'),
+    "lib-sections-dropped-ngspice": _own("name a section of the library"),
+    "lib-without-section-ngspice": _own("name a section of the library"),
+    "meas-function-ltspice": _own("use a .meas function LTspice takes"),
+    "meas-name-ltspice": _own("rename the .meas to a name LTspice takes"),
+    "meas-ngspice-batch": _own("move the .meas into the top level of the deck"),
+    "meas-subckt-node-unsaved-ltspice": _own("save the subcircuit node the .meas reads"),
+    "meas-trig-degrees": _own("write the angle in the unit the .meas reads"),
+    "meas-unclosed-paren-ltspice": _own("close the parenthesis of the .meas"),
+    "model-missing": _own("define the model, or include its library"),
+    "node-control-byte-ltspice": _own("rename the node without a control byte"),
+    "node-non-ascii-ngspice": _own("rename the node in ASCII"),
+    "repeated-reference": _own("give each element its own reference"),
+    "save-meas-coverage": _own("save the signal the .meas reads"),
+    "save-meas-spelling-unestablished": _ends(_NOT_RECORDED),
+    "save-name-not-stored": _own("save a node the circuit has"),
+    "save-pattern-unrecorded": _ends(_NOT_RECORDED),
+    "step-ngspice": _own("sweep with variations instead of .step"),
+    "step-without-values-ltspice": _own("give the .step its values"),
+    "subckt-defined-twice": _own("keep one definition of the subcircuit"),
+    "subckt-defined-twice-unrecorded": _ends(_NOT_RECORDED),
+    "suffix-mega-milli": _own("write mega as Meg"),
+    "temp-as-param": _own("sweep temperature with .temp or a variation"),
+    "unreadable-card": _own("correct the card the message names"),
+    "value-expression-remnant": _own("correct the value expression"),
+    "value-keyword-ltspice": _own("write the value without the keyword"),
+    "value-suffix-mojibake": _own("write the micro suffix as u"),
+    "value-suffix-nonascii": _own("write the scale suffix in ASCII, or drop it"),
+}
+
+#: The sheet rules (``sheet_findings.RULES``).
+_SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
+    "a_device_open_pins": _ends(
+        "Says the device's open pins are written as node 0; the sheet is read as drawn."
+    ),
+    "attribute_text_overlap": _own("move the attribute text off the wire"),
+    "dangling_label": _own("connect the label to a wire or pin, or remove it"),
+    "dangling_wire_end": _own("end the wire on a pin, a label or another wire"),
+    "diagonal_wire": _own("redraw the wire as straight segments"),
+    "dropped_wire": _own("remove the wire between the instance's own pins"),
+    "duplicate_parameter": _own("keep one copy of the parameter"),
+    "duplicate_wire": _own("remove the duplicate wire"),
+    "floating_pin": _own("connect the pin, or mark it as left open"),
+    "joined_at_crossing": _own("move the label off the crossing"),
+    "label_island": _own("draw a wire between the labelled stubs"),
+    "label_over_component": _own("move the label out of the part's box"),
+    "net_with_two_names": _own("give the net one label name"),
+    "pin_inside_wire": _own("end the wire on the pin, or move the part"),
+    "shared_reference": _own("give each part its own reference"),
+    "sheet_text_overlap": _own("move one of the texts"),
+    "stacked_directive": _own("move one of the directives"),
+    "subcircuit_value_slot": _own("put the subcircuit name in the part's Value"),
+    "symbol_overlap": _own("move one of the parts"),
+    "text_in_symbol_body": _own("move the text out of the part's body"),
+    "unjoined_crossing": _own("join the wires with a junction, or reroute one"),
+    "unresolved_symbol": _own("put the symbol file where the sheet's search reaches it"),
+    "wire_through_symbol": _own("reroute the wire around the part"),
+}
+
+#: The causes a failed run is classified by (``log_parser.classify_failure_code``);
+#: ``execution_failed`` is in the frozen vocabulary.
+_RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
+    "convergence_failed": _own("add a .OPTIONS that eases convergence"),
+    "missing_include": _own("give the include an absolute path, or put it beside the circuit"),
+    "missing_model": _own("search the model with inspect, or include its library"),
+    "singular_matrix": _own("trace the floating node or short with inspect"),
+}
+
+#: The deck checks' rules (``circuit_checks.NETLIST_RULES``, and
+#: ``subcircuit_not_read``); the sheet rules of the same name are above.
+_CIRCUIT_CHECKS: Final[Mapping[str, tuple[Way, str]]] = {
+    "dangling_node": _own("wire the node to a second terminal"),
+    "floating_net": _own("add a resistive or voltage path from the node to ground"),
+    "subcircuit_not_read": _ends(
+        "Says which subcircuit bodies the check did not read; a run reads them."
+    ),
+    "undefined_reference": _own("correct the name, or label the net"),
+}
+
+#: ``verify_circuit``'s own rules; ``path_denied`` is in the frozen vocabulary.
+_VERIFY_RULES: Final[Mapping[str, tuple[Way, str]]] = {
+    "byte_order_mark": _own("save the sheet without a byte order mark"),
+    "directive_syntax": _own("correct the directive the message names"),
+    "value_suffix_micro_sign": _own("write the micro suffix as u"),
+}
+
+#: How each code a reply can carry goes on, by family: its way, and the
+#: pointer's code (``POINTER``), what to do (``OWN_MESSAGE``), the error class
+#: whose family hint says it (``ERROR_HINT``) or why nothing is left to do
+#: (``ENDS_NO_PATH``).
+WAY_ON: Final[Mapping[str, tuple[Way, str]]] = {
+    **_ERRORS,
+    **_LINT_RULES,
+    **_SHEET_RULES,
+    **_RUN_FAILURES,
+    **_CIRCUIT_CHECKS,
+    **_VERIFY_RULES,
+}
+
+#: The families of :data:`WAY_ON`, by name.
+FAMILIES: Final[Mapping[str, Mapping[str, tuple[Way, str]]]] = {
+    "errors": _ERRORS,
+    "lint rules": _LINT_RULES,
+    "sheet rules": _SHEET_RULES,
+    "run failures": _RUN_FAILURES,
+    "circuit checks": _CIRCUIT_CHECKS,
+    "verify_circuit rules": _VERIFY_RULES,
+}
+
+
+def way_on(code: str) -> tuple[Way, str] | None:
+    """How a reply carrying ``code`` goes on; None for a code the table lacks.
+    A lint rule spelled as ``verify_circuit`` writes it is its rule's entry."""
+    from ltspice_mcp.lib.lint_rules import lint_rule_of
+
+    found = WAY_ON.get(code)
+    if found is None and (rule := lint_rule_of(code)) is not None:
+        found = WAY_ON.get(rule)
+    return found

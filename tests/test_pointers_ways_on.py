@@ -1,0 +1,539 @@
+"""Every code a reply can carry names its way on from one table.
+
+``lib/pointers.WAY_ON`` classifies each code by how its reply goes on
+(``Way``). The table holds exactly the codes of the six families a reply
+carries, each read from its own source; the reply check
+(``tests/reply_check.py``) fails a reply that carries a code the table lacks,
+and holds every reply's ``OWN_MESSAGE`` codes to their text.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import ltspice_mcp
+from ltspice_mcp import errors
+from ltspice_mcp.lib import circuit_checks, lint_rules, sheet_findings
+from ltspice_mcp.lib.pointers import FAMILIES, POINTERS, WAY_ON, Way, way_on
+from tests.test_error_codes import FROZEN_ERROR_CODES, _codes_in_sources, _error_classes
+
+_PACKAGE = Path(ltspice_mcp.__file__).parent
+
+
+def _tree(module: str) -> ast.Module:
+    return ast.parse((_PACKAGE / module).read_text(encoding="utf-8"))
+
+
+def _run_failure_codes() -> set[str]:
+    """The causes ``log_parser.classify_failure_code`` returns."""
+    function = next(
+        node
+        for node in ast.walk(_tree("lib/log_parser.py"))
+        if isinstance(node, ast.FunctionDef) and node.name == "classify_failure_code"
+    )
+    return {
+        node.value.elts[0].value
+        for node in ast.walk(function)
+        if isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Tuple)
+        and isinstance(node.value.elts[0], ast.Constant)
+    }
+
+
+def _rule_ids_written(module: str) -> set[str]:
+    """Every rule id a module writes as a literal: ``rule_id="..."``, or a
+    ``rule_id, severity = "...", ...`` assignment."""
+    found: set[str] = set()
+    for node in ast.walk(_tree(module)):
+        if (
+            isinstance(node, ast.keyword)
+            and node.arg == "rule_id"
+            and isinstance(node.value, ast.Constant)
+        ):
+            found.add(node.value.value)
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Tuple)
+            and isinstance(node.targets[0].elts[0], ast.Name)
+            and node.targets[0].elts[0].id == "rule_id"
+            and isinstance(node.value, ast.Tuple)
+            and isinstance(node.value.elts[0], ast.Constant)
+        ):
+            found.add(node.value.elts[0].value)
+    return found
+
+
+def _sources() -> dict[str, set[str]]:
+    """Each family's codes, read from where they are written."""
+    return {
+        "errors": set(FROZEN_ERROR_CODES),
+        "lint rules": set(lint_rules.RULES_BY_ID),
+        "sheet rules": set(sheet_findings.RULES),
+        "run failures": _run_failure_codes(),
+        "circuit checks": set(circuit_checks.NETLIST_RULES)
+        | _rule_ids_written("lib/circuit_checks.py"),
+        "verify_circuit rules": _rule_ids_written("tools/verify.py"),
+    }
+
+
+def _canonical(code: str) -> str:
+    """The table's key for a code: itself, or the lint rule it spells."""
+    if code in WAY_ON:
+        return code
+    return lint_rules.lint_rule_of(code) or code
+
+
+#: Codes whose way on is something to do that their present text does not
+#: say in a form the reply check can verify (a call that validates, or an
+#: argument or reply field in backticks). Each waits for its remedy; the reply
+#: check holds every other ``OWN_MESSAGE`` code to its text. Only shrinks.
+WAITS_FOR_REMEDY: tuple[str, ...] = (
+    "ambiguous_target",
+    "analysis-count-ltspice",
+    "analysis_deadline",
+    "analysis_failed",
+    "artifact_too_large",
+    "asc_export_unavailable",
+    "attribute_text_overlap",
+    "batch_job_error",
+    "bsource-value-prefix",
+    "byte-85-ltspice",
+    "byte_order_mark",
+    "cancel_failed",
+    "cancel_not_authorized",
+    "card_unreadable",
+    "case_cap",
+    "case_cap_exceeded",
+    "case_id_required",
+    "case_not_found",
+    "case_not_produced",
+    "circuit_id_derived",
+    "circuits_empty",
+    "coarse_compressed_waveform",
+    "commit_failed",
+    "compressed_transient",
+    "convergence_failed",
+    "dangling_label",
+    "dangling_node",
+    "dangling_wire_end",
+    "data_file_missing",
+    "data_file_outside_allowed_paths",
+    "data_file_unestablished",
+    "data_file_unstaged",
+    "deadline",
+    "deck_sets_simulator_seed",
+    "device_op_points_absent",
+    "device_table_request_unknown",
+    "diagonal_wire",
+    "directive_syntax",
+    "dropped_wire",
+    "duplicate-param",
+    "duplicate_assignment_target",
+    "duplicate_circuit_id",
+    "duplicate_native_family",
+    "duplicate_parameter",
+    "duplicate_wire",
+    "element-arity",
+    "execution_failed",
+    "expected_sha256_required",
+    "extreme_value",
+    "failures_truncated",
+    "first_run_read",
+    "floating_net",
+    "floating_pin",
+    "hierarchy_write_conflict",
+    "idempotency_conflict",
+    "image_unavailable",
+    "include-not-read",
+    "include-relative",
+    "include_unstaged",
+    "instance_parameter_not_taken",
+    "instance_parameter_unestablished",
+    "invalid_arguments",
+    "invalid_assignment_value",
+    "invalid_at",
+    "invalid_circuit_id",
+    "invalid_instance_param_target",
+    "invalid_prefix",
+    "invalid_query",
+    "invalid_resume_request",
+    "job_deadline",
+    "joined_at_crossing",
+    "kill_unconfirmed",
+    "kill_unconfirmed_capacity",
+    "label_island",
+    "label_over_component",
+    "lib-section-ltspice",
+    "lib-section-ngspice",
+    "lib-sections-dropped-ngspice",
+    "lib-without-section-ngspice",
+    "lint_blocked",
+    "load_time_exhausted",
+    "mark_recipe_warning",
+    "meas-function-ltspice",
+    "meas-name-ltspice",
+    "meas-ngspice-batch",
+    "meas-subckt-node-unsaved-ltspice",
+    "meas-trig-degrees",
+    "meas-unclosed-paren-ltspice",
+    "meas_batch_abort",
+    "meas_parse_error",
+    "memory_limit",
+    "merged_corners",
+    "mismatch_geometry_unresolved",
+    "mismatch_inside_subcircuit_unmodelled",
+    "mismatch_target_missing",
+    "missing_circuit_id",
+    "missing_include",
+    "model-missing",
+    "model_missing",
+    "multiple_random_variations",
+    "multiple_stochastic_families",
+    "multiplier_rewrite_changed",
+    "multiplier_rewrite_stops",
+    "net_with_two_names",
+    "ngspice_lib_section",
+    "ngspice_mode_mismatch",
+    "no_chart",
+    "no_table",
+    "node-control-byte-ltspice",
+    "node-non-ascii-ngspice",
+    "not_found",
+    "op_failed",
+    "open_failed",
+    "open_window_differs",
+    "overlapping_assignment",
+    "overlapping_mismatch_rules",
+    "parse_error",
+    "path_denied",
+    "pdk_native_request",
+    "pin_inside_wire",
+    "plot_not_found",
+    "preexisting_mismatch",
+    "random_nominal_unavailable",
+    "raster_unavailable",
+    "read_error",
+    "recipe_failed",
+    "recovery_case_selection",
+    "recovery_control_unsupported",
+    "recovery_directive_unsupported",
+    "recovery_expression_unsupported",
+    "recovery_external_module",
+    "recovery_external_reader",
+    "recovery_live_dependency",
+    "recovery_ngbehavior_unsupported",
+    "recovery_owner_active",
+    "recovery_persistence_required",
+    "recovery_process_active",
+    "recovery_random_unsupported",
+    "recovery_seed_analysis_unsupported",
+    "recovery_seed_unsupported",
+    "recovery_simulator_unavailable",
+    "recovery_stale_parent",
+    "recovery_startup_unsupported",
+    "recovery_syntax_unsupported",
+    "repeated-reference",
+    "request_gate_busy",
+    "results_not_placed",
+    "resume_not_authorized",
+    "revision_conflict",
+    "run_not_found",
+    "save-meas-coverage",
+    "save-name-not-stored",
+    "saves_not_stored",
+    "search_error",
+    "selector_conflict",
+    "semantic_profile_required",
+    "server_restarted",
+    "shared_reference",
+    "sheet_changed",
+    "sheet_locked",
+    "sheet_not_open",
+    "sheet_text_overlap",
+    "signals_not_found",
+    "simulator_docs_unavailable",
+    "simulator_draws_unsupported",
+    "singular_matrix",
+    "source_drift",
+    "source_not_found",
+    "sparse_sweep",
+    "stacked_directive",
+    "staging_collision",
+    "step-ngspice",
+    "step-without-values-ltspice",
+    "step_not_found",
+    "subcircuit_nodes_not_saved",
+    "subcircuit_value_slot",
+    "subckt-defined-twice",
+    "submission_failed",
+    "suffix-mega-milli",
+    "symbol_overlap",
+    "symbol_unresolved",
+    "temp-as-param",
+    "text_in_symbol_body",
+    "too_large",
+    "too_large_to_decode",
+    "undefined_reference",
+    "unjoined_crossing",
+    "unknown_document",
+    "unknown_heading",
+    "unknown_section",
+    "unreadable-card",
+    "unresolved_symbol",
+    "unsupported_file",
+    "unsupported_model",
+    "unsupported_variant",
+    "unwrap_warning",
+    "value-expression-remnant",
+    "value-keyword-ltspice",
+    "value-suffix-mojibake",
+    "value-suffix-nonascii",
+    "value_suffix_micro_sign",
+    "widget_unavailable",
+    "window_empty",
+    "window_not_chosen",
+    "window_not_discarded",
+    "window_not_saved",
+    "window_refused",
+    "windows_native_storage_unavailable",
+    "wire_through_symbol",
+)
+
+#: Codes the table holds that no reply of the suite carried, in a run of the
+#: whole suite with neither ngspice nor LTspice installed: their entries are
+#: read from their source, not from a reply.
+NEVER_CARRIED: tuple[str, ...] = (
+    "analysis-count-ltspice",
+    "asymptotic_reading",
+    "batch_job_error",
+    "bsource-value-prefix",
+    "cancel_failed",
+    "cancelled",
+    "case_cap",
+    "case_cap_exceeded",
+    "circuits_empty",
+    "completeness_mismatch",
+    "copy_failed",
+    "dangling_request_index_replaced",
+    "data_file_outside_allowed_paths",
+    "data_file_unestablished",
+    "data_file_unstaged",
+    "deadline",
+    "deck_sets_simulator_seed",
+    "detached_owner",
+    "duplicate_assignment_target",
+    "duplicate_native_family",
+    "external_cancellation_requested",
+    "hierarchy_write_conflict",
+    "include-relative",
+    "invalid_assignment_value",
+    "invalid_instance_param_target",
+    "invalid_resume_request",
+    "job_deadline",
+    "kill_attempt_failed",
+    "kill_unconfirmed",
+    "kill_unconfirmed_capacity",
+    "late_simulator_exit",
+    "lf_integrator",
+    "lib-section-ltspice",
+    "lib-section-ngspice",
+    "lib-sections-dropped-ngspice",
+    "lib-without-section-ngspice",
+    "library_error",
+    "library_file_read",
+    "live_data_file",
+    "load_time_exhausted",
+    "meas-function-ltspice",
+    "meas-name-ltspice",
+    "meas-ngspice-batch",
+    "meas-subckt-node-unsaved-ltspice",
+    "meas-unclosed-paren-ltspice",
+    "memory_limit",
+    "merged_corners",
+    "mismatch_target_missing",
+    "missing_circuit_id",
+    "missing_completion",
+    "missing_include",
+    "model-missing",
+    "model_missing",
+    "multiple_stochastic_families",
+    "multiplier_rewrite_changed",
+    "multiplier_rewrite_stops",
+    "native_log_output",
+    "ngspice_mode_mismatch",
+    "node-non-ascii-ngspice",
+    "non_minimum_phase",
+    "not_recoverable",
+    "open_failed",
+    "order_disagreement",
+    "overlapping_assignment",
+    "overlapping_mismatch_rules",
+    "owner_liveness_unknown",
+    "ownership_failed",
+    "parse_error",
+    "parser_cleanup_failed",
+    "partial_raw",
+    "plot_not_found",
+    "preexisting_mismatch",
+    "random_nominal_unavailable",
+    "raster_unavailable",
+    "rational_fit",
+    "raw_holds_no_point",
+    "raw_not_produced",
+    "recovery_artifact_invalid",
+    "recovery_artifact_missing",
+    "recovery_attempt_invalid",
+    "recovery_case_selection",
+    "recovery_closure_incomplete",
+    "recovery_control_unsupported",
+    "recovery_directive_unsupported",
+    "recovery_execution_changed",
+    "recovery_execution_invalid",
+    "recovery_execution_unknown",
+    "recovery_expression_unsupported",
+    "recovery_external_module",
+    "recovery_input_drift",
+    "recovery_input_unavailable",
+    "recovery_journal_invalid",
+    "recovery_journal_missing",
+    "recovery_journal_write_failed",
+    "recovery_launch_cancelled",
+    "recovery_live_dependency",
+    "recovery_native_preparation",
+    "recovery_native_unprepared",
+    "recovery_ngbehavior_unsupported",
+    "recovery_output_drift",
+    "recovery_owner_active",
+    "recovery_owner_unknown",
+    "recovery_path_escape",
+    "recovery_persistence_failed",
+    "recovery_persistence_required",
+    "recovery_process_active",
+    "recovery_random_unsupported",
+    "recovery_record_invalid",
+    "recovery_record_missing",
+    "recovery_refused",
+    "recovery_retained",
+    "recovery_seed_analysis_unsupported",
+    "recovery_seed_unsupported",
+    "recovery_stale_parent",
+    "recovery_startup_drift",
+    "recovery_startup_io",
+    "recovery_startup_stale",
+    "recovery_syntax_unsupported",
+    "repeated-reference",
+    "review_against_plot",
+    "run_not_found",
+    "save-meas-spelling-unestablished",
+    "save-pattern-unrecorded",
+    "search_error",
+    "semantic_profile_required",
+    "sheet_locked",
+    "signals_chosen",
+    "signals_not_found",
+    "simulation_failed",
+    "simulator_build_not_recorded",
+    "simulator_not_in_session",
+    "simulator_not_recorded",
+    "staging_collision",
+    "startup_policy",
+    "step-without-values-ltspice",
+    "step_not_found",
+    "stored_answer_not_kept",
+    "subckt-defined-twice",
+    "symbol_unresolved",
+    "too_large",
+    "too_large_to_decode",
+    "transport_delay",
+    "unjoined_crossing",
+    "unwrap_warning",
+    "value-expression-remnant",
+    "value-keyword-ltspice",
+    "window_chosen",
+    "window_empty",
+    "window_empty_steps",
+    "window_refused",
+    "worker_crashed",
+)
+
+
+def test_the_table_holds_every_code_of_its_sources_and_nothing_else():
+    sources = _sources()
+    every = {_canonical(code) for codes in sources.values() for code in codes}
+    assert set(WAY_ON) == every
+    for family, codes in sources.items():
+        for code in codes:
+            assert way_on(code) is not None, (family, code)
+
+
+def test_each_family_holds_only_codes_of_its_source():
+    sources = _sources()
+    for family, table in FAMILIES.items():
+        canonical = {_canonical(code) for code in sources[family]}
+        assert set(table) <= canonical, (family, set(table) - canonical)
+    assert sum(len(table) for table in FAMILIES.values()) == len(WAY_ON)
+
+
+def test_a_lint_rule_spelled_as_verify_circuit_writes_it_is_its_rules_entry():
+    for rule_id in lint_rules.RULES_BY_ID:
+        spelled = lint_rules.finding_rule_id(rule_id)
+        assert lint_rules.lint_rule_of(spelled) == rule_id
+        if spelled not in WAY_ON:
+            assert way_on(spelled) == WAY_ON[rule_id]
+    assert lint_rules.lint_rule_of("dangling_node") is None
+
+
+def test_a_code_of_its_own_is_not_read_as_the_lint_rule_it_spells():
+    """``model_missing`` is a variation's error code and also how
+    ``verify_circuit`` would spell lint rule ``model-missing``; the table's
+    own entry answers it."""
+    assert lint_rules.lint_rule_of("model_missing") == "model-missing"
+    assert way_on("model_missing") == WAY_ON["model_missing"]
+    assert WAY_ON["model_missing"] != WAY_ON["model-missing"]
+
+
+def test_every_code_the_package_emits_is_classified():
+    unclassified = {code for code in _codes_in_sources() if way_on(code) is None}
+    assert unclassified == set()
+
+
+def test_a_new_code_in_a_module_is_named_as_unclassified():
+    """A module that writes a code the table lacks is named by the scan."""
+    scratch = 'def emit():\n    return {"code": "scratch_condition", "detail": "x"}\n'
+    found = _codes_in_sources(extra={"scratch_module.py": scratch})
+    assert found["scratch_condition"] == {"scratch_module.py"}
+    unclassified = {code for code in found if way_on(code) is None}
+    assert unclassified == {"scratch_condition"}
+
+
+def test_each_entry_says_its_way():
+    for code, (way, said) in WAY_ON.items():
+        assert said.strip(), code
+        if way is Way.POINTER:
+            assert said in POINTERS, code
+        if way is Way.ENDS_NO_PATH:
+            assert said.endswith("."), (code, "a reason is a sentence")
+
+
+def test_an_error_hint_entry_is_its_classes_family_hint():
+    classes = {cls.__name__: cls for cls in _error_classes()}
+    for code, (way, name) in WAY_ON.items():
+        if way is not Way.ERROR_HINT:
+            continue
+        cls = classes[name]
+        assert cls.code == code, (code, name)
+        assert errors.hint_for_type(cls), (code, name)
+
+
+def test_the_rules_that_wait_for_their_remedy():
+    assert len(WAITS_FOR_REMEDY) == 209
+    assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
+    for code in WAITS_FOR_REMEDY:
+        assert WAY_ON[code][0] is Way.OWN_MESSAGE, code
+
+
+def test_the_codes_no_reply_of_the_suite_carries():
+    assert len(NEVER_CARRIED) == 151
+    assert list(NEVER_CARRIED) == sorted(set(NEVER_CARRIED))
+    assert set(NEVER_CARRIED) <= set(WAY_ON)

@@ -260,7 +260,7 @@ def test_the_python_api_gets_an_attached_analysis_with_every_failure(
                     "results": {},
                     "observations": [],
                     "failures": [
-                        {"code": "x", "stage": "s", "where": f"run-{index}", "message": "same"}
+                        {"code": "recipe_failed", "stage": "s", "where": f"run-{index}", "message": "same"}
                         for index in range(3)
                     ],
                 },

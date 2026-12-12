@@ -10,8 +10,7 @@ import collections
 import contextlib
 import copy
 import functools
-import json
-import os
+import re
 import sys
 import typing
 from collections.abc import Callable, Iterator
@@ -23,7 +22,7 @@ import pytest
 
 from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
-from tests.call_check import calls_refused
+from tests.call_check import calls_named, calls_refused
 
 # ---------------------------------------------------------------------------
 # Output-schema conformance hook
@@ -530,61 +529,112 @@ def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tup
             )
 
 
-def carried_codes(
-    value: typing.Any, path: tuple = (), hint: str | None = None
-) -> Iterator[tuple[tuple, str, list[str]]]:
-    """Every code a reply carries, with its path and the texts that carry it.
+def carried_codes(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, str, list[str]]]:
+    """Every code a reply carries, with its path and its record's own texts.
 
     A code is carried by an error (``error.code``, or ``code`` beside a raised
     failure's ``error`` text), by an item of ``failures`` or ``observations``,
     and by a finding (its ``rule_id``, or a sheet finding's ``kind``). Its
-    texts are the strings of the record that holds it and the ``hint`` of the
-    nearest reply around it.
+    texts are the strings of the record that holds it; a raised failure's
+    ``hint`` is its error family's (``errors.error_hint``), so it is not one.
     """
     if isinstance(value, list):
         for index, item in enumerate(value):
-            yield from carried_codes(item, (*path, index), hint)
+            yield from carried_codes(item, (*path, index))
         return
     if not isinstance(value, dict):
         return
-    if isinstance(value.get("hint"), str):
-        hint = value["hint"]
-    extra = [hint] if hint else []
     if isinstance(value.get("error"), str) and isinstance(value.get("code"), str):
-        texts = [text for _, text in _strings(value)]
-        yield path, value["code"], texts
+        yield path, value["code"], [value["error"]]
         return
     error = value.get("error")
     if isinstance(error, dict) and isinstance(error.get("code"), str):
-        yield (*path, "error"), error["code"], [t for _, t in _strings(error)] + extra
+        yield (*path, "error"), error["code"], [text for _, text in _strings(error)]
     for key in ("failures", "observations"):
         items = value.get(key)
         if isinstance(items, list):
             for index, item in enumerate(items):
                 if isinstance(item, dict) and isinstance(item.get("code"), str):
-                    texts = [t for _, t in _strings(item)] + extra
+                    texts = [text for _, text in _strings(item)]
                     yield (*path, key, index), item["code"], texts
     if _is_check_finding(value):
-        yield path, value["rule_id"], [t for _, t in _strings(value)] + extra
+        yield path, value["rule_id"], [text for _, text in _strings(value)]
         return
     if _is_sheet_finding(value):
-        yield path, value["kind"], [t for _, t in _strings(value)] + extra
+        yield path, value["kind"], [text for _, text in _strings(value)]
         return
     for key, item in value.items():
-        if key in ("failures", "observations", "error"):
+        if key not in ("failures", "observations", "error"):
+            yield from carried_codes(item, (*path, key))
+
+
+#: Codes tests write into a stored record to weigh a reply or to count its
+#: notes; no source of the package writes them.
+_STAND_IN_CODE = re.compile(r"note_\d+|text-\d{6}-padding-to-weigh-something")
+
+_TICKED = re.compile(r"`([^`]+)`")
+
+
+@functools.cache
+def _argument_and_field_names() -> frozenset[str]:
+    """Every argument a tool takes and every field a reply holds, by name."""
+    from ltspice_mcp.tools import get_tools
+
+    names: set[str] = set()
+
+    def walk(schema: typing.Any) -> None:
+        if isinstance(schema, dict):
+            for key, value in schema.items():
+                if key == "properties" and isinstance(value, dict):
+                    names.update(value)
+                walk(value)
+        elif isinstance(schema, list):
+            for item in schema:
+                walk(item)
+
+    for registered in get_tools()[1].values():
+        walk(registered.definition.input_schema)
+        walk(registered.definition.output_schema)
+    return frozenset(names)
+
+
+def names_a_way(texts: typing.Iterable[str]) -> bool:
+    """Whether a text writes a call its tool takes, or names an argument or a
+    reply field in backticks."""
+    names = _argument_and_field_names()
+    for text in texts:
+        if calls_named(text) and not calls_refused(text):
+            return True
+        for ticked in _TICKED.findall(text):
+            if any(part in names for part in re.split(r"[.\[\]=\s]+", ticked) if part):
+                return True
+    return False
+
+
+def _hold_codes_to_their_way_on(tool: str | None, reply: typing.Any) -> None:
+    """Every code a reply carries is in ``pointers.WAY_ON``, and a code whose
+    own text names its way does: ``tests/test_pointers_ways_on.py`` lists
+    those that wait for their remedy."""
+    from ltspice_mcp.lib.lint_rules import lint_rule_of
+    from ltspice_mcp.lib.pointers import WAY_ON, Way, way_on
+    from tests.test_pointers_ways_on import WAITS_FOR_REMEDY
+
+    for path, code, texts in carried_codes(reply):
+        if _STAND_IN_CODE.fullmatch(code):
             continue
-        yield from carried_codes(item, (*path, key), hint)
-
-
-_CARRIED_DUMP = os.environ.get("LTSPICE_MCP_DUMP_CARRIED_CODES")
-
-
-def _dump_carried(tool: str | None, reply: typing.Any) -> None:
-    if not _CARRIED_DUMP:
-        return
-    with open(f"{_CARRIED_DUMP}.{os.getpid()}", "a", encoding="utf-8") as out:
-        for path, code, texts in carried_codes(reply):
-            out.write(json.dumps({"tool": tool, "code": code, "path": _dotted(path), "texts": texts}) + "\n")
+        found = way_on(code)
+        if found is None:
+            _violation(
+                f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, which "
+                "pointers.WAY_ON does not classify."
+            )
+        key = code if code in WAY_ON else lint_rule_of(code)
+        if found[0] is Way.OWN_MESSAGE and key not in WAITS_FOR_REMEDY and not names_a_way(texts):
+            _violation(
+                f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, whose "
+                "text should name its way on (a call, or an argument or field in "
+                "backticks), and does not."
+            )
 
 
 def check_reply(
@@ -600,12 +650,12 @@ def check_reply(
     the stack), and ``contract`` the output schema it is held to, as
     ``(name, validator)``.
     """
-    _dump_carried(tool, reply)
     _hold_to_reply_rule(tool, reply)
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)
     _hold_pages_to_their_tools(reply)
     hold_calls_to_their_tools(tool, _strings(reply))
+    _hold_codes_to_their_way_on(tool, reply)
     _hold_to_contract(contract, reply)
 
 

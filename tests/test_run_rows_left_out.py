@@ -259,7 +259,7 @@ async def test_a_routing_failure_receipt_is_presented_like_every_receipt(
 ):
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise experiments_module.DeckStagingError(
-            "artifact_route_unavailable", "No Windows-native temp directory is available."
+            "windows_native_storage_unavailable", "No Windows-native temp directory is available."
         )
 
     monkeypatch.setattr(experiments_module, "resolve_experiment_paths", refuse)
@@ -288,7 +288,7 @@ async def test_a_routing_failure_leaves_the_failed_runs_to_its_failures(
 ):
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise experiments_module.DeckStagingError(
-            "artifact_route_unavailable", "No Windows-native temp directory is available."
+            "windows_native_storage_unavailable", "No Windows-native temp directory is available."
         )
 
     monkeypatch.setattr(experiments_module, "resolve_experiment_paths", refuse)

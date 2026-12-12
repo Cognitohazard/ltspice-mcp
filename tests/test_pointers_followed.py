@@ -487,3 +487,40 @@ async def test_a_pointers_call_followed_on_its_case_does_not_fail(
     code: str, state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     await _FOLLOWED[code](state_with_sim, work_dir, monkeypatch)
+
+
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
+async def test_an_ngspice_run_that_printed_no_measurement_gets_its_lint_finding_and_no_route(
+    work_dir: Path,
+):
+    """ngspice in batch mode skips a ``.meas`` and prints no measurement: the
+    run's receipt carries the ``meas-ngspice-batch`` finding with the subject and
+    evidence the linter writes for the deck, and its hint names no measurements route."""
+    from ltspice_mcp.lib.lint_rules import lint_deck
+    from ltspice_mcp.lib.simulator import detect_simulators
+    from tests.conftest import terminal_experiment
+
+    deck = "V1 in 0 1\n.meas tran peak MAX V(in)\n.tran 1u 1m\n.end\n"
+    (work_dir / "deck.cir").write_text(deck, encoding="utf-8")
+    config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
+    state = SessionState.create(config, detect_simulators(config))
+    receipt = await terminal_experiment(
+        state,
+        {
+            "request_id": "meas-ngspice-batch",
+            "circuits": [{"path": "deck.cir", "id": "dut"}],
+            "execution": {"wait_s": 90, "simulator": "ngspice"},
+        },
+    )
+
+    (expected,) = lint_deck(deck, work_dir / "deck.cir", "ngspice", "NGspiceSimulator")
+    carried = [
+        finding
+        for entry in receipt.get("lint", [])
+        for finding in entry["findings"]
+        if finding["rule_id"] == "meas-ngspice-batch"
+    ]
+    assert [(finding["subject"], finding["evidence"]) for finding in carried] == [
+        (expected["subject"], expected["evidence"])
+    ]
+    assert '"metric": "measurements"' not in receipt.get("hint", "")
