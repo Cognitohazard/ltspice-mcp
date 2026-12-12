@@ -398,7 +398,9 @@ def register_page_reader(
     admits functions run off the loop."""
     if tool in _PAGE_READERS:
         raise RuntimeError(f"a page reader for {tool!r} is already registered")
-    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources, series, admits)
+    _PAGE_READERS[tool] = _PageReader(
+        schema, gone, again, annotate, caps, sources, series, admits
+    )
 
 
 def register_record_reader(kind: str, *, tool: str, page: RecordReader) -> None:
@@ -2184,11 +2186,12 @@ async def notice_circuit(request: BaseModel, state: SessionState) -> None:
 
     Both entries of a call pass here after validating its arguments: the
     registry wrapper of a tool call (``ToolRegistry.tool``) and the Python
-    API's automatic mode (``api._methods._through_auto_door``). A call that
-    passes both, the API's ``run_experiments``, does no work twice: the job
-    load is claimed once per session (``JobRegistry._claim_circuit_load``) and
-    the recent-index write once per circuit
-    (``SessionState.note_recent_circuit``).
+    API's automatic mode (``api._methods._through_auto_door``). A circuit
+    named through both in one session is read and indexed once: the job load
+    is claimed once per session (``JobRegistry._claim_circuit_load``) and the
+    recent-index write once per circuit (``SessionState.note_recent_circuit``).
+    ``run_experiments`` names its circuits only inside ``circuits[]``, so
+    neither entry notices them; its handler records them itself.
 
     The circuit's persisted jobs are loaded, so a job the handler is about to
     read is present; the store read is offloaded and awaited. The

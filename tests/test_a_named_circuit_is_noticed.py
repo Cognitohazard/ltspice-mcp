@@ -103,16 +103,16 @@ async def test_a_circuit_named_by_a_call_that_does_not_run_it_is_listed(
     """A circuit only verified is in the recent index and the job list. One
     named only inside an argument (an inspect query's ``path``) is in neither:
     only a top-level ``path`` or ``netlist`` names the call's circuit."""
-    door = entry(state_no_sim)
+    caller = entry(state_no_sim)
     never = _deck(work_dir / "never.cir")
     nested = _deck(work_dir / "nested.cir")
 
-    await door.call("verify_circuit", path=str(never))
-    await door.call("inspect", queries=[{"kind": "components", "path": str(nested)}])
-    await door.settled()
+    await caller.call("verify_circuit", path=str(never))
+    await caller.call("inspect", queries=[{"kind": "components", "path": str(nested)}])
+    await caller.settled()
 
     assert _indexed() == [str(never.resolve())]
-    listed = _listed(await door.call("jobs", action="list"))
+    listed = _listed(await caller.call("jobs", action="list"))
     assert listed == [str(never.resolve())]
 
 
@@ -129,11 +129,11 @@ async def test_a_circuit_named_after_a_restart_loads_its_stored_jobs(
     stored job of the circuit a call names."""
     circuit = _deck(work_dir / "rc.cir")
     persist_experiment_record(work_dir, circuit, "exp_before_restart")
-    door = entry(state_no_sim)
+    caller = entry(state_no_sim)
     assert "exp_before_restart" not in state_no_sim.all_jobs
 
-    await door.call("verify_circuit", path=str(circuit))
-    await door.settled()
+    await caller.call("verify_circuit", path=str(circuit))
+    await caller.settled()
 
     assert "exp_before_restart" in state_no_sim.all_jobs
     assert "exp_before_restart" in await asyncio.to_thread(_results_resource_ids, state_no_sim)
@@ -161,15 +161,16 @@ async def test_a_tool_call_refused_for_its_arguments_no_longer_notices_its_circu
     assert _indexed() == []
 
 
-async def test_a_circuit_named_through_both_entries_of_one_api_call_is_noticed_once(
+async def test_a_circuit_named_through_the_tool_call_and_the_python_api_is_read_and_indexed_once(
     state_with_sim: SessionState,
     work_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """A raw page passes the tool call's entry, an automatic call the Python
-    API's, and ``run_experiments`` passes both. One session reads a circuit's
-    stored jobs once and writes it to the recent index once, however many of
-    them name it."""
+    """A raw page passes the tool call's entry and an automatic call the
+    Python API's. One session reads a circuit's stored jobs once and writes it
+    to the recent index once, however many calls name it. ``run_experiments``
+    names its circuit only inside ``circuits[]``, which neither entry reads;
+    it adds no read and no second write."""
     circuit = _deck(work_dir / "once.cir")
     persist_experiment_record(work_dir, circuit, "exp_stored")
     reads: list[Path] = []

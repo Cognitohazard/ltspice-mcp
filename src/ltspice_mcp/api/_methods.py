@@ -1054,9 +1054,7 @@ class ApiMethodsMixin(ABC):
             raise ApiValidationError("detach must be a bool")
         if detach:
             if arguments.get("action") != "resume":
-                raise ApiValidationError(
-                    "Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True."
-                )
+                raise ApiValidationError("Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True.")
             if raw_page:
                 raise ApiValidationError("detach=True cannot be combined with raw_page=True.")
             if not self._state.config.persist_jobs:
