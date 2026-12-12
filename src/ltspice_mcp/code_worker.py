@@ -237,7 +237,9 @@ def _forget_bytecode(module: ModuleType) -> None:
     and its size, so a file changed within the second it was cached, to the
     same size, would import as its old code."""
     cached = getattr(module, "__cached__", None)
-    if isinstance(cached, str):
+    file = getattr(module, "__file__", None)
+    # A module shipped as bytecode alone is cached as its own file: never removed.
+    if isinstance(cached, str) and isinstance(file, str) and file.endswith(".py"):
         # Never written, or already gone: nothing to remove.
         with contextlib.suppress(OSError):
             os.remove(cached)

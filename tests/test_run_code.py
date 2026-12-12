@@ -477,6 +477,28 @@ class TestModulesReread:
         assert reply["result"] == "2", reply
         assert reply["modules_reread"] == [module]
 
+    async def test_a_module_shipped_as_bytecode_alone_is_read_again_not_removed(
+        self, state: SessionState, tmp_path: Path
+    ):
+        import py_compile
+
+        source = tmp_path / "pyc_only_src.py"
+        compiled = tmp_path / "pyc_only_lib.pyc"
+        _write_module(source, "VALUE = 1\n")
+        py_compile.compile(str(source), cfile=str(compiled), doraise=True)
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import pyc_only_lib\npyc_only_lib.VALUE",
+        )
+        assert first["result"] == "1", first
+        _write_module(source, "VALUE = 22\n")
+        py_compile.compile(str(source), cfile=str(compiled), doraise=True)
+        reply = await run(state, "pyc_only_lib.VALUE")
+        assert reply["result"] == "22", reply
+        assert reply["modules_reread"] == ["pyc_only_lib"]
+        assert compiled.exists()
+
     async def test_a_changed_module_no_name_holds_is_not_said_to_be_read_again_if_it_fails(
         self, state: SessionState, tmp_path: Path
     ):
