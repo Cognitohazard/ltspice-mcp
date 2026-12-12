@@ -65,6 +65,7 @@ from ltspice_mcp.lib.log_types import (
     run_measurement_facts,
 )
 from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.points import RowIdentity, point_identity
 from ltspice_mcp.lib.presenter import (
     Annotate,
@@ -1286,7 +1287,7 @@ def _measurements_failed_everywhere(
     set of runs whose decks request the same names. A run whose log's
     measurements were not read (``services.measurements_unread``) is not
     counted; ``_relay_solve_failures`` already says a log was not read."""
-    groups: dict[tuple[str, ...] | None, tuple[list[list[str]], set[str]]] = {}
+    groups: dict[tuple[str, ...] | None, tuple[list[list[str]], set[str], list[bool]]] = {}
     for run in runs:
         logs = captured_logs.get(run.manifest_id)
         if logs is None or services.source_measurements_unread(run.source, logs) is not None:
@@ -1299,13 +1300,16 @@ def _measurements_failed_everywhere(
         )
         key = tuple(requested["meas"]) if requested is not None else None
         facts = run_measurement_facts(section["value"] or {}, key)
-        read, circuits = groups.setdefault(key, ([], set()))
+        read, circuits, printed = groups.setdefault(key, ([], set(), []))
         read.append(given_no_value(facts))
+        printed.append(facts["printed"])
         circuits.add(str((run.source.identity or {}).get("circuit") or run.label))
     observations: list[Observation] = []
-    for key, (read, circuits) in groups.items():
+    for key, (read, circuits, printed) in groups.items():
         circuit = ", ".join(sorted(circuits)) if len(groups) > 1 else None
-        found = measurements_failed_in_every_run(read, key, circuit=circuit)
+        found = measurements_failed_in_every_run(
+            read, key, printed=any(printed), circuit=circuit
+        )
         if found is not None:
             observations.append(Observation.of(found))
     return observations
@@ -4837,7 +4841,7 @@ def _first_step_read(
     detail = (
         f"The request named no step, so each recipe that read a waveform read only "
         f"step 0 of a stepped run (steps per source: {named}); measurements read "
-        "every step. Name one with step, or set all_steps, to read the others."
+        "every step. " + say("first_step_read_route")
     )
     if grouped:
         detail += (
@@ -5157,6 +5161,7 @@ async def handle_analyze_results(
         apart=apart,
         series=SERIES,
         stamps=stamps,
+        delivery="analysis",
     )
     return format_response(reply)
 

@@ -380,20 +380,24 @@ def _classifier_returns(tree: ast.AST) -> set[ast.Return]:
     return out
 
 
-def _codes_in_sources() -> dict[str, set[str]]:
+def _codes_in_sources(extra: Mapping[str, str] | None = None) -> dict[str, set[str]]:
     """Read the emitted codes out of the whole package rather than listing them.
 
     Every module, not a hand-kept list of directories: a code's membership in
     the frozen vocabulary has to follow where it is EMITTED, not which file it
     happened to be typed in. Scanning only ``tools/`` let seven client-visible
     codes land in ``api/`` and ``lib/`` with no gate at all.
+
+    ``extra`` adds modules by name and source text, read as if they were in
+    the package.
     """
     found: dict[str, set[str]] = {}
     package_dir = Path(ltspice_mcp.__file__).parent
     trees = {
-        path: ast.parse(path.read_text(encoding="utf-8"))
+        str(path.relative_to(package_dir)): ast.parse(path.read_text(encoding="utf-8"))
         for path in sorted(package_dir.rglob("*.py"))
     }
+    trees.update({name: ast.parse(text) for name, text in (extra or {}).items()})
     constants = _string_constants(list(trees.values()))
     for path, tree in trees.items():
         classifier_returns = _classifier_returns(tree)
@@ -429,7 +433,7 @@ def _codes_in_sources() -> dict[str, set[str]]:
             ):
                 values |= _string_literals(node.value.elts[0], constants)
             for value in values:
-                found.setdefault(value, set()).add(str(path.relative_to(package_dir)))
+                found.setdefault(value, set()).add(path)
     return found
 
 

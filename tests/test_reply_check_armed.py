@@ -40,7 +40,9 @@ async def test_a_broken_reply_the_server_caught_is_kept_for_the_test(
     # jobs' status branch relays a job's recorded failures verbatim, and the
     # schema types each failure's message as a string.
     job = make_experiment_job(state_no_sim, job_id="caught_specimen", status="completed")
-    job.failures = [{"case_id": "case-0000", "code": "run_failed", "message": cast("str", [1])}]
+    job.failures = [
+        {"case_id": "case-0000", "code": "execution_failed", "message": cast("str", [1])}
+    ]
 
     result = await dispatch(state_no_sim, "jobs", {"action": "status", "job_id": job.job_id})
 
@@ -134,6 +136,54 @@ def test_a_refused_call_is_named_by_where_the_reply_holds_it():
         check_reply("jobs", reply)
 
 
+def test_a_code_the_table_lacks_is_refused_wherever_a_reply_carries_it():
+    """An error, a failure, an observation and a finding each carry a code;
+    one the table of ways on does not classify is refused, by its path."""
+    with refused_reply(r"error carries code 'no_such_code'"):
+        check_reply(None, {"error": {"code": "no_such_code", "message": "m"}})
+    with refused_reply(r"failures\.0 carries code 'no_such_code'"):
+        check_reply(None, {"failures": [{"code": "no_such_code", "message": "m"}]})
+    with refused_reply(r"analysis\.observations\.0 carries code 'no_such_code'"):
+        check_reply(
+            None, {"analysis": {"observations": [{"code": "no_such_code", "detail": "d"}]}}
+        )
+    finding = {"rule_id": "no_such_code", "severity": "warning", "subject": "R1"}
+    with refused_reply(r"findings\.0 carries code 'no_such_code'"):
+        check_reply(None, {"findings": [{**finding, "at": {"file": "a.cir", "line": 1}}]})
+    check_reply(None, {"failures": [{"code": "internal_error", "message": "m"}]})
+
+
+def test_a_code_whose_text_names_its_way_must_name_it():
+    """``job_not_terminal`` says its way in its own text; a record of it that
+    names no call, no argument of the tool and no field of the reply is
+    refused, and a code that waits for its remedy is not held to its text."""
+    with refused_reply(r"'job_not_terminal', whose text should name its way on"):
+        check_reply("jobs", {"error": {"code": "job_not_terminal", "message": "Not yet."}})
+    check_reply(
+        "jobs",
+        {
+            "error": {
+                "code": "job_not_terminal",
+                "message": 'Wait with jobs(action="wait", job_id="j").',
+            }
+        },
+    )
+    check_reply("jobs", {"error": {"code": "job_not_terminal", "message": "Pass `wait_s`."}})
+    check_reply(
+        "jobs",
+        {
+            "status": "running",
+            "error": {"code": "job_not_terminal", "message": "Read `status` first."},
+        },
+    )
+    # A field of another tool's reply is not this reply's way on.
+    with refused_reply(r"'job_not_terminal', whose text should name its way on"):
+        check_reply(
+            "jobs", {"error": {"code": "job_not_terminal", "message": "Read `outcome` first."}}
+        )
+    check_reply("jobs", {"error": {"code": "case_not_found", "message": "No such case."}})
+
+
 def test_every_operation_of_the_python_api_reaches_its_exit(
     asc_state: SessionState, work_dir: Path
 ):
@@ -191,7 +241,9 @@ def test_a_broken_result_of_the_python_api_is_refused(state_no_sim: SessionState
     only its exit sees it: a failure whose message is not a string is
     refused there."""
     job = make_experiment_job(state_no_sim, job_id="api_specimen", status="completed")
-    job.failures = [{"case_id": "case-0000", "code": "run_failed", "message": cast("str", [1])}]
+    job.failures = [
+        {"case_id": "case-0000", "code": "execution_failed", "message": cast("str", [1])}
+    ]
 
     with refused_reply("jobs: structuredContent violates its declared output_schema"):
         SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)

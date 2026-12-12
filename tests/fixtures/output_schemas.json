@@ -10355,7 +10355,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "job_type",
      "status",
      "analysis_status",
@@ -13914,7 +13913,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "job_type",
      "status",
      "analysis_status",

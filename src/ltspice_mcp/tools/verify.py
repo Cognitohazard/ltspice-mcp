@@ -120,6 +120,7 @@ from ltspice_mcp.lib.lint_rules import (
     deck_generator,
     definition_sites,
     export_writer,
+    finding_rule_id,
     meas_angle_sites,
     rule_severity,
     unreadable_card_sites,
@@ -1579,7 +1580,7 @@ def _syntax_findings(
     # reason, so both surfaces say the same thing.
     findings.extend(
         _finding(
-            rule_id=site.rule_id.replace("-", "_"),
+            rule_id=finding_rule_id(site.rule_id),
             severity=rule_severity(site.rule_id),
             at={"file": str(path), "line": site.card.line_start},
             subject=site.card.name or ".subckt",
@@ -3132,6 +3133,7 @@ async def _present_answer(
             state=state,
             annotate=_say_how_to_read_the_rest,
             stamps=stamps,
+            delivery="check",
         )
     if evaluation.inline_image is not None:
         result.content.append(image_content(evaluation.inline_image))

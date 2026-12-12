@@ -413,7 +413,7 @@ async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionS
 async def test_the_meas_route_reads_what_the_runner_kept_and_no_deck(state_no_sim: SessionState):
     job = _job(state_no_sim, "exp_kept_meas", 3)
     for case in job.cases:
-        case.measurement_facts = {"requested": ["vmax"]}
+        case.measurement_facts = {"printed": True, "requested": ["vmax"]}
         case.staged_deck = state_no_sim.working_dir / "gone" / f"{case.case_id}.cir"
     data = await _jobs(state_no_sim, action="status", job_id=job.job_id)
     assert "The deck has .meas cards" in data["hint"]

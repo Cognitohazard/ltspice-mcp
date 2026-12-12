@@ -1914,6 +1914,24 @@ RULES: tuple[LintRule, ...] = (
 RULES_BY_ID: dict[str, LintRule] = {rule.rule_id: rule for rule in RULES}
 
 
+def finding_rule_id(rule_id: str) -> str:
+    """How ``verify_circuit`` spells lint rule ``rule_id`` in a finding: with
+    ``_`` where the rule's id has ``-``. :func:`lint_rule_of` reads it back."""
+    return rule_id.replace("-", "_")
+
+
+def lint_rule_of(code: str) -> str | None:
+    """The lint rule a code names, in the rule's own spelling or in the one
+    ``verify_circuit`` writes (:func:`finding_rule_id`); None for a code that
+    names no lint rule."""
+    if code in RULES_BY_ID:
+        return code
+    spelled = code.replace("_", "-")
+    if spelled in RULES_BY_ID and finding_rule_id(spelled) == code:
+        return spelled
+    return None
+
+
 @dataclass(frozen=True)
 class SaveList:
     """What a deck's ``.save`` cards ask its run's reader to store, read as

@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib.pointers import POINTERS, say
 from ltspice_mcp.lib.store import OwnerLiveness
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -157,10 +158,9 @@ async def test_a_run_row_names_the_measurements_ltspice_printed_failed(
     for route, data in (await _every_receipt(state_with_sim, receipt)).items():
         if route == "jobs wait":
             # The route is a standing note: this session's first receipt sent
-            # it in full, so a wait names it by code and the call that repeats
-            # it; status, and the Python API, send it in full.
-            assert "measurements recipe" in data["hint"], (route, data["hint"])
-            assert 'jobs(action="status"' in data["hint"], (route, data["hint"])
+            # it in full, so a wait sends its short form; status, and the
+            # Python API, send it in full.
+            assert POINTERS["measurements_route"].short in data["hint"], (route, data["hint"])
             continue
         assert _ROUTE in data["hint"], (route, data["hint"])
         assert "api.analyze_results" in data["hint"], route
@@ -264,7 +264,11 @@ async def test_measurement_facts_survive_a_reload_and_reset_on_resume(
 
     loaded = load(record)
     assert [case.measurement_facts for case in loaded.cases] == [
-        {"failed": ["never", "depends"], "requested": ["before", "never", "depends", "after"]}
+        {
+            "printed": True,
+            "failed": ["never", "depends"],
+            "requested": ["before", "never", "depends", "after"],
+        }
     ] * 3
     for case in record["cases"]:
         case.pop("measurement_facts")
@@ -329,7 +333,13 @@ async def test_every_requested_measurement_failed_in_every_run_is_said(
     )
     for route, rows in (await _every_row(state_with_sim, receipt)).items():
         assert [_measured(row) for row in rows] == [{row_field: ["vfinal"]}] * 3, route
-    assert _ROUTE in receipt["hint"]
+    if rec.generation(build) == "xvii":
+        assert _ROUTE in receipt["hint"]
+    else:
+        # No run's log printed a measurement, so the recipe has nothing to
+        # read and the route is not said.
+        assert _ROUTE not in receipt["hint"]
+        assert say("measurements_not_printed") in receipt["hint"]
     for observations in (
         receipt.get("observations", []),
         receipt["analysis"]["result"].get("observations", []),
@@ -387,14 +397,14 @@ def test_one_function_says_a_measurement_failed_in_every_run():
     receipt both call."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    builders = set()
+    builders = {
+        path for path, node in string_literals() if node.value == "meas_failed_in_every_run"
+    }
     callers = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == "meas_failed_in_every_run":
-                builders.add(path)
             if isinstance(node, ast.Name) and node.id == "measurements_failed_in_every_run":
                 callers.add(path)
     assert builders == {"lib/result_observations.py"}
@@ -788,15 +798,13 @@ def test_each_observation_of_what_a_raw_holds_is_built_in_one_place(
     decided by ``services.compression_drops_points`` alone."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    built = set()
+    built = {path for path, node in string_literals() if node.value == code}
     called = set()
     decides = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == code:
-                built.add(path)
             if isinstance(node, ast.Name) and node.id == builder:
                 called.add(path)
             if (
