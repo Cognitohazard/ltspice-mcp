@@ -314,7 +314,7 @@ class _ModuleWatch:
         roots.append(os.path.dirname(ltspice_mcp.__file__ or ""))
         self._roots = sorted({_normalized(r) for r in roots if r})
         #: The roots as spelled, to pass over most files without resolving them.
-        self._spelled_roots = tuple(r for r in roots if r)
+        self._spelled_roots = tuple(os.path.join(r, "") for r in roots if r)
         #: Each user module seen: the module, its file, and its file's stamp
         #: from before the file was read.
         self._seen: dict[str, tuple[ModuleType, str, tuple[int, int] | None]] = {}
