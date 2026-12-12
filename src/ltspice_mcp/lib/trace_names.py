@@ -23,6 +23,7 @@ from pathlib import PureWindowsPath
 from typing import Literal
 
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.deck_nodes import GROUND_NAMES
 from ltspice_mcp.lib.device_names import (
     AmbiguousName,
@@ -386,11 +387,18 @@ def looks_like_expression(signal: str) -> bool:
     return False
 
 
-def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "") -> str:
+def why_not(
+    read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "", suggest: bool = True
+) -> str:
     """Why ``signal`` reads no trace of ``plot`` (``read.refused``) and what to
     read instead: the sentences every reader's refusal gives. ``listed`` is
     the reader's own sentence naming the traces there are, placed where it
     helps; a pair of grounds and a noise pair are refused without it.
+
+    A name no trace answers to, which no naming rule explains, is offered the
+    closest of the plot's own names (``closest_name``) where one is close.
+    ``suggest`` is False where ``plot`` holds only some of the file's traces,
+    so that the closest of them may not be the closest of the file.
     """
     if read.refused == "expression":
         return (
@@ -416,7 +424,10 @@ def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "
             f"Signal '{signal}' reads as a node-pair difference, but node voltage "
             f"'{read.absent}' is not in this result.{naming_note(plot, read.absent)}{listed}"
         )
-    return f"Signal '{signal}' not found.{_missing_note(plot, signal)}{listed}"
+    note = _missing_note(plot, signal)
+    if not note and suggest:
+        note = did_you_mean(signal, signal_names(plot), fold=fold_name)
+    return f"Signal '{signal}' not found.{note}{listed}"
 
 
 #: The refusals of a signal that are not of a name the plot may hold spelled

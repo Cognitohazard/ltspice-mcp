@@ -294,7 +294,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "simulator_draws_unsupported",
     "singular_matrix",
     "source_drift",
-    "source_not_found",
     "source_unavailable",
     "sources_not_rechecked",
     "sparse_sweep",
@@ -557,7 +556,7 @@ def test_an_error_hint_entry_is_its_classes_family_hint():
 
 
 def test_the_rules_that_wait_for_their_remedy():
-    assert len(WAITS_FOR_REMEDY) == 191
+    assert len(WAITS_FOR_REMEDY) == 190
     assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
     for code in WAITS_FOR_REMEDY:
         assert WAY_ON[code][0] is Way.OWN_MESSAGE, code

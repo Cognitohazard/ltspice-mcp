@@ -109,7 +109,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import difflib
 import functools
 import hashlib
 import sys
@@ -151,6 +150,7 @@ from ltspice_mcp.lib import (
 from ltspice_mcp.lib import file_stamp as stamps
 from ltspice_mcp.lib import simulator as simulator_mod
 from ltspice_mcp.lib.asc_document import ROTATIONS, Rotation, is_asc
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.connectivity import (
     GROUND,
     fold_case,
@@ -336,9 +336,9 @@ class TraceNetInput(ToolInput):
 #: the digest of the bytes it was read from: the queries of one call on one sheet
 #: read and parse it once. ``handle_inspect`` sets it for the call; with none
 #: set, every read is a fresh one.
-_SHEETS_READ: ContextVar[
-    dict[tuple[str, object], tuple[Sheet, str, EightBitReads]] | None
-] = ContextVar("_SHEETS_READ", default=None)
+_SHEETS_READ: ContextVar[dict[tuple[str, object], tuple[Sheet, str, EightBitReads]] | None] = (
+    ContextVar("_SHEETS_READ", default=None)
+)
 
 
 async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
@@ -465,7 +465,9 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
             # order of a netlist's (_deck_node): the file is sound, the name
             # names nothing in it.
             labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
-            message = f"Net label '{net_name}' not found in schematic.{_did_you_mean(net_name, labels)}"
+            message = (
+                f"Net label '{net_name}' not found in schematic.{_did_you_mean(net_name, labels)}"
+            )
             if labels:
                 shown = ", ".join(labels[:_NODES_LISTED])
                 more = len(labels) - _NODES_LISTED
@@ -1072,9 +1074,11 @@ def _validate_query(data: Any) -> Query:
     if isinstance(data, dict):
         kind = data.get("kind")
         if kind not in _SUPPORTED_KIND_SET:
+            guess = did_you_mean(kind, SUPPORTED_KINDS) if isinstance(kind, str) else ""
             raise _QueryError(
                 "unsupported_variant",
-                f"unsupported query kind {kind!r}; supported kinds: {', '.join(SUPPORTED_KINDS)}",
+                f"unsupported query kind {kind!r}.{guess} Supported kinds: "
+                f"{', '.join(SUPPORTED_KINDS)}",
                 supported=list(SUPPORTED_KINDS),
             )
     return _QUERY_ADAPTER.validate_python(data)
@@ -1625,9 +1629,7 @@ def _did_you_mean(name: str, written: Iterable[str]) -> str:
     """The sentence offering the name of ``written`` (as the file spells it)
     closest to ``name``, which a net query names nothing with; empty when none
     is close."""
-    by_key = {fold_case(spelling): spelling for spelling in written}
-    close = difflib.get_close_matches(fold_case(name), list(by_key), n=1)
-    return f" Did you mean '{by_key[close[0]]}'?" if close else ""
+    return did_you_mean(name, written, fold=fold_case)
 
 
 def _readable_global_names(card: SpiceCard) -> tuple[str, ...]:
@@ -4281,9 +4283,7 @@ def _pages_as_their_tools_send(reply: dict[str, Any]) -> dict[str, Any]:
     results = [
         {
             **entry,
-            "reply": omit_silent(
-                entry["reply"], ALWAYS_PRESENT.get(entry["tool"], ALL_KEPT)
-            ),
+            "reply": omit_silent(entry["reply"], ALWAYS_PRESENT.get(entry["tool"], ALL_KEPT)),
         }
         if isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry
         else entry

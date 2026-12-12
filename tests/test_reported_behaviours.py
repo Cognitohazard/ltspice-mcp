@@ -259,7 +259,8 @@ async def test_failures_warnings_and_observations_come_back_as_structured_record
         "stage": "analyze",
         "where": "rc:0",
     }
-    assert signal["message"].startswith("Signal 'V(nope)' not found. Available signals: ")
+    assert signal["message"].startswith("Signal 'V(nope)' not found. Did you mean 'V(in)'? ")
+    assert " Available signals: " in signal["message"]
     assert "V(out)" in signal["message"]
     assert measurement["where"] == "rc:0"
     assert "It holds: vfinal." in measurement["message"]

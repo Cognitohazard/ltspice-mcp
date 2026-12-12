@@ -1034,7 +1034,10 @@ class _FindingsLeftOut:
             return 0
         total = len(self.findings)
         return estimate_tokens(
-            {"not_shown": {"counts": self._counts(self.findings)}, "hint": self._said(total, total)}
+            {
+                "not_shown": {"counts": self._counts(self.findings)},
+                "hint": self._said(total, total),
+            }
         )
 
     def _said(self, left_out: int, total: int) -> str:
@@ -1057,9 +1060,7 @@ class _FindingsLeftOut:
         left_out = entry.total - shown
         if left_out <= 0:
             return
-        reply["circuit_checks"]["not_shown"] = {
-            "counts": self._counts(self.findings[shown:])
-        }
+        reply["circuit_checks"]["not_shown"] = {"counts": self._counts(self.findings[shown:])}
         if not self.kept:
             # No record holds them, and no call reads a stored receipt: the
             # cut entry says where they are.
@@ -1850,7 +1851,7 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
             "that produced data need no re-run."
         )
     if snapshot.failures:
-        routes.append("Inspect failures and lint findings before retrying omitted cases.")
+        routes.append(say("failures_route", lint=bool(snapshot.lint)))
     read = snapshot.measurements_read
     if any(
         key in row
@@ -2137,9 +2138,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(
-    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
-) -> str:
+def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,

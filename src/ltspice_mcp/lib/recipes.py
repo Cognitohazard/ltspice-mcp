@@ -21,6 +21,7 @@ from pydantic import (
 
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.chart_style import Palette, palette_named
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.continuation import Unfilled, inspect_call
 from ltspice_mcp.lib.format import format_spice_value
 from ltspice_mcp.lib.models import StrictModel
@@ -227,7 +228,9 @@ class StepSelector(StrictModel):
     axis: str
     value: float | str
 
-    def pick(self, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None) -> int:
+    def pick(
+        self, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
+    ) -> int:
         """The index of the first step whose ``axis`` value is ``value``.
 
         A string is read as SPICE reads a value (``'2k'`` is 2000), as every
@@ -581,9 +584,7 @@ class TransientResponseRecipe(MultiRecipe):
         default=None,
         description="The event's time in s; 'disturbance' needs it or 'input'.",
     )
-    band: float | None = Field(
-        default=None, gt=0, description="Band half-width in signal units."
-    )
+    band: float | None = Field(default=None, gt=0, description="Band half-width in signal units.")
     band_pct: float | None = Field(
         default=None, gt=0, description="Band as a percent of 'band_of'; default 2."
     )
@@ -863,12 +864,14 @@ _DISCRIMINANT_SET: frozenset[str] = frozenset(DISCRIMINANTS)
 
 
 def validate_recipe(data: Any) -> Recipe:
-    """Validate one recipe and give unknown discriminants an actionable error."""
+    """Validate one recipe and give unknown discriminants an actionable error:
+    the closest metric where one is close, then every metric."""
     if isinstance(data, dict):
         metric = data.get("metric")
         if metric not in _DISCRIMINANT_SET:
+            guess = did_you_mean(metric, DISCRIMINANTS) if isinstance(metric, str) else ""
             raise ValueError(
-                f"unsupported recipe metric {metric!r}; supported values: "
+                f"unsupported recipe metric {metric!r}.{guess} Supported values: "
                 f"{', '.join(DISCRIMINANTS)}"
             )
     return RECIPE_ADAPTER.validate_python(data)

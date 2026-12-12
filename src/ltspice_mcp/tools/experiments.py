@@ -8,7 +8,7 @@ import secrets
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Annotated, Any, ClassVar, Literal
 
 from mcp import types
@@ -810,8 +810,10 @@ async def handle_run_experiments(
             unstaged_checks: dict[str, dict[str, Any]] = {}
             preparations = await asyncio.gather(
                 *(
-                    _prepare_circuit(circuit_input, args, state, simulator, job_id, reader)
-                    for circuit_input in circuit_inputs
+                    _prepare_circuit(
+                        circuit_input, given.path, args, state, simulator, job_id, reader
+                    )
+                    for circuit_input, given in zip(circuit_inputs, args.circuits, strict=True)
                 ),
                 # Admission can refuse a frozen-input capture. Wait for every
                 # staging worker before the coordinator cleans an unclaimed tree.
@@ -1141,8 +1143,28 @@ def _recorded_spelling(reader: Producer) -> bool | None:
     return naming_for(reader).xvii if reader.family == "ltspice" else None
 
 
+#: The call a missing circuit file's failure names: the argument to correct.
+_CIRCUIT_PATH_CALL = mcp_call(
+    "run_experiments", {"circuits": [{"path": Unfilled("an existing circuit file")}]}
+)
+
+
+def circuit_not_found_message(looked: PurePath, given: str, base: PurePath | None) -> str:
+    """The failure of a circuit file that is not there: the path looked at,
+    and for a path given relative (``base`` is the folder it was taken from,
+    ``SessionState.relative_base``) that folder, then the argument to correct.
+    The job's status and wait replies carry the same text, so it writes the
+    call rather than an argument those replies do not take."""
+    taken = f", the relative path '{given}' taken from {base}" if base is not None else ""
+    return (
+        f"Circuit file not found: {looked}{taken}. "
+        f"Correct `circuits[].path`: {_CIRCUIT_PATH_CALL}."
+    )
+
+
 async def _prepare_circuit(
     circuit_input: CircuitDeck,
+    given: str,
     args: RunExperimentsInput,
     state: SessionState,
     simulator: type,
@@ -1151,7 +1173,8 @@ async def _prepare_circuit(
 ) -> _CircuitPreparation:
     """Stage, lint, and materialize one circuit with isolated failures.
 
-    The circuit's path is the one admission resolved."""
+    The circuit's path is the one admission resolved; ``given`` is the path
+    as the caller wrote it."""
     circuit_id = circuit_input.circuit_id
     source_path = circuit_input.path
     native = _native_family(circuit_id, args.variations)
@@ -1167,7 +1190,10 @@ async def _prepare_circuit(
     cases: list[ExperimentCase] = []
     try:
         if not await asyncio.to_thread(source_path.is_file):
-            raise FileNotFoundError(f"Circuit file not found: {source_path}")
+            # A path not absolute is taken from the session's relative base,
+            # as admission resolved it (``pathutil.resolve_safe_path``).
+            base = None if Path(given).is_absolute() else state.relative_base()
+            raise FileNotFoundError(circuit_not_found_message(source_path, given, base))
         await state.note_recent_circuit(source_path)
         resolved = await resolve_runnable_netlist(source_path, state, simulator=simulator)
         sheet = resolved.sheet
@@ -1326,9 +1352,7 @@ async def _prepare_circuit(
             for finding in findings
             if RULES_BY_ID[finding["rule_id"]].disposition == "blocking"
         ]
-        stopped = [
-            finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
-        ]
+        stopped = [finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES]
         if args.lint == "block" and (blocking or stopped):
             _append_terminal_cases(
                 cases,
@@ -1550,11 +1574,7 @@ def _check_cases(
     base = connectivity_of(staged.text)
     for variant in materialized:
         case_includes, differs = _case_includes(staged, variant)
-        if (
-            every_case
-            or differs
-            or connectivity_of(variant.text, _copy_names(variant)) != base
-        ):
+        if every_case or differs or connectivity_of(variant.text, _copy_names(variant)) != base:
             checks.add_case(variant.case_id, variant.text, case_includes)
     checks.settle([variant.case_id for variant in materialized])
     return checks
