@@ -497,7 +497,8 @@ def _hold_to_contract(contract: tuple[str, typing.Any] | None, sc) -> None:
 
 
 #: The fields of a ``run_code`` reply that hold what the snippet produced:
-#: its text is the snippet's, not the server's.
+#: its text is the snippet's, not the server's. So is the error a module of
+#: the user's raised (``modules_not_reread[].error``).
 _SNIPPET_TEXT = frozenset(
     {("stdout",), ("stderr",), ("result",), ("error", "message"), ("error", "traceback_tail")}
 )
@@ -518,7 +519,9 @@ def _strings(value: typing.Any, path: tuple = ()) -> Iterator[tuple[tuple, str]]
 def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tuple, str]]) -> None:
     """Every call a text names is one its tool takes."""
     for path, text in texts:
-        if tool == "run_code" and path in _SNIPPET_TEXT:
+        if tool == "run_code" and (
+            path in _SNIPPET_TEXT or (path[:1] == ("modules_not_reread",) and path[-1:] == ("error",))
+        ):
             continue
         refused = calls_refused(text)
         if refused:

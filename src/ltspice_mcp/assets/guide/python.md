@@ -24,8 +24,17 @@ NumPy 2, which removed or deprecates some NumPy 1 names: write `np.trapezoid` (o
 `compute_signal_stats`) for `np.trapz`, `np.ptp(a)` for `a.ptp()` and
 `np.isin` for `np.in1d`. `print()` output and the repr of a trailing expression are returned, so print the result
 you need, such as the crossing or the worst corner, rather than the whole
-table. Each call gets a fresh namespace around the same `api`, so keep state
-on disk, in a file or in a job you can find again by its `request_id`. A
+table. A name a snippet sets stays for the next snippet until the worker is
+reset or replaced; the reply then lists the names lost (`names_lost`), so
+keep what must outlive that on disk, in a file or in a job you can find again
+by its `request_id`. When a module of yours changes on disk, all your
+modules are read again before the next snippet (`modules_reread`), so their
+module-level state starts again and their import time counts against
+`timeout_s`; the names bound to them and to their functions and classes then
+hold the new code. An object made earlier, such as an instance or a value
+taken with `from m import X`, keeps its old value, so make it or import it
+again. A name whose module no longer imports, or no longer defines it, is
+unbound, and `modules_not_reread` gives the error. A
 snippet is bounded by `timeout_s` (60 s by default, held to the cap the
 `run_code` tool states), and one runs at a time. A blocking wait in it
 (`run_experiments` with `wait=True`, or `api.wait`) ends just before
