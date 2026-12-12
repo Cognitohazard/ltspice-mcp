@@ -1,0 +1,4 @@
+* beside the deck: a level2 whose output is twice its input
+.subckt level2 inp inm vp vm out
+E1 out 0 inp 0 2
+.ends level2

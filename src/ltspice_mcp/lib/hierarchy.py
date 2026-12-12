@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from ltspice_mcp.errors import MultiplierRewriteStop, NetlistError
 from ltspice_mcp.lib import NETLIST_SUFFIX_TEXT, NETLIST_SUFFIXES
@@ -23,12 +23,13 @@ from ltspice_mcp.lib.deck_nodes import unestablished_reason as _unestablished_no
 from ltspice_mcp.lib.deck_staging import (
     DEFAULT_INCLUDE_DEPTH,
     UNDECIDED_READER,
+    FileFacts,
     IncludeReference,
     LibraryReader,
     card_sections,
     library_read,
+    locate_reference,
     resolve_existing,
-    resolve_reference,
     scan_include_references,
     unquote,
     unreadable_references,
@@ -85,6 +86,9 @@ MAX_INSTANCE_DEPTH = 32
 _SAFE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _SAFE_NODE = re.compile(r"[A-Za-z0-9_]+\Z")
 
+if TYPE_CHECKING:
+    from ltspice_mcp.lib.simulator import LtspiceLibrary, SearchPath
+
 
 #: The families whose reading of a hierarchy this module models. The sites
 #: that decide whether a run gets a profile read ``SUPPORTED_FAMILIES``; the
@@ -133,6 +137,11 @@ class SemanticProfile:
     #: Xyce, or none detected; ``of``'s ``definitions_of``), whose reading of
     #: a library is not decided (``library_reader``).
     stands_in: bool = False
+    #: For LTspice, where the build that reads the deck finds a bare name
+    #: (``deck_staging.locate_reference``); None for a profile given none,
+    #: such as one that reads staged copies.
+    library: LtspiceLibrary | None = None
+    search_path: SearchPath | None = None
 
     def __post_init__(self) -> None:
         if self.simulator not in SUPPORTED_FAMILIES:
@@ -171,6 +180,8 @@ class SemanticProfile:
         ngbehavior: str | None,
         *,
         definitions_of: Producer | None = None,
+        library: LtspiceLibrary | None = None,
+        search_path: SearchPath | None = None,
     ) -> SemanticProfile:
         """The profile of a deck ``producer`` reads, in ngspice's
         ``ngbehavior`` mode (None for any other simulator): the one
@@ -179,7 +190,11 @@ class SemanticProfile:
         ``definitions_of`` is the simulator that will read the deck when a
         family with no profile of its own (QSPICE, Xyce) is read through
         ``producer``'s: which definition of a subcircuit defined twice is in
-        force is that simulator's answer, never ``producer``'s."""
+        force is that simulator's answer, never ``producer``'s.
+
+        ``library`` and ``search_path`` are, for an LTspice reader, the
+        library and ``LibrarySearchPath`` of the build that reads the deck
+        (``simulator.ltspice_library_of``, ``ltspice_search_path_of``)."""
         if producer.family not in SUPPORTED_FAMILIES:
             raise NetlistError("hierarchy supports ltspice or ngspice")
         family: Family = "ngspice" if producer.family == "ngspice" else "ltspice"
@@ -189,6 +204,8 @@ class SemanticProfile:
             naming=naming_for(producer),
             definitions=definition_rule(definitions_of or producer),
             stands_in=definitions_of is not None and definitions_of.family != producer.family,
+            library=library if family == "ltspice" else None,
+            search_path=search_path if family == "ltspice" else None,
         )
 
     @property
@@ -204,7 +221,9 @@ class SemanticProfile:
         reading is not decided (``UNDECIDED_READER``), as before."""
         if self.stands_in:
             return UNDECIDED_READER
-        return LibraryReader(self.simulator, self.ngbehavior)
+        return LibraryReader(
+            self.simulator, self.ngbehavior, library=self.library, search_path=self.search_path
+        )
 
     @property
     def names(self) -> Naming:
@@ -276,6 +295,11 @@ class CapturedFile:
     content: bytes
     existence: tuple[tuple[Path, bool], ...]
     targets: tuple[tuple[str, Path | None], ...]
+    #: Why each reference whose file was not found reads nothing
+    #: (``deck_staging.Located.unread``), by the name as written.
+    missing: tuple[tuple[str, str], ...] = ()
+    #: The names each folder a lookup listed held (``FileFacts.entries``).
+    listings: tuple[tuple[Path, tuple[str, ...]], ...] = ()
 
     @property
     def digest(self) -> str:
@@ -495,9 +519,11 @@ def walk_active(
         count += len(cards)
         if count > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
-        existence = dict(captured.existence)
+        existence = FileFacts.replay(dict(captured.existence), dict(captured.listings))
         _refuse_unreadable_references(cards, path)
-        sections = card_sections(cards, path, len(stack), exists=existence.__getitem__)
+        sections = card_sections(
+            cards, path, len(stack), exists=existence, reader=reader
+        )
         read = library_read(reference, sections, reader)
         if read.unread is not None:
             raise NetlistError(f"{read.unread} ({path})")
@@ -508,10 +534,12 @@ def walk_active(
                 path,
                 family=reader.family,
                 depth=len(stack),
-                exists=existence.__getitem__,
+                exists=existence,
+                reader=reader,
             )
         }
         targets = dict(captured.targets)
+        missing = dict(captured.missing)
         opened: str | None = None
         declared: set[str] = set()
         for card, owner in zip(cards, sections, strict=True):
@@ -547,7 +575,7 @@ def walk_active(
             if ref is not None:
                 target = targets.get(ref.raw_path)
                 if target is None:
-                    why = library_read(ref, None, reader).unread
+                    why = missing.get(ref.raw_path) or library_read(ref, None, reader).unread
                     raise NetlistError(f"missing include {ref.raw_path!r} from {path}: {why}")
                 source = Source(
                     str(path), card.line_start, owner, lexical_scope[-1] if lexical_scope else None
@@ -618,23 +646,34 @@ def load_hierarchy(
         cards = parse_hierarchy_cards(content, root=depth == 0, path=source)
         if len(cards) > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
-        existence: dict[Path, bool] = {}
-
-        def exists(candidate: Path) -> bool:
-            if candidate not in existence:
-                existence[candidate] = candidate.exists()
-            return existence[candidate]
-
+        exists = FileFacts()
         _refuse_unreadable_references(cards, source)
+        reader = profile.library_reader
         refs = scan_include_references(
-            cards, source, family=profile.library_reader.family, depth=depth, exists=exists
+            cards, source, family=reader.family, depth=depth, exists=exists, reader=reader
         )
-        card_sections(cards, source, depth, exists=exists)
-        targets = tuple(
-            (ref.raw_path, resolve_existing(resolve_reference(source.parent, ref.raw_path)))
-            for ref in refs
+        card_sections(cards, source, depth, exists=exists, reader=reader)
+        targets: list[tuple[str, Path | None]] = []
+        missing: list[tuple[str, str]] = []
+        for ref in refs:
+            located = locate_reference(
+                source, ref.raw_path, reader, deck=None if depth == 0 else root, exists=exists
+            )
+            targets.append(
+                (ref.raw_path, resolve_existing(located.path) if located.path else None)
+            )
+            if located.path is None:
+                missing.append(
+                    (ref.raw_path, library_read(ref, None, reader, located).unread or "")
+                )
+        captured = CapturedFile(
+            source,
+            content,
+            tuple(exists.existence.items()),
+            tuple(targets),
+            tuple(missing),
+            tuple(exists.listings.items()),
         )
-        captured = CapturedFile(source, content, tuple(existence.items()), targets)
         files[source] = captured
         return captured
 

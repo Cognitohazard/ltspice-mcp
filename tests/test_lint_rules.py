@@ -189,6 +189,12 @@ _SEED_CASES = [
         "LTspice",
     ),
     (
+        "include-not-read",
+        "* t\n.include standard.bjt\nQ1 c b 0 2N3904\n.op\n.end\n",
+        None,
+        "LTspice",
+    ),
+    (
         "suffix-mega-milli",
         "V1 in 0 1\nR1 in 0 1M\n.op\n.end\n",
         None,
@@ -288,7 +294,11 @@ _SEED_MODES = {"lib-without-section-ngspice": ""}
 
 #: Files a seed deck reads, beside it: a library that declares a section,
 #: which kiltpsa drops whole when a .lib names none.
-_SEED_FILES = {"lib-sections-dropped-ngspice": {"sections.lib": ".lib tt\n.endl tt\n"}}
+_SEED_FILES = {
+    "lib-sections-dropped-ngspice": {"sections.lib": ".lib tt\n.endl tt\n"},
+    # A file that is there: one that is not gets include-not-read alone.
+    "include-relative": {"models.lib": "* models\n"},
+}
 
 
 def test_every_seed_rule_has_a_case():

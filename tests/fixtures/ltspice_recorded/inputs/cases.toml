@@ -1335,6 +1335,36 @@ model = ["lib/deck_staging.py"]
 inputs = ["deck/included_relative_pwl_file.cir"]
 extra = ["deck/run/pwl_source.inc", "deck/data/level.txt", "deck/run/data/level.txt"]
 
+[behaviour.deck-library-names]
+summary = "Which file a build reads for a bare name, or a name with a folder, on a .lib or .include card: beside the card's file, beside the deck, in which folders of its own library (lib, lib/sub, lib/cmp, their subfolders), in its Library Search Path setting or the folder it was started in, in which order, and in which letter case."
+model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference", "lib/deck_staging.py:BARE_NAME_SEARCH", "lib/simulator.py", "lib/simulator.py:ltspice_library_of", "lib/simulator.py:ltspice_search_path_of", "lib/lint_rules.py", "lib/hierarchy.py", "lib/netlist_graph.py", "assets/guide/ltspice.md"]
+# Each candidate file gives the deck another measured value (a 2N3904's gain,
+# a follower's gain, a load of 1k, 2k, 3k or 4k), and a file found nowhere
+# makes the run fail, so the log tells which file was read on both builds;
+# LTspice 26 also lists the files it loaded. The shipped_* decks name files
+# the builds ship in lib/sub and lib/cmp; a [[case]] table below adds a file of
+# the same name beside the deck, beside an included file, in the Library
+# Search Path setting's folder, or in the folder the build is started in.
+# The probe cases (deck/libname/probe/*) write a file named ltmcp_probe_* into
+# the build's own library for their run and remove it after, which the
+# recorder does only once the person at the machine agrees
+# (tests/ltspice_recorder.py, --write-library).
+inputs = [
+    "deck/libname/shipped_cmp_include.cir",
+    "deck/libname/shipped_cmp_lib.cir",
+    "deck/libname/shipped_sub_lib.cir",
+    "deck/libname/shipped_sub_include.cir",
+    "deck/libname/folder_sub.cir",
+    "deck/libname/folder_cmp.cir",
+    "deck/libname/nowhere_lib.cir",
+    "deck/libname/nowhere_include.cir",
+    "deck/libname/case_cmp.cir",
+    "deck/libname/case_sub.cir",
+    "deck/libname/sheet_sub_part.asc",
+    "deck/libname/sheet_directive.asc",
+]
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py on LTspice 26 and LTspice XVII, the probe cases with --write-library; check that sheet_sub_part.asc places the build's own symbol of the op-amp whose model is in lib/sub (OpAmps\\UniversalOpAmp2 is assumed), and run each sheet's export; also list, per build, the 20 largest files in lib/sub and lib/cmp with their sizes and the file names present in both. Then fill BARE_NAME_SEARCH from the recordings, and remove this key."
+
 [behaviour.model-name-leading-digit]
 summary = "Whether a build reads a model name that starts with a digit (2N5486) as the name of a .model card, as a model swap writes it on an instance."
 model = ["lib/spice_lex.py", "lib/spice_lex.py:is_model_name", "lib/spice_lex.py:written_model_name_refusal", "lib/instance_targeting.py", "lib/variations.py"]
@@ -3150,6 +3180,184 @@ behaviour = "a-device-input-on-ground"
 kind = "run"
 source = "export/adevice_and_grounded_input.asc"
 keep = ["net", "log", "raw"]
+
+# Which file a build reads for a name on a .lib or .include card
+# (deck-library-names).
+[[case]]
+id = "deck/libname/beside/beside_cmp"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_cmp.cir"
+extra = ["deck/libname/beside/standard.bjt"]
+note = "standard.bjt beside the deck (BF=50) and in the build's lib/cmp."
+
+[[case]]
+id = "deck/libname/beside/beside_sub"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_sub.cir"
+extra = ["deck/libname/beside/UniversalOpAmp2.lib"]
+note = "UniversalOpAmp2.lib beside the deck (gain 2) and in the build's lib/sub."
+
+[[case]]
+id = "deck/libname/nested/nested_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc"]
+note = "A bare standard.bjt on a card in inc/outer.inc, found only in the build's library."
+
+[[case]]
+id = "deck/libname/nested/nested_lib_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/standard.bjt"]
+note = "The same, with a standard.bjt (BF=50) beside the deck only."
+
+[[case]]
+id = "deck/libname/nested/nested_lib_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/inc/standard.bjt"]
+note = "The same, with a standard.bjt (BF=80) beside the included file only."
+
+[[case]]
+id = "deck/libname/nested/nested_lib_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/standard.bjt", "deck/libname/nested/inc/standard.bjt"]
+note = "The same, with both."
+
+[[case]]
+id = "deck/libname/sp/searchpath_only"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "ltmcp_sp.lib only in the Library Search Path folder (2k)."
+
+[[case]]
+id = "deck/libname/sp/searchpath_cmp"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_cmp.cir"
+extra = ["deck/libname/sp/searchlib/standard.bjt"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "standard.bjt in the Library Search Path folder (BF=50) and in the build's lib/cmp."
+
+[[case]]
+id = "deck/libname/sp/searchpath_cmp_beside"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_cmp.cir"
+extra = ["deck/libname/sp/searchlib/standard.bjt", "deck/libname/sp/standard.bjt"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "The same, with a standard.bjt (BF=80) beside the deck."
+
+[[case]]
+id = "deck/libname/sp/searchpath_disabled"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib', LibrarySearchPathDisabled = 'true' }
+note = "The first, with the setting switched off."
+
+[[case]]
+id = "deck/libname/sp/searchpath_two_folders"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib2/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib1;<dir>\searchlib2' }
+note = "Two folders in one setting, separated by a semicolon; the file is only in the second (4k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/deep/x.inc"]
+note = "deep/x.inc on a card in inc/outer_folder.inc: only under the deck's folder (1k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/inc/deep/x.inc"]
+note = "The same, only under the included file's folder (2k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/deep/x.inc", "deck/libname/nfolder/inc/deep/x.inc"]
+note = "The same, with both."
+
+[[case]]
+id = "deck/libname/cwdcase/cwd"
+behaviour = "deck-library-names"
+source = "deck/libname/cwdcase/cwd.cir"
+extra = ["deck/libname/cwdcase/run/ltmcp_cwd.inc"]
+cwd = "run"
+note = "A bare name found only in the folder the build is started in."
+
+[[case]]
+id = "deck/libname/probe/probe_a_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_a_lib.cir"
+library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/load_1k.lib" }
+note = ".lib of a probe only in lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_a_include"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_a_include.cir"
+library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/load_1k.lib" }
+note = ".include of a probe only in lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_b"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_b.cir"
+library = { "cmp/ltmcp_probe_b.lib" = "deck/libname/probe/load_3k.lib" }
+note = "A probe only in lib/cmp."
+
+[[case]]
+id = "deck/libname/probe/probe_c"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_c.cir"
+library = { "sub/ltmcp_probe_c.lib" = "deck/libname/probe/load_1k.lib", "cmp/ltmcp_probe_c.lib" = "deck/libname/probe/load_3k.lib" }
+note = "One name in lib/sub (1k) and in lib/cmp (3k)."
+
+[[case]]
+id = "deck/libname/probe/probe_d"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_d.cir"
+library = { "sub/ltmcp_probe_dir/ltmcp_probe_d.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe only in a subfolder of lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_e"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_e.cir"
+library = { "ltmcp_probe_e.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe only in lib itself."
+
+[[case]]
+id = "deck/libname/probe/probe_f"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_f.cir"
+library = { "sub/ltmcp_probe_f.lib" = "deck/libname/probe/names_g.lib", "cmp/ltmcp_probe_g.lib" = "deck/libname/probe/load_3k.lib" }
+note = "A probe in lib/sub naming by a bare name another only in lib/cmp."
+
+[[case]]
+id = "deck/libname/probe/probe_h"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_probe.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_probe_h.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+library = { "sub/ltmcp_probe_h.lib" = "deck/libname/probe/load_1k.lib" }
+note = "One name in lib/sub (1k) and in the Library Search Path folder (2k)."
+
+[[case]]
+id = "deck/libname/probe/probe_i"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_i.cir"
+library = { "sub/ltmcp_probe_i.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe in lib/sub named in another letter case."
 
 # ---------------------------------------------------------------------- grids
 #

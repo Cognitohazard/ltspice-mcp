@@ -94996,6 +94996,32 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": []
+ },
+ "fixtures/ltspice_recorded/inputs/deck/libname/sheet_sub_part.asc": {
+  "components": {
+   "rows": [
+    {
+     "position": {
+      "x": 160,
+      "y": 64
+     },
+     "reference": "U1",
+     "rotation": "R0",
+     "symbol": "OpAmps\\\\UniversalOpAmp2",
+     "symbol_problem": "not found",
+     "value": ""
+    }
+   ],
+   "total": 1
+  },
+  "nets": []
+ },
  "fixtures/ltspice_recorded/inputs/export/adevice_and_grounded_input.asc": {
   "components": {
    "rows": [

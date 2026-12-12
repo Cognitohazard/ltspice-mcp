@@ -16,9 +16,9 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.component_value import apply_value_to_instance
 from ltspice_mcp.lib.deck_staging import (
     STAGED_COPY_FAMILY,
-    resolve_reference,
     rewrite_staged_references,
     scan_include_references,
+    staged_reference_target,
 )
 from ltspice_mcp.lib.encoding import unmatched_name_note
 from ltspice_mcp.lib.hierarchy import (
@@ -166,7 +166,7 @@ def _captured_inputs(
         )
         targets = []
         for ref in refs:
-            candidate = resolve_reference(path.parent, ref.raw_path).resolve()
+            candidate = staged_reference_target(path, ref.raw_path).resolve()
             targets.append((ref.raw_path, candidate if candidate in by_path else None))
         captured[path] = CapturedFile(
             path, file.text.encode(), tuple(existence.items()), tuple(targets)
@@ -358,7 +358,7 @@ class TargetEditor:
             exists=lambda p: p.resolve() in self.original,
         )
         for ref in refs:
-            target = resolve_reference(source.parent, ref.raw_path).resolve()
+            target = staged_reference_target(source, ref.raw_path).resolve()
             if target not in self.original:
                 raise NetlistError(f"missing cloned include {ref.raw_path}")
             destination = self._clone_fragment(target, owner, mapping, copies)

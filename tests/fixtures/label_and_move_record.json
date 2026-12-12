@@ -2623,6 +2623,25 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
+   "labels": {
+    "asked_sha256": "1684674e4c2d421af5b730ddd0dfcddf022fbf845d1e0e0807c5e9d1a1caf07a",
+    "order": "1 0",
+    "proposals": 2,
+    "sha256": "0431f209cdb271d4b73b91e063ec849964e110d1507a4bd00893e7d485c0f91e",
+    "shapes": {
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [ground; 0 at the point, 0 named]": 1
+    }
+   },
+   "moves": {
+    "asked_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "order": "",
+    "proposals": 0,
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "shapes": {}
+   }
+  },
   "fixtures/ltspice_recorded/inputs/export/adevice_block.asc": {
    "labels": {
     "asked_sha256": "2ae84920d4e176d2d0ac8884450b1c02e866d2133978aca0f1306c9dbb0ce5b1",

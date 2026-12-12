@@ -1,0 +1,7 @@
+* a bare name of a probe file written into the build's library
+.include ltmcp_probe_a.lib
+I1 0 a 1m
+X1 a ltmcp_load
+.op
+.meas op va FIND V(a)
+.end

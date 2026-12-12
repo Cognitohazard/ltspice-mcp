@@ -380,7 +380,7 @@ class TestCaseList:
             recorder.load_cases(inputs)
 
     def test_every_input_file_belongs_to_a_case(self):
-        used = {name for case in CASES.cases for name in case.copies}
+        used = {name for case in CASES.cases for name in (*case.copies, *case.library.values())}
         present = {
             path.relative_to(INPUTS).as_posix()
             for path in INPUTS.rglob("*")
@@ -1094,3 +1094,259 @@ def test_the_output_names_each_prompt_answered(tmp_path: Path, monkeypatch: pyte
         "Do you want to update now?)"
     ]
     assert manifest["cases"][case.case_id] == entry
+
+
+# --------------------------------------------------------------------------
+# Cases that write a probe file into the build's library
+# --------------------------------------------------------------------------
+
+
+def _library_inputs(tmp_path: Path, library: str) -> Path:
+    """An inputs folder with one run case writing ``library`` (a TOML inline
+    table) into the build's library."""
+    (tmp_path / "inputs").mkdir()
+    inputs = _inputs(
+        tmp_path / "inputs",
+        "deck/x.cir",
+        f'[[case]]\nid = "deck/x"\nbehaviour = "b"\nsource = "deck/x.cir"\nlibrary = {library}\n',
+    )
+    (inputs / "deck" / "probe.lib").write_bytes(b"* probe\n")
+    return inputs
+
+
+class TestLibraryProbes:
+    @pytest.fixture
+    def library(self, tmp_path: Path) -> Path:
+        root = tmp_path / "lib"
+        (root / "sub").mkdir(parents=True)
+        (root / "cmp").mkdir()
+        return root
+
+    @pytest.mark.parametrize(
+        "destination",
+        [
+            "sub/probe.lib",
+            "sub/../ltmcp_probe_a.lib",
+            "../ltmcp_probe_a.lib",
+            "/tmp/ltmcp_probe_a.lib",
+            "C:/ltmcp_probe_a.lib",
+            "sym/ltmcp_probe_a.lib",
+            "sub\\ltmcp_probe_a.lib",
+            "sub/vendor/ltmcp_probe_a.lib",
+        ],
+    )
+    def test_a_destination_outside_the_probe_names_and_folders_is_refused_on_reading(
+        self, tmp_path: Path, destination: str
+    ):
+        inputs = _library_inputs(tmp_path, f"{{ '{destination}' = 'deck/probe.lib' }}")
+
+        with pytest.raises(RecorderError, match="library destination"):
+            load_cases(inputs)
+
+    @pytest.mark.parametrize(
+        "destination",
+        [
+            "sub/ltmcp_probe_a.lib",
+            "cmp/ltmcp_probe_b.lib",
+            "ltmcp_probe_e.lib",
+            "sub/ltmcp_probe_dir/ltmcp_probe_d.lib",
+        ],
+    )
+    def test_a_probe_in_lib_sub_or_cmp_is_written_and_removed(
+        self, tmp_path: Path, library: Path, destination: str
+    ):
+        inputs = _library_inputs(tmp_path, f"{{ '{destination}' = 'deck/probe.lib' }}")
+        case = load_cases(inputs).case("deck/x")
+        before = sorted(library.rglob("*"))
+
+        with recorder.probes_in_library(case, inputs, library) as record:
+            assert (library / destination).read_bytes() == b"* probe\n"
+
+        assert record == {"written": [destination], "removed": [destination], "left": []}
+        assert sorted(library.rglob("*")) == before
+
+    def test_nothing_is_written_when_a_destination_exists(self, tmp_path: Path, library: Path):
+        inputs = _library_inputs(
+            tmp_path,
+            '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib", "cmp/ltmcp_probe_b.lib" = "deck/probe.lib" }',
+        )
+        case = load_cases(inputs).case("deck/x")
+        (library / "cmp" / "ltmcp_probe_b.lib").write_bytes(b"someone's own")
+
+        with (
+            pytest.raises(RecorderError, match="will not write over"),
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            pytest.fail("the case ran")
+
+        assert not (library / "sub" / "ltmcp_probe_a.lib").exists()
+        assert (library / "cmp" / "ltmcp_probe_b.lib").read_bytes() == b"someone's own"
+
+    @staticmethod
+    def _failing_write(monkeypatch: pytest.MonkeyPatch) -> None:
+        """A probe's write that stops part way, as a full disk stops it."""
+        opened = Path.open
+
+        class HalfWriter:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.handle.close()
+
+            def write(self, data: bytes) -> int:
+                self.handle.write(data[:3])
+                self.handle.flush()
+                raise OSError(28, "No space left on device")
+
+        def open_(path: Path, mode: str = "r", *args, **kwargs):
+            handle = opened(path, mode, *args, **kwargs)
+            return HalfWriter(handle) if mode == "xb" else handle
+
+        monkeypatch.setattr(Path, "open", open_)
+
+    def test_a_probe_whose_write_fails_is_removed(
+        self, tmp_path: Path, library: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+        self._failing_write(monkeypatch)
+
+        with (
+            pytest.raises(OSError, match="No space left"),
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            pytest.fail("the case ran")
+
+        assert recorder.leftover_probes(library) == []
+
+    def test_a_failed_probe_that_cannot_be_removed_is_named(
+        self, tmp_path: Path, library: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+        self._failing_write(monkeypatch)
+        target = library / "sub" / "ltmcp_probe_a.lib"
+        unlink = Path.unlink
+
+        def kept(path: Path, missing_ok: bool = False) -> None:
+            if path == target:
+                raise PermissionError(13, "in use")
+            unlink(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", kept)
+
+        with (
+            pytest.raises(RecorderError, match=r"could not be removed") as refused,
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            pytest.fail("the case ran")
+
+        assert str(target) in str(refused.value)
+
+    def test_the_probe_is_removed_when_the_case_raises(self, tmp_path: Path, library: Path):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+
+        with (
+            pytest.raises(RuntimeError, match="the run broke"),
+            recorder.probes_in_library(case, inputs, library),
+        ):
+            raise RuntimeError("the run broke")
+
+        assert recorder.leftover_probes(library) == []
+
+    def test_a_probe_changed_after_it_was_written_is_left_and_named(
+        self, tmp_path: Path, library: Path
+    ):
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        case = load_cases(inputs).case("deck/x")
+
+        with recorder.probes_in_library(case, inputs, library) as record:
+            (library / "sub" / "ltmcp_probe_a.lib").write_bytes(b"changed")
+
+        assert record["left"] == ["sub/ltmcp_probe_a.lib"] and record["removed"] == []
+        assert (library / "sub" / "ltmcp_probe_a.lib").read_bytes() == b"changed"
+
+    @pytest.fixture
+    def build(self, tmp_path: Path, library: Path, monkeypatch: pytest.MonkeyPatch):
+        """A build whose library is ``library``. Running a case is stood in
+        for: what is under test is what happens around it."""
+        local = tmp_path / "local"
+        (local / "LTspice").mkdir(parents=True)
+        library.rename(local / "LTspice" / "lib")
+        monkeypatch.setenv("LOCALAPPDATA", str(local))
+        # A home of the test's own: the temporary folder sits in the real
+        # profile on Windows and carries the user name, which the recorder
+        # refuses to write into a recording.
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+        monkeypatch.setattr(recorder, "unavailable_reason", lambda _build: None)
+        monkeypatch.setattr(
+            recorder, "recording_desktop", lambda: type("D", (), {"close": lambda self: None})()
+        )
+        monkeypatch.setattr(recorder, "executable_record", lambda _build: {"name": "LTspice.exe"})
+        ran: list[bool] = []
+
+        def run_case(*_args: object, **_kwargs: object) -> recorder.CaseResult:
+            ran.append((local / "LTspice" / "lib" / "sub" / "ltmcp_probe_a.lib").is_file())
+            entry = {"behaviour": "b", "kind": "run", "outputs": {}, "reported_build": None}
+            return recorder.CaseResult(entry=entry, files={})
+
+        monkeypatch.setattr(recorder, "run_case", run_case)
+        exe = tmp_path / "LTspice.exe"
+        exe.write_bytes(b"MZ")
+        return recorder.Build(exe, "ltspice26", "current", None), local / "LTspice" / "lib", ran
+
+    def test_a_case_writing_the_library_runs_only_once_the_files_are_agreed_to(
+        self, tmp_path: Path, build
+    ):
+        build, library, ran = build
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        shown: list[list[str]] = []
+
+        refused = recorder.record_build(
+            build,
+            tmp_path / "out",
+            inputs=inputs,
+            work_root=tmp_path / "w",
+            library_consent=lambda files: shown.append(list(files)) or False,
+        )
+        assert "deck/x" not in refused["cases"] and ran == []
+        assert shown == [[f"deck/x: {library}{os.sep}{Path('sub/ltmcp_probe_a.lib')}"]]
+
+        agreed = recorder.record_build(
+            build,
+            tmp_path / "out",
+            inputs=inputs,
+            work_root=tmp_path / "w",
+            library_consent=lambda files: True,
+        )
+        assert ran == [True]
+        assert agreed["cases"]["deck/x"]["library"] == {
+            "written": ["sub/ltmcp_probe_a.lib"],
+            "removed": ["sub/ltmcp_probe_a.lib"],
+        }
+        assert recorder.leftover_probes(library) == []
+
+    def test_a_probe_left_by_an_earlier_run_stops_the_recording_and_is_kept(
+        self, tmp_path: Path, build
+    ):
+        build, library, ran = build
+        inputs = _library_inputs(tmp_path, '{ "sub/ltmcp_probe_a.lib" = "deck/probe.lib" }')
+        left = library / "cmp" / "ltmcp_probe_z.lib"
+        left.write_bytes(b"left")
+
+        with pytest.raises(RecorderError, match=r"ltmcp_probe_z\.lib"):
+            recorder.record_build(
+                build,
+                tmp_path / "out",
+                inputs=inputs,
+                work_root=tmp_path / "w",
+                library_consent=lambda files: True,
+            )
+
+        assert ran == [] and left.read_bytes() == b"left"

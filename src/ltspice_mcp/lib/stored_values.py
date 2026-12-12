@@ -62,6 +62,45 @@ BUILDS: tuple[str, ...] = ("LTspice 26", "LTspice XVII")
 #: before 24 (``simulator_build.is_cp1252_ltspice_build``) is read as.
 CP1252_BUILD = "LTspice XVII"
 
+#: Each generation a recorded build stands for.
+_RECORDED_GENERATIONS = {"xvii": CP1252_BUILD, "current": "LTspice 26"}
+
+
+def recorded_build(generation: str) -> str | None:
+    """The recorded build (``BUILDS``) an LTspice of ``generation``
+    (``simulator_build.Generation.generation``) is: LTspice XVII for
+    ``"xvii"``, LTspice 26 for ``"current"`` (24 and later). Any other
+    generation (LTspice IV) has no recording, so it is no recorded build:
+    None. The one answer for every table keyed by a recorded build."""
+    return _RECORDED_GENERATIONS.get(generation)
+
+
+#: For an LTspice identified as a generation no build was recorded for: the
+#: recorded build whose reading is stated for it, and the note a statement
+#: carries. LTspice IV reads a deck as cp1252, as XVII does
+#: (``simulator_build.Generation.before_24``).
+_STATED_FOR_UNRECORDED: dict[str, tuple[str, str]] = {
+    "iv": (
+        CP1252_BUILD,
+        "the session's LTspice is LTspice IV, which has no recording, so what LTspice XVII "
+        "does is stated",
+    ),
+}
+
+
+def stated_build(generation: str) -> tuple[str, str | None] | None:
+    """The recorded build whose reading is stated for an LTspice of
+    ``generation``, and the note a statement about it carries: its own
+    recorded build with no note (``recorded_build``), or, for a generation
+    identified but not recorded (LTspice IV), the recorded build that reads
+    alike with a note that says so. None for a generation this does not
+    know."""
+    build = recorded_build(generation)
+    if build is not None:
+        return build, None
+    return _STATED_FOR_UNRECORDED.get(generation)
+
+
 #: How a build decodes a sign stored in a codec: ``same`` (the text the
 #: server reads), or ``cp1252`` (each byte of the stored UTF-8 as cp1252's
 #: character). A pair not listed is not established for that build. The

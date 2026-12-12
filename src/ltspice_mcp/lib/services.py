@@ -1405,13 +1405,15 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
     family, identified as ``cp1252_ltspice`` identifies one
     (``simulator_build.which_ltspice``, from the executable and the build its
     latest run reported). One before 24 is LTspice XVII and a later one
-    LTspice 26, each with no note. One whose build nothing shows is not known
-    to read alike: it stands for every recorded build, with the note
-    ``stored_values.UNIDENTIFIED``. A session with no LTspice may run none, so
-    a reply states no build's reading to it.
+    LTspice 26, each with no note; LTspice IV, which has no recording, is
+    LTspice XVII with a note that says so (``stored_values.stated_build``).
+    Where two executables give one build, the one with no note is kept. One
+    whose build nothing shows is not known to read alike: it stands for every
+    recorded build, with the note ``stored_values.UNIDENTIFIED``. A session
+    with no LTspice may run none, so a reply states no build's reading to it.
 
     Blocking: identifying an executable may read its program file."""
-    identified: set[str] = set()
+    identified: dict[str, str | None] = {}
     unidentified = False
     # Keyed by family, and a named executable by its selector (ltspice:xvii),
     # as every other reader of the session's LTspice keys them.
@@ -1423,11 +1425,14 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
         found = which_ltspice(program, None)
         if found is None or not found.before_24:
             found = which_ltspice(program, reported_build_of(state, executable)) or found
-        if found is None:
+        stated = stored_values.stated_build(found.generation) if found is not None else None
+        if stated is None:
             unidentified = True
         else:
-            identified.add(stored_values.CP1252_BUILD if found.before_24 else "LTspice 26")
-    builds: dict[str, str | None] = dict.fromkeys(sorted(identified))
+            build, note = stated
+            if build not in identified or note is None:
+                identified[build] = note
+    builds: dict[str, str | None] = {build: identified[build] for build in sorted(identified)}
     if unidentified:
         for build in stored_values.BUILDS:
             builds.setdefault(build, stored_values.UNIDENTIFIED)
@@ -1468,8 +1473,9 @@ def session_reader(state: SessionState) -> SemanticProfile:
     """Who reads a deck the session checks without running it
     (``verify_circuit``, ``inspect``'s net query): the family a
     ``run_experiments`` call with no override would run it on, that family's
-    executable (``deck_producer``), and ngspice's mode. Blocking: call off
-    the loop.
+    executable (``deck_producer``), ngspice's mode, and for LTspice where
+    that build finds a bare name (``ltspice_library_of``,
+    ``ltspice_search_path_of``). Blocking: call off the loop.
 
     A family with no reader profile (QSPICE, Xyce), or none detected, is read
     as LTspice reads a deck, as every deck was before the readers were told
@@ -1477,7 +1483,13 @@ def session_reader(state: SessionState) -> SemanticProfile:
     is in force: that is the family's own answer (``definitions_of``), which
     for QSPICE and Xyce is not recorded."""
     from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile
-    from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
+    from ltspice_mcp.lib.simulator import (
+        DEFAULT_FAMILY,
+        family_for,
+        ltspice_library_of,
+        ltspice_search_path_of,
+        run_ngbehavior,
+    )
 
     detected = family_for(None, state.default_simulator)
     family = detected
@@ -1498,6 +1510,8 @@ def session_reader(state: SessionState) -> SemanticProfile:
             if detected is not None and detected != family
             else None
         ),
+        library=ltspice_library_of(simulator),
+        search_path=ltspice_search_path_of(simulator, state.config.ltspice_ini),
     )
 
 

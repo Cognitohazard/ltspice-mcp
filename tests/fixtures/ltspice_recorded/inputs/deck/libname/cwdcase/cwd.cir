@@ -1,0 +1,7 @@
+* a bare name only in the folder the build was started in
+.include ltmcp_cwd.inc
+I1 0 a 1m
+X1 a ltmcp_load
+.op
+.meas op va FIND V(a)
+.end

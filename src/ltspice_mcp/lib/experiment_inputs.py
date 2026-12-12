@@ -20,10 +20,10 @@ from ltspice_mcp.lib import atomic_write_bytes, capabilities, now
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.deck_staging import (
     card_sections,
-    resolve_reference,
     scan_data_references,
     sha256_file,
     staged_card_reference_targets,
+    staged_reference_target,
 )
 from ltspice_mcp.lib.encoding import decode_spice_bytes
 from ltspice_mcp.lib.experiment_types import ExperimentCase, SourceRecord
@@ -680,7 +680,7 @@ def _verify_inputs(
         with contextlib.suppress(ValueError, OSError):
             walk.extend(staged_card_reference_targets(cards, path, depth=depth))
         data.update(
-            resolve_reference(path.parent, reference.raw_path).resolve()
+            staged_reference_target(path, reference.raw_path).resolve()
             for reference in scan_data_references(cards, dialect)
         )
     data -= spice
@@ -785,7 +785,7 @@ def _verify_inputs(
     # copied them names a file it did not save, and is refused here.
     for path, key in file_keys.items():
         for reference in scan_data_references(cards_by_content[key].read, dialect):
-            target = resolve_reference(path.parent, reference.raw_path).resolve()
+            target = staged_reference_target(path, reference.raw_path).resolve()
             if target not in inventory:
                 refused.append(
                     _Refused(

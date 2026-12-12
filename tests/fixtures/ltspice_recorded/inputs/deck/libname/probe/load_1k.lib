@@ -1,0 +1,4 @@
+* a probe written into the build's library: 1k
+.subckt ltmcp_load p
+R1 p 0 1k
+.ends ltmcp_load

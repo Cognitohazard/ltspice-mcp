@@ -1,0 +1,1136 @@
+"""Which file the name on a ``.lib`` or ``.include`` card names
+(``deck_staging.locate_reference``), and the library and search path of the
+LTspice build that runs (``simulator.ltspice_library_of``,
+``simulator.ltspice_search_path_of``).
+
+Where each recorded build looks for a bare name is not recorded yet
+(``deck-library-names`` in ``inputs/cases.toml``), so every entry of
+``BARE_NAME_SEARCH`` is empty and a recorded reading searches beside the card
+only, saying which library it did not search. The search itself is tested
+here with an order passed in over a tree of the test's own, which states no
+LTspice behaviour: it checks that the lookup follows whatever order it is
+given, and refuses where that order leaves the answer open.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import typing
+from pathlib import Path
+
+import pytest
+from spicelib.simulators.ltspice_simulator import LTspice
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+
+import ltspice_mcp.lib.wsl as wsl_mod
+import ltspice_mcp.tools.experiments as experiments_mod
+from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.errors import NetlistError
+from ltspice_mcp.lib.deck_staging import (
+    BARE_NAME_SEARCH,
+    UNDECIDED_READER,
+    BareNameSearch,
+    DeckStagingError,
+    FileFacts,
+    LibraryReader,
+    Place,
+    locate_reference,
+    looks_like_section_declaration,
+    stage_deck,
+    staged_card_reference_targets,
+    staged_reference_target,
+    verify_staged_manifest,
+)
+from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
+from ltspice_mcp.lib.lint_rules import lint_deck
+from ltspice_mcp.lib.netlist_graph import parse_netlist_graph
+from ltspice_mcp.lib.services import session_reader
+from ltspice_mcp.lib.simulator import (
+    LIBRARY_PLACE,
+    LtspiceLibrary,
+    SearchPath,
+    bind_named_executable,
+    generation_of,
+    ltspice_library_of,
+    ltspice_search_path_of,
+)
+from ltspice_mcp.lib.simulator_build import Producer
+from ltspice_mcp.lib.spice_lex import lex_deck
+from ltspice_mcp.lib.stored_values import recorded_build
+from ltspice_mcp.state import SessionState
+from ltspice_mcp.tools.inspect_tools import InspectInput, evaluate_inspect
+from tests import _ltspice_recorded as rec
+from tests._stand_in_pe import stand_in_windows_program
+from tests.conftest import stand_in_program, submit_experiment, symlink_or_skip
+from tests.test_named_executables import RecordingLTspice
+
+#: An order of the test's own: beside the card, then the library's ``sub``,
+#: then its ``cmp``. Not any build's.
+GIVEN = BareNameSearch(((Place("card"),), (Place("library", "sub"),), (Place("library", "cmp"),)))
+
+AMP = ".subckt amp in out\nR1 in out 1k\n.ends amp\n"
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def lib(tmp_path: Path) -> Path:
+    """A library root with the two folders a bare name might be found in."""
+    root = tmp_path / "lib"
+    (root / "sub").mkdir(parents=True)
+    (root / "cmp").mkdir()
+    return root
+
+
+def _reader(lib: Path, search_path: SearchPath | None = None) -> LibraryReader:
+    return LibraryReader(
+        "ltspice", library=LtspiceLibrary("LTspice 26", lib), search_path=search_path
+    )
+
+
+@pytest.fixture
+def given_order(monkeypatch: pytest.MonkeyPatch) -> BareNameSearch:
+    """Every reader searches by ``GIVEN`` for the build named ``LTspice 26``."""
+    monkeypatch.setitem(BARE_NAME_SEARCH, "LTspice 26", GIVEN)
+    return GIVEN
+
+
+# ---------------------------------------------------------------------------
+# The library of the build that runs
+# ---------------------------------------------------------------------------
+
+
+def test_each_recorded_build_keeps_its_library_where_the_server_looks_for_it():
+    for build in rec.BUILDS:
+        root = rec.manifest(build)["library"]["root"]
+        assert tuple(root.split("/")[1:]) == LIBRARY_PLACE[rec.generation(build)], build
+
+
+def test_the_lookup_has_an_entry_for_each_recorded_build_and_none_is_filled_unrecorded():
+    """An entry is filled only from a recording of where that build looks."""
+    names = {ltspice_library_of(rec.launcher(build)).build for build in rec.BUILDS}  # type: ignore[union-attr]
+    assert names == set(BARE_NAME_SEARCH)
+    assert all(entry is None for entry in BARE_NAME_SEARCH.values())
+
+
+class TestWhichLibrary:
+    @pytest.fixture
+    def home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A user profile holding both builds' libraries where each keeps
+        its own, and a third ``lib`` folder neither build keeps its library in."""
+        home = tmp_path / "home"
+        for library in (
+            home / "Documents" / "LTspiceXVII" / "lib",
+            home / "AppData" / "Local" / "LTspice" / "lib",
+            home / "Documents" / "LTspice" / "lib",
+        ):
+            (library / "sub").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+        return home
+
+    @staticmethod
+    def _program(tmp_path: Path, version: str, name: str) -> type:
+        program = stand_in_windows_program(tmp_path / "programs" / version / name, version)
+        return bind_named_executable(LTspice, f"ltspice:v{version.split('.')[0]}", program)
+
+    def test_ltspice_iv_has_no_recorded_build(self, home: Path, tmp_path: Path):
+        program = self._program(tmp_path, "4.23.0.0", "scad3.exe")
+        assert generation_of(program) == "iv"
+
+        library = ltspice_library_of(program)
+
+        # No build of LTspice IV is recorded, so no recorded build's rules
+        # (BARE_NAME_SEARCH, the stored-value readings) are its rules.
+        assert library is not None
+        assert library.build is None
+        assert recorded_build("iv") is None
+        assert [recorded_build(g) for g in ("xvii", "current")] == ["LTspice XVII", "LTspice 26"]
+
+    @pytest.mark.parametrize("version", ["24.1.9.0", "25.0.1.0"])
+    def test_ltspice_24_and_later_is_keyed_as_the_recorded_build_it_is_read_as(
+        self, home: Path, tmp_path: Path, version: str
+    ):
+        library = ltspice_library_of(self._program(tmp_path, version, "LTspice.exe"))
+
+        # The key of BARE_NAME_SEARCH, as session_ltspice_builds names the build.
+        assert library is not None
+        assert library.build == "LTspice 26"
+        assert library.build in BARE_NAME_SEARCH
+
+    def test_with_both_builds_installed_the_later_one_searches_only_its_own_library(
+        self, home: Path, tmp_path: Path
+    ):
+        library = ltspice_library_of(self._program(tmp_path, "26.0.2.0", "LTspice.exe"))
+
+        assert library is not None
+        assert library.build == "LTspice 26"
+        assert library.root == (home / "AppData" / "Local" / "LTspice" / "lib").resolve()
+        assert (home / "Documents" / "LTspiceXVII" / "lib").resolve() not in library.others
+
+    def test_with_both_builds_installed_xvii_searches_only_its_own_library(
+        self, home: Path, tmp_path: Path
+    ):
+        library = ltspice_library_of(self._program(tmp_path, "17.1.8.0", "XVIIx64.exe"))
+
+        assert library is not None
+        assert library.build == "LTspice XVII"
+        assert library.root == (home / "Documents" / "LTspiceXVII" / "lib").resolve()
+
+    def test_a_lib_folder_other_than_the_builds_own_is_never_searched_for_a_bare_name(
+        self, home: Path, tmp_path: Path, given_order: BareNameSearch
+    ):
+        library = ltspice_library_of(self._program(tmp_path, "26.0.2.0", "LTspice.exe"))
+        _write(home / "Documents" / "LTspice" / "lib" / "sub" / "amp.lib", AMP)
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.end\n")
+
+        located = locate_reference(deck, "amp.lib", LibraryReader("ltspice", library=library))
+
+        assert located.path is None
+        assert located.looked == (
+            deck.parent,
+            (home / "AppData" / "Local" / "LTspice" / "lib" / "sub").resolve(),
+            (home / "AppData" / "Local" / "LTspice" / "lib" / "cmp").resolve(),
+        )
+
+    def test_without_its_own_library_a_build_takes_no_other_lib_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        home = tmp_path / "home"
+        (home / "Documents" / "LTspice" / "lib" / "sub").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+
+        library = ltspice_library_of(self._program(tmp_path, "26.0.2.0", "LTspice.exe"))
+
+        assert library is not None
+        assert library.build == "LTspice 26" and library.root is None
+
+    def test_xvii_does_not_take_a_file_only_in_the_later_builds_library(
+        self, home: Path, tmp_path: Path
+    ):
+        later = home / "AppData" / "Local" / "LTspice" / "lib"
+        _write(later / "sub" / "amp.lib", AMP)
+        library = ltspice_library_of(self._program(tmp_path, "17.1.8.0", "XVIIx64.exe"))
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.end\n")
+        given = BareNameSearch(((Place("card"),), (Place("library", "sub"),)))
+
+        located = locate_reference(
+            deck, "amp.lib", LibraryReader("ltspice", library=library), search=given
+        )
+
+        assert located.path is None
+        assert located.unread is not None
+        assert str(later) not in located.unread and str(later.resolve()) not in located.unread
+
+    def test_with_no_library_found_the_refusal_says_none_was_searched(self, tmp_path: Path):
+        library = LtspiceLibrary("LTspice 26", None)
+        deck = _write(tmp_path / "d.cir", "* d\n.lib amp.lib\n.end\n")
+
+        located = locate_reference(deck, "amp.lib", LibraryReader("ltspice", library=library))
+
+        assert located.unread is not None
+        assert (
+            "no LTspice library was found for this executable, so it was not searched"
+            in located.unread
+        )
+
+    def test_a_program_whose_build_is_not_shown_with_two_libraries_names_both(
+        self, home: Path, tmp_path: Path
+    ):
+        wrapper = stand_in_program(tmp_path / "programs" / "run-ltspice.exe", b"#!/bin/sh\n")
+        library = ltspice_library_of(bind_named_executable(LTspice, "ltspice:wrapped", wrapper))
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.end\n")
+
+        assert library is not None
+        assert library.build is None and library.root is None
+        assert len(library.unplaced) >= 2
+        located = locate_reference(deck, "amp.lib", LibraryReader("ltspice", library=library))
+        assert located.unread is not None
+        assert "which LTspice this executable is was not established" in located.unread
+        assert "[simulator.executables]" in located.unread
+        for found in library.unplaced:
+            assert str(found) in located.unread
+
+    def test_a_program_whose_build_is_not_shown_with_one_library_takes_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        home = tmp_path / "home"
+        (home / "AppData" / "Local" / "LTspice" / "lib" / "cmp").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+        wrapper = stand_in_program(tmp_path / "programs" / "run-ltspice.exe", b"#!/bin/sh\n")
+
+        library = ltspice_library_of(bind_named_executable(LTspice, "ltspice:wrapped", wrapper))
+
+        assert library is not None
+        assert library.root == (home / "AppData" / "Local" / "LTspice" / "lib").resolve()
+
+    def test_a_simulator_that_is_not_ltspice_has_no_ltspice_library(self):
+        from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+
+        assert ltspice_library_of(NGspiceSimulator) is None
+        assert ltspice_search_path_of(NGspiceSimulator, None) is None
+
+
+# ---------------------------------------------------------------------------
+# LTspice's LibrarySearchPath setting
+# ---------------------------------------------------------------------------
+
+
+class TestSearchPathSetting:
+    def test_a_setting_written_in_utf16_is_read_and_in_force(self, tmp_path: Path):
+        ini = tmp_path / "LTspice.ini"
+        ini.write_bytes(
+            b"\xff\xfe"
+            + "[Options]\r\nLibrarySearchPath=C:\\models\r\nLibrarySearchPathDisabled=false\r\n".encode(
+                "utf-16-le"
+            )
+        )
+
+        found = ltspice_search_path_of(LTspice, ini)
+
+        assert found == SearchPath(ini, "C:\\models", False)
+        assert found is not None and found.in_force
+
+    def test_a_setting_switched_off_is_not_in_force(self, tmp_path: Path):
+        ini = _write(
+            tmp_path / "LTspice.ini",
+            "LibrarySearchPath=C:\\models\nLibrarySearchPathDisabled=true\n",
+        )
+
+        found = ltspice_search_path_of(LTspice, ini)
+
+        assert found is not None and found.readable and not found.in_force
+
+    def test_an_empty_setting_is_not_in_force(self, tmp_path: Path):
+        ini = _write(tmp_path / "LTspice.ini", "[Options]\nOther=1\n")
+
+        found = ltspice_search_path_of(LTspice, ini)
+
+        assert found is not None and found.readable and not found.in_force
+
+    def test_a_missing_settings_file_counts_as_unreadable(self, tmp_path: Path):
+        found = ltspice_search_path_of(LTspice, tmp_path / "absent.ini")
+
+        assert found == SearchPath(tmp_path / "absent.ini")
+        assert found is not None and not found.readable
+
+    def test_under_wine_the_settings_file_is_not_looked_for(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        if sys.platform == "win32":
+            pytest.skip("Wine runs LTspice off Windows only")
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+        program = stand_in_windows_program(tmp_path / "LTspice.exe", "26.0.2.0")
+
+        found = ltspice_search_path_of(bind_named_executable(LTspice, "ltspice:w", program), None)
+
+        assert found == SearchPath(None)
+
+    def test_on_wsl_the_builds_own_file_in_the_windows_profile_is_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        if sys.platform == "win32":
+            pytest.skip("WSL interop runs off Windows only")
+        roaming = tmp_path / "mnt" / "c" / "Users" / "someone" / "AppData" / "Roaming"
+        _write(roaming / "LTspiceXVII.ini", "LibrarySearchPath=C:\\xvii\n")
+        _write(roaming / "LTspice.ini", "LibrarySearchPath=C:\\later\n")
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: True)
+        monkeypatch.setattr(wsl_mod, "_resolve_win_env", {"APPDATA": roaming}.get)
+        program = stand_in_windows_program(tmp_path / "XVIIx64.exe", "17.1.8.0")
+
+        found = ltspice_search_path_of(bind_named_executable(LTspice, "ltspice:x", program), None)
+
+        assert found == SearchPath(roaming / "LTspiceXVII.ini", "C:\\xvii")
+
+
+# ---------------------------------------------------------------------------
+# The lookup, following an order it is given
+# ---------------------------------------------------------------------------
+
+
+class TestLookupByAGivenOrder:
+    def test_a_file_only_in_the_library_is_found_there(self, tmp_path: Path, lib: Path):
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        deck = _write(tmp_path / "work" / "d.cir", "")
+
+        located = locate_reference(deck, "amp.lib", _reader(lib), search=GIVEN)
+
+        assert located.path == found
+        assert located.from_library == lib
+        assert located.looked == (deck.parent, lib / "sub")
+
+    def test_a_file_beside_the_card_is_read_over_the_library_which_is_named(
+        self, tmp_path: Path, lib: Path
+    ):
+        in_library = _write(lib / "sub" / "amp.lib", AMP)
+        beside = _write(tmp_path / "work" / "amp.lib", AMP)
+
+        located = locate_reference(
+            tmp_path / "work" / "d.cir", "amp.lib", _reader(lib), search=GIVEN
+        )
+
+        assert located.path == beside
+        assert located.from_library is None
+        assert located.others == (in_library,)
+
+    def test_a_build_that_reads_its_library_first_refuses_a_name_found_in_both(
+        self, tmp_path: Path, lib: Path
+    ):
+        in_library = _write(lib / "sub" / "amp.lib", AMP)
+        beside = _write(tmp_path / "work" / "amp.lib", AMP)
+        given = BareNameSearch(GIVEN.order, library_first=True)
+
+        located = locate_reference(
+            tmp_path / "work" / "d.cir", "amp.lib", _reader(lib), search=given
+        )
+
+        assert located.path is None
+        assert located.refused is not None
+        assert str(in_library) in located.refused and str(beside) in located.refused
+        assert "allow_live_includes" in located.refused
+
+    def test_an_order_searching_a_library_before_the_card_is_refused(self):
+        with pytest.raises(ValueError, match="beside its card"):
+            BareNameSearch(((Place("library", "sub"),), (Place("card"),)))
+
+    def test_a_name_in_two_folders_whose_order_is_not_known_is_refused(
+        self, tmp_path: Path, lib: Path
+    ):
+        one = _write(lib / "sub" / "amp.lib", AMP)
+        other = _write(lib / "cmp" / "amp.lib", AMP)
+        given = BareNameSearch(
+            ((Place("card"),), (Place("library", "sub"), Place("library", "cmp")))
+        )
+
+        located = locate_reference(tmp_path / "d.cir", "amp.lib", _reader(lib), search=given)
+
+        assert located.path is None
+        assert located.refused is not None
+        assert str(one) in located.refused and str(other) in located.refused
+
+    def test_the_first_folder_in_order_wins_and_names_the_later_one(
+        self, tmp_path: Path, lib: Path
+    ):
+        first = _write(lib / "sub" / "amp.lib", AMP)
+        later = _write(lib / "cmp" / "amp.lib", AMP)
+
+        located = locate_reference(tmp_path / "d.cir", "amp.lib", _reader(lib), search=GIVEN)
+
+        assert located.path == first
+        assert located.others == (later,)
+
+    def test_subfolders_are_searched_when_the_order_says_so(self, tmp_path: Path, lib: Path):
+        nested = _write(lib / "sub" / "vendor" / "amp.lib", AMP)
+        given = BareNameSearch(((Place("card"),), (Place("library", "sub", subfolders=True),)))
+
+        located = locate_reference(tmp_path / "d.cir", "amp.lib", _reader(lib), search=given)
+
+        assert located.path == nested
+
+    def test_a_name_in_another_letter_case_is_matched_when_the_order_ignores_case(
+        self, tmp_path: Path, lib: Path
+    ):
+        found = _write(lib / "sub" / "UniversalOpAmp2.lib", AMP)
+        given = BareNameSearch(GIVEN.order, ignore_case=True)
+
+        located = locate_reference(
+            tmp_path / "d.cir", "universalopamp2.LIB", _reader(lib), search=given
+        )
+
+        assert located.path == found
+
+    def test_a_lookup_that_ignores_case_answers_a_replay_from_the_listing_it_recorded(
+        self, tmp_path: Path, lib: Path
+    ):
+        found = _write(lib / "sub" / "UniversalOpAmp2.lib", AMP)
+        given = BareNameSearch(GIVEN.order, ignore_case=True)
+        facts = FileFacts()
+        first = locate_reference(
+            tmp_path / "d.cir", "universalopamp2.LIB", _reader(lib), search=given, exists=facts
+        )
+        assert first.path == found
+        assert facts.listings[lib / "sub"] == ("UniversalOpAmp2.lib",)
+
+        found.unlink()
+        replay = FileFacts.replay(facts.existence, facts.listings)
+        again = locate_reference(
+            tmp_path / "d.cir", "universalopamp2.LIB", _reader(lib), search=given, exists=replay
+        )
+
+        # Answered as the recorded reading was, though the file is gone now.
+        assert again.path == found
+
+    def test_two_files_that_differ_only_in_letter_case_are_refused(
+        self, tmp_path: Path, lib: Path
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+        if (lib / "sub" / "AMP.lib").exists():
+            pytest.skip("this file system matches names in any case")
+        _write(lib / "sub" / "AMP.lib", AMP)
+        given = BareNameSearch(GIVEN.order, ignore_case=True)
+
+        located = locate_reference(tmp_path / "d.cir", "Amp.lib", _reader(lib), search=given)
+
+        assert located.refused is not None and "letter case" in located.refused
+
+    def test_a_search_path_in_force_refuses_a_name_the_library_would_give(
+        self, tmp_path: Path, lib: Path
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+        setting = SearchPath(tmp_path / "LTspice.ini", "C:\\models")
+
+        located = locate_reference(
+            tmp_path / "d.cir", "amp.lib", _reader(lib, setting), search=GIVEN
+        )
+
+        assert located.path is None
+        assert located.refused is not None
+        assert "Library Search Path setting (C:\\models)" in located.refused
+        assert "allow_live_includes" in located.refused
+
+    def test_a_search_path_in_force_leaves_a_file_beside_the_card_alone(
+        self, tmp_path: Path, lib: Path
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+        beside = _write(tmp_path / "amp.lib", AMP)
+        setting = SearchPath(tmp_path / "LTspice.ini", "C:\\models")
+
+        located = locate_reference(
+            tmp_path / "d.cir", "amp.lib", _reader(lib, setting), search=GIVEN
+        )
+
+        assert located.path == beside
+
+    def test_an_unreadable_search_path_takes_the_library_file_and_says_so(
+        self, tmp_path: Path, lib: Path
+    ):
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        setting = SearchPath(tmp_path / "absent.ini")
+
+        located = locate_reference(
+            tmp_path / "d.cir", "amp.lib", _reader(lib, setting), search=GIVEN
+        )
+
+        assert located.path == found
+        assert any("could not read" in sentence for sentence in located.not_searched)
+
+    def test_a_card_in_an_included_file_finds_a_name_in_the_decks_folder(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "work" / "d.cir", "")
+        included = _write(tmp_path / "models" / "outer.inc", "")
+        inner = _write(tmp_path / "work" / "inner.inc", "")
+        given = BareNameSearch(((Place("card"),), (Place("deck"),), (Place("library", "sub"),)))
+
+        located = locate_reference(included, "inner.inc", _reader(lib), deck=deck, search=given)
+
+        assert located.path == inner
+        assert located.looked == (included.parent, deck.parent)
+
+    def test_a_name_with_a_folder_is_read_from_the_cards_folder_only(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+
+        located = locate_reference(tmp_path / "d.cir", "sub/amp.lib", _reader(lib))
+
+        assert located.path is None
+        assert located.unread is not None
+        assert "where LTspice 26 looks for a name with a folder is not recorded" in located.unread
+
+    def test_another_simulator_reads_a_bare_name_from_the_cards_folder_only(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+
+        for reader in (LibraryReader("ngspice", mode=""), UNDECIDED_READER):
+            located = locate_reference(tmp_path / "d.cir", "amp.lib", reader)
+            assert located.path is None
+            assert located.unread is not None
+            assert "the only folder the server looked in" in located.unread
+            assert "allow_live_includes" not in located.unread
+
+    def test_a_staged_copy_is_named_by_its_card_folder_only(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+
+        assert staged_reference_target(tmp_path / "d.cir", "amp.lib") == tmp_path / "amp.lib"
+
+
+# ---------------------------------------------------------------------------
+# Every reader of a deck the user wrote, through the given order
+# ---------------------------------------------------------------------------
+
+
+def _amp_deck(folder: Path) -> Path:
+    return _write(
+        folder / "d.cir", "* d\n.lib amp.lib\nV1 a 0 1\nX1 a b amp\nR1 b 0 1k\n.op\n.end\n"
+    )
+
+
+class TestEveryReader:
+    def test_staging_copies_a_library_file_and_says_where_it_came_from(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        deck = _amp_deck(tmp_path / "work")
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            [deck.parent],
+            origin=deck,
+            dialect="ltspice",
+            simulator_roots=[lib],
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        entry = next(item for item in staged.manifest if item.path == found.resolve())
+        assert entry.staged and not entry.live and entry.staged_path is not None
+        assert str(entry.staged_path) in staged.staged_deck.read_text()
+        (observation,) = [o for o in staged.observations if o["code"] == "library_file_read"]
+        assert observation["evidence"]["build"] == "LTspice 26"
+        (read,) = observation["evidence"]["read"]
+        assert read["path"] == str(found.resolve())
+        assert read["looked"] == [str(deck.parent), str(lib / "sub")]
+
+    def test_a_library_file_staged_for_a_windows_ltspice_is_named_the_windows_way(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given_order: BareNameSearch
+    ):
+        # On WSL the library is on the Windows drive and LTspice opens only a
+        # Windows spelling; the conversion is the interop layer's, stood in for.
+        monkeypatch.setattr(
+            wsl_mod, "to_windows_path", lambda path: f"Z:{path}".replace("/", "\\")
+        )
+        lib = tmp_path / "mnt" / "c" / "Users" / "u" / "AppData" / "Local" / "LTspice" / "lib"
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        deck = _amp_deck(tmp_path / "work")
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            [deck.parent],
+            origin=deck,
+            dialect="ltspice",
+            windows_paths=True,
+            simulator_roots=[lib],
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        entry = next(item for item in staged.manifest if item.path == found.resolve())
+        assert entry.staged and entry.staged_path is not None
+        assert entry.staged_path.is_relative_to(tmp_path / "stage")
+        assert f"\n.lib {wsl_mod.to_windows_path(entry.staged_path)}\n" in (
+            staged.staged_deck.read_text()
+        )
+
+    def test_a_lost_staged_copy_of_a_library_file_is_never_found_in_the_library_again(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        deck = _amp_deck(tmp_path / "work")
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            [deck.parent],
+            origin=deck,
+            dialect="ltspice",
+            simulator_roots=[lib],
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+        entry = next(item for item in staged.manifest if item.path == found.resolve())
+        assert entry.staged_path is not None
+        entry.staged_path.unlink()
+
+        cards = lex_deck(read_spice_text(staged.staged_deck)).cards
+        targets = staged_card_reference_targets(cards, staged.staged_deck, depth=0)
+
+        assert entry.staged_path in targets
+        assert found not in targets and found.resolve() not in targets
+
+    def test_a_library_file_changed_after_staging_is_reported(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        found = _write(lib / "sub" / "amp.lib", AMP)
+        deck = _amp_deck(tmp_path / "work")
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            None,
+            origin=deck,
+            dialect="ltspice",
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        found.write_text(AMP.replace("1k", "2k"), encoding="utf-8")
+
+        assert [item["code"] for item in verify_staged_manifest(staged.manifest)] == [
+            "source_modified_after_staging"
+        ]
+
+    def test_the_lint_hierarchy_and_comparison_read_the_library_file(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        _write(lib / "sub" / "amp.lib", AMP)
+        deck = _amp_deck(tmp_path / "work")
+        library = LtspiceLibrary("LTspice 26", lib)
+        profile = SemanticProfile.of(Producer("ltspice", None, None), None, library=library)
+
+        findings = lint_deck(deck.read_text(), deck, "ltspice", "ltspice", library=library)
+        hierarchy = load_hierarchy(str(deck), None, profile)
+        graph = parse_netlist_graph(deck, reader=profile)
+
+        assert not [f for f in findings if f["rule_id"] in ("model-missing", "include-not-read")]
+        assert (lib / "sub" / "amp.lib").resolve() in {
+            item.path.resolve() for item in hierarchy.inputs
+        }
+        assert graph.missing_includes == ()
+        assert "amp" in graph.subckts
+
+    def test_a_one_word_lib_card_in_a_library_names_a_file_only_where_one_is_found(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        corners = _write(tmp_path / "corners.lib", ".lib tt\n.endl tt\n")
+
+        assert looks_like_section_declaration("tt", corners, 1, reader=_reader(lib))
+        _write(lib / "cmp" / "tt", "")
+        assert not looks_like_section_declaration("tt", corners, 1, reader=_reader(lib))
+
+
+# ---------------------------------------------------------------------------
+# What a reader says when no file is read
+# ---------------------------------------------------------------------------
+
+
+class TestReplies:
+    @pytest.mark.parametrize(
+        ("family", "card"),
+        [("ltspice", ".lib sub/amp.lib"), ("ngspice", ".include models/x.inc")],
+    )
+    def test_a_missing_name_with_a_folder_names_the_file_and_the_cards_folder(
+        self, tmp_path: Path, family: str, card: str, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
+        deck = _write(tmp_path / "work" / "d.cir", f"* d\nR1 a 0 1k\n{card}\n.op\n.end\n")
+        name = card.split()[1]
+        said = (
+            f"no file {deck.parent / name} exists: {name!r} is read from {deck.parent}, "
+            "the folder of the file that holds the card"
+        )
+        mode = "kiltpsa" if family == "ngspice" else None
+        profile = SemanticProfile.of(Producer(family, None, None), mode)
+
+        with pytest.raises(DeckStagingError) as refused:
+            stage_deck(deck, tmp_path / "stage", None, origin=deck, dialect=family)
+        with pytest.raises(NetlistError) as hierarchy:
+            load_hierarchy(str(deck), None, profile)
+        (missing,) = parse_netlist_graph(deck, reader=profile).missing_includes
+        findings = lint_deck(deck.read_text(), deck, family, family, ngbehavior=mode)
+
+        assert said in str(refused.value)
+        assert said in str(hierarchy.value)
+        assert said in missing.reason
+        (finding,) = [f for f in findings if f["rule_id"] == "include-not-read"]
+        assert said in finding["evidence"]["reason"]
+        assert finding["evidence"]["looked"] == [str(deck.parent)]
+
+    def test_a_missing_bare_name_on_ltspice_says_where_it_looked_and_the_ways_on(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib NoSuch.lib\n.op\n.end\n")
+
+        with pytest.raises(DeckStagingError) as refused:
+            stage_deck(
+                deck,
+                tmp_path / "stage",
+                None,
+                origin=deck,
+                dialect="ltspice",
+                library=LtspiceLibrary("LTspice 26", lib),
+            )
+
+        assert refused.value.code == "include_unstaged"
+        message = str(refused.value)
+        assert f"no file 'NoSuch.lib' is beside it ({deck.parent})" in message
+        assert f"LTspice 26's library ({lib}): where LTspice 26 looks for a bare name" in message
+        assert "name it by its full path" in message
+        assert message.endswith(
+            "or pass allow_live_includes: true to pass the card to LTspice as written."
+        )
+
+    def test_a_missing_bare_name_on_ngspice_says_the_only_folder_looked_in(self, tmp_path: Path):
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib NoSuch.lib\n.op\n.end\n")
+
+        with pytest.raises(DeckStagingError) as refused:
+            stage_deck(deck, tmp_path / "stage", None, origin=deck, dialect="ngspice")
+
+        message = str(refused.value)
+        assert f"exists in {deck.parent}, the folder of the file that holds the card" in message
+        assert "name it by its full path" in message
+        assert "allow_live_includes" not in message
+
+    def test_a_live_bare_name_found_nowhere_is_left_as_written(self, tmp_path: Path, lib: Path):
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib NoSuch.lib\n.op\n.end\n")
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            None,
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        assert ".lib NoSuch.lib\n" in staged.staged_deck.read_text()
+        (live,) = [o for o in staged.observations if o["code"] == "live_include"]
+        assert "did not find 'NoSuch.lib'" in live["detail"]
+        assert "the card is passed to LTspice as written" in live["detail"]
+        assert "Where LTspice looks for the file is not recorded yet" in live["detail"]
+        assert live["evidence"]["looked"] == [str(deck.parent)]
+        (entry,) = [item for item in staged.manifest if item.live]
+        assert entry.reason is not None and "is beside it" in entry.reason
+
+    def test_a_live_name_the_server_refused_says_which_file_is_not_known(
+        self, tmp_path: Path, lib: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setitem(
+            BARE_NAME_SEARCH, "LTspice 26", BareNameSearch(GIVEN.order, library_first=True)
+        )
+        _write(lib / "sub" / "amp.lib", AMP)
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.op\n.end\n")
+        _write(deck.parent / "amp.lib", AMP)
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            None,
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        assert ".lib amp.lib\n" in staged.staged_deck.read_text()
+        (live,) = [o for o in staged.observations if o["code"] == "live_include"]
+        assert live["detail"].startswith("Which file 'amp.lib' names is not known, so the card")
+
+    def test_a_lib_path_whose_first_word_is_a_library_file_names_where_it_was_found(
+        self, tmp_path: Path, lib: Path, given_order: BareNameSearch
+    ):
+        found = _write(lib / "cmp" / "standard.bjt", ".model 2N3904 NPN\n")
+        deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib standard.bjt extra\n.op\n.end\n")
+
+        with pytest.raises(DeckStagingError) as refused:
+            stage_deck(
+                deck,
+                tmp_path / "stage",
+                None,
+                origin=deck,
+                dialect="ltspice",
+                library=LtspiceLibrary("LTspice 26", lib),
+            )
+
+        message = str(refused.value)
+        assert f"'standard.bjt' alone names a file ({found})" in message
+        # Left live, LTspice would read the whole text as one name, which the
+        # server found no file for either, so the live option is not offered.
+        assert "allow_live_includes" not in message
+
+    def test_an_include_not_read_is_a_warning_and_the_model_check_stands_down(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(
+            tmp_path / "d.cir", "* d\n.include standard.bjt\nQ1 c b 0 NoSuchModel\n.op\n.end\n"
+        )
+
+        findings = lint_deck(
+            deck.read_text(),
+            deck,
+            "ltspice",
+            "ltspice",
+            library=LtspiceLibrary("LTspice 26", lib),
+        )
+
+        rules = {f["rule_id"]: f for f in findings}
+        assert "model-missing" not in rules
+        assert rules["include-not-read"]["severity"] == "warning"
+        assert "is beside it" in rules["include-not-read"]["evidence"]["reason"]
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_each_build_looks_for_a_bare_name_where_its_recording_shows(build: str):
+    """Waits for the recording of where each build looks for a name
+    (``deck-library-names``); until then every entry is empty, and a bare
+    name is read from beside its card only."""
+    behaviour = rec.CASES.behaviours["deck-library-names"]
+    if behaviour.pending:
+        pytest.skip(f"deck-library-names is not recorded yet: {behaviour.pending}")
+    library = ltspice_library_of(rec.launcher(build))
+    assert library is not None and library.build is not None
+    assert BARE_NAME_SEARCH[library.build] is not None, build
+
+
+class TestEntryPoints:
+    """Each tool that reads a deck asks the build the session runs for its
+    library: a missing bare name names that build's library as not searched,
+    where a reader given no library says it was not looked up."""
+
+    @pytest.fixture
+    def session(
+        self, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[SessionState, Path]:
+        """A session running LTspice 26, and the library it keeps in the user profile."""
+        home = work_dir / "home"
+        library = home / "AppData" / "Local" / "LTspice" / "lib"
+        (library / "sub").mkdir(parents=True)
+        # expanduser reads USERPROFILE on Windows and HOME elsewhere.
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(wsl_mod, "is_wsl", lambda: False)
+        program = stand_in_windows_program(
+            work_dir / "programs" / "ADI" / "LTspice.exe", "26.0.2.0"
+        )
+        # Named as spicelib's class is: the run's dialect is read from the name.
+        family = type("LTspice", (RecordingLTspice,), {})
+        family.create_from(str(program))
+        return SessionState.create(config, {"ltspice": family}, []), library.resolve()
+
+    @pytest.fixture
+    def deck(self, work_dir: Path) -> Path:
+        return _write(
+            work_dir / "d.cir", "* d\nV1 in 0 1\nR1 in 0 1k\n.lib NoSuch.lib\n.op\n.end\n"
+        )
+
+    @staticmethod
+    def _not_searched(library: Path) -> str:
+        return f"LTspice 26's library ({library}): where LTspice 26 looks for a bare name"
+
+    async def test_run_experiments_stages_against_the_library_of_the_build_it_runs(
+        self, session: tuple[SessionState, Path], deck: Path
+    ):
+        state, library = session
+        is_error, data = await submit_experiment(
+            state,
+            {
+                "request_id": "library",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+                "lint": "off",
+            },
+        )
+
+        assert not is_error
+        (failure,) = data["failures"]
+        assert failure["code"] == "include_unstaged"
+        assert self._not_searched(library) in failure["message"]
+
+    async def test_the_lint_of_a_live_card_names_the_users_folder_not_the_staging_one(
+        self, session: tuple[SessionState, Path], deck: Path
+    ):
+        state, library = session
+        _is_error, data = await submit_experiment(
+            state,
+            {
+                "request_id": "lint",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+                "lint": "warn",
+                "allow_live_includes": True,
+            },
+        )
+
+        (lint,) = data["lint"]
+        (finding,) = lint["findings"]
+        assert finding["rule_id"] == "include-not-read"
+        assert finding["at"]["file"] == str(deck)
+        evidence = finding["evidence"]
+        assert f"no file 'NoSuch.lib' is beside it ({deck.parent})" in evidence["reason"]
+        assert self._not_searched(library) in evidence["reason"]
+        assert evidence["looked"] == [str(deck.parent)]
+        assert ".ltspice-mcp" not in json.dumps(evidence)
+
+    @staticmethod
+    def _nested(work_dir: Path, deck_tail: str = "") -> tuple[Path, Path]:
+        """A deck that reaches ``inner.inc`` through the staged ``models/outer.inc``."""
+        deck = _write(
+            work_dir / "nested.cir",
+            "* d\n.include models/outer.inc\nV1 in 0 1\nX1 in out amp\nR2 out 0 1k\n"
+            f"{deck_tail}.op\n.end\n",
+        )
+        _write(work_dir / "models" / "outer.inc", ".include inner.inc\n")
+        inner = _write(work_dir / "models" / "inner.inc", AMP)
+        return deck, inner
+
+    @staticmethod
+    async def _lint_after(
+        state: SessionState,
+        deck: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        change: typing.Callable[[], object],
+    ) -> tuple[bool, dict[str, typing.Any]]:
+        """The run of ``deck`` with lint on, where ``change`` alters the user's
+        files once staging has copied them, before the lint reads the deck."""
+        staged = experiments_mod.stage_deck
+
+        def stage_then_change(*args: typing.Any, **kwargs: typing.Any) -> typing.Any:
+            result = staged(*args, **kwargs)
+            change()
+            return result
+
+        monkeypatch.setattr(experiments_mod, "stage_deck", stage_then_change)
+        return await submit_experiment(
+            state,
+            {
+                "request_id": "frozen",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+                "lint": "block",
+            },
+        )
+
+    @staticmethod
+    def _rule_ids(data: dict[str, typing.Any]) -> set[str]:
+        return {
+            finding["rule_id"] for lint in data.get("lint", []) for finding in lint["findings"]
+        }
+
+    async def test_the_lint_reads_a_nested_staged_file_from_its_copy_not_the_edited_file(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        state, _library = session
+        deck, inner = self._nested(work_dir)
+
+        is_error, data = await self._lint_after(
+            state,
+            deck,
+            monkeypatch,
+            lambda: inner.write_text(f".include gone.inc\n{AMP}", encoding="utf-8"),
+        )
+
+        assert not is_error
+        assert not data.get("failures")
+        assert not self._rule_ids(data) & {"include-not-read", "model-missing"}
+
+    async def test_the_lint_reads_a_nested_staged_file_from_its_copy_once_the_file_is_gone(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        state, _library = session
+        deck, inner = self._nested(work_dir)
+
+        is_error, data = await self._lint_after(state, deck, monkeypatch, inner.unlink)
+
+        assert not is_error
+        assert not data.get("failures")
+        assert not self._rule_ids(data) & {"include-not-read", "model-missing"}
+
+    async def test_a_deck_whose_nested_files_are_all_staged_has_known_top_level_nodes(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        # A .save of a node no staged file connects is read as absent, which
+        # needs every file the deck reaches to be a staged copy.
+        state, _library = session
+        deck, _inner = self._nested(work_dir, ".save V(gone)\n.meas op x find V(gone)\n")
+
+        _is_error, data = await self._lint_after(state, deck, monkeypatch, lambda: None)
+
+        assert "save-meas-coverage" in self._rule_ids(data)
+
+    async def test_the_inspect_hierarchy_reads_with_the_library_of_the_build_it_names(
+        self, session: tuple[SessionState, Path], deck: Path
+    ):
+        state, library = session
+        reply = await evaluate_inspect(
+            InspectInput.model_validate(
+                {"queries": [{"kind": "hierarchy", "path": str(deck), "simulator": "ltspice"}]}
+            ),
+            state,
+        )
+
+        (result,) = reply["results"]
+        assert self._not_searched(library) in result["error"]["message"]
+
+    def test_verify_reads_with_the_library_of_the_session_build(
+        self, session: tuple[SessionState, Path]
+    ):
+        # verify_circuit's compare and export check read every deck with this
+        # reader; a comparison reply carries no include's reason to assert on.
+        state, library = session
+
+        reader = session_reader(state)
+
+        assert reader.library == LtspiceLibrary("LTspice 26", library)
+
+
+class TestStagedFilesAreKnownHoweverSpelled:
+    """The lint names the user's file for a staged one when the staging
+    folder is reached by another spelling than the one staging gave it."""
+
+    @staticmethod
+    def _lint(work_dir: Path, staging_root: Path) -> list[dict[str, typing.Any]]:
+        """Stage and lint a deck whose staged ``models/outer.inc`` holds a card
+        left as written, as ``run_experiments`` does."""
+        deck = _write(work_dir / "src" / "d.cir", "* d\n.include models/outer.inc\n.op\n.end\n")
+        _write(work_dir / "src" / "models" / "outer.inc", "R1 in 0 1k\n.lib NoSuch.lib\n")
+        staged = stage_deck(
+            deck,
+            staging_root,
+            None,
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+        )
+        return lint_deck(
+            staged.text,
+            staged.staged_deck,
+            "ltspice",
+            LTspice,
+            includes=[(inc.staged_path, inc.text, inc.codec) for inc in staged.includes],
+            codec=staged.codec,
+            authored=staged.authored_files,
+        )
+
+    def _assert_names_the_users_file(
+        self, findings: list[dict[str, typing.Any]], work_dir: Path
+    ) -> None:
+        (finding,) = [f for f in findings if f["rule_id"] == "include-not-read"]
+        assert finding["at"]["file"] == str(work_dir / "src" / "models" / "outer.inc")
+        assert finding["evidence"]["looked"] == [str(work_dir / "src" / "models")]
+
+    def test_a_staging_folder_behind_a_symbolic_link(self, work_dir: Path):
+        real = work_dir / "real"
+        real.mkdir()
+        link = work_dir / "linked"
+        symlink_or_skip(link, real, target_is_directory=True)
+
+        findings = self._lint(work_dir, link / "stage")
+
+        self._assert_names_the_users_file(findings, work_dir)
+
+    def test_a_staging_folder_spelled_through_a_parent_step(self, work_dir: Path):
+        (work_dir / "detour").mkdir()
+
+        findings = self._lint(work_dir, work_dir / "detour" / ".." / "stage")
+
+        self._assert_names_the_users_file(findings, work_dir)

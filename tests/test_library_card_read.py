@@ -37,8 +37,8 @@ from ltspice_mcp.lib.deck_staging import (
     LibraryReader,
     card_sections,
     library_read,
+    locate_reference,
     resolve_existing,
-    resolve_reference,
     scan_include_references,
     stage_deck,
 )
@@ -309,7 +309,8 @@ def _library_reads_of(deck: Path, reader: LibraryReader) -> list[LibraryRead]:
     cards = lex_deck(read_spice_text(deck)).cards
     reads = []
     for reference in scan_include_references(cards, deck, family=reader.family):
-        target = resolve_existing(resolve_reference(deck.parent, reference.raw_path))
+        found = locate_reference(deck, reference.raw_path, reader).path
+        target = resolve_existing(found) if found is not None else None
         sections = (
             None
             if target is None
