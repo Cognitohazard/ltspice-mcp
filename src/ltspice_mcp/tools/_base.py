@@ -26,7 +26,13 @@ from ltspice_mcp.errors import (
     error_hint,
     state_reading_on,
 )
-from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said_once
+from ltspice_mcp.lib import (
+    CIRCUIT_EXTENSIONS,
+    atomic_write_bytes,
+    presenter,
+    response_budget,
+    said_once,
+)
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
@@ -2169,6 +2175,52 @@ def _stamp_output_schema(fn: Callable, schema: dict[str, Any]) -> None:
     fn.__dict__["__output_schema__"] = schema
 
 
+#: The top-level request fields that name the circuit a call operates on.
+#: A circuit named only inside a nested field (an ``inspect`` query's ``path``)
+#: is not the call's circuit.
+_CIRCUIT_PATH_KEYS: tuple[str, ...] = ("path", "netlist")
+
+
+async def notice_circuit(request: BaseModel, state: SessionState) -> None:
+    """Note the circuit file a validated request names, once per session.
+
+    Both entries of a call pass here after validating its arguments: the
+    registry wrapper of a tool call (``ToolRegistry.tool``) and the Python
+    API's automatic mode (``api._methods._through_auto_door``). A circuit
+    named through both in one session is read and indexed once: the job load
+    is claimed once per session (``JobRegistry._claim_circuit_load``) and the
+    recent-index write once per circuit (``SessionState.note_recent_circuit``).
+    ``run_experiments`` names its circuits only inside ``circuits[]``, so
+    neither entry notices them; its handler records them itself.
+
+    The circuit's persisted jobs are loaded, so a job the handler is about to
+    read is present; the store read is offloaded and awaited. The
+    recent-index write is a session background task, not awaited:
+    ``recent.touch`` can poll a contended cross-process lock for up to 10 s,
+    and bookkeeping must not gate the call on it. ``state.settled()`` waits
+    for it. Best-effort: a path refused or not a circuit file is skipped, and
+    the handler reports it.
+    """
+    raw = next(
+        (
+            value
+            for value in (getattr(request, key, None) for key in _CIRCUIT_PATH_KEYS)
+            if isinstance(value, str) and value.strip()
+        ),
+        None,
+    )
+    if raw is None:
+        return
+    try:
+        resolved = state.resolve_path(raw)
+    except (PathSecurityError, OSError):
+        return
+    if resolved.suffix.lower() not in CIRCUIT_EXTENSIONS:
+        return
+    await state.ensure_jobs_loaded_for_async(resolved)
+    state.background.spawn(state.note_recent_circuit(resolved))
+
+
 class ToolRegistry:
     """Registry for tool definitions and handlers."""
 
@@ -2225,6 +2277,7 @@ class ToolRegistry:
                 if isinstance(arguments, BaseModel):
                     # The call's event names the fields it set (observability).
                     note_request(arguments)
+                    await notice_circuit(arguments, state)
                 # Every reply built inside keeps this tool's fields
                 # (ALWAYS_PRESENT), whichever helper builds it, and states
                 # once any circuit file the call read as 8-bit text and any

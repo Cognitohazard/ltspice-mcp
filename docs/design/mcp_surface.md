@@ -1819,6 +1819,10 @@ sources    list[{job_id? | path?, runs?: "all"|[int]|{case_ids}, label?,
 recipes    list[Recipe]   Appendix A.2; unique key; optional per-recipe
                           sources: [label]
 group_by   list[assignment param | "circuit" | step-axis name]
+                          a step-axis name reads every step of each source
+                          that steps it, unless `step` is set; a name that a
+                          source the recipe reads does not hold fails the
+                          recipe with group_by_unknown
 step       {axis, value} | null   for a deck carrying `.step`: read the one
                                   iteration at that axis value. Default is the
                                   first. A number, or a string in SPICE
@@ -1868,8 +1872,9 @@ the deck's `.step temp` names it, and `step` and `group_by` also take
 
 The `measurements` recipe reads the `.meas` results in each source's log once,
 including a `.log` `path` source and a finished job case with no RAW. Its rows
-have no `plot_index`. With neither `step` nor `all_steps`, a row holds each
-measurement's statistics over every step and no step fields. With `all_steps` the recipe returns one row per step, and with
+have no `plot_index`. With neither `step` nor `all_steps`, and no `group_by`
+naming a `.step` axis, a row holds each
+measurement's statistics over every step and no step fields. With `all_steps`, or such a `group_by`, the recipe returns one row per step, and with
 `step` the row of the step the selector picks, each with its `step_index` and
 the `step_values` of the log's `.step` line for that step: row n of a stepped
 `.meas` table is the step of the n-th `.step` line on both LTspice builds. A
@@ -2008,6 +2013,23 @@ step, and when any source read that way holds more than one step a
 (`evidence.step_counts`). `run_experiments`' attached `analyze` block takes
 the same two arguments (§3.1). Both are part of the request a stored answer
 answers, so a page reads the steps its first reply read.
+
+`group_by` names the dimensions a source holds: `circuit`, a parameter its
+case assigns, and an axis its steps are stepped over (those of its results
+file, or of its log for the `measurements` recipe), found as SPICE compares
+names. With no `step` (whether or not `all_steps` is set), a name that is a
+`.step` axis reads every step of each source that holds it, one group per
+value, and that source is left out of `first_step_read`. A
+`steps_read_for_group_by` observation (kind `coverage`, once a reply) says so,
+with `evidence.dimensions` and `evidence.step_counts` (one entry per source;
+the distinct counts in ascending order when its runs differ); with
+`all_steps` set it is sent only when a name the cases assign is also a step
+axis. Such a name groups by the step value the results file holds, and the
+observation lists it under `evidence.also_assigned`. A name that some source
+a recipe reads does not hold fails that recipe alone with `group_by_unknown`
+(stage `analyze`, `where` the recipe key): it returns no row and no group, and
+the message lists what each source holds and points to the recipe's
+`sources`. A `step` still reads one step and gives one group.
 
 - `include.fields` paths root at one of `source`, `case_id`, `run_index`,
   `step_index`, `step_values`, `assignments`, `circuit`, `deck_sha256`,

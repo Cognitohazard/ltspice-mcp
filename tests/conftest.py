@@ -17,6 +17,7 @@ import threading
 import time
 import typing
 from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from datetime import datetime
 from pathlib import Path
 
 import psutil
@@ -613,18 +614,33 @@ def recorded_fixture_simulator(
     )
 
 
-def replaying_simulator(monkeypatch: pytest.MonkeyPatch, raw: Path, log: Path) -> list[str]:
+def replaying_simulator(
+    monkeypatch: pytest.MonkeyPatch,
+    raw: Path | None,
+    log: Path | None,
+    *,
+    by_circuit: typing.Mapping[str, Path] | None = None,
+) -> list[str]:
     """Instant stand-in simulator behind ``ExperimentRunner.submit_netlist``
     whose every run leaves a copy of ``raw`` and ``log``, files a simulator
-    wrote (a recording under ``tests/fixtures/ltspice_recorded``, say).
-    Returns the list each launch's run filename is appended to."""
+    wrote (a recording under ``tests/fixtures/ltspice_recorded``, say). With
+    ``by_circuit``, a run of circuit id ``c`` leaves ``by_circuit[c]`` and the
+    log beside it instead. Returns the list each launch's run filename is
+    appended to."""
     launched: list[str] = []
 
-    def submit(self, _netlist: Path, run_filename: str, callback, **kwargs):
+    def submit(self, netlist: Path, run_filename: str, callback, **kwargs):
         launched.append(run_filename)
         raw_out, log_out = fake_artifact_paths(self.output_folder, run_filename)
-        shutil.copy(raw, raw_out)
-        shutil.copy(log, log_out)
+        if by_circuit is not None:
+            # A staged deck sits under a folder named after its circuit id.
+            recorded = by_circuit[Path(netlist).parent.name]
+            run_raw, run_log = recorded, recorded.with_suffix(".log")
+        else:
+            assert raw is not None and log is not None
+            run_raw, run_log = raw, log
+        shutil.copy(run_raw, raw_out)
+        shutil.copy(run_log, log_out)
         # What the real completion gives a run that produced: the build it
         # named, and no log facts, which its runner reads once it lands.
         del kwargs
@@ -666,8 +682,12 @@ def persist_experiment_record(
     status: str = "completed",
     owner_pid: int = 0,
     expanded: int = 0,
+    completed_at: datetime | None = None,
 ) -> Path:
     """Write one experiment record for *circuit* into *working_dir*'s store.
+
+    ``completed_at`` sets a completed job's completion time; by default it is
+    the time of the call.
 
     The record and the per-circuit index entry are what a later session finds,
     so a test about loading persisted work writes them the way the coordinator
@@ -697,7 +717,7 @@ def persist_experiment_record(
         completeness=Completeness(declared=1, expanded=expanded),
         status=typing.cast(typing.Any, status),
         owner_pid=owner_pid,
-        completed_at=now() if status == "completed" else None,
+        completed_at=(completed_at or now()) if status == "completed" else None,
     )
     path = experiment_store.save_job(job)
     experiment_store.register_circuits(job, working_dir)
