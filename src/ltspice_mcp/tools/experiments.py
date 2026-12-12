@@ -8,7 +8,7 @@ import secrets
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal
 
 from mcp import types
@@ -23,6 +23,7 @@ from pydantic import (
 )
 
 from ltspice_mcp.errors import (
+    CircuitNotFoundError,
     JobRecordUnreadableError,
     NetlistError,
     PathSecurityError,
@@ -32,6 +33,7 @@ from ltspice_mcp.errors import (
     UnreadableCardError,
     UnsupportedFileError,
     raise_site_code,
+    recovery_hint,
 )
 from ltspice_mcp.lib import (
     NETLIST_SUFFIX_TEXT,
@@ -46,6 +48,7 @@ from ltspice_mcp.lib.circuit_checks import (
     connectivity_of,
     run_checks,
 )
+from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, cancel_call, mcp_call
 from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
 from ltspice_mcp.lib.deck_staging import (
@@ -154,7 +157,6 @@ from ltspice_mcp.tools._base import (
     ResponseBudget,
     StrictModel,
     ToolInput,
-    failure_text,
     format_response,
     outcome_of,
     present_job_answer,
@@ -1143,23 +1145,13 @@ def _recorded_spelling(reader: Producer) -> bool | None:
     return naming_for(reader).xvii if reader.family == "ltspice" else None
 
 
-#: The call a missing circuit file's failure names: the argument to correct.
-_CIRCUIT_PATH_CALL = mcp_call(
+#: What a missing circuit file's failure tells the caller to correct: the
+#: argument, and the call that takes it. The job's status and wait replies
+#: carry the same text, so it writes the call rather than an argument those
+#: replies do not take.
+CIRCUIT_PATH_TO_CORRECT = "`circuits[].path`: " + mcp_call(
     "run_experiments", {"circuits": [{"path": Unfilled("an existing circuit file")}]}
 )
-
-
-def circuit_not_found_message(looked: PurePath, given: str, base: PurePath | None) -> str:
-    """The failure of a circuit file that is not there: the path looked at,
-    and for a path given relative (``base`` is the folder it was taken from,
-    ``SessionState.relative_base``) that folder, then the argument to correct.
-    The job's status and wait replies carry the same text, so it writes the
-    call rather than an argument those replies do not take."""
-    taken = f", the relative path '{given}' taken from {base}" if base is not None else ""
-    return (
-        f"Circuit file not found: {looked}{taken}. "
-        f"Correct `circuits[].path`: {_CIRCUIT_PATH_CALL}."
-    )
 
 
 async def _prepare_circuit(
@@ -1189,11 +1181,11 @@ async def _prepare_circuit(
     findings: list[dict[str, Any]] = []
     cases: list[ExperimentCase] = []
     try:
-        if not await asyncio.to_thread(source_path.is_file):
-            # A path not absolute is taken from the session's relative base,
-            # as admission resolved it (``pathutil.resolve_safe_path``).
-            base = None if Path(given).is_absolute() else state.relative_base()
-            raise FileNotFoundError(circuit_not_found_message(source_path, given, base))
+        # A path not absolute is taken from the session's relative base, as
+        # admission resolved it (``pathutil.resolve_safe_path``).
+        await asyncio.to_thread(
+            existing_circuit, source_path, given, state.relative_base(), CIRCUIT_PATH_TO_CORRECT
+        )
         await state.note_recent_circuit(source_path)
         resolved = await resolve_runnable_netlist(source_path, state, simulator=simulator)
         sheet = resolved.sheet
@@ -1448,6 +1440,7 @@ async def _prepare_circuit(
     except NativeRequestError:
         raise
     except (
+        CircuitNotFoundError,
         NetlistError,
         VariationError,
         DeckStagingError,
@@ -1955,12 +1948,13 @@ def _append_terminal_cases(
 
 
 def _circuit_error(exc: Exception, source_path: Path) -> tuple[str, str]:
-    if isinstance(exc, (VariationError, DeckStagingError, MismatchPlanError, UnreadableCardError)):
+    if isinstance(
+        exc,
+        (CircuitNotFoundError, VariationError, DeckStagingError, MismatchPlanError, UnreadableCardError),
+    ):
         return exc.code, str(exc)
     if is_asc(source_path) and isinstance(exc, SimulationError):
         return "asc_export_unavailable", str(exc)
-    if isinstance(exc, FileNotFoundError):
-        return "source_not_found", str(exc)
     return "submission_failed", str(exc)
 
 
@@ -2038,16 +2032,17 @@ def submission_error_payload(
     stage: str,
     retryable: bool,
     commit_state: Literal["not_started", "committed", "unknown"],
-    hint: str,
+    hint: str | None,
 ) -> dict[str, Any]:
     """The receipt-shaped payload for a call that produced no job.
 
     Public because a submission can now fail outside this handler: the Python
     API's detached mode spawns a process to submit, and a failure there has to
     reach the caller in the same shape as a failure here. ``hint`` is the
-    message followed by the failure's recovery step (``failure_text``), as a
-    jobs refusal says it; there is no default, so no caller can leave the step
-    out by not asking for it.
+    failure's recovery step (``errors.recovery_hint``), as a jobs refusal says
+    it, and None for a failure with none, whose message names its way on;
+    there is no default, so no caller can leave the step out by not asking
+    for it.
     """
     data = _empty_payload(request_id)
     data.update(
@@ -2077,7 +2072,7 @@ async def _error_response(
     state: SessionState,
 ) -> types.CallToolResult:
     """A refusal before any job exists, hinted with ``failure``'s recovery
-    step from the one table every surface reads (``failure_text``)."""
+    step from the one table every surface reads (``errors.recovery_hint``)."""
     data = submission_error_payload(
         request_id,
         code=code,
@@ -2085,7 +2080,7 @@ async def _error_response(
         stage=stage,
         retryable=retryable,
         commit_state=commit_state,
-        hint=failure_text(failure, state),
+        hint=recovery_hint(failure, state.sandbox_guidance),
     )
     return await _render_static_run_receipt(data, budget, state, is_error=True)
 

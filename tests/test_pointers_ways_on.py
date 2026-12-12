@@ -18,7 +18,14 @@ from ltspice_mcp import errors
 from ltspice_mcp.lib import circuit_checks, lint_rules, sheet_findings
 from ltspice_mcp.lib.experiment_runner import StopReason
 from ltspice_mcp.lib.experiment_types import OWNER_STOPPED
-from ltspice_mcp.lib.pointers import FAMILIES, POINTERS, WAY_ON, Way, way_on
+from ltspice_mcp.lib.pointers import (
+    FAMILIES,
+    POINTERS,
+    STORED_ONLY_CODES,
+    WAY_ON,
+    Way,
+    way_on,
+)
 from tests._source_scan import modules
 from tests.call_check import calls_named
 from tests.test_error_codes import FROZEN_ERROR_CODES, _codes_in_sources, _error_classes
@@ -117,7 +124,8 @@ def _rule_ids_written(module: str) -> set[str]:
 def _sources() -> dict[str, set[str]]:
     """Each family's codes, read from where they are written."""
     return {
-        "errors": set(FROZEN_ERROR_CODES),
+        # A code only a stored record still carries keeps its entry.
+        "errors": set(FROZEN_ERROR_CODES) | set(STORED_ONLY_CODES),
         "lint rules": set(lint_rules.RULES_BY_ID),
         "sheet rules": set(sheet_findings.RULES),
         "run failures": _run_failure_codes() - set(FROZEN_ERROR_CODES),
@@ -494,6 +502,12 @@ def test_the_table_holds_every_code_of_its_sources_and_nothing_else():
     for family, codes in sources.items():
         for code in codes:
             assert way_on(code) is not None, (family, code)
+
+
+def test_a_code_only_stored_records_carry_is_written_by_no_code():
+    assert set(STORED_ONLY_CODES) <= {"source_not_found"}, "the list only shrinks"
+    assert not set(STORED_ONLY_CODES) & set(_codes_in_sources())
+    assert not set(STORED_ONLY_CODES) & set(FROZEN_ERROR_CODES)
 
 
 def test_each_family_holds_only_codes_of_its_source():

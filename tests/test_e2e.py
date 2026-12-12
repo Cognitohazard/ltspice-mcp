@@ -738,7 +738,8 @@ class TestSecurity:
 
     async def test_verify_nonexistent_file_errors(self, shared_session: ClientSession):
         result = await shared_session.call_tool("verify_circuit", {"path": "does_not_exist.cir"})
-        _assert_tool_error(result, "does not exist")
+        _assert_tool_error(result, "Circuit file not found")
+        assert _data(result)["error"]["code"] == "circuit_not_found"
 
 
 # ---------------------------------------------------------------------------
@@ -792,7 +793,8 @@ class TestSimulationDegraded:
         assert data["action"] == "status"
         assert data["error"]["code"] == "job_not_found"
         assert "retryable" not in data["error"]
-        assert "nonexistent-123" in data["hint"]
+        assert "nonexistent-123" in data["error"]["message"]
+        assert "nonexistent-123" not in data["hint"]
 
     async def test_jobs_cancel_nonexistent_returns_job_not_found(
         self, shared_session: ClientSession

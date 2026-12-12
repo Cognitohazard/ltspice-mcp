@@ -17948,6 +17948,40 @@
     },
     "type": "object"
    },
+   "error": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "commit_state": {
+      "enum": [
+       "not_started",
+       "committed",
+       "unknown"
+      ],
+      "type": "string"
+     },
+     "item_id": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "retryable": {
+      "type": "boolean"
+     },
+     "stage": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message",
+     "stage",
+     "commit_state"
+    ],
+    "type": "object"
+   },
    "export": {
     "properties": {
      "components": {
@@ -18136,6 +18170,9 @@
    "failures": {
     "items": {
      "properties": {
+      "code": {
+       "type": "string"
+      },
       "error": {
        "type": "string"
       },

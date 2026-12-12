@@ -85,7 +85,13 @@ from typing import Annotated, Any, Literal, NamedTuple, TypeAlias
 from mcp import types
 from pydantic import BeforeValidator, Field
 
-from ltspice_mcp.errors import PathSecurityError
+from ltspice_mcp.errors import (
+    CircuitNotFoundError,
+    LTSpiceMCPError,
+    PathSecurityError,
+    UnsupportedFileError,
+    recovery_hint,
+)
 from ltspice_mcp.lib import (
     NETLIST_SUFFIX_TEXT,
     NETLIST_SUFFIXES,
@@ -103,6 +109,7 @@ from ltspice_mcp.lib.circuit_checks import (
 from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
+from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
 from ltspice_mcp.lib.encoding import (
@@ -186,6 +193,7 @@ from ltspice_mcp.lib.stored_values import (
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     CUT_SCHEMA,
+    ENVELOPE_ERROR_SCHEMA,
     FINDING_LIST_CUT,
     FINDING_SCHEMA,
     HINT_SCHEMA,
@@ -215,7 +223,6 @@ from ltspice_mcp.tools._base import (
     open_window_call,
     outcome_of,
     outcome_schema,
-    path_denied_text,
     present_reply,
     register_page_reader,
     registry,
@@ -494,6 +501,7 @@ _STAGE_FAILURE_SCHEMA: dict[str, Any] = {
         "error": {"type": "string"},
         "where": {"type": ["string", "null"]},
         "remedy": {"type": ["string", "null"]},
+        "code": {"type": "string"},
     },
     "required": ["stage", "error"],
 }
@@ -1050,6 +1058,7 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
             ),
         },
         "failures": failures_schema(_STAGE_FAILURE_SCHEMA),
+        "error": ENVELOPE_ERROR_SCHEMA,
         "hint": HINT_SCHEMA,
     },
     "required": ["path", "kind", "outcome", "checks_run", "findings", "failures"],
@@ -1057,10 +1066,31 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
 
 
 def _failure(
-    stage: str, error: str, *, where: str | None = None, remedy: str | None = None
+    stage: str,
+    error: str,
+    *,
+    where: str | None = None,
+    remedy: str | None = None,
+    code: str | None = None,
 ) -> dict[str, Any]:
-    """One requested stage that did not produce its result."""
-    return {"stage": stage, "error": error, "where": where, "remedy": remedy}
+    """One requested stage that did not produce its result; ``code`` is the
+    failure's code where it has one of the shared table."""
+    return {"stage": stage, "error": error, "where": where, "remedy": remedy, "code": code}
+
+
+async def _missing_reference(
+    reference: Path, given: str, state: SessionState
+) -> dict[str, Any] | None:
+    """The failure row of a ``compare.reference`` path that names no file,
+    else ``None``: ``circuit_not_found``, as every argument that names a
+    circuit reports one that is not there (``lib.circuit_file``)."""
+    try:
+        await asyncio.to_thread(
+            existing_circuit, reference, given, state.relative_base(), "`compare.reference`"
+        )
+    except CircuitNotFoundError as exc:
+        return _failure("compare", str(exc), where=str(reference), code=exc.code)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -2714,8 +2744,20 @@ def _base_data(path: str) -> dict[str, Any]:
     }
 
 
-def _error_evaluation(data: dict[str, Any], hint: str) -> VerifyCircuitEvaluation:
-    data["hint"] = hint
+def _error_evaluation(
+    data: dict[str, Any], exc: LTSpiceMCPError, state: SessionState
+) -> VerifyCircuitEvaluation:
+    """The refusal of a call whose circuit could not be read: the envelope's
+    ``error``, as every enveloped tool reports a refused call, and its
+    recovery step where it has one (``errors.recovery_hint``)."""
+    data["error"] = {
+        "code": exc.code,
+        "message": str(exc),
+        "stage": "read",
+        "retryable": False,
+        "commit_state": "not_started",
+    }
+    data["hint"] = recovery_hint(exc, state.sandbox_guidance)
     return VerifyCircuitEvaluation(data=data, is_error=True)
 
 
@@ -2746,18 +2788,23 @@ async def evaluate_verify_circuit(
                 evidence={"detail": str(exc), "hint": state.sandbox_guidance()},
             )
         ]
-        return _error_evaluation(data, path_denied_text(exc, state))
+        return _error_evaluation(data, exc, state)
 
     data["path"] = str(path)
-    if not path.is_file():
-        return _error_evaluation(data, f"'{path}' does not exist or is not a file")
+    try:
+        await asyncio.to_thread(existing_circuit, path, args.path, state.relative_base(), "`path`")
+    except CircuitNotFoundError as exc:
+        return _error_evaluation(data, exc, state)
 
     suffix = path.suffix.lower()
     if not is_asc(path) and suffix not in NETLIST_SUFFIXES:
         return _error_evaluation(
             data,
-            f"'{suffix}' is not a circuit file this tool can check; pass a .asc "
-            f"schematic or a {NETLIST_SUFFIX_TEXT} netlist",
+            UnsupportedFileError(
+                f"'{suffix}' is not a circuit file this tool can check; pass a .asc "
+                f"schematic or a {NETLIST_SUFFIX_TEXT} netlist as `path`"
+            ),
+            state,
         )
 
     kind = "asc" if is_asc(path) else "netlist"
@@ -2975,27 +3022,35 @@ async def evaluate_verify_circuit(
                 # recorded build reads otherwise (stored_values).
                 cand_input: Path | StoredDeck = stored if stored is not None else candidate
                 compared: CompareResult
-                async with reference_netlist(reference, state) as ref_netlist:
-                    observations.extend(ref_netlist.observations)
-                    if ref_netlist.source is None:
-                        failure = _failure(
-                            "compare",
-                            ref_netlist.error,
-                            where=str(ref_source),
-                            remedy=ref_netlist.remedy,
-                        )
-                        compared = None, [], failure, []
-                    else:
-                        compared = await asyncio.to_thread(
-                            compare_netlists,
-                            compare,
-                            ref_netlist.source,
-                            cand_input,
-                            ref_source,
-                            path,
-                            state,
-                            ref_base_dir=ref_netlist.base_dir,
-                        )
+                missing = (
+                    await _missing_reference(reference, compare.reference, state)
+                    if isinstance(reference, Path)
+                    else None
+                )
+                if missing is not None:
+                    compared = None, [], missing, []
+                else:
+                    async with reference_netlist(reference, state) as ref_netlist:
+                        observations.extend(ref_netlist.observations)
+                        if ref_netlist.source is None:
+                            failure = _failure(
+                                "compare",
+                                ref_netlist.error,
+                                where=str(ref_source),
+                                remedy=ref_netlist.remedy,
+                            )
+                            compared = None, [], failure, []
+                        else:
+                            compared = await asyncio.to_thread(
+                                compare_netlists,
+                                compare,
+                                ref_netlist.source,
+                                cand_input,
+                                ref_source,
+                                path,
+                                state,
+                                ref_base_dir=ref_netlist.base_dir,
+                            )
                 comparison, cmp_findings, cmp_failure, cmp_warnings = compared
                 findings.extend(cmp_findings)
                 warnings.extend(cmp_warnings)

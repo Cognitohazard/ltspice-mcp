@@ -40,6 +40,7 @@ from ltspice_mcp.errors import (
     ResultFileNotFoundError,
     ResultHoldsNoPointError,
     python_route_text,
+    recovery_hint,
 )
 from ltspice_mcp.lib import (
     O_BINARY,
@@ -152,7 +153,6 @@ from ltspice_mcp.tools._base import (
     outcome_of,
     page_schema,
     presented,
-    recovery_hint,
     register_page_reader,
     registry,
     resolve_response_budget,
@@ -1041,7 +1041,7 @@ def _unresolved_source(
         "code": error.code,
         "detail": str(exc),
     }
-    hint = recovery_hint(error, state)
+    hint = recovery_hint(error, state.sandbox_guidance)
     if hint is not None:
         row["hint"] = hint
     return row

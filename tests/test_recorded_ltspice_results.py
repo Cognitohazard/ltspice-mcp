@@ -22,7 +22,7 @@ import pytest
 from pydantic import ValidationError
 
 from ltspice_mcp.api import ApiValidationError
-from ltspice_mcp.errors import NoAxisError, OtherRawNotWritten, ResultError
+from ltspice_mcp.errors import NoAxisError, OtherRawNotWritten, ResultError, recovery_hint
 from ltspice_mcp.lib import metrics, services, trace_names
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
 from ltspice_mcp.lib.device_names import (
@@ -75,7 +75,6 @@ from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_validator import validate_directive
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analysis, inspect_tools
-from ltspice_mcp.tools._base import recovery_hint
 from ltspice_mcp.tools.analyze import (
     AnalyzeResultsInput,
     AnalyzeSourceInput,
@@ -2945,7 +2944,7 @@ async def test_every_reader_of_a_path_refuses_other_raw_beside_it(
             analysis.PlotWaveformInput(path=str(raw), other_raw="op", open=False), state_no_sim
         )
     assert str(plot_error.value) == said
-    assert recovery_hint(plot_error.value, state_no_sim) is None
+    assert recovery_hint(plot_error.value, state_no_sim.sandbox_guidance) is None
 
     reply = await inspect_tools.handle_inspect(
         inspect_tools.InspectInput.model_validate(

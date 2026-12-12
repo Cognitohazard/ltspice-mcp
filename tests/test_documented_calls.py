@@ -30,9 +30,9 @@ from pathlib import Path
 
 import pytest
 
-from ltspice_mcp.errors import ERROR_HINTS
+from ltspice_mcp.errors import ARGUMENT_HINT, ERROR_HINTS
 from ltspice_mcp.lib.continuation import PAGE_CALL, call_to_continue, page_call
-from ltspice_mcp.server import _ARGUMENT_HINT, GUIDE_REMINDER
+from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.tools import ADVERTISED_ORDER
 from tests._source_scan import modules
 from tests.call_check import _TOOLS, _checked, _ShortForm, calls_named, calls_refused
@@ -262,7 +262,7 @@ def _recovery_hints() -> Iterator[tuple[str, str]]:
     for error_type, hint in ERROR_HINTS.items():
         yield f"ERROR_HINTS[{error_type.__name__}]", hint
     for tool in _TOOLS:
-        yield f"_ARGUMENT_HINT for {tool}", _ARGUMENT_HINT.format(tool=tool)
+        yield f"ARGUMENT_HINT for {tool}", ARGUMENT_HINT.format(tool=tool)
     yield "GUIDE_REMINDER", GUIDE_REMINDER
 
 
@@ -280,7 +280,7 @@ def test_the_recovery_hints_checked_are_every_one_a_failure_can_carry():
     assert ERROR_HINTS, "errors.ERROR_HINTS holds no hint"
     expected = {
         *(f"ERROR_HINTS[{error_type.__name__}]" for error_type in ERROR_HINTS),
-        *(f"_ARGUMENT_HINT for {tool}" for tool in ADVERTISED_ORDER),
+        *(f"ARGUMENT_HINT for {tool}" for tool in ADVERTISED_ORDER),
         "GUIDE_REMINDER",
     }
     assert len(ADVERTISED_ORDER) == 8

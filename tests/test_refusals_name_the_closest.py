@@ -309,7 +309,7 @@ async def test_a_missing_circuit_file_names_where_it_was_looked_for_and_the_argu
     in_python = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
     for reply in (receipt, waited, status, in_python):
         failure = _failure(reply)
-        assert failure["code"] == "source_not_found"
+        assert failure["code"] == "circuit_not_found"
         assert failure["message"] == expected
         assert "Inspect failures before retrying omitted cases." in reply["hint"]
         assert "lint findings" not in reply["hint"]
@@ -343,17 +343,18 @@ def test_a_missing_windows_path_with_a_non_ascii_name_is_named_as_windows_spells
     """The failure names the path as the platform spells it. Rendered here
     with Windows paths; a native Windows run is left to the release gate.
     The folder is named only for a path given relative (``base``)."""
-    from ltspice_mcp.tools.experiments import circuit_not_found_message
+    from ltspice_mcp.lib.circuit_file import circuit_not_found_message
+    from ltspice_mcp.tools.experiments import CIRCUIT_PATH_TO_CORRECT
 
     base = PureWindowsPath("D:\\Läufe\\Jürgen")
     looked = base / "ä.cir"
-    said = circuit_not_found_message(looked, "ä.cir", base)
+    said = circuit_not_found_message(looked, "ä.cir", base, CIRCUIT_PATH_TO_CORRECT)
     assert said == (
         "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir, the relative path 'ä.cir' "
         "taken from D:\\Läufe\\Jürgen. Correct `circuits[].path`: "
         f"{_PATH_CALL}."
     )
-    absolute = circuit_not_found_message(looked, str(looked), None)
+    absolute = circuit_not_found_message(looked, str(looked), None, CIRCUIT_PATH_TO_CORRECT)
     assert absolute == (
         "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir. Correct `circuits[].path`: "
         f"{_PATH_CALL}."

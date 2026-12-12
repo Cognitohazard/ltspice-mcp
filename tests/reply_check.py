@@ -21,7 +21,7 @@ import jsonschema
 import pytest
 
 from ltspice_mcp.errors import LTSpiceMCPError, reply_error_code
-from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
+from ltspice_mcp.tools._base import ENVELOPED_OPERATIONS, VALIDATION_WARNING_KINDS
 from tests.call_check import calls_named, calls_refused
 
 # ---------------------------------------------------------------------------
@@ -772,13 +772,6 @@ def registered_contract(tool: str) -> tuple[str, typing.Any]:
     schema = get_tools()[1][tool].definition.output_schema
     assert schema is not None, f"{tool} declares no output schema"
     return tool, jsonschema.Draft202012Validator(schema)
-
-
-#: The six operations that share the response envelope: a reply of one of
-#: them is a refusal exactly when it carries a call-level error code.
-ENVELOPED_OPERATIONS = frozenset(
-    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
-)
 
 
 def hold_refusal_to_its_code(tool: str, refused: bool, code: str | None, *, door: str) -> None:

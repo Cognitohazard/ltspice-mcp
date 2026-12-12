@@ -23,7 +23,7 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
-    error_hint,
+    reply_error_code,
     state_reading_on,
 )
 from ltspice_mcp.lib import (
@@ -2321,6 +2321,31 @@ async def notice_circuit(request: BaseModel, state: SessionState) -> None:
     state.background.spawn(state.note_recent_circuit(resolved))
 
 
+#: The operations that share the response envelope. A reply of one of them is
+#: a refusal exactly when it carries a call-level error code
+#: (``errors.reply_error_code``): ``isError`` at the tool call, a raised
+#: ``ApiCallError`` in the Python API (``api._methods._CataloguedMethod``).
+#: ``run_code`` and ``plot_waveform`` are not in the rule: a snippet's failure
+#: is ``run_code``'s answer, and ``plot_waveform`` raises its refusals.
+ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
+    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
+)
+
+
+def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallToolResult:
+    """``result`` with ``is_error`` set exactly when its reply carries a
+    call-level error code, for a tool of :data:`ENVELOPED_OPERATIONS`; any
+    other tool's ``result`` as it is. A per-item failure, a dry run that
+    reports a failing op and a check that did not run carry no call-level
+    code, so they stay answers."""
+    if tool not in ENVELOPED_OPERATIONS:
+        return result
+    refused = reply_error_code(result.structured_content) is not None
+    if bool(result.is_error) == refused:
+        return result
+    return result.model_copy(update={"is_error": refused})
+
+
 class ToolRegistry:
     """Registry for tool definitions and handlers."""
 
@@ -2394,6 +2419,7 @@ class ToolRegistry:
                         if opened or unread_opened:
                             state_reading_on(exc, call_statement())
                         raise
+                    result = refused_by_its_code(name, result)
                     if not (opened or unread_opened) or not isinstance(
                         result.structured_content, dict
                     ):
@@ -2681,44 +2707,6 @@ def sandboxed(user_path: str, state: SessionState) -> Path | None:
         return safe_path(user_path, state)
     except (LTSpiceMCPError, OSError, ValueError):
         return None
-
-
-def path_denied_text(exc: PathSecurityError, state: SessionState) -> str:
-    """A refusal's message followed by the sandbox guidance.
-
-    For a surface with one text that has to say both what was refused and
-    what to do about it; a surface that carries the message in a field of its
-    own puts ``state.sandbox_guidance()`` alone in its ``hint``.
-    """
-    return failure_text(exc, state)
-
-
-def recovery_hint(exc: BaseException, state: SessionState | None) -> str | None:
-    """The recovery step every surface gives a failure of ``exc``'s kind.
-
-    A refused path's is the session's sandbox guidance, which reads the
-    sandbox as it stands (none without a session to read); any other's is its
-    type's entry in ``errors.ERROR_HINTS`` (``errors.error_hint``). None for a
-    failure with no step, or one whose message says its own.
-    """
-    if isinstance(exc, PathSecurityError):
-        return state.sandbox_guidance() if state is not None else None
-    return error_hint(exc)
-
-
-def failure_text(
-    exc: BaseException, state: SessionState | None, message: str | None = None
-) -> str:
-    """A failure as one text: its message (``message``, else the exception's),
-    then its recovery step (:func:`recovery_hint`) when it has one.
-
-    For a surface with one text to carry both: a tool's text channel, a failed
-    resource read, and the ``hint`` of a receipt-shaped refusal (run_experiments,
-    jobs), which says the message again ahead of the step.
-    """
-    said = str(exc) if message is None else message
-    hint = recovery_hint(exc, state)
-    return f"{said}\n\n{hint}" if hint else said
 
 
 def resolve_reference(reference: str, state: SessionState) -> str | Path:
