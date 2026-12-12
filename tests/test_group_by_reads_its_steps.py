@@ -289,10 +289,13 @@ async def test_a_dimension_no_case_holds_is_refused_in_the_attached_analysis(
     )
     analysis = receipt["analysis"]
     (failure,) = analysis["result"]["failures"]
-    assert failure["code"] == "group_by_unknown"
-    assert failure["message"].endswith(
-        f"{receipt['job_id']}: circuit, C1 (assigned), r (.step axis). Name one of them, "
-        "or give the recipe the sources that hold it (recipe `sources`)."
+    # The attached analysis reads its job as the source its rows name
+    # 'experiment'.
+    assert (failure["code"], failure["where"]) == ("group_by_unknown", "s")
+    assert failure["message"] == (
+        "group_by 'x' is not a dimension of these sources. experiment: circuit, "
+        "C1 (assigned), r (.step axis). Name one of them, or give the recipe the "
+        "sources that hold it (recipe `sources`)."
     )
 
 

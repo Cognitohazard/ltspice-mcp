@@ -486,6 +486,34 @@ class SourceFault:
 
 
 @dataclass
+class _HeldDimensions:
+    """The ``group_by`` dimensions of the sources one recipe read, by source
+    label, and the step counts of the sources it read every step of because
+    ``group_by`` names one of their step axes (``StepSelection.for_source``)."""
+
+    by_source: dict[str, Dimensions] = field(default_factory=dict)
+    every_step: dict[str, set[int]] = field(default_factory=dict)
+    #: The names ``group_by`` gives that some source does not hold.
+    unknown: dict[str, None] = field(default_factory=dict)
+
+    def note(
+        self,
+        label: str,
+        held: Dimensions,
+        group_by: Sequence[str],
+        steps: StepSelection,
+        count: int,
+    ) -> None:
+        """Record one run of source ``label`` that holds ``held`` and steps
+        ``count`` times, read under ``steps``."""
+        known = self.by_source.get(label)
+        self.by_source[label] = held if known is None else known.merged(held)
+        self.unknown.update((name, None) for name in group_by if held.kind(name) is None)
+        if steps.step is None and any(held.kind(name) == STEP_AXIS for name in group_by):
+            self.every_step.setdefault(label, set()).add(count)
+
+
+@dataclass
 class WorkUnit:
     """One recipe's evaluated result, plus where it sat in the work list."""
 
@@ -498,6 +526,8 @@ class WorkUnit:
     #: Index of this unit in the result set's work list.
     position: int
     observations: list[Observation]
+    #: What the recipe's sources hold and which of them it read every step of.
+    held: _HeldDimensions = field(default_factory=_HeldDimensions)
 
 
 # Reduced/spec rows omit circuit/deck provenance while retaining plot selection.
@@ -1655,6 +1685,27 @@ def _window_fields(window: Any) -> tuple[str | None, str | None]:
     return _spice(window.start), _spice(window.end)
 
 
+class GroupByUnknownError(ResultError):
+    """A ``group_by`` dimension that a source the recipe read does not hold."""
+
+    code = "group_by_unknown"
+    # The message names the dimensions each source holds and the way on.
+    takes_family_hint = False
+
+    @classmethod
+    def of(cls, held: _HeldDimensions) -> GroupByUnknownError:
+        names = list(held.unknown)
+        quoted = ", ".join(repr(name) for name in names)
+        sources = "; ".join(f"{label}: {dims.listed()}" for label, dims in held.by_source.items())
+        return cls(
+            f"group_by {quoted} "
+            f"{'is not a dimension' if len(names) == 1 else 'are not dimensions'} of these "
+            f"sources. {sources}. Name one of them, or give the recipe the sources that "
+            "hold it (recipe `sources`).",
+            show_hint=False,
+        )
+
+
 class StepSelection(NamedTuple):
     """The step choice a request declared, as the evaluator reads it.
 
@@ -1685,6 +1736,18 @@ class StepSelection(NamedTuple):
             "all_steps": self.all_steps,
         }
 
+    def for_source(self, group_by: Sequence[str], step_names: Collection[str]) -> StepSelection:
+        """The steps this request reads of one source whose steps are named
+        ``step_names``: every step when ``group_by`` names one of them and no
+        step was chosen, since a group per value of the axis needs them all;
+        else this choice as it is. A chosen ``step`` wins."""
+        if self.step is not None or self.all_steps:
+            return self
+        held = dimensions_of({}, step_names)
+        if any(held.kind(name) == STEP_AXIS for name in group_by):
+            return StepSelection(all_steps=True)
+        return self
+
     def plan(
         self, count: int, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
     ) -> StepPlan:
@@ -1705,6 +1768,74 @@ class StepSelection(NamedTuple):
 #: A resolved step plan: ``(step index, that step's axis values)`` per step.
 StepPlan = list[tuple[int, dict[str, Any]]]
 
+#: The kinds of dimension a source holds, as a refusal names them.
+CIRCUIT, ASSIGNED, STEP_AXIS = "circuit", "assigned", ".step axis"
+
+
+@dataclass(frozen=True)
+class Dimensions:
+    """The dimensions one source holds, which ``group_by`` can name: its
+    circuit, the parameters its case assigns and the axes its ``.step``
+    lines step, as its results file or log holds them."""
+
+    assigned: tuple[str, ...]
+    step_axes: tuple[str, ...]
+
+    def kind(self, name: str) -> str | None:
+        """What ``name`` reads of this source, or None when it holds no such
+        dimension. A step axis is found as SPICE compares names
+        (``step_axis_key``). A name that is assigned and also a step axis
+        reads the step's value: the results file holds that value, and which
+        of the two the simulator used is not recorded."""
+        if name == CIRCUIT:
+            return CIRCUIT
+        if step_axis_key(name, self.step_axes) in self.step_axes:
+            return STEP_AXIS
+        return ASSIGNED if name in self.assigned else None
+
+    def also_assigned(self, name: str) -> bool:
+        """Whether ``name`` reads a step axis that the case also assigns."""
+        return self.kind(name) == STEP_AXIS and any(
+            assigned.casefold() == name.casefold() for assigned in self.assigned
+        )
+
+    def value(self, name: str, identity: RowIdentity) -> Any:
+        """The value of dimension ``name`` in one row of this source."""
+        kind = self.kind(name)
+        if kind == CIRCUIT:
+            return identity.circuit
+        if kind == STEP_AXIS:
+            return identity.step_values.get(step_axis_key(name, identity.step_values))
+        return identity.assignments.get(name)
+
+    def listed(self) -> str:
+        """Every dimension held, as a refusal lists them."""
+        named = [CIRCUIT]
+        named.extend(f"{name} ({ASSIGNED})" for name in self.assigned)
+        named.extend(f"{axis} ({STEP_AXIS})" for axis in self.step_axes)
+        return ", ".join(named)
+
+    def merged(self, other: Dimensions) -> Dimensions:
+        """The dimensions of two runs of one source, each named once."""
+        return Dimensions(
+            tuple(dict.fromkeys((*self.assigned, *other.assigned))),
+            tuple(dict.fromkeys((*self.step_axes, *other.step_axes))),
+        )
+
+
+def dimensions_of(assignments: Collection[str], step_axes: Collection[str]) -> Dimensions:
+    """The dimensions a source holds: its circuit, ``assignments`` (the names
+    its case assigns) and ``step_axes`` (the axes of the steps of its results
+    file, or of its log when the recipe reads the log). Every reader of a
+    ``group_by`` dimension asks here: the grouping, its refusal of a name no
+    source holds, and the step plan that reads every step of an axis."""
+    return Dimensions(tuple(assignments), tuple(step_axes))
+
+
+def step_axes(step_values: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The axes a run's steps are stepped over, each named once."""
+    return list(dict.fromkeys(name for values in step_values for name in values))
+
 
 @dataclass(frozen=True)
 class _RawStepPlan:
@@ -1712,10 +1843,13 @@ class _RawStepPlan:
     descriptor: PlotDescriptor
     #: How many steps the results file holds.
     count: int
+    #: The axes the results file's steps are stepped over.
+    axes: tuple[str, ...] = ()
 
 
 async def _step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
     plan_cache: dict[tuple[_CaptureKey, int], _RawStepPlan],
@@ -1731,41 +1865,53 @@ async def _step_plan(
     cached = plan_cache.get(key)
     if cached is not None:
         return cached
-    plan_cache[key] = plan = await _build_step_plan(steps, source, state)
+    plan_cache[key] = plan = await _build_step_plan(steps, group_by, source, state)
     return plan
 
 
 async def _build_step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
 ) -> _RawStepPlan:
     raw = await services.load_raw(source, state)
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
     count = get_step_count(raw)
+    axes = step_axes(step_values)
+    chosen = steps.for_source(group_by, axes)
     return _RawStepPlan(
-        steps.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        chosen.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
         raw.descriptor,
         count,
+        tuple(axes),
     )
 
 
 async def _measurement_step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
-) -> list[tuple[int | None, dict[str, Any]]]:
-    """The steps the measurements recipe reads of one source's log: with no
-    step chosen, every step at once, as statistics over them; else the chosen
-    rows, each with the stepped values of its ``.step`` line
-    (``metrics.measurement_step_values``)."""
-    if steps.step is None and not steps.all_steps:
-        return [(None, {})]
+) -> tuple[list[tuple[int | None, dict[str, Any]]], list[dict[str, Any]]]:
+    """The steps the measurements recipe reads of one source's log, and the
+    steps the log holds, each with the stepped values of its ``.step`` line
+    (``metrics.measurement_step_values``): with no step chosen, every step at
+    once, as statistics over them; else the chosen rows, one per step. A
+    ``group_by`` naming a step axis chooses every step
+    (``StepSelection.for_source``). The steps held are empty when the log
+    was not read or holds no step a row can name."""
+    if steps.step is None and not steps.all_steps and not group_by:
+        return [(None, {})], []
     logs = await services.load_logs(source, state)
     parsed = services.read_measurements(source, logs)
     if not parsed or not parsed["measurements"]:
         # The metric reads the log again and says why it holds no results.
-        return [(0, {})]
+        return [(0 if steps.step is not None or steps.all_steps else None, {})], []
+    step_values = metrics.measurement_step_values(parsed, logs.value("steps") or [])
+    steps = steps.for_source(group_by, step_axes(step_values))
+    if steps.step is None and not steps.all_steps:
+        return [(None, {})], step_values
     if "op_solves" in parsed:
         # One value printed for a run of several steps
         # (log_parser.answered_measurements). A step chosen by its values has
@@ -1783,9 +1929,9 @@ async def _measurement_step_plan(
             "step" not in entry.get("printed_once", {"step": 0})
             for entry in answered["measurements"].values()
         ):
-            return [(None, {})]
-    step_values = metrics.measurement_step_values(parsed, logs.value("steps") or [])
-    return list(steps.plan(len(step_values), step_values))
+            # Its rows name no step, so it holds no step axis to group by.
+            return [(None, {})], []
+    return list(steps.plan(len(step_values), step_values)), step_values
 
 
 async def _adapter_value(
@@ -2222,9 +2368,7 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        functools.partial(
-            an.build_plot_file, title=recipe.title, palette=recipe.palette
-        ),
+        functools.partial(an.build_plot_file, title=recipe.title, palette=recipe.palette),
         raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
@@ -2617,23 +2761,16 @@ def _spec(
 def _group_values(
     recipe: Recipe, records: list[Record], dimensions: list[str]
 ) -> list[dict[str, Any]]:
-    """Every group, reduced, in first-appearance order."""
+    """Every group, reduced, in first-appearance order. A row's value of a
+    dimension is read as ``dimensions_of`` says its source holds it."""
     if not dimensions:
         return []
     grouped: dict[tuple[tuple[str, Any], ...], list[Record]] = {}
     for record in records:
         identity = record.identity
-        values: list[tuple[str, Any]] = []
-        for dimension in dimensions:
-            if dimension == "circuit":
-                value = identity.circuit
-            else:
-                stepped = identity.step_values
-                value = identity.assignments.get(
-                    dimension, stepped.get(step_axis_key(dimension, stepped))
-                )
-            values.append((dimension, value))
-        grouped.setdefault(tuple(values), []).append(record)
+        held = dimensions_of(identity.assignments, identity.step_values)
+        values = tuple((dimension, held.value(dimension, identity)) for dimension in dimensions)
+        grouped.setdefault(values, []).append(record)
     return [
         {
             "by": dict(group),
@@ -2669,7 +2806,11 @@ async def _evaluate_item(
     step_plans: dict[tuple[_CaptureKey, int], _RawStepPlan],
     steps: StepSelection,
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    group_by: Sequence[str],
+    held: _HeldDimensions,
 ) -> tuple[list[Record], list[Failure], list[_PendingArtifact]]:
+    """Every row of ``recipe`` over ``runs``. What each run's source holds
+    for ``group_by`` is noted in ``held`` as the run is read."""
     selected = set(recipe.sources or [run.label for run in runs])
     selected_runs = [run for run in runs if run.label in selected]
     records: list[Record] = []
@@ -2677,6 +2818,7 @@ async def _evaluate_item(
     pending: list[_PendingArtifact] = []
     for run in selected_runs:
         manifest = manifests[run.manifest_id]
+        assigned = list((run.source.identity or {}).get("assignments") or {})
         if manifest.get("digest_error"):
             failures.append(
                 Failure(
@@ -2708,7 +2850,14 @@ async def _evaluate_item(
                             "dialect": run.source.dialect,
                         },
                     )
-                    plan = await _measurement_step_plan(steps, run.source, state)
+                    plan, logged = await _measurement_step_plan(steps, group_by, run.source, state)
+                    held.note(
+                        run.label,
+                        dimensions_of(assigned, step_axes(logged)),
+                        group_by,
+                        steps,
+                        len(logged),
+                    )
                     values = await metrics.measurement_rows(
                         run.source, recipe, [step for step, _ in plan], state
                     )
@@ -2738,6 +2887,7 @@ async def _evaluate_item(
                     # No point to step through, in a results file or in a job's
                     # case that kept none: the summary is what the run's log
                     # says, once for the run (``metrics.summary``).
+                    held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(
                         Record(
                             manifest_id=run.manifest_id,
@@ -2751,7 +2901,14 @@ async def _evaluate_item(
                     )
                     continue
                 run = replace(run, source=captured)
-                planned = await _step_plan(steps, run.source, state, step_plans)
+                planned = await _step_plan(steps, group_by, run.source, state, step_plans)
+                held.note(
+                    run.label,
+                    dimensions_of(assigned, planned.axes),
+                    group_by,
+                    steps,
+                    planned.count,
+                )
                 step_plan = planned.steps
                 run = replace(
                     run,
@@ -4172,6 +4329,7 @@ async def _evaluate_unit(
     step_plans: dict[tuple[_CaptureKey, int], _RawStepPlan],
     steps: StepSelection,
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    group_by: Sequence[str],
     *,
     position: int,
 ) -> WorkUnit:
@@ -4218,6 +4376,7 @@ async def _evaluate_unit(
 
     if isinstance(recipe, MeasurementsRecipe):
         await _capture_ltspice_raws(eligible_runs, state, captures, item_deadline)
+    held = _HeldDimensions()
     records, item_failures, pending = await _evaluate_item(
         recipe,
         eligible_runs,
@@ -4228,8 +4387,19 @@ async def _evaluate_unit(
         step_plans,
         steps,
         captures,
+        group_by,
+        held,
     )
     failures.extend(item_failures)
+    if held.unknown:
+        # A group of a dimension some source does not hold would have no
+        # value there: the recipe gives no row and no group, and says why.
+        refused = GroupByUnknownError.of(held)
+        failures.append(
+            Failure(code=refused.code, stage="analyze", where=key, message=str(refused))
+        )
+        await asyncio.to_thread(_remove_pending, pending)
+        records, pending = [], []
     observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
@@ -4253,6 +4423,7 @@ async def _evaluate_unit(
         eligible_ids={run.manifest_id for run in eligible_runs},
         position=position,
         observations=observations,
+        held=held,
     )
 
 
@@ -4459,6 +4630,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
             step_plans,
             steps,
             captures,
+            group_by,
             position=position,
         )
         evaluated_ids.update(unit.eligible_ids)
@@ -4488,9 +4660,12 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     if not_rechecked:
         observations.append(_not_rechecked(runs, not_rechecked))
     if steps.step is None and not steps.all_steps:
-        first_only = _first_step_read(runs, step_plans)
+        first_only = _first_step_read(runs, step_plans, steps, group_by)
         if first_only is not None:
             observations.append(first_only)
+    every_step = _steps_read_for_group_by(processed, group_by, steps)
+    if every_step is not None:
+        observations.append(every_step)
     if postcheck:
         failed_ids = set(postcheck)
         await asyncio.to_thread(
@@ -4584,16 +4759,21 @@ def _not_rechecked(runs: Sequence[_ResolvedRun], manifest_ids: Sequence[str]) ->
 def _first_step_read(
     runs: Sequence[_ResolvedRun],
     step_plans: Mapping[tuple[_CaptureKey, int], _RawStepPlan],
+    steps: StepSelection,
+    group_by: Sequence[str],
 ) -> Observation | None:
     """The observation that a call naming no step read only the first step
     of each stepped results file, with how many steps each holds; ``None``
     when no recipe read a file of more than one step. A row's
-    ``step_index`` says which step it is; only this says there are others."""
+    ``step_index`` says which step it is; only this says there are others.
+    A file whose every step ``group_by`` read (``StepSelection.for_source``)
+    is not one of them."""
     counts: dict[str, int] = {}
     for run in runs:
         plan = step_plans.get((_capture_key(run.source), run.source.plot_index))
-        if plan is not None and plan.count > 1:
-            counts.setdefault(run.label, plan.count)
+        if plan is None or plan.count <= 1 or steps.for_source(group_by, plan.axes).all_steps:
+            continue
+        counts.setdefault(run.label, plan.count)
     if not counts:
         return None
     named = ", ".join(f"{label} {count}" for label, count in counts.items())
@@ -4606,6 +4786,61 @@ def _first_step_read(
             "every step. Name one with step, or set all_steps, to read the others."
         ),
         evidence={"step_index": 0, "step_counts": counts},
+    )
+
+
+#: How many sources the sentence of ``steps_read_for_group_by`` names; its
+#: evidence holds every one.
+_GROUP_BY_SOURCES_NAMED = 3
+
+
+def _steps_read_for_group_by(
+    processed: Sequence[WorkUnit], group_by: Sequence[str], steps: StepSelection
+) -> Observation | None:
+    """The observation that ``group_by`` named a ``.step`` axis, so every step
+    of each source holding it was read, with how many steps each holds;
+    ``None`` when no recipe read a source so. When ``all_steps`` asked for
+    every step it is said only for a name that the cases also assign, whose
+    value is then the step's, as the results file holds it."""
+    counts: dict[str, set[int]] = {}
+    axes: dict[str, None] = {}
+    also: dict[str, None] = {}
+    for unit in processed:
+        if unit.held.unknown:
+            continue
+        for label, read in unit.held.every_step.items():
+            counts.setdefault(label, set()).update(read)
+            held = unit.held.by_source[label]
+            axes.update((name, None) for name in group_by if held.kind(name) == STEP_AXIS)
+            also.update((name, None) for name in group_by if held.also_assigned(name))
+    if not counts or (steps.all_steps and not also):
+        return None
+    step_counts: dict[str, int | list[int]] = {
+        label: next(iter(read)) if len(read) == 1 else sorted(read)
+        for label, read in counts.items()
+    }
+    named = ", ".join(
+        f"{label} {' or '.join(str(count) for count in sorted(read))}"
+        for label, read in list(counts.items())[:_GROUP_BY_SOURCES_NAMED]
+    )
+    if len(counts) > _GROUP_BY_SOURCES_NAMED:
+        named += f", and {len(counts) - _GROUP_BY_SOURCES_NAMED} more"
+    dimensions = list(axes)
+    detail = (
+        f"group_by {', '.join(dimensions)} "
+        f"{'names a .step axis' if len(dimensions) == 1 else 'name .step axes'}, so every "
+        f"step of each source holding it was read (steps per source: {named})."
+    )
+    evidence: dict[str, Any] = {"dimensions": dimensions, "step_counts": step_counts}
+    if also:
+        names = list(also)
+        detail += (
+            f" {', '.join(names)} {'is' if len(names) == 1 else 'are'} also assigned by the "
+            "cases; the step value of the result was used."
+        )
+        evidence["also_assigned"] = names
+    return Observation(
+        code="steps_read_for_group_by", kind="coverage", detail=detail, evidence=evidence
     )
 
 
