@@ -12,14 +12,16 @@ the stored code the way on of the code that replaced it.
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from typing import Any
 
 import pytest
 
 from ltspice_mcp.lib.pointers import STORED_ONLY_CODES, way_on
+from ltspice_mcp.lib.simulator_build import executable_path
 from ltspice_mcp.state import SessionState
-from tests.conftest import FIXTURES_DIR, SyncApi, dispatched
+from tests.conftest import FIXTURES_DIR, FakeSim, SyncApi, dispatched
 
 STORE = FIXTURES_DIR / "store_of_0_8_missing_circuit"
 JOB_ID = "exp_gone_1797110710_0fd2c1d0"
@@ -33,6 +35,13 @@ REQUEST = {
 @pytest.fixture
 def recorded(state_with_sim: SessionState) -> SessionState:
     shutil.copytree(STORE, state_with_sim.store.root, dirs_exist_ok=True)
+    # The record names the fake simulator as the platform that wrote it spells
+    # the path; written here, it names the one this platform runs, so the
+    # replay is of the same build.
+    record = state_with_sim.store.root / "experiments" / f"{JOB_ID}.json"
+    stored = json.loads(record.read_text(encoding="utf-8"))
+    stored["simulator_executable"]["path"] = executable_path(FakeSim)
+    record.write_text(json.dumps(stored, indent=2), encoding="utf-8")
     return state_with_sim
 
 
