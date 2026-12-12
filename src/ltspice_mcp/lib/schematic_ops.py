@@ -143,10 +143,13 @@ from ltspice_mcp.lib.schematic_scene import decode_text_lines
 from ltspice_mcp.lib.sheet import (
     INSTANCE_PREFIX,
     PARAMETER_ATTRIBUTES,
+    UNRESOLVED_REMEDY,
     PlacedPin,
+    UnresolvedSymbol,
     element_letter,
     missing_part,
     placed_pin,
+    read_sheet,
     references_named,
 )
 from ltspice_mcp.lib.sheet_findings import Part, SheetView, label_connects
@@ -793,6 +796,16 @@ def symbol_info_for(editor: AscEditor, symbol: str) -> SymbolInfo | None:
     return usable_symbol_info(symbols_of(editor).load(symbol))
 
 
+def _unknown_symbol(editor: AscEditor, symbol: str) -> NetlistError:
+    """The refusal of an op naming ``symbol``, which ``symbol_info_for`` gives
+    nothing for: "not found" with the folders searched when no file of the
+    name is found, else the file found and why it cannot be used; then the
+    remedy."""
+    resolver = symbols_of(editor)
+    found = UnresolvedSymbol.of(symbol, resolver.load(symbol), resolver.precedence)
+    return NetlistError(f"{found.statement()} {UNRESOLVED_REMEDY}")
+
+
 def placed_geometry(editor: AscEditor, reference: str) -> dict | None:
     """A placed component's absolute pins and bounding box (see
     ``compute_placed_geometry``); ``None`` when its symbol does not resolve."""
@@ -1316,16 +1329,31 @@ def make_editor(path: Path, symbols: SymbolResolver | None = None) -> Editor:
             raise _short_window_refusal(path, e) from e
         _refuse_lost_records(path, editor)
         return editor
+    except ValueError as e:
+        # spicelib's symbol reader fails on a file the server finds and cannot
+        # use (a pin line that does not read): the sheet is refused for it as
+        # for a symbol not found. Any other failure is not this one.
+        refused = _unusable_symbols(path, symbols)
+        if refused is None:
+            raise
+        raise refused from e
     except AmbiguousName as e:
         # Every file the name could mean is there, so no library is missing.
+        refused = _unusable_symbols(path, symbols)
+        if refused is not None:
+            raise refused from e
         raise SymbolResolutionError(f"Cannot open .asc schematic: {e}") from e
     except FileNotFoundError as e:
         if not path.is_file():
             raise NetlistError(f"File not found: {path}") from e
         # The schematic itself opened, so what is missing is something it
-        # refers to: a symbol it or a block's own sheet places.
-        # Which one it is comes from the file that is there, not from whether
-        # the editor's message happened to spell ".asy".
+        # refers to: a symbol it places, or a block's own sheet or a symbol
+        # that sheet places. Which one it is comes from the sheet that is
+        # there, read with the server's own model, not from whether the
+        # editor's message happened to spell ".asy".
+        refused = _unusable_symbols(path, symbols)
+        if refused is not None:
+            raise refused from e
         raise SymbolResolutionError(
             f"Cannot open .asc schematic: {e}\n\n"
             "A file the schematic refers to was not found; for a symbol, "
@@ -1333,6 +1361,33 @@ def make_editor(path: Path, symbols: SymbolResolver | None = None) -> Editor:
             "Set [schematic] symbol_paths in ltspice-mcp.toml or "
             "LTSPICE_MCP_SYMBOL_PATHS environment variable."
         ) from e
+
+
+def _unusable_symbols(path: Path, symbols: SymbolResolver | None) -> SymbolResolutionError | None:
+    """The refusal of the sheet at ``path`` for the symbols it places that
+    cannot be used (``Sheet.unresolved``), naming each with its parts, their
+    places and the folders searched, then the remedy; None when every symbol
+    it places is usable, where what is missing is a block's own sheet or what
+    that sheet places."""
+    if symbols is None:
+        return None
+    try:
+        unresolved = read_sheet(path.read_bytes(), symbols, path=path).unresolved()
+    except (OSError, ValueError, NetlistError):
+        return None
+    if not unresolved:
+        return None
+    said: list[str] = []
+    folders_said = False
+    for symbol in unresolved:
+        # One sheet, one search: the folders are named once.
+        said.append(symbol.statement(folders_said=folders_said))
+        folders_said = folders_said or symbol.not_found
+    count = len(unresolved)
+    return SymbolResolutionError(
+        f"Cannot open {path.name} for editing: {count} of its symbols "
+        f"{'is' if count == 1 else 'are'} not usable. {' '.join(said)} {UNRESOLVED_REMEDY}"
+    )
 
 
 def _get_editor(path: Path, state: SessionState) -> Editor:
@@ -3188,10 +3243,7 @@ def _replace_component(editor: AscEditor, op: OpReplaceComponent) -> dict[str, o
         )
     new_info = symbol_info_for(editor, op.symbol)
     if new_info is None:
-        raise NetlistError(
-            f"Symbol '{op.symbol}' not found beside the schematic or in any configured "
-            "symbol library."
-        )
+        raise _unknown_symbol(editor, op.symbol)
     position, rotation = editor.get_component_position(reference)
     x, y = int(position.X), int(position.Y)
     turn = rotation.name if rotation else "R0"
@@ -3378,10 +3430,7 @@ def apply_op_inplace(
     if isinstance(op, OpAddComponent):
         symbol_info = symbol_info_for(editor, op.symbol)
         if symbol_info is None:
-            raise NetlistError(
-                f"Symbol '{op.symbol}' not found beside the schematic or in any "
-                "configured symbol library."
-            )
+            raise _unknown_symbol(editor, op.symbol)
         if (taken := _reference_taken(editor, op.reference)) is not None:
             raise NetlistError(
                 f"Component '{taken}' already exists in {asc_path.name}."

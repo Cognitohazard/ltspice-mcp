@@ -32,7 +32,7 @@ from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
-from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared
+from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared, open_pins
 from ltspice_mcp.lib.sheet_findings import (
     findings as _sheet_rules,  # noqa: TID251 - this module is the one reader of the sheet rules
 )
@@ -191,43 +191,6 @@ def rule_finding(
     )
 
 
-def symbol_findings(found: list[Finding], path: Path) -> list[dict[str, Any]]:
-    """One finding for each symbol that was not found, naming the parts that use it.
-
-    The sheet rule finds one a part; here they are gathered by symbol, since
-    the remedy is the symbol's.
-    """
-    users: dict[str, list[str]] = {}
-    problems: dict[str, str] = {}
-    for one in found:
-        if one.rule == "unresolved_symbol":
-            users.setdefault(one.facts["symbol"], []).append(one.refs[0])
-            if "problem" in one.facts:
-                problems[one.facts["symbol"]] = one.facts["problem"]
-    not_found = (
-        "drawn as a placeholder box; searched the schematic directory, "
-        "the configured symbol paths, and the stock library"
-    )
-    return [
-        finding(
-            rule_id="unresolved_symbol",
-            severity=RULES["unresolved_symbol"].severity,
-            at={"file": str(path)},
-            subject=symbol,
-            evidence={
-                "symbol": symbol,
-                "instances": parts,
-                "detail": (
-                    f"drawn as a placeholder box; the symbol file {problems[symbol]}"
-                    if symbol in problems
-                    else not_found
-                ),
-            },
-        )
-        for symbol, parts in sorted(users.items())
-    ]
-
-
 def label_island_finding(found: Finding, path: Path) -> dict[str, Any]:
     """A net joined only by labels, as a fact for the model to weigh: whether a
     given rail is acceptable that way is its call."""
@@ -264,6 +227,9 @@ def check_findings(
         total[one.rule] = total.get(one.rule, 0) + 1
         if one.rule == "label_island":
             rows.append(label_island_finding(one, path))
+        elif one.rule == "unresolved_symbol":
+            # About the symbol, whose parts the evidence names.
+            rows.append(sheet_finding(one, path, subject=one.facts["symbol"]))
         else:
             rows.append(sheet_finding(one, path))
     return rows, total
@@ -505,13 +471,7 @@ class SheetPlaces:
             if not part.missing
             for name, x, y in part.pins
         }
-        open_pins: set[tuple[str, str]] = set()
-        for one in found:
-            if one.rule == "floating_pin":
-                open_pins.add((one.refs[0], one.facts["pin"]))
-            elif one.rule == "a_device_open_pins":
-                open_pins.update((one.refs[0], pin) for pin in one.facts["pins"])
-        return cls(sheet, exported_pins(export_text, parts), places, frozenset(open_pins))
+        return cls(sheet, exported_pins(export_text, parts), places, frozenset(open_pins(found)))
 
     def pins_on(self, nodes: Collection[str]) -> list[ExportedPin]:
         """The pins the export puts on any of ``nodes``, in card order. LTspice
@@ -603,36 +563,30 @@ def export_findings(
 # What a run reports
 # ---------------------------------------------------------------------------
 
-_SYMBOL_REMEDY = (
-    "Put {files} beside the sheet or in [schematic] symbol_paths "
-    '(LTSPICE_MCP_SYMBOL_PATHS); inspect(queries=[{{"kind": "capabilities"}}]) lists the '
-    "folders searched."
-)
-
-
 def _not_checked(check: str, reason: str, detail: str, **extra: Any) -> dict[str, Any]:
     return {"check": check, "reason": reason, "detail": detail, **extra}
 
 
 def _symbol_rows(view: SheetView, exported: bool) -> list[dict[str, Any]]:
-    """The row saying which parts' symbols the session's library did not find."""
-    users: dict[str, list[str]] = {}
-    for part in view.parts:
-        if part.missing:
-            users.setdefault(part.symbol, []).append(part.name)
-    if not users:
+    """The row saying which parts' symbols the session cannot use, each symbol
+    in its one sentence (``UnresolvedSymbol.detail``). Its remedy is the
+    ``unresolved_symbol`` rule's, which the receipt's hint says
+    (``receipts._with_findings_said``)."""
+    if not view.unresolved:
         return []
-    files = ", ".join(f"{symbol}.asy" for symbol in users)
-    parts = ", ".join(name for names in users.values() for name in names)
     found_by_ltspice = " LTspice found it, since the export ran." if exported else ""
+    symbols: list[dict[str, Any]] = []
+    for symbol in view.unresolved:
+        row: dict[str, Any] = {"symbol": symbol.symbol, "parts": list(symbol.references)}
+        if symbol.problem:
+            row["problem"] = symbol.problem
+        symbols.append(row)
     return [
         _not_checked(
             "sheet_rules",
             "symbol_not_found",
-            f"The session's symbol library has no {files}, so the sheet rules read "
-            f"nothing of the pins of {parts}.{found_by_ltspice}",
-            symbols=[{"symbol": symbol, "parts": names} for symbol, names in users.items()],
-            remedy=_SYMBOL_REMEDY.format(files=files),
+            " ".join(symbol.detail for symbol in view.unresolved) + found_by_ltspice,
+            symbols=symbols,
         )
     ]
 

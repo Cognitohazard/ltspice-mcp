@@ -596,6 +596,13 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
                                     "items": {"type": "string"},
                                     CUT: NEVER,
                                 },
+                                "problem": {
+                                    "type": "string",
+                                    "description": (
+                                        "What is wrong with the symbol file found; absent "
+                                        "when no file of the name was found."
+                                    ),
+                                },
                             },
                             "required": ["symbol", "parts"],
                         },
@@ -2133,7 +2140,14 @@ def _with_findings_said(
     the call that cancels it."""
     findings = snapshot.circuit_checks.get("findings") or []
     linted = [one for entry in snapshot.lint for one in entry.get("findings") or ()]
-    said = [hint, *remedies([*linted, *findings])]
+    # A sheet left unchecked for a symbol no part can use is fixed as an
+    # unresolved_symbol finding is, so the hint says that rule's remedy.
+    unusable = [
+        {"rule_id": "unresolved_symbol"}
+        for row in snapshot.circuit_checks.get("not_checked") or ()
+        if row.get("reason") == "symbol_not_found"
+    ]
+    said = [hint, *remedies([*linted, *findings, *unusable])]
     if control_token is not None and findings and snapshot.status not in TERMINAL_STATUSES:
         said.append(say("cancel_call", job_id=snapshot.job_id, control_token=control_token))
     return " ".join(said)

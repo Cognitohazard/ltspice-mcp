@@ -103,7 +103,6 @@ from ltspice_mcp.lib.circuit_checks import (
 from ltspice_mcp.lib.circuit_checks import check_findings as _check_findings
 from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
-from ltspice_mcp.lib.circuit_checks import symbol_findings as _symbol_findings
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
 from ltspice_mcp.lib.encoding import (
@@ -2875,6 +2874,10 @@ async def evaluate_verify_circuit(
 
     if scene is not None:
         observations.extend(scene.diagnostics)
+        if not wanted.get("symbols"):
+            # Without the symbols check no finding names a symbol that cannot
+            # be used, so the reply says which parts nothing could look at.
+            observations.extend(symbol.detail for symbol in scene.unresolved)
         bbox = scene.content_bbox()
         data["scene"] = {
             "symbols": len(scene.symbols),
@@ -2884,9 +2887,9 @@ async def evaluate_verify_circuit(
             "bbox": [bbox.x1, bbox.y1, bbox.x2, bbox.y2] if bbox is not None else None,
         }
         if wanted.get("symbols"):
-            symbol_findings = _symbol_findings(sheet_found, path)
+            symbol_findings, totals = _check_findings(sheet_found, path, "symbols")
             findings.extend(symbol_findings)
-            rules_run["unresolved_symbol"] = len(symbol_findings)
+            rules_run |= dict.fromkeys(_RULES_OF_CHECK["symbols"], 0) | totals
             checks_run.append("symbols")
         if wanted.get("layout"):
             layout_findings, totals = _check_findings(sheet_found, path, "layout")
