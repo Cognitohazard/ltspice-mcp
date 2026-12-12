@@ -582,7 +582,13 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
                         ],
                     },
                     "detail": {"type": "string"},
-                    "remedy": {"type": "string"},
+                    "remedy": {
+                        "type": "string",
+                        "description": (
+                            "Only on a symbol_not_found row of a job recorded by an earlier "
+                            "version, sent as stored; the hint says the remedy now."
+                        ),
+                    },
                     "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                     "symbols": {
                         "type": "array",
