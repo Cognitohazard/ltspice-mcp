@@ -188,7 +188,10 @@ async def test_the_step_read_note_names_three_sources_and_counts_every_one(
     reply = await _handler(state_no_sim, sources=sources, recipes=[_STATS], group_by=["r"])
     note = _note(reply, "steps_read_for_group_by")
     assert note["evidence"]["step_counts"] == dict.fromkeys(labels, 3)
-    assert "(steps per source: a 3, b 3, c 3, and 1 more)." in note["detail"]
+    assert (
+        "(steps per source: a 3, b 3, c 3; showing 3 of 4 sources; "
+        "evidence.step_counts counts each)." in note["detail"]
+    )
 
 
 @pytest.mark.asyncio

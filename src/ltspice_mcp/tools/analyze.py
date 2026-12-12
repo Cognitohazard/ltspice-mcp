@@ -742,10 +742,9 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
     group_by: list[str] = Field(
         default_factory=list,
         description=(
-            "Split each recipe's reductions along these dimensions: 'circuit', a "
-            "parameter a variation assigns, or a .step axis, which reads every step "
-            "unless step is set. A name a source does not hold is refused. Empty "
-            "gives one reduction over every row."
+            "Split each recipe's reductions by: 'circuit', an assigned parameter, or "
+            "a .step axis, whose every step is read unless step is set. Empty gives "
+            "one reduction over every row."
         ),
     )
     include: Annotated[
@@ -4888,7 +4887,9 @@ def _steps_read_for_group_by(
         for label, read in list(counts.items())[:_GROUP_BY_SOURCES_NAMED]
     )
     if len(counts) > _GROUP_BY_SOURCES_NAMED:
-        named += f", and {len(counts) - _GROUP_BY_SOURCES_NAMED} more"
+        named += "; " + cap_note(
+            _GROUP_BY_SOURCES_NAMED, len(counts), "sources", "evidence.step_counts counts each"
+        )
     dimensions = list(axes)
     detail = (
         f"group_by {', '.join(dimensions)} "
