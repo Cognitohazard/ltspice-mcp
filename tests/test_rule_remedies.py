@@ -481,11 +481,11 @@ def test_the_unresolved_symbol_remedy_holds_no_path_and_its_call_validates():
     (call,) = calls_named(said)
     assert POINTERS["remedy:unresolved_symbol"].calls() == (call,)
     assert calls_refused(call) == []
-    filled = call.replace("<the sheet's path>", json.dumps("C:\\Users\\Jürgen\\proj\\a.asc"))
+    filled = call.replace("<the sheet's path>", json.dumps("D:\\Jürgen\\proj\\a.asc"))
     assert "\\\\" in filled
     assert calls_refused(filled) == []
     assert _arguments(filled[len("inspect(") : -1]).arguments == {
-        "queries": [{"kind": "symbols", "path": "C:\\Users\\Jürgen\\proj\\a.asc"}]
+        "queries": [{"kind": "symbols", "path": "D:\\Jürgen\\proj\\a.asc"}]
     }
 
 
