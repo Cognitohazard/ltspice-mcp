@@ -986,6 +986,7 @@ LTSPICE_MCP_RECORD_SHEET_FINDINGS=1 uv run pytest tests/test_sheet_findings_snap
 |`LTSPICE_MCP_RECORD_FITTING_REPLIES`|`tests/test_replies_that_fit_are_unchanged.py`|`tests/fixtures/fitting_replies_record.json`: the replies that fit their target of `verify_circuit`, `analyze_results`, `jobs`, `run_experiments` and `inspect`|
 |`LTSPICE_MCP_RECORD_BUILD_BENCHMARK`|`tests/test_build_benchmark.py`|`tests/fixtures/build_benchmark_record.json` and the built sheets (below)|
 |`LTSPICE_MCP_RECORD_TOOL_ARGUMENTS`|`tests/test_argument_names_are_kept.py`|`tests/fixtures/tool_arguments.json`: every place a caller writes an argument name in each tool (`circuits[].path`, `ops[].dx`), and each place a tool retired a name with the one that replaced it. A place that stops taking its name, even one the tool still takes elsewhere, must be in the tool's `RENAMED_ARGUMENTS` entry, which refers a call sending the old name there, and named in the changelog; recording refuses one that is not|
+|`LTSPICE_MCP_RECORD_OUTPUT_SCHEMAS`|`tests/test_output_schemas_are_kept.py`|`tests/fixtures/output_schemas.json`: every declared output schema (`@registry.tool` and `@declare_output_schema`), by handler, with only its `description` and `title` keywords left out, so a loosened schema shows as a diff|
 
 `tests/fixtures/sheet_edit_record.json` holds, for every `edit_schematic` call
 the suite makes, the committed sheet (read as records), the reply, and the
