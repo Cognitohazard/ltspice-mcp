@@ -10,6 +10,8 @@ import collections
 import contextlib
 import copy
 import functools
+import json
+import os
 import sys
 import typing
 from collections.abc import Callable, Iterator
@@ -528,6 +530,63 @@ def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tup
             )
 
 
+def carried_codes(
+    value: typing.Any, path: tuple = (), hint: str | None = None
+) -> Iterator[tuple[tuple, str, list[str]]]:
+    """Every code a reply carries, with its path and the texts that carry it.
+
+    A code is carried by an error (``error.code``, or ``code`` beside a raised
+    failure's ``error`` text), by an item of ``failures`` or ``observations``,
+    and by a finding (its ``rule_id``, or a sheet finding's ``kind``). Its
+    texts are the strings of the record that holds it and the ``hint`` of the
+    nearest reply around it.
+    """
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from carried_codes(item, (*path, index), hint)
+        return
+    if not isinstance(value, dict):
+        return
+    if isinstance(value.get("hint"), str):
+        hint = value["hint"]
+    extra = [hint] if hint else []
+    if isinstance(value.get("error"), str) and isinstance(value.get("code"), str):
+        texts = [text for _, text in _strings(value)]
+        yield path, value["code"], texts
+        return
+    error = value.get("error")
+    if isinstance(error, dict) and isinstance(error.get("code"), str):
+        yield (*path, "error"), error["code"], [t for _, t in _strings(error)] + extra
+    for key in ("failures", "observations"):
+        items = value.get(key)
+        if isinstance(items, list):
+            for index, item in enumerate(items):
+                if isinstance(item, dict) and isinstance(item.get("code"), str):
+                    texts = [t for _, t in _strings(item)] + extra
+                    yield (*path, key, index), item["code"], texts
+    if _is_check_finding(value):
+        yield path, value["rule_id"], [t for _, t in _strings(value)] + extra
+        return
+    if _is_sheet_finding(value):
+        yield path, value["kind"], [t for _, t in _strings(value)] + extra
+        return
+    for key, item in value.items():
+        if key in ("failures", "observations", "error"):
+            continue
+        yield from carried_codes(item, (*path, key), hint)
+
+
+_CARRIED_DUMP = os.environ.get("LTSPICE_MCP_DUMP_CARRIED_CODES")
+
+
+def _dump_carried(tool: str | None, reply: typing.Any) -> None:
+    if not _CARRIED_DUMP:
+        return
+    with open(f"{_CARRIED_DUMP}.{os.getpid()}", "a", encoding="utf-8") as out:
+        for path, code, texts in carried_codes(reply):
+            out.write(json.dumps({"tool": tool, "code": code, "path": _dotted(path), "texts": texts}) + "\n")
+
+
 def check_reply(
     tool: str | None,
     reply: typing.Any,
@@ -541,6 +600,7 @@ def check_reply(
     the stack), and ``contract`` the output schema it is held to, as
     ``(name, validator)``.
     """
+    _dump_carried(tool, reply)
     _hold_to_reply_rule(tool, reply)
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)

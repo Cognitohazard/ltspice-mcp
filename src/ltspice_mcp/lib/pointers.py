@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Final, Literal
 
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, mcp_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, mcp_call
 
 #: The scope a session pointer is remembered under, in place of a job id.
 SESSION: Final = "session"
@@ -178,12 +178,7 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "page_call",
             "reply",
             lambda **_: PAGE_CALL,
-            calls=lambda **_: (
-                mcp_call(
-                    "inspect",
-                    {"queries": [{"kind": "page", "cursor": Unfilled("the cut entry's next")}]},
-                ),
-            ),
+            calls=lambda **_: (PAGE_CALL,),
         ),
     )
 }

@@ -363,13 +363,13 @@ def test_a_session_pointer_reads_the_same_for_every_job_and_path_spelling():
     for pointer in POINTERS.values():
         if pointer.scope != "session":
             continue
-        windows = pointer.text(job_id="exp_a", path="C:\\Users\\Jürgen\\proj\\a.asc")
-        posix = pointer.text(job_id="exp_b", path="/home/j/proj/a.asc")
+        windows = pointer.text(job_id="exp_a", path="D:\\Jürgen\\proj\\a.asc")
+        posix = pointer.text(job_id="exp_b", path="/srv/proj/a.asc")
         assert windows == posix, pointer.code
         assert "exp_" not in windows and "a.asc" not in windows, pointer.code
         for call in pointer.calls():
             assert calls_refused(call) == [], (pointer.code, call)
-    call = inspect_call("symbols", path="C:\\Users\\Jürgen\\proj\\a.asc")
+    call = inspect_call("symbols", path="D:\\Jürgen\\proj\\a.asc")
     assert "\\\\" in call
     assert calls_refused(call) == []
 
