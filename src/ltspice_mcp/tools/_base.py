@@ -277,15 +277,7 @@ async def presented(
     already sent in full in this session goes out short when ``delivery``
     shortens (``lib/said_once.py``). Build the result with
     :func:`format_response`, as :func:`present_reply` does."""
-    _whole, memory = _note_delivery(state)
-    planned = (
-        said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
-        if delivery is not None
-        else None
-    )
-    if planned is not None:
-        data = dict(data)
-        said_once.apply(data, planned)
+    data, planned, memory = _said_once_planned(data, state=state, delivery=delivery)
     shown = await asyncio.to_thread(
         presenter.present,
         reply_payload(data),
@@ -314,13 +306,26 @@ def said_once_applied(
     """``data`` with the pointers of its hint already sent in full in this
     session sent short, as :func:`presented` sends them, for a reply sent
     whole; the notes it carries are remembered as sent."""
+    data, planned, memory = _said_once_planned(data, state=state, delivery=delivery)
+    said_once.commit(planned, memory)
+    return data
+
+
+def _said_once_planned(
+    data: dict[str, Any], *, state: SessionState, delivery: said_once.Delivery | None
+) -> tuple[dict[str, Any], said_once.Plan | None, said_once.NotesSent | None]:
+    """``data`` with the pointers already sent in this session sent short,
+    the plan, and the memory to commit it to once the reply goes out."""
     _whole, memory = _note_delivery(state)
-    planned = said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
+    planned = (
+        said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
+        if delivery is not None
+        else None
+    )
     if planned is not None:
         data = dict(data)
         said_once.apply(data, planned)
-    said_once.commit(planned, memory)
-    return data
+    return data, planned, memory
 
 
 async def present_reply(

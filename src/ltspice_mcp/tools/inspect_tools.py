@@ -2141,7 +2141,7 @@ _REFERENCE_CONTENTS_HINT = (
     "Ask again with a 'query' in plain words — "
     f"{inspect_call('reference', query='phase margin')} — for a branch's fields, types, "
     "defaults and units. Lint and sheet rules are not listed here: a query with a "
-    "rule's id gives its remedy."
+    "rule's id gives the check that reports it, and its remedy where it has one."
 )
 
 

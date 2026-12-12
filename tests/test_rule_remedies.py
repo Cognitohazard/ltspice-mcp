@@ -51,7 +51,7 @@ from tests.test_run_checks import _LDO_OPEN_STAND_IN, _sheet
 
 #: Each rule's text, as every finding of it carried it in ``evidence.reason``.
 _TEXT = {
-    "suffix-mega-milli": "SPICE interprets M as milli; mega is written Meg",
+    "suffix-mega-milli": "SPICE interprets M as milli; write mega as Meg.",
     "meas-trig-degrees": (
         "On the default settings of LTspice 26 and XVII, sin, cos, tan, asin, acos, "
         "atan and atan2 take and give degrees inside a .meas and radians inside a "
@@ -67,7 +67,7 @@ _TEXT = {
     ),
     "meas-ngspice-batch": (
         "ngspice batch mode with a raw output skips top-level .meas: "
-        "the deck runs but this measurement is not evaluated, and "
+        "the deck runs but such a measurement is not evaluated, and "
         "reading the run relays ngspice's notice of the skip. Measure "
         "the waveform with analyze_results (signal_stats or value), or "
         "inside a .control block."
@@ -217,7 +217,7 @@ def test_eighty_four_measures_linted_for_ngspice_carry_the_text_in_no_finding(tm
     placed = [{**f, "at": {**f["at"], "file": "deck.cir"}} for f in findings]
     assert _tokens(placed) <= TOKENS_OF_FINDINGS
     assert _tokens(placed) // len(placed) <= TOKENS_OF_FINDINGS // 84
-    assert _tokens(_said("meas-ngspice-batch")) <= 71
+    assert _tokens(_said("meas-ngspice-batch")) <= 72
 
 
 async def test_a_second_receipt_of_the_session_leaves_the_remedy_out_and_names_the_reference(
@@ -548,6 +548,20 @@ async def test_the_reference_gives_a_rules_remedy_by_its_id(state_no_sim: Sessio
         assert (entry["tool"], entry["family"], entry["name"]) == (tool, "rule", rule)
         assert entry["summary"].endswith(_TEXT[rule])
         assert "suppress" not in entry["call"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["save signals", "meas", "lib section", "include", "step sweep", "temperature sweep", "wire"],
+)
+def test_a_question_in_words_finds_the_tools_and_no_rule(query: str):
+    """A rule is found by its id alone: words it shares with a question do not
+    put it among the tools' entries."""
+    from ltspice_mcp.tools.reference_index import search_branches
+
+    matches, _ = search_branches(query, limit=5)
+    assert matches
+    assert [entry.name for entry in matches if entry.family == "rule"] == []
 
 
 def test_every_lint_and_sheet_rule_has_one_reference_entry():

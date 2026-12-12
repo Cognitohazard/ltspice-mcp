@@ -52,6 +52,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.errors import compact_validation_error
+from ltspice_mcp.lib import lint_rules, sheet_findings
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.families import DISPLAY as DISPLAY_FAMILY
 from ltspice_mcp.lib.model_fields import (
@@ -784,8 +785,6 @@ def _rule_entries() -> list[BranchEntry]:
     under the tool whose check reports it: the rule's own summary, then its
     remedy in full, which a reply's hint says once
     (``pointers.remedies``); the call is the check that reports the rule."""
-    from ltspice_mcp.lib import lint_rules, sheet_findings
-
     entries: list[BranchEntry] = []
     for rule in lint_rules.RULES:
         family = f" for {DISPLAY_FAMILY.get(rule.family, rule.family)}" if rule.family else ""
@@ -959,6 +958,10 @@ def search_branches(
     scored: list[tuple[int, int, BranchEntry]] = []
     for position, (entry, stacks) in enumerate(zip(build_index(), _haystacks(), strict=True)):
         if tools is not None and entry.tool not in tools:
+            continue
+        if entry.family == RULE_FAMILY and phrase not in stacks.exact:
+            # A rule is looked up by the id a finding names. Matched on
+            # words, the many rules would crowd the tools out of a question.
             continue
         score = _score(stacks, phrase, tokens)
         if score:

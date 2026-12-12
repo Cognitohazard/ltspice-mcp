@@ -204,7 +204,7 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             lambda **_: (
                 "Standing notes sent in full earlier in this session are sent by "
                 "code (said_before), shortened or left out; "
-                f"{_STATUS_CALL_ANY_JOB} sends every note in full, and "
+                f"for a job, {_STATUS_CALL_ANY_JOB} sends every note in full, and "
                 f"{_RULE_REFERENCE_CALL} gives a rule's remedy again."
             ),
             calls=lambda **_: (_STATUS_CALL_ANY_JOB, _RULE_REFERENCE_CALL),
@@ -240,7 +240,7 @@ POINTERS: Final[Mapping[str, Pointer]] = {
                 cancel_call(job_id, control_token),
             ),
         ),
-        *(_remedy_pointer(rule_id, remedy) for rule_id, remedy in _rule_remedies().items()),
+        *(_remedy_pointer(rule_id, remedy) for rule_id, remedy in _RULE_REMEDIES.items()),
     )
 }
 

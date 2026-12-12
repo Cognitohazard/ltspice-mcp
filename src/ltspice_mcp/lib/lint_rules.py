@@ -1759,7 +1759,7 @@ RULES: tuple[LintRule, ...] = (
         "warning",
         _meas_subckt_node_unsaved_ltspice,
         family="ltspice",
-        remedy="Name it in a .save to have it kept.",
+        remedy="Name the node in a .save to have it kept.",
     ),
     # A warning: the run goes on, under names ngspice changed (measured).
     LintRule("node-non-ascii-ngspice", "warning", _node_non_ascii_ngspice, family="ngspice"),
@@ -1770,9 +1770,9 @@ RULES: tuple[LintRule, ...] = (
         remedy=(
             "A .save names signals by a pattern, or a name whose reading is not "
             "established (save-meas-spelling-unestablished), and which signals "
-            "it saves is not known, so these were not checked. Name them in "
-            "the .save, spelled as the run's simulator stores them, to have "
-            "them checked."
+            "it saves is not known, so the measurements that read them were "
+            "not checked. Name the signals in the .save, spelled as the run's "
+            "simulator stores them, to have them checked."
         ),
     ),
     # A warning, not blocking: ngspice runs the deck and skips only the
@@ -1785,7 +1785,7 @@ RULES: tuple[LintRule, ...] = (
         family="ngspice",
         remedy=(
             "ngspice batch mode with a raw output skips top-level .meas: "
-            "the deck runs but this measurement is not evaluated, and "
+            "the deck runs but such a measurement is not evaluated, and "
             "reading the run relays ngspice's notice of the skip. Measure "
             "the waveform with analyze_results (signal_stats or value), or "
             "inside a .control block."
@@ -1856,7 +1856,7 @@ RULES: tuple[LintRule, ...] = (
         _byte_85_ltspice,
         family="ltspice",
         remedy=(
-            "byte 0x85, shown here as an ellipsis, ends the line for "
+            "byte 0x85, shown as an ellipsis in a finding, ends the line for "
             "LTspice 24 and later, which read an 8-bit file as Latin-1, "
             "where it is the next-line control. What follows it is read "
             "as a card of its own; LTspice XVII reads one line. Remove "
@@ -1896,13 +1896,16 @@ RULES: tuple[LintRule, ...] = (
         "include-relative",
         "warning",
         _include_relative,
-        remedy="relative references depend on deck placement",
+        remedy=(
+            "Give the include an absolute path: relative references depend "
+            "on deck placement."
+        ),
     ),
     LintRule(
         "suffix-mega-milli",
         "warning",
         _suffix_mega_milli,
-        remedy="SPICE interprets M as milli; mega is written Meg",
+        remedy="SPICE interprets M as milli; write mega as Meg.",
     ),
     # Blocking, not a warning: a .param TEMP does not set temperature, so the
     # deck simulates cleanly and returns one temperature's answers labelled as

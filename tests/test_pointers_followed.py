@@ -280,10 +280,10 @@ async def test_three_waits_send_the_explanation_once(
         assert first["hint"] == f"{_SHORT_ROUTE} {_EXPLAINED}"
         assert second["hint"] == third["hint"] == _SHORT_ROUTE
         assert _tokens(second["hint"]) == 19
-        assert _tokens(first["hint"]) == 91
+        assert _tokens(first["hint"]) == 93
     else:
         assert first["hint"] == _EXPLAINED
-        assert _tokens(first["hint"]) == 71
+        assert _tokens(first["hint"]) == 74
         assert "hint" not in second and "hint" not in third
 
 
@@ -501,6 +501,15 @@ async def _follow_cancel_call(
         await _follow(running, call)
     finally:
         status = await dispatched(running, "jobs", action="status", job_id=receipt["job_id"])
+        if status["status"] != "cancelled":
+            # Leave no job held running when the followed call did not stop it.
+            await dispatched(
+                running,
+                "jobs",
+                action="cancel",
+                job_id=receipt["job_id"],
+                control_token=receipt["control_token"],
+            )
     assert status["status"] == "cancelled"
 
 
@@ -516,6 +525,7 @@ async def _follow_unresolved_symbol(
         await _follow(state, call.replace("<the sheet's path>", json.dumps(str(sheet))))
     )["results"]
     assert entry["ok"], entry
+    assert entry["data"]["symbols"], entry
 
 
 async def _follow_guide_reminder(
