@@ -20,6 +20,7 @@ from ltspice_mcp.lib.experiment_runner import StopReason
 from ltspice_mcp.lib.experiment_types import OWNER_STOPPED
 from ltspice_mcp.lib.pointers import FAMILIES, POINTERS, WAY_ON, Way, way_on
 from tests._source_scan import modules
+from tests.call_check import calls_named
 from tests.test_error_codes import FROZEN_ERROR_CODES, _codes_in_sources, _error_classes
 
 _PACKAGE = Path(ltspice_mcp.__file__).parent
@@ -139,15 +140,12 @@ def _canonical(code: str) -> str:
 #: check holds every other ``OWN_MESSAGE`` code to its text. Only shrinks.
 WAITS_FOR_REMEDY: tuple[str, ...] = (
     "ambiguous_target",
-    "analysis-count-ltspice",
     "analysis_deadline",
     "analysis_failed",
     "artifact_too_large",
     "asc_export_unavailable",
-    "attribute_text_overlap",
     "batch_job_error",
     "bsource-value-prefix",
-    "byte-85-ltspice",
     "byte_order_mark",
     "cancel_failed",
     "cancel_not_authorized",
@@ -165,9 +163,7 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "compressed_transient",
     "convergence_failed",
     "copy_failed",
-    "dangling_label",
     "dangling_node",
-    "dangling_wire_end",
     "data_file_missing",
     "data_file_outside_allowed_paths",
     "data_file_unestablished",
@@ -176,16 +172,12 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "deck_sets_simulator_seed",
     "device_op_points_absent",
     "device_table_request_unknown",
-    "diagonal_wire",
     "directive_syntax",
     "downsampled",
-    "dropped_wire",
     "duplicate-param",
     "duplicate_assignment_target",
     "duplicate_circuit_id",
     "duplicate_native_family",
-    "duplicate_parameter",
-    "duplicate_wire",
     "element-arity",
     "execution_failed",
     "expected_sha256_required",
@@ -193,12 +185,10 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "failures_truncated",
     "first_run_read",
     "floating_net",
-    "floating_pin",
     "hierarchy_write_conflict",
     "idempotency_conflict",
     "image_unavailable",
     "include-not-read",
-    "include-relative",
     "include_unstaged",
     "instance_parameter_not_taken",
     "instance_parameter_unestablished",
@@ -212,13 +202,9 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "invalid_resume_request",
     "job_deadline",
     "jobs_failed",
-    "joined_at_crossing",
     "kill_unconfirmed",
     "kill_unconfirmed_capacity",
-    "label_island",
-    "label_over_component",
     "lib-section-ltspice",
-    "lib-section-ngspice",
     "lib-sections-dropped-ngspice",
     "lib-without-section-ngspice",
     "lint_blocked",
@@ -227,9 +213,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "max_points_not_applied",
     "meas-function-ltspice",
     "meas-name-ltspice",
-    "meas-ngspice-batch",
-    "meas-subckt-node-unsaved-ltspice",
-    "meas-trig-degrees",
     "meas-unclosed-paren-ltspice",
     "meas_batch_abort",
     "meas_parse_error",
@@ -246,7 +229,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "multiple_stochastic_families",
     "multiplier_rewrite_changed",
     "multiplier_rewrite_stops",
-    "net_with_two_names",
     "ngspice_lib_section",
     "ngspice_mode_mismatch",
     "no_chart",
@@ -265,7 +247,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "pdk_native_preparation",
     "pdk_native_request",
     "pdk_native_validation",
-    "pin_inside_wire",
     "plot_not_found",
     "preexisting_mismatch",
     "random_nominal_unavailable",
@@ -305,11 +286,9 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "selector_conflict",
     "semantic_profile_required",
     "server_restarted",
-    "shared_reference",
     "sheet_changed",
     "sheet_locked",
     "sheet_not_open",
-    "sheet_text_overlap",
     "signals_not_found",
     "simulator_docs_unavailable",
     "simulator_draws_unsupported",
@@ -319,31 +298,22 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "source_unavailable",
     "sources_not_rechecked",
     "sparse_sweep",
-    "stacked_directive",
     "staging_collision",
-    "step-ngspice",
     "step-without-values-ltspice",
     "step_not_found",
     "stored_answer_not_kept",
     "subcircuit_nodes_not_saved",
-    "subcircuit_value_slot",
     "subckt-defined-twice",
     "submission_failed",
-    "suffix-mega-milli",
-    "symbol_overlap",
     "symbol_unresolved",
-    "temp-as-param",
-    "text_in_symbol_body",
     "too_large",
     "too_large_to_decode",
     "undefined_reference",
-    "unjoined_crossing",
     "unknown_document",
     "unknown_heading",
     "unknown_section",
     "unmet_request",
     "unreadable-card",
-    "unresolved_symbol",
     "unsupported_file",
     "unsupported_model",
     "unsupported_variant",
@@ -360,7 +330,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "window_not_saved",
     "window_refused",
     "windows_native_storage_unavailable",
-    "wire_through_symbol",
 )
 
 #: Codes the table holds that no reply of the suite carried, in a run of the
@@ -400,7 +369,6 @@ NEVER_CARRIED: tuple[str, ...] = (
     "late_simulator_exit",
     "lf_integrator",
     "lib-section-ltspice",
-    "lib-section-ngspice",
     "lib-sections-dropped-ngspice",
     "lib-without-section-ngspice",
     "library_error",
@@ -409,7 +377,6 @@ NEVER_CARRIED: tuple[str, ...] = (
     "load_time_exhausted",
     "meas-function-ltspice",
     "meas-name-ltspice",
-    "meas-ngspice-batch",
     "meas-subckt-node-unsaved-ltspice",
     "meas-unclosed-paren-ltspice",
     "memory_limit",
@@ -590,13 +557,32 @@ def test_an_error_hint_entry_is_its_classes_family_hint():
 
 
 def test_the_rules_that_wait_for_their_remedy():
-    assert len(WAITS_FOR_REMEDY) == 223
+    assert len(WAITS_FOR_REMEDY) == 191
     assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
     for code in WAITS_FOR_REMEDY:
         assert WAY_ON[code][0] is Way.OWN_MESSAGE, code
 
 
 def test_the_codes_no_reply_of_the_suite_carries():
-    assert len(NEVER_CARRIED) == 151
+    assert len(NEVER_CARRIED) == 149
     assert list(NEVER_CARRIED) == sorted(set(NEVER_CARRIED))
     assert set(NEVER_CARRIED) <= set(WAY_ON)
+
+
+def test_a_rule_points_at_its_remedy_exactly_when_it_has_one():
+    """A lint or sheet rule with a remedy is said through its remedy pointer,
+    whose text is the rule's id and its remedy, and every call that text
+    writes is one of the pointer's calls; a rule with none is not."""
+    remedies = {rule.rule_id: rule.remedy for rule in lint_rules.RULES} | {
+        rule_id: rule.remedy for rule_id, rule in sheet_findings.RULES.items()
+    }
+    for rule_id, remedy in remedies.items():
+        pointer = f"remedy:{rule_id}"
+        if remedy is None:
+            assert pointer not in POINTERS, rule_id
+            assert WAY_ON[rule_id] != (Way.POINTER, pointer), rule_id
+            continue
+        assert WAY_ON[rule_id] == (Way.POINTER, pointer), rule_id
+        said = POINTERS[pointer].text()
+        assert said == f"{rule_id}: {remedy}"
+        assert set(calls_named(said)) <= set(POINTERS[pointer].calls()), rule_id

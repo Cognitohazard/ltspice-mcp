@@ -475,3 +475,7 @@ in full once per session. After that it comes back as its code with
 `said_before` in place of its text, and the hint names
 `jobs(action="status", job_id=<job_id>)`, which always sends every note in full, as
 does repeating a `run_experiments` call with the same `request_id`.
+A lint or sheet rule's advice, the same for every finding of the rule, is
+said in the hint as `<rule id>: <advice>`, once per session in the same way;
+`inspect(queries=[{"kind": "reference", "query": "<rule id>"}])` gives it
+again.

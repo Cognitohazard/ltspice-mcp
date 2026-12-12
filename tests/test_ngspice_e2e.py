@@ -27,6 +27,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import result_kinds, services
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner, live_run_progress
+from ltspice_mcp.lib.lint_rules import RULES_BY_ID
 from ltspice_mcp.lib.native_execution import observe_simulator
 from ltspice_mcp.lib.parser_service import load_artifacts_sync
 from ltspice_mcp.lib.simulator import detect_simulators
@@ -1084,7 +1085,8 @@ async def test_tran_meas_in_batch_mode_runs_and_reports_the_skip(
     assert finding["rule_id"] == "meas-ngspice-batch"
     assert finding["severity"] == "warning"
     assert finding["subject"] == "vfinal"
-    assert "batch mode" in finding["evidence"]["reason"]
+    assert "reason" not in finding["evidence"]
+    assert receipt["hint"].count(f"meas-ngspice-batch: {RULES_BY_ID['meas-ngspice-batch'].remedy}") == 1
 
     data = await _analyze(
         ngspice_state,

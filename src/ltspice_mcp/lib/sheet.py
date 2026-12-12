@@ -28,6 +28,7 @@ from ltspice_mcp.lib.asc_document import (
     window_read_past,
 )
 from ltspice_mcp.lib.connectivity import NamedNets, fold_case, nets_by_ltspice
+from ltspice_mcp.lib.continuation import Unfilled, inspect_call
 from ltspice_mcp.lib.encoding import decode_circuit_bytes, unmatched_name_note
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
@@ -46,6 +47,18 @@ Point = tuple[int, int]
 # among them: LTspice draws one, though it connects nothing in the netlist
 # (export/bus_tap).
 NOTHING_TO_READ = frozenset({"DATAFLAG"})
+
+#: The call that lists the symbol names a sheet resolves, the sheet named by a
+#: placeholder.
+SYMBOLS_CALL = inspect_call("symbols", path=Unfilled("the sheet's path"))
+
+#: What to do about a part whose symbol is not found. Its call names the sheet
+#: by a placeholder, so the text is one for every sheet.
+UNRESOLVED_REMEDY = (
+    "Put the symbol's .asy file beside the sheet, or add the folder that holds it to "
+    "[schematic] symbol_paths (LTSPICE_MCP_SYMBOL_PATHS), which the server reads when "
+    f"it starts; {SYMBOLS_CALL} lists the symbol names this sheet resolves."
+)
 
 
 @dataclass(frozen=True)

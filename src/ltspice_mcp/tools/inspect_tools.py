@@ -312,7 +312,6 @@ from ltspice_mcp.tools._base import (
 )
 from ltspice_mcp.tools.reference_index import (
     REMOVED_ARGUMENTS,
-    build_index,
     search_branches,
     shared_view,
     table_of_contents,
@@ -2141,7 +2140,8 @@ async def _do_model(q: ModelQuery, state: SessionState) -> dict[str, Any]:
 _REFERENCE_CONTENTS_HINT = (
     "Ask again with a 'query' in plain words — "
     f"{inspect_call('reference', query='phase margin')} — for a branch's fields, types, "
-    "defaults and units."
+    "defaults and units. Lint and sheet rules are not listed here: a query with a "
+    "rule's id gives the check that reports it, and its remedy where it has one."
 )
 
 
@@ -2158,10 +2158,11 @@ def _do_reference(q: ReferenceQuery, served: frozenset[str]) -> dict[str, Any]:
     in ``shared_fields``, and named in each match (``shared_view``).
     """
     if q.query is None:
+        contents = table_of_contents(served)
         return {
             "data": {
-                "contents": table_of_contents(served),
-                "total_branches": sum(1 for entry in build_index() if entry.tool in served),
+                "contents": contents,
+                "total_branches": sum(len(group["branches"]) for group in contents),
                 "hint": _REFERENCE_CONTENTS_HINT,
             }
         }

@@ -20,7 +20,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import Field, create_model
@@ -661,3 +661,71 @@ def test_a_call_on_a_symbol_from_outside_the_suite_fails_no_run_for_its_missing_
     part = _run_inner(folder, *parallel, "-k", "five", INNER_ALL="1", INNER_FOREIGN="1")
     assert part.returncode == 0, _said(part)
     assert "not recorded: test_calls.py::test_five" not in part.stdout
+
+
+class TestARaceListsItsAnswers:
+    """A test marked ``edit_reply_race`` may answer any way its entry lists,
+    and only the way it lists; a recording lists them only for marked tests,
+    including when the marked tests ran on xdist workers."""
+
+    _COMMITTED: ClassVar[dict[str, Any]] = {"reply": "c" * 16, "sheet": "s" * 16}
+    _REFUSED: ClassVar[dict[str, Any]] = {"reply": "r" * 16, "sheet": None}
+
+    @pytest.fixture(autouse=True)
+    def _comparing(self, monkeypatch: pytest.MonkeyPatch):
+        entry = {"answers": [self._COMMITTED, self._REFUSED], "tests": ["t"]}
+        monkeypatch.setattr(sheet_edit_record, "_recording", False)
+        monkeypatch.setattr(sheet_edit_record, "_record", {"k": entry})
+        monkeypatch.setattr(sheet_edit_record, "_counts", type(sheet_edit_record._counts)())  # pyright: ignore[reportPrivateUsage]
+        yield
+        sheet_edit_record.take_mismatches()
+
+    def test_each_listed_answer_matches(self):
+        sheet_edit_record._observe("k", self._COMMITTED)  # pyright: ignore[reportPrivateUsage]
+        sheet_edit_record._observe("k", self._REFUSED)  # pyright: ignore[reportPrivateUsage]
+        assert sheet_edit_record.take_mismatches() == []
+
+    @pytest.mark.parametrize("which", ["_COMMITTED", "_REFUSED"])
+    def test_a_changed_answer_of_either_kind_is_found(self, which: str):
+        changed = {**getattr(self, which), "reply": "0" * 16}
+        sheet_edit_record._observe("k", changed)  # pyright: ignore[reportPrivateUsage]
+        assert len(sheet_edit_record.take_mismatches()) == 1
+
+    def _recorded(self, monkeypatch: pytest.MonkeyPatch, race_tests: set[str]) -> dict[str, Any]:
+        answers = {json.dumps(a, sort_keys=True): {"t"} for a in (self._COMMITTED, self._REFUSED)}
+        monkeypatch.setattr(sheet_edit_record, "_record", {})
+        monkeypatch.setattr(sheet_edit_record, "_answers", {"k": answers})
+        monkeypatch.setattr(sheet_edit_record, "_race_tests", race_tests)
+        return sheet_edit_record._new_record()["k"]  # pyright: ignore[reportPrivateUsage]
+
+    def test_a_recording_lists_the_answers_of_a_marked_test(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        entry = self._recorded(monkeypatch, {"t"})
+        assert entry["answers"] == sorted(
+            [self._COMMITTED, self._REFUSED], key=lambda a: json.dumps(a, sort_keys=True)
+        )
+
+    def test_a_recording_keeps_an_unmarked_test_varying(self, monkeypatch: pytest.MonkeyPatch):
+        assert self._recorded(monkeypatch, set()) == {"varies": True, "tests": ["t"]}
+
+    def test_a_worker_hands_its_marked_tests_to_the_controller(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        class _Config:
+            workerinput: ClassVar[dict[str, Any]] = {}
+            workeroutput: ClassVar[dict[str, Any]] = {}
+
+        class _Session:
+            config = _Config()
+
+        monkeypatch.setattr(sheet_edit_record, "_race_tests", {"t"})
+        sheet_edit_record.pytest_sessionfinish(_Session())  # pyright: ignore[reportArgumentType]
+        seen = _Config.workeroutput["sheet_edit_record"]
+        monkeypatch.setattr(sheet_edit_record, "_race_tests", set())
+        for name in ("_answers", "_platform_keys", "_foreign", "_foreign_tests", "_made"):
+            monkeypatch.setattr(sheet_edit_record, name, type(getattr(sheet_edit_record, name))())
+        for name in ("_partial", "_unrecorded", "_unrecorded_here"):
+            monkeypatch.setattr(sheet_edit_record, name, set())
+        sheet_edit_record._merge(seen)  # pyright: ignore[reportPrivateUsage]
+        assert sheet_edit_record._race_tests == {"t"}  # pyright: ignore[reportPrivateUsage]

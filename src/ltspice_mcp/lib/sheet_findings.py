@@ -54,6 +54,7 @@ from ltspice_mcp.lib.connectivity import (
 )
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
+from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY
 from ltspice_mcp.lib.spice_lex import copies_by_name, key_value_tokens
 
 Point = tuple[int, int]
@@ -81,6 +82,10 @@ class Rule:
     check: Check
     provenance: str = "definition"
     severity: Literal["observation", "warning", "error"] = "observation"
+    #: What to do about any finding of the rule, where one action does, said
+    #: once in a reply's hint (``pointers.remedies``); None where the next
+    #: step depends on what the sheet is meant to be.
+    remedy: str | None = None
 
 
 _RULES = (
@@ -92,6 +97,7 @@ _RULES = (
         "so that it has no pins.",
         check="symbols",
         severity="error",
+        remedy=UNRESOLVED_REMEDY,
     ),
     Rule(
         "shared_reference",
@@ -102,6 +108,7 @@ _RULES = (
         check="quality",
         provenance="shared-reference",
         severity="error",
+        remedy="Give all but one of the parts a reference of its own.",
     ),
     Rule(
         "dropped_wire",
@@ -209,6 +216,7 @@ _RULES = (
         "wire",
         "One wire drawn more than once between the same two points.",
         check="layout",
+        remedy="Remove all but one of the copies; one copy draws the same connection.",
     ),
     Rule(
         "symbol_overlap",
