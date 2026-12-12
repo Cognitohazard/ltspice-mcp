@@ -405,8 +405,8 @@ class AttachedAnalysis(
     group_by: list[str] = Field(
         default_factory=list,
         description=(
-            "Split reductions along these dimensions: 'circuit', or the name of "
-            "a parameter varied by a variation or within a run."
+            "Split reductions by: 'circuit', an assigned parameter, or a .step "
+            "axis, whose every step is read unless step is set."
         ),
     )
     include: Annotated[
