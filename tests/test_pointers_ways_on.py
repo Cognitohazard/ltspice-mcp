@@ -25,6 +25,13 @@ def _tree(module: str) -> ast.Module:
     return ast.parse((_PACKAGE / module).read_text(encoding="utf-8"))
 
 
+def _text(node: ast.expr) -> str | None:
+    """The string a literal spells, or None for anything else."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
 def _run_failure_codes() -> set[str]:
     """The causes ``log_parser.classify_failure_code`` returns."""
     function = next(
@@ -33,11 +40,11 @@ def _run_failure_codes() -> set[str]:
         if isinstance(node, ast.FunctionDef) and node.name == "classify_failure_code"
     )
     return {
-        node.value.elts[0].value
+        code
         for node in ast.walk(function)
         if isinstance(node, ast.Return)
         and isinstance(node.value, ast.Tuple)
-        and isinstance(node.value.elts[0], ast.Constant)
+        and (code := _text(node.value.elts[0])) is not None
     }
 
 
@@ -49,18 +56,18 @@ def _rule_ids_written(module: str) -> set[str]:
         if (
             isinstance(node, ast.keyword)
             and node.arg == "rule_id"
-            and isinstance(node.value, ast.Constant)
+            and (rule_id := _text(node.value)) is not None
         ):
-            found.add(node.value.value)
+            found.add(rule_id)
         if (
             isinstance(node, ast.Assign)
             and isinstance(node.targets[0], ast.Tuple)
             and isinstance(node.targets[0].elts[0], ast.Name)
             and node.targets[0].elts[0].id == "rule_id"
             and isinstance(node.value, ast.Tuple)
-            and isinstance(node.value.elts[0], ast.Constant)
+            and (rule_id := _text(node.value.elts[0])) is not None
         ):
-            found.add(node.value.elts[0].value)
+            found.add(rule_id)
     return found
 
 
