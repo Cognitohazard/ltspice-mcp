@@ -43,7 +43,8 @@ class ApiCallError(ApiError):
         error = self.payload.get("error")
         details = error if isinstance(error, Mapping) else self.payload
         found = code or reply_error_code(self.payload) or self.default_code
-        assert found is not None, "every refusal has a code"
+        if found is None:
+            raise TypeError(f"{type(self).__name__} needs a code: every refusal has one")
         self.code: str = found
         said = self.payload.get("hint")
         if hint is None and isinstance(said, str) and said:

@@ -8,7 +8,9 @@ and ``edit_schematic`` (``tools._base.resolve_reference``), and the ``path`` of
 queries. A file that is not there is one failure wherever it is met,
 ``circuit_not_found`` (``errors.CircuitNotFoundError``), whose message names
 the argument to correct; each operation reports it where it reports any
-failure of that argument (a refusal, a failure row, a query's entry).
+failure of that argument (a refusal, a failure row, a query's entry):
+``verify_circuit`` states a missing ``compare.reference`` in a failure row of
+its compare stage, and ``edit_schematic`` refuses it.
 """
 
 from __future__ import annotations

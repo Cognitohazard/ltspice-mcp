@@ -512,7 +512,6 @@ _JOBS_COMMON_REQUIRED = [
     "observations",
     "warnings",
     "failures",
-    "hint",
 ]
 
 
@@ -654,11 +653,6 @@ def _jobs_receipt_schema(action: Literal["status", "wait", "resume"]) -> dict[st
         **_JOBS_RECEIPT_PROPERTIES,
     }
     required = [*_JOBS_COMMON_REQUIRED, *_JOBS_RECEIPT_REQUIRED]
-    if action != "status":
-        # A wait or a resume sends a pointer the session was already sent in
-        # full in its short form or not at all (lib/said_once.py): a hint
-        # that held only such pointers is left out.
-        required.remove("hint")
     if action == "wait":
         properties["timed_out"] = {"type": "boolean", DELIVERY: True}
         required.append("timed_out")
@@ -1247,9 +1241,8 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
         "observations": [],
         "warnings": [],
         "failures": [],
-        # A status reply always carries its hint; an empty one says the
-        # failure has no recovery step.
-        "hint": error.hint or "",
+        # Left out by the reply rule when the failure has no recovery step.
+        "hint": error.hint,
         "error": {
             "code": error.code,
             "message": error.message,

@@ -3,9 +3,10 @@
 Each argument that names a circuit file to read is sent a netlist and a sheet
 that do not exist, through the server's own dispatch and through the Python
 API. Each operation reports it where it reports a failure of that argument:
-``run_experiments`` in the case's failure row, ``verify_circuit`` and
-``edit_schematic`` as a refusal of the argument, ``inspect`` in the query's
-entry. None reads it as a fault of the server
+``run_experiments`` in the case's failure row, ``verify_circuit`` as a
+refusal of its ``path`` and as a failure row of its compare stage for
+``compare.reference``, ``edit_schematic`` as a refusal of the argument,
+``inspect`` in the query's entry. None reads it as a fault of the server
 (``internal_error``) or as an unreadable file (``read_error``).
 """
 
@@ -44,10 +45,33 @@ def _run_failure(reply: dict[str, Any]) -> tuple[str, str]:
     return failure["code"], failure["message"]
 
 
+def _compare_failure(reply: dict[str, Any]) -> tuple[str, str]:
+    (failure,) = reply["failures"]
+    assert failure["stage"] == "compare"
+    return failure["code"], failure["error"]
+
+
 def _entry_failure(reply: dict[str, Any]) -> tuple[str, str]:
     (entry,) = reply["results"]
     assert entry["ok"] is False
     return entry["error"]["code"], entry["error"]["message"]
+
+
+def _compared_with(name: str, deck: Path) -> dict[str, Any]:
+    return {
+        "path": str(deck),
+        "checks": ["compare"],
+        "compare": {"reference": name, "mode": "structural_diff"},
+    }
+
+
+def _edited_against(name: str, deck: Path) -> dict[str, Any]:
+    return {
+        "path": str(deck.with_name("new.asc")),
+        "base": "blank",
+        "ops": [],
+        "compare": {"reference": name, "mode": "structural_diff"},
+    }
 
 
 #: Each argument that names a circuit file to read: the state it needs, the
@@ -63,6 +87,13 @@ WHERE = {
         },
         _run_failure,
         "circuits[].path",
+    ),
+    "verify_circuit compare.reference": (
+        "state_no_sim",
+        "verify_circuit",
+        lambda name, deck: _compared_with(name, deck),
+        _compare_failure,
+        "compare.reference",
     ),
     **{
         f"inspect {query['kind']}": (
@@ -90,25 +121,7 @@ READS = {"inspect hierarchy": ["gone.cir"], "inspect open_in_ltspice": ["gone.as
 #: the missing file's name in it, and the argument the message names.
 REFUSED = {
     "verify_circuit path": ("verify_circuit", lambda name, _deck: {"path": name}, "path"),
-    "verify_circuit compare.reference": (
-        "verify_circuit",
-        lambda name, deck: {
-            "path": str(deck),
-            "checks": ["compare"],
-            "compare": {"reference": name, "mode": "structural_diff"},
-        },
-        "compare.reference",
-    ),
-    "edit_schematic compare.reference": (
-        "edit_schematic",
-        lambda name, deck: {
-            "path": str(deck.with_name("new.asc")),
-            "base": "blank",
-            "ops": [],
-            "compare": {"reference": name, "mode": "structural_diff"},
-        },
-        "compare.reference",
-    ),
+    "edit_schematic compare.reference": ("edit_schematic", _edited_against, "compare.reference"),
 }
 
 
@@ -153,3 +166,33 @@ def test_a_missing_circuit_is_circuit_not_found_wherever_a_circuit_is_read(
         assert code == "circuit_not_found", (index, reply)
         assert message.startswith("Circuit file not found: "), index
         assert f"`{argument}`" in message, index
+
+
+def test_a_missing_reference_is_a_failure_row_of_a_check_and_a_refusal_of_an_edit(
+    state_no_sim: SessionState, work_dir: Path
+) -> None:
+    """One question, two answers on purpose: ``verify_circuit`` runs the checks
+    it can and states the compare it could not, while ``edit_schematic``
+    refuses before it writes anything."""
+    deck = _deck(work_dir)
+    checks = {
+        "path": str(deck),
+        "checks": ["syntax", "compare"],
+        "compare": {"reference": "gone.cir", "mode": "structural_diff"},
+    }
+    checked = asyncio.run(dispatch(state_no_sim, "verify_circuit", checks))
+    assert not checked.is_error, checked.structured_content
+    assert checked.structured_content is not None
+    for reply in (checked.structured_content, dict(SyncApi(state_no_sim).verify_circuit(**checks))):
+        (failure,) = reply["failures"]
+        assert (failure["stage"], failure["code"]) == ("compare", "circuit_not_found")
+        assert "syntax" in reply["checks_run"]
+
+    edit = _edited_against("gone.cir", deck)
+    edited = asyncio.run(dispatch(state_no_sim, "edit_schematic", edit))
+    assert edited.is_error
+    assert reply_error_code(edited.structured_content or {}) == "circuit_not_found"
+    with pytest.raises(ApiCallError) as raised:
+        SyncApi(state_no_sim).edit_schematic(**edit)
+    assert raised.value.code == "circuit_not_found"
+    assert not deck.with_name("new.asc").exists()

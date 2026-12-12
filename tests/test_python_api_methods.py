@@ -513,7 +513,8 @@ def test_no_api_call_refuses_an_argument_with_a_builtin_error() -> None:
     so a refusal written with ``TypeError`` or ``ValueError`` is a second
     answer. The catalogue lookups are the exception, for the reason
     ``test_a_catalogue_lookup_refuses_with_pythons_errors_not_api_validation_error``
-    gives."""
+    gives, and so is ``ApiCallError`` built without a code, which is a fault
+    of the code that builds it, never of a caller's argument."""
     raised = {
         f"{module}:{function.name}:{node.exc.func.id}"
         for module, tree in modules().items()
@@ -527,6 +528,7 @@ def test_no_api_call_refuses_an_argument_with_a_builtin_error() -> None:
         and node.exc.func.id in ("TypeError", "ValueError")
     }
     assert raised == {
+        "api/_exceptions.py:__init__:TypeError",
         "api/_reference.py:reference:TypeError",
         "api/_reference.py:_find:ValueError",
     }

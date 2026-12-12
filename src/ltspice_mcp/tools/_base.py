@@ -24,6 +24,7 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
+    refusal,
     reply_error_code,
     state_reading_on,
 )
@@ -2328,10 +2329,21 @@ def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallTo
     call-level error code, for a tool of :data:`ENVELOPED_OPERATIONS`; any
     other tool's ``result`` as it is. A per-item failure, a dry run that
     reports a failing op and a check that did not run carry no call-level
-    code, so they stay answers."""
+    code, so they stay answers. An error flag is never cleared: a result
+    marked an error whose reply carries no code is a fault of the handler,
+    refused as ``internal_error``."""
     if tool not in ENVELOPED_OPERATIONS:
         return result
     refused = reply_error_code(result.structured_content) is not None
+    if result.is_error and not refused:
+        fault = RuntimeError("the handler marked its reply an error and gave no error code")
+        return types.CallToolResult(
+            content=[],
+            structured_content=refusal(
+                fault, operation=tool, sandbox_guidance=None, served=None
+            ),
+            is_error=True,
+        )
     if bool(result.is_error) == refused:
         return result
     return result.model_copy(update={"is_error": refused})

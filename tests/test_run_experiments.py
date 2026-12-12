@@ -1418,7 +1418,7 @@ class TestSubmissionRefusalHints:
             assert receipt["hint"] == ERROR_HINTS[SimulationError], door
             assert error["message"] not in receipt["hint"], door
 
-    def test_a_refusal_that_names_its_own_recovery_carries_an_empty_hint(
+    def test_a_refusal_that_names_its_own_recovery_carries_no_hint(
         self, state_with_sim: SessionState, work_dir: Path
     ):
         arguments = {
@@ -1428,7 +1428,7 @@ class TestSubmissionRefusalHints:
         }
         for door, receipt in _refused_submissions(state_with_sim, arguments).items():
             assert 'inspect(queries=[{"kind": "capabilities"}])' in receipt["error"]["message"], door
-            assert receipt["hint"] == "", door
+            assert "hint" not in receipt, door
 
 
 @pytest.mark.asyncio

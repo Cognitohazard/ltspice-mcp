@@ -431,6 +431,16 @@ def _hold_to_reply_rule(tool: str | None, sc) -> None:
         )
 
 
+def _hold_hint_to_a_step(tool: str | None, sc) -> None:
+    """A ``hint`` says a step: a reply with none to say leaves it out rather
+    than sending the empty string."""
+    if isinstance(sc, dict) and sc.get("hint") == "":
+        _violation(
+            f"{tool or 'a reply'}: structuredContent carries an empty hint. Leave "
+            "the hint out when there is no step to say."
+        )
+
+
 def _hold_findings_to_a_place(tool: str | None, sc) -> None:
     unplaced = next(unplaced_findings(sc), None)
     if unplaced is not None:
@@ -671,6 +681,9 @@ def check_reply(
     _hold_to_reply_rule(tool, reply)
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)
+    # After the cut lists: a cut list whose hint is empty is refused for the
+    # missing way on, the more specific fault.
+    _hold_hint_to_a_step(tool, reply)
     _hold_pages_to_their_tools(reply)
     hold_calls_to_their_tools(tool, _strings(reply))
     _hold_codes_to_their_way_on(tool, reply)

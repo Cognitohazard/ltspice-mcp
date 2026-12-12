@@ -2047,9 +2047,8 @@ def submission_error_payload(
     data = _empty_payload(request_id)
     data.update(
         {
-            # A receipt always carries its hint; an empty one says the failure
-            # has no recovery step.
-            "hint": hint or "",
+            # Left out by the reply rule when the failure has no recovery step.
+            "hint": hint,
             "error": {
                 "code": code,
                 "message": message,

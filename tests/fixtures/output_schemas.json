@@ -4577,8 +4577,7 @@
    "outcome",
    "completeness",
    "progress",
-   "runs",
-   "hint"
+   "runs"
   ],
   "type": "object"
  },
@@ -8436,7 +8435,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "job_type",
      "status",
      "analysis_status",
@@ -11248,7 +11246,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "kills",
      "status"
     ],
@@ -11665,7 +11662,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "circuits"
     ],
     "type": "object"
@@ -12196,7 +12192,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "runs",
      "status"
     ],
@@ -15027,7 +15022,6 @@
     "required": [
      "action",
      "outcome",
-     "hint",
      "status",
      "case_id",
      "sheet"
@@ -18170,6 +18164,9 @@
    "failures": {
     "items": {
      "properties": {
+      "code": {
+       "type": "string"
+      },
       "error": {
        "type": "string"
       },

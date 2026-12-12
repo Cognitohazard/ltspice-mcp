@@ -171,15 +171,19 @@ def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=_owner_default))
 
 
-def request_arguments(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The call's arguments as the owner will receive them.
+def request_arguments(arguments: Mapping[str, Any], operation: str) -> dict[str, Any]:
+    """The call's arguments as the owner will receive them; a value it cannot
+    carry is an argument refusal of ``operation``, hinted with its reference.
 
     Round-tripped through JSON here rather than at spawn time so the caller
     validates exactly the payload the owner will validate — the fingerprint
     behind idempotent replay is computed from it, and a value that only
     survives in this process would fork the two.
     """
-    return _jsonable(dict(arguments))
+    try:
+        return _jsonable(dict(arguments))
+    except ApiValidationError as exc:
+        raise ApiValidationError(str(exc), tool=operation) from None
 
 
 def _log_tail(path: Path) -> str:
@@ -345,8 +349,21 @@ def submit(
         message = error.get("message") if isinstance(error, Mapping) else None
         code = error.get("code") if isinstance(error, Mapping) else None
         payload = error.get("payload") if isinstance(error, Mapping) else None
-        if isinstance(payload, Mapping) and reply_error_code(payload) is not None:
-            raise ApiCallError.from_reply(payload)
+        if isinstance(payload, Mapping):
+            if reply_error_code(payload) is not None:
+                raise ApiCallError.from_reply(payload)
+            # A failure after the submission: the payload is the job's
+            # receipt, and the owner says the code, the step and that the job
+            # was recorded.
+            hint = error.get("hint") if isinstance(error, Mapping) else None
+            commit_state = error.get("commit_state") if isinstance(error, Mapping) else None
+            raise ApiCallError(
+                str(message or "The detached operation failed"),
+                payload=payload,
+                code=str(code or "detached_submission_failed"),
+                hint=hint if isinstance(hint, str) else "",
+                commit_state=commit_state if isinstance(commit_state, str) else None,
+            )
         raise _failure(
             request_id,
             str(code or "detached_submission_failed"),

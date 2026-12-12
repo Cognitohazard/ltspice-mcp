@@ -273,8 +273,9 @@ returns all of it:
   (`load_raw`, `measurements`, `device_op_points`) in the result's
   `observations`; a refusal of the whole call ends with the same words.
 
-If assembling a complete result fails after the submission, `ApiCallError`
-contains the original receipt and control token, its `commit_state` is
+If assembling a complete result fails after the submission, in this process
+or in a detached owner (§11), `ApiCallError` contains the original receipt and
+control token, its `commit_state` is
 `committed`, its code is the failure's (`internal_error` for a fault of the
 server) and the failure is its `__cause__`.
 
@@ -539,8 +540,10 @@ and `ValueError`, `ApiInternalError` (code `internal_error`) from
 `ApiCallError`, and `ApiInterrupted` from `KeyboardInterrupt`, so ordinary
 `except ValueError` / Ctrl-C handling still works. An argument only the Python
 API takes is refused with `ApiValidationError` as well: `api.wait`'s is hinted
-with the `jobs` reference lookup, and a result read's carries no hint, its
-message saying what to pass.
+with the `jobs` reference lookup, the `wait` and `detach` controls of
+`run_experiments` and `jobs` and a value a detached hand-off cannot carry with
+their operation's, and a result read's carries no hint, its message saying
+what to pass.
 
 ## 7. Policy for wire-only controls
 

@@ -972,9 +972,9 @@ class ApiMethodsMixin(ABC):
         """Submit an experiment and optionally wait for its complete receipt."""
         self._check_process_and_thread()
         if not isinstance(wait, bool):
-            raise ApiValidationError("wait must be a bool")
+            raise ApiValidationError("wait must be a bool", tool="run_experiments")
         if not isinstance(detach, bool):
-            raise ApiValidationError("detach must be a bool")
+            raise ApiValidationError("detach must be a bool", tool="run_experiments")
         _note_caller_request(experiments.RunExperimentsInput, arguments)
         if detach:
             if wait:
@@ -982,19 +982,22 @@ class ApiMethodsMixin(ABC):
                     "detach=True requires wait=False: a detached job is owned by the "
                     "process spawned for it, so this process cannot wait on it as its "
                     "owner. Drop detach to run the job here, or pass wait=False and "
-                    "follow the receipt with api.wait(job_id)."
+                    "follow the receipt with api.wait(job_id).",
+                    tool="run_experiments",
                 )
             if raw_page:
                 raise ApiValidationError(
                     "detach=True cannot be combined with raw_page=True: raw_page returns "
                     "one handler page from a submission this process performs, and a "
-                    "detached submission is performed by another process."
+                    "detached submission is performed by another process.",
+                    tool="run_experiments",
                 )
             if not self._state.config.persist_jobs:
                 raise ApiValidationError(
                     "detach=True needs persisted job records: a detached job is read "
                     "back from its record, and this session has [state] persist_jobs "
-                    "off, so nothing the owner submits would be visible here."
+                    "off, so nothing the owner submits would be visible here.",
+                    tool="run_experiments",
                 )
             return self._run_detached(arguments)
         if raw_page:
@@ -1066,7 +1069,7 @@ class ApiMethodsMixin(ABC):
         # The owner is given the call as the caller wrote it, presentation
         # controls already dropped, and applies the same automatic-mode rules
         # to it — it is an ordinary Api caller.
-        payload = _detach.request_arguments(arguments)
+        payload = _detach.request_arguments(arguments, "run_experiments")
         request = _validate(
             "run_experiments",
             experiments.RunExperimentsInput,
@@ -1103,14 +1106,22 @@ class ApiMethodsMixin(ABC):
         """Control jobs, collecting list and receipt pages in automatic mode."""
         self._check_process_and_thread()
         if not isinstance(detach, bool):
-            raise ApiValidationError("detach must be a bool")
+            raise ApiValidationError("detach must be a bool", tool="jobs")
         if detach:
             if arguments.get("action") != "resume":
-                raise ApiValidationError("Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True.")
+                raise ApiValidationError(
+                    "Only jobs(action='resume', job_id=..., resume_request_id=...) "
+                    "accepts detach=True.",
+                    tool="jobs",
+                )
             if raw_page:
-                raise ApiValidationError("detach=True cannot be combined with raw_page=True.")
+                raise ApiValidationError(
+                    "detach=True cannot be combined with raw_page=True.", tool="jobs"
+                )
             if not self._state.config.persist_jobs:
-                raise ApiValidationError("detach=True needs persisted job records (persist_jobs).")
+                raise ApiValidationError(
+                    "detach=True needs persisted job records (persist_jobs).", tool="jobs"
+                )
             _note_caller_request(jobs.JobsInput, arguments)
             return self._resume_detached(arguments)
         return self._dispatch(
@@ -1135,7 +1146,7 @@ class ApiMethodsMixin(ABC):
     def _resume_detached(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         """Authorize a parent here, then privately delegate its token to an owner."""
         dropped = _enforce_auto_door(arguments, jobs.JobsResumeInput, "jobs")
-        payload = _detach.request_arguments(arguments)
+        payload = _detach.request_arguments(arguments, "jobs")
         request = _validate("jobs", jobs.JobsResumeInput, payload, self._state)
 
         async def authorize() -> str:

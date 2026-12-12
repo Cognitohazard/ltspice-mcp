@@ -18,14 +18,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
+import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from mcp import types
 from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.api import ApiCallError, ApiValidationError
@@ -39,6 +42,8 @@ from ltspice_mcp.errors import (
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import experiments, verify
+from ltspice_mcp.tools._base import refused_by_its_code
+from tests._asc_ops import DIVIDER_DECK, DIVIDER_OPS
 from tests.conftest import (
     FIXTURES_DIR,
     LIVENESS_S,
@@ -108,14 +113,11 @@ _MINTED = ("request_id", "build_id")
 
 def _comparable(reply: dict[str, Any]) -> dict[str, Any]:
     """``reply`` less what two calls of one refusal cannot share: the ids each
-    call mints, and the empty hint a receipt carries for a failure with no
-    recovery step, which the tool call's reminder fills."""
+    call mints."""
     reply = _without_reminder(reply)
     for name in _MINTED:
         if name in reply:
             reply[name] = "minted"
-    if reply.get("hint") == "":
-        del reply["hint"]
     return reply
 
 
@@ -626,3 +628,198 @@ def test_a_result_object_refuses_as_the_tool_does(
     assert raised.value.code == reply["code"] == "result_unreadable"
     assert raised.value.hint == reply.get("hint")
     assert str(raised.value) == _message(reply, state_no_sim)
+
+
+def _persisting_nothing(state: SessionState) -> SessionState:
+    return SessionState.create(dataclasses.replace(state.config, persist_jobs=False), available={})
+
+
+#: Each refusal of an argument the Python API raises before any handler runs,
+#: for ``run_experiments`` and ``jobs``: the operation, whether the session
+#: must persist no jobs, and the call.
+_CONTROL_REFUSALS: dict[str, tuple[str, bool, Callable[[SyncApi], object]]] = {
+    "run_experiments wait not a bool": (
+        "run_experiments",
+        False,
+        lambda api: api.run_experiments(wait=cast(bool, "yes"), circuits=[{"path": "d.cir"}]),
+    ),
+    "run_experiments detach not a bool": (
+        "run_experiments",
+        False,
+        lambda api: api.run_experiments(
+            wait=False, detach=cast(bool, "yes"), circuits=[{"path": "d.cir"}]
+        ),
+    ),
+    "run_experiments detach with wait": (
+        "run_experiments",
+        False,
+        lambda api: api.run_experiments(wait=True, detach=True, circuits=[{"path": "d.cir"}]),
+    ),
+    "run_experiments detach with raw_page": (
+        "run_experiments",
+        False,
+        lambda api: api.run_experiments(
+            wait=False, detach=True, raw_page=True, circuits=[{"path": "d.cir"}]
+        ),
+    ),
+    "run_experiments detach without persisted jobs": (
+        "run_experiments",
+        True,
+        lambda api: api.run_experiments(wait=False, detach=True, circuits=[{"path": "d.cir"}]),
+    ),
+    "run_experiments detached value the owner cannot be given": (
+        "run_experiments",
+        False,
+        lambda api: api.run_experiments(
+            wait=False, detach=True, request_id=cast(str, object()), circuits=[{"path": "d.cir"}]
+        ),
+    ),
+    "jobs detach not a bool": (
+        "jobs",
+        False,
+        lambda api: api.jobs(action="list", detach=cast(bool, "true")),
+    ),
+    "jobs detach of an action other than resume": (
+        "jobs",
+        False,
+        lambda api: api.jobs(action="status", job_id="exp", detach=True),
+    ),
+    "jobs detach with raw_page": (
+        "jobs",
+        False,
+        lambda api: api.jobs(action="resume", detach=True, raw_page=True),
+    ),
+    "jobs detach without persisted jobs": (
+        "jobs",
+        True,
+        lambda api: api.jobs(action="resume", detach=True),
+    ),
+    "jobs detached value the owner cannot be given": (
+        "jobs",
+        False,
+        lambda api: api.jobs(
+            action="resume", detach=True, job_id="exp", resume_request_id=cast(str, object())
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(_CONTROL_REFUSALS))
+def test_an_argument_refusal_of_a_control_carries_its_operation_s_reference(
+    state_no_sim: SessionState, name: str
+) -> None:
+    operation, persisting_nothing, call = _CONTROL_REFUSALS[name]
+    state = _persisting_nothing(state_no_sim) if persisting_nothing else state_no_sim
+    with pytest.raises(ApiValidationError) as raised:
+        call(SyncApi(state))
+    assert raised.value.code == "invalid_arguments"
+    assert raised.value.hint == _ARGUMENT_STEP.format(tool=operation)
+
+
+def test_a_refusal_without_a_code_cannot_be_raised() -> None:
+    """Checked on every construction, under ``python -O`` too."""
+    with pytest.raises(TypeError, match="needs a code"):
+        ApiCallError("refused", payload={"error": "refused"})
+
+
+def test_a_result_marked_an_error_without_a_code_is_an_internal_error() -> None:
+    """The error flag is never cleared: a handler that marks its reply an error
+    and gives no code is a fault of the handler."""
+    marked = types.CallToolResult(content=[], structured_content={"ok": False}, is_error=True)
+    result = refused_by_its_code("verify_circuit", marked)
+    assert result.is_error
+    assert reply_error_code(result.structured_content) == "internal_error"
+
+
+def test_a_detached_submission_that_fails_after_submitting_keeps_the_job_s_handles(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner's process is replaced by one that writes, through the owner's
+    own handshake, the report the owner writes when the collection after its
+    submission fails; the hand-off reads it as it reads a real owner's. The
+    receipt is a real submission's, made in this process."""
+    from ltspice_mcp import detached_owner
+    from ltspice_mcp.api import _methods as methods_module
+
+    fake_simulator(monkeypatch)
+    circuits = [{"path": str(_deck(work_dir)), "id": "rc"}]
+    receipt = dict(
+        SyncApi(state_with_sim).run_experiments(
+            wait=False, request_id="detached-collection-failed", circuits=circuits
+        )
+    )
+    owner_error = methods_module._collector_error(  # pyright: ignore[reportPrivateUsage]
+        receipt, JobNotFoundError(f"Job not found: {receipt['job_id']}"), state_with_sim
+    )
+
+    class OwnerThatFailsAfterSubmitting:
+        pid = 0
+
+        def __init__(self, argv: list[str], **_kwargs: object) -> None:
+            request = json.loads(Path(argv[-1]).read_text(encoding="utf-8"))
+            detached_owner._Handshake(  # pyright: ignore[reportPrivateUsage]
+                Path(request["receipt_file"])
+            ).failure(
+                owner_error.code,
+                str(owner_error),
+                payload=dict(owner_error.payload),
+                hint=owner_error.hint,
+                commit_state=owner_error.commit_state,
+            )
+
+        def poll(self) -> int:
+            return 1
+
+    monkeypatch.setattr(subprocess, "Popen", OwnerThatFailsAfterSubmitting)
+    with pytest.raises(ApiCallError) as raised:
+        SyncApi(state_with_sim).run_experiments(
+            wait=False, detach=True, request_id="detached-collection-failed", circuits=circuits
+        )
+    assert raised.value.code == "job_not_found"
+    assert _plain(dict(raised.value.payload)) == _plain(receipt)
+    assert raised.value.job_id == receipt["job_id"]
+    assert raised.value.control_token == receipt["control_token"]
+    assert raised.value.commit_state == "committed"
+    assert raised.value.hint == ERROR_HINTS[JobNotFoundError]
+
+
+def test_a_failure_after_an_edit_committed_is_a_refusal_naming_the_new_sha256(
+    asc_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same edit at the tool call and in the Python API, its reference
+    stage failing after the rename: refused, with the commit and the sheet's
+    new sha256 in the reply, the exception's payload and the hint."""
+    from ltspice_mcp.tools import schematic_edit
+
+    (work_dir / "ref.cir").write_text(DIVIDER_DECK)
+
+    def full_disk(*_args: object, **_kwargs: object) -> Any:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(schematic_edit, "stage_sheet", full_disk)
+    sheet = work_dir / "refboom.asc"
+    arguments = {
+        "path": "refboom.asc",
+        "base": "blank",
+        "ops": DIVIDER_OPS,
+        "compare": {"reference": "ref.cir"},
+    }
+
+    result = asyncio.run(dispatch(asc_state, "edit_schematic", arguments))
+    assert result.is_error
+    reply = result.structured_content
+    assert reply is not None
+    on_disk = sha256_hex(sheet.read_bytes())
+    assert reply_error_code(reply) == "post_commit_failed"
+    assert reply["commit_state"] == "committed"
+    assert reply["sha256"] == on_disk
+    assert on_disk in reply["hint"]
+
+    sheet.unlink()
+    exc = in_python(asc_state, "edit_schematic", arguments)
+    on_disk = sha256_hex(sheet.read_bytes())
+    assert exc.code == "post_commit_failed"
+    assert exc.commit_state == "committed"
+    assert exc.payload["sha256"] == on_disk
+    assert exc.hint is not None
+    assert on_disk in exc.hint

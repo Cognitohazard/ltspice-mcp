@@ -501,6 +501,7 @@ _STAGE_FAILURE_SCHEMA: dict[str, Any] = {
         "error": {"type": "string"},
         "where": {"type": ["string", "null"]},
         "remedy": {"type": ["string", "null"]},
+        "code": {"type": "string"},
     },
     "required": ["stage", "error"],
 }
@@ -1065,10 +1066,16 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
 
 
 def _failure(
-    stage: str, error: str, *, where: str | None = None, remedy: str | None = None
+    stage: str,
+    error: str,
+    *,
+    where: str | None = None,
+    remedy: str | None = None,
+    code: str | None = None,
 ) -> dict[str, Any]:
-    """One requested stage that did not produce its result."""
-    return {"stage": stage, "error": error, "where": where, "remedy": remedy}
+    """One requested stage that did not produce its result; ``code`` is the
+    failure's code where it has one of the shared table."""
+    return {"stage": stage, "error": error, "where": where, "remedy": remedy, "code": code}
 
 
 # ---------------------------------------------------------------------------
@@ -2751,11 +2758,23 @@ async def evaluate_verify_circuit(
     # comparison's reference.
     refused = args.path
     reference = None
+    missing_reference: dict[str, Any] | None = None
     try:
         path = safe_path(args.path, state)
         if compare:
             refused = compare.reference
-            reference = await asyncio.to_thread(resolve_reference, compare.reference, state)
+            try:
+                reference = await asyncio.to_thread(resolve_reference, compare.reference, state)
+            except CircuitNotFoundError as exc:
+                # A check keeps the checks it can run and states the one it
+                # could not: a reference that names no file is a failure row
+                # of the compare stage, never an empty deck to diff.
+                # edit_schematic refuses it instead, since an edit validates
+                # its arguments before it writes.
+                reference = safe_path(compare.reference, state)
+                missing_reference = _failure(
+                    "compare", str(exc), where=str(reference), code=exc.code
+                )
     except PathSecurityError as exc:
         data["findings"] = [
             _finding(
@@ -2766,8 +2785,6 @@ async def evaluate_verify_circuit(
                 evidence={"detail": str(exc), "hint": state.sandbox_guidance()},
             )
         ]
-        return _error_evaluation(data, exc, state)
-    except CircuitNotFoundError as exc:
         return _error_evaluation(data, exc, state)
 
     data["path"] = str(path)
@@ -2984,7 +3001,9 @@ async def evaluate_verify_circuit(
                         )
 
         # --- compare ------------------------------------------------------------
-        if wanted.get("compare") and reference is not None:
+        if wanted.get("compare") and missing_reference is not None:
+            failures.append(missing_reference)
+        elif wanted.get("compare") and reference is not None:
             if candidate is None:
                 # Two different facts, so two reasons: an export that ran and
                 # wrote no netlist has its own failure row beside this one.
@@ -3193,7 +3212,7 @@ async def handle_verify_circuit(
     """Check (and optionally render/compare) a circuit file without changing it."""
     # Taken before the check reads the files, so a change made while it runs
     # is seen by the answer's pages.
-    stamps = await asyncio.to_thread(stamp_sources, _source_files(args, state))
+    stamps = await asyncio.to_thread(lambda: stamp_sources(_source_files(args, state)))
     evaluation = await evaluate_verify_circuit(args, state)
     # Read only when the answer is stored, after the check read the files.
     return await _present_answer(
