@@ -266,11 +266,15 @@ def test_the_rows_a_reply_shows_do_not_depend_on_how_many_it_leaves_out(
     ]
 
 
+@pytest.mark.parametrize("folder", ["s", "l" * 30, "l" * 60])
 @pytest.mark.parametrize("target", [900, 1400, 2000])
-def test_a_series_is_drawn_at_the_most_points_the_reply_as_sent_holds(target: int, tmp_path: Path):
+def test_a_series_is_drawn_at_the_most_points_the_reply_as_sent_holds(
+    target: int, folder: str, tmp_path: Path
+):
     """A reply that cuts no list carries no ``stored_answer``, so the points
     its series are drawn at are measured without one: the next drawing that
-    holds more points would not fit, whatever the store's path."""
+    holds more points would not fit, whatever the store's path. Each
+    folder's full path stays short of the Windows path limit."""
     wave = _wave(random.Random(3), 221, 1)
     answer = {"rows": [{"value": wave}, {"value": wave}]}
     reply = present(
@@ -279,7 +283,7 @@ def test_a_series_is_drawn_at_the_most_points_the_reply_as_sent_holds(target: in
         target=target,
         tool="t",
         snapshot={},
-        store=_store(tmp_path / ("l" * 200) / ("l" * 200)),
+        store=_store(tmp_path / folder),
         ttl_hours=1,
         series=SERIES,
     ).reply

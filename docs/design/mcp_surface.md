@@ -508,8 +508,10 @@ The Python API's automatic mode returns every row.
   a reply keeps are as many as fit with each series at the floor, and their
   series are then drawn again at the most points that fit. The size is
   measured on the reply as it is sent: an entry left out adds no `cut` entry,
-  and a reply that cuts no list carries no `stored_answer`, so where the
-  server stores answers changes a reply only by the path it carries. A
+  and an answer that cuts none of its lists that continue from a stored copy
+  carries no `stored_answer`, whatever another answer of the reply cuts, so
+  where the server stores answers changes a reply only by the paths it
+  carries. A
   thinned series is not paged and has no cursor: its `cut` entry, at the
   pointer of its axis, gives the points the answer holds (`total`) and those
   sent (`returned`), and its `rest` names the call that sends every point

@@ -1205,12 +1205,16 @@ def _present_lists(
         )
         return made
 
-    def cuts_any(made: Mapping[str, ListCut]) -> bool:
-        """Whether the reply cuts a list short. A reply that cuts none is
-        measured, and sent, without a ``stored_answer``; one that cuts any
-        is measured with every stored copy, so its size grows with every
-        entry it keeps (:func:`_fit`)."""
-        return any(entry.left_out for pointer, entry in made.items() if pointer in sources)
+    def cuts_any(made: Mapping[str, ListCut], part: _Placed) -> bool:
+        """Whether the reply cuts short a list of ``part`` that continues
+        from its stored copy. An answer that has none is measured, and sent,
+        without a ``stored_answer``, whatever another answer of the reply
+        cuts."""
+        return any(
+            entry.left_out
+            for pointer, entry in made.items()
+            if pointer in sources and owner_of(pointer) is part and pointer not in part.records
+        )
 
     def held(pointer: str, keep: Mapping[str, int]) -> bool:
         """Whether the reply holds the entry ``pointer`` lies in, by each
@@ -1244,7 +1248,7 @@ def _present_lists(
                 if owner_of(pointer) is part
             }
             node["cut"] = {pointer: entry.as_reply() for pointer, entry in mine.items()}
-            if part.stored is not None and (part.answer.page is not None or cuts_any(made)):
+            if part.stored is not None and (part.answer.page is not None or cuts_any(made, part)):
                 node["stored_answer"] = part.stored.as_reply()
             if part.answer.annotate is not None:
                 part.answer.annotate(
