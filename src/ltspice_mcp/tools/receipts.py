@@ -166,8 +166,11 @@ CASE_FAILURE_SCHEMA: dict[str, Any] = {
         "message": {"type": "string"},
         "evidence": {"type": "object"},
         "hint": {"type": "string"},
+        "hint_said_before": SAID_BEFORE_SCHEMA,
     },
     "required": ["case_id", "code", "message"],
+    # The hint, or how many replies carried it before: never both.
+    "not": {"required": ["hint", "hint_said_before"]},
 }
 
 # Recovery guidance per classified failure code, worded for the six tools this
@@ -562,61 +565,66 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
             "type": "array",
             # One row per circuit and reason: the request bounds it.
             CUT: NEVER,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "circuit": {"type": "string"},
-                    "check": {"type": "string"},
-                    "reason": {
-                        "type": "string",
-                        "enum": [
-                            "symbol_not_found",
-                            "sheet_unreadable",
-                            "block_sheets_not_checked",
-                            "export_failed",
-                            "staging_failed",
-                            "read_as_ltspice",
-                            "subcircuit_not_read",
-                            "check_failed",
-                            "not_recorded",
-                        ],
-                    },
-                    "detail": {"type": "string"},
-                    "remedy": {
-                        "type": "string",
-                        "description": (
-                            "Only on a symbol_not_found row of a job recorded by an earlier "
-                            "version, sent as stored; the hint says the remedy now."
-                        ),
-                    },
-                    "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
-                    "symbols": {
-                        "type": "array",
-                        CUT: NEVER,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "symbol": {"type": "string"},
-                                "parts": {
-                                    "type": "array",
-                                    "items": {"type": "string"},
-                                    CUT: NEVER,
-                                },
-                                "problem": {
-                                    "type": "string",
-                                    "description": (
-                                        "What is wrong with the symbol file found; absent "
-                                        "when no file of the name was found."
-                                    ),
-                                },
-                            },
-                            "required": ["symbol", "parts"],
+            "items": said_before_or_whole(
+                {
+                    "type": "object",
+                    "properties": {
+                        "circuit": {"type": "string"},
+                        "check": {"type": "string"},
+                        "reason": {
+                            "type": "string",
+                            "enum": [
+                                "symbol_not_found",
+                                "sheet_unreadable",
+                                "block_sheets_not_checked",
+                                "export_failed",
+                                "staging_failed",
+                                "read_as_ltspice",
+                                "subcircuit_not_read",
+                                "check_failed",
+                                "not_recorded",
+                            ],
                         },
+                        "detail": {"type": "string"},
+                        "remedy": {
+                            "type": "string",
+                            "description": (
+                                "Only on a symbol_not_found row of a job recorded by an earlier "
+                                "version, sent as stored; the hint says the remedy now."
+                            ),
+                        },
+                        "parts": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                        "symbols": {
+                            "type": "array",
+                            CUT: NEVER,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "symbol": {"type": "string"},
+                                    "parts": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        CUT: NEVER,
+                                    },
+                                    "problem": {
+                                        "type": "string",
+                                        "description": (
+                                            "What is wrong with the symbol file found; absent "
+                                            "when no file of the name was found."
+                                        ),
+                                    },
+                                },
+                                "required": ["symbol", "parts"],
+                            },
+                        },
+                        "subcircuits": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
                     },
-                    "subcircuits": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                    "required": ["circuit", "check", "reason", "detail"],
                 },
-                "required": ["circuit", "check", "reason", "detail"],
-            },
+                "circuit",
+                "check",
+                "reason",
+            ),
         },
         "not_shown": {
             "type": "object",

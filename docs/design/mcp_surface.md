@@ -1621,10 +1621,10 @@ one run row exceed the target, the reply goes out over it with one
 run rows, each to at least one entry, and read on with the page call.
 
 **Standing notes, said once.** Some notes describe the job or the request and
-read the same on every reply about it: the `build_differs_from_last_job`,
-`micro_sign_folded`, `ngspice_mode_unverified`, `results_not_beside_sheet` and
-`value_read_otherwise` observations, each
-`lint` entry and `source` entry, and the hint's route to the `measurements`
+read the same on every reply about it: every observation of the job's answer
+except one of kind `presentation` (`budget_not_met`, which measures the reply
+that carries it), each `circuit_checks.not_checked` entry, each failure's
+`hint`, each `lint` entry and `source` entry, and the hint's route to the `measurements`
 recipe (when a row names a `.meas` that gave no value, or, on a terminal
 receipt, when the deck has `.meas` cards, the request did not attach the
 recipe and the simulator's measure output is read). The route is said only
@@ -1650,8 +1650,13 @@ each note and pointer it has sent, by scope (a job or the session), code and
 a digest of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
 repeats one sends it as its code and `said_before`, the number of replies that
 carried it before, in place of its text: an observation as `{code, kind,
-said_before}`, a `lint` or `source` entry as `{circuit, said_before}`, and the
-route as a shorter sentence. The first reply of the session that shortens
+said_before}`, a `not_checked` entry as `{circuit, check, reason, said_before}`,
+a failure with every field but its `hint` and `hint_said_before` in its place
+(a hint is remembered by the failure's code and the hint's text), a `lint` or
+`source` entry as `{circuit, said_before}`, and the route as a shorter
+sentence. An observation whose code occurs more than once in a reply (one
+`meas_failed_in_every_run` per circuit, one placement per case) is sent whole
+on every reply, since its short form could not say which one it stands for. The first reply of the session that shortens
 anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
 every note in full and that `inspect(queries=[{"kind": "reference", "query":
 <the rule's id>}])` gives a rule's remedy again (`notes_said_before`); later
@@ -1662,10 +1667,11 @@ is sent in full. Which deliveries shorten is one table: `jobs(action="status", j
 and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
 and a `resume` do. Each note's schema has two branches: the whole entry, with
 every field it always carries, and the short one, with `said_before` and
-nothing of its text. A new
+nothing of its text; a failure carries either `hint` or `hint_said_before`,
+never both. A new
 session starts with nothing remembered. The Python API sends every note and
-every pointer in full; `raw_page=True` returns the MCP reply, shortened notes included. Failures, run rows and their diagnostics and measurement fields,
-progress, and every other observation are never shortened. Every code a
+every pointer in full; `raw_page=True` returns the MCP reply, shortened notes included. A failure's code, message and case ids, run rows and their diagnostics and
+measurement fields, and progress are never shortened. Every code a
 reply can carry (an error code, a lint, sheet or `verify_circuit` rule, a run
 failure or a circuit-check finding) has one entry in `pointers.WAY_ON`, which
 says how a caller goes on from it: its own text, the error family's hint, a

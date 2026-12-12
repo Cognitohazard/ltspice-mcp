@@ -105,7 +105,9 @@ async def _run(
 
 async def _every_receipt(state: SessionState, receipt: dict[str, Any]) -> dict[str, dict]:
     """The receipt as each route returns it: ``run_experiments``, ``jobs``
-    status and wait, and the Python API's ``jobs`` status."""
+    status and wait, and the Python API's ``jobs`` status. The wait is this
+    session's third reply about the job, so it sends each observation the
+    receipt and the status sent in full by its code (:func:`_said_twice`)."""
     job_id = receipt["job_id"]
     api = SyncApi(state)
     return {
@@ -122,6 +124,14 @@ async def _every_receipt(state: SessionState, receipt: dict[str, Any]) -> dict[s
             lambda: api.jobs(action="wait", job_id=job_id, wait_s=LIVENESS_S)
         ),
     }
+
+
+def _said_twice(observations: list[dict[str, Any]], code: str, kind: str) -> None:
+    """The wait of :func:`_every_receipt` sends the observation ``code``,
+    which the receipt and the status before it sent in full, by its code."""
+    assert [item for item in observations if item["code"] == code] == [
+        {"code": code, "kind": kind, "said_before": 2}
+    ], observations
 
 
 async def _every_row(state: SessionState, receipt: dict[str, Any]) -> dict[str, list[dict]]:
@@ -291,6 +301,9 @@ async def test_a_measurement_that_failed_in_every_run_is_said_once(
     )
     found: dict[str, list[dict[str, Any]]] = {}
     for route, data in (await _every_receipt(state_with_sim, receipt)).items():
+        if route == "jobs wait":
+            _said_twice(data["observations"], "meas_failed_in_every_run", "reconciliation")
+            continue
         found[f"{route} receipt"] = _every_run_failed(data.get("observations", []))
     found["attached analysis"] = _every_run_failed(
         receipt["analysis"]["result"].get("observations", [])
@@ -588,6 +601,9 @@ async def test_a_raw_with_no_node_inside_the_decks_subcircuits_says_so(
     found["api load_raw by job"] = list(raw.observations)
     for route, observations in found.items():
         said = _subcircuit_nodes(observations)
+        if route == "jobs wait" and example is not None:
+            _said_twice(observations, "subcircuit_nodes_not_saved", "coverage")
+            continue
         if example is None:
             assert said == [], (route, said)
             continue

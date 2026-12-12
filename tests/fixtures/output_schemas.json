@@ -3449,80 +3449,125 @@
      },
      "not_checked": {
       "items": {
-       "properties": {
-        "check": {
-         "type": "string"
-        },
-        "circuit": {
-         "type": "string"
-        },
-        "detail": {
-         "type": "string"
-        },
-        "parts": {
-         "items": {
-          "type": "string"
-         },
-         "type": "array",
-         "x-cut": "never"
-        },
-        "reason": {
-         "enum": [
-          "symbol_not_found",
-          "sheet_unreadable",
-          "block_sheets_not_checked",
-          "export_failed",
-          "staging_failed",
-          "read_as_ltspice",
-          "subcircuit_not_read",
-          "check_failed",
-          "not_recorded"
-         ],
-         "type": "string"
-        },
-        "remedy": {
-         "type": "string"
-        },
-        "subcircuits": {
-         "items": {
-          "type": "string"
-         },
-         "type": "array",
-         "x-cut": "never"
-        },
-        "symbols": {
-         "items": {
-          "properties": {
-           "parts": {
-            "items": {
-             "type": "string"
-            },
-            "type": "array",
-            "x-cut": "never"
-           },
-           "problem": {
-            "type": "string"
-           },
-           "symbol": {
-            "type": "string"
-           }
-          },
+       "anyOf": [
+        {
+         "not": {
           "required": [
-           "symbol"
-          ],
-          "type": "object"
+           "said_before"
+          ]
          },
-         "type": "array",
-         "x-cut": "never"
+         "properties": {
+          "check": {
+           "type": "string"
+          },
+          "circuit": {
+           "type": "string"
+          },
+          "detail": {
+           "type": "string"
+          },
+          "parts": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "reason": {
+           "enum": [
+            "symbol_not_found",
+            "sheet_unreadable",
+            "block_sheets_not_checked",
+            "export_failed",
+            "staging_failed",
+            "read_as_ltspice",
+            "subcircuit_not_read",
+            "check_failed",
+            "not_recorded"
+           ],
+           "type": "string"
+          },
+          "remedy": {
+           "type": "string"
+          },
+          "subcircuits": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array",
+           "x-cut": "never"
+          },
+          "symbols": {
+           "items": {
+            "properties": {
+             "parts": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
+             "problem": {
+              "type": "string"
+             },
+             "symbol": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "symbol"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-cut": "never"
+          }
+         },
+         "required": [
+          "circuit",
+          "check",
+          "reason",
+          "detail"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "check": {
+           "type": "string"
+          },
+          "circuit": {
+           "type": "string"
+          },
+          "reason": {
+           "enum": [
+            "symbol_not_found",
+            "sheet_unreadable",
+            "block_sheets_not_checked",
+            "export_failed",
+            "staging_failed",
+            "read_as_ltspice",
+            "subcircuit_not_read",
+            "check_failed",
+            "not_recorded"
+           ],
+           "type": "string"
+          },
+          "said_before": {
+           "minimum": 1,
+           "type": "integer"
+          }
+         },
+         "required": [
+          "circuit",
+          "check",
+          "reason",
+          "said_before"
+         ],
+         "type": "object"
         }
-       },
-       "required": [
-        "circuit",
-        "check",
-        "reason",
-        "detail"
-       ],
-       "type": "object"
+       ]
       },
       "type": "array",
       "x-cut": "never"
@@ -3654,6 +3699,12 @@
    },
    "failures": {
     "items": {
+     "not": {
+      "required": [
+       "hint",
+       "hint_said_before"
+      ]
+     },
      "properties": {
       "case_id": {
        "type": "string"
@@ -3676,6 +3727,10 @@
       },
       "hint": {
        "type": "string"
+      },
+      "hint_said_before": {
+       "minimum": 1,
+       "type": "integer"
       },
       "message": {
        "type": "string"
@@ -7160,80 +7215,125 @@
        },
        "not_checked": {
         "items": {
-         "properties": {
-          "check": {
-           "type": "string"
-          },
-          "circuit": {
-           "type": "string"
-          },
-          "detail": {
-           "type": "string"
-          },
-          "parts": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "reason": {
-           "enum": [
-            "symbol_not_found",
-            "sheet_unreadable",
-            "block_sheets_not_checked",
-            "export_failed",
-            "staging_failed",
-            "read_as_ltspice",
-            "subcircuit_not_read",
-            "check_failed",
-            "not_recorded"
-           ],
-           "type": "string"
-          },
-          "remedy": {
-           "type": "string"
-          },
-          "subcircuits": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "symbols": {
-           "items": {
-            "properties": {
-             "parts": {
-              "items": {
-               "type": "string"
-              },
-              "type": "array",
-              "x-cut": "never"
-             },
-             "problem": {
-              "type": "string"
-             },
-             "symbol": {
-              "type": "string"
-             }
-            },
+         "anyOf": [
+          {
+           "not": {
             "required": [
-             "symbol"
-            ],
-            "type": "object"
+             "said_before"
+            ]
            },
-           "type": "array",
-           "x-cut": "never"
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "detail": {
+             "type": "string"
+            },
+            "parts": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "remedy": {
+             "type": "string"
+            },
+            "subcircuits": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "symbols": {
+             "items": {
+              "properties": {
+               "parts": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
+               "problem": {
+                "type": "string"
+               },
+               "symbol": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "symbol"
+              ],
+              "type": "object"
+             },
+             "type": "array",
+             "x-cut": "never"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "detail"
+           ],
+           "type": "object"
+          },
+          {
+           "additionalProperties": false,
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "said_before": {
+             "minimum": 1,
+             "type": "integer"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "said_before"
+           ],
+           "type": "object"
           }
-         },
-         "required": [
-          "circuit",
-          "check",
-          "reason",
-          "detail"
-         ],
-         "type": "object"
+         ]
         },
         "type": "array",
         "x-cut": "never"
@@ -7362,6 +7462,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -7384,6 +7490,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -9516,80 +9626,125 @@
        },
        "not_checked": {
         "items": {
-         "properties": {
-          "check": {
-           "type": "string"
-          },
-          "circuit": {
-           "type": "string"
-          },
-          "detail": {
-           "type": "string"
-          },
-          "parts": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "reason": {
-           "enum": [
-            "symbol_not_found",
-            "sheet_unreadable",
-            "block_sheets_not_checked",
-            "export_failed",
-            "staging_failed",
-            "read_as_ltspice",
-            "subcircuit_not_read",
-            "check_failed",
-            "not_recorded"
-           ],
-           "type": "string"
-          },
-          "remedy": {
-           "type": "string"
-          },
-          "subcircuits": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "symbols": {
-           "items": {
-            "properties": {
-             "parts": {
-              "items": {
-               "type": "string"
-              },
-              "type": "array",
-              "x-cut": "never"
-             },
-             "problem": {
-              "type": "string"
-             },
-             "symbol": {
-              "type": "string"
-             }
-            },
+         "anyOf": [
+          {
+           "not": {
             "required": [
-             "symbol"
-            ],
-            "type": "object"
+             "said_before"
+            ]
            },
-           "type": "array",
-           "x-cut": "never"
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "detail": {
+             "type": "string"
+            },
+            "parts": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "remedy": {
+             "type": "string"
+            },
+            "subcircuits": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "symbols": {
+             "items": {
+              "properties": {
+               "parts": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
+               "problem": {
+                "type": "string"
+               },
+               "symbol": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "symbol"
+              ],
+              "type": "object"
+             },
+             "type": "array",
+             "x-cut": "never"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "detail"
+           ],
+           "type": "object"
+          },
+          {
+           "additionalProperties": false,
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "said_before": {
+             "minimum": 1,
+             "type": "integer"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "said_before"
+           ],
+           "type": "object"
           }
-         },
-         "required": [
-          "circuit",
-          "check",
-          "reason",
-          "detail"
-         ],
-         "type": "object"
+         ]
         },
         "type": "array",
         "x-cut": "never"
@@ -9718,6 +9873,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -9740,6 +9901,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -10469,6 +10634,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -10491,6 +10662,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -10866,6 +11041,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -10888,6 +11069,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -11133,6 +11318,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -11155,6 +11346,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -13059,80 +13254,125 @@
        },
        "not_checked": {
         "items": {
-         "properties": {
-          "check": {
-           "type": "string"
-          },
-          "circuit": {
-           "type": "string"
-          },
-          "detail": {
-           "type": "string"
-          },
-          "parts": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "reason": {
-           "enum": [
-            "symbol_not_found",
-            "sheet_unreadable",
-            "block_sheets_not_checked",
-            "export_failed",
-            "staging_failed",
-            "read_as_ltspice",
-            "subcircuit_not_read",
-            "check_failed",
-            "not_recorded"
-           ],
-           "type": "string"
-          },
-          "remedy": {
-           "type": "string"
-          },
-          "subcircuits": {
-           "items": {
-            "type": "string"
-           },
-           "type": "array",
-           "x-cut": "never"
-          },
-          "symbols": {
-           "items": {
-            "properties": {
-             "parts": {
-              "items": {
-               "type": "string"
-              },
-              "type": "array",
-              "x-cut": "never"
-             },
-             "problem": {
-              "type": "string"
-             },
-             "symbol": {
-              "type": "string"
-             }
-            },
+         "anyOf": [
+          {
+           "not": {
             "required": [
-             "symbol"
-            ],
-            "type": "object"
+             "said_before"
+            ]
            },
-           "type": "array",
-           "x-cut": "never"
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "detail": {
+             "type": "string"
+            },
+            "parts": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "remedy": {
+             "type": "string"
+            },
+            "subcircuits": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array",
+             "x-cut": "never"
+            },
+            "symbols": {
+             "items": {
+              "properties": {
+               "parts": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
+               "problem": {
+                "type": "string"
+               },
+               "symbol": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "symbol"
+              ],
+              "type": "object"
+             },
+             "type": "array",
+             "x-cut": "never"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "detail"
+           ],
+           "type": "object"
+          },
+          {
+           "additionalProperties": false,
+           "properties": {
+            "check": {
+             "type": "string"
+            },
+            "circuit": {
+             "type": "string"
+            },
+            "reason": {
+             "enum": [
+              "symbol_not_found",
+              "sheet_unreadable",
+              "block_sheets_not_checked",
+              "export_failed",
+              "staging_failed",
+              "read_as_ltspice",
+              "subcircuit_not_read",
+              "check_failed",
+              "not_recorded"
+             ],
+             "type": "string"
+            },
+            "said_before": {
+             "minimum": 1,
+             "type": "integer"
+            }
+           },
+           "required": [
+            "circuit",
+            "check",
+            "reason",
+            "said_before"
+           ],
+           "type": "object"
           }
-         },
-         "required": [
-          "circuit",
-          "check",
-          "reason",
-          "detail"
-         ],
-         "type": "object"
+         ]
         },
         "type": "array",
         "x-cut": "never"
@@ -13264,6 +13504,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -13286,6 +13532,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -14039,6 +14289,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -14061,6 +14317,10 @@
         },
         "hint": {
          "type": "string"
+        },
+        "hint_said_before": {
+         "minimum": 1,
+         "type": "integer"
         },
         "message": {
          "type": "string"
@@ -14282,6 +14542,12 @@
    },
    "failures": {
     "items": {
+     "not": {
+      "required": [
+       "hint",
+       "hint_said_before"
+      ]
+     },
      "properties": {
       "case_id": {
        "type": "string"
@@ -14304,6 +14570,10 @@
       },
       "hint": {
        "type": "string"
+      },
+      "hint_said_before": {
+       "minimum": 1,
+       "type": "integer"
       },
       "message": {
        "type": "string"
