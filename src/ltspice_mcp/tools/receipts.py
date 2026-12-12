@@ -47,7 +47,7 @@ from ltspice_mcp.lib.log_parser import diagnostic_collapse_key
 from ltspice_mcp.lib.log_types import given_no_value
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.pagination import page_of
-from ltspice_mcp.lib.pointers import say
+from ltspice_mcp.lib.pointers import remedies, say
 from ltspice_mcp.lib.points import STEPS_SCHEMA, steps_shown
 from ltspice_mcp.lib.presenter import (
     Answer,
@@ -1499,6 +1499,7 @@ def render_receipt_snapshot(
         snapshot.lineage is not None or snapshot.status not in TERMINAL_STATUSES
     ):
         data["control_token"] = emitted_control_token
+    data["hint"] = _with_findings_said(data["hint"], snapshot, data.get("control_token"))
     if snapshot.lineage is not None:
         data["lineage"] = dict(snapshot.lineage)
     if snapshot.analysis_status != "not_requested":
@@ -2109,13 +2110,33 @@ def render_jobs_receipt_snapshot(
 
 def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     """The one next step this jobs receipt offers: continuing the wait for a
-    live job, else whatever the receipt renderer put on ``hint``."""
+    live job, with the remedies of the rules its findings name, else whatever
+    the receipt renderer put on ``hint``. A jobs reply names no cancel call:
+    the call that cancels a job takes its token, which only the run receipt
+    carries."""
     if snapshot.status in NON_TERMINAL_LIVE_STATUSES:
-        return (
+        return _with_findings_said(
             f"Job {snapshot.job_id} is still {snapshot.status}; continue with "
-            f"{mcp_call('jobs', {'action': 'wait', 'job_id': snapshot.job_id})}."
+            f"{mcp_call('jobs', {'action': 'wait', 'job_id': snapshot.job_id})}.",
+            snapshot,
+            None,
         )
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
+
+
+def _with_findings_said(
+    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
+) -> str:
+    """``hint`` followed by the remedy of each rule the receipt's lint and
+    circuit-check findings name (:func:`pointers.remedies`) and, for a job
+    still running with circuit-check findings whose token this reply carries,
+    the call that cancels it."""
+    findings = snapshot.circuit_checks.get("findings") or []
+    linted = [one for entry in snapshot.lint for one in entry.get("findings") or ()]
+    said = [hint, *remedies([*linted, *findings])]
+    if control_token is not None and findings and snapshot.status not in TERMINAL_STATUSES:
+        said.append(say("cancel_call", job_id=snapshot.job_id, control_token=control_token))
+    return " ".join(said)
 
 
 def render_runs_envelope(

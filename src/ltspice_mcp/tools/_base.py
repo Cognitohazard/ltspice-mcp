@@ -308,6 +308,21 @@ async def presented(
     return shown.reply
 
 
+def said_once_applied(
+    data: dict[str, Any], *, state: SessionState, delivery: said_once.Delivery
+) -> dict[str, Any]:
+    """``data`` with the pointers of its hint already sent in full in this
+    session sent short, as :func:`presented` sends them, for a reply sent
+    whole; the notes it carries are remembered as sent."""
+    _whole, memory = _note_delivery(state)
+    planned = said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
+    if planned is not None:
+        data = dict(data)
+        said_once.apply(data, planned)
+    said_once.commit(planned, memory)
+    return data
+
+
 async def present_reply(
     data: dict[str, Any],
     *,

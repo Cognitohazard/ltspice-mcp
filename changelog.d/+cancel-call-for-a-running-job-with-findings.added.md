@@ -1,0 +1,1 @@
+The receipt of a job that is still running while its circuit checks found something now names the call that cancels it, with the job's own `control_token`: `jobs(action="cancel", job_id=..., control_token=...)`. The receipt that a run sends when its full reply could not be built names the call with the token too.

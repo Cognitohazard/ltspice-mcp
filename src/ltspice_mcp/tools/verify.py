@@ -116,7 +116,6 @@ from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.lint_rules import (
-    MEAS_ANGLE_REASON,
     deck_generator,
     definition_sites,
     export_writer,
@@ -143,6 +142,7 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
+from ltspice_mcp.lib.pointers import remedies
 from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
@@ -1603,7 +1603,7 @@ def _meas_angle_findings(cards: list[SpiceCard], path: Path) -> list[dict[str, A
             severity=rule_severity("meas-trig-degrees"),
             at={"file": str(path), "line": card.line_start},
             subject=card.name or ".meas",
-            evidence={"functions": functions, "card": card.body, "reason": MEAS_ANGLE_REASON},
+            evidence={"functions": functions, "card": card.body},
         )
         for card, functions in meas_angle_sites(cards)
     ]
@@ -2565,6 +2565,12 @@ def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
 
 
 def _hint(data: dict[str, Any], asked: Collection[str]) -> str:
+    """The headline (:func:`_headline`), then the remedy of each rule the
+    findings name (:func:`pointers.remedies`)."""
+    return " ".join([_headline(data, asked), *remedies(data["findings"])])
+
+
+def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
     """One concrete thing the caller most needs to know, about every finding
     the checks found."""
     # A check the caller asked for that did not run is why the outcome is not

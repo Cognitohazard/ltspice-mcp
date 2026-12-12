@@ -1632,7 +1632,12 @@ recorded before the server kept `printed` names neither the route nor
 pointer in a hint (`lib/pointers.py`) has one of three scopes: a reply's
 pointer is said in every reply that needs it, a job's once per job, and a
 session's (the explanation of notes said before, code `notes_said_before`,
-and the reminder to read the guide) once per session. The session remembers
+the reminder to read the guide, and each rule's remedy, code
+`remedy:<rule id>`) once per session. A lint or sheet rule whose advice is
+the same for every finding keeps it in its table (`LintRule.remedy`,
+`sheet_findings.Rule.remedy`), never in a finding: a reply's hint says it
+once, as `<rule id>: <remedy>`, for each rule its findings name
+(`pointers.remedies`). The session remembers
 each note and pointer it has sent, by scope (a job or the session), code and
 a digest of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
 repeats one sends it as its code and `said_before`, the number of replies that
@@ -1640,8 +1645,11 @@ carried it before, in place of its text: an observation as `{code, kind,
 said_before}`, a `lint` or `source` entry as `{circuit, said_before}`, and the
 route as a shorter sentence. The first reply of the session that shortens
 anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
-every note in full (`notes_said_before`); later replies leave that sentence
-out. A note whose text changed is new and
+every note in full and that `inspect(queries=[{"kind": "reference", "query":
+<the rule's id>}])` gives a rule's remedy again (`notes_said_before`); later
+replies leave that sentence out. A receipt that carries a running job's
+`control_token` and circuit-check findings names, once, the call that
+cancels the job with that token (`cancel_call`). A note whose text changed is new and
 is sent in full. Which deliveries shorten is one table: `jobs(action="status", job_id=<job_id>)`
 and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
 and a `resume` do. Each note's schema has two branches: the whole entry, with
@@ -3038,7 +3046,8 @@ answers"):
 {kind: "reference", query?, limit? (default 5)}
     the tools' vocabulary: each tool's top-level arguments, plus the
     branches — recipes, ops, variation kinds, query kinds, checks and job
-    actions. A plain-words `query` returns the closest entries with their full
+    actions — and each lint and sheet rule (family `rule`, named by its id,
+    its remedy in full in its summary, its call the check that reports it). A plain-words `query` returns the closest entries with their full
     field tables; no `query` returns the table of contents, one line per entry.
     A field entry that two or more matches of one tool carry alike (every
     key the same) is given once, in `shared_fields[<tool>][<name>]`, and

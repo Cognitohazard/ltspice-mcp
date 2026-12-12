@@ -76,6 +76,7 @@ from ltspice_mcp.lib.pin_legend import (
     find_label_only_pins,
     paginate_view,
 )
+from ltspice_mcp.lib.pointers import remedies
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_ops import (
     COORDINATE_DESCRIPTION,
@@ -123,6 +124,7 @@ from ltspice_mcp.tools._base import (
     registry,
     resolve_reference,
     safe_path,
+    said_once_applied,
 )
 from ltspice_mcp.tools.verify import (
     COMPARISON_SCHEMA,
@@ -1673,14 +1675,26 @@ def _finish_edit_evaluation(
     evaluation: EditSchematicEvaluation,
     *,
     present_mcp_views: bool,
+    state: SessionState | None = None,
 ) -> EditSchematicEvaluation:
-    """Optionally format inside the transaction's guarded error boundary."""
+    """Optionally format inside the transaction's guarded error boundary, with
+    a remedy already sent in full in this session left out of the hint.
+    ``state`` is None for a failure reply, whose hint says no remedy."""
     if not present_mcp_views:
         return evaluation
-    return replace(
-        evaluation,
-        mcp_result=format_response(evaluation.data),
-    )
+    data = evaluation.data
+    if state is not None:
+        data = said_once_applied(data, state=state, delivery="check")
+    return replace(evaluation, mcp_result=format_response(data))
+
+
+def _with_remedies(hint: str, reported: Sequence[Finding], listed: Sequence[dict]) -> str:
+    """``hint`` followed by the remedy of each rule of the sheet findings this
+    reply carries: those the batch is told of, and ``listed``, the rows of
+    what the sheet had before when the call asked for that view
+    (``views.preexisting``)."""
+    rows = [*({"rule_id": one.rule} for one in reported), *listed]
+    return " ".join(filter(None, (hint, *remedies(rows))))
 
 
 async def _evaluate_edit_schematic(
@@ -1725,6 +1739,7 @@ async def _evaluate_edit_schematic(
         return _finish_edit_evaluation(
             evaluation,
             present_mcp_views=present_mcp_views,
+            state=state,
         )
 
     def _failed(name: str, error: str | None = None) -> None:
@@ -2115,15 +2130,19 @@ async def _evaluate_edit_schematic(
                             warnings=warnings,
                             failures=failures,
                             observations=revision_notes + reading_notes + window_notes + unplaced,
-                            hint=" ".join(
-                                filter(
-                                    None,
-                                    (
-                                        _dry_run_hint(bool(args.ops), current is not None),
-                                        left_out_hint,
-                                        _verification_hint(verification),
-                                    ),
-                                )
+                            hint=_with_remedies(
+                                " ".join(
+                                    filter(
+                                        None,
+                                        (
+                                            _dry_run_hint(bool(args.ops), current is not None),
+                                            left_out_hint,
+                                            _verification_hint(verification),
+                                        ),
+                                    )
+                                ),
+                                findings_reported,
+                                preexisting_rows if "preexisting" in views else (),
                             ),
                         ),
                         views=neutral_views,
@@ -2217,7 +2236,11 @@ async def _evaluate_edit_schematic(
             )
             post_commit_stage = "response"
 
-            hint = " ".join([_commit_hint(verification, left_out_hint), *_window_notes(shown)])
+            hint = _with_remedies(
+                " ".join([_commit_hint(verification, left_out_hint), *_window_notes(shown)]),
+                findings_reported,
+                preexisting_rows if "preexisting" in views else (),
+            )
             return finish(
                 EditSchematicEvaluation(
                     data=_envelope(

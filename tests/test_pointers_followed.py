@@ -27,23 +27,28 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import lint_rules
 from ltspice_mcp.lib.continuation import inspect_call
 from ltspice_mcp.lib.pointers import POINTERS, say
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
+from tests._fake_netlister import install_fixed_exporter
 from tests.call_check import _arguments, calls_named, calls_refused
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     dispatched,
+    fake_simulator,
     read_page_entry,
     replaying_simulator,
     stage_recorded_fixture,
 )
 from tests.ltspice_recorder import INPUTS
+from tests.test_run_checks import _LDO_OPEN_STAND_IN, _sheet
 
 
 @pytest.fixture
@@ -275,10 +280,10 @@ async def test_three_waits_send_the_explanation_once(
         assert first["hint"] == f"{_SHORT_ROUTE} {_EXPLAINED}"
         assert second["hint"] == third["hint"] == _SHORT_ROUTE
         assert _tokens(second["hint"]) == 19
-        assert _tokens(first["hint"]) == 64
+        assert _tokens(first["hint"]) == 91
     else:
         assert first["hint"] == _EXPLAINED
-        assert _tokens(first["hint"]) == 45
+        assert _tokens(first["hint"]) == 71
         assert "hint" not in second and "hint" not in third
 
 
@@ -453,9 +458,64 @@ async def _follow_notes_said_before(
     receipt = await _run(state, deck, "follow-explained")
     wait = await _wait(state, receipt["job_id"])
     assert _EXPLAINED in wait["hint"]
-    (call,) = POINTERS["notes_said_before"].calls()
-    status = await _follow(state, call.replace("<the job's id>", json.dumps(receipt["job_id"])))
+    status_call, reference_call = POINTERS["notes_said_before"].calls()
+    status = await _follow(
+        state, status_call.replace("<the job's id>", json.dumps(receipt["job_id"]))
+    )
     assert say("measurements_route", job_id=receipt["job_id"]) in status["hint"]
+    # The reference call, filled with a rule's id, gives that rule's remedy.
+    rule = "meas-trig-degrees"
+    remedy = lint_rules.RULES_BY_ID[rule].remedy
+    assert remedy is not None
+    (entry,) = (
+        await _follow(state, reference_call.replace("<the rule's id>", json.dumps(rule)))
+    )["results"]
+    (match, *_) = entry["data"]["matches"]
+    assert (match["family"], match["name"]) == ("rule", rule)
+    assert match["summary"].endswith(remedy)
+
+
+async def _follow_cancel_call(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job held running with an open pin: the call its receipt writes
+    cancels it."""
+    held: list = []
+    fake_simulator(monkeypatch, delay_s=None, held=held)
+    running = SessionState.create(
+        dataclasses.replace(state.config, simulator="ngspice"),
+        available={"ngspice": NGspiceSimulator},
+    )
+    install_fixed_exporter(running, _LDO_OPEN_STAND_IN)
+    receipt = await dispatched(
+        running,
+        "run_experiments",
+        request_id="follow-cancel",
+        circuits=[{"path": str(_sheet(work_dir)), "id": "ldo_open"}],
+        execution={"wait_s": 0},
+    )
+    said = say("cancel_call", job_id=receipt["job_id"], control_token=receipt["control_token"])
+    assert said in receipt["hint"]
+    (call,) = [c for c in calls_named(said) if 'action="cancel"' in c]
+    try:
+        await _follow(running, call)
+    finally:
+        status = await dispatched(running, "jobs", action="status", job_id=receipt["job_id"])
+    assert status["status"] == "cancelled"
+
+
+async def _follow_unresolved_symbol(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The symbols call of the remedy, filled with the sheet's path, lists
+    the symbol names the sheet resolves."""
+    del monkeypatch
+    sheet = _sheet(work_dir)
+    (call,) = POINTERS["remedy:unresolved_symbol"].calls()
+    (entry,) = (
+        await _follow(state, call.replace("<the sheet's path>", json.dumps(str(sheet))))
+    )["results"]
+    assert entry["ok"], entry
 
 
 async def _follow_guide_reminder(
@@ -492,6 +552,8 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "measurements_route": _follow_measurements_route,
     "measurements_cards_route": _follow_measurements_cards_route,
     "notes_said_before": _follow_notes_said_before,
+    "cancel_call": _follow_cancel_call,
+    "remedy:unresolved_symbol": _follow_unresolved_symbol,
     "guide_reminder": _follow_guide_reminder,
     "page_call": _follow_page_call,
 }

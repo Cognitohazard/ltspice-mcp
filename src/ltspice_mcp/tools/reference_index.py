@@ -53,6 +53,7 @@ from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.errors import compact_validation_error
 from ltspice_mcp.lib.continuation import PAGE_CALL
+from ltspice_mcp.lib.families import DISPLAY as DISPLAY_FAMILY
 from ltspice_mcp.lib.model_fields import (
     accepted_annotation,
     constraint_label,
@@ -763,7 +764,56 @@ def build_index() -> tuple[BranchEntry, ...]:
                     fields=tuple(fields),
                 )
             )
+    entries.extend(_rule_entries())
     return tuple(entries)
+
+
+#: The family of the entries of lint and sheet rules.
+RULE_FAMILY = "rule"
+
+#: What a lint finding does to a run, by the rule's disposition.
+_DISPOSITION = {
+    "blocking": "blocks the run under lint='block'",
+    "warning": "is reported beside the run",
+    "observation": "is reported beside the run as a fact",
+}
+
+
+def _rule_entries() -> list[BranchEntry]:
+    """One entry per lint rule and per sheet rule, named by the rule's id,
+    under the tool whose check reports it: the rule's own summary, then its
+    remedy in full, which a reply's hint says once
+    (``pointers.remedies``); the call is the check that reports the rule."""
+    from ltspice_mcp.lib import lint_rules, sheet_findings
+
+    entries: list[BranchEntry] = []
+    for rule in lint_rules.RULES:
+        family = f" for {DISPLAY_FAMILY.get(rule.family, rule.family)}" if rule.family else ""
+        said = f"A lint finding{family} that {_DISPOSITION[rule.disposition]}."
+        entries.append(
+            BranchEntry(
+                tool="run_experiments",
+                family=RULE_FAMILY,
+                name=rule.rule_id,
+                summary=" ".join(filter(None, (said, rule.remedy))),
+                call="run_experiments(circuits=[...])",
+                synonyms=(),
+                fields=(),
+            )
+        )
+    for rule in sheet_findings.RULES.values():
+        entries.append(
+            BranchEntry(
+                tool="verify_circuit",
+                family=RULE_FAMILY,
+                name=rule.rule_id,
+                summary=" ".join(filter(None, (rule.summary, rule.remedy))),
+                call=f'verify_circuit(path="circuit.asc", checks=["{rule.check}"])',
+                synonyms=(),
+                fields=(),
+            )
+        )
+    return entries
 
 
 # ---------------------------------------------------------------------------
@@ -959,7 +1009,8 @@ def shared_view(
 
 
 def table_of_contents(tools: frozenset[str] | None = None) -> list[dict[str, Any]]:
-    """Every entry name and its one line, grouped by tool and family.
+    """Every entry name and its one line, grouped by tool and family, the
+    rules (:data:`RULE_FAMILY`) left out.
 
     One pass over the index: entries come out in advertised order, so grouping
     preserves it without re-scanning the whole index once per family.
@@ -968,6 +1019,10 @@ def table_of_contents(tools: frozenset[str] | None = None) -> list[dict[str, Any
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for entry in build_index():
         if tools is not None and entry.tool not in tools:
+            continue
+        if entry.family == RULE_FAMILY:
+            # A rule is looked up by its id, which a finding names; listing
+            # every rule's remedy would crowd out the tools' vocabulary.
             continue
         rows = groups.setdefault((entry.tool, entry.family), [])
         rows.append({"name": entry.name, "summary": entry.summary})

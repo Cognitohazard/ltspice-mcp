@@ -44,7 +44,7 @@ from ltspice_mcp.errors import (
     state_reading_on,
 )
 from ltspice_mcp.lib import experiment_store, parser_service, services
-from ltspice_mcp.lib.continuation import Unfilled, is_paging_argument, python_call
+from ltspice_mcp.lib.continuation import Unfilled, cancel_call, is_paging_argument, python_call
 from ltspice_mcp.lib.device_names import path_text
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
@@ -549,12 +549,22 @@ def _note_detached_owner(
             f"output to {log_file}."
         )
     else:
+        token = receipt.get("control_token")
+        hint = receipt.get("hint")
+        # A receipt whose hint already names the call that cancels the job
+        # (a job running on with findings) names it once.
+        stop = (
+            ""
+            if isinstance(token, str)
+            and isinstance(hint, str)
+            and cancel_call(job, token) in hint
+            else f", and stop it with {cancel}"
+        )
         detail = (
             f"This job is owned by a detached process (pid {owner_pid}) that "
             "supervises it until it is terminal. This Api's session does not "
             "run it, so closing the Api or exiting the interpreter does not "
-            f"stop it. Read it back with {call('status')} or {call('wait')}, and stop "
-            f"it with {cancel}. "
+            f"stop it. Read it back with {call('status')} or {call('wait')}{stop}. "
             f"The owner's console output is at {log_file}."
         )
     experiment_store.replace_code(
