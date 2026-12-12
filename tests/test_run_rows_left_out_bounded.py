@@ -217,7 +217,7 @@ async def test_a_runs_page_reads_the_facts_of_every_row_off_the_loop(
 
     monkeypatch.setattr(receipts.RowFacts, "of", classmethod(recording))
     data = await _jobs(state_no_sim, action="runs", job_id=job.job_id, budget=500)
-    assert data["items"]
+    assert data["runs"]["items"]
     assert read_on and loop_thread not in read_on
 
 

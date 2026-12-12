@@ -416,7 +416,7 @@ async def job_runs(
     )
     data = result.structured_content
     assert data is not None
-    return data["items"]
+    return data["runs"]["items"]
 
 
 async def capabilities_report(state: SessionState) -> dict[str, typing.Any]:

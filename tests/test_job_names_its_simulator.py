@@ -77,7 +77,7 @@ async def _jobs(state: SessionState, **arguments: Any) -> dict[str, Any]:
 
 def _list_rows(reply: dict[str, Any], job_id: str) -> list[dict[str, Any]]:
     return [
-        row for group in reply["items"] for row in group["recent_jobs"] if row["job_id"] == job_id
+        row for group in reply["circuits"]["items"] for row in group["recent_jobs"] if row["job_id"] == job_id
     ]
 
 

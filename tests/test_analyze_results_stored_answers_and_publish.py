@@ -181,18 +181,18 @@ async def test_every_page_of_a_cut_list_rebuilds_it_and_matches_the_schema(
         await asyncio.to_thread(recent.touch, _circuit(work_dir, f"c{index}.cir"))
     whole = _assert_jobs_schema(await handle_jobs(_args("list", limit=100), state_no_sim))
     page = _assert_jobs_schema(await handle_jobs(_args("list", limit=1), state_no_sim))
-    read = list(page["items"])
+    read = list(page["circuits"]["items"])
     if circuits == 1:
         # A list of one entry is never cut: no page, no cursor.
         assert "cut" not in page and "page_of" not in page
-    cursor = page.get("cut", {}).get("/items", {}).get("next")
+    cursor = page.get("cut", {}).get("/circuits/items", {}).get("next")
     while cursor:
         page = await read_page_entry(state_no_sim, cursor)
-        assert page["page_of"] == "/items"
-        assert set(page["cut"]) == {"/items"}
-        read.extend(page["items"])
-        cursor = page["cut"]["/items"].get("next")
-    assert read == whole["items"]
+        assert page["page_of"] == "/circuits/items"
+        assert set(page["cut"]) == {"/circuits/items"}
+        read.extend(page["circuits"]["items"])
+        cursor = page["cut"]["/circuits/items"].get("next")
+    assert read == whole["circuits"]["items"]
 
 
 # ---------------------------------------------------------------------------

@@ -82,7 +82,7 @@ async def test_a_list_page_filtered_by_a_circuit_outside_the_sandbox_is_refused(
         circuit.write_text("* c\nR1 a 0 1k\n.end\n")
         recent.touch(circuit, cap=100)
     first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
-    cursor = first["cut"]["/items"]["next"]
+    cursor = first["cut"]["/circuits/items"]["next"]
     stored = Path(first["stored_answer"]["path"])
 
     def filtered_by(circuit: Path) -> None:

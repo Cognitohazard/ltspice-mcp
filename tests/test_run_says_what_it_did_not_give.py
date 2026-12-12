@@ -132,10 +132,10 @@ async def _every_row(state: SessionState, receipt: dict[str, Any]) -> dict[str, 
         route: data["runs"]["items"]
         for route, data in (await _every_receipt(state, receipt)).items()
     }
-    rows["jobs runs"] = (await dispatched(state, "jobs", action="runs", job_id=job_id))["items"]
+    rows["jobs runs"] = (await dispatched(state, "jobs", action="runs", job_id=job_id))["runs"]["items"]
     rows["api jobs runs"] = (
         await asyncio.to_thread(lambda: api.jobs(action="runs", job_id=job_id))
-    )["items"]
+    )["runs"]["items"]
     return rows
 
 

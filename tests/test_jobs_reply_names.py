@@ -156,7 +156,9 @@ async def test_a_wait_bounded_by_timeout_s_is_refused_naming_wait_s_at_the_tool(
     job = make_experiment_job(state_no_sim, job_id="exp-waiting", status="queued")
 
     result = await dispatch(
-        state_no_sim, "jobs", {"action": "wait", "job_id": job.job_id, "timeout_s": 1}
+        state_no_sim,
+        "jobs",
+        {"action": "wait", "job_id": job.job_id, "timeout_s": 1},  # timing: data; an argument the call refuses, which nothing waits on
     )
 
     assert result.is_error
@@ -175,7 +177,7 @@ def test_a_wait_bounded_by_timeout_s_is_refused_naming_wait_s_in_python(
     job = make_experiment_job(state_no_sim, job_id="exp-waiting", status="queued")
 
     with pytest.raises(ApiValidationError, match="'timeout_s' is now 'wait_s'"):
-        api.jobs(action="wait", job_id=job.job_id, timeout_s=1)
+        api.jobs(action="wait", job_id=job.job_id, timeout_s=1)  # timing: data; an argument the call refuses, which nothing waits on
 
 
 def test_api_wait_takes_wait_s_and_refuses_the_old_names(state_no_sim: SessionState):
@@ -184,9 +186,9 @@ def test_api_wait_takes_wait_s_and_refuses_the_old_names(state_no_sim: SessionSt
     job = make_experiment_job(state_no_sim, job_id="exp-waiting", status="queued")
 
     with pytest.raises(ApiValidationError, match=r"timeout_s.*wait_s"):
-        api.wait(job.job_id, timeout_s=5)
+        api.wait(job.job_id, timeout_s=5)  # timing: data; an argument the call refuses, which nothing waits on
     with pytest.raises(ApiValidationError, match=r"timeout.*wait_s"):
-        api.wait(job.job_id, timeout=5)
+        api.wait(job.job_id, timeout=5)  # timing: data; an argument the call refuses, which nothing waits on
     waited = api.wait(job.job_id, wait_s=0)
     assert waited["timed_out"] is True
     assert waited["status"] == "queued"
@@ -235,7 +237,7 @@ async def test_a_provenance_row_names_each_file_by_its_role(
     stored = json.loads(stored_file.read_text(encoding="utf-8"))
     (manifest,) = stored["source_manifests"]
     assert {"raw_path", "log_path", "console_path"} <= set(manifest)
-    item = result_store._decode(stored, stored_file)  # noqa: SLF001 - the store's reader
+    item = result_store._decode(stored, stored_file)
     (reread,) = _source_hashes(item, provenance=True)
     assert reread["raw"] == manifest["raw_path"] == row["raw"]
     assert reread["log"] == manifest["log_path"] == row["log"]

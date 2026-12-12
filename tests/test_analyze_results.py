@@ -2463,7 +2463,7 @@ class TestSourceHashProvenance:
 
         full = await _analyze(state_no_sim, raw, recipes, include={"provenance": True})
         full_entry = full["source_hashes"][0]
-        assert full_entry["raw_path"]
+        assert full_entry["raw"]
         assert full_entry["composite_sha256"] or full_entry["raw_sha256"]
         assert full_entry["raw_present"] is True
         # A path source has no job, and a fact that says nothing is left out.

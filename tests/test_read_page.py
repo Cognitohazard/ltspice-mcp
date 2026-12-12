@@ -61,13 +61,13 @@ async def _list_cursor(
         recent.touch(circuit, cap=count + 100)
     asked = {} if limit is None else {"limit": limit}
     first = await dispatched(state, "jobs", action="list", **asked)
-    return first["cut"]["/items"]["next"]
+    return first["cut"]["/circuits/items"]["next"]
 
 
 async def _runs_cursor(state: SessionState) -> tuple[str, str]:
     job = make_experiment_job(state, job_id="exp_runs", count=120)
     first = await dispatched(state, "jobs", action="runs", job_id=job.job_id)
-    return job.job_id, first["cut"]["/items"]["next"]
+    return job.job_id, first["cut"]["/runs/items"]["next"]
 
 
 async def _refusal(state: SessionState, cursor: str) -> str:
@@ -98,7 +98,7 @@ async def test_read_page_reads_a_page_of_each_tool_and_a_run_rows_record(
     for tool, cursor, pointer in [
         ("verify_circuit", verify, "/findings"),
         ("analyze_results", analysis, _ROWS),
-        ("jobs", listed, "/items"),
+        ("jobs", listed, "/circuits/items"),
     ]:
         found = await _base.read_page(cursor, state_no_sim, target=None)
         assert isinstance(found, presenter.Answer), tool
@@ -173,4 +173,4 @@ async def test_a_list_page_read_with_no_cap_holds_what_its_call_s_limit_holds(
     assert found.page is not None
     assert found.page.cap == held
     shown = await _base.present_pages([found], target=None)
-    assert len(shown["items"]) == held
+    assert len(shown["circuits"]["items"]) == held

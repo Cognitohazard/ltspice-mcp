@@ -80,7 +80,7 @@ def _named(data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 
 async def _row_by_cursor(state: SessionState, job_id: str, cursor: str) -> dict[str, Any]:
     page = await read_page_entry(state, cursor)
-    return page["items"][0]
+    return page["runs"]["items"][0]
 
 
 @pytest.mark.asyncio
@@ -91,10 +91,10 @@ async def test_a_diagnostic_on_a_run_left_out_is_named_under_the_default(
     # A runs page carries no observations, so its rows alone must be over.
     count, at = (150, 141) if delivery == "runs" else (45, 41)
     job_id = _job_with_one_diagnosed_run(state_no_sim, count=count, at=at)
-    extra = {"timeout_s": 0} if delivery == "wait" else {}
+    extra = {"wait_s": 0} if delivery == "wait" else {}
     data = await _jobs(state_no_sim, action=delivery, job_id=job_id, **extra)
 
-    rows = data["runs"]["items"] if delivery != "runs" else data["items"]
+    rows = data["runs"]["items"]
     assert len(rows) < at, "the premise: the default target cuts the rows"
     name = f"case-{at:04d}"
     assert all(row["case_id"] != name for row in rows)
@@ -116,7 +116,7 @@ async def test_a_small_budget_names_the_one_run_with_a_failed_measurement(
     job.cases[17].measurement_facts = {"failed": ["vmax"]}
 
     for delivery in ("status", "wait"):
-        extra = {"timeout_s": 0} if delivery == "wait" else {}
+        extra = {"wait_s": 0} if delivery == "wait" else {}
         data = await _jobs(state_no_sim, action=delivery, job_id=job.job_id, budget=800, **extra)
         assert len(data["runs"]["items"]) < 18, delivery
         for kind in ("failed_measurements", "diagnostics.timestep_too_small"):
@@ -201,15 +201,14 @@ async def test_a_run_receipt_names_the_runs_it_left_out(
 async def test_no_target_keeps_a_cap_of_50_rows(state_no_sim: SessionState, delivery: str):
     state_no_sim.config.default_budget = 0
     job = make_experiment_job(state_no_sim, job_id="exp_uncapped", count=120)
-    extra = {"timeout_s": 0} if delivery == "wait" else {}
+    extra = {"wait_s": 0} if delivery == "wait" else {}
     data = await _jobs(state_no_sim, action=delivery, job_id=job.job_id, **extra)
 
-    pointer = "/items" if delivery == "runs" else "/runs/items"
-    cut = data["cut"][pointer]
+    cut = data["cut"]["/runs/items"]
     assert (cut["total"], cut["returned"]) == (120, 50)
     page = await read_page_entry(state_no_sim, cut["next"])
-    assert page["cut"]["/items"]["offset"] == 50
-    assert page["cut"]["/items"]["returned"] == 50
+    assert page["cut"]["/runs/items"]["offset"] == 50
+    assert page["cut"]["/runs/items"]["returned"] == 50
 
     whole = await asyncio.to_thread(
         lambda: SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)

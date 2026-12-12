@@ -164,21 +164,21 @@ async def test_every_page_of_run_rows_rebuilds_the_jobs_table(
     # A target that holds every row: with no target an MCP reply holds 50.
     whole = await _jobs(state_with_sim, action="runs", job_id=job_id, budget=10**6)
     assert "cut" not in whole, "a target that holds the table sends it whole"
-    assert len(whole["items"]) == 64
+    assert len(whole["runs"]["items"]) == 64
 
     rows = list(receipt["runs"]["items"])
     cursor = receipt["cut"][_RUN_ROWS].get("next")
     pages = 0
     while cursor is not None:
         page = await read_page_entry(state_with_sim, cursor, budget=600)
-        entry = page["cut"]["/items"]
+        entry = page["cut"]["/runs/items"]
         assert entry["offset"] == len(rows)
-        assert page["items"], "every page holds at least one row"
-        rows.extend(page["items"])
+        assert page["runs"]["items"], "every page holds at least one row"
+        rows.extend(page["runs"]["items"])
         cursor = entry.get("next")
         pages += 1
         assert pages <= 64
-    assert rows == whole["items"]
+    assert rows == whole["runs"]["items"]
 
 
 # ---------------------------------------------------------------------------
@@ -543,7 +543,7 @@ async def test_no_note_claims_completeness_while_a_cut_is_present(
         "runs": await _jobs(state_with_sim, action="runs", job_id=job_id, budget=600),
     }
     replies["runs page"] = await read_page_entry(
-        state_with_sim, replies["runs"]["cut"]["/items"]["next"], budget=600
+        state_with_sim, replies["runs"]["cut"]["/runs/items"]["next"], budget=600
     )
     for name, data in replies.items():
         assert data["job_id"] == job_id, name
@@ -567,7 +567,7 @@ async def test_a_receipt_with_no_attached_analysis_says_nothing_of_one(
     job.observations = [
         {"code": f"note_{index}", "kind": "provenance", "detail": "x" * 200} for index in range(40)
     ]
-    extra = {"timeout_s": 0} if action == "wait" else {}
+    extra = {"wait_s": 0} if action == "wait" else {}
     data = await _jobs(state_no_sim, action=action, job_id=job.job_id, budget=500, **extra)
 
     assert "analysis" not in data
@@ -594,11 +594,11 @@ async def test_a_list_page_is_cut_to_the_calls_budget(
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(inspect_tools, "read_any_page", spy)
-    second = await read_page_entry(state_no_sim, first["cut"]["/items"]["next"], budget=20_000)
+    second = await read_page_entry(state_no_sim, first["cut"]["/circuits/items"]["next"], budget=20_000)
 
     assert targets == [20_000]
-    assert second["cut"]["/items"]["offset"] == 1
-    assert second["items"][0] != first["items"][0]
+    assert second["cut"]["/circuits/items"]["offset"] == 1
+    assert second["circuits"]["items"][0] != first["circuits"]["items"][0]
 
 
 def test_a_presenters_over_target_note_names_its_cut():

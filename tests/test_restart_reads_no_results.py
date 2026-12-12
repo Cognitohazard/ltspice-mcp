@@ -207,7 +207,7 @@ async def test_a_stopped_sample_found_on_first_use_keeps_no_digest(
         listing = _assert_jobs_schema(
             await handle_jobs(_args("list", circuit=str(circuit)), boot.state)
         )
-        (group,) = listing["items"]
+        (group,) = listing["circuits"]["items"]
         (listed,) = group["recent_jobs"]
         assert (listed["job_id"], listed["status"]) == (job.job_id, "interrupted")
         record = json.loads(job.store_path.read_text(encoding="utf-8"))

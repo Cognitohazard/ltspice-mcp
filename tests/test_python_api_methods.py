@@ -211,10 +211,12 @@ def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
 
     # The wire pages at the limit it was given; the Python API renders the
     # same evaluation complete.
-    assert paged["returned"] == 2
-    assert paged["cut"]["/items"]["returned"] == 2
-    assert sorted(str(group["path"]) for group in collected["items"]) == sorted(expected)
-    assert collected["returned"] == collected["total"] == 7
+    assert paged["circuits"]["returned"] == 2
+    assert paged["cut"]["/circuits/items"]["returned"] == 2
+    assert sorted(str(group["path"]) for group in collected["circuits"]["items"]) == sorted(
+        expected
+    )
+    assert collected["circuits"]["returned"] == collected["circuits"]["total"] == 7
     assert "cut" not in collected
 
 
@@ -243,7 +245,7 @@ def test_jobs_receipt_is_rendered_from_a_single_read_of_the_job(
     monkeypatch.setattr(services, "resolve_job_async", counting_resolve)
     arguments: dict[str, Any] = {"action": action, "job_id": job.job_id}
     if action == "wait":
-        arguments["timeout_s"] = 0
+        arguments["wait_s"] = 0
     data = api.jobs(**arguments)
 
     assert reads == [job.job_id]
@@ -321,9 +323,9 @@ def test_run_receipt_assembles_more_than_fifty_runs_with_original_projection(
     assert set(projected["runs"]["items"][0]) == {"case_id", "raw"}
     direct_runs = api.jobs(action="runs", job_id=job.job_id)
     status = api.jobs(action="status", job_id=job.job_id)
-    assert direct_runs["returned"] == direct_runs["total"] == 61
+    assert direct_runs["runs"]["returned"] == direct_runs["runs"]["total"] == 61
     assert status["runs"]["returned"] == status["runs"]["total"] == 61
-    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["items"][0]
+    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["runs"]["items"][0]
     assert captured[0].execution.wait_s == captured[1].execution.wait_s == 0
     assert captured[0].analyze is not None
     assert captured[0].analyze.include is not None
