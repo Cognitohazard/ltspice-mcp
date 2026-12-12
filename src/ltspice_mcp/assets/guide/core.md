@@ -132,7 +132,7 @@ Guide section 'python' covers the rest of the API.
   XVII misreads that µ and drops the scale, so `23µ` runs as 23.
 - A deck with `.step` writes all its steps to one raw; `analyze_results`
   reads the first step unless you name `step`, `all_steps` or a step axis in
-  `group_by`; `measurements` then gives statistics over every step.
+  `group_by`; with none, `measurements` gives statistics over every step.
 - ngspice has no `.step`, so sweep with `run_experiments` variations. Once a
   deck has a `.save` line, ngspice keeps only what `.save` names. Under this
   server, ngspice skips a top-level `.meas`, so the deck runs but the value is

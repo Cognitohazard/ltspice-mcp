@@ -16,15 +16,25 @@ holds. The runs are recordings under ``tests/fixtures/ltspice_recorded``:
 from __future__ import annotations
 
 import asyncio
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ltspice_mcp.lib.experiment_runner import ExperimentRunner
+from ltspice_mcp.lib.runner_base import RunOutcome
+from ltspice_mcp.lib.simulator_build import reported_build
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
 from tests import _ltspice_recorded as rec
-from tests.conftest import LIVENESS_S, SyncApi, dispatched, replaying_simulator
+from tests.conftest import (
+    LIVENESS_S,
+    SyncApi,
+    dispatched,
+    fake_artifact_paths,
+    replaying_simulator,
+)
 
 #: The step values ``raw/step_tran`` steps ``r`` over, as its deck writes them.
 STEP_TRAN_R = [1000.0, 2000.0, 4000.0]
@@ -234,7 +244,8 @@ async def test_a_name_assigned_and_stepped_groups_by_the_step_value_and_says_so(
     also when every step was asked for."""
     raw, deck = _stage(build, work_dir)
     text = deck.read_bytes()
-    deck.write_bytes(text.replace(b".step param r", b".param r=1k\n.step param r"))
+    newline = b"\r\n" if b"\r\n" in text else b"\n"
+    deck.write_bytes(text.replace(b".step param r", b".param r=1k" + newline + b".step param r"))
     replaying_simulator(monkeypatch, raw, raw.with_suffix(".log"))
     receipt = await _job(
         state_with_sim, deck, variations=[{"kind": "assign", "assign": {"r": ["3k"]}}]
@@ -407,3 +418,147 @@ async def test_group_by_a_step_axis_gives_the_measurements_recipe_a_row_per_step
     assert _groups(result, "m") == [
         ({"C1": c1, "r": r}, 1) for c1 in ("100n", "220n") for r in STEP_TRAN_R
     ]
+
+
+# --------------------------------------------------------------------------
+# A recipe of one row per run, a log without results, and runs of one source
+# that differ
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        {"key": "p", "metric": "plot", "signals": ["V(out)"]},
+        {"key": "p", "metric": "waveform", "signals": ["V(out)"], "format": "csv"},
+    ],
+    ids=["plot", "csv"],
+)
+async def test_a_recipe_of_one_row_per_run_reads_the_first_step_beside_one_read_whole(
+    build: str, recipe: dict[str, Any], state_no_sim: SessionState, work_dir: Path
+):
+    """A plot or a csv waveform gives one row for the run, which no step
+    axis divides: it reads the first step, as with no group_by, and its
+    source is still named in first_step_read, while a recipe of a row per
+    step reads every step of the same source in the same reply."""
+    raw, _deck = _stage(build, work_dir)
+    reply = await _handler(
+        state_no_sim,
+        sources=[{"path": str(raw), "label": "dut"}],
+        recipes=[recipe, _STATS],
+        group_by=["r"],
+    )
+    assert _groups(reply, "p") == [({"r": 1000.0}, 1)]
+    assert _groups(reply, "s") == [({"r": value}, 1) for value in STEP_TRAN_R]
+    assert _note(reply, "first_step_read")["evidence"]["step_counts"] == {"dut": 3}
+    assert _note(reply, "steps_read_for_group_by")["evidence"]["step_counts"] == {"dut": 3}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("build", rec.BUILDS)
+async def test_a_stepped_log_without_measurements_is_refused_for_that_alone(
+    build: str, state_no_sim: SessionState, work_dir: Path
+):
+    """``log/cond_grid_step_warnings`` steps vg and measures nothing: the
+    recipe fails because the log holds no .MEAS results, not because of
+    group_by."""
+    log = rec.stage_run(build, "log/cond_grid_step_warnings", work_dir).with_suffix(".log")
+    reply = await _handler(
+        state_no_sim,
+        sources=[{"path": str(log), "label": "dut"}],
+        recipes=[{"key": "m", "metric": "measurements"}],
+        group_by=["vg"],
+    )
+    assert [failure["code"] for failure in reply["failures"]] == ["recipe_failed"]
+
+
+def _replaying_by_circuit(monkeypatch: pytest.MonkeyPatch, runs: dict[str, Path]) -> None:
+    """A stand-in simulator whose run of circuit id ``c`` hands back the raw
+    ``runs[c]`` and the log beside it."""
+
+    def submit(self, netlist: Path, run_filename: str, callback, **kwargs):
+        del kwargs
+        # The staged deck sits under a folder named after its circuit id.
+        raw = runs[Path(netlist).parent.name]
+        raw_out, log_out = fake_artifact_paths(self.output_folder, run_filename)
+        shutil.copy(raw, raw_out)
+        shutil.copy(raw.with_suffix(".log"), log_out)
+        outcome = RunOutcome(
+            str(raw_out),
+            str(log_out),
+            raw_out.stat().st_size,
+            None,
+            simulator_version=reported_build(log_out, raw_out),
+        )
+        self.loop.call_soon_threadsafe(callback, outcome)
+        return object()
+
+    monkeypatch.setattr(ExperimentRunner, "submit_netlist", submit)
+
+
+async def _two_circuit_job(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch, other: str
+) -> str:
+    """A job of ``raw/step_tran`` (circuit ``three``) and recording ``other``
+    (circuit ``other``), each run handing back its own recording."""
+    build = rec.BUILDS[0]
+    runs = {}
+    for circuit, case_id in (("three", "raw/step_tran"), ("other", other)):
+        raw = rec.stage_run(build, case_id, work_dir / circuit)
+        deck = raw.with_suffix(".cir")
+        deck.write_bytes((rec.INPUTS / f"{case_id}.cir").read_bytes())
+        runs[circuit] = raw
+    _replaying_by_circuit(monkeypatch, runs)
+    receipt = await dispatched(
+        state,
+        "run_experiments",
+        circuits=[
+            {"path": str(raw.with_suffix(".cir")), "id": circuit} for circuit, raw in runs.items()
+        ],
+        execution={"wait_s": LIVENESS_S},
+    )
+    assert receipt["status"] == "completed", receipt
+    return receipt["job_id"]
+
+
+@pytest.mark.asyncio
+async def test_one_source_whose_runs_step_different_counts_lists_each_count(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``raw/step_dc`` steps r over 1k and 3k, ``raw/step_tran`` over 1k, 2k
+    and 4k: one job source holds runs of 2 and of 3 steps."""
+    job_id = await _two_circuit_job(state_with_sim, work_dir, monkeypatch, "raw/step_dc")
+    reply = await _handler(
+        state_with_sim,
+        sources=[{"job_id": job_id, "label": "sweep"}],
+        recipes=[{"key": "s", "metric": "signal_stats", "signal": "V(out)"}],
+        group_by=["r"],
+    )
+    assert [by["r"] for by, _count in _groups(reply, "s")] == [1000.0, 2000.0, 4000.0, 3000.0]
+    note = _note(reply, "steps_read_for_group_by")
+    assert note["evidence"]["step_counts"] == {"sweep": [2, 3]}
+    assert "(steps per source: sweep 2 or 3)." in note["detail"]
+
+
+@pytest.mark.asyncio
+async def test_a_step_axis_only_some_runs_of_a_source_hold_is_refused_saying_so(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``raw/tran`` is not stepped; ``raw/step_tran`` steps r. One job
+    source holds both runs."""
+    job_id = await _two_circuit_job(state_with_sim, work_dir, monkeypatch, "raw/tran")
+    reply = await _handler(
+        state_with_sim,
+        sources=[{"job_id": job_id, "label": "sweep"}],
+        recipes=[_STATS],
+        group_by=["r"],
+    )
+    (failure,) = reply["failures"]
+    assert (failure["code"], failure["message"]) == (
+        "group_by_unknown",
+        "group_by 'r' is not a dimension of these sources. sweep: circuit, "
+        "r (.step axis, some runs). Name one of them, or give the recipe the sources "
+        "that hold it (recipe `sources`).",
+    )

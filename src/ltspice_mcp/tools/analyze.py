@@ -487,13 +487,16 @@ class SourceFault:
 
 @dataclass
 class _HeldDimensions:
-    """The ``group_by`` dimensions of the sources one recipe read, by source
+    """The ``group_by`` dimensions of the runs one recipe read, by source
     label, and the step counts of the sources it read every step of because
     ``group_by`` names one of their step axes (``StepSelection.for_source``)."""
 
-    by_source: dict[str, Dimensions] = field(default_factory=dict)
+    runs: dict[str, list[Dimensions]] = field(default_factory=dict)
     every_step: dict[str, set[int]] = field(default_factory=dict)
-    #: The names ``group_by`` gives that some source does not hold.
+    #: The step counts of the stepped sources a recipe of one row per run
+    #: (a plot, a csv waveform) read at its first step only.
+    first_step: dict[str, int] = field(default_factory=dict)
+    #: The names ``group_by`` gives that some run does not hold.
     unknown: dict[str, None] = field(default_factory=dict)
 
     def note(
@@ -503,14 +506,30 @@ class _HeldDimensions:
         group_by: Sequence[str],
         steps: StepSelection,
         count: int,
+        *,
+        per_step: bool = True,
     ) -> None:
         """Record one run of source ``label`` that holds ``held`` and steps
-        ``count`` times, read under ``steps``."""
-        known = self.by_source.get(label)
-        self.by_source[label] = held if known is None else known.merged(held)
+        ``count`` times, read under ``steps`` with a row per step read, or
+        one row for the run when not ``per_step``."""
+        self.runs.setdefault(label, []).append(held)
         self.unknown.update((name, None) for name in group_by if held.kind(name) is None)
+        if not per_step:
+            return
         if steps.step is None and any(held.kind(name) == STEP_AXIS for name in group_by):
             self.every_step.setdefault(label, set()).add(count)
+
+    def source(self, label: str) -> Dimensions:
+        """Every dimension a run of source ``label`` holds."""
+        return functools.reduce(Dimensions.merged, self.runs[label])
+
+    def listed(self, label: str) -> str:
+        """The dimensions of source ``label``, as a refusal lists them, each
+        that only some of its runs hold said so."""
+        runs = self.runs[label]
+        return self.source(label).listed(
+            [name for name in self.source(label).names() if any(not r.kind(name) for r in runs)]
+        )
 
 
 @dataclass
@@ -1697,7 +1716,7 @@ class GroupByUnknownError(ResultError):
     def of(cls, held: _HeldDimensions) -> GroupByUnknownError:
         names = list(held.unknown)
         quoted = ", ".join(repr(name) for name in names)
-        sources = "; ".join(f"{label}: {dims.listed()}" for label, dims in held.by_source.items())
+        sources = "; ".join(f"{label}: {held.listed(label)}" for label in held.runs)
         return cls(
             f"group_by {quoted} "
             f"{'is not a dimension' if len(names) == 1 else 'are not dimensions'} of these "
@@ -1809,11 +1828,20 @@ class Dimensions:
             return identity.step_values.get(step_axis_key(name, identity.step_values))
         return identity.assignments.get(name)
 
-    def listed(self) -> str:
-        """Every dimension held, as a refusal lists them."""
+    def names(self) -> list[str]:
+        """Every dimension held, by name."""
+        return [CIRCUIT, *self.assigned, *self.step_axes]
+
+    def listed(self, partial: Collection[str] = ()) -> str:
+        """Every dimension held, as a refusal lists them; one in ``partial``
+        is said to be held by some runs only."""
+
+        def kind(name: str, kind: str) -> str:
+            return f"{name} ({kind}, some runs)" if name in partial else f"{name} ({kind})"
+
         named = [CIRCUIT]
-        named.extend(f"{name} ({ASSIGNED})" for name in self.assigned)
-        named.extend(f"{axis} ({STEP_AXIS})" for axis in self.step_axes)
+        named.extend(kind(name, ASSIGNED) for name in self.assigned)
+        named.extend(kind(axis, STEP_AXIS) for axis in self.step_axes)
         return ", ".join(named)
 
     def merged(self, other: Dimensions) -> Dimensions:
@@ -1846,6 +1874,9 @@ class _RawStepPlan:
     count: int
     #: The axes the results file's steps are stepped over.
     axes: tuple[str, ...] = ()
+    #: The steps the request names, before ``group_by`` asks for every step
+    #: (``StepSelection.for_source``): what a recipe of one row per run reads.
+    asked: StepPlan = field(default_factory=list)
 
 
 async def _step_plan(
@@ -1880,12 +1911,15 @@ async def _build_step_plan(
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
     count = get_step_count(raw)
     axes = step_axes(step_values)
+    unvalued = services.steps_unvalued(raw)
+    asked = steps.plan(count, step_values, unvalued=unvalued)
     chosen = steps.for_source(group_by, axes)
     return _RawStepPlan(
-        chosen.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        asked if chosen == steps else chosen.plan(count, step_values, unvalued=unvalued),
         raw.descriptor,
         count,
         tuple(axes),
+        asked,
     )
 
 
@@ -1930,7 +1964,7 @@ async def _measurement_step_plan(
             "step" not in entry.get("printed_once", {"step": 0})
             for entry in answered["measurements"].values()
         ):
-            # Its rows name no step, so it holds no step axis to group by.
+            # Its one row names no step, so it holds no step axis to group by.
             return [(None, {})], []
     return list(steps.plan(len(step_values), step_values)), step_values
 
@@ -2369,7 +2403,9 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        functools.partial(an.build_plot_file, title=recipe.title, palette=recipe.palette),
+        functools.partial(
+            an.build_plot_file, title=recipe.title, palette=recipe.palette
+        ),
         raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
@@ -2852,15 +2888,15 @@ async def _evaluate_item(
                         },
                     )
                     plan, logged = await _measurement_step_plan(steps, group_by, run.source, state)
+                    values = await metrics.measurement_rows(
+                        run.source, recipe, [step for step, _ in plan], state
+                    )
                     held.note(
                         run.label,
                         dimensions_of(assigned, step_axes(logged)),
                         group_by,
                         steps,
                         len(logged),
-                    )
-                    values = await metrics.measurement_rows(
-                        run.source, recipe, [step for step, _ in plan], state
                     )
                     for (step, step_values), value in zip(plan, values, strict=True):
                         records.append(
@@ -2903,14 +2939,22 @@ async def _evaluate_item(
                     continue
                 run = replace(run, source=captured)
                 planned = await _step_plan(steps, group_by, run.source, state, step_plans)
+                # A plot or a csv waveform is one row of a run, which no step
+                # axis divides: it reads the steps the request names.
+                one_row = isinstance(recipe, PlotRecipe) or (
+                    isinstance(recipe, WaveformRecipe) and recipe.format == "csv"
+                )
+                step_plan = planned.asked if one_row else planned.steps
                 held.note(
                     run.label,
                     dimensions_of(assigned, planned.axes),
                     group_by,
                     steps,
                     planned.count,
+                    per_step=not one_row,
                 )
-                step_plan = planned.steps
+                if one_row and planned.count > 1 and step_plan != planned.steps:
+                    held.first_step[run.label] = planned.count
                 run = replace(
                     run,
                     source=replace(
@@ -4661,7 +4705,13 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     if not_rechecked:
         observations.append(_not_rechecked(runs, not_rechecked))
     if steps.step is None and not steps.all_steps:
-        first_only = _first_step_read(runs, step_plans, steps, group_by)
+        first_only = _first_step_read(
+            runs,
+            step_plans,
+            steps,
+            group_by,
+            {label for unit in processed for label in unit.held.first_step},
+        )
         if first_only is not None:
             observations.append(first_only)
     every_step = _steps_read_for_group_by(processed, group_by, steps)
@@ -4762,17 +4812,21 @@ def _first_step_read(
     step_plans: Mapping[tuple[_CaptureKey, int], _RawStepPlan],
     steps: StepSelection,
     group_by: Sequence[str],
+    read_first: AbstractSet[str] = frozenset(),
 ) -> Observation | None:
     """The observation that a call naming no step read only the first step
     of each stepped results file, with how many steps each holds; ``None``
     when no recipe read a file of more than one step. A row's
     ``step_index`` says which step it is; only this says there are others.
     A file whose every step ``group_by`` read (``StepSelection.for_source``)
-    is not one of them."""
+    is not one of them, unless a recipe of one row per run read it (the
+    sources ``read_first``)."""
     counts: dict[str, int] = {}
     for run in runs:
         plan = step_plans.get((_capture_key(run.source), run.source.plot_index))
-        if plan is None or plan.count <= 1 or steps.for_source(group_by, plan.axes).all_steps:
+        if plan is None or plan.count <= 1:
+            continue
+        if steps.for_source(group_by, plan.axes).all_steps and run.label not in read_first:
             continue
         counts.setdefault(run.label, plan.count)
     if not counts:
@@ -4811,7 +4865,7 @@ def _steps_read_for_group_by(
             continue
         for label, read in unit.held.every_step.items():
             counts.setdefault(label, set()).update(read)
-            held = unit.held.by_source[label]
+            held = unit.held.source(label)
             axes.update((name, None) for name in group_by if held.kind(name) == STEP_AXIS)
             also.update((name, None) for name in group_by if held.also_assigned(name))
     if not counts or (steps.all_steps and not also):
