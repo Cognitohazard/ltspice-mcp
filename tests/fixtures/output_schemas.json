@@ -3699,6 +3699,12 @@
    },
    "failures": {
     "items": {
+     "not": {
+      "required": [
+       "hint",
+       "hint_said_before"
+      ]
+     },
      "properties": {
       "case_id": {
        "type": "string"
@@ -7456,6 +7462,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -9861,6 +9873,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -10616,6 +10634,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -11017,6 +11041,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -11288,6 +11318,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -13468,6 +13504,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -14247,6 +14289,12 @@
      },
      "failures": {
       "items": {
+       "not": {
+        "required": [
+         "hint",
+         "hint_said_before"
+        ]
+       },
        "properties": {
         "case_id": {
          "type": "string"
@@ -14494,6 +14542,12 @@
    },
    "failures": {
     "items": {
+     "not": {
+      "required": [
+       "hint",
+       "hint_said_before"
+      ]
+     },
      "properties": {
       "case_id": {
        "type": "string"

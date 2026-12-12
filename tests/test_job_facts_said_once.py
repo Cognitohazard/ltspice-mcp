@@ -415,8 +415,8 @@ async def test_a_forgotten_note_is_sent_in_full_again(state_no_sim: SessionState
     job = make_experiment_job(state_no_sim, job_id="exp_forgotten", count=1)
     job.observations = [{"code": "micro_sign_folded", "kind": "staging", "detail": "micro."}]
     await dispatched(state_no_sim, "jobs", action="wait", job_id=job.job_id, wait_s=0)
-    # The source, the not_checked row and the pointers of a wait on another
-    # job fill the memory past two notes.
+    # A wait on another job commits at least its source entry and its
+    # not_checked row, two notes, which push the first job's notes out.
     other = make_experiment_job(state_no_sim, job_id="exp_newer", count=1)
     await dispatched(state_no_sim, "jobs", action="wait", job_id=other.job_id, wait_s=0)
     again = await dispatched(state_no_sim, "jobs", action="wait", job_id=job.job_id, wait_s=0)
@@ -425,7 +425,9 @@ async def test_a_forgotten_note_is_sent_in_full_again(state_no_sim: SessionState
 
 def test_an_observation_about_the_reply_itself_is_never_shortened():
     """An observation of kind ``presentation`` (``budget_not_met``) measures
-    the reply that carries it, so even a repeat of the same text goes whole."""
+    the reply that carries it, so even a repeat of the same text goes whole.
+    The presenter adds ``budget_not_met`` after the notes are planned, so no
+    reply reaches this rule today; it guards an answer that carries one."""
     memory = said_once.NotesSent()
     over = {"code": "budget_not_met", "kind": "presentation", "detail": "over 600."}
     answer = {"job_id": "exp_over", "observations": [over]}

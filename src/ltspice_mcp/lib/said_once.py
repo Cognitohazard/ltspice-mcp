@@ -181,6 +181,13 @@ def _failure_hint_key(job_id: str, failure: Any) -> _Key | None:
     return (job_id, FAILURE_HINT_CODE, digest([failure.get("code"), failure["hint"]]))
 
 
+def _entry_key(job_id: str, code: str, entry: Any) -> _Key | None:
+    """A ``lint`` or ``source`` entry as a note."""
+    if not isinstance(entry, dict) or "circuit" not in entry:
+        return None
+    return (job_id, code, digest(entry))
+
+
 def _not_checked(answer: Mapping[str, Any]) -> list[Any]:
     checks = answer.get("circuit_checks")
     rows = checks.get("not_checked") if isinstance(checks, Mapping) else None
@@ -198,9 +205,7 @@ def _notes(answer: Mapping[str, Any], said: Sequence[PointerUse]) -> list[_Key]:
         keys.extend(_not_checked_key(job_id, entry) for entry in _not_checked(answer))
         keys.extend(_failure_hint_key(job_id, failure) for failure in answer.get("failures") or ())
         for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
-            for entry in answer.get(field) or ():
-                if isinstance(entry, dict) and "circuit" in entry:
-                    keys.append((job_id, code, digest(entry)))
+            keys.extend(_entry_key(job_id, code, entry) for entry in answer.get(field) or ())
     keys.extend(_pointer_key(use) for use in said)
     return [key for key in keys if key is not None]
 
@@ -306,10 +311,9 @@ def apply(answer: dict[str, Any], planned: Plan | None) -> int:
                 continue
             rendered: list[Any] = []
             for entry in entries:
-                if isinstance(entry, dict) and "circuit" in entry:
-                    before = said((job_id, code, digest(entry)))
-                    if before is not None:
-                        entry = {"circuit": entry["circuit"], "said_before": before}
+                before = said(_entry_key(job_id, code, entry))
+                if before is not None:
+                    entry = {"circuit": entry["circuit"], "said_before": before}
                 rendered.append(entry)
             answer[field] = rendered
     hint = answer.get("hint")

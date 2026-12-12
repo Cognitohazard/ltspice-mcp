@@ -1667,7 +1667,8 @@ is sent in full. Which deliveries shorten is one table: `jobs(action="status", j
 and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
 and a `resume` do. Each note's schema has two branches: the whole entry, with
 every field it always carries, and the short one, with `said_before` and
-nothing of its text. A new
+nothing of its text; a failure carries either `hint` or `hint_said_before`,
+never both. A new
 session starts with nothing remembered. The Python API sends every note and
 every pointer in full; `raw_page=True` returns the MCP reply, shortened notes included. A failure's code, message and case ids, run rows and their diagnostics and
 measurement fields, and progress are never shortened. Every code a

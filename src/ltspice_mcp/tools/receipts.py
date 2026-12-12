@@ -169,6 +169,8 @@ CASE_FAILURE_SCHEMA: dict[str, Any] = {
         "hint_said_before": SAID_BEFORE_SCHEMA,
     },
     "required": ["case_id", "code", "message"],
+    # The hint, or how many replies carried it before: never both.
+    "not": {"required": ["hint", "hint_said_before"]},
 }
 
 # Recovery guidance per classified failure code, worded for the six tools this
