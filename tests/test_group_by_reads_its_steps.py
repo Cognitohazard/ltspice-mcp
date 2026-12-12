@@ -172,6 +172,21 @@ async def test_group_by_an_assignment_and_a_step_axis_gives_a_group_per_pair_on_
 
 
 @pytest.mark.asyncio
+async def test_the_step_read_note_names_three_sources_and_counts_every_one(
+    state_no_sim: SessionState, work_dir: Path
+):
+    labels = ["a", "b", "c", "d"]
+    sources = [
+        {"path": str(_stage(rec.BUILDS[0], work_dir / label)[0]), "label": label}
+        for label in labels
+    ]
+    reply = await _handler(state_no_sim, sources=sources, recipes=[_STATS], group_by=["r"])
+    note = _note(reply, "steps_read_for_group_by")
+    assert note["evidence"]["step_counts"] == dict.fromkeys(labels, 3)
+    assert "(steps per source: a 3, b 3, c 3, and 1 more)." in note["detail"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("build", rec.BUILDS)
 async def test_an_explicit_step_wins_over_a_step_axis_in_group_by(
     build: str, state_no_sim: SessionState, work_dir: Path
