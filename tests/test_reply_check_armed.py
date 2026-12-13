@@ -153,6 +153,25 @@ def test_a_code_the_table_lacks_is_refused_wherever_a_reply_carries_it():
     check_reply(None, {"failures": [{"code": "internal_error", "message": "m"}]})
 
 
+def test_a_run_code_error_names_its_way_by_an_argument_of_the_api_call():
+    """The code of a ``run_code`` error is the code of the Python API call
+    that raised inside the snippet, so the argument its text names is one an
+    operation takes, not one of ``run_code``'s own; an argument that no
+    operation takes is still refused."""
+    missing = {
+        "type": "ApiCallError",
+        "message": "Circuit not found: missing.cir. Correct `path`.",
+        "code": "circuit_not_found",
+        "traceback_tail": "Traceback (most recent call last):",
+    }
+    check_reply("run_code", {"status": "error", "error": missing})
+    with refused_reply(r"'circuit_not_found', whose text should name its way on"):
+        check_reply(
+            "run_code",
+            {"status": "error", "error": {**missing, "message": "Correct `no_such_argument`."}},
+        )
+
+
 def test_a_code_whose_text_names_its_way_must_name_it():
     """``job_not_terminal`` says its way in its own text; a record of it that
     names no call, no argument of the tool and no field of the reply is

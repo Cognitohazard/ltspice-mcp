@@ -51,7 +51,7 @@ from ltspice_mcp.errors import (
 from ltspice_mcp.lib import experiment_store, parser_service, services
 from ltspice_mcp.lib.continuation import Unfilled, cancel_call, is_paging_argument, python_call
 from ltspice_mcp.lib.device_names import path_text
-from ltspice_mcp.lib.format import parse_spice_value
+from ltspice_mcp.lib.format import cut_to_time_left, parse_spice_value
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.log_types import LogSectionName
 from ltspice_mcp.lib.model_fields import (
@@ -835,6 +835,36 @@ class ApiMethodsMixin(ABC):
         finally:
             self._waits_end_at = previous
 
+    def _dwell(self, requested_s: float) -> tuple[float, bool]:
+        """How long a wait asked to block ``requested_s`` may block, and
+        whether the time a snippet has left (``_waits_ending_at``) set it.
+
+        The one reader of ``_waits_end_at``: a ``jobs`` wait, which ``wait``
+        polls with, and a resume's dwell ask it through ``_dispatch``. Outside
+        a snippet the request stands. A caller passes the request already
+        bounded by its action's cap, so a wait the cap holds is held, and said
+        so, by the tool, as on a tool call.
+        """
+        if self._waits_end_at is None:
+            return requested_s, False
+        left = max(0.0, self._waits_end_at - time.monotonic())
+        return (left, True) if left < requested_s else (requested_s, False)
+
+    def _bounded_dwell(self, request: _ModelT) -> tuple[_ModelT, float | None]:
+        """``request`` with a ``jobs`` wait's or a resume's ``wait_s`` cut to
+        the time the snippet has left (``_dwell``), and the ``wait_s`` asked
+        when it was cut, else None."""
+        if isinstance(request, jobs.JobsWaitInput):
+            cap = experiments.JOBS_WAIT_CAP_S
+        elif isinstance(request, jobs.JobsResumeInput):
+            cap = experiments.SUBMISSION_DWELL_CAP_S
+        else:
+            return request, None
+        dwell, cut = self._dwell(min(request.wait_s, cap))
+        if not cut:
+            return request, None
+        return request.model_copy(update={"wait_s": dwell}), request.wait_s
+
     @staticmethod
     def reference(op: str | None = None) -> str:
         """Print the argument catalogue: the six-op index, or one op's tree.
@@ -953,7 +983,9 @@ class ApiMethodsMixin(ABC):
         self._check_process_and_thread()
         _note_caller_request(model, arguments)
         dropped = [] if raw_page else _enforce_auto_door(arguments, model, name)
-        request = _validate(name, model, arguments, self._state)
+        request, cut_from = self._bounded_dwell(
+            _validate(name, model, arguments, self._state)
+        )
         coroutine = (
             _handler_page(handler, request, self._state, name)
             if raw_page
@@ -965,6 +997,18 @@ class ApiMethodsMixin(ABC):
             cancel_on_interrupt=_resolve_cancel(cancel_on_interrupt, request),
             operation=name,
         )
+        if cut_from is not None:
+            if isinstance(request, jobs.JobsResumeInput):
+                # The resume is committed and its receipt carries the child's
+                # control token, which no later read discloses: it is returned.
+                dropped = [*dropped, cut_to_time_left("wait_s", cut_from, request.wait_s, "s")]
+            elif payload.get("timed_out"):
+                assert isinstance(request, jobs.JobsWaitInput)
+                raise ApiInterrupted(
+                    f"The wait for job {request.job_id!r} stopped just before the "
+                    "snippet's timeout_s.",
+                    job_id=request.job_id,
+                )
         return _with_warnings(payload, dropped)
 
     @catalogued
@@ -1252,18 +1296,13 @@ class ApiMethodsMixin(ABC):
         cap = experiments.JOBS_WAIT_CAP_S
         started = time.monotonic()
         while True:
-            now = time.monotonic()
-            remaining = None if timeout is None else max(0.0, float(timeout) - (now - started))
-            left = None if self._waits_end_at is None else self._waits_end_at - now
-            if left is not None and left <= 0:
-                raise ApiInterrupted(
-                    f"The wait for job {job_id!r} stopped just before the snippet's timeout_s.",
-                    job_id=job_id,
-                )
-            dwell = min(bound for bound in (cap, remaining, left) if bound is not None)
+            remaining = (
+                None if timeout is None else max(0.0, float(timeout) - (time.monotonic() - started))
+            )
             # Poll on the raw handler page: a dwell consumes nothing but
             # timed_out, and rendering a complete receipt per dwell would pay
-            # for the whole wait in receipts nobody reads.
+            # for the whole wait in receipts nobody reads. Inside a snippet
+            # the poll ends before its timeout_s (``_dwell``), naming the job.
             try:
                 page = self._dispatch(
                     "jobs",
@@ -1271,7 +1310,11 @@ class ApiMethodsMixin(ABC):
                     _polling_wait,
                     _collect_jobs,
                     raw_page=True,
-                    arguments={"action": "wait", "job_id": job_id, "wait_s": dwell},
+                    arguments={
+                        "action": "wait",
+                        "job_id": job_id,
+                        "wait_s": cap if remaining is None else min(cap, remaining),
+                    },
                     cancelable=True,
                     cancel_on_interrupt=True,
                 )

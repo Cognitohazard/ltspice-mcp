@@ -622,10 +622,24 @@ def _keys_named(value: typing.Any, under: str | None = None) -> set[str]:
     return names
 
 
-def names_a_way(texts: typing.Iterable[str], tool: str | None, reply: typing.Any) -> bool:
+@functools.cache
+def _arguments_of_the_api() -> frozenset[str]:
+    """Every argument an operation of the Python API takes, by name."""
+    from ltspice_mcp.api._reference import op_names
+
+    return frozenset().union(*(_arguments_of(operation) for operation in op_names()))
+
+
+def names_a_way(
+    texts: typing.Iterable[str],
+    tool: str | None,
+    reply: typing.Any,
+    arguments: frozenset[str] | None = None,
+) -> bool:
     """Whether a text writes a call its tool takes, or names in backticks an
-    argument of ``tool`` or a field of the same ``reply``."""
-    names = _arguments_of(tool) | _keys_named(reply)
+    argument (of ``tool``, or ``arguments`` when given) or a field of the
+    same ``reply``."""
+    names = (_arguments_of(tool) if arguments is None else arguments) | _keys_named(reply)
     for text in texts:
         if calls_named(text) and not calls_refused(text):
             return True
@@ -653,10 +667,13 @@ def _hold_codes_to_their_way_on(tool: str | None, reply: typing.Any) -> None:
                 "pointers.WAY_ON does not classify."
             )
         key = code if code in WAY_ON else lint_rule_of(code)
+        # A run_code error's code is the one of the Python API call that raised
+        # inside the snippet: its way on names an argument of that call.
+        arguments = _arguments_of_the_api() if tool == "run_code" and path == ("error",) else None
         if (
             found[0] is Way.OWN_MESSAGE
             and key not in WAITS_FOR_REMEDY
-            and not names_a_way(texts, tool, reply)
+            and not names_a_way(texts, tool, reply, arguments)
         ):
             _violation(
                 f"{tool or 'a reply'}: {_dotted(path)} carries code {code!r}, whose "

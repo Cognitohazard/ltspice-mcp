@@ -48,7 +48,6 @@ import ast
 import contextlib
 import importlib
 import importlib.machinery
-import inspect
 import io
 import json
 import os
@@ -223,6 +222,15 @@ def _normalized(path: str) -> str:
     return os.path.normcase(os.fspath(canonical(Path(path))))
 
 
+def _within(root: str, normal: str) -> bool:
+    """Whether ``normal``, a path ``_normalized`` spelled, is ``root`` or under it."""
+    try:
+        return os.path.commonpath([root, normal]) == root
+    except ValueError:
+        # Another drive on Windows, or a relative path against an absolute one.
+        return False
+
+
 def _stamp(path: str) -> tuple[int, int] | None:
     """What a file's change is read by; None once it is gone."""
     try:
@@ -259,6 +267,42 @@ def _resolve(module: ModuleType, qualname: str) -> Any:
         if target is None:
             return None
     return target
+
+
+def _place_in(
+    value: Any, watched: dict[str, tuple[ModuleType, str, Any]]
+) -> tuple[str, str | None] | None:
+    """Where a dropped module holds ``value``: ``(module, None)`` for a module
+    object, else ``(module, place)``, which ``_resolve`` reads in the module
+    imported again; None when no dropped module holds it, or it is no callable.
+
+    The place is the value's ``__qualname__`` in its ``__module__`` when that
+    module holds it there, whatever its type: a function, a class, a
+    ``functools.lru_cache`` or any ``functools.wraps`` decorator. A callable
+    the qualname does not reach (a ``functools.partial``, a lambda, a callable
+    instance) is placed at the top-level name a dropped module holds it at.
+    """
+    if isinstance(value, ModuleType):
+        return (value.__name__, None) if value.__name__ in watched else None
+    try:
+        owner = getattr(value, "__module__", None)
+        qualname = getattr(value, "__qualname__", None)
+        if not callable(value):
+            return None
+    except Exception:
+        # An object's own attribute lookup may raise anything.
+        return None
+    if isinstance(owner, str) and isinstance(qualname, str):
+        module = watched[owner][0] if owner in watched else sys.modules.get(owner)
+        if module is not None and _resolve(module, qualname) is value:
+            # A module not dropped holds it at its qualname: it is that module's.
+            return (owner, qualname) if owner in watched else None
+    # The value's own module first, then the others.
+    for name in sorted(watched, key=lambda name: name != owner):
+        for attr, held in vars(watched[name][0]).items():
+            if held is value and not _is_dunder(attr):
+                return name, attr
+    return None
 
 
 @contextlib.contextmanager
@@ -326,14 +370,7 @@ class _ModuleWatch:
     def user_file(self, path: str) -> str | None:
         """``path`` normalized, when it is a user module's file; else None."""
         normal = _normalized(path)
-        for root in self._roots:
-            try:
-                if os.path.commonpath([root, normal]) == root:
-                    return None
-            except ValueError:
-                # Another drive on Windows, or a relative path against an absolute one.
-                continue
-        return normal
+        return None if any(_within(root, normal) for root in self._roots) else normal
 
     def install(self) -> None:
         """Stamp each file an import finds before its loader reads it, so a
@@ -380,13 +417,13 @@ class _ModuleWatch:
         Every user module goes, not only the changed one: a module that holds
         another's function or module object runs the new code only when it is
         read again too, and no import graph says which do. The names bound to
-        a dropped module, or to its functions and classes, are unbound before
-        the imports and bound to the new objects after, so no snippet runs on
-        code a file no longer holds: a name whose module could not be imported
-        again, or which the new module no longer defines, stays unbound. A
-        function or class is the module's only when the module holds it at its
-        name: a lambda or a function a factory made keeps its value, as an
-        instance does.
+        a dropped module, or to what it holds (``_place_in``), are unbound
+        before the imports and bound after to what the new module holds at the
+        same place, so no snippet runs on code a file no longer holds: a name
+        whose module could not be imported again, or whose place the new
+        module no longer holds, stays unbound. A value held at no place of a
+        dropped module, such as a function a factory made, or one that is not
+        callable keeps its value.
 
         An interrupt (the timeout, a cancellation) ends the imports; the
         modules not imported are left for the next import of them. The reply
@@ -419,16 +456,9 @@ class _ModuleWatch:
             for key, value in list(namespace.items()):
                 if key in SNIPPET_NAMES or _is_dunder(key):
                     continue
-                if isinstance(value, ModuleType):
-                    owner, qualname = value.__name__, None
-                elif inspect.isfunction(value) or inspect.isclass(value):
-                    owner, qualname = getattr(value, "__module__", None), value.__qualname__
-                    if owner not in watched or _resolve(watched[owner][0], qualname) is not value:
-                        continue
-                else:
-                    continue
-                if owner in watched:
-                    holders[key] = (owner, qualname)
+                place = _place_in(value, watched)
+                if place is not None:
+                    holders[key] = place
                     del namespace[key]
             held_modules = {owner for owner, _ in holders.values()}
             # Parents first; a package that a name holds keeps its submodules.
@@ -558,11 +588,7 @@ def execute(code: str, namespace: dict[str, Any]) -> dict[str, Any]:
             }
     except BaseException as exc:
         reply["status"] = "error"
-        reply["error"] = {
-            "type": type(exc).__name__,
-            "message": str(exc),
-            "traceback_tail": _tail(traceback.format_exc(), TRACEBACK_CHARS),
-        }
+        reply["error"] = _error_of(exc)
     finally:
         sys.stdout, sys.stderr = saved
     reply.update(
@@ -573,6 +599,61 @@ def execute(code: str, namespace: dict[str, Any]) -> dict[str, Any]:
         elapsed_s=round(time.monotonic() - started, 3),
     )
     return reply
+
+
+#: The folder of this package, in the one spelling ``_normalized`` gives.
+_PACKAGE_DIR = _normalized(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _error_of(exc: BaseException) -> dict[str, Any]:
+    """The ``error`` of a snippet that raised ``exc``.
+
+    A refusal of the Python API (an ``ApiCallError`` with any code but
+    ``internal_error``) carries its ``code`` and, for the supervisor to make
+    the reply's hint, its ``hint``; its traceback is the frames outside this
+    package (``_refusal_traceback``). Any other exception keeps its whole
+    traceback, the cause too: those frames are what a bug report needs.
+    """
+    from ltspice_mcp.api import ApiCallError
+
+    error: dict[str, Any] = {"type": type(exc).__name__, "message": str(exc)}
+    if isinstance(exc, ApiCallError):
+        error["code"] = exc.code
+        if exc.code != "internal_error":
+            if exc.hint is not None:
+                error["hint"] = exc.hint
+            error["traceback_tail"] = _tail(_refusal_traceback(exc), TRACEBACK_CHARS)
+            return error
+    error["traceback_tail"] = _tail(traceback.format_exc(), TRACEBACK_CHARS)
+    return error
+
+
+def _refusal_traceback(exc: BaseException) -> str:
+    """A refusal's traceback: the frames whose file is outside this package
+    (the snippet's, the user's modules', a library's between them), one line
+    counting the package's frames left out, and the exception line without
+    its notes, since the reply's hint says the hint. The server error the
+    refusal was raised from, its ``__cause__``, is not written."""
+    frames = traceback.extract_tb(exc.__traceback__)
+    kept = [
+        frame
+        for frame in frames
+        if frame.filename.startswith("<")
+        or not _within(_PACKAGE_DIR, _normalized(frame.filename))
+    ]
+    lines = ["Traceback (most recent call last):\n", *traceback.format_list(kept)]
+    if left_out := len(frames) - len(kept):
+        plural = "" if left_out == 1 else "s"
+        lines.append(f"  [{left_out} frame{plural} inside the ltspice_mcp package left out]\n")
+    kind = type(exc)
+    name = (
+        kind.__qualname__
+        if kind.__module__ == "builtins"
+        else f"{kind.__module__}.{kind.__qualname__}"
+    )
+    message = str(exc)
+    lines.append(f"{name}: {message}\n" if message else f"{name}\n")
+    return "".join(lines)
 
 
 def _wait_deadline(timeout_s: object) -> float | None:

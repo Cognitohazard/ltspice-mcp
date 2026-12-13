@@ -296,6 +296,16 @@ successive `jobs(wait)` calls:
   `ApiValidationError` naming `wait_s`. When `wait_s` runs out it returns the
   current `jobs(wait)` snapshot with `timed_out: true` and leaves the job
   running.
+- Inside a `run_code` snippet every wait on a job ends just before the
+  snippet's `timeout_s` (a detached submission's wait for its owner's receipt
+  is not one of them), decided in one place (`ApiMethodsMixin._dwell`), which
+  `jobs(action="wait")`, its raw page, `api.wait` and a resume's `wait_s` all
+  ask. A request above its action's cap is held to it by the tool, which says
+  so, as on a tool call; the time left then bounds what remains. A wait the
+  time left ended raises `ApiInterrupted` naming the job, which keeps running.
+  A resume's dwell is cut instead and the receipt returned, since it carries
+  the child's `control_token`, with a warning that says `wait_s` was cut.
+  Outside a snippet no wait changes.
 - `wait=False` returns the submission receipt immediately, with the
   `process_owned_job` observation.
 - `wait=False, detach=True` is the only combination that does not submit
@@ -459,7 +469,10 @@ branches, flattens nested models onto dotted paths, and includes one worked
 example. It contains no JSON Schema syntax or `$ref` chains. It is a
 **staticmethod** and needs no session, so it works before any `Api` is
 opened. It renders from the Pydantic models the call validates against, so it
-always matches them.
+always matches them. It ends with a `result` part: one line per form of the
+operation's output schema (each `action` of `jobs`, headed by its value), the
+form's top-level field names only, read through the same schema lookup a
+result object answers by (`_result.output_schema`).
 
 **`Api.guide(section=None, heading=None) -> str`** returns the guide the MCP
 server serves. With no argument it returns the core, which a session reads
