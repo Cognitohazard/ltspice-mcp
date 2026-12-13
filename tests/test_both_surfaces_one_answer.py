@@ -1006,6 +1006,32 @@ CASES: tuple[Case, ...] = (
         "reference of an operation",
         lambda side, _: {"queries": [{"kind": "reference", "query": "jobs"}]},
     ),
+    Case(
+        "inspect",
+        "net of a sheet's pin",
+        lambda side, _: {
+            "queries": [{"kind": "net", "path": str(side.folder / "amp.asc"), "at": "C1.1"}]
+        },
+        _sheet,
+    ),
+    Case(
+        "inspect",
+        "components of a sheet",
+        lambda side, _: {
+            "queries": [
+                {"kind": "components", "path": str(side.folder / "amp.asc"), "detail": "full"}
+            ]
+        },
+        _sheet,
+    ),
+    Case(
+        "inspect",
+        "symbol of a sheet",
+        lambda side, _: {
+            "queries": [{"kind": "symbol", "name": "res", "path": str(side.folder / "amp.asc")}]
+        },
+        _sheet,
+    ),
     Case("inspect", "query of no kind", lambda side, _: {"queries": [{"kind": "nope"}]}),
     Case("inspect", "refused argument", lambda side, _: {"queries": "components"}),
     # -- edit_schematic ------------------------------------------------------
@@ -1165,7 +1191,7 @@ COUNTS: dict[str, tuple[int, int]] = {
     "run_experiments": (9, 8),
     "jobs": (13, 5),
     "analyze_results": (7, 1),
-    "inspect": (8, 1),
+    "inspect": (11, 1),
     "edit_schematic": (9, 0),
     "verify_circuit": (7, 2),
 }

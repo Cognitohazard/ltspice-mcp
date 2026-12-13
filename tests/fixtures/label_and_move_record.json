@@ -2623,6 +2623,34 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/connectivity/zero_length_wire.asc": {
+   "labels": {
+    "asked_sha256": "bfeaecb97118a8a9e18fbafb1fa2c174cd3c73ff205d60ea049797ee14c63978",
+    "order": "2 7 8 1 6 4 1 6 4 0 5 3 1 6 4 2 7 8 1 6 4 1 6 4 1 6 4 1 6 4 1 6 4",
+    "proposals": 33,
+    "sha256": "144b64745b6d0795703fbec0517b809c212745d93f9075be770fef6571152fba",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 1,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 8,
+     "placed [a name already here; 1 at the point, 1 named]": 2,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 8,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 8,
+     "placed [ground; 1 at the point, 1 named]": 2,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 2
+    }
+   },
+   "moves": {
+    "asked_sha256": "35f50c99cc49fb53fb58271b54eba67ba0c106d987e46d1cb06ba7dc2d1cf64a",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 49,
+    "sha256": "661037c210e0e3d036e5c26e92a2a5f82249b022ec7f312810b9479c5615f10b",
+    "shapes": {
+     "moved": 49
+    }
+   }
+  },
   "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
    "labels": {
     "asked_sha256": "1684674e4c2d421af5b730ddd0dfcddf022fbf845d1e0e0807c5e9d1a1caf07a",
@@ -2901,6 +2929,35 @@
     "sha256": "52ba97028bc2c2b752bdb435013f5ef8da4ce715d2a8ba226aaa73161bdebcc6",
     "shapes": {
      "moved": 298
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/block4.asc": {
+   "labels": {
+    "asked_sha256": "427a689111c7050d885c3ee3157eebb749e34106c74215d9ce35383d6c35863e",
+    "order": "2 7 9 9 9 8 1 6 1 1 1 4 9 7 2 9 9 8 1 6 1 1 1 4 9 7 9 2 9 8 1 6 1 1 1 4 9 7 9 9 2 8 1 6 1 1 1 4 0 5 0 0 0 3 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4 1 6 1 1 1 4",
+    "proposals": 102,
+    "sha256": "4dbe201a611a95e6c1fd39aa73ca378cc9b3a2552285f20ef4468c0dfe068cbd",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 4,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 48,
+     "placed [a name already here; 1 at the point, 1 named]": 4,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 12,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 12,
+     "placed [ground; 1 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 4,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 12
+    }
+   },
+   "moves": {
+    "asked_sha256": "649b2c16980b68f597ed225716d32e1516f1cbe4719558978bec5223f75f4599",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 124,
+    "sha256": "f1f44fcff2f42360d5f4254b577f853709d8ed9bde264f0c7f2c8772c513e418",
+    "shapes": {
+     "moved": 124
     }
    }
   },
@@ -3636,6 +3693,29 @@
     "sha256": "a913b31fd283841e048ca17d8e4afe93150d2cebe7818f14736fe92c2edd9434",
     "shapes": {
      "moved": 30
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/export/orientation_block4.asc": {
+   "labels": {
+    "asked_sha256": "fe69b3f573387da1f9639efd0d09faa52bcfa6f7cb5646ec663cf8f775d9820e",
+    "order": "1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 3 3 3 1 3 3 3 0 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 1 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 1 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3",
+    "proposals": 594,
+    "sha256": "7978a4ed714eef0fd7972157c80b3191a5bfb36ae70c189c47d02537a0eedb81",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 1,
+     "placed [a name already here; 1 at the point, 1 named]": 45,
+     "placed [ground; 1 at the point, 1 named]": 2,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 546
+    }
+   },
+   "moves": {
+    "asked_sha256": "0725720c27cd6825df051760159125b66a6419268d83e197046eeff02d8ec84b",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 520,
+    "sha256": "cefc114dc822096ea40aee5d02310b83da43cc1972798884849da8f7cda4ef5d",
+    "shapes": {
+     "moved": 520
     }
    }
   },
