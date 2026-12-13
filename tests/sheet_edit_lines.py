@@ -5,8 +5,10 @@ cannot see an edit that rewrites a line it did not mean to touch. This module
 compares the sheet's text before and after the call, each decoded with its own
 codec, and names every change outside the records the call reports
 (:func:`reported`) by one of the kinds in :data:`KINDS`. A change no kind
-describes, such as a record lost or added, is named ``unexplained: ...``, which
-no entry may hold.
+describes, such as a record added, is named ``unexplained: ...``, which no
+entry may hold. A record the commit loses is content lost, never a kind: each
+of its lines is named ``content lost: <line>``, and the calls of the suite that
+lose content today are listed in :data:`CONTENT_LOST`.
 
 ``kinds_of_change`` is the whole answer; ``tests/sheet_edit_record.py`` runs it
 over every committed call of the suite and holds each call to
@@ -46,6 +48,27 @@ KINDS: dict[str, str] = {
 }
 
 _UNEXPLAINED = "unexplained: "
+_LOST = "content lost: "
+
+#: Each committed call of the suite whose commit loses content: a line of a
+#: record the reply does not report is gone from the sheet. By the call's key in
+#: ``fixtures/sheet_edit_record.json``, with the test that makes it, the lines
+#: lost, and what should happen. A fault, not a kind of change: the list may only
+#: shrink. A loss it does not list fails the call's test, and an entry whose call
+#: no longer loses exactly its lines fails until it is removed.
+CONTENT_LOST: dict[str, dict[str, Any]] = {
+    "f863e58c7583c288": {
+        "test": (
+            "tests/test_edit_schematic.py::"
+            "test_what_the_editor_drops_on_reading_a_sheet_is_not_the_batchs"
+        ),
+        "lost": ["TEXT 16 16 Left 2 no marker"],
+        "should": (
+            "the line, a TEXT with neither ! nor ;, is written back byte for byte, "
+            "or the reply reports it as dropped"
+        ),
+    },
+}
 
 
 def _codec(name: str) -> str:
@@ -336,7 +359,7 @@ def kinds_of_change(
         [(i, r) for i, r in enumerate(after.records) if i not in ours_after],
     )
     for record in lost:
-        kinds.add(f"{_UNEXPLAINED}record lost: {_body((record.source or record.format())[0])!r}")
+        kinds |= {f"{_LOST}{_body(line)}" for line in record.source or record.format()}
     for record in added:
         kinds.add(f"{_UNEXPLAINED}record added: {_body((record.source or record.format())[0])!r}")
     places = [at for _, _, _, at in sorted(pairs, key=lambda pair: pair[1])]
@@ -347,6 +370,6 @@ def kinds_of_change(
     return sorted(kinds)
 
 
-def is_listed(kind: str) -> bool:
-    """Whether ``kind`` is one of :data:`KINDS`: a change the editor is known to make."""
-    return kind in KINDS
+def lost_lines(kinds: Iterable[str]) -> list[str]:
+    """The lines ``kinds`` (from :func:`kinds_of_change`) names as content lost."""
+    return sorted(kind.removeprefix(_LOST) for kind in kinds if kind.startswith(_LOST))

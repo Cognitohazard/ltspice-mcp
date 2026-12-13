@@ -26,7 +26,7 @@ from ltspice_mcp.tools import schematic_edit
 from ltspice_mcp.tools.schematic_edit import EditSchematicInput, handle_edit_schematic
 from tests import _ltspice_recorded as rec
 from tests import sheet_edit_record
-from tests.sheet_edit_lines import KINDS, kinds_of_change
+from tests.sheet_edit_lines import CONTENT_LOST, KINDS, kinds_of_change
 
 RECORDED = Path(__file__).parent / "fixtures" / "ltspice_recorded"
 SHEETS = sorted(path.relative_to(RECORDED).as_posix() for path in RECORDED.rglob("*.asc"))
@@ -58,8 +58,11 @@ def test_a_line_of_a_part_no_op_names_is_not_the_calls_own():
     # it does not report.
     after = _R1.replace("1k", "10k") + _R2.replace("2k", "3k")
     assert _kinds(_HEAD + _R1 + _R2, _HEAD + after, _value("R1", "10k")) == [
+        "content lost: SYMATTR InstName R2",
+        "content lost: SYMATTR Value 2k",
+        "content lost: SYMBOL res 96 0 R0",
+        "content lost: WINDOW 0 36 40 Left 2",
         "unexplained: record added: 'SYMBOL res 96 0 R0'",
-        "unexplained: record lost: 'SYMBOL res 96 0 R0'",
     ]
 
 
@@ -154,7 +157,7 @@ def test_a_removal_the_results_name_excuses_that_wire_alone():
     before = _HEAD + "WIRE 0 0 16 0\nWIRE 0 32 16 32\n" + _R1
     assert _kinds(before, _HEAD + "WIRE 0 32 16 32\n", ops, results) == []
     assert _kinds(before, _HEAD + "WIRE 0 0 16 0\n", ops, results) == [
-        "unexplained: record lost: 'WIRE 0 32 16 32'"
+        "content lost: WIRE 0 32 16 32"
     ]
 
 
@@ -420,6 +423,7 @@ def hook(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(sheet_edit_record, "_recording", False)
     monkeypatch.setattr(sheet_edit_record, "_race", False)
     monkeypatch.setattr(sheet_edit_record, "_lines_seen", {})
+    monkeypatch.setattr(sheet_edit_record, "_lost_seen", {})
     monkeypatch.setattr(
         sheet_edit_record,
         "_lines_record",
@@ -454,3 +458,37 @@ def test_a_call_on_a_sheet_another_writer_changed_first_is_not_checked(hook: Any
     hook._check_lines("other", before, after, _call(after), {})
     assert hook.take_mismatches() == []
     assert hook._line_counts == {"not checked: another writer changed the sheet first": 1}
+
+
+def test_a_loss_content_lost_does_not_list_fails_the_call(hook: Any):
+    before = (_HEAD + "WIRE 0 0 16 0\n").encode()
+    hook._check_lines("other", before, _HEAD.encode(), _call(before), {})
+    assert hook.take_mismatches() == [
+        "call other lost content its reply does not report: ['WIRE 0 0 16 0']"
+    ]
+
+
+def test_a_listed_loss_that_no_longer_happens_fails_until_its_entry_goes(
+    hook: Any, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(
+        sheet_edit_record,
+        "CONTENT_LOST",
+        {"gone": {"test": "t.py::test_it", "lost": ["WIRE 0 0 16 0"], "should": "kept"}},
+    )
+    before = (_HEAD + "WIRE 0 0 16 0\n").encode()
+    hook._check_lines("gone", before, before, _call(before), {})
+    assert hook.take_mismatches() == [
+        "call gone no longer loses exactly the lines CONTENT_LOST lists "
+        "(['WIRE 0 0 16 0']), but []: correct or remove its entry (tests/sheet_edit_lines.py)"
+    ]
+
+
+def test_every_listed_loss_names_its_test_its_lines_and_what_should_happen():
+    for entry in CONTENT_LOST.values():
+        assert set(entry) == {"test", "lost", "should"}
+        assert entry["lost"] and entry["should"] and entry["test"].startswith("tests/")
+    record = json.loads(sheet_edit_record.RECORD.read_text(encoding="utf-8"))
+    assert {key: record[key]["tests"] for key in CONTENT_LOST} == {
+        key: [entry["test"]] for key, entry in CONTENT_LOST.items()
+    }

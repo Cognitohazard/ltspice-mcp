@@ -1033,7 +1033,13 @@ its records, and a call may show fewer kinds than its entry but no other. A run
 of the whole suite fails on an entry that holds a kind its call no longer
 shows, judged as a stale record entry is; a kind no entry and no recorded sheet
 holds fails `tests/test_sheet_edit_lines.py` until it leaves `KINDS`; and a
-change no kind names fails the call's test and is never pinned. The same
+change no kind names fails the call's test and is never pinned. A line of a
+record the reply does not report that the commit loses is content lost, which
+no kind may cover: `CONTENT_LOST` in `tests/sheet_edit_lines.py` lists each call
+of the suite that loses content today, with its test, the lines lost and what
+should happen, and may only shrink. A loss it does not list fails the call's
+test, and an entry whose call no longer loses exactly its lines fails until it
+is removed; the run's summary lists these calls under their own heading. The same
 `LTSPICE_MCP_RECORD_SHEET_EDITS=1` recording rewrites the file, keeping
 another platform's entries and leaving out a change no kind names. `tests/test_sheet_edit_lines.py` also writes each recorded sheet under
 `tests/fixtures/ltspice_recorded/` back through `edit_schematic` with the

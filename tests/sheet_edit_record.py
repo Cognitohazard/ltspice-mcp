@@ -67,8 +67,9 @@ not its bytes, so two ways of writing the same records compare equal.
   (``tests/sheet_edit_lines.py``). A call that shows a kind its entry does not
   hold fails its test; an entry holding a kind its call no longer shows is
   stale, as a record entry is. A blank build, a new sheet and a call of a test
-  marked ``edit_reply_race`` are not checked. The summary counts the calls
-  that show each kind.
+  marked ``edit_reply_race`` are not checked. A commit that loses content is
+  held to ``CONTENT_LOST`` instead, which no recording writes. The summary
+  counts the calls that show each kind and lists those that lose content.
 
 Record again with ``LTSPICE_MCP_RECORD_SHEET_EDITS=1`` over the whole suite,
 on a machine without an LTspice library, so the keys are the ones CI makes;
@@ -104,7 +105,7 @@ from ltspice_mcp.tools._base import as_sent, safe_path
 from tests._proposal_record import write_record
 from tests._schematic_fixtures import TESTS
 from tests.ltspice_recorder import path_pattern
-from tests.sheet_edit_lines import KINDS, kinds_of_change
+from tests.sheet_edit_lines import CONTENT_LOST, KINDS, kinds_of_change, lost_lines
 
 RECORD = TESTS / "fixtures" / "sheet_edit_record.json"
 RECORD_ENV = "LTSPICE_MCP_RECORD_SHEET_EDITS"
@@ -179,6 +180,8 @@ _lines_seen: dict[str, dict[str, set[str]]] = {}
 #: The entries of ``LINES`` that hold a kind no call of theirs showed any more,
 #: or that no call matched, found when the run finished.
 _lines_stale: list[str] = []
+#: The keys of the calls that lost content, with the tests that made them.
+_lost_seen: dict[str, set[str]] = {}
 
 
 def _digest(data: bytes | str) -> str:
@@ -365,6 +368,13 @@ def key_of(
     )
 
 
+def _lines_file() -> Path:
+    """``LINES``, beside the record wherever a suite keeps it: a suite that
+    points ``RECORD`` elsewhere (as ``tests/test_sheet_edit_record.py``'s inner
+    suites do) keeps its pinned kinds there too."""
+    return RECORD.with_name(LINES.name)
+
+
 def _check_lines(key: str, before: bytes | None, after: bytes, args: Any, data: Any) -> None:
     """Hold a committed call's sheet to changing only the lines of the records its
     reply reports, beyond the kinds ``LINES`` pins for its key.
@@ -387,9 +397,21 @@ def _check_lines(key: str, before: bytes | None, after: bytes, args: Any, data: 
         # LTspice wrote the sheet from its window, not the editor.
         _line_counts["not checked: saved from an LTspice window"] += 1
         return
-    kinds = kinds_of_change(before, after, args.ops, data.get("results", ()))
+    found = kinds_of_change(before, after, args.ops, data.get("results", ()))
     _line_counts["checked"] += 1
+    lost = lost_lines(found)
+    kinds = [kind for kind in found if kind not in {f"content lost: {line}" for line in lost}]
     _lines_seen.setdefault(key, {}).setdefault(json.dumps(kinds), set()).add(_test)
+    if lost:
+        _lost_seen.setdefault(key, set()).add(_test)
+    listed = sorted(CONTENT_LOST.get(key, {}).get("lost", ()))
+    if lost != listed and not _recording:
+        _mismatches.append(
+            f"call {key} lost content its reply does not report: {lost}"
+            if not listed
+            else f"call {key} no longer loses exactly the lines CONTENT_LOST lists "
+            f"({listed}), but {lost}: correct or remove its entry (tests/sheet_edit_lines.py)"
+        )
     if _recording:
         return
     pinned = set(_lines_record.get(key, {}).get("kinds", ()))
@@ -519,8 +541,8 @@ def pytest_configure(config: pytest.Config) -> None:
     schematic_edit._evaluate_edit_schematic = _recorded_evaluate  # pyright: ignore[reportPrivateUsage]
     if RECORD.is_file():
         _record = json.loads(RECORD.read_text(encoding="utf-8"))
-    if LINES.is_file():
-        _lines_record.update(json.loads(LINES.read_text(encoding="utf-8")))
+    if _lines_file().is_file():
+        _lines_record.update(json.loads(_lines_file().read_text(encoding="utf-8")))
 
 
 def _merge(seen: dict[str, Any]) -> None:
@@ -537,6 +559,8 @@ def _merge(seen: dict[str, Any]) -> None:
     _unrecorded_here.update(seen["unrecorded_here"])
     _counts.update(seen["counts"])
     _line_counts.update(seen["line_counts"])
+    for key, tests in seen["lost"].items():
+        _lost_seen.setdefault(key, set()).update(tests)
     for key, shown in seen["lines"].items():
         for kinds, tests in shown.items():
             _lines_seen.setdefault(key, {}).setdefault(kinds, set()).update(tests)
@@ -687,6 +711,12 @@ def _find_lines_stale(whole: bool) -> list[str]:
     matched. Judged as the record's entries are (``_find_stale``): where a test
     that made the call passed, or, in a run of the whole suite, where none ran."""
     stale = []
+    for key, entry in sorted(CONTENT_LOST.items()):
+        if key not in _record:
+            continue  # a suite whose record does not hold the call does not make it
+        ran = [_status(entry["test"])]
+        if key not in _lost_seen and ("passed" in ran or (whole and ran == [None])):
+            stale.append(f"{key}: CONTENT_LOST lists a loss no call makes any more")
     for key, entry in sorted(_lines_record.items()):
         if _record.get(key, {}).get("platform", _PLATFORM) != _PLATFORM:
             continue
@@ -746,13 +776,14 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
             "counts": dict(_counts),
             "line_counts": dict(_line_counts),
             "lines": {k: {a: sorted(t) for a, t in v.items()} for k, v in _lines_seen.items()},
+            "lost": {k: sorted(t) for k, t in _lost_seen.items()},
         }
         return
     _not_whole[:] = _why_not_whole(session)
     if _recording:
         if _answers and not _foreign and not _not_whole:
             write_record(RECORD, _new_record())
-            write_record(LINES, _new_lines_record())
+            write_record(_lines_file(), _new_lines_record())
         return
     _stale[:] = _find_stale(whole=not _not_whole)
     _lines_stale[:] = _find_lines_stale(whole=not _not_whole)
@@ -819,6 +850,14 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
     by_kind = Counter(
         kind for shown in _lines_seen.values() for kinds in shown for kind in json.loads(kinds)
     )
+    if _lost_seen:
+        write(
+            f"edit_schematic calls whose commit lost content (CONTENT_LOST, "
+            f"tests/sheet_edit_lines.py): {len(_lost_seen)}",
+            red=any(key not in CONTENT_LOST for key in _lost_seen),
+        )
+        for key, tests in sorted(_lost_seen.items()):
+            write(f"  {key}: {', '.join(sorted(tests))}")
     if _line_counts:
         write(
             "committed edit_schematic calls checked by their lines: "
