@@ -18,8 +18,10 @@ from typing import Any
 import jsonschema
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import response_budget
 from ltspice_mcp.lib.continuation import PAGE_CALL
+from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
 from ltspice_mcp.tools import receipts as receipts_mod
@@ -38,6 +40,7 @@ from ltspice_mcp.tools.jobs import (
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
+    dispatched,
     job_done,
     make_experiment_job,
     read_page_entry,
@@ -665,6 +668,151 @@ class TestWaveformSamplesFitTheBudget:
             ]
             assert rests and all("analyze_results(..., budget=" in rest for rest in rests)
             assert not any(rest in warning for rest in rests)
+
+
+def _named_budget(data: dict[str, Any]) -> int:
+    """The budget the cut entry of every thinned series names as sending every
+    point: one number for the reply."""
+    named = {
+        int(match.group(1))
+        for pointer, entry in data["cut"].items()
+        if pointer.endswith(("/value/x", "/value/series"))
+        and (match := re.search(r"analyze_results\(\.\.\., budget=(\d+)\)", entry["rest"]))
+    }
+    assert len(named) == 1, data["cut"]
+    return named.pop()
+
+
+def _thinned_series(data: dict[str, Any]) -> list[str]:
+    return [
+        pointer
+        for pointer in data.get("cut", {})
+        if pointer.endswith(("/value/x", "/value/series"))
+    ]
+
+
+_FIVE_TRACE_REQUEST: dict[str, Any] = {
+    "recipes": [{"key": "w", "metric": "waveform", "signals": _FIVE_TRACES}]
+}
+
+
+@pytest.mark.asyncio
+class TestTheNamedBudgetSendsEveryPoint:
+    """The budget a thinned series names is the one at which the reply is
+    whole, through the tool door, in every state of a session: the
+    read-the-guide reminder the door closes a session's first reply with is
+    counted, so the named call sent as the first call of a session (a
+    restarted server) is whole too."""
+
+    async def test_sent_in_a_session_that_has_not_read_the_guide(
+        self, config: ServerConfig, work_dir: Path
+    ):
+        raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+        request = {**_FIVE_TRACE_REQUEST, "sources": [{"path": str(raw)}]}
+        config.default_budget = 2000
+        first = SessionState.create(config, available={})
+        thinned = await dispatched(first, "analyze_results", **request)
+        assert _thinned_series(thinned), "the premise: the default thins the series"
+        assert GUIDE_REMINDER in thinned["hint"], "the premise: the first reply holds it"
+        budget = _named_budget(thinned)
+
+        # The same session, whose reminder is spent, and a new one that has
+        # not read the guide, whose first reply carries it.
+        for state in (first, SessionState.create(config, available={})):
+            again = await dispatched(state, "analyze_results", **request, budget=budget)
+            assert _thinned_series(again) == [], again.get("cut")
+            (value,) = _inline_values(again["results"]["w"])
+            assert value["points_returned"] == value["points_total"] == len(value["x"])
+        # The Python API driving its own pages takes the same budget. It
+        # closes no reply with the reminder, so this leg guards that door
+        # against a budget it does not apply as named.
+        api = SyncApi(SessionState.create(config, available={}))
+        page = await asyncio.to_thread(
+            api.analyze_results, raw_page=True, budget=budget, **request
+        )
+        assert _thinned_series(page) == [], page.get("cut")
+
+    async def test_in_a_session_that_has_read_the_guide_it_is_not_far_above_the_need(
+        self, config: ServerConfig, work_dir: Path
+    ):
+        """The named budget counts the reminder this session no longer gets,
+        so it is above what this session needs by at most the reminder's
+        tokens as a ``hint`` of its own: one budget below that thins. Fails on
+        a margin that counts more than the reminder."""
+        raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+        request = {**_FIVE_TRACE_REQUEST, "sources": [{"path": str(raw)}]}
+        config.default_budget = 2000
+        state = SessionState.create(config, available={})
+        await dispatched(state, "inspect", queries=[{"kind": "guide"}])
+        thinned = await dispatched(state, "analyze_results", **request)
+        budget = _named_budget(thinned)
+        whole = await dispatched(state, "analyze_results", **request, budget=budget)
+        assert _thinned_series(whole) == []
+        # The reply holds no hint, so the reminder would be one: the
+        # characters of ',"hint":"<reminder>"', in tokens of four characters
+        # rounded up.
+        assert "hint" not in whole
+        margin = -(-len(',"hint":' + json.dumps(GUIDE_REMINDER)) // 4)
+        below = await dispatched(state, "analyze_results", **request, budget=budget - margin - 1)
+        assert _thinned_series(below), "the named budget is further above the need"
+
+    async def test_a_page_names_the_budget_of_the_whole_answer(
+        self, state_with_sim: SessionState, grid_deck: Path
+    ):
+        """A page of a cut reply, read with the page call, names for its
+        thinned series the budget at which the first call sends the whole
+        answer. Guards against measuring the page in place of the answer as
+        analyze_results sends it."""
+        receipt = await _grid_receipt(
+            state_with_sim,
+            grid_deck,
+            8,
+            10**6,
+            recipes=[{"key": "m", "metric": "signal_stats", "signal": "V(out)"}],
+        )
+        request = {
+            "sources": [{"job_id": receipt["job_id"], "runs": "all"}],
+            "recipes": [{"key": "w", "metric": "waveform", "signals": ["V(in)", "V(out)"]}],
+        }
+        first = await dispatched(state_with_sim, "analyze_results", **request, budget=2000)
+        page = await read_page_entry(
+            state_with_sim, first["cut"]["/results/w/values"]["next"], budget=2000
+        )
+        assert _thinned_series(page), "the premise: the page thins its series"
+        whole = await dispatched(
+            state_with_sim, "analyze_results", **request, budget=_named_budget(page)
+        )
+        assert _thinned_series(whole) == [] and "cut" not in whole, whole.get("cut")
+
+    async def test_the_call_a_receipt_names_is_not_enough_and_its_reply_names_one_that_is(
+        self, state_with_sim: SessionState, grid_deck: Path
+    ):
+        """The analysis attached to a receipt is not the reply a later
+        analyze_results call gives (its source is the experiment, not the
+        job), so the budget it names is short of the later reply's need: the
+        named call thins again. The budget that reply names sends every
+        point, so a caller following the names arrives in two calls."""
+        request = {"recipes": [{"key": "w", "metric": "waveform", "signals": ["V(in)", "V(out)"]}]}
+        receipt = await _grid_receipt(state_with_sim, grid_deck, 4, None, **request)
+        attached = receipt["analysis"]["result"]
+        assert _thinned_series(attached), "the premise: the receipt thins its series"
+        sources = [{"job_id": receipt["job_id"], "runs": "all"}]
+        first = await dispatched(
+            state_with_sim,
+            "analyze_results",
+            sources=sources,
+            **request,
+            budget=_named_budget(attached),
+        )
+        assert _thinned_series(first), "the receipt's named budget now sends every point"
+        second = await dispatched(
+            state_with_sim,
+            "analyze_results",
+            sources=sources,
+            **request,
+            budget=_named_budget(first),
+        )
+        assert _thinned_series(second) == [] and "cut" not in second, second.get("cut")
 
 
 @pytest.mark.asyncio

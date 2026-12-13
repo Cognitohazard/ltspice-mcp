@@ -1,0 +1,8 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "circuit-index",
+  "job_id": "exp_divider_1797131208_81e9ec85",
+  "circuit": "/tmp/store-of-0.8/divider.cir",
+  "created_at": "2026-12-12T22:06:48.794514-05:00"
+}

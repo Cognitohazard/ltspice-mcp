@@ -1,0 +1,245 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "recovery-journal",
+  "root_request_id": "old-interrupted",
+  "root_job_id": "exp_slow_1797131209_e4b42cc9",
+  "head_job_id": "exp_slow_1797131209_e4b42cc9",
+  "root": {
+    "request_id": "old-interrupted",
+    "fingerprint": "1a25a5cfd9335b63e2e8cceced0507e46692f37a1a6498153859256e1f9a5acd",
+    "parent_job_id": null,
+    "job_id": "exp_slow_1797131209_e4b42cc9",
+    "attempt_index": 0,
+    "phase": "prepared",
+    "candidate": {
+      "schema": "ltspice-mcp/store",
+      "store_version": 4,
+      "kind": "experiment",
+      "job_id": "exp_slow_1797131209_e4b42cc9",
+      "request_id": "old-interrupted",
+      "fingerprint": "1a25a5cfd9335b63e2e8cceced0507e46692f37a1a6498153859256e1f9a5acd",
+      "canonicalizer_version": 6,
+      "control_token": "Hpq5YIAF_9pLaa2pR7a9oT9Y1qChjT6uw_2tMtCDOQw",
+      "pid": 1315,
+      "owner_start": {
+        "pid": 1315,
+        "start_marker": "linux:8c805413-deb6-405d-be47-2d7d0a7949da:27672"
+      },
+      "simulator": "NGspiceSimulator",
+      "status": "queued",
+      "started_at": "2026-12-12T22:06:49.983891-05:00",
+      "completed_at": null,
+      "error": null,
+      "output_folder": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9",
+      "simulator_executable": {
+        "path": "/usr/bin/ngspice",
+        "sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+        "bytes": 8300800,
+        "modified": "2024-03-31T15:15:14-05:00"
+      },
+      "completeness": {
+        "declared": 1,
+        "expanded": 1,
+        "submitted": 0,
+        "produced": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "reused": 0
+      },
+      "cases": [
+        {
+          "case_id": "slow-case-0000",
+          "run_index": 0,
+          "circuit": "slow",
+          "circuit_path": "/tmp/store-of-0.8/slow.cir",
+          "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+          "deck_sha256": "1cd701976960474b940137ce0b0002ccddce33c96dfd4302ed073d4c30dc395d",
+          "assignments": {},
+          "status": "queued",
+          "raw_file": null,
+          "log_file": null,
+          "other_raws": [],
+          "error": null,
+          "failure_code": null,
+          "failure_evidence": null,
+          "observations": [],
+          "submitted_at": null,
+          "completed_at": null,
+          "run_token": "exp_slow_1797131209_e4b42cc9_case_0",
+          "step_index": null,
+          "step_values": {},
+          "native_statistics": null,
+          "simulator_version": null,
+          "recovery": {
+            "inputs": {
+              "lineage_root": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9",
+              "electrical": {
+                "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                "sha256": "1cd701976960474b940137ce0b0002ccddce33c96dfd4302ed073d4c30dc395d",
+                "original_capture": ""
+              },
+              "files": [
+                {
+                  "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                  "sha256": "1cd701976960474b940137ce0b0002ccddce33c96dfd4302ed073d4c30dc395d",
+                  "original_capture": ""
+                }
+              ],
+              "source_lineage": [
+                {
+                  "case_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                    "line": 2,
+                    "section": null,
+                    "definition": null
+                  },
+                  "staged_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+                    "line": 2,
+                    "section": null,
+                    "definition": null
+                  }
+                },
+                {
+                  "case_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                    "line": 3,
+                    "section": null,
+                    "definition": null
+                  },
+                  "staged_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+                    "line": 3,
+                    "section": null,
+                    "definition": null
+                  }
+                },
+                {
+                  "case_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                    "line": 4,
+                    "section": null,
+                    "definition": null
+                  },
+                  "staged_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+                    "line": 4,
+                    "section": null,
+                    "definition": null
+                  }
+                },
+                {
+                  "case_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/case-0000.cir",
+                    "line": 5,
+                    "section": null,
+                    "definition": null
+                  },
+                  "staged_source": {
+                    "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+                    "line": 5,
+                    "section": null,
+                    "definition": null
+                  }
+                }
+              ]
+            },
+            "attempt": {
+              "execution_job_id": "exp_slow_1797131209_e4b42cc9",
+              "attempt_index": 0,
+              "run_token": "exp_slow_1797131209_e4b42cc9_case_0",
+              "reused": false,
+              "launch": null,
+              "outputs": null,
+              "seeded_driver": null
+            }
+          }
+        }
+      ],
+      "sources": [
+        {
+          "circuit": "slow",
+          "path": "/tmp/store-of-0.8/slow.cir",
+          "sha256": "1cd701976960474b940137ce0b0002ccddce33c96dfd4302ed073d4c30dc395d",
+          "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+          "manifest": [
+            {
+              "path": "/tmp/store-of-0.8/slow.cir",
+              "sha256": "1cd701976960474b940137ce0b0002ccddce33c96dfd4302ed073d4c30dc395d",
+              "staged": true,
+              "live": false,
+              "staged_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/staged/slow/root-0/slow.cir",
+              "reason": null,
+              "section": null
+            }
+          ],
+          "linter_version": "12",
+          "simulator": "NGspiceSimulator",
+          "dialect": "ngspice",
+          "lint_findings": []
+        }
+      ],
+      "failures": [],
+      "observations": [],
+      "artifacts": [],
+      "analysis": {
+        "status": "not_requested",
+        "request": null,
+        "result": null,
+        "error": null,
+        "started_at": null,
+        "completed_at": null,
+        "observations": []
+      },
+      "recovery": {
+        "root_job_id": "exp_slow_1797131209_e4b42cc9",
+        "root_request_id": "old-interrupted",
+        "parent_job_id": null,
+        "attempt_index": 0,
+        "owner": {
+          "pid": 1315,
+          "start_marker": "linux:8c805413-deb6-405d-be47-2d7d0a7949da:27672"
+        },
+        "execution": {
+          "run_timeout_s": null,
+          "timeout_source": "unbounded",
+          "max_parallel": 4,
+          "job_deadline_s": null,
+          "kill_grace_s": 10.0,
+          "simulator_argv": [
+            "/usr/bin/ngspice"
+          ],
+          "executable": {
+            "path": "/usr/bin/ngspice",
+            "sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+            "bytes": 8300800,
+            "modified": "2024-03-31T15:15:14-05:00"
+          },
+          "ngbehavior": "kiltpsa",
+          "platform": "linux",
+          "startup": {
+            "version": "ngspice-inert-spinit-v1",
+            "user_init_disabled": true,
+            "spinit": {
+              "path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/startup/spinit",
+              "sha256": "7faed970cd3c5adfa0da8e9a1908ef3b4a4f69b1481d740a544ab46bed3b08b8",
+              "original_capture": ""
+            },
+            "environment": [
+              [
+                "SPICE_SCRIPTS",
+                "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_slow_1797131209_e4b42cc9/startup"
+              ]
+            ],
+            "ini_template": null
+          },
+          "native_policy": null,
+          "simulator_seed": null
+        }
+      }
+    }
+  },
+  "resumes": {}
+}

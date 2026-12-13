@@ -65,6 +65,7 @@ from ltspice_mcp.lib.cursor_codec import decode_cursor as _decode_body
 from ltspice_mcp.lib.cursor_codec import encode_cursor as _encode_body
 from ltspice_mcp.lib.file_stamp import ABSENT, content_stamp
 from ltspice_mcp.lib.observability import emit_store_event
+from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.reply_cuts import ITEMS, ITEMS_FIRST, schema_lists
 from ltspice_mcp.lib.response_budget import append_hint, estimate_tokens
 from ltspice_mcp.lib.store import KIND_STORED_ANSWER, Store, accept, atomic_write_json, envelope
@@ -352,6 +353,13 @@ def closing_note(note: Callable[[], str | None]) -> Iterator[None]:
         _closing.reset(token)
 
 
+#: Every sentence a door closes a reply with (:func:`closing_note`): the
+#: server's read-the-guide reminder, on the first reply of a server that no
+#: guide read has reached. :func:`with_closing_note` refuses any other, so
+#: :func:`size_sent_whole` counts the longest a reply can carry.
+CLOSING_NOTES: Final = (POINTERS["guide_reminder"].text(),)
+
+
 def with_closing_note(reply: dict[str, Any]) -> dict[str, Any]:
     """``reply`` with the pending closing note at the end of its ``hint``, as
     a copy; ``reply`` itself when no note is pending."""
@@ -359,9 +367,30 @@ def with_closing_note(reply: dict[str, Any]) -> dict[str, Any]:
     said = note() if note is not None else None
     if not said:
         return reply
+    assert said in CLOSING_NOTES, f"a closing note not in CLOSING_NOTES: {said!r}"
     noted = dict(reply)
     append_hint(noted, said)
     return noted
+
+
+def size_sent_whole(reply: Mapping[str, Any]) -> int:
+    """The least target at which :func:`present` sends ``reply``, a complete
+    answer as ``reply_payload`` makes it, whole in any session: its size as
+    :func:`present` measures it, closed with the longest of
+    :data:`CLOSING_NOTES`.
+
+    A call named as enough to send every entry of a cut reply is sent later,
+    as the first call of a session or not, so whether the door closes it
+    with a note is not known when the reply names it. Counting the longest
+    note makes the named target enough in either case; a reply that goes out
+    with no note fits it with that note's size to spare, some 60 tokens.
+    """
+    sizes = []
+    for note in CLOSING_NOTES:
+        noted = dict(reply)
+        append_hint(noted, note)
+        sizes.append(_size(noted))
+    return max(sizes, default=_size(reply))
 
 
 # ---------------------------------------------------------------------------

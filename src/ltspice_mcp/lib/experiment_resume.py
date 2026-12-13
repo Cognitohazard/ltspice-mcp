@@ -18,6 +18,7 @@ from ltspice_mcp.lib.controlled_ngspice import (
     verify_execution_policy,
     verify_seeded_driver,
 )
+from ltspice_mcp.lib.encoding import is_reading_observation
 from ltspice_mcp.lib.experiment_inputs import (
     capture_case_inputs,
     prepare_case_startup,
@@ -587,7 +588,10 @@ def _make_child(
     )
     child.status, child.started_at, child.completed_at = "queued", now(), None
     child.error, child.restart_reconciled = None, False
-    child.observations, child.artifacts = [], []
+    # The reading of the circuit files is the parent's: the child runs the
+    # decks the parent staged, so its names were read the same way.
+    child.observations = [note for note in parent.observations if is_reading_observation(note)]
+    child.artifacts = []
     child.analysis = AnalysisStage(
         status="pending" if parent.analysis.request is not None else "not_requested",
         request=parent.analysis.request,

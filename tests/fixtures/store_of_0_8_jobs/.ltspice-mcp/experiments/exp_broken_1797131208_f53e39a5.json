@@ -1,0 +1,122 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "experiment",
+  "job_id": "exp_broken_1797131208_f53e39a5",
+  "request_id": "old-failed",
+  "fingerprint": "8c75abe1ef2c6d25c0cc7acc23a0810d4b4eea079a690d522bfec30e6f975f13",
+  "canonicalizer_version": 6,
+  "control_token": "Gbb8XtSjG8Jqs-owkG6RbJqMc8vYKaxe3tfFxCmqq94",
+  "pid": 1289,
+  "owner_start": {
+    "pid": 1289,
+    "start_marker": "linux:8c805413-deb6-405d-be47-2d7d0a7949da:27521"
+  },
+  "simulator": "NGspiceSimulator",
+  "status": "completed_with_failures",
+  "started_at": "2026-12-12T22:06:48.733199-05:00",
+  "completed_at": "2026-12-12T22:06:48.735472-05:00",
+  "error": null,
+  "output_folder": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_broken_1797131208_f53e39a5",
+  "simulator_executable": {
+    "path": "/usr/bin/ngspice",
+    "sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+    "bytes": 8300800,
+    "modified": "2024-03-31T15:15:14-05:00"
+  },
+  "completeness": {
+    "declared": 1,
+    "expanded": 1,
+    "submitted": 0,
+    "produced": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 1,
+    "reused": 0
+  },
+  "cases": [
+    {
+      "case_id": "broken-case-0000",
+      "run_index": 0,
+      "circuit": "broken",
+      "circuit_path": "/tmp/store-of-0.8/broken.cir",
+      "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_broken_1797131208_f53e39a5/staged/broken/root-0/broken.cir",
+      "deck_sha256": "",
+      "assignments": {},
+      "status": "skipped",
+      "raw_file": null,
+      "log_file": null,
+      "other_raws": [],
+      "error": "1 blocking lint finding(s) prevented simulator submission",
+      "failure_code": "lint_blocked",
+      "failure_evidence": null,
+      "observations": [],
+      "submitted_at": null,
+      "completed_at": null,
+      "run_token": "exp_broken_1797131208_f53e39a5_case_0",
+      "step_index": null,
+      "step_values": {},
+      "native_statistics": null,
+      "simulator_version": null,
+      "recovery": null
+    }
+  ],
+  "sources": [
+    {
+      "circuit": "broken",
+      "path": "/tmp/store-of-0.8/broken.cir",
+      "sha256": "876680cbdc765b59ddb5f347fd7a5fe841338eb2aba63a82e8a58d4dc1ba5d10",
+      "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_broken_1797131208_f53e39a5/staged/broken/root-0/broken.cir",
+      "manifest": [
+        {
+          "path": "/tmp/store-of-0.8/broken.cir",
+          "sha256": "876680cbdc765b59ddb5f347fd7a5fe841338eb2aba63a82e8a58d4dc1ba5d10",
+          "staged": true,
+          "live": false,
+          "staged_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_broken_1797131208_f53e39a5/staged/broken/root-0/broken.cir",
+          "reason": null,
+          "section": null
+        }
+      ],
+      "linter_version": "12",
+      "simulator": "NGspiceSimulator",
+      "dialect": "ngspice",
+      "lint_findings": [
+        {
+          "rule_id": "model-missing",
+          "severity": "error",
+          "ok": false,
+          "evidence": {
+            "model": "nomodel",
+            "directive": "D1 in 0 nomodel",
+            "declared_models": []
+          },
+          "at": {
+            "file": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_broken_1797131208_f53e39a5/staged/broken/root-0/broken.cir",
+            "line": 3
+          },
+          "subject": "D1"
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "case_id": "broken-case-0000",
+      "code": "lint_blocked",
+      "message": "1 blocking lint finding(s) prevented simulator submission"
+    }
+  ],
+  "observations": [],
+  "artifacts": [],
+  "analysis": {
+    "status": "not_requested",
+    "request": null,
+    "result": null,
+    "error": null,
+    "started_at": null,
+    "completed_at": null,
+    "observations": []
+  },
+  "recovery": null
+}

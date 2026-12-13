@@ -198,7 +198,12 @@ phase margin above −180°; for `transient_response`, the minimum or maximum, t
 settling band, the event and settling times and the levels before and after.
 The legend becomes a table of those values, one row per point. The reply's
 `marks` holds each recipe's row at each point drawn, in the `analyze_results`
-value shape, and `marks_not_drawn` names each element a recipe returned no
+value shape. What that tool says once beside a recipe's rows, the reply says
+once in its `observations`, by the same rule: each warning
+(`mark_recipe_warning`, with how many points gave it) and each observation
+that limits or qualifies the value (`fra_margin_differs` and the like, its
+evidence naming the mark and its rows), which each such row names in
+`observation_codes`. `marks_not_drawn` names each element a recipe returned no
 value for, with the recipe's reason (`always_below_unity`,
 `not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
 value lies outside the x range drawn (`outside_window`); a legend cell with no
@@ -440,8 +445,13 @@ written in another code page is spelled otherwise. Every reply of `inspect`,
 states the reading once in `observations`, in the words of
 `encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
 (kind `provenance`) where observations are objects, as a string where they are
-strings. A refusal of a name the caller gives that holds a character outside
-ASCII and matches nothing in such a file, or in a results header read the
+strings. The reading of a job's circuit files is the job's: it is recorded
+on the job when it is submitted (`encoding.job_reading_observations`), and a
+resumed attempt keeps its parent's, so every delivery of the job (receipt,
+status, wait, replay, resume) states it as a note of the job, shortened as
+the job's other notes are, without reading the files again. A job recorded
+before this states nothing of it. A refusal of a name the caller gives that
+holds a character outside ASCII and matches nothing in such a file, or in a results header read the
 same way, keeps its own text (its route, any "Did you mean" and the names as
 read) and adds that the name may be spelled otherwise here
 (`encoding.unmatched_name_note`). An ASCII name reads the same in every code
@@ -621,7 +631,10 @@ The Python API's automatic mode returns every row.
   thinned series is not paged and has no cursor: its `cut` entry, at the
   pointer of its axis, gives the points the answer holds (`total`) and those
   sent (`returned`), and its `rest` names the call that sends every point
-  and that format `csv` writes every sample to a file. The stored answer
+  and that format `csv` writes every sample to a file. The budget it names
+  counts the read-the-guide reminder a session's first reply carries
+  (`presenter.size_sent_whole`), so it is enough whichever reply of a session
+  the call is. The stored answer
   holds the series as computed, and a page thins its own.
 - Several answers can share one reply and one target
   (`presenter.present_many`): a receipt and the analysis attached to it, or
