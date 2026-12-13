@@ -276,9 +276,9 @@ _SHAPES: dict[str, _Shape] = {}
 def output_schema(tool: str) -> dict[str, Any]:
     """The output schema ``tool`` declares, as it registered: what
     ``sent_result`` answers by and what ``reference`` lists as the result."""
-    from ltspice_mcp.tools import get_tools
+    from ltspice_mcp.tools import registry
 
-    schema = get_tools()[1][tool].definition.output_schema
+    schema = registry.output_schema_of(tool)
     if schema is None:
         raise LookupError(f"{tool!r} declares no output schema")
     return schema

@@ -848,7 +848,7 @@ class ApiMethodsMixin(ABC):
         if self._waits_end_at is None:
             return requested_s, False
         left = max(0.0, self._waits_end_at - time.monotonic())
-        return (left, True) if left <= requested_s else (requested_s, False)
+        return (left, True) if left < requested_s else (requested_s, False)
 
     def _bounded_dwell(self, request: _ModelT) -> tuple[_ModelT, float | None]:
         """``request`` with a ``jobs`` wait's or a resume's ``wait_s`` cut to

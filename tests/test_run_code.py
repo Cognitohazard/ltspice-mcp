@@ -1584,7 +1584,7 @@ class TestRefusalInASnippet:
         reply = await run(state, "api.load_raw('missing_file.raw')")
         assert reply["status"] == "error", reply
         tail = reply["error"]["traceback_tail"]
-        assert reply["error"]["code"], reply
+        assert reply["error"]["code"] == "result_file_not_found", reply
         assert tail.count("Traceback (most recent call last):") == 1, tail
         assert "direct cause" not in tail
         assert "ResultFileNotFoundError" not in tail

@@ -296,8 +296,9 @@ successive `jobs(wait)` calls:
   `ApiValidationError` naming `wait_s`. When `wait_s` runs out it returns the
   current `jobs(wait)` snapshot with `timed_out: true` and leaves the job
   running.
-- Inside a `run_code` snippet every wait ends just before the snippet's
-  `timeout_s`, decided in one place (`ApiMethodsMixin._dwell`), which
+- Inside a `run_code` snippet every wait on a job ends just before the
+  snippet's `timeout_s` (a detached submission's wait for its owner's receipt
+  is not one of them), decided in one place (`ApiMethodsMixin._dwell`), which
   `jobs(action="wait")`, its raw page, `api.wait` and a resume's `wait_s` all
   ask. A request above its action's cap is held to it by the tool, which says
   so, as on a tool call; the time left then bounds what remains. A wait the

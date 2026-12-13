@@ -222,6 +222,15 @@ def _normalized(path: str) -> str:
     return os.path.normcase(os.fspath(canonical(Path(path))))
 
 
+def _within(root: str, normal: str) -> bool:
+    """Whether ``normal``, a path ``_normalized`` spelled, is ``root`` or under it."""
+    try:
+        return os.path.commonpath([root, normal]) == root
+    except ValueError:
+        # Another drive on Windows, or a relative path against an absolute one.
+        return False
+
+
 def _stamp(path: str) -> tuple[int, int] | None:
     """What a file's change is read by; None once it is gone."""
     try:
@@ -284,10 +293,12 @@ def _place_in(
         # An object's own attribute lookup may raise anything.
         return None
     if isinstance(owner, str) and isinstance(qualname, str):
-        module = watched[owner][0] if owner in watched else sys.modules.get(owner)
-        if module is not None and _resolve(module, qualname) is value:
-            # A module not dropped holds it at its qualname: it is that module's.
-            return (owner, qualname) if owner in watched else None
+        if owner not in watched:
+            # A value that names its own place in a module not dropped is that
+            # module's, wherever a user module holds it too.
+            return None
+        if _resolve(watched[owner][0], qualname) is value:
+            return owner, qualname
     # The value's own module first, then the others.
     for name in sorted(watched, key=lambda name: name != owner):
         for attr, held in vars(watched[name][0]).items():
@@ -361,14 +372,7 @@ class _ModuleWatch:
     def user_file(self, path: str) -> str | None:
         """``path`` normalized, when it is a user module's file; else None."""
         normal = _normalized(path)
-        for root in self._roots:
-            try:
-                if os.path.commonpath([root, normal]) == root:
-                    return None
-            except ValueError:
-                # Another drive on Windows, or a relative path against an absolute one.
-                continue
-        return normal
+        return None if any(_within(root, normal) for root in self._roots) else normal
 
     def install(self) -> None:
         """Stamp each file an import finds before its loader reads it, so a
@@ -633,11 +637,11 @@ def _refusal_traceback(exc: BaseException) -> str:
     its notes, since the reply's hint says the hint. The server error the
     refusal was raised from, its ``__cause__``, is not written."""
     frames = traceback.extract_tb(exc.__traceback__)
-    inside = _PACKAGE_DIR + os.sep
     kept = [
         frame
         for frame in frames
-        if frame.filename.startswith("<") or not _normalized(frame.filename).startswith(inside)
+        if frame.filename.startswith("<")
+        or not _within(_PACKAGE_DIR, _normalized(frame.filename))
     ]
     lines = ["Traceback (most recent call last):\n", *traceback.format_list(kept)]
     if left_out := len(frames) - len(kept):
