@@ -23,7 +23,7 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
-    error_hint,
+    decided_reply,
     state_reading_on,
 )
 from ltspice_mcp.lib import (
@@ -35,6 +35,7 @@ from ltspice_mcp.lib import (
     said_once,
 )
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
+from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
@@ -2321,6 +2322,23 @@ async def notice_circuit(request: BaseModel, state: SessionState) -> None:
     state.background.spawn(state.note_recent_circuit(resolved))
 
 
+def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallToolResult:
+    """``result`` as ``errors.decided_reply`` decides it, the decision the
+    Python API makes too: refused exactly when its reply carries a call-level
+    error code, for a tool of ``errors.ENVELOPED_OPERATIONS``, and a result
+    marked an error with no code is replaced by an ``internal_error``
+    refusal. A per-item failure, a dry run that reports a failing op and a
+    check that did not run carry no call-level code, so they stay answers."""
+    reply, refused = decided_reply(
+        tool, result.structured_content, marked_error=bool(result.is_error)
+    )
+    if reply is not result.structured_content:
+        return types.CallToolResult(content=[], structured_content=reply, is_error=refused)
+    if bool(result.is_error) == refused:
+        return result
+    return result.model_copy(update={"is_error": refused})
+
+
 class ToolRegistry:
     """Registry for tool definitions and handlers."""
 
@@ -2394,6 +2412,7 @@ class ToolRegistry:
                         if opened or unread_opened:
                             state_reading_on(exc, call_statement())
                         raise
+                    result = refused_by_its_code(name, result)
                     if not (opened or unread_opened) or not isinstance(
                         result.structured_content, dict
                     ):
@@ -2683,57 +2702,22 @@ def sandboxed(user_path: str, state: SessionState) -> Path | None:
         return None
 
 
-def path_denied_text(exc: PathSecurityError, state: SessionState) -> str:
-    """A refusal's message followed by the sandbox guidance.
-
-    For a surface with one text that has to say both what was refused and
-    what to do about it; a surface that carries the message in a field of its
-    own puts ``state.sandbox_guidance()`` alone in its ``hint``.
-    """
-    return failure_text(exc, state)
-
-
-def recovery_hint(exc: BaseException, state: SessionState | None) -> str | None:
-    """The recovery step every surface gives a failure of ``exc``'s kind.
-
-    A refused path's is the session's sandbox guidance, which reads the
-    sandbox as it stands (none without a session to read); any other's is its
-    type's entry in ``errors.ERROR_HINTS`` (``errors.error_hint``). None for a
-    failure with no step, or one whose message says its own.
-    """
-    if isinstance(exc, PathSecurityError):
-        return state.sandbox_guidance() if state is not None else None
-    return error_hint(exc)
-
-
-def failure_text(
-    exc: BaseException, state: SessionState | None, message: str | None = None
-) -> str:
-    """A failure as one text: its message (``message``, else the exception's),
-    then its recovery step (:func:`recovery_hint`) when it has one.
-
-    For a surface with one text to carry both: a tool's text channel, a failed
-    resource read, and the ``hint`` of a receipt-shaped refusal (run_experiments,
-    jobs), which says the message again ahead of the step.
-    """
-    said = str(exc) if message is None else message
-    hint = recovery_hint(exc, state)
-    return f"{said}\n\n{hint}" if hint else said
-
-
 def resolve_reference(reference: str, state: SessionState) -> str | Path:
     """A ``CompareSpec.reference`` is literal netlist text when it spans lines,
     else a path. A path the sandbox refuses is refused with the text
-    alternative named, which reaches the same comparison from anywhere."""
+    alternative named, which reaches the same comparison from anywhere; a path
+    that names no file is :class:`~ltspice_mcp.errors.CircuitNotFoundError`,
+    as every argument naming a circuit reports it (``lib.circuit_file``)."""
     if "\n" in reference:
         return reference
     try:
-        return safe_path(reference, state)
+        path = safe_path(reference, state)
     except PathSecurityError as exc:
         raise PathSecurityError(
             f"{exc} A reference may also be the netlist text itself: pass the "
             "deck's lines (with newlines) as compare.reference instead of a path."
         ) from None
+    return existing_circuit(path, reference, state.relative_base(), "`compare.reference`")
 
 
 # ---------------------------------------------------------------------------

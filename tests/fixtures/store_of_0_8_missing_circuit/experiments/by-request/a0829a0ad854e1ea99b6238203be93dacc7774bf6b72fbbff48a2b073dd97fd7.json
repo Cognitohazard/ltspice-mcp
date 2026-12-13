@@ -1,0 +1,10 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "request-index",
+  "request_id": "recorded-missing-circuit",
+  "fingerprint": "e1912aa2caa4ef5c122e59ebdce8a41fbf77fd46a7829b2887a2642fca4b0e6b",
+  "canonicalizer_version": 6,
+  "job_id": "exp_gone_1797110710_0fd2c1d0",
+  "created_at": "2026-12-12T16:25:10.979629-05:00"
+}

@@ -1,7 +1,7 @@
 """Error hierarchy for ltspice-mcp server."""
 
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, ClassVar
 
 from pydantic import ValidationError
@@ -275,15 +275,15 @@ class LTSpiceMCPError(Exception):
         self.python_route: bool = python_route
         #: How the call that failed read an 8-bit circuit file, or a job's
         #: status as last read, when it did (:func:`state_reading_on`); the
-        #: message is followed by it.
+        #: message its caller reads is followed by it (:func:`caller_message`).
         self.reading: str | None = None
 
 
 def state_reading_on(exc: BaseException, statement: str | None) -> None:
     """Make ``exc``, a failure of a call that read a circuit file as 8-bit
-    text or a job's status as last read, say so: an MCP caller reads
-    ``statement`` after the message (:func:`caller_message`), a Python caller
-    in the exception's notes. Once, and not when the message already says it."""
+    text or a job's status as last read, say so: its caller, at the tool call
+    or in the Python API, reads ``statement`` after the message
+    (:func:`caller_message`). Once, and not when the message already says it."""
     if (
         statement is None
         or not isinstance(exc, LTSpiceMCPError)
@@ -292,7 +292,6 @@ def state_reading_on(exc: BaseException, statement: str | None) -> None:
     ):
         return
     exc.reading = statement
-    exc.add_note(statement)
 
 
 class PathSecurityError(LTSpiceMCPError):
@@ -306,6 +305,17 @@ class NetlistError(LTSpiceMCPError):
     """Invalid netlist or component reference."""
 
     code = "netlist_invalid"
+
+
+class CircuitNotFoundError(NetlistError):
+    """A circuit file a call names to read is not there.
+
+    Raised by ``lib/circuit_file.existing_circuit``, the one answer to whether
+    a named circuit file is there, for every argument that names one. The
+    message names the argument to correct, so the netlist family's hint does not follow it."""
+
+    code = "circuit_not_found"
+    takes_family_hint = False
 
 
 class UnreadableCardError(NetlistError, SpiceLexError):
@@ -653,17 +663,137 @@ def python_route_text(served: Collection[str]) -> str:
     )
 
 
-def caller_message(exc: BaseException, served: Collection[str]) -> str:
-    """``exc``'s message as an MCP caller reads it: followed by the 8-bit
-    reading of the call that failed (:func:`state_reading_on`), and by
-    :func:`python_route_text` when it carries an ``api`` snippet."""
+def caller_message(exc: BaseException, served: Collection[str] | None) -> str:
+    """``exc``'s message as its caller reads it: followed by the 8-bit reading
+    of the call that failed (:func:`state_reading_on`), and, at the tool call
+    (``served`` is the session's tool set), by :func:`python_route_text` when
+    it carries an ``api`` snippet. ``served`` None is a caller already in
+    Python, who reads the snippet where it is."""
     message = str(exc)
     reading = getattr(exc, "reading", None)
     if reading:
         message = f"{message} {reading}"
-    if getattr(exc, "python_route", False):
+    if served is not None and getattr(exc, "python_route", False):
         return f"{message} {python_route_text(served)}"
     return message
+
+
+def recovery_hint(exc: BaseException, sandbox_guidance: Callable[[], str] | None) -> str | None:
+    """The recovery step every surface gives a failure of ``exc``'s kind.
+
+    A refused path's is the session's sandbox guidance (``sandbox_guidance``
+    reads the sandbox as it stands; None without a session to read); any
+    other's is its type's entry in :data:`ERROR_HINTS` (:func:`error_hint`).
+    None for a failure with no step, or one whose message says its own.
+    """
+    if isinstance(exc, PathSecurityError):
+        return sandbox_guidance() if sandbox_guidance is not None else None
+    return error_hint(exc)
+
+
+def failure_text(
+    exc: BaseException,
+    sandbox_guidance: Callable[[], str] | None,
+    message: str | None = None,
+) -> str:
+    """A failure as one text: its message (``message``, else the exception's),
+    then its recovery step (:func:`recovery_hint`) when it has one.
+
+    For a surface with one text to carry both, which a failed resource read
+    is: a JSON-RPC error has a message and no field of its own for the step.
+    A reply with a ``hint`` carries the step there alone (:func:`refusal`).
+    """
+    said = str(exc) if message is None else message
+    hint = recovery_hint(exc, sandbox_guidance)
+    return f"{said}\n\n{hint}" if hint else said
+
+
+#: The recovery for an argument error: the tool's own argument table.
+ARGUMENT_HINT = (
+    'Correct the call and send it again; inspect(queries=[{{"kind": "reference", '
+    '"query": "{tool}"}}]) lists every argument {tool} takes.'
+)
+
+
+def argument_hint(tool: str | None) -> str | None:
+    """The recovery step of an argument refusal of ``tool``: its reference
+    lookup, or none for a call that no tool answers (``tool`` None)."""
+    return None if tool is None else ARGUMENT_HINT.format(tool=tool)
+
+
+def invalid_arguments(operation: str, detail: str) -> dict[str, Any]:
+    """The refusal of the arguments of the tool ``operation``, ``detail``
+    saying which and why: ``{error, code, hint}``, the hint the tool's
+    reference lookup."""
+    return {
+        "error": f"Invalid arguments for {operation}: {detail}",
+        "code": "invalid_arguments",
+        "hint": ARGUMENT_HINT.format(tool=operation),
+    }
+
+
+#: The operations that share the response envelope. A reply of one of them is
+#: a refusal exactly when it carries a call-level error code
+#: (``errors.reply_error_code``): ``isError`` at the tool call, a raised
+#: ``ApiCallError`` in the Python API (``api._methods._CataloguedMethod``).
+#: ``run_code`` and ``plot_waveform`` are not in the rule: a snippet's failure
+#: is ``run_code``'s answer, and ``plot_waveform`` raises its refusals.
+ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
+    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
+)
+
+
+def decided_reply(operation: str, reply: Any, *, marked_error: bool) -> tuple[Any, bool]:
+    """The reply a call of ``operation`` answers, and whether it is a refusal.
+
+    The one decision for both entries: the tool call (``tools._base.
+    refused_by_its_code``) and the Python API (``api._methods._unwrap``). For
+    an operation of :data:`ENVELOPED_OPERATIONS`, a reply is a refusal exactly
+    when it carries a call-level error code (:func:`reply_error_code`), and an
+    error flag is never cleared: a reply marked an error that carries no code
+    is a fault of the handler, refused as ``internal_error``. Any other
+    operation's reply and flag are kept as they are.
+    """
+    if operation not in ENVELOPED_OPERATIONS:
+        return reply, marked_error
+    if reply_error_code(reply) is not None:
+        return reply, True
+    if marked_error:
+        fault = RuntimeError("the handler marked its reply an error and gave no error code")
+        return refusal(fault, operation=operation, sandbox_guidance=None, served=None), True
+    return reply, False
+
+
+def refusal(
+    exc: BaseException,
+    *,
+    operation: str,
+    sandbox_guidance: Callable[[], str] | None,
+    served: Collection[str] | None,
+) -> dict[str, Any]:
+    """What a call of ``operation`` that raised ``exc`` answers: ``{error,
+    code, hint?, suggestions?}``.
+
+    The one answer for both entries: the tool call (``server._invoke``,
+    ``served`` the session's tool set) and the Python API (``served`` None, so
+    no sentence says where a Python snippet runs). A server error is said by
+    its message (:func:`caller_message`), its code and its kind's recovery
+    step (:func:`recovery_hint`), which never repeats the message; anything
+    else is a fault of the server, ``internal_error``, named by its type and
+    message. A field with nothing to say is left out.
+    """
+    if not isinstance(exc, LTSpiceMCPError):
+        return {
+            "error": f"Internal error in {operation}: {type(exc).__name__}: {exc}",
+            "code": "internal_error",
+        }
+    reply: dict[str, Any] = {"error": caller_message(exc, served), "code": exc.code}
+    if exc.suggestions:
+        reply["suggestions"] = exc.suggestions
+    hint = recovery_hint(exc, sandbox_guidance)
+    if hint:
+        reply["hint"] = hint
+    return reply
 
 
 def reply_error_code(reply: Mapping[str, Any] | None) -> str | None:

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ltspice_mcp.api._exceptions import ApiCallError, ApiInternalError, ApiValidationError
+from ltspice_mcp.errors import reply_error_code
 from ltspice_mcp.lib import atomic_write_json
 from ltspice_mcp.lib.experiment_runner import REQUEST_GATE_TIMEOUT_S
 from ltspice_mcp.lib.proc_kill import child_start_marker, kill_process_group
@@ -170,15 +171,19 @@ def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=_owner_default))
 
 
-def request_arguments(arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The call's arguments as the owner will receive them.
+def request_arguments(arguments: Mapping[str, Any], operation: str) -> dict[str, Any]:
+    """The call's arguments as the owner will receive them; a value it cannot
+    carry is an argument refusal of ``operation``, hinted with its reference.
 
     Round-tripped through JSON here rather than at spawn time so the caller
     validates exactly the payload the owner will validate — the fingerprint
     behind idempotent replay is computed from it, and a value that only
     survives in this process would fork the two.
     """
-    return _jsonable(dict(arguments))
+    try:
+        return _jsonable(dict(arguments))
+    except ApiValidationError as exc:
+        raise ApiValidationError(str(exc), tool=operation) from None
 
 
 def _log_tail(path: Path) -> str:
@@ -230,7 +235,7 @@ def _failure(
         commit_state="unknown",
         # The owner's failure is no kind the hint table names; the message says
         # where its log is, and for a timeout how to replay the request.
-        hint=detail,
+        hint=None,
     )
     return ApiCallError(detail, payload=payload)
 
@@ -345,7 +350,20 @@ def submit(
         code = error.get("code") if isinstance(error, Mapping) else None
         payload = error.get("payload") if isinstance(error, Mapping) else None
         if isinstance(payload, Mapping):
-            raise ApiCallError(str(message or "The detached operation failed"), payload=payload)
+            if reply_error_code(payload) is not None:
+                raise ApiCallError.from_reply(payload)
+            # A failure after the submission: the payload is the job's
+            # receipt, and the owner says the code, the step and that the job
+            # was recorded.
+            hint = error.get("hint") if isinstance(error, Mapping) else None
+            commit_state = error.get("commit_state") if isinstance(error, Mapping) else None
+            raise ApiCallError(
+                str(message or "The detached operation failed"),
+                payload=payload,
+                code=str(code or "detached_submission_failed"),
+                hint=hint if isinstance(hint, str) else "",
+                commit_state=commit_state if isinstance(commit_state, str) else None,
+            )
         raise _failure(
             request_id,
             str(code or "detached_submission_failed"),

@@ -446,6 +446,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "case_not_found": _own("name a case of the job with case_id"),
     "case_not_produced": _own("name a case that produced results"),
     "circuit_id_derived": _own("pass id on the circuit to choose its id"),
+    "circuit_not_found": _own("pass the path of an existing circuit"),
     "circuits_empty": _own("pass at least one circuit"),
     "coarse_compressed_waveform": _own("run again with waveform compression off"),
     "commit_failed": _own("send the edit again"),
@@ -698,6 +699,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "solve_failure": _ends(_RELAY),
     "source_drift": _own("reload the source, then analyze again"),
     "source_modified_after_staging": _ends(_PROVENANCE),
+    # Stored only (STORED_ONLY_CODES): a job recorded before 0.9.0 replays it.
     "source_not_found": _own("pass the path of an existing circuit"),
     "source_unavailable": _own("make the source file readable, or name another"),
     "source_unavailable_after_staging": _ends(_PROVENANCE),
@@ -850,6 +852,12 @@ _VERIFY_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "directive_syntax": _own("correct the directive the message names"),
     "value_suffix_micro_sign": _own("write the micro suffix as u"),
 }
+
+#: Codes no code of this version writes, which a record it reads may still
+#: carry: a job stored by an earlier version replays its failure as it was
+#: written. Each goes on as the code that replaced it does; ``source_not_found``
+#: is ``circuit_not_found`` as jobs recorded before 0.9.0 wrote it. Only shrinks.
+STORED_ONLY_CODES: Final[tuple[str, ...]] = ("source_not_found",)
 
 #: How each code a reply can carry goes on, by family: its way, and the
 #: pointer's code (``POINTER``), what to do (``OWN_MESSAGE``), the error class

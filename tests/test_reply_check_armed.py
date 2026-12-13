@@ -303,11 +303,14 @@ async def test_an_enveloped_failure_is_held_to_its_tools_schema(
 async def test_a_raised_failure_that_keeps_an_empty_field_is_refused(
     state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
 ):
-    """With the field rule taken off the error result, a raised failure with
-    no suggestions sends ``suggestions: []``, which the MCP exit refuses."""
-    from ltspice_mcp import server
+    """A raised failure built with an empty field, ``suggestions: []``, is
+    refused at the MCP exit."""
+    from ltspice_mcp import errors
 
-    monkeypatch.setattr(server, "reply_payload", lambda data: data)
+    refusal = errors.refusal
+    monkeypatch.setattr(
+        errors, "refusal", lambda *args, **kwargs: {**refusal(*args, **kwargs), "suggestions": []}
+    )
 
     with refused_reply(r"fields that say nothing \(suggestions\)"):
         await dispatch(state_no_sim, "plot_waveform", {"path": "missing.raw"})

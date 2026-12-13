@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError, ResultError
 from ltspice_mcp.lib.encoding import decode_windows_1252, unmatched_name_note
@@ -67,6 +68,17 @@ def write(path: Path, text: str, codec: str) -> Path:
 async def via_api(state: SessionState, method: str, *args: Any, **arguments: Any) -> Any:
     api = SyncApi(state)
     return await asyncio.to_thread(lambda: getattr(api, method)(*args, **arguments))
+
+
+async def refused_edit(state: SessionState, how: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """The reply of an edit_schematic transaction whose op fails: the tool
+    call's, or the payload of the refusal the Python API raises."""
+    if how == "dispatch":
+        return await dispatched(state, "edit_schematic", **arguments)
+    with pytest.raises(ApiCallError) as raised:
+        await via_api(state, "edit_schematic", **arguments)
+    assert raised.value.code == "op_failed"
+    return raised.value.payload
 
 
 async def query_error(state: SessionState, how: str, query: dict[str, Any]) -> str:
@@ -289,10 +301,7 @@ async def test_a_sheet_component_in_another_code_page_adds_the_clause(
         "ops": [{"op": "set_component_value", "reference": "R内", "value": "2k"}],
         "expected_sha256": digest(sheet),
     }
-    if how == "dispatch":
-        data = await dispatched(asc_state, "edit_schematic", **arguments)
-    else:
-        data = await via_api(asc_state, "edit_schematic", **arguments)
+    data = await refused_edit(asc_state, how, arguments)
     assert f"Component 'R内' not found. Available: {as_read}. {SHEET_CLAUSE}" in str(data), data
 
 
@@ -338,10 +347,7 @@ async def test_an_edit_refuses_a_net_label_with_the_clause_only_for_a_name_outsi
         "ops": [{"op": "remove_net_label", "pin": f"net:{asked}"}],
         "expected_sha256": digest(sheet),
     }
-    if how == "dispatch":
-        data = await dispatched(asc_state, "edit_schematic", **arguments)
-    else:
-        data = await via_api(asc_state, "edit_schematic", **arguments)
+    data = await refused_edit(asc_state, how, arguments)
     assert data["outcome"] == "failed"
     expected = (
         f"Net label '{asked}' not found in schematic. Add it with the add_net_label op of "
@@ -380,8 +386,10 @@ async def recipe_error(state: SessionState, how: str, raw: Path, signal: str) ->
 
 
 async def selected_error(state: SessionState, raw: Path, signals: list[str]) -> str:
-    with pytest.raises(ResultError, match="not found") as raised:
+    with pytest.raises(ApiCallError, match="not found") as raised:
         await via_api(state, "load_raw", raw, dialect="ngspice", signals=signals)
+    assert raised.value.code == "result_unreadable"
+    assert isinstance(raised.value.__cause__, ResultError)
     return str(raised.value)
 
 

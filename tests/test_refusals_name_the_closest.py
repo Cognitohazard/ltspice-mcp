@@ -92,10 +92,13 @@ async def test_an_unknown_signal_is_refused_with_the_closest_trace_and_no_result
     in_python = await asyncio.to_thread(lambda: api.analyze_results(**_stats(raw, "V(outt)")))
     assert _failure(in_python)["message"] == said
     result = await asyncio.to_thread(lambda: api.load_raw(path=raw))
-    with pytest.raises(ResultError, match=r"Did you mean 'V\(out\)'\?") as refused:
+    with pytest.raises(ApiCallError, match=r"Did you mean 'V\(out\)'\?") as refused:
         result.trace("V(outt)")
     assert str(refused.value) == said
-    assert refused.value.show_hint is False
+    assert refused.value.code == "result_unreadable"
+    assert _RESULT_FAMILY_HINT not in (refused.value.hint or "")
+    assert isinstance(refused.value.__cause__, ResultError)
+    assert refused.value.__cause__.show_hint is False
 
 
 async def test_a_name_with_no_close_trace_is_refused_without_a_suggestion(
@@ -106,9 +109,11 @@ async def test_a_name_with_no_close_trace_is_refused_without_a_suggestion(
     analyzed = await dispatched(state_no_sim, "analyze_results", **_stats(raw, "Q9"))
     assert _failure(analyzed)["message"] == said
     result = await asyncio.to_thread(lambda: SyncApi(state_no_sim).load_raw(path=raw))
-    with pytest.raises(ResultError, match=r"^Signal 'Q9' not found\. Available") as refused:
+    with pytest.raises(ApiCallError, match=r"^Signal 'Q9' not found\. Available") as refused:
         result.trace("Q9")
     assert str(refused.value) == said
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 async def test_a_result_read_for_chosen_signals_suggests_no_closest_trace(
@@ -121,8 +126,10 @@ async def test_a_result_read_for_chosen_signals_suggests_no_closest_trace(
     chosen = await asyncio.to_thread(
         lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(out)"])
     )
-    with pytest.raises(ResultError, match=r"load_raw again with 'V\(outt\)'") as refused:
+    with pytest.raises(ApiCallError, match=r"load_raw again with 'V\(outt\)'") as refused:
         chosen.trace("V(outt)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "Did you mean" not in str(refused.value)
 
 
@@ -133,11 +140,13 @@ async def test_a_read_for_an_unknown_signal_names_the_closest_trace_of_the_file(
     so its suggestion is a trace of the file."""
     raw = _rc(work_dir)
     with pytest.raises(
-        ResultError, match=r"Signal 'V\(outt\)' not found\. Did you mean 'V\(out\)'\?"
-    ):
+        ApiCallError, match=r"Signal 'V\(outt\)' not found\. Did you mean 'V\(out\)'\?"
+    ) as refused:
         await asyncio.to_thread(
             lambda: SyncApi(state_no_sim).load_raw(path=raw, signals=["V(outt)"])
         )
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 # ---------------------------------------------------------------------------
@@ -309,7 +318,7 @@ async def test_a_missing_circuit_file_names_where_it_was_looked_for_and_the_argu
     in_python = await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id))
     for reply in (receipt, waited, status, in_python):
         failure = _failure(reply)
-        assert failure["code"] == "source_not_found"
+        assert failure["code"] == "circuit_not_found"
         assert failure["message"] == expected
         assert "Inspect failures before retrying omitted cases." in reply["hint"]
         assert "lint findings" not in reply["hint"]
@@ -343,17 +352,18 @@ def test_a_missing_windows_path_with_a_non_ascii_name_is_named_as_windows_spells
     """The failure names the path as the platform spells it. Rendered here
     with Windows paths; a native Windows run is left to the release gate.
     The folder is named only for a path given relative (``base``)."""
-    from ltspice_mcp.tools.experiments import circuit_not_found_message
+    from ltspice_mcp.lib.circuit_file import circuit_not_found_message
+    from ltspice_mcp.tools.experiments import CIRCUIT_PATH_TO_CORRECT
 
     base = PureWindowsPath("D:\\Läufe\\Jürgen")
     looked = base / "ä.cir"
-    said = circuit_not_found_message(looked, "ä.cir", base)
+    said = circuit_not_found_message(looked, "ä.cir", base, CIRCUIT_PATH_TO_CORRECT)
     assert said == (
         "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir, the relative path 'ä.cir' "
         "taken from D:\\Läufe\\Jürgen. Correct `circuits[].path`: "
         f"{_PATH_CALL}."
     )
-    absolute = circuit_not_found_message(looked, str(looked), None)
+    absolute = circuit_not_found_message(looked, str(looked), None, CIRCUIT_PATH_TO_CORRECT)
     assert absolute == (
         "Circuit file not found: D:\\Läufe\\Jürgen\\ä.cir. Correct `circuits[].path`: "
         f"{_PATH_CALL}."

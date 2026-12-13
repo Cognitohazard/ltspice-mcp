@@ -596,7 +596,7 @@ async def test_no_catalogued_result_leaves_run_as_a_plain_dict(tool: str, raw_pa
     kwargs = {"raw_page": True} if raw_page else {}
     result = _returning(tool, {"outcome": "ok"})._run(as_sent, (), kwargs)
     assert type(result) is SentResult
-    error = ApiCallError("refused", payload={"outcome": "error"})
+    error = ApiCallError("refused", payload={"outcome": "error"}, code="internal_error")
     with pytest.raises(ApiCallError) as caught:
         _returning(tool, error)._run(as_sent, (), kwargs)
     assert type(caught.value.payload) is SentResult

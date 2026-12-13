@@ -34,6 +34,7 @@ from ltspice_mcp.errors import (
     JobRecordUnreadableError,
     LTSpiceMCPError,
     PathSecurityError,
+    recovery_hint,
 )
 from ltspice_mcp.lib import experiment_store, recent, response_budget, services
 from ltspice_mcp.lib.asc_document import is_asc
@@ -86,7 +87,6 @@ from ltspice_mcp.tools._base import (
     SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
     ToolInput,
-    failure_text,
     failures_schema,
     format_response,
     in_automatic_door,
@@ -512,7 +512,6 @@ _JOBS_COMMON_REQUIRED = [
     "observations",
     "warnings",
     "failures",
-    "hint",
 ]
 
 
@@ -654,11 +653,6 @@ def _jobs_receipt_schema(action: Literal["status", "wait", "resume"]) -> dict[st
         **_JOBS_RECEIPT_PROPERTIES,
     }
     required = [*_JOBS_COMMON_REQUIRED, *_JOBS_RECEIPT_REQUIRED]
-    if action != "status":
-        # A wait or a resume sends a pointer the session was already sent in
-        # full in its short form or not at all (lib/said_once.py): a hint
-        # that held only such pointers is left out.
-        required.remove("hint")
     if action == "wait":
         properties["timed_out"] = {"type": "boolean", DELIVERY: True}
         required.append("timed_out")
@@ -1247,6 +1241,7 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
         "observations": [],
         "warnings": [],
         "failures": [],
+        # Left out by the reply rule when the failure has no recovery step.
         "hint": error.hint,
         "error": {
             "code": error.code,
@@ -1354,8 +1349,8 @@ class _JobsError:
     message: str
     stage: str
     retryable: bool
-    hint: str
-    """The envelope's hint: the message, with the remedy after it where one is known."""
+    hint: str | None
+    """The envelope's hint: the failure's recovery step, where it has one."""
     commit_state: Literal["not_started", "committed", "unknown"] = "not_started"
 
 
@@ -1564,9 +1559,9 @@ def failed_jobs_evaluation(
         message=str(exc),
         stage=stage,
         retryable=retryable,
-        # The message, then the recovery step every surface gives this kind of
-        # failure, as run_experiments' refusals say it.
-        hint=failure_text(exc, state),
+        # The recovery step every surface gives this kind of failure; the
+        # message is the error's, said once.
+        hint=recovery_hint(exc, None if state is None else state.sandbox_guidance),
         commit_state=(
             "committed"
             if isinstance(exc, SubmissionCommitted)

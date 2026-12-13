@@ -78,7 +78,7 @@ async def test_reading_the_other_forms_field_raises_in_python(
     with pytest.raises(KeyError, match=_other_form("error", "ok=True", GOOD_FIELDS)):
         good["error"]
     assert bad.get("data") is None
-    assert bad["error"]["code"] == "read_error"
+    assert bad["error"]["code"] == "circuit_not_found"
     assert {row["reference"] for row in good["data"]["components"]} == {
         f"R{i}" for i in range(PARTS)
     }

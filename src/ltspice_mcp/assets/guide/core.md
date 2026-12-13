@@ -119,7 +119,7 @@ print(compute_signal_stats(t_w, v_w)["mean"])  # weighted by time
 - Take statistics of a transient trace with `compute_signal_stats` and
   `time_weighted_quantiles`, which weight by time; `np.mean` does not (guide
   section 'signals').
-- `ApiValidationError` means bad arguments and `ApiCallError` a failed call.
+- A refused call raises `ApiCallError`, with `.code` and the fix in `.hint`.
   A per-item failure does not raise; it is returned in the data.
 
 Guide section 'python' covers the rest of the API.

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.decoded_log import DecodedLog
@@ -133,8 +134,10 @@ def test_api_measurements_preserve_section_errors(
     raw.with_suffix(".log").write_text("unrecognizable malformed log\n", encoding="utf-8")
     job = make_experiment_job(state_no_sim, job_id="malformed-measurements", raw=raw)
 
-    with pytest.raises(ResultError, match="Could not parse log file"):
+    with pytest.raises(ApiCallError, match="Could not parse log file") as refused:
         SyncApi(state_no_sim).measurements(job_id=job.job_id)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_api_measurements_preserve_absent_recorded_log_error(
@@ -144,8 +147,12 @@ def test_api_measurements_preserve_absent_recorded_log_error(
     job = make_experiment_job(state_no_sim, job_id="missing-measurements", raw=raw)
     job.cases[0].log_file = None
 
-    with pytest.raises(ResultError, match="Experiment case 'case-0000' has no log file"):
+    with pytest.raises(
+        ApiCallError, match="Experiment case 'case-0000' has no log file"
+    ) as refused:
         SyncApi(state_no_sim).measurements(job_id=job.job_id)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_api_measurements_preserve_valid_empty_shape(

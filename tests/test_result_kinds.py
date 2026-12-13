@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.decoded_raw import PlotDescriptor
 from ltspice_mcp.lib.raw_header import RawHeaderError
@@ -141,8 +142,10 @@ def test_the_api_reads_a_step_variable_as_a_step_value(
     assert variable not in loaded.signals
     assert len(loaded.steps) == rec.declared_points(build, case_id)
     assert all(_step_name(descriptor, variable) in step for step in loaded.steps)
-    with pytest.raises(ResultError, match="stepped value, not a signal"):
+    with pytest.raises(ApiCallError, match="stepped value, not a signal") as refused:
         loaded.trace(variable)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 @pytest.mark.parametrize(("build", "case_id"), POINT_A_STEP)

@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.lib.encoding import (
     WHOLE_BYTE_CP1252,
     decode_windows_1252,
@@ -233,7 +234,10 @@ async def test_an_edit_refused_on_an_8_bit_sheet_says_how_it_was_read_once(
     if how == "dispatch":
         data = await dispatched(asc_state, "edit_schematic", **arguments)
     else:
-        data = await via_api(asc_state, "edit_schematic", **arguments)
+        with pytest.raises(ApiCallError) as refused:
+            await via_api(asc_state, "edit_schematic", **arguments)
+        assert refused.value.code == "op_failed"
+        data = refused.value.payload
     assert data["outcome"] == "failed"
     assert readings(data) == [statement(path.read_bytes(), "sheet")]
 

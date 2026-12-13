@@ -240,8 +240,21 @@ These conventions apply to all six tools.
 `commit_state` is `not_started` when nothing was recorded or written,
 `committed` when the job or the edit was recorded and a later step failed (so
 do not resubmit under a new id), and `unknown` when the server cannot tell, as
-when another submission holds the `request_id`. MCP's `isError` is set only
-for a call-level failure; a per-item failure sets `outcome: "partial"`.
+when another submission holds the `request_id`. A reply that carries a
+call-level `error` code is a refusal, and only it: MCP's `isError` is set
+exactly then, and the Python API raises `ApiCallError` with the same code,
+hint and message. A per-item failure sets `outcome: "partial"`, and a failed
+`edit_schematic` transaction (`op_failed`, `revision_conflict`,
+`expected_sha256_required`, `commit_failed`, `window_not_discarded`,
+`window_not_chosen`, `window_not_saved`, `open_window_differs`, and
+`post_commit_failed`, whose edit was written and whose `commit_state` is
+`committed`) is a refusal. A `verify_circuit` refusal is a `path` it could
+not read (`path_denied`, `circuit_not_found` or `unsupported_file`) or a
+`compare.reference` outside the sandbox (`path_denied`), with `stage: "read"`
+and `commit_state: "not_started"`. A `compare.reference` that names no file is
+a failure row of the compare stage with code `circuit_not_found`, and the
+other checks run; `edit_schematic` refuses the same reference before it writes
+anything. A refusal with no recovery step carries no `hint`.
 
 **Unknown tool names.** A call to a tool the server does not have fails before
 any tool runs, with a JSON-RPC invalid-params error (`-32602`) whose message
@@ -271,7 +284,8 @@ hint?, suggestions?}` with the failure's own code, or `internal_error` for an
 unclassified one, declared as `server.TOOL_ERROR_SCHEMA` and leaving out a
 `hint` or `suggestions` that says nothing, as every reply does; a `path_denied` refusal is `{error, code, hint}`. A
 `run_experiments` or `jobs` refusal is the envelope's `error`, and its `hint`
-is the message followed by the same recovery step. A resource read that fails
+is the recovery step. A hint never repeats the message, and a refusal with no
+recovery step, whose message names its way on, carries none. A resource read that fails
 this way is a JSON-RPC invalid-params error whose message is the failure
 followed by that step, and whose `data` is `{code, hint?}`; an unknown URI's
 error has no `data`. Every surface takes the step for a kind of failure from
@@ -289,6 +303,7 @@ Codes by kind of failure:
 |-|-|
 | `path_denied` | a sandbox (`allowed_paths`) is set and the path resolves outside it, or the path cannot be resolved; a `hint` describes the change to make (for a sandbox, the config file and key that widen it), returned as an item's `error.hint`, a finding's `evidence.hint`, a failure or coverage row's `hint`, or the envelope's `hint` for a call-level refusal |
 | `invalid_arguments` | the call's arguments failed validation before the tool ran |
+| `circuit_not_found` | no file is at a circuit path the call names to read (`run_experiments` `circuits[].path`, `verify_circuit` `path`, `verify_circuit` `compare.reference` (in a failure row of its compare stage), `edit_schematic` `compare.reference`, `inspect`'s `components`, `net`, `hierarchy` and `open_in_ltspice` `path`); the message names the path looked at, the folder a relative path was taken from, and the argument to correct. Written as `source_not_found` before 0.9.0, which a job recorded then still replays |
 | `netlist_invalid` | the netlist, or a component reference in it, could not be read |
 | `card_unreadable` | a card the call needs cannot be split into its parts (a quote, brace or parenthesis left open, or a closer with nothing open); the message names the file, the line, the card as written, what is wrong and the fix, whichever tool met it |
 | `symbol_unresolved` | the schematic opened, but a symbol it places cannot be used (no file of its name was found, the file found does not read, or the name could mean more than one file), or a hierarchical block's own sheet or a symbol that sheet places was not found. For the sheet's own symbols the message names each one with its parts and their places, the folders searched or the file and what is wrong with it, then the remedy; `add_component` and `replace_component` refuse a symbol the same way |
