@@ -669,10 +669,10 @@ _REPLY_STAND_INS = frozenset(
     {
         "test_api_result_absent_fields.py::test_no_catalogued_result_leaves_run_as_a_plain_dict",
         "test_python_api_methods.py::test_analyze_evaluates_once_without_flipping_request_fields",
-        "test_python_api_methods.py::"
-        "test_collector_failure_after_submission_keeps_original_recovery_handles",
         "test_python_api_methods.py::test_raw_page_returns_each_handler_payload_verbatim",
         "test_python_api_methods.py::test_verify_and_edit_return_uncapped_neutral_data",
+        "test_refusal_at_both_entries.py::"
+        "test_a_collection_that_fails_after_submission_is_coded_by_its_cause",
     }
 )
 

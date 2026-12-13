@@ -30,6 +30,7 @@ from typing import Any
 import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import SymbolResolutionError
 from ltspice_mcp.lib import circuit_checks, experiment_store, now
@@ -554,9 +555,11 @@ async def test_the_editor_refuses_a_sheet_naming_every_unusable_symbol_and_the_f
     folder = said.split("beside the sheet in ", 1)[1].split(", under", 1)[0]
     assert _same(folder, sheet.parent)
     assert said == expected.replace("<folder>", folder)
-    with pytest.raises(SymbolResolutionError) as api:
+    with pytest.raises(ApiCallError) as api:
         await asyncio.to_thread(SyncApi(state).edit_schematic, **arguments)
     assert str(api.value) == said
+    assert api.value.code == "symbol_unresolved"
+    assert isinstance(api.value.__cause__, SymbolResolutionError)
 
 
 async def test_the_editor_refuses_a_sheet_whose_symbol_file_does_not_read_naming_file_and_problem(
@@ -585,9 +588,11 @@ async def test_the_editor_refuses_a_sheet_whose_symbol_file_does_not_read_naming
     assert _same(read_from, bad)
     assert said.endswith(", has a pin line that does not read ('PIN 0'). " + UNRESOLVED_REMEDY)
     assert "not found" not in said
-    with pytest.raises(SymbolResolutionError) as api:
+    with pytest.raises(ApiCallError) as api:
         await asyncio.to_thread(SyncApi(state).edit_schematic, **arguments)
     assert str(api.value) == said
+    assert api.value.code == "symbol_unresolved"
+    assert isinstance(api.value.__cause__, SymbolResolutionError)
 
 
 def test_a_folded_finding_whose_places_change_is_another_finding(work_dir: Path):

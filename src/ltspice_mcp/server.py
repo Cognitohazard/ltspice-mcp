@@ -41,12 +41,7 @@ from ltspice_mcp.resources import (
     resource_template_of,
 )
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools._base import (
-    RegisteredTool,
-    failure_text,
-    recovery_hint,
-    reply_payload,
-)
+from ltspice_mcp.tools._base import RegisteredTool
 from ltspice_mcp.tools.reference_index import validation_error_detail
 
 logger = logging.getLogger(__name__)
@@ -58,13 +53,6 @@ def _get_state(ctx: ServerRequestContext) -> SessionState:
         return ctx.lifespan_context["state"]
     except (AttributeError, KeyError, TypeError) as e:
         raise RuntimeError(f"Session state not available: {e}") from e
-
-
-#: The recovery for an argument error: the tool's own argument table.
-_ARGUMENT_HINT = (
-    'Correct the call and send it again; inspect(queries=[{{"kind": "reference", '
-    '"query": "{tool}"}}]) lists every argument {tool} takes.'
-)
 
 
 def _configure_server_logging(config: ServerConfig) -> None:
@@ -332,14 +320,10 @@ TOOL_ERROR_SCHEMA: dict[str, Any] = {
 }
 
 
-def _tool_error(
-    error: str,
-    *,
-    code: str,
-    hint: str | None = None,
-    suggestions: list[dict[str, Any]] | None = None,
-) -> types.CallToolResult:
-    """A failed tool call: ``{error, code, suggestions?, hint?}``, ``is_error`` set.
+def _tool_error(refused: dict[str, Any]) -> types.CallToolResult:
+    """A failed tool call: the refusal ``refused`` (``{error, code, hint?,
+    suggestions?}``, built by ``errors.refusal`` or ``errors.invalid_arguments``),
+    ``is_error`` set.
 
     A tool that fails reports it in its result rather than as a JSON-RPC error,
     which is what lets the calling model read the message and correct itself.
@@ -348,14 +332,11 @@ def _tool_error(
 
     The structured content carries what the caller acts on: the ``code`` a
     client branches on, the message, ranked ``suggestions`` to parse rather
-    than regex, and the recovery ``hint`` (``TOOL_ERROR_SCHEMA``). It leaves
-    out a field that says nothing, as every reply does (``reply_payload``).
-    The text block is that content serialized (``_with_serialized_text``).
+    than regex, and the recovery ``hint`` (``TOOL_ERROR_SCHEMA``); the Python
+    API raises the same refusal. The text block is that content serialized
+    (``_with_serialized_text``).
     """
-    structured = reply_payload(
-        {"error": error, "code": code, "suggestions": suggestions, "hint": hint}
-    )
-    return types.CallToolResult(content=[], structured_content=structured, is_error=True)
+    return types.CallToolResult(content=[], structured_content=dict(refused), is_error=True)
 
 
 async def list_tools(
@@ -539,34 +520,29 @@ async def _invoke(
     try:
         return await registered.handler(arguments or {}, state)
     except ValidationError as e:
-        detail = validation_error_detail(name, e, field_owners=state.field_owners)
-        message = f"Invalid arguments for {name}: {detail}"
         # The message names no tool but the one called; the hint names the
         # lookup route.
-        return _tool_error(
-            message, code="invalid_arguments", hint=_ARGUMENT_HINT.format(tool=name)
-        )
-    except LTSpiceMCPError as e:
+        detail = validation_error_detail(name, e, field_owners=state.field_owners)
+        return _tool_error(_err.invalid_arguments(name, detail))
+    except Exception as e:
         if isinstance(e, PathSecurityError):
             # The caller reads the refusal in the result; the operator reads it
             # on the server's stderr, which is the only channel left for it.
             logger.warning("Path security violation in %s: %s", name, e)
-        # The step every surface gives this kind of failure (recovery_hint): a
-        # refused path's sandbox guidance, else its type's in the hint table;
-        # an error that carries precise guidance of its own takes none.
-        message = _err.caller_message(e, state.tool_dispatch)
+        elif not isinstance(e, LTSpiceMCPError):
+            # The concrete cause (e.g. "KeyError: 'PinName'") is in the reply,
+            # which is what makes an unexpected failure diagnosable; the
+            # traceback lands on the server's stderr, which the caller cannot
+            # reach.
+            logger.exception(f"Unexpected error in tool {name}")
         return _tool_error(
-            message, code=e.code, hint=recovery_hint(e, state), suggestions=e.suggestions
+            _err.refusal(
+                e,
+                operation=name,
+                sandbox_guidance=state.sandbox_guidance,
+                served=state.tool_dispatch,
+            )
         )
-    except Exception as e:
-        # Surface the actual exception type + message in the response. A bare
-        # "check server logs" is a dead end for an MCP client: the traceback
-        # lands on the server's stderr, which the calling agent/user can't
-        # reach. The concrete cause (e.g. "KeyError: 'PinName'") is what makes
-        # an unexpected failure diagnosable. Full traceback still goes to logs.
-        logger.exception(f"Unexpected error in tool {name}")
-        message = f"Internal error in {name}: {type(e).__name__}: {e}"
-        return _tool_error(message, code="internal_error")
 
 
 async def list_resources(
@@ -660,8 +636,11 @@ async def _read_resource(
         # (spice://netlists/{outside}) with its guidance, an unknown job
         # (spice://results/{job_id}/...) with the table's step for it.
         message = _err.caller_message(e, state.tool_dispatch)
+        guidance = state.sandbox_guidance
         raise _resource_error(
-            failure_text(e, state, message), code=e.code, hint=recovery_hint(e, state)
+            _err.failure_text(e, guidance, message),  # noqa: TID251 - a read has one text
+            code=e.code,
+            hint=_err.recovery_hint(e, guidance),
         ) from None
     except ValueError as e:
         # An unknown URI, or a file this resource does not serve: the message

@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.format import parse_spice_value, same_value
 from ltspice_mcp.lib.log_parser import parse_step_iterations
@@ -763,13 +764,15 @@ def test_the_python_api_reads_a_step_value_as_the_tools_do(
     dc = api.load_raw(path=rec.stage_run(build, "raw/step_dc", work_dir / build))
     assert dc.steps == [{"r": 1000.0}, {"r": 3000.0}]
     with pytest.raises(
-        ResultError,
+        ApiCallError,
         match=(
             r"No step of the other result has this step's parameters \(r=2000\): "
             r"its steps are r=1000, r=3000; pass other_step\."
         ),
-    ):
+    ) as refused:
         stepped.compare(dc, step=1)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_step_held_exactly_wins_over_a_neighbour_within_the_printed_digits():

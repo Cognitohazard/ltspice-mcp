@@ -823,7 +823,6 @@ RUN_EXPERIMENTS_OUTPUT_SCHEMA: dict[str, Any] = {
         "observations",
         "warnings",
         "artifacts",
-        "hint",
     ],
 }
 

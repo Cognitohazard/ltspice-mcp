@@ -1725,12 +1725,19 @@ async def _evaluate_edit_schematic(
     # An op-less batch is a read: nothing to commit, so it runs as a dry run.
     dry_run = args.dry_run or not (args.ops or args.open_window)
     _validate_view_cursors(args.view_cursors)
+    # A reference that names no file refuses the edit here, before anything is
+    # written; verify_circuit states it as a failure row of its compare stage
+    # instead, since a check keeps the checks it can run.
     # Resolve the optional reference here, with the rest of the argument checks:
     # a path outside allowed_paths is an argument fault the caller fixes by
     # resending, not a property of the sheet. Resolving it in the post-commit
     # stage instead would reject the call after the target was already written.
     compare = args.compare
-    reference_path = resolve_reference(compare.reference, state) if compare is not None else None
+    reference_path = (
+        await asyncio.to_thread(resolve_reference, compare.reference, state)
+        if compare is not None
+        else None
+    )
 
     build_id = generate_id("build")
     stages: list[dict] = []

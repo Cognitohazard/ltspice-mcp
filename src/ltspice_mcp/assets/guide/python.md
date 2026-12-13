@@ -294,21 +294,25 @@ Import these from `ltspice_mcp.api`. They take arrays and return dicts.
 
 ## Errors
 
-- `ApiValidationError` (a `ValueError`): the arguments did not validate; the
-  message is the one the tool would give.
-- `ApiCallError`: the call failed. `.code` names the reason. `.job_id`,
-  `.control_token`, `.commit_state` (whether a submission was recorded) and
-  `.payload`, the full error reply, hold what you need to find or retry the
-  job.
-- A per-item failure, or an `outcome` of `"partial"` or `"failed"`, does not
-  raise. It is returned in the data, so read `failures`, `observations` and
-  `warnings`.
+- A refused call raises `ApiCallError`, the call the tool would answer with
+  `isError`. `str(exc)` is the message, `.code` the reason, `.hint` the step
+  that fixes it (None when the message says it; it also prints under the
+  traceback) and `.payload` the full reply the tool would send. `.job_id`,
+  `.control_token` and `.commit_state` (whether a submission was recorded)
+  hold what you need to find or retry the job. The server's own error, such
+  as a refused path, is its `__cause__`.
+- `ApiValidationError` (an `ApiCallError` and a `ValueError`): the arguments
+  did not validate; `.code` is `invalid_arguments`.
+- `ApiInternalError` (an `ApiCallError`): a fault of the server, code
+  `internal_error`; the fault is its `__cause__`.
+- A per-item failure, or an `outcome` of `"partial"` or `"failed"` without an
+  `error`, does not raise. It is returned in the data, so read `failures`,
+  `observations` and `warnings`.
+- A read of a result object (`RawResult.trace`, `value`, `compare`, ...)
+  refuses with `ApiCallError` too, with the code a tool gives for the same
+  read.
 - `ApiSessionError` (with `ApiClosedError`): a second `Api` in one process, a
   call after `close()`, or a call from a forked child.
-- A refused path raises `PathSecurityError` (from `ltspice_mcp.errors`) with a
-  note on what to change.
-  When the path is outside the sandbox, the note names the setting that
-  defines the sandbox.
 
 ## Controls that exist only on the wire
 

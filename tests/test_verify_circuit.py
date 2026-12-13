@@ -1618,19 +1618,34 @@ async def test_structural_comparison_declares_every_key_it_emits(state_no_sim, w
 # ---------------------------------------------------------------------------
 
 
-async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir):
+def _unreadable(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A reference file that is there but that the system refuses to read, as
+    a file without read permission or one another program holds locked is."""
+    unreadable = _write(work_dir, "unreadable.cir", _BASE)
+    read_bytes = Path.read_bytes
+
+    def refuse(path: Path) -> bytes:
+        if path == unreadable:
+            raise PermissionError(13, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    return unreadable
+
+
+async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir, monkeypatch):
     """A deck that could not be parsed is diffed as empty, so everything on the
     other side reads as added/removed. That caveat must reach the declared
     top-level channel — inside ``comparison`` it was invisible to the schema, and
     a structured-only client would have read the bogus delta as fact."""
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = work_dir / "never_written.cir"
+    missing = _unreadable(work_dir, monkeypatch)
     data = await _run(
         state_no_sim, path=str(deck), reference=str(missing), compare_mode="structural_diff"
     )
     assert "warnings" not in data["comparison"], "parse warnings must not ride inside comparison"
     assert any("could not be parsed" in w for w in data["warnings"])
-    assert any("never_written.cir" in w for w in data["warnings"])
+    assert any("unreadable.cir" in w for w in data["warnings"])
     # The delta is the bogus one the warning is about — the unparseable reference
     # read as empty, so this circuit's whole component set looks newly added.
     assert set(data["comparison"]["components_added"]) == {"V1", "R1", "R2"}
@@ -1638,7 +1653,7 @@ async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir):
     assert "could not be parsed" in data["hint"]
 
 
-async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir):
+async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir, monkeypatch):
     """A delta measured against a deck nothing could read is not evidence of a
     difference any more than of a match — the side it was measured against was
     fabricated. So the verdict is null, and the outcome stays off 'complete'."""
@@ -1646,7 +1661,7 @@ async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir):
     data = await _run(
         state_no_sim,
         path=str(deck),
-        reference=str(work_dir / "never_written.cir"),
+        reference=str(_unreadable(work_dir, monkeypatch)),
         compare_mode="structural_diff",
     )
     assert data["comparison"]["equivalent"] is None
@@ -1683,7 +1698,7 @@ def test_two_unparseable_decks_are_not_equivalent(work_dir):
     assert vc._outcome(ran, {"compare"}) == "partial"
 
 
-async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir):
+async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir, monkeypatch):
     """The two modes answer an unreadable reference differently, on purpose, and
     ``compare.mode``'s description promises exactly this. Equivalence cannot build
     a comparison at all — isomorphism is undefined without both graphs — so it
@@ -1692,7 +1707,7 @@ async def test_unreadable_reference_contract_differs_by_mode_as_documented(state
     because a documented asymmetry that drifts is worse than an undocumented one.
     """
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = str(work_dir / "never_written.cir")
+    missing = str(_unreadable(work_dir, monkeypatch))
 
     equiv = await _run(state_no_sim, path=str(deck), reference=missing)
     assert "comparison" not in equiv

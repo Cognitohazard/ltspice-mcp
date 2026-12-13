@@ -753,6 +753,16 @@
    "tests/test_recorded_ltspice_schematics.py::TestTheServerFindsASymbolWhereEitherBuildDoes::test_every_tool[holding the symbol-search/library_folder_named]"
   ]
  },
+ "208e5134adfb1d98": {
+  "answer": {
+   "reply": "5ac1f63988296d70",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_refusal_at_both_entries.py::test_a_refusal_is_the_same_at_the_tool_call_and_in_the_python_api[a stale expected_sha256]",
+   "tests/test_refusal_at_both_entries.py::test_revision_conflict_is_a_refusal_at_both_entries"
+  ]
+ },
  "20a887bd763591fc": {
   "answer": {
    "reply": "f22840c5fd50fbf9",
@@ -2237,6 +2247,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_first_edit_commits_with_the_digest_inspect_reported"
+  ]
+ },
+ "6f0e6f1649c2c4bd": {
+  "answer": {
+   "reply": "6fc8a8fa12ed8fc8",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_refusal_at_both_entries.py::test_a_dry_run_with_a_failing_op_is_an_answer_at_both_entries"
   ]
  },
  "6f6837b07099aa30": {
@@ -3978,6 +3997,15 @@
   ],
   "varies": true
  },
+ "bfd1bdd39abb3212": {
+  "answer": {
+   "message": "Circuit file not found: WORK/gone.cir, the relative path 'gone.cir' taken from WORK. Correct `compare.reference`.",
+   "raised": "CircuitNotFoundError"
+  },
+  "tests": [
+   "tests/test_missing_circuit_code.py::test_a_missing_circuit_is_circuit_not_found_wherever_a_circuit_is_read[edit_schematic compare.reference-gone.cir]"
+  ]
+ },
  "bfe93c691e417f2f": {
   "answer": {
    "reply": "1ee39a1256fa8eab",
@@ -4149,6 +4177,25 @@
    "tests/test_python_api_methods.py::test_edit_returns_the_compare_netlist_exactly_when_the_mcp_reply_does[mismatch]"
   ],
   "varies": true
+ },
+ "c596c4f6ab04449f": {
+  "answer": {
+   "reply": "06cc316b8bc46b8d",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_refusal_at_both_entries.py::test_a_refusal_is_the_same_at_the_tool_call_and_in_the_python_api[no expected_sha256 for an existing sheet]",
+   "tests/test_refusal_at_both_entries.py::test_expected_sha256_required_is_a_refusal_at_both_entries"
+  ]
+ },
+ "c5a85ac0454ffdb0": {
+  "answer": {
+   "message": "invalid view_cursors.pin_legend: malformed page cursor: 'garbage'",
+   "raised": "InvalidCursorError"
+  },
+  "tests": [
+   "tests/test_refusal_at_both_entries.py::test_a_refusal_is_the_same_at_the_tool_call_and_in_the_python_api[a cursor no tool minted]"
+  ]
  },
  "c69d23cab458a8f1": {
   "answer": {
@@ -4384,6 +4431,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice26]"
+  ]
+ },
+ "d6019e2c67d47ff1": {
+  "answer": {
+   "message": "Circuit file not found: WORK/gone.asc, the relative path 'gone.asc' taken from WORK. Correct `compare.reference`.",
+   "raised": "CircuitNotFoundError"
+  },
+  "tests": [
+   "tests/test_missing_circuit_code.py::test_a_missing_circuit_is_circuit_not_found_wherever_a_circuit_is_read[edit_schematic compare.reference-gone.asc]"
   ]
  },
  "d665f419343930ef": {
@@ -4728,6 +4784,16 @@
   "platform": "posix",
   "tests": [
    "tests/test_recursive_subcircuit_compare.py::test_edit_schematic_reference_stage_states_the_failure"
+  ]
+ },
+ "e97a4854750c71be": {
+  "answer": {
+   "reply": "97cb507ab42a5973",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_refusal_at_both_entries.py::test_a_failed_transaction_is_a_refusal_that_writes_nothing",
+   "tests/test_refusal_at_both_entries.py::test_a_refusal_is_the_same_at_the_tool_call_and_in_the_python_api[an op that fails]"
   ]
  },
  "e9f96d301c87cc8c": {

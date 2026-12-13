@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ResultHoldsNoSignalError
 from ltspice_mcp.lib import log_conditions, wsl
@@ -223,8 +224,10 @@ async def test_a_result_with_no_signal_is_said_to_hold_none_on_every_route(
     assert _says_no_signal(str(header.value))
     with pytest.raises(RawHoldsNoSignalError):
         rec.decode(build, case_id, work_dir / "decoded")
-    with pytest.raises(ResultHoldsNoSignalError) as loaded:
+    with pytest.raises(ApiCallError) as loaded:
         await asyncio.to_thread(lambda: api.load_raw(raw))
+    assert loaded.value.code == "raw_holds_no_signal"
+    assert isinstance(loaded.value.__cause__, ResultHoldsNoSignalError)
     assert _says_no_signal(str(loaded.value))
     for view in ("plots", "signals"):
         listed = await _inspect_item(state, {"kind": "results", "view": view, "path": str(raw)})

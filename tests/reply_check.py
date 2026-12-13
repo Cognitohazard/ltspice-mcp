@@ -20,7 +20,7 @@ from types import ModuleType
 import jsonschema
 import pytest
 
-from ltspice_mcp.errors import LTSpiceMCPError
+from ltspice_mcp.errors import ENVELOPED_OPERATIONS, reply_error_code
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
 from tests.call_check import calls_named, calls_refused
 
@@ -431,6 +431,16 @@ def _hold_to_reply_rule(tool: str | None, sc) -> None:
         )
 
 
+def _hold_hint_to_a_step(tool: str | None, sc) -> None:
+    """A ``hint`` says a step: a reply with none to say leaves it out rather
+    than sending the empty string."""
+    if isinstance(sc, dict) and sc.get("hint") == "":
+        _violation(
+            f"{tool or 'a reply'}: structuredContent carries an empty hint. Leave "
+            "the hint out when there is no step to say."
+        )
+
+
 def _hold_findings_to_a_place(tool: str | None, sc) -> None:
     unplaced = next(unplaced_findings(sc), None)
     if unplaced is not None:
@@ -521,7 +531,8 @@ def hold_calls_to_their_tools(tool: str | None, texts: typing.Iterable[tuple[tup
     """Every call a text names is one its tool takes."""
     for path, text in texts:
         if tool == "run_code" and (
-            path in _SNIPPET_TEXT or (path[:1] == ("modules_not_reread",) and path[-1:] == ("error",))
+            path in _SNIPPET_TEXT
+            or (path[:1] == ("modules_not_reread",) and path[-1:] == ("error",))
         ):
             continue
         refused = calls_refused(text)
@@ -670,6 +681,9 @@ def check_reply(
     _hold_to_reply_rule(tool, reply)
     _hold_findings_to_a_place(tool, reply)
     _hold_cut_lists_to_a_way_on(tool, reply)
+    # After the cut lists: a cut list whose hint is empty is refused for the
+    # missing way on, the more specific fault.
+    _hold_hint_to_a_step(tool, reply)
     _hold_pages_to_their_tools(reply)
     hold_calls_to_their_tools(tool, _strings(reply))
     _hold_codes_to_their_way_on(tool, reply)
@@ -773,6 +787,24 @@ def registered_contract(tool: str) -> tuple[str, typing.Any]:
     return tool, jsonschema.Draft202012Validator(schema)
 
 
+def hold_refusal_to_its_code(tool: str, refused: bool, code: str | None, *, door: str) -> None:
+    """A reply of the six operations is a refusal (``isError`` at the tool
+    call, a raised ``ApiCallError`` in the Python API) when, and only when, it
+    carries an error code: the call-level code of the reply
+    (``errors.reply_error_code``), or the code of the raised exception."""
+    if tool not in ENVELOPED_OPERATIONS:
+        return
+    if refused != (code is not None):
+        _violation(
+            f"{tool} ({door}): "
+            + (
+                "refused with no error code"
+                if refused
+                else f"answered with the error code {code!r}"
+            )
+        )
+
+
 def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None:
     """Hold one result or error payload of the Python API to the rules, as
     the plain JSON a script reads (a ``SentResult`` answers a field it left
@@ -785,7 +817,13 @@ def _check_api_reply(tool: str, reply: typing.Any, *, door: str = "api") -> None
     if not isinstance(reply, dict):
         _hold_to_contract(registered_contract(tool), reply)
         return
-    check_reply(tool, copy.deepcopy(reply), contract=registered_contract(tool))
+    # A refusal the server raised is the shape a tool call sends for it.
+    raised = isinstance(reply.get("error"), str)
+    check_reply(
+        tool,
+        copy.deepcopy(reply),
+        contract=_tool_error_contract() if raised else registered_contract(tool),
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -794,7 +832,7 @@ def _check_the_api_exit() -> Iterator[None]:
     page among them), every ``ApiCallError`` payload it raises, and the
     result ``wait`` returns, which it sets ``timed_out`` on after its jobs
     result was built."""
-    from ltspice_mcp.api._exceptions import ApiCallError, ApiValidationError
+    from ltspice_mcp.api._exceptions import ApiCallError
     from ltspice_mcp.api._methods import ApiMethodsMixin, _CataloguedMethod
 
     original_run = _CataloguedMethod._run
@@ -806,9 +844,8 @@ def _check_the_api_exit() -> Iterator[None]:
             result = original_run(self, as_sent, args, kwargs)
         except ApiCallError as exc:
             _check_api_reply(self.__name__, exc.payload)
-            raise
-        except (LTSpiceMCPError, ApiValidationError) as exc:
             if not _stand_in:
+                hold_refusal_to_its_code(self.__name__, True, exc.code, door="api")
                 said = [str(exc), *getattr(exc, "__notes__", ())]
                 hold_calls_to_their_tools(
                     self.__name__,
@@ -819,6 +856,8 @@ def _check_the_api_exit() -> Iterator[None]:
                 )
             raise
         _check_api_reply(self.__name__, result)
+        if not _stand_in:
+            hold_refusal_to_its_code(self.__name__, False, reply_error_code(result), door="api")
         return result
 
     @functools.wraps(original_wait)
@@ -888,6 +927,7 @@ def check_mcp_reply(name: str, result: typing.Any, *, door: str) -> None:
         contract=_tool_error_contract() if raised else registered_contract(tool),
     )
     _hold_text_to_the_data(tool, result)
+    hold_refusal_to_its_code(tool, bool(result.is_error), reply_error_code(sc), door=door)
 
 
 @pytest.fixture(scope="session", autouse=True)

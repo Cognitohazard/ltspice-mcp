@@ -135,6 +135,7 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     NetlistError,
     compact_validation_error,
+    recovery_hint,
 )
 from ltspice_mcp.lib import (
     NETLIST_SUFFIX_TEXT,
@@ -150,6 +151,7 @@ from ltspice_mcp.lib import (
 from ltspice_mcp.lib import file_stamp as stamps
 from ltspice_mcp.lib import simulator as simulator_mod
 from ltspice_mcp.lib.asc_document import ROTATIONS, Rotation, is_asc
+from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.connectivity import (
     GROUND,
@@ -299,7 +301,6 @@ from ltspice_mcp.tools._base import (
     outcome_schema,
     read_any_page,
     reading_observation,
-    recovery_hint,
     register_page_reader,
     registry,
     reply_payload,
@@ -1674,6 +1675,17 @@ def _subcircuits_using(key: str, cards: Sequence[SpiceCard]) -> list[str]:
     return list(found)
 
 
+async def _circuit_is_there(given: str | None, state: SessionState) -> None:
+    """Refuse a query whose ``path`` names no circuit file: ``circuit_not_found``,
+    as every argument that names a circuit reports one that is not there
+    (``lib.circuit_file``), before the query reads or routes it."""
+    assert given is not None  # only a query that names a circuit asks
+    path = safe_path(given, state)
+    await asyncio.to_thread(
+        existing_circuit, path, given, state.relative_base(), "`queries[].path`"
+    )
+
+
 def _route_circuit_kind(path: Path, query: str) -> Literal["asc", "netlist"]:
     """Classify a resolved circuit ``path`` as an ``.asc`` schematic or a netlist.
 
@@ -2914,6 +2926,10 @@ async def _dispatch(query: Query, state: SessionState) -> dict[str, Any]:
         return await _do_symbols(query, state)
     if isinstance(query, SymbolQuery):
         return await _do_symbol(query, state)
+    if isinstance(query, NetQuery | ComponentsQuery | HierarchyQuery) or (
+        isinstance(query, OpenInLtspiceQuery) and query.path is not None
+    ):
+        await _circuit_is_there(query.path, state)
     if isinstance(query, NetQuery):
         return await _do_net(query, state)
     if isinstance(query, ComponentsQuery):
@@ -4164,7 +4180,7 @@ def _failure(index: int, raw: Any, exc: BaseException, state: SessionState) -> d
         # raised it (the hierarchy loader checks each file it opens), is the
         # sandbox guidance.
         error = {"code": exc.code, "message": str(exc)}
-        if (hint := recovery_hint(exc, state)) is not None:
+        if (hint := recovery_hint(exc, state.sandbox_guidance)) is not None:
             error["hint"] = hint
     else:
         # Last-resort isolation: an unexpected fault in one query must not

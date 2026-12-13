@@ -1388,9 +1388,9 @@ def _refused_submissions(state: SessionState, arguments: dict[str, Any]) -> dict
 
 class TestSubmissionRefusalHints:
     """A submission refused before a job exists carries its failure kind's
-    recovery step from the one table every surface reads (``errors.ERROR_HINTS``),
-    after its message, as a jobs refusal does; a kind with none, or one that
-    says its own recovery, carries the message alone."""
+    recovery step from the one table every surface reads (``errors.ERROR_HINTS``)
+    as its hint, without repeating its message, as a jobs refusal does; a kind
+    with none, or one that says its own recovery, carries an empty hint."""
 
     def test_an_invalid_attached_recipe_carries_the_recipe_step(
         self, state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -1404,7 +1404,8 @@ class TestSubmissionRefusalHints:
         for door, receipt in _refused_submissions(state_with_sim, arguments).items():
             error = receipt["error"]
             assert error["code"] == RecipeInvalidError.code, door
-            assert receipt["hint"] == f"{error['message']}\n\n{ERROR_HINTS[RecipeInvalidError]}"
+            assert receipt["hint"] == ERROR_HINTS[RecipeInvalidError], door
+            assert error["message"] not in receipt["hint"], door
         assert submissions == []
 
     def test_no_simulator_carries_the_simulator_step(
@@ -1414,9 +1415,10 @@ class TestSubmissionRefusalHints:
         for door, receipt in _refused_submissions(state_no_sim, arguments).items():
             error = receipt["error"]
             assert error["code"] == "submission_failed", door
-            assert receipt["hint"] == f"{error['message']}\n\n{ERROR_HINTS[SimulationError]}"
+            assert receipt["hint"] == ERROR_HINTS[SimulationError], door
+            assert error["message"] not in receipt["hint"], door
 
-    def test_a_refusal_that_names_its_own_recovery_carries_the_message_alone(
+    def test_a_refusal_that_names_its_own_recovery_carries_no_hint(
         self, state_with_sim: SessionState, work_dir: Path
     ):
         arguments = {
@@ -1425,7 +1427,8 @@ class TestSubmissionRefusalHints:
             "execution": {"simulator": "xyce"},
         }
         for door, receipt in _refused_submissions(state_with_sim, arguments).items():
-            assert receipt["hint"] == receipt["error"]["message"], door
+            assert 'inspect(queries=[{"kind": "capabilities"}])' in receipt["error"]["message"], door
+            assert "hint" not in receipt, door
 
 
 @pytest.mark.asyncio

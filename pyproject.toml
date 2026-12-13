@@ -162,6 +162,7 @@ known-first-party = ["ltspice_mcp"]
 # marker whose line no longer uses a banned name (RUF100), so the allowed uses
 # only shrink. A name imported into another module is banned there too.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"ltspice_mcp.errors.failure_text".msg = "A reply carries the message and the recovery step apart: error.message (or error) and hint, from errors.refusal or errors.recovery_hint. failure_text joins them for a surface with one text only."
 "ltspice_mcp.lib.deck_staging.resolve_reference".msg = "Ask deck_staging.locate_reference which file a card of a deck the user wrote names; ask deck_staging.staged_reference_target for a staged copy."
 "ltspice_mcp.lib.experiment_inputs.resolve_reference".msg = "Ask deck_staging.locate_reference which file a card of a deck the user wrote names; ask deck_staging.staged_reference_target for a staged copy."
 "ltspice_mcp.lib.hierarchy.resolve_reference".msg = "Ask deck_staging.locate_reference which file a card of a deck the user wrote names; ask deck_staging.staged_reference_target for a staged copy."
