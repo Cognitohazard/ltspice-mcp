@@ -1020,6 +1020,27 @@ and its entry lists every answer the recording saw, any one of which matches,
 so marked tests that make the same edits in a fixed order give the recording
 each outcome of the race.
 
+Beside the record, every committed call (not a dry run, a refusal, a blank
+build or a new sheet) is checked by its lines (`tests/sheet_edit_lines.py`):
+the sheet's text before and after, each decoded with its own codec, may differ
+only in the records the call reports (`reported`, whose docstring states which
+records an op and its `results` entry name), and the codec, line ending and
+byte order mark must stay the sheet's. A change outside them is named by one of
+a closed list of kinds (`KINDS`), each saying what the editor does to the bytes.
+`tests/fixtures/sheet_edit_lines.json` holds, under the record's key, each call
+that shows such a change, with its kinds. A call with no entry must change only
+its records, and a call may show fewer kinds than its entry but no other. A run
+of the whole suite fails on an entry that holds a kind its call no longer
+shows, judged as a stale record entry is; a kind no entry and no recorded sheet
+holds fails `tests/test_sheet_edit_lines.py` until it leaves `KINDS`; and a
+change no kind names fails the call's test and is never pinned. The same
+`LTSPICE_MCP_RECORD_SHEET_EDITS=1` recording rewrites the file, keeping
+another platform's entries and leaving out a change no kind names. `tests/test_sheet_edit_lines.py` also writes each recorded sheet under
+`tests/fixtures/ltspice_recorded/` back through `edit_schematic` with the
+smallest edit that changes no content, and pins for each whether it comes back
+byte for byte, changed (with its kinds) or refused (with the code); the
+changed and refused counts may only fall.
+
 ### The schematic build benchmark
 
 `tests/test_build_benchmark.py` draws eleven reference netlists
