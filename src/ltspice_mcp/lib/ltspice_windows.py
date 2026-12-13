@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from spicelib.simulators.ltspice_simulator import LTspice as _SpicelibLTspice
+from spicelib.simulators.ltspice_simulator import LTspice as _SpicelibLTspice  # noqa: TID251 - the LTspice simulator class the native Windows launch extends
 
 from ltspice_mcp.lib import hidden_desktop
 from ltspice_mcp.lib.simulator_env import simulator_environment

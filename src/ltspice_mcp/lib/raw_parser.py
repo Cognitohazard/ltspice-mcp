@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args
 
 import numpy as np
-from spicelib.raw.raw_classes import SpiceReadException
-from spicelib.raw.raw_read import RawRead
+from spicelib.raw.raw_classes import SpiceReadException  # noqa: TID251 - the error spicelib's raw reader raises
+from spicelib.raw.raw_read import RawRead  # noqa: TID251 - spicelib's .raw reader, extended to read at an offset
 
 from ltspice_mcp.errors import NoAxisError, ResultError
 from ltspice_mcp.lib import atomic_write
@@ -252,7 +252,7 @@ def _install_multiplot_ascii_guard() -> None:
     otherwise wedge those reads. Report/patch upstream separately;
     this guard no-ops once spicelib breaks the loop itself.
     """
-    from spicelib.raw.plot_data import PlotData
+    from spicelib.raw.plot_data import PlotData  # noqa: TID251 - the plot decoder patched against a looping ASCII read
 
     original = PlotData._read_ascii_vector  # pyright: ignore[reportPrivateUsage]
     if getattr(original, "_multiplot_guarded", False):

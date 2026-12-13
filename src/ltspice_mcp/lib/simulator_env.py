@@ -17,7 +17,7 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
-from spicelib.sim import simulator as _spicelib_simulator
+from spicelib.sim import simulator as _spicelib_simulator  # noqa: TID251 - the module whose simulator launch function is replaced
 
 from ltspice_mcp.lib import wsl
 
