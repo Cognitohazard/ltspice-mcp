@@ -17,10 +17,12 @@ the other only where a list here says so. The rules:
 
 Every form of import is read: ``import x``, ``from x import y``, a relative
 import, an import inside a function or under ``if TYPE_CHECKING:`` (a type-only
-import is still a dependency on the other layer), and ``importlib.import_module``
-or ``__import__`` called with a literal name. A call whose name is computed
-cannot be read; each such call is pinned in :data:`UNREAD_IMPORTS` with what it
-loads, so a new one is a decision someone wrote down.
+import is still a dependency on the other layer), ``importlib.import_module``
+or ``__import__`` called with a literal name, and any other call whose first
+argument is the literal name of a module of the package (a loader of its own).
+An import call whose name is computed or relative cannot be read; each such
+call is pinned in :data:`UNREAD_IMPORTS` with what it loads, so a new one is a
+decision someone wrote down.
 
 Paths are compared in one form, ``api/_methods.py``, and source is read as UTF-8
 (``tests/_source_scan.py``), so the lists hold on every platform.
@@ -56,9 +58,10 @@ API_IMPORTS_OF_TOOLS: tuple[tuple[str, str, str], ...] = (
     ("api/_detach.py", f"{_TOOLS}.jobs", FUNCTION),
     # The reference listing reads each operation's input model and handler.
     *(("api/_reference.py", f"{_TOOLS}.{name}", FUNCTION) for name in _SIX_TOOLS),
-    # The methods call the tool handlers; at run time each module is loaded
-    # through a deferred proxy (see UNREAD_IMPORTS), typed through these.
+    # The methods call the tool handlers: typed through these imports, and
+    # loaded at run time through a deferred proxy given each module's name.
     *(("api/_methods.py", f"{_TOOLS}.{name}", TYPE_ONLY) for name in _SIX_TOOLS),
+    *(("api/_methods.py", f"{_TOOLS}.{name}", MODULE) for name in _SIX_TOOLS),
     ("api/_methods.py", f"{_TOOLS}.reference_index", FUNCTION),
     # The reply rule and note delivery the tools apply, applied to API results.
     ("api/_methods.py", f"{_TOOLS}._base", FUNCTION),
@@ -80,8 +83,8 @@ TOOL_IMPORTS_OF_API: tuple[tuple[str, str, str], ...] = ()
 UNREAD_IMPORTS: tuple[tuple[str, str], ...] = (
     # The names the package exports lazily: modules under api/ and lib/.
     ("api/__init__.py", "import_module(module_name)"),
-    # The deferred proxies of the six tool modules API_IMPORTS_OF_TOOLS
-    # lists as type-checking only in the same file.
+    # The deferred proxies' loader; API_IMPORTS_OF_TOOLS lists the six tool
+    # modules the proxies are given by name.
     ("api/_methods.py", "import_module(self._dotted)"),
     # The parser worker module, named by the process that starts the parser.
     ("lib/parser_bootstrap.py", "importlib.import_module(module)"),
@@ -157,12 +160,20 @@ def scan(file: str, tree: ast.Module) -> tuple[list[Import], list[tuple[str, int
             read.extend(Import(file, node.lineno, alias.name, where) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             read.extend(Import(file, node.lineno, t, where) for t in _from_targets(file, node))
-        elif isinstance(node, ast.Call) and _is_import_call(node) and node.args:
+        elif isinstance(node, ast.Call) and node.args:
             name = node.args[0]
-            if isinstance(name, ast.Constant) and isinstance(name.value, str):
-                read.append(Import(file, node.lineno, name.value, where))
-            else:
-                unread.append((file, node.lineno, ast.unparse(node)))
+            literal = name.value if isinstance(name, ast.Constant) else None
+            if not isinstance(literal, str):
+                literal = None
+            if _is_import_call(node):
+                if literal is not None and not literal.startswith("."):
+                    read.append(Import(file, node.lineno, literal, where))
+                else:
+                    unread.append((file, node.lineno, ast.unparse(node)))
+            elif literal is not None and _is_module(literal):
+                # A module passed by name to a loader of its own, such as the
+                # API's deferred proxies, is loaded all the same.
+                read.append(Import(file, node.lineno, literal, where))
         if isinstance(node, ast.If) and _is_type_checking(node.test):
             for child in node.body:
                 visit(child, in_function, True)
@@ -251,8 +262,8 @@ def layer_failures(trees: Mapping[str, ast.Module]) -> list[str]:
             allowed[(file, call)] -= 1
         else:
             failures.append(
-                f"{file}:{line} imports a module whose name is computed ({call}), which "
-                "this test cannot check: import it by name, or add it to UNREAD_IMPORTS "
+                f"{file}:{line} imports a module whose name is computed or relative ({call}), which "
+                "this test cannot check: import it by its full name, or add it to UNREAD_IMPORTS "
                 "with what it loads."
             )
     failures += [
@@ -276,82 +287,120 @@ def _with(file: str, source: str) -> dict[str, ast.Module]:
     return trees
 
 
+_API_ADVICE = (
+    "the Python API imports a tool module only where API_IMPORTS_OF_TOOLS says. "
+    "Move what it needs into lib/ and import it from there."
+)
+_TOOLS_ADVICE = (
+    "a tool module imports a Python API module only where TOOL_IMPORTS_OF_API says. "
+    "Move what it needs into lib/ and import it from there."
+)
+_LIB_ADVICE = (
+    "a module under lib/ imports nothing under tools/ or api/. Move what it needs into lib/."
+)
+_UNREAD_ADVICE = (
+    "which this test cannot check: import it by its full name, or add it to "
+    "UNREAD_IMPORTS with what it loads."
+)
+
+_METHODS = PACKAGE / "api" / "_methods.py"
+
+
+def _methods_with(extra: str) -> tuple[dict[str, ast.Module], int]:
+    """The package's modules with ``extra`` appended to ``api/_methods.py``,
+    and the line ``extra``'s second line lands on."""
+    source = _METHODS.read_text(encoding="utf-8")
+    if not source.endswith("\n"):
+        source += "\n"
+    first = source.count("\n") + 1
+    return _with("api/_methods.py", source + extra), first + 1
+
+
 @pytest.mark.parametrize(
-    ("file", "source", "line", "expected"),
+    ("extra", "where"),
     [
-        # An absolute import of a tool module inside a function.
-        (
-            "api/_probe.py",
-            "def f():\n    from ltspice_mcp.tools import jobs\n",
-            2,
-            f"api/_probe.py:2 imports ltspice_mcp.tools.jobs ({FUNCTION})",
-        ),
-        # The same import under TYPE_CHECKING.
-        (
-            "api/_probe.py",
-            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
-            "    from ltspice_mcp.tools import jobs\n",
-            3,
-            f"api/_probe.py:3 imports ltspice_mcp.tools.jobs ({TYPE_ONLY})",
-        ),
+        # jobs is pinned in this file only as type-checking and module level,
+        # so the place, not only the file and module, decides.
+        ("def _probe():\n    from ltspice_mcp.tools import jobs\n", FUNCTION),
+        ("if TYPE_CHECKING:\n    from ltspice_mcp.tools import reference_index\n", TYPE_ONLY),
+    ],
+)
+def test_a_new_import_in_a_file_with_pinned_imports_fails(extra, where):
+    """Guards the place in each entry: a new import of a tool module in
+    ``api/_methods.py``, which already imports tool modules elsewhere, fails
+    with its file and line."""
+    trees, line = _methods_with(extra)
+    target = "jobs" if "jobs" in extra else "reference_index"
+    assert layer_failures(trees) == [
+        f"api/_methods.py:{line} imports ltspice_mcp.tools.{target} ({where}): {_API_ADVICE}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("file", "source", "expected"),
+    [
         # A relative import of a name from a tool module, at module level.
         (
             "api/_probe.py",
             "from ..tools._base import as_sent\n",
-            1,
-            f"api/_probe.py:1 imports ltspice_mcp.tools._base ({MODULE})",
+            f"api/_probe.py:1 imports ltspice_mcp.tools._base ({MODULE}): {_API_ADVICE}",
         ),
         # A plain import statement.
         (
             "api/_probe.py",
             "import ltspice_mcp.tools.verify\n",
-            1,
-            f"api/_probe.py:1 imports ltspice_mcp.tools.verify ({MODULE})",
+            f"api/_probe.py:1 imports ltspice_mcp.tools.verify ({MODULE}): {_API_ADVICE}",
         ),
         # importlib with a literal name.
         (
             "api/_probe.py",
             "import importlib\nimportlib.import_module('ltspice_mcp.tools.jobs')\n",
-            2,
-            f"api/_probe.py:2 imports ltspice_mcp.tools.jobs ({MODULE})",
+            f"api/_probe.py:2 imports ltspice_mcp.tools.jobs ({MODULE}): {_API_ADVICE}",
+        ),
+        # A tool module's name given to a loader of the module's own.
+        (
+            "api/_probe.py",
+            "def f(load):\n    return load('ltspice_mcp.tools.run_code')\n",
+            f"api/_probe.py:2 imports ltspice_mcp.tools.run_code ({FUNCTION}): {_API_ADVICE}",
         ),
         # A tool module importing the API package by a relative import.
         (
             "tools/_probe.py",
             "from .. import api\n",
-            1,
-            f"tools/_probe.py:1 imports ltspice_mcp.api ({MODULE})",
+            f"tools/_probe.py:1 imports ltspice_mcp.api ({MODULE}): {_TOOLS_ADVICE}",
         ),
         # A lib module importing the API package.
         (
             "lib/_probe.py",
             "from ltspice_mcp import api\n",
-            1,
-            "lib/_probe.py:1 imports ltspice_mcp.api: a module under lib/",
+            f"lib/_probe.py:1 imports ltspice_mcp.api: {_LIB_ADVICE}",
         ),
         # A lib module importing a tool module by a relative import.
         (
             "lib/_probe.py",
             "def f():\n    from ..tools import jobs\n",
-            2,
-            "lib/_probe.py:2 imports ltspice_mcp.tools.jobs: a module under lib/",
+            f"lib/_probe.py:2 imports ltspice_mcp.tools.jobs: {_LIB_ADVICE}",
         ),
         # An import whose name is computed.
         (
             "api/_probe.py",
             "from importlib import import_module\nname = 'x'\nimport_module(name)\n",
-            3,
-            "api/_probe.py:3 imports a module whose name is computed (import_module(name))",
+            "api/_probe.py:3 imports a module whose name is computed or relative "
+            f"(import_module(name)), {_UNREAD_ADVICE}",
+        ),
+        # An import whose literal name is relative.
+        (
+            "api/_probe.py",
+            "import importlib\nimportlib.import_module('.jobs', 'ltspice_mcp.tools')\n",
+            "api/_probe.py:2 imports a module whose name is computed or relative "
+            f"(importlib.import_module('.jobs', 'ltspice_mcp.tools')), {_UNREAD_ADVICE}",
         ),
     ],
 )
-def test_a_new_import_across_the_layers_fails_with_its_place(file, source, line, expected):
+def test_a_new_import_across_the_layers_fails_with_its_place(file, source, expected):
     """Guards the scan: each form of import, in each direction, is read and
     reported with its file and line, and the message says what to do."""
-    failures = layer_failures(_with(file, source))
-    assert len(failures) == 1, failures
-    assert failures[0].startswith(expected), failures[0]
-    assert f"{file}:{line} " in failures[0]
+    assert layer_failures(_with(file, source)) == [expected]
 
 
 def test_an_import_that_is_gone_fails_until_its_entry_is_removed():

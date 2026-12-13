@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the ngspice simulator class a recorded run is checked against
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the ngspice class the recovery launch subclasses, and the family a replay must be
 
 from ltspice_mcp.lib import atomic_write_bytes
 from ltspice_mcp.lib.deck_staging import sha256_file
