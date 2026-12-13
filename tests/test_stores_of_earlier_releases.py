@@ -108,29 +108,35 @@ def _simulator() -> type:
     return NGspiceSimulator.create_from(_NGSPICE)
 
 
-def _relocated(store: Path, work_dir: Path) -> None:
+def _relocated(store: Path, work_dir: Path, *, build: bool = True) -> None:
     """Copy ``store`` into ``work_dir``, moving its paths and build to this host.
 
     A path below the folder the store was written in becomes the same path
-    below ``work_dir``; an executable identity and a command line become the
-    ngspice this host runs. No key is added or removed.
+    below ``work_dir`` (a POSIX path is not absolute on Windows, where the
+    journal refuses it); with ``build``, an executable identity and a command
+    line become the ngspice this host runs. No key is added or removed.
     """
     shutil.copytree(store, work_dir, dirs_exist_ok=True)
-    simulator = _simulator()
-    identity = executable_identity(simulator)
-    assert identity is not None
+    host = None
+    if build:
+        simulator = _simulator()
+        identity = executable_identity(simulator)
+        assert identity is not None
+        host = (simulator, identity)
     recorded_root = WRITTEN_IN[store]
 
     def moved(value: Any, key: str | None = None) -> Any:
-        if key in ("executable", "simulator_executable") and isinstance(value, dict):
-            assert value.keys() == identity.to_record().keys()
-            return identity.to_record()
-        if key == "simulator_argv":
-            return list(simulator_command(simulator, identity))
+        if host is not None and key in ("executable", "simulator_executable"):
+            assert isinstance(value, dict) and value.keys() == host[1].to_record().keys()
+            return host[1].to_record()
+        if host is not None and key == "simulator_argv":
+            return list(simulator_command(*host))
         if isinstance(value, dict):
             return {name: moved(item, name) for name, item in value.items()}
         if isinstance(value, list):
             return [moved(item) for item in value]
+        if value == recorded_root:
+            return str(work_dir)
         if isinstance(value, str) and value.startswith(recorded_root + "/"):
             return str(work_dir.joinpath(*value[len(recorded_root) + 1 :].split("/")))
         return value
@@ -412,7 +418,7 @@ def _journal(work_dir: Path) -> Path:
 
 def _with_candidate(work_dir: Path, store: Path, change) -> str:
     """Copy ``store`` with its prepared candidate changed by ``change``; return its root request."""
-    shutil.copytree(store, work_dir, dirs_exist_ok=True)
+    _relocated(store, work_dir, build=False)
     journal = _journal(work_dir)
     data = json.loads(journal.read_text(encoding="utf-8"))
     candidate = copy.deepcopy(data["root"]["candidate"])
