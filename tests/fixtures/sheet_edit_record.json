@@ -2708,6 +2708,15 @@
    "tests/test_edit_schematic.py::test_a_batch_that_changes_no_wiring_lists_no_pins[value-unchanged]"
   ]
  },
+ "3d6fab8fefb7a2ef": {
+  "answer": {
+   "reply": "68d69a20648c76b2",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::TestReplaceComponent::test_a_moved_pin_with_no_wire_back_to_its_net_is_refused"
+  ]
+ },
  "3da225cbf3a103ef": {
   "answer": {
    "reply": "56bc937b844d1956",
@@ -9988,6 +9997,15 @@
   },
   "tests": [
    "tests/test_circuit_asc.py::TestSetComponentValueParameterSlots::test_set_where_the_part_gives_it[a_new_key_leaves_the_rest_of_spiceline_as_written]"
+  ]
+ },
+ "f0d8fae977b5c549": {
+  "answer": {
+   "reply": "2d58f9e0a0ad4bf5",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_replace_component.py::test_pins_of_other_names_are_paired_by_the_caller"
   ]
  },
  "f0e2ed70d0f06b22": {
