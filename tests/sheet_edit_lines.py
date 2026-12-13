@@ -10,16 +10,18 @@ entry may hold. A record the commit loses is content lost, never a kind: each
 of its lines is named ``content lost: <line>``, and the calls of the suite that
 lose content today are listed in :data:`CONTENT_LOST`.
 
-``kinds_of_change`` is the whole answer; ``tests/sheet_edit_record.py`` runs it
-over every committed call of the suite and holds each call to
-``fixtures/sheet_edit_lines.json``, and ``tests/test_sheet_edit_lines.py`` runs it
-over the recorded sheets written back.
+:func:`changes` is the whole answer, each kind with the line that shows it;
+``tests/sheet_edit_record.py`` runs it over every committed call of the suite
+and holds each call to ``fixtures/sheet_edit_lines.json``, and
+``tests/test_sheet_edit_lines.py`` runs it over the recorded sheets written
+back.
 """
 
 from __future__ import annotations
 
 import codecs
 from collections.abc import Iterable, Mapping, Sequence
+from functools import partial
 from typing import Any
 
 from ltspice_mcp.lib import asc_document
@@ -118,6 +120,72 @@ def _ends(wire: Wire) -> frozenset[tuple[int, int]]:
     return frozenset({(wire.x1, wire.y1), (wire.x2, wire.y2)})
 
 
+def _wire_is(ends: frozenset[tuple[int, int]], record: Record) -> bool:
+    return isinstance(record, Wire) and _ends(record) == ends
+
+
+def _wire_at(point: tuple[int, int] | None, record: Record) -> bool:
+    return isinstance(record, Wire) and point in _ends(record)
+
+
+def _flag_is(flag: tuple[int, int, str], record: Record) -> bool:
+    return isinstance(record, Flag) and (record.x, record.y, record.name) == flag
+
+
+def _flag_at(point: tuple[int, int] | None, record: Record) -> bool:
+    return isinstance(record, Flag) and (record.x, record.y) == point
+
+
+def _flag_named(name: str, point: tuple[int, int] | None, record: Record) -> bool:
+    """A flag of ``name``, at ``point`` unless it is ``None`` (a pin's place,
+    which the reply does not give)."""
+    return (
+        isinstance(record, Flag)
+        and record.name == name
+        and (point is None or (record.x, record.y) == point)
+    )
+
+
+def _text_reads(reads: str | None, point: tuple[int, int] | None, record: Record) -> bool:
+    """A text that reads as ``reads`` (any, for ``None``), at ``point`` (any, for
+    ``None``)."""
+    return (
+        isinstance(record, Text)
+        and (reads is None or _reads(record) == reads)
+        and (point is None or (record.x, record.y) == point)
+    )
+
+
+def _shifted(record: Record, dx: int, dy: int) -> list[Record]:
+    """What ``record`` becomes when a ``move`` by ``dx``, ``dy`` takes it: a
+    part, flag or text shifted whole, a wire whole or by one end (a dragged
+    wire)."""
+    if isinstance(record, Wire):
+        return [
+            record.changed(
+                x1=record.x1 + dx, y1=record.y1 + dy, x2=record.x2 + dx, y2=record.y2 + dy
+            ),
+            record.changed(x1=record.x1 + dx, y1=record.y1 + dy),
+            record.changed(x2=record.x2 + dx, y2=record.y2 + dy),
+        ]
+    if isinstance(record, (Symbol, Flag, Text)):
+        return [record.changed(x=record.x + dx, y=record.y + dy)]
+    return []
+
+
+def _chains(wires: Sequence[tuple[int, Wire]]) -> list[list[int]]:
+    """The indexes of ``wires`` grouped into runs joined end to end."""
+    groups: list[tuple[set[tuple[int, int]], list[int]]] = []
+    for index, wire in wires:
+        ends = set(_ends(wire))
+        joined = [group for group in groups if group[0] & ends]
+        for group in joined:
+            groups.remove(group)
+            ends |= group[0]
+        groups.append((ends, [index, *(i for group in joined for i in group[1])]))
+    return [sorted(indexes) for _, indexes in groups]
+
+
 def reported(
     ops: Sequence[Any],
     results: Iterable[Mapping[str, Any]],
@@ -128,118 +196,137 @@ def reported(
     reports as added, removed or changed. Every line of such a record is the
     call's own: added, removed, changed or moved anywhere.
 
-    A reply reports what it applied as the ops it counts in ``applied`` (every
-    op of a committed batch) and what they found as its ``results``; a record is
-    the call's when:
+    A reply reports what it applied as its ops (every op of a committed batch)
+    and what they found as its ``results``, each by the index of its op. A
+    record is the call's when:
 
     - it is a part whose reference an op names (``reference``, or a ``move``'s
-      ``references``), in any case as LTspice reads one, on either side, and the
+      ``references``), in any case as LTspice reads one, on either side, or the
       part a rename gives a new reference (``changed.InstName.now``);
-    - it is a part a ``move`` with a ``region`` shifted: the part of the same
-      reference stands ``dx``, ``dy`` from where it stood;
-    - it is a wire, flag or text that is not on the other side as a value, and
-      an op of the batch makes or takes one of its kind: a wire that
-      ``wire_pins`` or ``replace_component`` drew; a wire ``remove_wire`` took,
-      by its segment when the op names one, and a wire or label in
-      ``remove_component``'s ``removed_wires`` and ``removed_labels``; a flag
-      ``add_net_label`` placed or ``remove_net_label`` took; a text that reads
-      as an ``add_directive``'s instruction; the text at the place
-      ``replace_directive`` reports, and a text ``remove_directive`` reports in
-      ``removed_texts`` (texts compared as they read, as the ops give them); and any wire, flag or text that ``move`` or
-      ``move_component`` (which may drag wires and labels) shifted.
+    - it is a wire, flag, text or part that is not on the other side as a value,
+      and an op says it made or took that one: a wire or label in
+      ``remove_component``'s ``removed_wires`` and ``removed_labels``; a wire
+      ``remove_wire`` took, by the segment it names or, for a point or pin, as
+      many wires (its ``removed``) as end at the point it names or at one point;
+      a flag ``remove_net_label`` took likewise, and the flag of the name
+      ``add_net_label`` gives, at the point it gives; a wire of
+      ``replace_component``'s ``wires``; a run of new wires joined end to end,
+      one for each ``wire_pins``; a text that reads as an ``add_directive``'s
+      instruction; the text at the place ``replace_directive`` reports; a text
+      in ``remove_directive``'s ``removed_texts`` (texts compared as they read,
+      as the ops give them); and a record ``move`` shifted, paired with the
+      record it became by the move's ``dx``, ``dy`` (a wire by one end, when
+      dragged).
 
-    A record the other side holds as the same value is never the call's by its
-    kind alone, so a wire, flag or text an op only rewrote, reordered or
-    respelled is not excused by an op of its kind.
+    Each such record answers for one record of the other side, so a record an
+    op only rewrote, reordered or respelled, or one besides those it reports,
+    is not excused by it.
     """
-    results = list(results)
-    names = {op.op for op in ops}
+    by_index = {r.get("index"): r for r in results}
     refs = {op.reference.casefold() for op in ops if getattr(op, "reference", None)}
     # A rename names the part by its new reference too.
     refs |= {
         str(change["now"]).casefold()
-        for r in results
+        for r in by_index.values()
         for name, change in r.get("changed", {}).items()
         if name == "InstName" and change.get("now")
     }
     for op in ops:
         if op.op == "move":
             refs |= {ref.casefold() for ref in op.references}
-    gone = _counted(before.records, after.records)
-    new = _counted(after.records, before.records)
-    shifts = {(op.dx, op.dy) for op in ops if op.op == "move" and op.region is not None}
-    placed = {s.reference: (s.x, s.y) for s in after.symbols}
-    was = {s.reference: (s.x, s.y) for s in before.symbols}
-
-    removed_wires = {_segment(w) for r in results for w in r.get("removed_wires", ())}
-    removed_wires |= {
-        frozenset({(op.x1, op.y1), (op.x2, op.y2)})
-        for op in ops
-        if op.op == "remove_wire" and op.x1 is not None
+    ours_before = {
+        i
+        for i, r in enumerate(before.records)
+        if isinstance(r, Symbol) and r.reference.casefold() in refs
     }
-    any_wire_taken = any(op.op == "remove_wire" and op.x1 is None for op in ops)
-    removed_labels = {
-        (label["x"], label["y"], label["text"])
-        for r in results
-        for label in r.get("removed_labels", ())
+    ours_after = {
+        i
+        for i, r in enumerate(after.records)
+        if isinstance(r, Symbol) and r.reference.casefold() in refs
     }
-    removed_texts = {
-        (text["x"], text["y"], text["text"].strip())
-        for r in results
-        for text in r.get("removed_texts", ())
-    }
-    replaced_at = {(r["text"]["x"], r["text"]["y"]) for r in results if "text" in r}
-    directives = {op.instruction.strip() for op in ops if op.op == "add_directive"}
-    shifted = bool(names & {"move", "move_component"})
+    gone = sorted(_counted(before.records, after.records) - ours_before)
+    new = sorted(_counted(after.records, before.records) - ours_after)
 
-    def shifted_part(symbol: Symbol) -> bool:
-        a, b = was.get(symbol.reference), placed.get(symbol.reference)
-        return a is not None and b is not None and (b[0] - a[0], b[1] - a[1]) in shifts
+    def take(found: Any, limit: int | None = None) -> None:
+        """Excuse the records of ``before`` no longer there that ``found``
+        holds, up to ``limit``."""
+        for i in [i for i in gone if found(before.records[i])][:limit]:
+            gone.remove(i)
+            ours_before.add(i)
 
-    def taken(record: Record) -> bool:
-        if isinstance(record, Symbol):
-            return shifted_part(record)
-        if isinstance(record, Wire):
-            return (
-                shifted
-                or any_wire_taken
-                or _ends(record) in removed_wires
-                or ("replace_component" in names)
-            )
-        if isinstance(record, Flag):
-            return (
-                shifted
-                or "remove_net_label" in names
-                or (record.x, record.y, record.name) in removed_labels
-            )
-        if isinstance(record, Text):
-            return (
-                shifted
-                or (record.x, record.y, _reads(record)) in removed_texts
-                or (record.x, record.y) in replaced_at
-            )
-        return False
+    def make(found: Any, limit: int | None = None) -> None:
+        for i in [i for i in new if found(after.records[i])][:limit]:
+            new.remove(i)
+            ours_after.add(i)
 
-    def made(record: Record) -> bool:
-        if isinstance(record, Symbol):
-            return shifted_part(record)
-        if isinstance(record, Wire):
-            return shifted or bool(names & {"wire_pins", "replace_component"})
-        if isinstance(record, Flag):
-            return shifted or "add_net_label" in names
-        if isinstance(record, Text):
-            return shifted or _reads(record) in directives or (record.x, record.y) in replaced_at
-        return False
+    def one_point(kind: type, count: int) -> tuple[int, int] | None:
+        """A point exactly ``count`` of the records of ``kind`` no longer there
+        end or stand at, for an op that names a pin, whose place the reply does
+        not give."""
+        seen: dict[tuple[int, int], int] = {}
+        for i in gone:
+            record = before.records[i]
+            if kind is Wire and isinstance(record, Wire):
+                points = _ends(record)
+            elif kind is Flag and isinstance(record, Flag):
+                points = {(record.x, record.y)}
+            else:
+                continue
+            for point in points:
+                seen[point] = seen.get(point, 0) + 1
+        return next((point for point, n in seen.items() if n == count), None)
 
-    def own(index: int, record: Record, unmatched: set[int], by_kind: Any) -> bool:
-        if isinstance(record, Symbol) and record.reference.casefold() in refs:
-            return True
-        return index in unmatched and by_kind(record)
-
-    return (
-        {i for i, r in enumerate(before.records) if own(i, r, gone, taken)},
-        {i for i, r in enumerate(after.records) if own(i, r, new, made)},
-    )
+    for index, op in enumerate(ops):
+        result = by_index.get(index, {})
+        if op.op == "remove_component":
+            for w in result.get("removed_wires", ()):
+                take(partial(_wire_is, _segment(w)), 1)
+            for label in result.get("removed_labels", ()):
+                take(partial(_flag_is, (label["x"], label["y"], label["text"])), 1)
+        elif op.op == "remove_wire" and "removed" in result:
+            count = result["removed"]
+            if op.x1 is not None:
+                take(partial(_wire_is, frozenset({(op.x1, op.y1), (op.x2, op.y2)})), count)
+            else:
+                point = (op.x, op.y) if op.pin is None else one_point(Wire, count)
+                take(partial(_wire_at, point), count)
+        elif op.op == "remove_net_label" and "removed" in result:
+            count = result["removed"]
+            point = (op.x, op.y) if op.pin is None else one_point(Flag, count)
+            take(partial(_flag_at, point), count)
+        elif op.op == "add_net_label":
+            make(partial(_flag_named, op.net, None if op.pin else (op.x, op.y)), 1)
+        elif op.op == "replace_component":
+            for w in result.get("wires", ()):
+                make(partial(_wire_is, _segment(w)), 1)
+        elif op.op == "add_directive":
+            point = None if op.x is None else (op.x, op.y)
+            make(partial(_text_reads, op.instruction.strip(), point), 1)
+        elif op.op == "replace_directive" and "text" in result:
+            point = (result["text"]["x"], result["text"]["y"])
+            take(partial(_text_reads, None, point), 1)
+            make(partial(_text_reads, None, point), 1)
+        elif op.op == "remove_directive":
+            for text in result.get("removed_texts", ()):
+                point = (text["x"], text["y"])
+                take(partial(_text_reads, text["text"].strip(), point), 1)
+        elif op.op == "move":
+            for i in list(gone):
+                record = before.records[i]
+                moved = _shifted(record, op.dx, op.dy)
+                match = next((j for j in new if after.records[j] in moved), None)
+                if match is not None:
+                    gone.remove(i)
+                    new.remove(match)
+                    ours_before.add(i)
+                    ours_after.add(match)
+    # A route's wires are not in the reply (only those it found already
+    # drawn), so each wire_pins answers for one run of new wires.
+    routes = sum(op.op == "wire_pins" for op in ops)
+    runs = _chains([(i, r) for i in new if isinstance(r := after.records[i], Wire)])
+    for run in sorted(runs, key=len, reverse=True)[:routes]:
+        ours_after.update(run)
+    return ours_before, ours_after
 
 
 def _loose(record: Record) -> str:
@@ -251,7 +338,9 @@ def _loose(record: Record) -> str:
 
 def _pair(
     before: list[tuple[int, Record]], after: list[tuple[int, Record]]
-) -> tuple[list[tuple[Record, int, Record, int]], list[Record], list[Record]]:
+) -> tuple[
+    list[tuple[Record, int, Record, int]], list[tuple[int, Record]], list[tuple[int, Record]]
+]:
     """Each record of ``before`` with the record of ``after`` it became: first the
     one equal to it as a value, then the one with its words; and the records of
     each side no record of the other answers for."""
@@ -270,20 +359,25 @@ def _pair(
                 other_index, other = left.pop(match)
                 pairs.append((record, index, other, other_index))
         before = rest
-    return pairs, [r for _, r in rest], [r for _, r in left]
+    return pairs, rest, left
 
 
 def _body(line: str) -> str:
     return line.rstrip("\r\n")
 
 
-def _line_kinds(was: Sequence[str], now: Sequence[str]) -> set[str]:
-    """How the lines of one record changed when the record itself did not."""
+def _ending(line: str) -> str:
+    return line[len(_body(line)) :]
+
+
+def _line_kinds(was: Sequence[str], now: Sequence[str]) -> dict[str, str]:
+    """How the lines of one record changed when the record itself did not: each
+    kind with the line that shows it."""
+    kinds: dict[str, str] = {}
     if list(was) == list(now):
-        return set()
+        return kinds
     if sorted(was) == sorted(now):
-        return {"attribute lines reordered"}
-    kinds: set[str] = set()
+        return {"attribute lines reordered": now[0]}
     lost = list(was)
     added = []
     for line in now:
@@ -291,8 +385,12 @@ def _line_kinds(was: Sequence[str], now: Sequence[str]) -> set[str]:
             lost.remove(line)
         else:
             added.append(line)
-    if [line for line in was if line not in lost] != [line for line in now if line not in added]:
-        kinds.add("attribute lines reordered")
+    kept_was = [line for line in was if line not in lost]
+    kept_now = [line for line in now if line not in added]
+    if kept_was != kept_now:
+        kinds["attribute lines reordered"] = next(
+            n for w, n in zip(kept_was, kept_now, strict=True) if w != n
+        )
     for old in lost:
         new = next(
             (
@@ -303,19 +401,131 @@ def _line_kinds(was: Sequence[str], now: Sequence[str]) -> set[str]:
             None,
         )
         if new is None:
-            kinds.add(f"{_UNEXPLAINED}line rewritten: {_body(old)!r}")
+            kinds.setdefault(f"{_UNEXPLAINED}line rewritten: {_body(old)!r}", old)
             continue
         added.remove(new)
         if _body(old) == _body(new):
-            kinds.add(f"{_UNEXPLAINED}line ending changed")
-        elif " ".join(old.split()) == " ".join(new.split()):
-            kinds.add("spacing inside a line normalised")
-        elif old.split()[:2] == ["SYMATTR", "Prefix"] and old.upper() == new.upper():
-            kinds.add("Prefix letter case rewritten")
+            kinds.setdefault(f"{_UNEXPLAINED}line ending changed", new)
+        elif _body(new) == " ".join(old.split()) and _ending(new) == _ending(old):
+            kinds.setdefault("spacing inside a line normalised", new)
+        elif (
+            old.split()[:2] == ["SYMATTR", "Prefix"]
+            and _body(new) == _body(old)[:15] + _body(old)[15:].upper()
+            and _ending(new) == _ending(old)
+        ):
+            kinds.setdefault("Prefix letter case rewritten", new)
         else:
-            kinds.add(f"{_UNEXPLAINED}case rewritten: {_body(old)!r}")
+            kinds.setdefault(f"{_UNEXPLAINED}line respelled: {_body(old)!r}", new)
     for line in added:
-        kinds.add(f"{_UNEXPLAINED}line added: {_body(line)!r}")
+        kinds.setdefault(f"{_UNEXPLAINED}line added: {_body(line)!r}", line)
+    return kinds
+
+
+def _lines(record: Record) -> tuple[str, ...]:
+    return record.source or record.format()
+
+
+def _starts(doc: AscDocument) -> list[int]:
+    """The number of the first line of each record of ``doc``."""
+    starts: list[int] = []
+    line = 1
+    for record in doc.records:
+        starts.append(line)
+        line += len(_lines(record))
+    return starts
+
+
+def _kind_order(records: Sequence[Record]) -> list[int]:
+    """The order the editor writes ``records`` in: by kind, each kind in the
+    order it had; a line kept as text stays behind the record it followed."""
+    ranks: list[int] = []
+    for record in records:
+        rank = record.rank
+        ranks.append(rank if rank is not None else (ranks[-1] if ranks else 0))
+    return sorted(range(len(records)), key=lambda k: ranks[k])
+
+
+def changes(
+    before_bytes: bytes,
+    after_bytes: bytes,
+    ops: Sequence[Any],
+    results: Iterable[Mapping[str, Any]],
+) -> dict[str, str]:
+    """Each kind of change from ``before_bytes`` to ``after_bytes`` outside the
+    records the call reports (:func:`reported`), with the place that shows it
+    (``line <n>: <text>``, of the sheet after the call, or before it for a line
+    lost); empty when every line of the other records kept its text, line
+    ending and place among them, and the codec and byte order mark are the
+    sheet's own.
+
+    A record's place is judged among the records the call did not report,
+    whose order must hold; a reported record's lines may go anywhere.
+    """
+    before = asc_document.parse_asc(before_bytes)
+    after = asc_document.parse_asc(after_bytes)
+    kinds: dict[str, str] = {}
+    if before.bom != after.bom:
+        kinds[
+            "byte order mark dropped"
+            if before.bom and not after.bom
+            else f"{_UNEXPLAINED}byte order mark {before.bom.hex()} became {after.bom.hex()}"
+        ] = "the first bytes"
+    codec_was, codec_now = _codec(before.encoding), _codec(after.encoding)
+    # A UTF-16 mark read as utf-16 and the same text without it read as utf-16-le
+    # are one change, the mark's.
+    mark_only = (
+        before.bom
+        and not after.bom
+        and codec_was.startswith("utf-16")
+        and codec_now == "utf-16-le"
+    )
+    if (
+        codec_was != codec_now
+        and not mark_only
+        and not _same_bytes(before_bytes, before, codec_now)
+    ):
+        kinds[f"{_UNEXPLAINED}codec {codec_was} became {codec_now}"] = "the whole sheet"
+    if before.newline != after.newline:
+        kinds[f"{_UNEXPLAINED}line ending {before.newline!r} became {after.newline!r}"] = (
+            "the whole sheet"
+        )
+    ours_before, ours_after = reported(ops, results, before, after)
+    pairs, lost, added = _pair(
+        [(i, r) for i, r in enumerate(before.records) if i not in ours_before],
+        [(i, r) for i, r in enumerate(after.records) if i not in ours_after],
+    )
+    was_at, now_at = _starts(before), _starts(after)
+
+    def place(starts: list[int], index: int, offset: int, line: str) -> str:
+        return f"line {starts[index] + offset}: {_body(line)!r}"
+
+    for index, record in lost:
+        for offset, line in enumerate(_lines(record)):
+            kinds[f"{_LOST}{_body(line)}"] = place(was_at, index, offset, line)
+    for index, record in added:
+        line = _lines(record)[0]
+        kinds[f"{_UNEXPLAINED}record added: {_body(line)!r}"] = place(now_at, index, 0, line)
+    in_order = sorted(pairs, key=lambda pair: pair[1])
+    places = [at for _, _, _, at in in_order]
+    if places != sorted(places):
+        written = sorted(range(len(in_order)), key=lambda k: places[k])
+        first = next(k for position, k in enumerate(written) if k != position)
+        _, _, record, at = in_order[first]
+        kind = (
+            "records regrouped by kind"
+            if written == _kind_order([was for was, _, _, _ in in_order])
+            else f"{_UNEXPLAINED}records reordered"
+        )
+        kinds[kind] = place(now_at, at, 0, _lines(record)[0])
+    for was, _, now, at in pairs:
+        for kind, line in _line_kinds(was.source or (), now.source or ()).items():
+            lines = list(_lines(now))
+            kinds.setdefault(
+                kind, place(now_at, at, lines.index(line) if line in lines else 0, line)
+            )
+    if before.newline != after.newline:
+        # The whole sheet's line ending, said once.
+        kinds.pop(f"{_UNEXPLAINED}line ending changed", None)
     return kinds
 
 
@@ -325,49 +535,8 @@ def kinds_of_change(
     ops: Sequence[Any],
     results: Iterable[Mapping[str, Any]],
 ) -> list[str]:
-    """Each kind of change from ``before_bytes`` to ``after_bytes`` outside the
-    records the call reports (:func:`reported`); empty when every line of the
-    other records kept its text, line ending and place among them, and the codec
-    and byte order mark are the sheet's own.
-
-    A record's place is judged among the records the call did not report,
-    whose order must hold; a reported record's lines may go anywhere.
-    """
-    before = asc_document.parse_asc(before_bytes)
-    after = asc_document.parse_asc(after_bytes)
-    kinds: set[str] = set()
-    if before.bom != after.bom:
-        kinds.add(
-            "byte order mark dropped"
-            if before.bom and not after.bom
-            else f"{_UNEXPLAINED}byte order mark {before.bom.hex()} became {after.bom.hex()}"
-        )
-    codec_was, codec_now = _codec(before.encoding), _codec(after.encoding)
-    # A UTF-16 mark read as utf-16 and the same text without it read as utf-16-le
-    # are one change, the mark's.
-    if (
-        codec_was != codec_now
-        and not (before.bom and not after.bom and codec_was.startswith("utf-16"))
-        and not _same_bytes(before_bytes, before, codec_now)
-    ):
-        kinds.add(f"{_UNEXPLAINED}codec {codec_was} became {codec_now}")
-    if before.newline != after.newline:
-        kinds.add(f"{_UNEXPLAINED}line ending {before.newline!r} became {after.newline!r}")
-    ours_before, ours_after = reported(ops, results, before, after)
-    pairs, lost, added = _pair(
-        [(i, r) for i, r in enumerate(before.records) if i not in ours_before],
-        [(i, r) for i, r in enumerate(after.records) if i not in ours_after],
-    )
-    for record in lost:
-        kinds |= {f"{_LOST}{_body(line)}" for line in record.source or record.format()}
-    for record in added:
-        kinds.add(f"{_UNEXPLAINED}record added: {_body((record.source or record.format())[0])!r}")
-    places = [at for _, _, _, at in sorted(pairs, key=lambda pair: pair[1])]
-    if places != sorted(places):
-        kinds.add("records regrouped by kind")
-    for was, _, now, _ in pairs:
-        kinds |= _line_kinds(was.source or (), now.source or ())
-    return sorted(kinds)
+    """The kinds of :func:`changes`, sorted."""
+    return sorted(changes(before_bytes, after_bytes, ops, results))
 
 
 def lost_lines(kinds: Iterable[str]) -> list[str]:

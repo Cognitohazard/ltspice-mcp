@@ -105,7 +105,7 @@ from ltspice_mcp.tools._base import as_sent, safe_path
 from tests._proposal_record import write_record
 from tests._schematic_fixtures import TESTS
 from tests.ltspice_recorder import path_pattern
-from tests.sheet_edit_lines import CONTENT_LOST, KINDS, kinds_of_change, lost_lines
+from tests.sheet_edit_lines import CONTENT_LOST, KINDS, changes, lost_lines
 
 RECORD = TESTS / "fixtures" / "sheet_edit_record.json"
 RECORD_ENV = "LTSPICE_MCP_RECORD_SHEET_EDITS"
@@ -397,7 +397,8 @@ def _check_lines(key: str, before: bytes | None, after: bytes, args: Any, data: 
         # LTspice wrote the sheet from its window, not the editor.
         _line_counts["not checked: saved from an LTspice window"] += 1
         return
-    found = kinds_of_change(before, after, args.ops, data.get("results", ()))
+    places = changes(before, after, args.ops, data.get("results", ()))
+    found = sorted(places)
     _line_counts["checked"] += 1
     lost = lost_lines(found)
     kinds = [kind for kind in found if kind not in {f"content lost: {line}" for line in lost}]
@@ -407,7 +408,8 @@ def _check_lines(key: str, before: bytes | None, after: bytes, args: Any, data: 
     listed = sorted(CONTENT_LOST.get(key, {}).get("lost", ()))
     if lost != listed and not _recording:
         _mismatches.append(
-            f"call {key} lost content its reply does not report: {lost}"
+            f"call {key} lost content its reply does not report: "
+            f"{[places[f'content lost: {line}'] for line in lost]}"
             if not listed
             else f"call {key} no longer loses exactly the lines CONTENT_LOST lists "
             f"({listed}), but {lost}: correct or remove its entry (tests/sheet_edit_lines.py)"
@@ -419,7 +421,7 @@ def _check_lines(key: str, before: bytes | None, after: bytes, args: Any, data: 
     if beyond:
         _mismatches.append(
             f"call {key} changed lines outside the records its reply reports: "
-            + "; ".join(beyond)
+            + "; ".join(f"{kind} (at {places[kind]})" for kind in beyond)
             + (f" (pinned in {LINES.name}: {sorted(pinned)})" if pinned else "")
         )
 

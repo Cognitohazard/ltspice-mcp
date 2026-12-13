@@ -9,6 +9,7 @@ sheet it writes back with no change of content.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import shutil
@@ -17,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.lib.asc_document import parse_asc
 from ltspice_mcp.lib.schematic_ops import OpSetComponentValue
@@ -115,12 +117,131 @@ def test_a_changed_line_ending_or_codec_is_named_by_no_kind():
     text = _HEAD + _R1
     crlf = text.replace("\n", "\r\n").encode()
     assert kinds_of_change(text.encode(), crlf, _value("R9", "1"), []) == [
-        "unexplained: line ending '\\n' became '\\r\\n'",
-        "unexplained: line ending changed",
+        "unexplained: line ending '\\n' became '\\r\\n'"
     ]
     assert kinds_of_change(text.encode(), text.encode("utf-16-le"), _value("R9", "1"), []) == [
         "unexplained: codec utf-8 became utf-16-le"
     ]
+
+
+def test_a_byte_order_mark_dropped_with_another_codec_names_the_codec_too():
+    text = _HEAD + _R1
+    before = b"\xff\xfe" + text.encode("utf-16-le")
+    assert kinds_of_change(before, text.encode("utf-8"), _value("R9", "1"), []) == [
+        "byte order mark dropped",
+        "unexplained: codec utf-16-le became utf-8",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        pytest.param("WIRE 0 0 16 0\n", "WIRE  0 0 16 0\n", id="spaces-added"),
+        pytest.param(
+            "SYMBOL sub 0 0 R0\nSYMATTR InstName X1\nSYMATTR Prefix X\n",
+            "SYMBOL sub 0 0 R0\nSYMATTR InstName X1\nSYMATTR Prefix x\n",
+            id="prefix-lowered",
+        ),
+    ],
+)
+def test_the_inverse_of_a_kind_is_named_by_no_kind(before: str, after: str):
+    assert _kinds(_HEAD + before, _HEAD + after, _value("R9", "1")) == [
+        f"unexplained: line respelled: {before.splitlines()[-1]!r}"
+    ]
+
+
+def test_records_reordered_other_than_by_kind_are_named_by_no_kind():
+    before = _HEAD + "WIRE 0 0 16 0\nWIRE 0 32 16 32\n"
+    after = _HEAD + "WIRE 0 32 16 32\nWIRE 0 0 16 0\n"
+    assert _kinds(before, after, _value("R9", "1")) == ["unexplained: records reordered"]
+
+
+def _ops(*ops: dict[str, Any]) -> list[Any]:
+    return list(EditSchematicInput.model_validate({"path": "a.asc", "ops": list(ops)}).ops)
+
+
+_FAR_WIRE = "WIRE 400 400 500 400\n"
+
+
+@pytest.mark.parametrize(
+    ("ops", "results", "before", "after", "kinds"),
+    [
+        pytest.param(
+            _ops({"op": "move_component", "reference": "R1", "x": 32, "y": 0}),
+            [],
+            _R1 + "TEXT 400 400 Left 2 !.tran 1m\n",
+            _R1.replace("16 0", "32 0") + "TEXT 400 400 Left 2 !.tran 9m\n",
+            [
+                "content lost: TEXT 400 400 Left 2 !.tran 1m",
+                "unexplained: record added: 'TEXT 400 400 Left 2 !.tran 9m'",
+            ],
+            id="move_component-and-a-text",
+        ),
+        pytest.param(
+            _ops({"op": "move_component", "reference": "R1", "x": 32, "y": 0}),
+            [],
+            _R1 + _FAR_WIRE,
+            _R1.replace("16 0", "32 0"),
+            ["content lost: WIRE 400 400 500 400"],
+            id="move_component-and-a-wire",
+        ),
+        pytest.param(
+            _ops({"op": "move", "labels": [{"x": 0, "y": 0}], "dx": 16, "dy": 0}),
+            [{"index": 0, "op": "move", "moved": {"labels": 1}}],
+            "FLAG 0 0 a\nFLAG 400 400 in\n",
+            "FLAG 16 0 a\nFLAG 400 400 out\n",
+            ["content lost: FLAG 400 400 in", "unexplained: record added: 'FLAG 400 400 out'"],
+            id="move-and-a-flag-renamed",
+        ),
+        pytest.param(
+            _ops({"op": "remove_net_label", "x": 0, "y": 0}),
+            [{"index": 0, "op": "remove_net_label", "removed": 1}],
+            "FLAG 0 0 a\nFLAG 400 400 b\n",
+            "",
+            ["content lost: FLAG 400 400 b"],
+            id="remove_net_label-and-another-flag",
+        ),
+        pytest.param(
+            _ops({"op": "replace_component", "reference": "R1", "symbol": "cap"}),
+            [],
+            _R1 + _FAR_WIRE,
+            _R1.replace("res", "cap") + "WIRE 400 404 500 400\n",
+            [
+                "content lost: WIRE 400 400 500 400",
+                "unexplained: record added: 'WIRE 400 404 500 400'",
+            ],
+            id="replace_component-and-a-wire",
+        ),
+        pytest.param(
+            _ops({"op": "remove_wire", "pin": "R1.1"}),
+            [{"index": 0, "op": "remove_wire", "removed": 1}],
+            _R1 + "WIRE 16 16 0 16\n" + _FAR_WIRE,
+            _R1,
+            ["content lost: WIRE 400 400 500 400"],
+            id="remove_wire-by-pin-and-another-wire",
+        ),
+        pytest.param(
+            _ops({"op": "wire_pins", "from_pin": "R1.1", "to_pin": "R1.2"}),
+            [],
+            _R1,
+            _R1 + "WIRE 16 16 16 64\nWIRE 16 64 16 96\nWIRE 700 700 800 700\n",
+            ["unexplained: record added: 'WIRE 700 700 800 700'"],
+            id="wire_pins-and-a-stray-wire",
+        ),
+        pytest.param(
+            _ops({"op": "add_net_label", "net": "x", "x": 0, "y": 0}),
+            [],
+            _R1,
+            _R1 + "FLAG 0 0 x\nFLAG 900 900 y\n",
+            ["unexplained: record added: 'FLAG 900 900 y'"],
+            id="add_net_label-and-a-stray-flag",
+        ),
+    ],
+)
+def test_an_op_excuses_only_the_records_its_reply_reports(
+    ops: list[Any], results: list[Any], before: str, after: str, kinds: list[str]
+):
+    assert _kinds(_HEAD + before, _HEAD + after, ops, results) == kinds
 
 
 def test_an_op_of_a_kind_excuses_only_records_whose_value_changed():
@@ -240,8 +361,6 @@ CHANGED: dict[str, list[str]] = {
 
 #: Each recorded sheet the edit path refuses, with the refusal's code.
 REFUSED: dict[str, str] = {
-    "inputs/blocks/nest_top.asc": "symbol_unresolved",
-    "inputs/blocks/top.asc": "symbol_unresolved",
     "inputs/connectivity/shared_reference.asc": "netlist_invalid",
     "inputs/deck/libname/sheet_sub_part.asc": "symbol_unresolved",
     "inputs/draw/window_short.asc": "netlist_invalid",
@@ -267,19 +386,20 @@ REFUSED: dict[str, str] = {
 
 #: The counts of the two tables, which may only fall.
 CHANGED_PIN = 47
-REFUSED_PIN = 23
+REFUSED_PIN = 21
 
 _SOURCE_CASE: dict[str, str] = {}
 for _case in rec.CASES.cases:
     _SOURCE_CASE.setdefault(_case.source, _case.case_id)
 
 
-def _stage(sheet: str, folder: Path) -> Path:
+def _stage(sheet: str, folder: Path) -> tuple[Path, list[Path]]:
     """The recorded ``sheet`` staged as the suite stages a recorded case
     (``rec.stage_sheet``): with the symbols the recorder put beside it and the
-    stock symbols of the build's library. A sheet a build saved replaces the
-    input it saved; a sheet that is no case's source (a block's own sheet) gets
-    the files of its folder."""
+    stock symbols of the build's library; and the folders the case's
+    ``SymbolSearchPath`` names, as symbol paths. A sheet a build saved replaces
+    the input it saved; a sheet that is no case's source (a block's own sheet)
+    gets the files of its folder."""
     first, *rest = sheet.split("/")
     build = "ltspice26" if first == "inputs" else first
     source = "/".join(rest)
@@ -288,7 +408,13 @@ def _stage(sheet: str, folder: Path) -> Path:
     if case_id is not None:
         staged = rec.stage_sheet(build, case_id, folder)
         shutil.copyfile(RECORDED / sheet, staged)
-        return staged
+        search = rec.CASES.case(case_id).ini.get("SymbolSearchPath", "")
+        paths = [
+            folder / part.replace("<dir>", "").replace("\\", "/").strip("/")
+            for part in search.split(",")
+            if part
+        ]
+        return staged, paths
     folder.mkdir(parents=True, exist_ok=True)
     for path in (RECORDED / "inputs" / source).parent.iterdir():
         if path.is_file():
@@ -297,7 +423,7 @@ def _stage(sheet: str, folder: Path) -> Path:
         target = folder / f"{name}.asy"
         if not target.exists():
             target.write_text(rec._stock_symbol(name, facts), encoding="utf-8", newline="\n")  # pyright: ignore[reportPrivateUsage]
-    return folder / Path(source).name
+    return folder / Path(source).name, []
 
 
 def _smallest_edit(sheet: bytes) -> list[dict[str, Any]]:
@@ -343,10 +469,14 @@ def _smallest_edit(sheet: bytes) -> list[dict[str, Any]]:
     return []
 
 
-async def _written_back(sheet: str, state: SessionState, folder: Path) -> tuple[str, Any]:
-    """What the edit path does to ``sheet`` when a call sets a part's value to the
-    value it has: ``("same", None)``, ``("changed", kinds)`` or ``("refused", code)``."""
-    staged = _stage(sheet, folder)
+async def _written_back(sheet: str, config: ServerConfig, folder: Path) -> tuple[str, Any]:
+    """What the edit path does to ``sheet`` when a call makes its smallest edit
+    (``_smallest_edit``): ``("same", None)``, ``("changed", kinds)`` or
+    ``("refused", code)``."""
+    staged, paths = _stage(sheet, folder)
+    state = SessionState.create(
+        dataclasses.replace(config, symbol_paths=[*config.symbol_paths, *paths]), available={}
+    )
     before = staged.read_bytes()
     ops = _smallest_edit(before)
     args = EditSchematicInput.model_validate(
@@ -359,8 +489,9 @@ async def _written_back(sheet: str, state: SessionState, folder: Path) -> tuple[
     data = dict(result.structured_content or {})
     if data.get("commit_state") != "committed":
         return "refused", data["error"]["code"]
-    # Only a moved label changes content; every other edit here leaves each line
-    # the sheet's own, so no line is excused.
+    # Only a moved label changes content, and the check excuses that label
+    # alone; every other edit here leaves each line the sheet's own, so no line
+    # is excused.
     moved = [op for op in args.ops if op.op == "move"]
     kinds = kinds_of_change(before, staged.read_bytes(), moved, data.get("results", ()))
     return ("changed", kinds) if kinds else ("same", None)
@@ -368,17 +499,17 @@ async def _written_back(sheet: str, state: SessionState, folder: Path) -> tuple[
 
 @pytest.mark.parametrize("sheet", SHEETS)
 async def test_a_recorded_sheet_written_back(
-    sheet: str, state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    sheet: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """The edit path that commits a call, run on each recorded sheet with a call
-    whose one op sets a part's value to the value it has. The call is made past
-    the suite's edit record, which holds the suite's own calls."""
+    """The edit path that commits a call, run on each recorded sheet with the
+    smallest call that names one of its records (``_smallest_edit``). The call
+    is made past the suite's edit record, which holds the suite's own calls."""
     monkeypatch.setattr(
         schematic_edit,
         "_evaluate_edit_schematic",
         sheet_edit_record._evaluate,  # pyright: ignore[reportPrivateUsage]
     )
-    found = await _written_back(sheet, state_no_sim, work_dir / "sheet")
+    found = await _written_back(sheet, config, work_dir / "sheet")
     expected = (
         ("changed", CHANGED[sheet])
         if sheet in CHANGED
@@ -442,7 +573,8 @@ def test_a_call_may_show_its_pinned_kinds_and_no_other(hook: Any):
     assert hook.take_mismatches() == []
     hook._check_lines("other", before, after, _call(before), {})
     assert hook.take_mismatches() == [
-        "call other changed lines outside the records its reply reports: records regrouped by kind"
+        "call other changed lines outside the records its reply reports: "
+        "records regrouped by kind (at line 3: 'WIRE 0 0 16 0')"
     ]
 
 
@@ -464,7 +596,7 @@ def test_a_loss_content_lost_does_not_list_fails_the_call(hook: Any):
     before = (_HEAD + "WIRE 0 0 16 0\n").encode()
     hook._check_lines("other", before, _HEAD.encode(), _call(before), {})
     assert hook.take_mismatches() == [
-        "call other lost content its reply does not report: ['WIRE 0 0 16 0']"
+        "call other lost content its reply does not report: [\"line 3: 'WIRE 0 0 16 0'\"]"
     ]
 
 
