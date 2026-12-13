@@ -18,8 +18,10 @@ from typing import Any
 import jsonschema
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import response_budget
 from ltspice_mcp.lib.continuation import PAGE_CALL
+from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
 from ltspice_mcp.tools import receipts as receipts_mod
@@ -38,6 +40,7 @@ from ltspice_mcp.tools.jobs import (
 from tests.conftest import (
     LIVENESS_S,
     SyncApi,
+    dispatched,
     job_done,
     make_experiment_job,
     read_page_entry,
@@ -665,6 +668,91 @@ class TestWaveformSamplesFitTheBudget:
             ]
             assert rests and all("analyze_results(..., budget=" in rest for rest in rests)
             assert not any(rest in warning for rest in rests)
+
+
+def _named_budget(data: dict[str, Any]) -> int:
+    """The budget the cut entry of every thinned series names as sending every
+    point: one number for the reply."""
+    named = {
+        int(match.group(1))
+        for pointer, entry in data["cut"].items()
+        if pointer.endswith(("/value/x", "/value/series"))
+        and (match := re.search(r"analyze_results\(\.\.\., budget=(\d+)\)", entry["rest"]))
+    }
+    assert len(named) == 1, data["cut"]
+    return named.pop()
+
+
+def _thinned_series(data: dict[str, Any]) -> list[str]:
+    return [
+        pointer
+        for pointer in data.get("cut", {})
+        if pointer.endswith(("/value/x", "/value/series"))
+    ]
+
+
+_FIVE_TRACE_REQUEST: dict[str, Any] = {
+    "recipes": [{"key": "w", "metric": "waveform", "signals": _FIVE_TRACES}]
+}
+
+
+@pytest.mark.asyncio
+class TestTheNamedBudgetSendsEveryPoint:
+    """The budget a thinned series names is the one at which the reply is
+    whole, through the tool door, in every state of a session: the
+    read-the-guide reminder the door closes a session's first reply with is
+    counted, so the named call sent as the first call of a session (a
+    restarted server) is whole too."""
+
+    async def test_sent_in_a_session_that_has_not_read_the_guide(
+        self, config: ServerConfig, work_dir: Path
+    ):
+        raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+        request = {**_FIVE_TRACE_REQUEST, "sources": [{"path": str(raw)}]}
+        config.default_budget = 2000
+        first = SessionState.create(config, available={})
+        thinned = await dispatched(first, "analyze_results", **request)
+        assert _thinned_series(thinned), "the premise: the default thins the series"
+        assert GUIDE_REMINDER in thinned["hint"], "the premise: the first reply holds it"
+        budget = _named_budget(thinned)
+
+        # The same session, whose reminder is spent, and a new one that has
+        # not read the guide, whose first reply carries it.
+        for state in (first, SessionState.create(config, available={})):
+            again = await dispatched(state, "analyze_results", **request, budget=budget)
+            assert _thinned_series(again) == [], again.get("cut")
+            (value,) = _inline_values(again["results"]["w"])
+            assert value["points_returned"] == value["points_total"] == len(value["x"])
+        # The Python API driving its own pages takes the same budget.
+        api = SyncApi(SessionState.create(config, available={}))
+        page = await asyncio.to_thread(
+            api.analyze_results, raw_page=True, budget=budget, **request
+        )
+        assert _thinned_series(page) == [], page.get("cut")
+
+    async def test_in_a_session_that_has_read_the_guide_it_is_not_far_above_the_need(
+        self, config: ServerConfig, work_dir: Path
+    ):
+        """The named budget counts the reminder this session no longer gets,
+        so it is above what this session needs by at most the reminder's
+        tokens as a ``hint`` of its own: one budget below that thins. Fails on
+        a margin that counts more than the reminder."""
+        raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+        request = {**_FIVE_TRACE_REQUEST, "sources": [{"path": str(raw)}]}
+        config.default_budget = 2000
+        state = SessionState.create(config, available={})
+        await dispatched(state, "inspect", queries=[{"kind": "guide"}])
+        thinned = await dispatched(state, "analyze_results", **request)
+        budget = _named_budget(thinned)
+        whole = await dispatched(state, "analyze_results", **request, budget=budget)
+        assert _thinned_series(whole) == []
+        # The reply holds no hint, so the reminder would be one: the
+        # characters of ',"hint":"<reminder>"', in tokens of four characters
+        # rounded up.
+        assert "hint" not in whole
+        margin = -(-len(',"hint":' + json.dumps(GUIDE_REMINDER)) // 4)
+        below = await dispatched(state, "analyze_results", **request, budget=budget - margin - 1)
+        assert _thinned_series(below), "the named budget is further above the need"
 
 
 @pytest.mark.asyncio

@@ -41,7 +41,7 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analysis import PlotWaveformInput, handle_plot_waveform
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
 from tests import _ltspice_recorded as rec
-from tests.conftest import SyncApi
+from tests.conftest import SyncApi, dispatched
 from tests.test_plot_waveform import _ui_caps, _widget_spec
 
 _SVG = "{http://www.w3.org/2000/svg}"
@@ -765,6 +765,111 @@ class TestMarkRefusals:
                 {"path": "x.raw", "marks": [{"key": "t", "metric": "thd", "signal": "V(out)"}]}
             )
         assert "stability" in str(refused.value) and "transient_response" in str(refused.value)
+
+
+def _stage_fra(work_dir: Path, run: str, *, log: bool) -> Path:
+    """The recorded frequency response analysis ``run`` (LTspice 26), its
+    results file with or without the log beside it."""
+    for suffix in (".fra_1.raw", ".raw", *((".log",) if log else ())):
+        shutil.copyfile(
+            rec.recorded("ltspice26", f"raw/{run}{suffix}"), work_dir / f"{run}{suffix}"
+        )
+    return work_dir / f"{run}.fra_1.raw"
+
+
+def _said_of(observations: list[dict[str, Any]], code: str) -> list[tuple[str, str, str]]:
+    return [(o["code"], o["kind"], o["detail"]) for o in observations if o["code"] == code]
+
+
+class TestMarksRelayWhatTheRecipeSaid:
+    """A mark's recipe runs as analyze_results runs it, and the chart's reply
+    says what that tool says of the value beside it: each observation that
+    limits or qualifies the value, once, named by code on the mark's row, and
+    the value's quality codes in its value."""
+
+    @pytest.mark.parametrize(
+        ("run", "log", "code", "steps"),
+        [
+            # LTspice printed +90.6295° and +90.1991° for @1 (raw/fra_step.log);
+            # gain_1's own margins are 180° away, so each step is flagged, in
+            # words of its own.
+            ("fra_step", True, "fra_margin_differs", [[0], [1]]),
+            # Read alone, the results file has no printed margin to compare
+            # with. It is not stepped, so its row names no step.
+            ("fra", False, "fra_margin_not_checked", [[None]]),
+        ],
+    )
+    async def test_a_stability_mark_on_fra_results_carries_the_margin_check(
+        self,
+        state_no_sim: SessionState,
+        work_dir: Path,
+        run: str,
+        log: bool,
+        code: str,
+        steps: list[list[int | None]],
+    ):
+        raw = _stage_fra(work_dir, run, log=log)
+        mark = {"key": "st", "metric": "stability", "signal": "gain_1"}
+        analysis = await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=[{"path": str(raw)}],
+            recipes=[mark],
+            all_steps=True,
+        )
+        chart = await dispatched(
+            state_no_sim,
+            "plot_waveform",
+            path=str(raw),
+            signals=["gain_1"],
+            marks=[mark],
+            open=False,
+        )
+        expected = _said_of(analysis["observations"], code)
+        assert len(expected) == len(steps), "the premise: analyze_results flags the steps"
+        # The same observations, each once, naming the mark's row it was made of.
+        assert _said_of(chart["observations"], code) == expected
+        made = [o for o in chart["observations"] if o["code"] == code]
+        assert [o["evidence"]["mark"] for o in made] == ["st"] * len(steps)
+        assert [[row.get("step") for row in o["evidence"]["rows"]] for o in made] == steps
+        assert [row["observation_codes"] for row in chart["marks"]] == [[code]] * len(
+            chart["marks"]
+        )
+        # Said once: not again in the row's value. The number is unchanged.
+        assert all("observations" not in row["value"] for row in chart["marks"])
+        if log:
+            assert [round(r["value"]["phase_margin_worst_deg"], 2) for r in chart["marks"]] == [
+                round(90.6295 - 180, 2),
+                round(90.1991 - 180, 2),
+            ]
+
+    async def test_a_step_response_mark_keeps_its_quality_codes_and_adds_no_observation(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        """A ringing staircase paused flat on its last plateau enters the
+        settle band 1 ns before a 40 ns window ends, so the dwell gate leaves
+        the settling time out with ``settling_dwell_near_window_end`` and a
+        warning; the peak of 5 V is still drawn. The recipe makes no
+        observation, so the chart adds none: its warning is said once as a
+        ``mark_recipe_warning``, and no row names a code."""
+        raw = work_dir / "stair.raw"
+        t = np.linspace(0, 40e-9, 2001)
+        levels = np.array([0.0, 5.0, 2.0, 4.5, 2.5, 4.2, 2.8, 4.109])
+        _write_tran(raw, t, {"V(out)": levels[np.minimum((t // 5e-9).astype(int), 7)]})
+        mark = {"key": "st", "metric": "transient_response", "signal": "V(out)", "mode": "step"}
+        chart = await dispatched(
+            state_no_sim, "plot_waveform", path=str(raw), signals=["V(out)"], marks=[mark]
+        )
+        (row,) = chart["marks"]
+        assert row["value"]["peak_value"] == 5.0
+        assert "settling_dwell_near_window_end" in row["value"]["quality"]
+        (said,) = _rows(await _analyze(state_no_sim, {"path": str(raw)}, mark), "st")
+        assert row["value"]["quality"] == said["value"]["quality"]
+        assert "observations" not in said["value"]
+        assert "observation_codes" not in row
+        warned = [o for o in chart["observations"] if o["code"] == "mark_recipe_warning"]
+        assert warned and all(o["detail"].startswith("st: ") for o in warned)
+        assert not [o for o in chart["observations"] if "mark" in (o.get("evidence") or {})]
 
 
 class TestReply:

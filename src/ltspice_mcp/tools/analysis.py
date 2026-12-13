@@ -2499,6 +2499,14 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "key": {"type": "string"},
                         "metric": {"type": "string"},
                         "value": {"type": "object"},
+                        "observation_codes": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": (
+                                "The codes of the reply's observations made of this value, "
+                                "which limit or qualify it, as analyze_results says them."
+                            ),
+                        },
                     },
                     "required": ["key", "metric", "value"],
                 },
@@ -3894,29 +3902,53 @@ def _point_named(point: Any, chart: _Chart) -> dict[str, Any]:
     }
 
 
-#: What a mark row's value leaves out of the recipe's value, as an
-#: ``analyze_results`` row does: its warnings, said once in the reply's
-#: observations, and its quality codes, given by ``marks_not_drawn``.
-_MARK_VALUE_OMITTED = frozenset({"warnings", "quality"})
+def _mark_relay(
+    readings: Sequence[look_words.Reading], chart: _Chart
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """What the reply relays of the mark recipes' values: the mark rows, and
+    the observations made of them.
 
+    Each row's value is the recipe's as an ``analyze_results`` row returns
+    it, with the metric's headline leaves. What that tool says once beside
+    its rows, the chart says once in its observations: each warning, with
+    how many points gave it, and each observation that limits or qualifies
+    the value (``analyze.lift_value_observations``, the rule both use), its
+    evidence naming the mark and its rows; each such row names it by code
+    in ``observation_codes``."""
+    from ltspice_mcp.tools.analyze import (
+        _promote_headlines,  # pyright: ignore[reportPrivateUsage]
+        lift_value_observations,
+    )
 
-def _mark_rows(readings: Sequence[look_words.Reading], chart: _Chart) -> list[dict[str, Any]]:
-    """The reply's mark rows: each value as ``analyze_results`` returns it,
-    with the metric's headline leaves."""
-    from ltspice_mcp.tools.analyze import _promote_headlines  # pyright: ignore[reportPrivateUsage]
-
-    return [
+    drawn = [r for r in readings if r.value is not None]
+    named = [_point_named(r.point, chart) for r in drawn]
+    values = [{k: v for k, v in (r.value or {}).items() if k != "warnings"} for r in drawn]
+    codes: list[list[str]] = [[] for _ in drawn]
+    observations = _mark_warnings(readings)
+    for key in dict.fromkeys(r.key for r in drawn):
+        # Each row of the mark, with where it is: its point, and its place
+        # in the reply's marks.
+        of_key = [
+            (values[at], {**named[at], "index": at}) for at, r in enumerate(drawn) if r.key == key
+        ]
+        for lifted in lift_value_observations(
+            {"mark": key}, of_key, left_where="each marks row holds its value whole"
+        ):
+            observations.append(lifted.wire())
+            for where in (lifted.evidence or {})["rows"]:
+                if lifted.code not in codes[where["index"]]:
+                    codes[where["index"]].append(lifted.code)
+    rows = [
         {
-            **_point_named(r.point, chart),
+            **named[at],
             "key": r.key,
             "metric": r.metric,
-            "value": _promote_headlines(
-                r.metric, {k: v for k, v in r.value.items() if k not in _MARK_VALUE_OMITTED}
-            ),
+            "value": _promote_headlines(r.metric, values[at]),
+            "observation_codes": codes[at],
         }
-        for r in readings
-        if r.value is not None
+        for at, r in enumerate(drawn)
     ]
+    return rows, observations
 
 
 def _mark_warnings(readings: Sequence[look_words.Reading]) -> list[dict[str, Any]]:
@@ -4218,7 +4250,8 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
             }
         )
     observations.extend(chart.notes)
-    observations.extend(_mark_warnings(readings))
+    marks, said_of_marks = _mark_relay(readings, chart)
+    observations.extend(said_of_marks)
     if image_problem is not None:
         observations.append(
             {"code": "image_unavailable", "kind": "coverage", "detail": image_problem}
@@ -4262,7 +4295,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         "opened": opened,
         "opener": opener,
         "palette": look.palette,
-        "marks": _mark_rows(readings, chart),
+        "marks": marks,
         "marks_not_drawn": [
             {**_point_named(row["point"], chart), **{k: v for k, v in row.items() if k != "point"}}
             for row in [*look.not_drawn, *facts["marks_outside"]]
