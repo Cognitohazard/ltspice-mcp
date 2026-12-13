@@ -10,8 +10,11 @@ reset, death, respawn — is exactly the behaviour of one long-lived worker.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -591,29 +594,73 @@ class TestModulesReread:
         assert gone["error"]["type"] == "NameError"
         assert "'shrunk_lib'" in gone["hint"] and "no longer defines" in gone["hint"]
 
-    async def test_a_closure_or_lambda_of_a_changed_module_keeps_its_value(
+    async def test_a_lambda_of_a_changed_module_follows_its_name_and_a_closure_keeps_its_value(
         self, state: SessionState, tmp_path: Path
     ):
-        """Only what the module defines at a name is bound to the new code;
-        a lambda or a function a factory made is no name of the module's,
-        so it keeps its old value, as an instance does."""
+        """A callable the module holds at a top-level name, a lambda here, gets
+        what the new module holds at that name; a function a factory made is
+        held at no name of the module's, so it keeps its value, as an instance
+        does."""
         await _fresh(state)
         lib = tmp_path / "made_lib.py"
-        _write_module(
-            lib,
-            "square = lambda x: x * x\n\ndef make(n):\n    def g():\n        return n\n"
-            "    return g\n",
-        )
+        maker = "\n\ndef make(n):\n    def g():\n        return n\n    return g\n"
+        _write_module(lib, "square = lambda x: x * x" + maker)
         first = await run(
             state,
             f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
             "import made_lib\nsq = made_lib.square\ng3 = made_lib.make(3)\n(sq(2), g3())",
         )
         assert first["result"] == "(4, 3)", first
-        _write_module(lib, lib.read_text(encoding="utf-8") + "# two\n")
+        _write_module(lib, "square = lambda x: x * x * x" + maker)
         reply = await run(state, "(sq(2), g3())")
-        assert reply["result"] == "(4, 3)", reply
+        assert reply["result"] == "(8, 3)", reply
         assert reply["modules_reread"] == [{"module": "made_lib"}]
+
+    async def test_a_cached_or_partial_name_of_a_changed_module_is_rebound_or_unbound(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """A name gets what the new module holds at the same place: the
+        qualname of a decorated function (``functools.lru_cache``), the
+        top-level name of a ``functools.partial`` or a callable instance.
+        Where the new module holds nothing there, the name is unbound and
+        named. A value that is not callable keeps its old object. Before,
+        the cached and partial names ran the old code with no word."""
+        await _fresh(state)
+        lib = tmp_path / "cachelib.py"
+
+        def version(n: int) -> str:
+            return (
+                "import functools\n\n"
+                f"@functools.lru_cache\ndef cached():\n    return {n}\n\n"
+                f"def plain(x):\n    return x + {n - 1}\n\n"
+                "bound = functools.partial(plain, 1)\n\n"
+                f"class C:\n    n = {n}\n\n"
+                f"class Call:\n    def __call__(self):\n        return {n}\n\n"
+                "call = Call()\n\n"
+                f"SETTINGS = {{'n': {n}}}\n"
+            )
+
+        _write_module(lib, version(1))
+        first = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "from cachelib import cached, bound, plain, C, call, SETTINGS\n"
+            "(cached(), bound(), plain(1), C.n, call(), SETTINGS['n'])",
+        )
+        assert first["result"] == "(1, 1, 1, 1, 1, 1)", first
+        _write_module(lib, version(2))
+        reply = await run(state, "(cached(), bound(), plain(1), C.n, call(), SETTINGS['n'])")
+        assert reply["result"] == "(2, 2, 2, 2, 2, 1)", reply
+        assert reply["modules_reread"] == [{"module": "cachelib"}]
+
+        _write_module(lib, "def plain(x):\n    return x + 2\n")
+        shrunk = await run(state, "plain(1)")
+        assert shrunk["result"] == "3", shrunk
+        assert shrunk["modules_reread"] == [
+            {"module": "cachelib", "names_unbound": ["cached", "bound", "C", "call"]}
+        ]
+        kept = await run(state, "SETTINGS['n']")
+        assert kept["result"] == "1", kept
 
     async def test_a_change_reads_again_the_modules_that_import_the_changed_one(
         self, state: SessionState, tmp_path: Path
@@ -1313,3 +1360,332 @@ def test_the_description_and_the_timeout_field_say_the_same_of_a_timeout():
     assert f"when it does not stop within {INTERRUPT_GRACE_S:g} s" in description
     assert "on Windows" not in description
     assert "fresh namespace" not in description
+
+
+# ---------------------------------------------------------------------------
+# Every wait inside a snippet ends before its limit
+# ---------------------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def _held_job(work_dir: Path, job_id: str = "exp-held") -> Iterator[None]:
+    """A job whose one run is running, owned by this live process, so no wait
+    of the worker's sees it end; finished again on the way out."""
+    from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
+
+    deck = _circuit(work_dir, "held.cir")
+    job = _experiment(work_dir, deck, job_id=job_id, status="running", case_status="running")
+    job.owner_pid = os.getpid()
+    _persist_experiment(job, work_dir)
+    try:
+        yield
+    finally:
+        done = _experiment(work_dir, deck, job_id=job_id, status="failed", case_status="failed")
+        _persist_experiment(done, work_dir)
+
+
+#: The calls that wait on a job inside a snippet, each answering the same.
+_HELD_WAITS = {
+    "jobs": "api.jobs(action='wait', job_id='exp-held', wait_s=300)",
+    "wait": "api.wait('exp-held', wait_s=300)",
+    "raw_page": "api.jobs(action='wait', job_id='exp-held', wait_s=300, raw_page=True)",
+}
+
+
+async def _wait_held_in_a_snippet(state: SessionState, call: str) -> dict:
+    """``call`` on a held job under timeout_s=3, between two snippets that
+    show whether the worker and its names were kept."""
+    before = await run(state, "kept_through_the_wait = 21")
+    with _held_job(state.working_dir):
+        # timing: the snippet timeout under test
+        reply = await run(state, call, timeout_s=3)
+    after = await run(state, "kept_through_the_wait")
+    assert after["result"] == "21", after
+    assert after["worker_pid"] == before["worker_pid"]
+    assert "worker_restarted" not in after
+    return reply
+
+
+def _ended_naming_the_held_job(reply: dict) -> None:
+    assert reply["status"] == "timeout", reply
+    assert reply["error"]["type"] == "ApiInterrupted", reply
+    message = reply["error"]["message"]
+    assert message == (
+        "The wait for job 'exp-held' stopped just before the snippet's timeout_s. "
+        "Job 'exp-held' is still running: api.wait('exp-held') in a later snippet reads it."
+    )
+    assert reply["elapsed_s"] < 3, reply
+
+
+@ASYNC
+class TestBoundedWaits:
+    @pytest.mark.parametrize("entry", sorted(_HELD_WAITS))
+    async def test_a_wait_on_a_held_job_ends_before_the_limit_naming_the_job(
+        self, state: SessionState, entry: str
+    ):
+        """Every call that waits on a job ends just before the snippet's
+        timeout_s, naming the job, and keeps the worker and its names, with no
+        interrupt, so on Windows too. Before, ``api.jobs(action="wait")`` ran
+        into the timeout and said nothing of the job."""
+        reply = await _wait_held_in_a_snippet(state, _HELD_WAITS[entry])
+        _ended_naming_the_held_job(reply)
+
+    async def test_a_jobs_wait_for_runs_ends_before_the_limit(self, state: SessionState):
+        """``wait_for="runs"`` is kept by the bounded wait: it ends before the
+        limit while a run is running, and returns at once once the runs are
+        done though the job is not."""
+        from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
+
+        reply = await _wait_held_in_a_snippet(
+            state, "api.jobs(action='wait', job_id='exp-held', wait_s=300, wait_for='runs')"
+        )
+        _ended_naming_the_held_job(reply)
+
+        deck = _circuit(state.working_dir, "runs-done.cir")
+        job = _experiment(
+            state.working_dir, deck, job_id="exp-runs-done", status="running", case_status="failed"
+        )
+        job.owner_pid = os.getpid()
+        _persist_experiment(job, state.working_dir)
+        done = await run(
+            state,
+            "r = api.jobs(action='wait', job_id='exp-runs-done', wait_s=300, wait_for='runs')\n"
+            "(r['status'], r['timed_out'])",
+            # timing: the snippet timeout a wait for the whole job would run into
+            timeout_s=3,
+        )
+        assert done["status"] == "ok", done
+        assert done["result"] == "('running', False)", done
+
+    async def test_a_wait_the_limit_does_not_reach_returns_the_receipt(
+        self, state: SessionState
+    ):
+        """A wait that its own ``wait_s`` ends, well before the snippet's
+        limit, returns the receipt timed out, as outside a snippet."""
+        with _held_job(state.working_dir):
+            reply = await run(
+                state,
+                "r = api.jobs(action='wait', job_id='exp-held', wait_s=0.2)\n"
+                "(r['job_id'], r['timed_out'])",
+            )
+        assert reply["status"] == "ok", reply
+        assert reply["result"] == "('exp-held', True)"
+
+    async def test_a_wait_held_by_the_tool_cap_is_said_in_a_snippet_as_on_the_tool_call(
+        self, state: SessionState
+    ):
+        """A ``wait_s`` above the tool's cap, with more time left in the
+        snippet than the cap, is held to the cap and said so, as the tool call
+        says it: the time left, which lies between the cap and the request,
+        does not set the wait, so no other number is named."""
+        from ltspice_mcp.tools.jobs import JobsInput, handle_jobs
+        from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
+
+        deck = _circuit(state.working_dir, "capped.cir")
+        _persist_experiment(
+            _experiment(
+                state.working_dir, deck, job_id="exp-capped", status="failed", case_status="failed"
+            ),
+            state.working_dir,
+        )
+        tool = await handle_jobs(
+            JobsInput.model_validate({"action": "wait", "job_id": "exp-capped", "wait_s": 400}),
+            state,
+        )
+        assert tool.structured_content is not None
+        held = "wait_s=400s is above its cap of 300s; 300s was used. Wait again to keep waiting."
+        assert held in tool.structured_content["warnings"]
+        reply = await run(
+            state,
+            "api.jobs(action='wait', job_id='exp-capped', wait_s=400)['warnings']",
+            # timing: a limit between the cap (300 s) and the request (400 s)
+            timeout_s=350,
+        )
+        assert reply["status"] == "ok", reply
+        assert held in reply["result"], reply
+
+
+# ---------------------------------------------------------------------------
+# What a refusal of the Python API answers inside a snippet
+# ---------------------------------------------------------------------------
+
+
+#: The line a refusal's traceback writes for the package's frames it leaves out.
+_LEFT_OUT = re.compile(r"^  \[(\d+) frames? inside the ltspice_mcp package left out\]$", re.M)
+
+
+@ASYNC
+class TestRefusalInASnippet:
+    async def test_a_refusal_answers_with_its_code_its_hint_and_the_snippets_frames(
+        self, state: SessionState
+    ):
+        """The refusal's code is in ``error``, its own recovery step is the
+        reply's hint, said once, and the traceback is the snippet's frame and
+        the exception line. Before, the traceback was some 1,200 characters of
+        the server's frames ending with the hint as a note, ``error`` carried
+        no code, and the hint pointed at ``reference``."""
+        reply = await run(state, "x = 1\napi.jobs(action='status', job_id='nope')")
+        assert reply["status"] == "error", reply
+        error = reply["error"]
+        assert error["type"] == "ApiCallError"
+        assert error["code"] == "job_not_found"
+        assert error["message"] == "Job not found: nope"
+        assert reply["hint"] == (
+            'jobs(action="list") lists the known jobs — the id may be mistyped, evicted, '
+            "or from a previous server session."
+        )
+        tail = error["traceback_tail"]
+        lines = tail.splitlines()
+        assert lines[0] == "Traceback (most recent call last):"
+        assert lines[1] == '  File "<run_code>", line 2, in <module>'
+        assert _LEFT_OUT.fullmatch(lines[-2]), tail
+        assert lines[-1] == "ltspice_mcp.api._exceptions.ApiCallError: Job not found: nope"
+        assert "site-packages" not in tail and "ltspice_mcp" + os.sep not in tail
+        assert "jobs(action" not in tail
+        assert len(tail) < 400, tail
+
+    async def test_a_refusal_with_no_recovery_step_has_no_hint_of_its_own(
+        self, state: SessionState
+    ):
+        """A refusal whose message names its way on carries no hint, and the
+        sentence on ``reference`` is not given for it: it has a code."""
+        reply = await run(state, "api.verify_circuit(path='missing.cir')")
+        assert reply["status"] == "error", reply
+        assert reply["error"]["code"] == "circuit_not_found"
+        assert "hint" not in reply, reply
+
+    async def test_a_refusal_raised_inside_a_users_module_keeps_that_modules_frames(
+        self, state: SessionState, tmp_path: Path
+    ):
+        """Every frame outside the package stays: the snippet's and the user
+        module's between it and the API."""
+        _write_module(
+            tmp_path / "status_lib.py",
+            "def look(api):\n    return api.jobs(action='status', job_id='nope')\n",
+        )
+        reply = await run(
+            state,
+            f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\n"
+            "import status_lib\nstatus_lib.look(api)",
+        )
+        assert reply["error"]["code"] == "job_not_found", reply
+        lines = reply["error"]["traceback_tail"].splitlines()
+        assert lines[1] == '  File "<run_code>", line 4, in <module>'
+        assert lines[2] == f'  File "{tmp_path / "status_lib.py"}", line 2, in look'
+        assert lines[3] == "    return api.jobs(action='status', job_id='nope')"
+        assert _LEFT_OUT.fullmatch(lines[-2]), lines
+        assert sum(1 for line in lines if line.startswith("  File ")) == 2
+
+    async def test_an_argument_refusal_drops_the_chained_server_error(
+        self, state: SessionState
+    ):
+        """A refusal ``_marshal`` raised from the server's error keeps neither
+        that error's frames nor the line that chains it."""
+        reply = await run(state, "api.load_raw('missing_file.raw')")
+        assert reply["status"] == "error", reply
+        tail = reply["error"]["traceback_tail"]
+        assert reply["error"]["code"] == "result_file_not_found", reply
+        assert tail.count("Traceback (most recent call last):") == 1, tail
+        assert "direct cause" not in tail
+        assert "ResultFileNotFoundError" not in tail
+        assert _LEFT_OUT.search(tail), tail
+
+    async def test_an_exception_that_is_no_refusal_keeps_its_whole_traceback(
+        self, state: SessionState
+    ):
+        """A ``TypeError`` from inside the package, and an ``internal_error``,
+        are faults whose frames a bug report needs: every frame stays, the
+        cause too, and ``error`` has no code but the internal error's."""
+        typed = await run(state, "api.reference(5)")
+        assert typed["status"] == "error", typed
+        assert typed["error"]["type"] == "TypeError"
+        assert "code" not in typed["error"]
+        assert "ltspice_mcp" in typed["error"]["traceback_tail"]
+        assert not _LEFT_OUT.search(typed["error"]["traceback_tail"])
+        assert typed["hint"] == (
+            "reference('<op>') lists an op's arguments; the traceback names the line."
+        )
+
+        (state.working_dir / "rc.cir").write_text(
+            "V1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 1m\n.end\n", encoding="utf-8"
+        )
+        internal = await run(
+            state,
+            "from ltspice_mcp.tools import verify\n"
+            "async def fault(*_args, **_kwargs):\n    raise KeyError('PinName')\n"
+            "saved = verify.evaluate_verify_circuit\n"
+            "verify.evaluate_verify_circuit = fault\n"
+            "try:\n    api.verify_circuit(path='rc.cir')\n"
+            "finally:\n    verify.evaluate_verify_circuit = saved",
+        )
+        error = internal["error"]
+        assert error["code"] == "internal_error", internal
+        assert error["message"] == "Internal error in verify_circuit: KeyError: 'PinName'"
+        tail = error["traceback_tail"]
+        assert "KeyError: 'PinName'" in tail
+        assert "direct cause" in tail
+        assert "ltspice_mcp" in tail
+        assert not _LEFT_OUT.search(tail)
+        assert "hint" not in internal, internal
+
+
+_LIVE = pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
+#: A deck ngspice runs for many seconds and writes little of: a forced 100 ns
+#: step over 2 s, kept from 1.999 s on.
+_SLOW_DECK = "* slow\nV1 in 0 SIN(0 1 1k)\nR1 in out 1k\nC1 out 0 1u\n.tran 1m 2 1.999 100n\n.end\n"
+
+
+@_LIVE
+@ASYNC
+async def test_a_resume_whose_dwell_the_limit_ends_returns_its_receipt_saying_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A resume's dwell ends before the snippet's limit, and the call returns
+    the receipt, which names the child job and carries its control token, with
+    a warning that the dwell was cut to the time the snippet had left. Before,
+    the dwell ran into the timeout and the receipt was lost."""
+    import ast
+
+    monkeypatch.delenv("LTSPICE_MCP_DISABLE_SIMULATOR_DETECTION", raising=False)
+    monkeypatch.setenv("LTSPICE_MCP_SIMULATOR", "ngspice")
+    (tmp_path / "slow.cir").write_text(_SLOW_DECK, encoding="utf-8", newline="\n")
+    state = _serving_state(tmp_path)
+    try:
+        root = await run(
+            state,
+            "r = api.run_experiments(request_id='slow-root', circuits=[{'path': 'slow.cir'}], "
+            "execution={'recoverable': True}, lint='off', wait=False)\n"
+            "api.jobs(action='cancel', job_id=r['job_id'])\n"
+            "(r['job_id'], api.wait(r['job_id'])['status'])",
+        )
+        assert root["status"] == "ok", root
+        root_id, root_status = ast.literal_eval(root["result"])
+        assert root_status == "cancelled", root
+        reply = await run(
+            state,
+            f"child = api.jobs(action='resume', job_id={root_id!r}, "
+            "resume_request_id='retry', retry_cancelled=True, wait_s=100)\n"
+            "(child['job_id'], child['resumed'], child['status'], "
+            "bool(child['control_token']), child['warnings'])",
+            # timing: the snippet timeout under test
+            timeout_s=5,
+        )
+        assert reply["status"] == "ok", reply
+        child_id, resumed, status, token, warnings = ast.literal_eval(reply["result"])
+        assert child_id != root_id and resumed is True and token is True, reply
+        assert status in {"queued", "running"}, reply
+        assert any(
+            re.fullmatch(
+                r"wait_s=100s was cut to [\d.]+s, the time the snippet had left; "
+                r"the job goes on\.",
+                warning,
+            )
+            for warning in warnings
+        ), warnings
+        ended = await run(
+            state,
+            f"api.jobs(action='cancel', job_id={child_id!r})\napi.wait({child_id!r})['status']",
+        )
+        assert ended["result"] == "'cancelled'", ended
+    finally:
+        await state.shutdown()

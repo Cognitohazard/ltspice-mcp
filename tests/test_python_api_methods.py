@@ -551,6 +551,18 @@ def test_a_wait_ends_at_the_deadline_it_was_given(state_no_sim: SessionState) ->
     assert api._waits_end_at is None
 
 
+def test_a_wait_of_zero_past_the_deadline_is_a_snapshot_not_an_interrupt(
+    state_no_sim: SessionState,
+) -> None:
+    """A wait that asks to block for nothing is not cut by a deadline already
+    passed: it returns the snapshot, timed out, as outside a snippet."""
+    api = SyncApi(state_no_sim)
+    job = make_experiment_job(state_no_sim, job_id="exp-zero", count=1, status="queued")
+    with api._waits_ending_at(time.monotonic() - 1):
+        assert api.jobs(action="wait", job_id=job.job_id, wait_s=0)["timed_out"] is True
+        assert api.wait(job.job_id, wait_s=0)["timed_out"] is True
+
+
 @pytest.mark.reply_stand_in("the complete analysis, with a payload that counts its evaluations")
 def test_analyze_evaluates_once_without_flipping_request_fields(
     state_no_sim: SessionState,

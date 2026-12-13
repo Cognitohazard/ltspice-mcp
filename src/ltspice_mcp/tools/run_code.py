@@ -103,8 +103,8 @@ class RunCodeInput(ToolInput, NotedModel):
     reset: bool = Field(
         default=False,
         description=(
-            "Kill the worker first (a wedged snippet, a stale import) and start a "
-            "fresh one; with empty code that is all the call does."
+            "Kill the worker (a wedged snippet) and start a fresh one, dropping "
+            "every name; with empty code that is all the call does."
         ),
     )
 
@@ -125,6 +125,7 @@ _ERROR_SCHEMA = {
     "properties": {
         "type": {"type": "string"},
         "message": {"type": "string"},
+        "code": {"type": "string"},
         "traceback_tail": {"type": "string"},
     },
     "required": ["type", "message", "traceback_tail"],
@@ -823,13 +824,15 @@ class CodeWorker:
         if reply["status"] == "interrupted":
             reply["status"] = "timeout"
         fields = {key: reply[key] for key in empty_reply("ok") if key != "status"}
+        # A refusal's hint is the reply's hint, said once (``code_worker._error_of``).
+        refusal_hint = fields["error"].pop("hint", None) if fields["error"] else None
         fields["modules_reread"] = [self._modules_reread[m] for m in sorted(self._modules_reread)]
         fields["modules_not_reread"] = [
             self._modules_not_reread[m] for m in sorted(self._modules_not_reread)
         ]
         self._modules_reread, self._modules_not_reread = {}, {}
         result = self._reply(reply["status"], **fields)
-        result["hint"] = _hint(result, self._gone)
+        result["hint"] = _hint(result, self._gone, refusal_hint)
         return result
 
 
@@ -837,9 +840,13 @@ class CodeWorker:
 _UNDEFINED_NAME = re.compile(r"name '([^']+)' is not defined")
 
 
-def _hint(reply: dict[str, Any], gone: Mapping[str, str]) -> str | None:
+def _hint(
+    reply: dict[str, Any], gone: Mapping[str, str], refusal_hint: str | None = None
+) -> str | None:
     """The reply's recovery steps; ``gone`` says what became of a name a
-    snippet set and no longer has (``CodeWorker._gone``)."""
+    snippet set and no longer has (``CodeWorker._gone``), and
+    ``refusal_hint`` is the recovery step of the Python API's refusal the
+    snippet raised, if it has one."""
     parts: list[str] = []
     if reply["status"] == "timeout":
         parts.append(_TIMEOUT_HINT)
@@ -848,6 +855,10 @@ def _hint(reply: dict[str, Any], gone: Mapping[str, str]) -> str | None:
         named = _UNDEFINED_NAME.match(reply["error"]["message"])
         if named and named.group(1) in gone:
             parts.append(gone[named.group(1)])
+    elif reply["status"] == "error" and "code" in reply["error"]:
+        # A refusal's own step, or none: its message then names its way on.
+        if refusal_hint is not None:
+            parts.append(refusal_hint)
     elif reply["status"] == "error":
         parts.append("reference('<op>') lists an op's arguments; the traceback names the line.")
     if reply["truncated"]:
