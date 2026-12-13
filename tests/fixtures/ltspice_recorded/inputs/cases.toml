@@ -8575,11 +8575,20 @@ item_axis = "joint"
 # the node LTspice's export gives it on both builds; differs, a route that
 # answers otherwise (its route, or every route that ran; the pins and names it
 # gives, or the words of its refusal; and why); export_unread, why the
-# export's reader gives the pin no node; not_established, why a cell is a
+# export's reader gives the pin no node of a card it holds; export_no_card,
+# why the export holds no card under the name the sheet's model gives the
+# pin's part; not_established, why a cell is a
 # prediction no recording shows. A cell whose item is a part's reference
 # names, in symbol_not_recorded, the build's own symbol it places that the
 # recordings do not hold.
-item_keys = ["node", "differs", "export_unread", "symbol_not_recorded", "not_established"]
+item_keys = [
+    "node",
+    "differs",
+    "export_unread",
+    "export_no_card",
+    "symbol_not_recorded",
+    "not_established",
+]
 behaviours = [
     "wire-connectivity",
     "net-naming",
@@ -9267,8 +9276,8 @@ cases = ["search/library_folder_wrong"]
 [[grid.sheet-net.cell]]
 cases = ["export/hier_device_plain", "export/hier_device_logopinfo"]
 [grid.sheet-net.cell.items]
-"U1.IN" = { export_unread = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
-"U1.OUT" = { export_unread = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+"U1.IN" = { export_no_card = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+"U1.OUT" = { export_no_card = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
 
 [[grid.sheet-net.cell]]
 cases = ["export/hier_top_run"]

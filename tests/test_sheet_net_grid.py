@@ -275,7 +275,7 @@ def test_a_cell_is_a_pin_of_its_sheet_on_the_node_ltspice_exported(
             assert cell.item in pins, f"{cell.id}: no such pin on the sheet"
             if nodes is None:
                 continue
-            if "export_unread" in cell.extra:
+            if "export_unread" in cell.extra or "export_no_card" in cell.extra:
                 assert cell.item not in nodes, f"{cell.id}: the export's reader gives it a node"
                 continue
             node = cell.extra_on("node", build)
@@ -357,8 +357,12 @@ async def test_every_pin_is_on_the_node_ltspice_exported_on_every_route(
     unusable = {p.reference: p.symbol_name for p in staged.model.parts if not p.usable}
     assert unusable == not_recorded, "a part with no usable symbol is a declared cell"
     unread = {cell.item for cell in cells if "export_unread" in cell.extra}
-    assert set(readings.pins) - set(export.nodes) == unread, "a pin with no exported node"
-    assert export.unread <= {pin.rsplit(".", 1)[0] for pin in unread}
+    no_card = {cell.item for cell in cells if "export_no_card" in cell.extra}
+    assert set(readings.pins) - set(export.nodes) == unread | no_card, (
+        "a pin with no exported node"
+    )
+    assert export.unread == {pin.rsplit(".", 1)[0] for pin in unread}
+    assert export.no_card == {pin.rsplit(".", 1)[0] for pin in no_card}
 
     ran = set(readings.nodes) | set(readings.refused)
     assert {"sheet", "view", "signature", "inspect net"} <= ran

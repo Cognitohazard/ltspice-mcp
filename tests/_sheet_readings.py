@@ -196,6 +196,9 @@ class Exported:
     #: The parts with pins whose card the export holds and whose nodes the
     #: export's reader does not give, by reference.
     unread: frozenset[str]
+    #: The parts with pins for which the export holds no card under the name
+    #: the sheet's model gives them, by reference.
+    no_card: frozenset[str]
 
 
 def exported(build: str, case_id: str, model: Sheet) -> Exported:
@@ -218,12 +221,14 @@ def exported(build: str, case_id: str, model: Sheet) -> Exported:
         if card.name
     }
     read = {name.rsplit(".", 1)[0] for name in nodes}
-    unread = frozenset(
+    held = {
         reference
         for reference, letter, _pins in parts
-        if canon_ref(exported_name(reference, letter)) in cards and reference not in read
-    )
-    return Exported(nodes, unread)
+        if canon_ref(exported_name(reference, letter)) in cards
+    }
+    unread = frozenset(held - read)
+    no_card = frozenset(reference for reference, _letter, _pins in parts if reference not in held)
+    return Exported(nodes, unread, no_card)
 
 
 # Nodes from a model of nets --------------------------------------------------------
@@ -413,9 +418,10 @@ def _with_written_as(traces: Mapping[str, Node], written_as: Mapping[str, str]) 
     writes as a named node (an A-device's, as ``0``) put on that node. A trace
     from such a pin lists it alone and names the node, and a trace of the
     node names it in its hint, not among its pins: each trace that names the
-    node takes those pins, and such a pin takes the pins of the traces of its
-    node. A trace keeps every pin it lists, and gains no pin another trace
-    lists, so a trace that leaves out a pin of its net is still seen."""
+    node takes those pins, and such a pin keeps its own trace and takes the
+    pins and names of the traces of its node. A trace keeps every pin it
+    lists, and gains no pin another trace lists, so a trace that leaves out a
+    pin of its net is still seen."""
     joined = dict(traces)
     for key in set(written_as.values()):
         open_pins = frozenset(pin for pin, named in written_as.items() if named == key)
@@ -426,7 +432,9 @@ def _with_written_as(traces: Mapping[str, Node], written_as: Mapping[str, str]) 
             joined[pin] = Node((traces[pin].pins or frozenset()) | open_pins, traces[pin].names)
         listed = frozenset().union(*(traces[pin].pins or () for pin in of_node))
         names = frozenset({key}).union(*(traces[pin].names for pin in of_node))
-        joined.update(dict.fromkeys(open_pins, Node(listed | open_pins, names)))
+        for pin in open_pins:
+            own = traces[pin]
+            joined[pin] = Node((own.pins or frozenset()) | listed | open_pins, own.names | names)
     return joined
 
 
