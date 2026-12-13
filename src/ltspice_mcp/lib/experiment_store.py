@@ -288,8 +288,10 @@ def serialize_job(job: ExperimentJob) -> dict[str, Any]:
         simulator_executable=(
             job.simulator_executable.to_record() if job.simulator_executable else None
         ),
-        # Left out only for a record read without it: one written before the
-        # field re-serializes to its own keys, and every other record keeps it.
+        # Left out only for a record read without it, and for a resumed
+        # attempt made from one: a record written before the field
+        # re-serializes to its own keys. A job submitted by this release and
+        # a record that held the key, null included, keep it.
         **({} if job.deck_names_xvii_unrecorded else {"deck_names_xvii": job.deck_names_xvii}),
         completeness=asdict(job.completeness),
         cases=cases,

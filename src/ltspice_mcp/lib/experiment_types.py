@@ -424,8 +424,10 @@ class ExperimentJob:
     #: Whether the record this job was read from had no ``deck_names_xvii``
     #: key (one written before the field): that record is written back
     #: without it, as read, because a recovery journal refuses a candidate
-    #: that does not re-serialize to its own keys. False for a job this
-    #: release creates, and for a record that held the key, null included.
+    #: that does not re-serialize to its own keys. True for a record read
+    #: without the key, and for a resumed attempt made from such a record,
+    #: which inherits it; False for a job submitted by this release and for
+    #: a record that held the key, null included.
     deck_names_xvii_unrecorded: bool = field(default=False, repr=False, compare=False)
     failures: list[dict[str, Any]] = field(default_factory=list)
     observations: list[dict[str, Any]] = field(default_factory=list)
