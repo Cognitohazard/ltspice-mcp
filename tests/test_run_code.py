@@ -1431,10 +1431,31 @@ class TestBoundedWaits:
         _ended_naming_the_held_job(reply)
 
     async def test_a_jobs_wait_for_runs_ends_before_the_limit(self, state: SessionState):
+        """``wait_for="runs"`` is kept by the bounded wait: it ends before the
+        limit while a run is running, and returns at once once the runs are
+        done though the job is not."""
+        from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
+
         reply = await _wait_held_in_a_snippet(
             state, "api.jobs(action='wait', job_id='exp-held', wait_s=300, wait_for='runs')"
         )
         _ended_naming_the_held_job(reply)
+
+        deck = _circuit(state.working_dir, "runs-done.cir")
+        job = _experiment(
+            state.working_dir, deck, job_id="exp-runs-done", status="running", case_status="failed"
+        )
+        job.owner_pid = os.getpid()
+        _persist_experiment(job, state.working_dir)
+        done = await run(
+            state,
+            "r = api.jobs(action='wait', job_id='exp-runs-done', wait_s=300, wait_for='runs')\n"
+            "(r['status'], r['timed_out'])",
+            # timing: the snippet timeout a wait for the whole job would run into
+            timeout_s=3,
+        )
+        assert done["status"] == "ok", done
+        assert done["result"] == "('running', False)", done
 
     async def test_a_wait_the_limit_does_not_reach_returns_the_receipt(
         self, state: SessionState
@@ -1453,8 +1474,10 @@ class TestBoundedWaits:
     async def test_a_wait_held_by_the_tool_cap_is_said_in_a_snippet_as_on_the_tool_call(
         self, state: SessionState
     ):
-        """A ``wait_s`` above the tool's cap, far from the snippet's limit, is
-        held to the cap and said so, as the tool call says it."""
+        """A ``wait_s`` above the tool's cap, with more time left in the
+        snippet than the cap, is held to the cap and said so, as the tool call
+        says it: the time left, which lies between the cap and the request,
+        does not set the wait, so no other number is named."""
         from ltspice_mcp.tools.jobs import JobsInput, handle_jobs
         from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
 
@@ -1475,7 +1498,8 @@ class TestBoundedWaits:
         reply = await run(
             state,
             "api.jobs(action='wait', job_id='exp-capped', wait_s=400)['warnings']",
-            timeout_s=600,
+            # timing: a limit between the cap (300 s) and the request (400 s)
+            timeout_s=350,
         )
         assert reply["status"] == "ok", reply
         assert held in reply["result"], reply
