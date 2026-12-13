@@ -1132,8 +1132,8 @@ KNOWN_DIFFERENCES: dict[tuple[str, str, str], str] = {
     ("run_experiments", "lint finding, blocked", "/lint/0/findings/0/at/file"): _LINT_FILE,
     ("jobs", "wait after a run with a lint finding", "/hint"): (
         "The tool sends the hint's pointer to the measurements recipe in its short form "
-        "after the run's reply said it; the Python API sends it in full. The document "
-        "says a standing note is sent in full and does not say how a pointer is sent."
+        "after the run's reply said it; the Python API sends it in full, as mcp_surface.md "
+        "says. python_api.md section 1 names only standing notes, so no rule step applies."
     ),
     ("jobs", "wait after a run with a lint finding", "/lint/0/file"): _LINT_FILE,
     ("jobs", "wait after a run with a lint finding", "/lint/0/findings/0/at/file"): _LINT_FILE,
@@ -1211,10 +1211,26 @@ def _side(root: Path, case: Case) -> Side:
     return Side(folder, SessionState.create(config, available=available))
 
 
-def _clipped(value: Any) -> str:
-    """``value`` as a failure shows it, each value cut on its own."""
-    said = repr(value)
-    return said if len(said) <= 400 else said[:400] + "..."
+def _shown(mcp: Any, api: Any) -> tuple[str, str]:
+    """Both values as a failure shows them: whole when short, else each the
+    same window around the first character where they differ."""
+    one, two = repr(mcp), repr(api)
+    if max(len(one), len(two)) <= 400:
+        return one, two
+    at = next(
+        (i for i, (a, b) in enumerate(zip(one, two, strict=False)) if a != b),
+        min(len(one), len(two)),
+    )
+    start = max(0, at - 150)
+
+    def window(said: str) -> str:
+        return (
+            ("..." if start else "")
+            + said[start : at + 250]
+            + ("..." if len(said) > at + 250 else "")
+        )
+
+    return window(one), window(two)
 
 
 @pytest.mark.asyncio
@@ -1255,7 +1271,7 @@ async def test_both_doors_give_one_answer(
         if (operation, name) == (case.operation, case.name)
     }
     unlisted = [
-        f"{where}: tool {_clipped(mcp)}, Python API {_clipped(api)}"
+        "{}: tool {}, Python API {}".format(where, *_shown(mcp, api))
         for where, (mcp, api) in found.items()
         if where not in listed
     ]
