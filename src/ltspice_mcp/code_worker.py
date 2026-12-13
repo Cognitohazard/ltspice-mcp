@@ -293,12 +293,10 @@ def _place_in(
         # An object's own attribute lookup may raise anything.
         return None
     if isinstance(owner, str) and isinstance(qualname, str):
-        if owner not in watched:
-            # A value that names its own place in a module not dropped is that
-            # module's, wherever a user module holds it too.
-            return None
-        if _resolve(watched[owner][0], qualname) is value:
-            return owner, qualname
+        module = watched[owner][0] if owner in watched else sys.modules.get(owner)
+        if module is not None and _resolve(module, qualname) is value:
+            # A module not dropped holds it at its qualname: it is that module's.
+            return (owner, qualname) if owner in watched else None
     # The value's own module first, then the others.
     for name in sorted(watched, key=lambda name: name != owner):
         for attr, held in vars(watched[name][0]).items():
