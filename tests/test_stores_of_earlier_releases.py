@@ -486,3 +486,31 @@ def test_a_candidate_reads_deck_names_xvii_as_stored_and_writes_it_back(
     written = experiment_store.serialize_job(job)
     assert ("deck_names_xvii" in written) == ("deck_names_xvii" in stored)
     assert written.get("deck_names_xvii") == stored.get("deck_names_xvii")
+
+
+@_LIVE
+@_RESUMES_HERE
+@needs_controlled_startup
+@pytest.mark.asyncio
+async def test_a_resumed_job_keeps_the_xvii_spelling_of_its_decks(work_dir: Path) -> None:
+    """A job whose decks were read with LTspice XVII's names is resumed as one:
+    the attempt the resume writes records the same spelling."""
+    _relocated(STORE_DEV, work_dir)
+    job_id = INTERRUPTED_DEV[0]
+    journal = _journal(work_dir)
+    data = json.loads(journal.read_text(encoding="utf-8"))
+    data["root"]["candidate"]["deck_names_xvii"] = True
+    journal.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    record = Store(work_dir).job_record(job_id)
+    stored = json.loads(record.read_text(encoding="utf-8"))
+    stored["deck_names_xvii"] = True
+    record.write_text(json.dumps(stored, indent=2), encoding="utf-8")
+    (tool, arguments), _ = _resume_or_replay(work_dir, "resume", INTERRUPTED_DEV)
+
+    ran = await dispatched(_state(work_dir), tool, **arguments)
+
+    assert ran["resumed"] is True and ran["status"] == "completed", ran
+    assert ran["job_id"] != job_id, ran
+    attempt = _stored_job(ran["job_id"], work_dir)
+    assert attempt.deck_names_xvii is True
+    assert experiment_store.serialize_job(attempt)["deck_names_xvii"] is True
