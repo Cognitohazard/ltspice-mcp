@@ -35,14 +35,12 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.api import Api, ApiCallError
-from ltspice_mcp.api._methods import _DOOR_REMEDIES
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import python_route_text, reply_error_code
 from ltspice_mcp.lib import recent
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.presenter import resolve_pointer
-from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests._asc_ops import DIVIDER_OPS, sha_of
 from tests._schematic_fixtures import SUITE_LIBRARY_DIR
@@ -64,6 +62,7 @@ from tests.conftest import (
 )
 from tests.test_edit_schematic import _UNTIDY_OPS, _many_labeled_ops
 from tests.test_page_readers_unchanged import _Normal
+from tests.test_refusal_at_both_entries import _without_reminder
 
 OPERATIONS = (
     "run_experiments",
@@ -131,7 +130,7 @@ def without_the_guide_reminder(data: dict[str, Any]) -> dict[str, Any]:
     The reminder closes a reply's ``hint``; a hint that held nothing else goes.
     The text block and an image are not ``structuredContent`` and are never
     compared."""
-    return _without_sentence(data, GUIDE_REMINDER)
+    return _without_reminder(data)
 
 
 def standing_notes_in_full(data: dict[str, Any], earlier: list[dict[str, Any]]) -> dict[str, Any]:
@@ -213,20 +212,31 @@ def without_the_snippet_route(data: Any, state: SessionState) -> Any:
     return data
 
 
+#: The warning the Python API gives for each control it drops. §7 says only
+#: that it "lists each dropped field in the result's ``warnings``"; the
+#: wording, and that they follow the answer's own warnings in the order the
+#: call names them, is pinned here.
+_DROPPED = {
+    "budget": "budget: budget ignored: it is MCP's presentation cap, and the Python API "
+    "returns complete results",
+    "wait_s": "execution.wait_s: execution.wait_s ignored: it is MCP's response dwell, "
+    "and the Python API blocks until the job is done (wait=False for a receipt, or "
+    "api.wait(job_id))",
+}
+
+
 def with_dropped_controls_warned(
     data: dict[str, Any], arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """§1: "``budget`` and ``execution.wait_s`` are dropped, each with a warning (§7)."
 
-    §7: automatic mode "lists each dropped field in the result's
-    ``warnings``", after the warnings the answer has, in the order the call
-    gives them."""
+    §7: automatic mode "lists each dropped field in the result's ``warnings``"."""
     dropped = []
     for key, value in arguments.items():
         if key == "budget":
-            dropped.append(f"budget: {_DOOR_REMEDIES['budget']}")
+            dropped.append(_DROPPED["budget"])
         elif key == "execution" and "wait_s" in value:
-            dropped.append(f"execution.wait_s: {_DOOR_REMEDIES['dwell']}")
+            dropped.append(_DROPPED["wait_s"])
     if dropped:
         data["warnings"] = [*data.get("warnings", []), *dropped]
     return data
@@ -325,13 +335,21 @@ def normal(value: Any, folder: Path, state: SessionState) -> Any:
 
 
 class _RunNormal(_Normal):
-    """``_Normal``, with the id an ``edit_schematic`` build mints numbered too."""
+    """``_Normal``, with the id an ``edit_schematic`` build mints numbered
+    too, and how long a case has been running replaced, as a time is."""
 
     def text(self, text: str) -> str:
-        return _BUILD_ID.sub(self._id, super().text(text))
+        text = _BUILD_ID.sub(self._id, super().text(text))
+        return _RUNNING_FOR.sub("running for <elapsed>", text)
+
+    def value(self, value: Any) -> Any:
+        if isinstance(value, dict) and isinstance(value.get("running_s"), int | float):
+            value = {**value, "running_s": "<elapsed>"}
+        return super().value(value)
 
 
 _BUILD_ID = re.compile(r"build_\d{10}_[0-9a-f]{8}")
+_RUNNING_FOR = re.compile(r"running for \d+s")
 
 
 # ---------------------------------------------------------------------------
@@ -591,7 +609,9 @@ def _one_run_fails(side: Side, monkeypatch: pytest.MonkeyPatch) -> None:
     bad = side.folder / "recordings" / "bad.raw"
     bad.parent.mkdir()
     bad.write_bytes(b"")
-    bad.with_suffix(".log").write_text("Error: unknown subcircuit called in: xu1\n")
+    bad.with_suffix(".log").write_text(
+        "Error: unknown subcircuit called in: xu1\n", encoding="utf-8"
+    )
     replaying_simulator(
         monkeypatch,
         None,
@@ -829,6 +849,18 @@ CASES: tuple[Case, ...] = (
     ),
     Case(
         "jobs",
+        "wait after a run with a lint finding",
+        lambda side, receipt: {
+            "action": "wait",
+            "job_id": receipt["job_id"],
+            "wait_s": LIVENESS_S,
+        },
+        _then(_meas_pi, _replaying),
+        earlier=lambda side: ("run_experiments", _run(side, "lint", lint="warn")),
+        simulator=True,
+    ),
+    Case(
+        "jobs",
         "cancel",
         lambda side, receipt: {
             "action": "cancel",
@@ -903,6 +935,15 @@ CASES: tuple[Case, ...] = (
         lambda side, _: {
             "sources": [{"job_id": "exp_ar", "label": "dut"}],
             "recipes": [{**_VALUE_AT, "expr": "V(nowhere)"}],
+        },
+        _job("exp_ar"),
+    ),
+    Case(
+        "analyze_results",
+        "signal that is an expression",
+        lambda side, _: {
+            "sources": [{"job_id": "exp_ar", "label": "dut"}],
+            "recipes": [{"key": "w", "metric": "waveform", "signals": ["2*V(out)"]}],
         },
         _job("exp_ar"),
     ),
@@ -1089,6 +1130,13 @@ KNOWN_DIFFERENCES: dict[tuple[str, str, str], str] = {
     ("run_experiments", "lint finding, warned", "/lint/0/findings/0/at/file"): _LINT_FILE,
     ("run_experiments", "lint finding, blocked", "/lint/0/file"): _LINT_FILE,
     ("run_experiments", "lint finding, blocked", "/lint/0/findings/0/at/file"): _LINT_FILE,
+    ("jobs", "wait after a run with a lint finding", "/hint"): (
+        "The tool sends the hint's pointer to the measurements recipe in its short form "
+        "after the run's reply said it; the Python API sends it in full. The document "
+        "says a standing note is sent in full and does not say how a pointer is sent."
+    ),
+    ("jobs", "wait after a run with a lint finding", "/lint/0/file"): _LINT_FILE,
+    ("jobs", "wait after a run with a lint finding", "/lint/0/findings/0/at/file"): _LINT_FILE,
     ("jobs", "runs, cut", "/hint"): (
         "The tool's hint says which run rows it read from the record and names the page "
         "call for the rest; the Python API's says it returned all recorded runs."
@@ -1113,8 +1161,8 @@ KNOWN_DIFFERENCES: dict[tuple[str, str, str], str] = {
 #: Cases compared and differences pinned, by operation.
 COUNTS: dict[str, tuple[int, int]] = {
     "run_experiments": (9, 8),
-    "jobs": (12, 2),
-    "analyze_results": (6, 1),
+    "jobs": (13, 5),
+    "analyze_results": (7, 1),
     "inspect": (8, 1),
     "edit_schematic": (9, 0),
     "verify_circuit": (7, 2),
@@ -1163,6 +1211,12 @@ def _side(root: Path, case: Case) -> Side:
     return Side(folder, SessionState.create(config, available=available))
 
 
+def _clipped(value: Any) -> str:
+    """``value`` as a failure shows it, each value cut on its own."""
+    said = repr(value)
+    return said if len(said) <= 400 else said[:400] + "..."
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.id)
 async def test_both_doors_give_one_answer(
@@ -1201,7 +1255,7 @@ async def test_both_doors_give_one_answer(
         if (operation, name) == (case.operation, case.name)
     }
     unlisted = [
-        f"{where}: tool {mcp!r}, Python API {api!r}"[:600]
+        f"{where}: tool {_clipped(mcp)}, Python API {_clipped(api)}"
         for where, (mcp, api) in found.items()
         if where not in listed
     ]
