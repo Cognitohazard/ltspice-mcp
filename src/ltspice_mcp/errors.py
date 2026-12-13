@@ -743,6 +743,27 @@ ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
 )
 
 
+def decided_reply(operation: str, reply: Any, *, marked_error: bool) -> tuple[Any, bool]:
+    """The reply a call of ``operation`` answers, and whether it is a refusal.
+
+    The one decision for both entries: the tool call (``tools._base.
+    refused_by_its_code``) and the Python API (``api._methods._unwrap``). For
+    an operation of :data:`ENVELOPED_OPERATIONS`, a reply is a refusal exactly
+    when it carries a call-level error code (:func:`reply_error_code`), and an
+    error flag is never cleared: a reply marked an error that carries no code
+    is a fault of the handler, refused as ``internal_error``. Any other
+    operation's reply and flag are kept as they are.
+    """
+    if operation not in ENVELOPED_OPERATIONS:
+        return reply, marked_error
+    if reply_error_code(reply) is not None:
+        return reply, True
+    if marked_error:
+        fault = RuntimeError("the handler marked its reply an error and gave no error code")
+        return refusal(fault, operation=operation, sandbox_guidance=None, served=None), True
+    return reply, False
+
+
 def refusal(
     exc: BaseException,
     *,

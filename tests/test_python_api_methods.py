@@ -177,7 +177,7 @@ def test_call_error_keeps_payload_handles_and_missing_structured_is_internal() -
         },
     }
     with pytest.raises(ApiCallError) as raised:
-        _unwrap(_result(payload, is_error=True))
+        _unwrap(_result(payload, is_error=True), "run_experiments")
     assert raised.value.payload == payload
     assert raised.value.code == "submission_failed"
     assert raised.value.commit_state == "committed"
@@ -188,7 +188,7 @@ def test_call_error_keeps_payload_handles_and_missing_structured_is_internal() -
         content=[types.TextContent(type="text", text="no structured data")]
     )
     with pytest.raises(ApiInternalError, match="structuredContent"):
-        _unwrap(missing)
+        _unwrap(missing, "run_experiments")
 
 
 def test_jobs_list_returns_every_circuit_group_the_wire_would_page(

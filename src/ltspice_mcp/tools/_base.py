@@ -19,13 +19,11 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from ltspice_mcp.config import SIM_EXECUTABLES_KEY as _SIM_EXECUTABLES_KEY
 from ltspice_mcp.config import SIM_SECTION as _SIM_SECTION
 from ltspice_mcp.errors import (
-    ENVELOPED_OPERATIONS,
     InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
-    refusal,
-    reply_error_code,
+    decided_reply,
     state_reading_on,
 )
 from ltspice_mcp.lib import (
@@ -2325,25 +2323,17 @@ async def notice_circuit(request: BaseModel, state: SessionState) -> None:
 
 
 def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallToolResult:
-    """``result`` with ``is_error`` set exactly when its reply carries a
-    call-level error code, for a tool of :data:`ENVELOPED_OPERATIONS`; any
-    other tool's ``result`` as it is. A per-item failure, a dry run that
-    reports a failing op and a check that did not run carry no call-level
-    code, so they stay answers. An error flag is never cleared: a result
-    marked an error whose reply carries no code is a fault of the handler,
-    refused as ``internal_error``."""
-    if tool not in ENVELOPED_OPERATIONS:
-        return result
-    refused = reply_error_code(result.structured_content) is not None
-    if result.is_error and not refused:
-        fault = RuntimeError("the handler marked its reply an error and gave no error code")
-        return types.CallToolResult(
-            content=[],
-            structured_content=refusal(
-                fault, operation=tool, sandbox_guidance=None, served=None
-            ),
-            is_error=True,
-        )
+    """``result`` as ``errors.decided_reply`` decides it, the decision the
+    Python API makes too: refused exactly when its reply carries a call-level
+    error code, for a tool of ``errors.ENVELOPED_OPERATIONS``, and a result
+    marked an error with no code is replaced by an ``internal_error``
+    refusal. A per-item failure, a dry run that reports a failing op and a
+    check that did not run carry no call-level code, so they stay answers."""
+    reply, refused = decided_reply(
+        tool, result.structured_content, marked_error=bool(result.is_error)
+    )
+    if reply is not result.structured_content:
+        return types.CallToolResult(content=[], structured_content=reply, is_error=refused)
     if bool(result.is_error) == refused:
         return result
     return result.model_copy(update={"is_error": refused})

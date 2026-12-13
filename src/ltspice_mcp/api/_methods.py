@@ -42,6 +42,7 @@ from ltspice_mcp.api._primitives import (
 from ltspice_mcp.errors import (
     ENVELOPED_OPERATIONS,
     LTSpiceMCPError,
+    decided_reply,
     invalid_arguments,
     refusal,
     reply_error_code,
@@ -411,12 +412,17 @@ def _refused(payload: Any) -> None:
         raise ApiCallError.from_reply(payload)
 
 
-def _unwrap(result: types.CallToolResult) -> dict[str, Any]:
+def _unwrap(result: types.CallToolResult, operation: str) -> dict[str, Any]:
+    """The payload of one handler result of ``operation``, or the refusal it
+    states, decided as the tool call decides it (``errors.decided_reply``)."""
     structured = result.structured_content
     if not isinstance(structured, Mapping):
         raise ApiInternalError("The operation's response did not contain structuredContent")
-    payload = copy.deepcopy(dict(structured))
-    _refused(payload)
+    payload, refused = decided_reply(
+        operation, copy.deepcopy(dict(structured)), marked_error=bool(result.is_error)
+    )
+    if refused:
+        raise ApiCallError.from_reply(payload)
     return payload
 
 
@@ -433,8 +439,9 @@ async def _handler_page(
     handler: Any,
     model: BaseModel,
     state: SessionState,
+    operation: str,
 ) -> dict[str, Any]:
-    return _unwrap(await handler(model, state))
+    return _unwrap(await handler(model, state), operation)
 
 
 def _collector_error(
@@ -948,7 +955,7 @@ class ApiMethodsMixin(ABC):
         dropped = [] if raw_page else _enforce_auto_door(arguments, model, name)
         request = _validate(name, model, arguments, self._state)
         coroutine = (
-            _handler_page(handler, request, self._state)
+            _handler_page(handler, request, self._state, name)
             if raw_page
             else _through_auto_door(collector(request, self._state), name, request, self._state)
         )
@@ -1005,7 +1012,7 @@ class ApiMethodsMixin(ABC):
                 "run_experiments", experiments.RunExperimentsInput, arguments, self._state
             )
             return self._marshal(
-                _handler_page(experiments.handle_run_experiments, request, self._state),
+                _handler_page(experiments.handle_run_experiments, request, self._state, "run_experiments"),
                 operation="run_experiments",
             )
 
@@ -1019,7 +1026,7 @@ class ApiMethodsMixin(ABC):
         )
         receipt = self._marshal(
             _through_auto_door(
-                _handler_page(experiments.handle_run_experiments, request, self._state),
+                _handler_page(experiments.handle_run_experiments, request, self._state, "run_experiments"),
                 "run_experiments",
                 request,
                 self._state,

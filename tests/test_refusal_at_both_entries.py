@@ -50,6 +50,7 @@ from tests.conftest import (
     SyncApi,
     dispatch,
     fake_simulator,
+    patch_stub_bootstrap,
 )
 from tests.test_jobs_tool import _circuit, _experiment, _persist_experiment
 from tests.test_unreadable_job_record import held_open
@@ -729,6 +730,70 @@ def test_a_result_marked_an_error_without_a_code_is_an_internal_error() -> None:
     result = refused_by_its_code("verify_circuit", marked)
     assert result.is_error
     assert reply_error_code(result.structured_content) == "internal_error"
+
+
+def test_a_result_marked_an_error_without_a_code_raises_an_internal_error_in_python(
+    state_no_sim: SessionState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Python API decides as the tool call does: the flag, not only the
+    code, makes the refusal."""
+
+    async def marked(_args: Any, _state: Any) -> types.CallToolResult:
+        return types.CallToolResult(content=[], structured_content={"ok": False}, is_error=True)
+
+    monkeypatch.setattr(verify, "handle_verify_circuit", marked)
+    with pytest.raises(ApiCallError) as raised:
+        SyncApi(state_no_sim).verify_circuit(path="rc.cir", raw_page=True)
+    assert raised.value.code == "internal_error"
+
+
+def test_the_owner_reports_a_failure_after_its_submission_with_the_job_s_handles(
+    state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner's own code in this process, its session the test's state: the
+    collection after a real submission fails, and the report the owner writes
+    through its handshake carries the failure's code, message and step, the
+    receipt, and that the job was recorded."""
+    from ltspice_mcp import detached_owner
+    from ltspice_mcp.api import _methods as methods_module
+
+    fake_simulator(monkeypatch)
+    patch_stub_bootstrap(monkeypatch, state_with_sim)
+
+    async def fail_collection(*_args: object, **_kwargs: object) -> Any:
+        raise JobNotFoundError("Job not found: the collected job")
+
+    monkeypatch.setattr(methods_module, "_complete_run_receipt", fail_collection)
+    report_file = work_dir / "owner-report.json"
+    request = {
+        "working_dir": str(work_dir),
+        "config_path": None,
+        "overrides": {},
+        "operation": "run_experiments",
+        "arguments": {
+            "request_id": "owner-collection-failed",
+            "circuits": [{"path": str(_deck(work_dir)), "id": "rc"}],
+        },
+    }
+    status = detached_owner.run(
+        request,
+        detached_owner._Handshake(report_file),  # pyright: ignore[reportPrivateUsage]
+    )
+
+    assert status == 1
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    assert report["ok"] is False
+    error = report["error"]
+    assert error["code"] == "job_not_found"
+    assert error["message"] == (
+        "Result collection failed after durable submission: Job not found: the collected job"
+    )
+    assert error["hint"] == ERROR_HINTS[JobNotFoundError]
+    assert error["commit_state"] == "committed"
+    receipt = error["payload"]
+    assert receipt["request_id"] == "owner-collection-failed"
+    assert receipt["job_id"] in state_with_sim.all_jobs
+    assert isinstance(receipt["control_token"], str)
 
 
 def test_a_detached_submission_that_fails_after_submitting_keeps_the_job_s_handles(
