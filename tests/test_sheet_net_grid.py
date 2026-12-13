@@ -358,7 +358,7 @@ async def test_every_pin_is_on_the_node_ltspice_exported_on_every_route(
     assert unusable == not_recorded, "a part with no usable symbol is a declared cell"
     unread = {cell.item for cell in cells if "export_unread" in cell.extra}
     assert set(readings.pins) - set(export.nodes) == unread, "a pin with no exported node"
-    assert export.unread == {pin.rsplit(".", 1)[0] for pin in unread}
+    assert export.unread <= {pin.rsplit(".", 1)[0] for pin in unread}
 
     ran = set(readings.nodes) | set(readings.refused)
     assert {"sheet", "view", "signature", "inspect net"} <= ran

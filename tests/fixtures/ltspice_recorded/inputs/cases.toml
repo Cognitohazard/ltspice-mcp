@@ -9264,6 +9264,23 @@ cases = ["search/library_folder_wrong"]
 "V1" = { symbol_not_recorded = "Wrong\\\\battery" }
 
 
+[[grid.sheet-net.cell]]
+cases = ["export/hier_device_plain", "export/hier_device_logopinfo"]
+[grid.sheet-net.cell.items]
+"U1.IN" = { export_unread = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+"U1.OUT" = { export_unread = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/hier_top_run"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name, which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node." }
+"X1.OUT" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name, which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_and_open_input", "export/adevice_and_grounded_input"]
+[grid.sheet-net.cell.items]
+"A1" = { symbol_not_recorded = "Digital\\and" }
+
 [grid.pin-place]
 question = "The point of a sheet where a placed part's pin is."
 # read_symbol sorts a symbol's pins by SpiceOrder; compute_placed_geometry

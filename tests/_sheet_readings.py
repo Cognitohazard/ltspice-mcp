@@ -46,7 +46,7 @@ from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._asc_ops import apply_ops
 from tests._schematic_fixtures import open_editor
-from tests.conftest import dispatched, inspect_whole, read_page_entry
+from tests.conftest import dispatched, inspect_whole, read_on
 
 Point = tuple[int, int]
 
@@ -93,11 +93,12 @@ LEGEND_CASES = frozenset(
 
 
 def sheet_cases() -> list[str]:
-    """Every recorded sheet LTspice was asked to netlist."""
+    """Every recorded sheet LTspice was asked to netlist or run; a run that
+    wrote no netlist is a sheet the build netlisted no sheet of."""
     return [
         case.case_id
         for case in rec.CASES.cases
-        if case.kind == "netlist"
+        if case.kind in ("netlist", "run")
         and case.source.lower().endswith(".asc")
         and not rec.CASES.behaviours[case.behaviour].pending
     ]
@@ -175,11 +176,13 @@ def model_pins(model: Sheet) -> tuple[str, ...]:
 
 def refused_by(build: str, case_id: str) -> str | None:
     """Why ``build`` netlisted no sheet of ``case_id``: it wrote no netlist, or
-    stopped, writing one that only says why. None where it netlisted it."""
+    stopped, writing one that only says why. None where it netlisted it. A
+    run's exit code is the simulation's, after its netlist was written, so
+    only a netlist case's says the netlist stopped."""
     entry = rec.entry(build, case_id)
     if not rec.has(build, f"{case_id}.net"):
         return "wrote no netlist"
-    if entry["exit_code"] != 0:
+    if entry["exit_code"] != 0 and rec.CASES.case(case_id).kind == "netlist":
         return "stopped, writing a netlist that only says why"
     return None
 
@@ -409,14 +412,21 @@ def _with_written_as(traces: Mapping[str, Node], written_as: Mapping[str, str]) 
     """The traces with each pin that has nothing on it and that LTspice
     writes as a named node (an A-device's, as ``0``) put on that node. A trace
     from such a pin lists it alone and names the node, and a trace of the
-    node names the pin in its hint, not among its pins: the traces that name
-    such a node are one node. Every other trace keeps the pins it lists."""
+    node names it in its hint, not among its pins: each trace that names the
+    node takes those pins, and such a pin takes the pins of the traces of its
+    node. A trace keeps every pin it lists, and gains no pin another trace
+    lists, so a trace that leaves out a pin of its net is still seen."""
     joined = dict(traces)
     for key in set(written_as.values()):
-        on_node = [pin for pin, node in traces.items() if key in node.names]
-        pins = frozenset().union(*(traces[pin].pins or () for pin in on_node))
-        names = frozenset().union(*(traces[pin].names for pin in on_node))
-        joined.update(dict.fromkeys(on_node, Node(pins, names)))
+        open_pins = frozenset(pin for pin, named in written_as.items() if named == key)
+        of_node = [
+            pin for pin, node in traces.items() if key in node.names and pin not in open_pins
+        ]
+        for pin in of_node:
+            joined[pin] = Node((traces[pin].pins or frozenset()) | open_pins, traces[pin].names)
+        listed = frozenset().union(*(traces[pin].pins or () for pin in of_node))
+        names = frozenset({key}).union(*(traces[pin].names for pin in of_node))
+        joined.update(dict.fromkeys(open_pins, Node(listed | open_pins, names)))
     return joined
 
 
@@ -428,25 +438,6 @@ async def _whole(state: SessionState, queries: list[dict[str, Any]]) -> list[dic
     for entry in entries:
         await read_on(state, entry)
     return entries
-
-
-async def read_on(state: SessionState, reply: dict[str, Any]) -> dict[str, Any]:
-    """``reply`` with every list it cut read on to its end through the cursor
-    the reply gave it."""
-    for pointer, held in (reply.get("cut") or {}).items():
-        rows, cursor = _at(reply, pointer), held.get("next")
-        while cursor is not None:
-            page = await read_page_entry(state, cursor)
-            rows.extend(_at(page, pointer))
-            cursor = page["cut"][pointer].get("next")
-    return reply
-
-
-def _at(entry: dict[str, Any], pointer: str) -> list[Any]:
-    node: Any = entry
-    for part in pointer.strip("/").split("/"):
-        node = node[int(part)] if isinstance(node, list) else node[part]
-    return node
 
 
 async def _legend(staged: Staged, readings: SheetReadings) -> None:
