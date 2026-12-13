@@ -273,6 +273,17 @@ class SentResult(dict[str, Any]):
 _SHAPES: dict[str, _Shape] = {}
 
 
+def output_schema(tool: str) -> dict[str, Any]:
+    """The output schema ``tool`` declares, as it registered: what
+    ``sent_result`` answers by and what ``reference`` lists as the result."""
+    from ltspice_mcp.tools import get_tools
+
+    schema = get_tools()[1][tool].definition.output_schema
+    if schema is None:
+        raise LookupError(f"{tool!r} declares no output schema")
+    return schema
+
+
 def sent_result(value: Any, tool: str) -> Any:
     """``value``, a reply ``tool`` sent, answering by ``tool``'s output schema.
 
@@ -281,11 +292,7 @@ def sent_result(value: Any, tool: str) -> Any:
         return value
     shape = _SHAPES.get(tool)
     if shape is None:
-        from ltspice_mcp.tools import get_tools
         from ltspice_mcp.tools._base import ALWAYS_PRESENT
 
-        schema = get_tools()[1][tool].definition.output_schema
-        if schema is None:
-            raise LookupError(f"{tool!r} declares no output schema")
-        shape = _SHAPES[tool] = _Shape([schema], ALWAYS_PRESENT[tool])
+        shape = _SHAPES[tool] = _Shape([output_schema(tool)], ALWAYS_PRESENT[tool])
     return SentResult(value, shape)
