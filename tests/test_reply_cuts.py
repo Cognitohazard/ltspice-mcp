@@ -526,6 +526,9 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("analysis.handle_plot_waveform", "cases_not_drawn[].case_ids"): (
         "at most _UNMATCHED_NAMED (5), the total in the row's count"
     ),
+    ("analysis.handle_plot_waveform", "marks[].observation_codes"): (
+        "one per distinct code the mark's recipe lifts, without repeats"
+    ),
     ("analysis.handle_plot_waveform", "signals_not_in_cases"): "one per signal drawn",
     ("analysis.handle_plot_waveform", "sources"): "at most two, one per source",
     ("analysis.handle_plot_waveform", "signals_not_in_sources"): (

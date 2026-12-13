@@ -847,7 +847,7 @@ class TestMarksRelayWhatTheRecipeSaid:
         self, state_no_sim: SessionState, work_dir: Path
     ):
         """A ringing staircase paused flat on its last plateau enters the
-        settle band 1 ns before a 40 ns window ends, so the dwell gate leaves
+        settle band at 35 ns, 5 ns before a 40 ns window ends, so the dwell gate leaves
         the settling time out with ``settling_dwell_near_window_end`` and a
         warning; the peak of 5 V is still drawn. The recipe makes no
         observation, so the chart adds none: its warning is said once as a

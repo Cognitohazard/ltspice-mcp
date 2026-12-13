@@ -723,7 +723,9 @@ class TestTheNamedBudgetSendsEveryPoint:
             assert _thinned_series(again) == [], again.get("cut")
             (value,) = _inline_values(again["results"]["w"])
             assert value["points_returned"] == value["points_total"] == len(value["x"])
-        # The Python API driving its own pages takes the same budget.
+        # The Python API driving its own pages takes the same budget. It
+        # closes no reply with the reminder, so this leg guards that door
+        # against a budget it does not apply as named.
         api = SyncApi(SessionState.create(config, available={}))
         page = await asyncio.to_thread(
             api.analyze_results, raw_page=True, budget=budget, **request
@@ -753,6 +755,35 @@ class TestTheNamedBudgetSendsEveryPoint:
         margin = -(-len(',"hint":' + json.dumps(GUIDE_REMINDER)) // 4)
         below = await dispatched(state, "analyze_results", **request, budget=budget - margin - 1)
         assert _thinned_series(below), "the named budget is further above the need"
+
+    async def test_a_page_names_the_budget_of_the_whole_answer(
+        self, state_with_sim: SessionState, grid_deck: Path
+    ):
+        """A page of a cut reply, read with the page call, names for its
+        thinned series the budget at which the first call sends the whole
+        answer. Guards against measuring the page, or the answer with the
+        kept fields of the tool that reads the page, in place of the
+        answer as analyze_results sends it."""
+        receipt = await _grid_receipt(
+            state_with_sim,
+            grid_deck,
+            8,
+            10**6,
+            recipes=[{"key": "m", "metric": "signal_stats", "signal": "V(out)"}],
+        )
+        request = {
+            "sources": [{"job_id": receipt["job_id"], "runs": "all"}],
+            "recipes": [{"key": "w", "metric": "waveform", "signals": ["V(in)", "V(out)"]}],
+        }
+        first = await dispatched(state_with_sim, "analyze_results", **request, budget=2000)
+        page = await read_page_entry(
+            state_with_sim, first["cut"]["/results/w/values"]["next"], budget=2000
+        )
+        assert _thinned_series(page), "the premise: the page thins its series"
+        whole = await dispatched(
+            state_with_sim, "analyze_results", **request, budget=_named_budget(page)
+        )
+        assert _thinned_series(whole) == [] and "cut" not in whole, whole.get("cut")
 
 
 @pytest.mark.asyncio

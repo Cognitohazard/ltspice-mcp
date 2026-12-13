@@ -157,6 +157,7 @@ from ltspice_mcp.tools._base import (
     register_page_reader,
     registry,
     reply_payload,
+    replying_as,
     resolve_response_budget,
     safe_path,
     sanitize_payload,
@@ -2070,7 +2071,11 @@ def _value_observations(key: str, records: list[Record]) -> list[Observation]:
                 where[name] = value
         rows.append((record.value, where))
     return lift_value_observations(
-        {"recipe": key}, rows, left_where="read them with include.fields=['value']"
+        {"recipe": key},
+        rows,
+        left_where=(
+            "of this recipe are in its rows' values; read them with include.fields=['value']"
+        ),
     )
 
 
@@ -2090,7 +2095,7 @@ def lift_value_observations(
     observation appears twice in one reply whichever fields it shows. At
     most ``_LIFTED_PER_CODE`` of one code are lifted; the others stay in the
     values they were made of, and the last lifted one says how many and
-    where to read them (``left_where``). A value's other observations
+    where they are (``left_where``). A value's other observations
     (``_KEPT_KINDS``: a fit's description, a relayed log line) stay in it.
     The values are each evaluation's own, built fresh by its metric, so
     taking an observation out of one changes no other reply.
@@ -2137,8 +2142,7 @@ def lift_value_observations(
         last = all(other[0] != code for other in lifted[index + 1 :])
         if last and left.get(code):
             detail = (
-                f"{detail} ({left[code]} more {code} observation(s) of this recipe are in "
-                f"its rows' values; {left_where}.)"
+                f"{detail} ({left[code]} more {code} observation(s) {left_where}.)"
             )
         observations.append(
             Observation(
@@ -4173,9 +4177,12 @@ def say_what_was_cut(
 
     @functools.cache
     def whole_size() -> int:
-        # The target at which the presenter sends this answer whole, in any
-        # session: with the note the door may close it with counted.
-        return size_sent_whole(reply_payload(dict(whole)))
+        # The target at which the presenter sends this answer whole as a
+        # reply of this tool, whichever door asked (a receipt's attached
+        # analysis, a page read through inspect), in any session: with the
+        # note the door may close it with counted.
+        with replying_as(TOOL):
+            return size_sent_whole(reply_payload(dict(whole)))
 
     def part(cut: Mapping[str, ListCut], stored: StoredAnswer | None) -> dict[str, Any]:
         groups: dict[str, not_shown.LeftOut] = {}

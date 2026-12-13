@@ -2502,6 +2502,8 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "observation_codes": {
                             "type": "array",
                             "items": {"type": "string"},
+                            # One code per kind of fact said of the value: a few.
+                            CUT: NEVER,
                             "description": (
                                 "The codes of the reply's observations made of this value, "
                                 "which limit or qualify it, as analyze_results says them."
@@ -3932,7 +3934,7 @@ def _mark_relay(
             (values[at], {**named[at], "index": at}) for at, r in enumerate(drawn) if r.key == key
         ]
         for lifted in lift_value_observations(
-            {"mark": key}, of_key, left_where="each marks row holds its value whole"
+            {"mark": key}, of_key, left_where="of this mark are in its marks rows' values"
         ):
             observations.append(lifted.wire())
             for where in (lifted.evidence or {})["rows"]:
