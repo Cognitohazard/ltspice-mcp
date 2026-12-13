@@ -1231,6 +1231,13 @@ async def dispatched(state: SessionState, tool: str, **arguments: typing.Any) ->
 async def inspect_whole(state: SessionState, query: dict[str, typing.Any]) -> dict:
     """One ``inspect`` query's entry through the server's dispatch, each list
     its reply cut read on to its end through the cursor the reply gave it."""
+    (entry,) = (await dispatched(state, "inspect", queries=[query]))["results"]
+    return await read_on(state, entry)
+
+
+async def read_on(state: SessionState, entry: dict[str, typing.Any]) -> dict:
+    """``entry`` (a query's entry or a whole reply) with each list it cut read
+    on to its end through the cursor it gave it."""
 
     def at(entry: dict, pointer: str) -> list:
         node: typing.Any = entry
@@ -1238,7 +1245,6 @@ async def inspect_whole(state: SessionState, query: dict[str, typing.Any]) -> di
             node = node[int(part)] if isinstance(node, list) else node[part]
         return node
 
-    (entry,) = (await dispatched(state, "inspect", queries=[query]))["results"]
     for pointer, held in (entry.get("cut") or {}).items():
         rows, cursor = at(entry, pointer), held.get("next")
         while cursor is not None:

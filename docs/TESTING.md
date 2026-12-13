@@ -418,6 +418,8 @@ These tests run on any machine, without LTspice:
 |`test_deck_card_grid.py`|which lines of each recorded deck are cards and which directive each is (a title, a `+` line, a comment, a `.end` and a `.ends`, a line break, each directive the server acts on in each spelling and case), through the lexer and a deck read for an edit, the lexer's reading of an included file, the netlist reading of `services`, the netlist graph, the hierarchy, the dangling-node check, a run's source amplitudes, a variation's targets, `inspect` and the Python API; every directive the lexer knows is an axis value; and the server's reading for ngspice against ngspice live, in each mode|
 |`test_element_nodes_grid.py`|which words of each recorded element card are its nodes and which its model, for each letter by what follows its nodes, a node count that varies, a switch's state and a call's `params:`, through the same routes; every letter the views and the dangling-node check know is an axis value; and the same live on ngspice|
 |`test_declaration_grid.py`|what each recorded `.param`, `.model` and `.subckt` card declares (each form of an assignment, a model's parameters and level, a subcircuit's defaults), through `ParamCard`, `assigned_params`, `ModelCard`, `SubcktCard`, a variation's targets, a run's source amplitudes and the hierarchy's value of the element each sets; every form the card readers tell apart is an axis value or listed outside the grid; and the same live on ngspice|
+|`test_sheet_net_grid.py`|which pins of each recorded sheet LTspice puts on one node, and that node's name, for every pin of every sheet, through the sheet's own model, the view the findings read, spicelib's editor, the signature, the net trace of `inspect`, the pin legend of `edit_schematic` and the layout check of `verify_circuit`; and that every pin of a part whose card the export holds has an exported node or a cell that says why not|
+|`test_pin_place_grid.py`|where each recorded sheet's pins are, through the sheet's own model, the drawing, spicelib's editor, the components and symbol listings and the net trace of `inspect` and the pin legend of `edit_schematic`: at the point LTspice labelled on each orientation sheet, and at one point on every route elsewhere|
 |`test_recorded_ltspice_grids.py`|the grids' index: every cell names a case and an item of it with the coordinates its deck has, every coordinate has a cell, the functions a grid names exist and a behaviour names them, and the count of coordinates not yet recorded only falls|
 |`test_ltspice_recorder.py`|the recorder, and the tree: every listed file is present with its recorded digest, every input matches the one that was run, and every behaviour is recorded on every build or has a reason|
 
@@ -491,8 +493,13 @@ deck-card grid (which lines of a deck are cards, and which directive a card
 is), `test_deck_card_grid.py`; for the element-node grid (how many nodes an
 element takes, and what follows them), `test_element_nodes_grid.py`; for the
 declaration grid (what a `.param`, `.model` or `.subckt` card declares),
-`test_declaration_grid.py`. The three deck grids read a deck through every
-route with `tests/_deck_readings.py`.
+`test_declaration_grid.py`; for the sheet-net grid (which pins of a sheet are
+one node, and its name), `test_sheet_net_grid.py`; for the pin-place grid
+(where a placed part's pin is), `test_pin_place_grid.py`. The three deck grids
+read a deck through every route with `tests/_deck_readings.py`, and the two
+sheet grids read a sheet with `tests/_sheet_readings.py`. A sheet grid indexes
+the pins that carry a form, and its sweep reads every pin of every recorded
+sheet: a difference a route shows on any pin is declared on that pin's cell.
 A cell where the server answers differently from the recording is pinned there
 under a name that states the difference, until a fix lands.
 

@@ -94996,6 +94996,269 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/zero_length_wire.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 96,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 96,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 272,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 288,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 288,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 144
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "2k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 272,
+      "y": 192
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 288,
+       "y": 192
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 288,
+       "y": 288
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 240
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "3k"
+    }
+   ],
+   "total": 3
+  },
+  "nets": [
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "labels": [
+     "z"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "5947d7b89ccff040",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "R3",
+      "x": 288,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "R2.1",
+    "coordinates_sha256": "6a0f65159bf2faf6",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R2",
+      "x": 288,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.2",
+    "coordinates_sha256": "8ae3747c39d9596d",
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 288,
+      "y": 192
+     },
+     {
+      "pin": "1",
+      "reference": "R3",
+      "x": 288,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 2
+   },
+   {
+    "at": "R3.1",
+    "coordinates_sha256": "8ae3747c39d9596d",
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R2",
+      "x": 288,
+      "y": 192
+     },
+     {
+      "pin": "1",
+      "reference": "R3",
+      "x": 288,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 2
+   },
+   {
+    "at": "R3.2",
+    "coordinates_sha256": "5947d7b89ccff040",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "R3",
+      "x": 288,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   },
+   {
+    "at": "net:z",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "labels": [
+     "z"
+    ],
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "5947d7b89ccff040",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "2",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "2",
+      "reference": "R3",
+      "x": 288,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 2
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/deck/libname/sheet_directive.asc": {
   "components": {
    "rows": [],
@@ -98642,6 +98905,308 @@
     ],
     "total_coordinates": 1,
     "total_pins": 1
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/block4.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": -32,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": -16,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": -16,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": -16,
+      "y": 0
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "1k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 128,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 144,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 144,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": 144,
+      "y": 0
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "2k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 288,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 304,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 304,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": 304,
+      "y": 0
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "3k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 448,
+      "y": -48
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 464,
+       "y": -48
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 464,
+       "y": 48
+      }
+     ],
+     "position": {
+      "x": 464,
+      "y": 0
+     },
+     "reference": "R4",
+     "rotation": "R0",
+     "symbol": "res",
+     "value": "4k"
+    }
+   ],
+   "total": 4
+  },
+  "nets": [
+   {
+    "at": "R1.1",
+    "coordinates_sha256": "6a334c1255eb90d2",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R1",
+      "x": -16,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.2",
+    "coordinates_sha256": "d68f9224a651d7b3",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R1",
+      "x": -16,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.1",
+    "coordinates_sha256": "855e4ecdf461333d",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R2",
+      "x": 144,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.2",
+    "coordinates_sha256": "14ef4b4658bd791a",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R2",
+      "x": 144,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R3.1",
+    "coordinates_sha256": "4a3e191ae3b1a964",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R3",
+      "x": 304,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R3.2",
+    "coordinates_sha256": "efacd3dd3279ce65",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R3",
+      "x": 304,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R4.1",
+    "coordinates_sha256": "c84356d30479d30c",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "R4",
+      "x": 464,
+      "y": -48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R4.2",
+    "coordinates_sha256": "c4be4f820de6ac8d",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "2",
+      "reference": "R4",
+      "x": 464,
+      "y": 48
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:a",
+    "coordinates_sha256": "e7ec4e8d76cb0f40",
+    "labels": [
+     "a"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "b0823f3e7675671c",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": "net:b",
+    "coordinates_sha256": "3414105b0f38729a",
+    "labels": [
+     "b"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:c",
+    "coordinates_sha256": "9bb7779a6592e087",
+    "labels": [
+     "c"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "2cf932ddc10bd2de",
+    "labels": [
+     "d"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
    }
   ]
  },
@@ -106896,6 +107461,1399 @@
       "reference": "B1",
       "x": 1792,
       "y": 32
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/orientation_block4.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 256,
+      "y": 656
+     },
+     "pins": [
+      {
+       "dir": "left",
+       "name": "a",
+       "order": 1,
+       "x": 304,
+       "y": 752
+      },
+      {
+       "dir": "left",
+       "name": "b",
+       "order": 2,
+       "x": 272,
+       "y": 704
+      },
+      {
+       "dir": "down",
+       "name": "c",
+       "order": 3,
+       "x": 352,
+       "y": 784
+      },
+      {
+       "dir": "right",
+       "name": "d",
+       "order": 4,
+       "x": 384,
+       "y": 672
+      }
+     ],
+     "position": {
+      "x": 320,
+      "y": 720
+     },
+     "reference": "XM0",
+     "rotation": "M0",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 1040,
+      "y": 640
+     },
+     "pins": [
+      {
+       "dir": "right",
+       "name": "a",
+       "order": 1,
+       "x": 1136,
+       "y": 688
+      },
+      {
+       "dir": "right",
+       "name": "b",
+       "order": 2,
+       "x": 1168,
+       "y": 736
+      },
+      {
+       "dir": "up",
+       "name": "c",
+       "order": 3,
+       "x": 1088,
+       "y": 656
+      },
+      {
+       "dir": "left",
+       "name": "d",
+       "order": 4,
+       "x": 1056,
+       "y": 768
+      }
+     ],
+     "position": {
+      "x": 1120,
+      "y": 720
+     },
+     "reference": "XM180",
+     "rotation": "M180",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 1440,
+      "y": 656
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "a",
+       "order": 1,
+       "x": 1488,
+       "y": 704
+      },
+      {
+       "dir": "up",
+       "name": "b",
+       "order": 2,
+       "x": 1536,
+       "y": 672
+      },
+      {
+       "dir": "left",
+       "name": "c",
+       "order": 3,
+       "x": 1456,
+       "y": 752
+      },
+      {
+       "dir": "down",
+       "name": "d",
+       "order": 4,
+       "x": 1568,
+       "y": 784
+      }
+     ],
+     "position": {
+      "x": 1520,
+      "y": 720
+     },
+     "reference": "XM270",
+     "rotation": "M270",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 656,
+      "y": 640
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "a",
+       "order": 1,
+       "x": 752,
+       "y": 736
+      },
+      {
+       "dir": "down",
+       "name": "b",
+       "order": 2,
+       "x": 704,
+       "y": 768
+      },
+      {
+       "dir": "right",
+       "name": "c",
+       "order": 3,
+       "x": 784,
+       "y": 688
+      },
+      {
+       "dir": "up",
+       "name": "d",
+       "order": 4,
+       "x": 672,
+       "y": 656
+      }
+     ],
+     "position": {
+      "x": 720,
+      "y": 720
+     },
+     "reference": "XM90",
+     "rotation": "M90",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 240,
+      "y": 256
+     },
+     "pins": [
+      {
+       "dir": "right",
+       "name": "a",
+       "order": 1,
+       "x": 336,
+       "y": 352
+      },
+      {
+       "dir": "right",
+       "name": "b",
+       "order": 2,
+       "x": 368,
+       "y": 304
+      },
+      {
+       "dir": "down",
+       "name": "c",
+       "order": 3,
+       "x": 288,
+       "y": 384
+      },
+      {
+       "dir": "left",
+       "name": "d",
+       "order": 4,
+       "x": 256,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 320,
+      "y": 320
+     },
+     "reference": "XR0",
+     "rotation": "R0",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 1056,
+      "y": 240
+     },
+     "pins": [
+      {
+       "dir": "left",
+       "name": "a",
+       "order": 1,
+       "x": 1104,
+       "y": 288
+      },
+      {
+       "dir": "left",
+       "name": "b",
+       "order": 2,
+       "x": 1072,
+       "y": 336
+      },
+      {
+       "dir": "up",
+       "name": "c",
+       "order": 3,
+       "x": 1152,
+       "y": 256
+      },
+      {
+       "dir": "right",
+       "name": "d",
+       "order": 4,
+       "x": 1184,
+       "y": 368
+      }
+     ],
+     "position": {
+      "x": 1120,
+      "y": 320
+     },
+     "reference": "XR180",
+     "rotation": "R180",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 1456,
+      "y": 256
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "a",
+       "order": 1,
+       "x": 1552,
+       "y": 304
+      },
+      {
+       "dir": "up",
+       "name": "b",
+       "order": 2,
+       "x": 1504,
+       "y": 272
+      },
+      {
+       "dir": "right",
+       "name": "c",
+       "order": 3,
+       "x": 1584,
+       "y": 352
+      },
+      {
+       "dir": "down",
+       "name": "d",
+       "order": 4,
+       "x": 1472,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 1520,
+      "y": 320
+     },
+     "reference": "XR270",
+     "rotation": "R270",
+     "symbol": "block4",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 144,
+      "width": 144,
+      "x": 640,
+      "y": 240
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "a",
+       "order": 1,
+       "x": 688,
+       "y": 336
+      },
+      {
+       "dir": "down",
+       "name": "b",
+       "order": 2,
+       "x": 736,
+       "y": 368
+      },
+      {
+       "dir": "left",
+       "name": "c",
+       "order": 3,
+       "x": 656,
+       "y": 288
+      },
+      {
+       "dir": "up",
+       "name": "d",
+       "order": 4,
+       "x": 768,
+       "y": 256
+      }
+     ],
+     "position": {
+      "x": 720,
+      "y": 320
+     },
+     "reference": "XR90",
+     "rotation": "R90",
+     "symbol": "block4",
+     "value": ""
+    }
+   ],
+   "total": 8
+  },
+  "nets": [
+   {
+    "at": "XR0.a",
+    "coordinates_sha256": "7acf203b9ab37f0e",
+    "labels": [
+     "x336y352"
+    ],
+    "pins": [
+     {
+      "pin": "a",
+      "reference": "XR0",
+      "x": 336,
+      "y": 352
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XR0.d",
+    "coordinates_sha256": "da2dbb4f6d6ab9df",
+    "labels": [
+     "x256y272"
+    ],
+    "pins": [
+     {
+      "pin": "d",
+      "reference": "XR0",
+      "x": 256,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XR90.c",
+    "coordinates_sha256": "3cd13335ecc82801",
+    "labels": [
+     "x656y288"
+    ],
+    "pins": [
+     {
+      "pin": "c",
+      "reference": "XR90",
+      "x": 656,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XR180.b",
+    "coordinates_sha256": "3366730eb1cc3b89",
+    "labels": [
+     "x1072y336"
+    ],
+    "pins": [
+     {
+      "pin": "b",
+      "reference": "XR180",
+      "x": 1072,
+      "y": 336
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XR270.a",
+    "coordinates_sha256": "75a95d5222cc3ca5",
+    "labels": [
+     "x1552y304"
+    ],
+    "pins": [
+     {
+      "pin": "a",
+      "reference": "XR270",
+      "x": 1552,
+      "y": 304
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XR270.d",
+    "coordinates_sha256": "0d4b00c62382e3e6",
+    "labels": [
+     "x1472y384"
+    ],
+    "pins": [
+     {
+      "pin": "d",
+      "reference": "XR270",
+      "x": 1472,
+      "y": 384
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XM0.c",
+    "coordinates_sha256": "5a371ca7b5c4fb80",
+    "labels": [
+     "x352y784"
+    ],
+    "pins": [
+     {
+      "pin": "c",
+      "reference": "XM0",
+      "x": 352,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XM90.b",
+    "coordinates_sha256": "b6d7ccf3f8e94167",
+    "labels": [
+     "x704y768"
+    ],
+    "pins": [
+     {
+      "pin": "b",
+      "reference": "XM90",
+      "x": 704,
+      "y": 768
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XM180.a",
+    "coordinates_sha256": "e43c3b735c63de7a",
+    "labels": [
+     "x1136y688"
+    ],
+    "pins": [
+     {
+      "pin": "a",
+      "reference": "XM180",
+      "x": 1136,
+      "y": 688
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XM180.d",
+    "coordinates_sha256": "40a5c422960c6510",
+    "labels": [
+     "x1056y768"
+    ],
+    "pins": [
+     {
+      "pin": "d",
+      "reference": "XM180",
+      "x": 1056,
+      "y": 768
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "XM270.c",
+    "coordinates_sha256": "39f76de4f2db84f9",
+    "labels": [
+     "x1456y752"
+    ],
+    "pins": [
+     {
+      "pin": "c",
+      "reference": "XM270",
+      "x": 1456,
+      "y": 752
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x288y336",
+    "coordinates_sha256": "4ce6000545cdfe92",
+    "labels": [
+     "x288y336"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x336y288",
+    "coordinates_sha256": "1b0e9070f5fedbd0",
+    "labels": [
+     "x336y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x352y336",
+    "coordinates_sha256": "88f83d2b35589dae",
+    "labels": [
+     "x352y336"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x304y272",
+    "coordinates_sha256": "25596871eefb81ac",
+    "labels": [
+     "x304y272"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x336y368",
+    "coordinates_sha256": "0cc534c0449a573c",
+    "labels": [
+     "x336y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x256y288",
+    "coordinates_sha256": "fc23a22b07a165f8",
+    "labels": [
+     "x256y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x288y384",
+    "coordinates_sha256": "80b6d05f6e28635e",
+    "labels": [
+     "x288y384"
+    ],
+    "pins": [
+     {
+      "pin": "c",
+      "reference": "XR0",
+      "x": 288,
+      "y": 384
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x384y288",
+    "coordinates_sha256": "cbaf478f78a2f6a1",
+    "labels": [
+     "x384y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x256y368",
+    "coordinates_sha256": "bf3d9041d65945b1",
+    "labels": [
+     "x256y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x368y256",
+    "coordinates_sha256": "2738fff4875a9087",
+    "labels": [
+     "x368y256"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x384y368",
+    "coordinates_sha256": "4ff1c53b0a9f68be",
+    "labels": [
+     "x384y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x704y288",
+    "coordinates_sha256": "7b042d8774d4bf7b",
+    "labels": [
+     "x704y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x736y352",
+    "coordinates_sha256": "b74bad6ce37844b5",
+    "labels": [
+     "x736y352"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x672y304",
+    "coordinates_sha256": "a210519f63d278d7",
+    "labels": [
+     "x672y304"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x704y368",
+    "coordinates_sha256": "b3a0e12a31825019",
+    "labels": [
+     "x704y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x768y304",
+    "coordinates_sha256": "3b09783bdb18d661",
+    "labels": [
+     "x768y304"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x656y352",
+    "coordinates_sha256": "17445fcbc367f5ca",
+    "labels": [
+     "x656y352"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x752y256",
+    "coordinates_sha256": "0f34b45543bb47e7",
+    "labels": [
+     "x752y256"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x784y352",
+    "coordinates_sha256": "0455e63b97bd08be",
+    "labels": [
+     "x784y352"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x672y256",
+    "coordinates_sha256": "025fa408294db909",
+    "labels": [
+     "x672y256"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x768y384",
+    "coordinates_sha256": "71dc568cd00abf2a",
+    "labels": [
+     "x768y384"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1088y304",
+    "coordinates_sha256": "8fb3b13161e4c998",
+    "labels": [
+     "x1088y304"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1104y352",
+    "coordinates_sha256": "eaff97ee92e19b76",
+    "labels": [
+     "x1104y352"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1152y304",
+    "coordinates_sha256": "66b208a3fb3d3ed2",
+    "labels": [
+     "x1152y304"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1072y336",
+    "coordinates_sha256": "3366730eb1cc3b89",
+    "labels": [
+     "x1072y336"
+    ],
+    "pins": [
+     {
+      "pin": "b",
+      "reference": "XR180",
+      "x": 1072,
+      "y": 336
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x1136y272",
+    "coordinates_sha256": "7896e8d94e177cf5",
+    "labels": [
+     "x1136y272"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1168y336",
+    "coordinates_sha256": "684207969f2d0671",
+    "labels": [
+     "x1168y336"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1088y256",
+    "coordinates_sha256": "a7bfec637af8fe00",
+    "labels": [
+     "x1088y256"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1152y384",
+    "coordinates_sha256": "140b52c82d91062e",
+    "labels": [
+     "x1152y384"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1056y272",
+    "coordinates_sha256": "f6b30c4ad20419fc",
+    "labels": [
+     "x1056y272"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1072y384",
+    "coordinates_sha256": "3265f6dd992276ca",
+    "labels": [
+     "x1072y384"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1184y272",
+    "coordinates_sha256": "09a74e2bbbe823fb",
+    "labels": [
+     "x1184y272"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1488y336",
+    "coordinates_sha256": "b2efcdd0b70ba899",
+    "labels": [
+     "x1488y336"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1536y288",
+    "coordinates_sha256": "4c7d732a0b1402c2",
+    "labels": [
+     "x1536y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1552y336",
+    "coordinates_sha256": "a70375cc814d867b",
+    "labels": [
+     "x1552y336"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1504y272",
+    "coordinates_sha256": "be23e026a99ffcc0",
+    "labels": [
+     "x1504y272"
+    ],
+    "pins": [
+     {
+      "pin": "b",
+      "reference": "XR270",
+      "x": 1504,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x1536y368",
+    "coordinates_sha256": "f4c4d82a9f50a95a",
+    "labels": [
+     "x1536y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1456y288",
+    "coordinates_sha256": "496eaec15d6864a8",
+    "labels": [
+     "x1456y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1488y384",
+    "coordinates_sha256": "276888b171d71bde",
+    "labels": [
+     "x1488y384"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1584y288",
+    "coordinates_sha256": "392907febe9c2e2a",
+    "labels": [
+     "x1584y288"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1456y368",
+    "coordinates_sha256": "53823033e2857293",
+    "labels": [
+     "x1456y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1568y256",
+    "coordinates_sha256": "69ddd56b2e209e3b",
+    "labels": [
+     "x1568y256"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1584y368",
+    "coordinates_sha256": "b4da8b6067cd7d9f",
+    "labels": [
+     "x1584y368"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x304y688",
+    "coordinates_sha256": "4add69f69ce9514c",
+    "labels": [
+     "x304y688"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x336y752",
+    "coordinates_sha256": "5e0148f9d9f7a90c",
+    "labels": [
+     "x336y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x272y704",
+    "coordinates_sha256": "efd4808335921301",
+    "labels": [
+     "x272y704"
+    ],
+    "pins": [
+     {
+      "pin": "b",
+      "reference": "XM0",
+      "x": 272,
+      "y": 704
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x304y768",
+    "coordinates_sha256": "d68614e897e9e019",
+    "labels": [
+     "x304y768"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x368y704",
+    "coordinates_sha256": "ecba72b3a2194a80",
+    "labels": [
+     "x368y704"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x256y752",
+    "coordinates_sha256": "b718a6f7210df4f2",
+    "labels": [
+     "x256y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x352y656",
+    "coordinates_sha256": "ff3cdc4139bfeae9",
+    "labels": [
+     "x352y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x384y752",
+    "coordinates_sha256": "04b64da396cb736d",
+    "labels": [
+     "x384y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x272y656",
+    "coordinates_sha256": "9d7b345e7a4efd70",
+    "labels": [
+     "x272y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x368y784",
+    "coordinates_sha256": "2b405990f9167906",
+    "labels": [
+     "x368y784"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x688y704",
+    "coordinates_sha256": "d4293034f6469a78",
+    "labels": [
+     "x688y704"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x704y752",
+    "coordinates_sha256": "2c269938000050d9",
+    "labels": [
+     "x704y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x752y704",
+    "coordinates_sha256": "f7da6b9ac54559fa",
+    "labels": [
+     "x752y704"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x672y736",
+    "coordinates_sha256": "d6eaa6a54e3db2d5",
+    "labels": [
+     "x672y736"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x736y672",
+    "coordinates_sha256": "4c8d23dd84d1d45f",
+    "labels": [
+     "x736y672"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x768y736",
+    "coordinates_sha256": "1d8c304bb16fcff0",
+    "labels": [
+     "x768y736"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x688y656",
+    "coordinates_sha256": "755f4a5bf6b16606",
+    "labels": [
+     "x688y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x752y784",
+    "coordinates_sha256": "c282f279def09962",
+    "labels": [
+     "x752y784"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x656y672",
+    "coordinates_sha256": "e6fcd9b29e9711a8",
+    "labels": [
+     "x656y672"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x672y784",
+    "coordinates_sha256": "696caccb2e12b76b",
+    "labels": [
+     "x672y784"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x784y672",
+    "coordinates_sha256": "be6a76ca935ba817",
+    "labels": [
+     "x784y672"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1088y736",
+    "coordinates_sha256": "152f82e7f2ceb55b",
+    "labels": [
+     "x1088y736"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1136y688",
+    "coordinates_sha256": "e43c3b735c63de7a",
+    "labels": [
+     "x1136y688"
+    ],
+    "pins": [
+     {
+      "pin": "a",
+      "reference": "XM180",
+      "x": 1136,
+      "y": 688
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x1152y736",
+    "coordinates_sha256": "afe99845f417e627",
+    "labels": [
+     "x1152y736"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1104y672",
+    "coordinates_sha256": "86e8f3ee3c7b34a8",
+    "labels": [
+     "x1104y672"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1136y768",
+    "coordinates_sha256": "15a7921cb9e9e6af",
+    "labels": [
+     "x1136y768"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1056y688",
+    "coordinates_sha256": "3e2a17de4af6f1f0",
+    "labels": [
+     "x1056y688"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1088y784",
+    "coordinates_sha256": "0a218c5b0062ea1d",
+    "labels": [
+     "x1088y784"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1184y688",
+    "coordinates_sha256": "b61e178117e0c2f3",
+    "labels": [
+     "x1184y688"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1056y768",
+    "coordinates_sha256": "40a5c422960c6510",
+    "labels": [
+     "x1056y768"
+    ],
+    "pins": [
+     {
+      "pin": "d",
+      "reference": "XM180",
+      "x": 1056,
+      "y": 768
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x1168y656",
+    "coordinates_sha256": "32ee79e24a50ca53",
+    "labels": [
+     "x1168y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1184y768",
+    "coordinates_sha256": "f6f3859bc972d062",
+    "labels": [
+     "x1184y768"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1504y688",
+    "coordinates_sha256": "1c8c55e3375cfa3d",
+    "labels": [
+     "x1504y688"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1536y752",
+    "coordinates_sha256": "d89c232379e49fb8",
+    "labels": [
+     "x1536y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1472y704",
+    "coordinates_sha256": "3daffd7d93b58c8c",
+    "labels": [
+     "x1472y704"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1504y768",
+    "coordinates_sha256": "749bcc502f477ab9",
+    "labels": [
+     "x1504y768"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1568y704",
+    "coordinates_sha256": "ba7843cc3f7d46be",
+    "labels": [
+     "x1568y704"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1456y752",
+    "coordinates_sha256": "39f76de4f2db84f9",
+    "labels": [
+     "x1456y752"
+    ],
+    "pins": [
+     {
+      "pin": "c",
+      "reference": "XM270",
+      "x": 1456,
+      "y": 752
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:x1552y656",
+    "coordinates_sha256": "6166bd60b680491c",
+    "labels": [
+     "x1552y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1584y752",
+    "coordinates_sha256": "28ef4c59449a145d",
+    "labels": [
+     "x1584y752"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1472y656",
+    "coordinates_sha256": "3c4088a47e909462",
+    "labels": [
+     "x1472y656"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:x1568y784",
+    "coordinates_sha256": "e2a852c68b011a21",
+    "labels": [
+     "x1568y784"
+    ],
+    "pins": [
+     {
+      "pin": "d",
+      "reference": "XM270",
+      "x": 1568,
+      "y": 784
      }
     ],
     "total_coordinates": 1,
