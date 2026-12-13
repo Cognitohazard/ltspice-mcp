@@ -24,6 +24,9 @@ An import call whose name is computed or relative cannot be read; each such
 call is pinned in :data:`UNREAD_IMPORTS` with what it loads, so a new one is a
 decision someone wrote down.
 
+The same scan holds the one form of spicelib import Ruff's ban cannot read, a
+module named in a call, to :data:`SPICELIB_LOADED_BY_NAME`.
+
 Paths are compared in one form, ``api/_methods.py``, and source is read as UTF-8
 (``tests/_source_scan.py``), so the lists hold on every platform.
 """
@@ -31,6 +34,7 @@ Paths are compared in one form, ``api/_methods.py``, and source is read as UTF-8
 from __future__ import annotations
 
 import ast
+import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -101,6 +105,8 @@ class Import:
     line: int
     target: str
     where: str
+    #: Whether a call loads it by its name, a form Ruff's ban does not read.
+    by_name: bool = False
 
 
 def _is_module(dotted: str) -> bool:
@@ -136,6 +142,12 @@ def _from_targets(file: str, node: ast.ImportFrom) -> list[str]:
     return targets
 
 
+def _is_spicelib(name: str) -> bool:
+    """Whether ``name`` is a dotted module name under spicelib (not a prefix
+    such as ``"spicelib."`` that code compares names with)."""
+    return re.fullmatch(r"spicelib(\.[A-Za-z_]\w*)*", name) is not None
+
+
 def _is_type_checking(test: ast.expr) -> bool:
     return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
         isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
@@ -167,13 +179,13 @@ def scan(file: str, tree: ast.Module) -> tuple[list[Import], list[tuple[str, int
                 literal = None
             if _is_import_call(node):
                 if literal is not None and not literal.startswith("."):
-                    read.append(Import(file, node.lineno, literal, where))
+                    read.append(Import(file, node.lineno, literal, where, by_name=True))
                 else:
                     unread.append((file, node.lineno, ast.unparse(node)))
-            elif literal is not None and _is_module(literal):
+            elif literal is not None and (_is_module(literal) or _is_spicelib(literal)):
                 # A module passed by name to a loader of its own, such as the
                 # API's deferred proxies, is loaded all the same.
-                read.append(Import(file, node.lineno, literal, where))
+                read.append(Import(file, node.lineno, literal, where, by_name=True))
         if isinstance(node, ast.If) and _is_type_checking(node.test):
             for child in node.body:
                 visit(child, in_function, True)
@@ -273,6 +285,87 @@ def layer_failures(trees: Mapping[str, ast.Module]) -> list[str]:
         for _ in range(left)
     ]
     return failures
+
+
+#: Each spicelib module the package loads by its name in a call, as (file,
+#: module), with what the server uses it for. Ruff's ban on ``spicelib``
+#: refuses every import statement but cannot read a module name given to a
+#: call, so this list holds that form. Only removals are allowed.
+SPICELIB_LOADED_BY_NAME: tuple[tuple[str, str], ...] = (
+    # spicelib 1.6's schematic component class, where the installed spicelib
+    # has it; the pinned range does not, so a static import would not
+    # type-check.
+    ("lib/schematic_ops.py", "spicelib.editor.asc_editor"),
+)
+
+
+def spicelib_by_name_failures(trees: Mapping[str, ast.Module]) -> list[str]:
+    """Each spicelib module a call loads by name that
+    :data:`SPICELIB_LOADED_BY_NAME` does not hold, and each entry no call
+    matches."""
+    allowed = Counter(SPICELIB_LOADED_BY_NAME)
+    failures: list[str] = []
+    for file, tree in trees.items():
+        for imp in scan(file, tree)[0]:
+            if not (imp.by_name and _is_spicelib(imp.target)):
+                continue
+            if allowed[(file, imp.target)]:
+                allowed[(file, imp.target)] -= 1
+            else:
+                failures.append(
+                    f"{file}:{imp.line} loads {imp.target} by name, which Ruff's ban on "
+                    "spicelib cannot read: import it in an import statement marked with "
+                    "what the server uses it for, or add it to SPICELIB_LOADED_BY_NAME "
+                    "in tests/test_layers.py with that reason."
+                )
+    failures += [
+        f"{file} no longer loads {target} by name: remove the entry from "
+        "SPICELIB_LOADED_BY_NAME in tests/test_layers.py."
+        for (file, target), left in allowed.items()
+        for _ in range(left)
+    ]
+    return failures
+
+
+def test_spicelib_is_loaded_by_name_only_where_the_list_holds():
+    failures = spicelib_by_name_failures(modules())
+    assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize(
+    ("source", "line", "how"),
+    [
+        (
+            "import importlib\nimportlib.import_module('spicelib.raw.raw_read')\n",
+            2,
+            "import_module",
+        ),
+        ("x = __import__('spicelib')\n", 1, "__import__"),
+        ("def f(load):\n    return load('spicelib.raw.raw_read')\n", 2, "a loader"),
+    ],
+)
+def test_a_new_spicelib_module_loaded_by_name_fails_with_its_place(source, line, how):
+    """Guards the form Ruff cannot read: a spicelib module named in an
+    import call, or given to a loader, in a module of the package fails with
+    its file and line."""
+    target = "spicelib" if how == "__import__" else "spicelib.raw.raw_read"
+    assert spicelib_by_name_failures(_with("lib/_probe.py", source)) == [
+        f"lib/_probe.py:{line} loads {target} by name, which Ruff's ban on spicelib "
+        "cannot read: import it in an import statement marked with what the server "
+        "uses it for, or add it to SPICELIB_LOADED_BY_NAME in tests/test_layers.py "
+        "with that reason."
+    ]
+
+
+def test_a_spicelib_module_no_longer_loaded_by_name_fails_until_its_entry_is_removed():
+    """Guards the shrinking of SPICELIB_LOADED_BY_NAME; a spicelib import
+    statement is Ruff's to refuse and is not read here."""
+    assert spicelib_by_name_failures(
+        _with("lib/schematic_ops.py", "from spicelib import AscEditor\n")
+    ) == [
+        "lib/schematic_ops.py no longer loads spicelib.editor.asc_editor by name: "
+        "remove the entry from SPICELIB_LOADED_BY_NAME in tests/test_layers.py."
+    ]
 
 
 def test_the_layers_import_only_what_the_lists_hold():
