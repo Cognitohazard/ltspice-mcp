@@ -103,8 +103,8 @@ class RunCodeInput(ToolInput, NotedModel):
     reset: bool = Field(
         default=False,
         description=(
-            "Kill the worker first (a wedged snippet) and start a fresh one, which "
-            "drops every name; with empty code that is all the call does."
+            "Kill the worker (a wedged snippet) and start a fresh one, dropping "
+            "every name; with empty code that is all the call does."
         ),
     )
 
