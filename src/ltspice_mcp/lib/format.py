@@ -31,6 +31,18 @@ def held_to_cap(
     return cap, f"{name}={asked}{unit} is above its cap of {held}{unit}; {held}{unit} was used."
 
 
+def cut_to_time_left(name: str, requested: float, left: float, unit: str = "") -> str:
+    """The warning when a wait's argument was cut to the time a ``run_code``
+    snippet had left before its ``timeout_s``.
+
+    Not a cap: the call was served, and the job it waited on goes on.
+    """
+    return (
+        f"{name}={requested:g}{unit} was cut to {left:.1f}{unit}, the time the snippet "
+        "had left; the job goes on."
+    )
+
+
 def cap_list(payload: dict[str, Any], key: str, items: list, cap: int, rest: str) -> None:
     """Attach ``items`` under ``key``, bounded, with explicit truncation.
 
