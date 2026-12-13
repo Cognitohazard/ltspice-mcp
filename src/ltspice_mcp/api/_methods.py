@@ -479,8 +479,6 @@ async def _complete_run_receipt(
     request: experiments.RunExperimentsInput,
     state: SessionState,
 ) -> dict[str, Any]:
-    from ltspice_mcp.tools._base import carry_reading  # deferred with the tool modules
-
     job_id = receipt.get("job_id")
     if not isinstance(job_id, str):
         return copy.deepcopy(dict(receipt))
@@ -504,11 +502,11 @@ async def _complete_run_receipt(
         analysis_fields=analysis_fields,
     )
     # The job's complete answer, every run row, read from the record, which
-    # knows only what happened to it. Whether THIS call replayed, and how it
-    # read the deck, are on the handler's receipt and nowhere else, so they
-    # are carried across.
+    # knows only what happened to it, how its decks were read included
+    # (``encoding.job_reading_observations``). Whether THIS call replayed is
+    # on the handler's receipt and nowhere else, so it is carried across.
     data["replayed"] = bool(receipt.get("replayed"))
-    return carry_reading(receipt, experiments.finalize_receipt(data))
+    return experiments.finalize_receipt(data)
 
 
 def _note_process_owned_job(receipt: dict[str, Any]) -> dict[str, Any]:

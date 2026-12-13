@@ -1,0 +1,158 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "result-set",
+  "result_set_id": "rs_d7bfd5cd5e4a276a0895d37efed4ec86",
+  "created_at": "2026-12-12T22:06:48.694813-05:00",
+  "expires_at": "2026-12-13T22:06:48.694813-05:00",
+  "inputs": {
+    "working_dir": "/tmp/store-of-0.8",
+    "sources": [
+      {
+        "other_raw": null,
+        "dialect": null,
+        "plot_index": null,
+        "job_id": "exp_divider_1797131208_17826445",
+        "path": null,
+        "runs": "all",
+        "label": "experiment"
+      }
+    ],
+    "group_by": [],
+    "step": null,
+    "all_steps": false,
+    "include": {
+      "per_run": null,
+      "outliers": false,
+      "signals_available": false,
+      "provenance": false,
+      "fields": null
+    },
+    "request_hash": "324d7791ae28ddaf6bd719d39bb8653bc8f0ef53e6335878e4a53c794b16fe48",
+    "resolved_runs": [
+      {
+        "manifest_id": "experiment:divider-case-0000",
+        "label": "experiment",
+        "raw": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.raw",
+        "log": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.log",
+        "netlist": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/case-0000.cir",
+        "console": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.exe.log",
+        "dialect": "ngspice",
+        "explicit_dialect": null,
+        "plot_index": 0,
+        "identity": {
+          "case_id": "divider-case-0000",
+          "run_index": 0,
+          "assignments": {
+            "R1": "1k"
+          },
+          "circuit": "divider",
+          "deck_sha256": "067c7db916b8d71fab874920afb6dac1068424bd6078ad44764b74a43a28834a",
+          "step_index": null,
+          "step_values": {},
+          "requested_plot_index": null,
+          "dialect": "ngspice",
+          "snapshot_id": "fe1b91744e7d74c1aa466b7b0ad08fe5d64f0fb7a12ae1b0475568f8ce96c520"
+        },
+        "trusted_job_artifact": true,
+        "job_id": "exp_divider_1797131208_17826445"
+      },
+      {
+        "manifest_id": "experiment:divider-case-0001",
+        "label": "experiment",
+        "raw": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.raw",
+        "log": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.log",
+        "netlist": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/case-0001.cir",
+        "console": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.exe.log",
+        "dialect": "ngspice",
+        "explicit_dialect": null,
+        "plot_index": 0,
+        "identity": {
+          "case_id": "divider-case-0001",
+          "run_index": 1,
+          "assignments": {
+            "R1": "2k"
+          },
+          "circuit": "divider",
+          "deck_sha256": "685f1c3f11110109a1cdb34030c01f4a7d978f976e3204db319368f14892ec0b",
+          "step_index": null,
+          "step_values": {},
+          "requested_plot_index": null,
+          "dialect": "ngspice",
+          "snapshot_id": "b5ab08b5a407c7b76341b2812c81f572246e5ed4abc9b38c07fc697052a5ea4d"
+        },
+        "trusted_job_artifact": true,
+        "job_id": "exp_divider_1797131208_17826445"
+      }
+    ],
+    "missing": [],
+    "observations": []
+  },
+  "work": [
+    {
+      "index": 0,
+      "recipe": {
+        "key": "vout",
+        "metric": "value",
+        "expr": "V(out)"
+      }
+    }
+  ],
+  "source_manifests": [
+    {
+      "manifest_id": "experiment:divider-case-0000",
+      "label": "experiment",
+      "composite_sha256": "98a2ecf2eb556a06f2e60148234c3ea61d2fe4c57d57c50e7ed63921150af785",
+      "plot_index": 0,
+      "dialect": "ngspice",
+      "producing_dialect": "ngspice",
+      "explicit_dialect": null,
+      "snapshot_id": "fe1b91744e7d74c1aa466b7b0ad08fe5d64f0fb7a12ae1b0475568f8ce96c520",
+      "selection_sha256": "25d18df2dcf40a91a839843d4e6ade02a2b66b42ff37831e32dfdf6d3fcefae5",
+      "trusted_job_artifact": true,
+      "job_id": "exp_divider_1797131208_17826445",
+      "raw_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.raw",
+      "raw_sha256": "f62b8a8f124c8b383b5703958dd79b10c14505cd5ba6958e5c5d363da34cfe4d",
+      "raw_present": true,
+      "raw_bytes": 218,
+      "log_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.log",
+      "log_sha256": "1341fef97ea865fafae3e1c53f67908a8b4d404063e602f7307b76ef7947d062",
+      "log_present": true,
+      "log_bytes": 701,
+      "console_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.exe.log",
+      "console_sha256": "610affb9047edc162afbbb6aa32ab1bc470151d24feae6c79738b3a764fcad89",
+      "console_present": true,
+      "console_bytes": 758
+    },
+    {
+      "manifest_id": "experiment:divider-case-0001",
+      "label": "experiment",
+      "composite_sha256": "b7dff22781d71b5ff16ac80f1593a51a30d9871b2cfbbc18bf95d0868750fb9e",
+      "plot_index": 0,
+      "dialect": "ngspice",
+      "producing_dialect": "ngspice",
+      "explicit_dialect": null,
+      "snapshot_id": "b5ab08b5a407c7b76341b2812c81f572246e5ed4abc9b38c07fc697052a5ea4d",
+      "selection_sha256": "bca51c55bed90a86cb3555f2a3481b2a008217bf75c7c1b420799cbffda99edc",
+      "trusted_job_artifact": true,
+      "job_id": "exp_divider_1797131208_17826445",
+      "raw_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.raw",
+      "raw_sha256": "1d9185a1c533328f2ee251636cb0f82503cc76cf1c966b96fda4f25f216e1bff",
+      "raw_present": true,
+      "raw_bytes": 218,
+      "log_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.log",
+      "log_sha256": "c3d854fe55b0572d40d071eb0ae4ea81373b962869aa7fb76412a08042b7753c",
+      "log_present": true,
+      "log_bytes": 705,
+      "console_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.exe.log",
+      "console_sha256": "e8efccc90d67ef5fcbefd4165f76d8dc33875e20c4451075e7640fbf046d186e",
+      "console_present": true,
+      "console_bytes": 758
+    }
+  ],
+  "source_jobs": {
+    "exp_divider_1797131208_17826445": "/tmp/store-of-0.8/.ltspice-mcp/experiments/exp_divider_1797131208_17826445.json"
+  },
+  "work_hash": "d10fc036bfcc2ec47eaad43d90949bd465134bc761857c40905d3cad4ec02d43",
+  "snapshot_hash": "a5f2913a145a14edad3e8956cffe45eedff34ebb00e2bf66d22dee2d5fa97175"
+}

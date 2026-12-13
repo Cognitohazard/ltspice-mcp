@@ -421,6 +421,12 @@ class ExperimentJob:
     #: held to. None for a deck read by no LTspice, and on a record written
     #: before it was recorded.
     deck_names_xvii: bool | None = None
+    #: Whether the record this job was read from had no ``deck_names_xvii``
+    #: key (one written before the field): that record is written back
+    #: without it, as read, because a recovery journal refuses a candidate
+    #: that does not re-serialize to its own keys. False for a job this
+    #: release creates, and for a record that held the key, null included.
+    deck_names_xvii_unrecorded: bool = field(default=False, repr=False, compare=False)
     failures: list[dict[str, Any]] = field(default_factory=list)
     observations: list[dict[str, Any]] = field(default_factory=list)
     artifacts: list[dict[str, Any]] = field(default_factory=list)

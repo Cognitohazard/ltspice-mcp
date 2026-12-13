@@ -168,6 +168,7 @@ from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.encoding import (
     EightBitReads,
+    is_reading_observation,
     keeping_reads,
     note_reads,
     read_circuit_text,
@@ -295,7 +296,6 @@ from ltspice_mcp.tools._base import (
     declare_output_schema,
     format_response,
     in_automatic_door,
-    is_reading_observation,
     open_window_call,
     outcome_of,
     outcome_schema,

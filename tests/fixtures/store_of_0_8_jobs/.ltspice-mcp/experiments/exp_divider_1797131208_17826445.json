@@ -1,0 +1,269 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "experiment",
+  "job_id": "exp_divider_1797131208_17826445",
+  "request_id": "old-completed",
+  "fingerprint": "aba588ffbdf63c11025f6d3b7dcccc9b288251f6104058df69de91e23584294e",
+  "canonicalizer_version": 6,
+  "control_token": "W-_429adWlzFBV52HTR2ii7VD8vs07cy-qyMawB2hQw",
+  "pid": 1289,
+  "owner_start": {
+    "pid": 1289,
+    "start_marker": "linux:8c805413-deb6-405d-be47-2d7d0a7949da:27521"
+  },
+  "simulator": "NGspiceSimulator",
+  "status": "completed",
+  "started_at": "2026-12-12T22:06:48.453598-05:00",
+  "completed_at": "2026-12-12T22:06:48.718730-05:00",
+  "error": null,
+  "output_folder": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445",
+  "simulator_executable": {
+    "path": "/usr/bin/ngspice",
+    "sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+    "bytes": 8300800,
+    "modified": "2024-03-31T15:15:14-05:00"
+  },
+  "completeness": {
+    "declared": 1,
+    "expanded": 2,
+    "submitted": 2,
+    "produced": 2,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "reused": 0
+  },
+  "cases": [
+    {
+      "case_id": "divider-case-0000",
+      "run_index": 0,
+      "circuit": "divider",
+      "circuit_path": "/tmp/store-of-0.8/divider.cir",
+      "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/case-0000.cir",
+      "deck_sha256": "067c7db916b8d71fab874920afb6dac1068424bd6078ad44764b74a43a28834a",
+      "assignments": {
+        "R1": "1k"
+      },
+      "status": "produced",
+      "raw_file": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.raw",
+      "log_file": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_0.log",
+      "other_raws": [],
+      "error": null,
+      "failure_code": null,
+      "failure_evidence": null,
+      "observations": [],
+      "submitted_at": "2026-12-12T22:06:48.458585-05:00",
+      "completed_at": "2026-12-12T22:06:48.470383-05:00",
+      "run_token": "exp_divider_1797131208_17826445_case_0",
+      "step_index": null,
+      "step_values": {},
+      "native_statistics": null,
+      "simulator_version": "ngspice-42, Creation Date: Sun Mar 31 20:15:14 UTC 2024",
+      "recovery": null
+    },
+    {
+      "case_id": "divider-case-0001",
+      "run_index": 1,
+      "circuit": "divider",
+      "circuit_path": "/tmp/store-of-0.8/divider.cir",
+      "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/case-0001.cir",
+      "deck_sha256": "685f1c3f11110109a1cdb34030c01f4a7d978f976e3204db319368f14892ec0b",
+      "assignments": {
+        "R1": "2k"
+      },
+      "status": "produced",
+      "raw_file": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.raw",
+      "log_file": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/exp_divider_1797131208_17826445_case_1.log",
+      "other_raws": [],
+      "error": null,
+      "failure_code": null,
+      "failure_evidence": null,
+      "observations": [],
+      "submitted_at": "2026-12-12T22:06:48.509662-05:00",
+      "completed_at": "2026-12-12T22:06:48.520790-05:00",
+      "run_token": "exp_divider_1797131208_17826445_case_1",
+      "step_index": null,
+      "step_values": {},
+      "native_statistics": null,
+      "simulator_version": "ngspice-42, Creation Date: Sun Mar 31 20:15:14 UTC 2024",
+      "recovery": null
+    }
+  ],
+  "sources": [
+    {
+      "circuit": "divider",
+      "path": "/tmp/store-of-0.8/divider.cir",
+      "sha256": "067c7db916b8d71fab874920afb6dac1068424bd6078ad44764b74a43a28834a",
+      "staged_deck": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/divider.cir",
+      "manifest": [
+        {
+          "path": "/tmp/store-of-0.8/divider.cir",
+          "sha256": "067c7db916b8d71fab874920afb6dac1068424bd6078ad44764b74a43a28834a",
+          "staged": true,
+          "live": false,
+          "staged_path": "/tmp/store-of-0.8/.ltspice-mcp/runs/exp_divider_1797131208_17826445/staged/divider/root-0/divider.cir",
+          "reason": null,
+          "section": null
+        }
+      ],
+      "linter_version": "12",
+      "simulator": "NGspiceSimulator",
+      "dialect": "ngspice",
+      "lint_findings": []
+    }
+  ],
+  "failures": [],
+  "observations": [],
+  "artifacts": [],
+  "analysis": {
+    "status": "completed",
+    "request": {
+      "step": null,
+      "all_steps": false,
+      "dialect": null,
+      "plot_index": null,
+      "recipes": [
+        {
+          "key": "vout",
+          "metric": "value",
+          "expr": "V(out)"
+        }
+      ],
+      "group_by": [],
+      "include": null
+    },
+    "result": {
+      "schema": "ltspice-mcp/store",
+      "store_version": 4,
+      "kind": "attached-analysis",
+      "top": {
+        "outcome": "complete",
+        "coverage": {
+          "runs_requested": 2,
+          "runs_analyzed": 2,
+          "missing_cases": {
+            "items": [],
+            "total": 0,
+            "returned": 0,
+            "truncated": false,
+            "next_cursor": null
+          }
+        },
+        "observations": [],
+        "failures": [],
+        "source_hashes": [
+          {
+            "manifest_id": "experiment:divider-case-0000",
+            "label": "experiment",
+            "plot_index": 0,
+            "dialect": "ngspice",
+            "snapshot_id": "fe1b91744e7d74c1aa466b7b0ad08fe5d64f0fb7a12ae1b0475568f8ce96c520"
+          },
+          {
+            "manifest_id": "experiment:divider-case-0001",
+            "label": "experiment",
+            "plot_index": 0,
+            "dialect": "ngspice",
+            "snapshot_id": "b5ab08b5a407c7b76341b2812c81f572246e5ed4abc9b38c07fc697052a5ea4d"
+          }
+        ],
+        "result_set_id": "rs_d7bfd5cd5e4a276a0895d37efed4ec86",
+        "cursor": null,
+        "next": null
+      },
+      "results": {
+        "vout": {
+          "facts": {
+            "metric": "value",
+            "reduced": [],
+            "warnings": [
+              "No small-signal device params (gm/gds/vth/vdsat) in this run. On LTspice add '.options logopinfo' to the deck (run_experiments adds it automatically for .op runs); on ngspice .save them, e.g. '.save all @m1[gm] @m1[gds] @m1[id]'. (2 of 2 records)"
+            ]
+          },
+          "answer_rows": [
+            {
+              "source": "experiment",
+              "case_id": "divider-case-0000",
+              "run_index": 0,
+              "step_index": 0,
+              "step_values": {},
+              "assignments": {
+                "R1": "1k"
+              },
+              "circuit": "divider",
+              "deck_sha256": "067c7db916b8d71fab874920afb6dac1068424bd6078ad44764b74a43a28834a",
+              "plot_index": 0,
+              "dialect": "ngspice",
+              "snapshot_id": "fe1b91744e7d74c1aa466b7b0ad08fe5d64f0fb7a12ae1b0475568f8ce96c520",
+              "value": {
+                "signal": "v(out)",
+                "value": 0.5,
+                "unit": "V",
+                "warnings": [
+                  "No small-signal device params (gm/gds/vth/vdsat) in this run. On LTspice add '.options logopinfo' to the deck (run_experiments adds it automatically for .op runs); on ngspice .save them, e.g. '.save all @m1[gm] @m1[gds] @m1[id]'."
+                ]
+              }
+            },
+            {
+              "source": "experiment",
+              "case_id": "divider-case-0001",
+              "run_index": 1,
+              "step_index": 0,
+              "step_values": {},
+              "assignments": {
+                "R1": "2k"
+              },
+              "circuit": "divider",
+              "deck_sha256": "685f1c3f11110109a1cdb34030c01f4a7d978f976e3204db319368f14892ec0b",
+              "plot_index": 0,
+              "dialect": "ngspice",
+              "snapshot_id": "b5ab08b5a407c7b76341b2812c81f572246e5ed4abc9b38c07fc697052a5ea4d",
+              "value": {
+                "signal": "v(out)",
+                "value": 0.3333333333333333,
+                "unit": "V",
+                "warnings": [
+                  "No small-signal device params (gm/gds/vth/vdsat) in this run. On LTspice add '.options logopinfo' to the deck (run_experiments adds it automatically for .op runs); on ngspice .save them, e.g. '.save all @m1[gm] @m1[gds] @m1[id]'."
+                ]
+              }
+            }
+          ],
+          "answer_total": 2,
+          "surface": "values",
+          "projection_presence": {
+            "source": {},
+            "case_id": {},
+            "run_index": {},
+            "step_index": {},
+            "step_values": {},
+            "assignments": {
+              "R1": {}
+            },
+            "circuit": {},
+            "deck_sha256": {},
+            "plot_index": {},
+            "dialect": {},
+            "snapshot_id": {},
+            "value": {
+              "signal": {},
+              "value": {},
+              "unit": {},
+              "warnings": {}
+            }
+          }
+        }
+      },
+      "missing_offset": 0,
+      "coverage_cursor_base": "eyJib2R5Ijp7ImludHJhX2l0ZW0iOjAsIm1pc3Npbmdfb2Zmc2V0IjowLCJwb3NpdGlvbiI6MSwicmVzdWx0X3NldF9pZCI6InJzX2Q3YmZkNWNkNWU0YTI3NmEwODk1ZDM3ZWZlZDRlYzg2IiwidmlldyI6eyJmaWVsZHMiOlsic291cmNlIiwiY2FzZV9pZCIsInJ1bl9pbmRleCIsInN0ZXBfaW5kZXgiLCJzdGVwX3ZhbHVlcyIsImFzc2lnbm1lbnRzIiwiY2lyY3VpdCIsImRlY2tfc2hhMjU2IiwicGxvdF9pbmRleCIsImRpYWxlY3QiLCJzbmFwc2hvdF9pZCIsInZhbHVlIl19LCJ3b3JrX2hhc2giOiJkMTBmYzAzNmJmY2MyZWM0N2VhYWQ0M2Q5MDk0OWJkNDY1MTM0YmM3NjE4NTdjNDA5MDVkM2NhZDRlYzAyZDQzIn0sImNoZWNrIjoiYmE1NGQwNmFhYzU4NzFmNThmZTU5MDMyZWFmYmU2MjczYWE1MDBhNDhmODI1N2Y4NzM0OGJkMGI2YWQ3YjIwZSJ9",
+      "natural_cursor_base": "eyJib2R5Ijp7ImludHJhX2l0ZW0iOjAsIm1pc3Npbmdfb2Zmc2V0IjowLCJwb3NpdGlvbiI6MSwicmVzdWx0X3NldF9pZCI6InJzX2Q3YmZkNWNkNWU0YTI3NmEwODk1ZDM3ZWZlZDRlYzg2IiwidmlldyI6eyJmaWVsZHMiOlsic291cmNlIiwiY2FzZV9pZCIsInJ1bl9pbmRleCIsInN0ZXBfaW5kZXgiLCJzdGVwX3ZhbHVlcyIsImFzc2lnbm1lbnRzIiwiY2lyY3VpdCIsImRlY2tfc2hhMjU2IiwicGxvdF9pbmRleCIsImRpYWxlY3QiLCJzbmFwc2hvdF9pZCIsInZhbHVlIl19LCJ3b3JrX2hhc2giOiJkMTBmYzAzNmJmY2MyZWM0N2VhYWQ0M2Q5MDk0OWJkNDY1MTM0YmM3NjE4NTdjNDA5MDVkM2NhZDRlYzAyZDQzIn0sImNoZWNrIjoiYmE1NGQwNmFhYzU4NzFmNThmZTU5MDMyZWFmYmU2MjczYWE1MDBhNDhmODI1N2Y4NzM0OGJkMGI2YWQ3YjIwZSJ9",
+      "natural_has_next": false,
+      "natural_deferred": false
+    },
+    "error": null,
+    "started_at": "2026-12-12T22:06:48.520898-05:00",
+    "completed_at": "2026-12-12T22:06:48.718694-05:00",
+    "observations": []
+  },
+  "recovery": null
+}
