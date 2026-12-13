@@ -295,7 +295,7 @@ from ltspice_mcp.tools._base import (
     caps_without_target,
     declare_output_schema,
     format_response,
-    in_automatic_door,
+    in_automatic_door,  # noqa: TID251 - decides whether the lists of an answer and of its stored pages are capped
     open_window_call,
     outcome_of,
     outcome_schema,

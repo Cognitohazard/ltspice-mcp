@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 from uuid import uuid4
 
-from spicelib.log.ltsteps import LTSpiceLogReader
-from spicelib.log.semi_dev_op_reader import opLogReader
+from spicelib.log.ltsteps import LTSpiceLogReader  # noqa: TID251 - spicelib's reader of LTspice .log measurements and steps
+from spicelib.log.semi_dev_op_reader import opLogReader  # noqa: TID251 - spicelib's reader of a log's device operating points
 
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.device_names import fold_name

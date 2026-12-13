@@ -8,7 +8,7 @@ This subclass overrides run() to use wslpath for proper path conversion.
 import subprocess
 from pathlib import Path
 
-from spicelib.simulators.ltspice_simulator import LTspice
+from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice simulator class the WSL launch extends
 
 from ltspice_mcp.lib.simulator_env import run_simulator
 from ltspice_mcp.lib.wsl import is_wsl, to_windows_path

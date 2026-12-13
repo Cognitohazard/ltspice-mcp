@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from spicelib.sim.sim_runner import SimRunner  # noqa: TID251 - this module owns every launch
+from spicelib.sim.sim_runner import SimRunner  # noqa: TID251 - spicelib's batch runner; this module owns every launch
 
 from ltspice_mcp.lib import RUN_DECK_SUFFIXES
 from ltspice_mcp.lib.cache import FileCache
@@ -75,7 +75,7 @@ from ltspice_mcp.lib.spice_validator import ANALYSIS_KINDS
 from ltspice_mcp.lib.wsl import kill_windows_ltspice_by_token
 
 if TYPE_CHECKING:
-    from spicelib.editor.base_editor import BaseEditor
+    from spicelib.editor.base_editor import BaseEditor  # noqa: TID251 - the editor type a submitted netlist may come as
 
 # Trailing `_<digits>` in spicelib-generated raw/log filenames. spicelib's
 # SimRunner._run_file_name produces "<stem>_<runno><suffix>" (1-based runno).
@@ -661,7 +661,7 @@ def inject_logopinfo(
     option would end the run, and ``observations`` gets a
     ``logopinfo_withheld`` entry saying so.
     """
-    from spicelib.simulators.ltspice_simulator import LTspice
+    from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to tell an LTspice run
 
     if not (isinstance(simulator, type) and issubclass(simulator, LTspice)):
         return netlist_path
@@ -816,7 +816,7 @@ def inject_ngspice_control_write(
     batch's per-sub-run raw naming isn't static that way, so this is not wired
     into those batch paths.
     """
-    from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+    from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the ngspice class, to tell an ngspice run
 
     if not (isinstance(simulator, type) and issubclass(simulator, NGspiceSimulator)):
         return netlist_path

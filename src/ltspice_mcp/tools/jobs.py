@@ -89,7 +89,7 @@ from ltspice_mcp.tools._base import (
     ToolInput,
     failures_schema,
     format_response,
-    in_automatic_door,
+    in_automatic_door,  # noqa: TID251 - decides whether a page of a job's rows is capped when the call set no target
     outcome_of,
     page_schema,
     present_job_answer,

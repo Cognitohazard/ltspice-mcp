@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Final
 
-from spicelib.simulators.ltspice_simulator import LTspice
-from spicelib.simulators.ngspice_simulator import NGspiceSimulator
-from spicelib.simulators.qspice_simulator import Qspice
-from spicelib.simulators.xyce_simulator import XyceSimulator
+from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice simulator class that detects and starts LTspice
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the simulator class that detects and starts ngspice
+from spicelib.simulators.qspice_simulator import Qspice  # noqa: TID251 - the simulator class that detects and starts QSPICE
+from spicelib.simulators.xyce_simulator import XyceSimulator  # noqa: TID251 - the simulator class that detects and starts Xyce
 
 from ltspice_mcp.config import (
     SIM_ENABLED_KEY,

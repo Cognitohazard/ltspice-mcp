@@ -746,7 +746,7 @@ class Store:
         over UNC — so its whole ``runs/`` tree, staged decks included, moves to
         a Windows-native temp directory. Everything else stays in the store.
         """
-        from spicelib.simulators.ltspice_simulator import LTspice
+        from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to tell an LTspice run under WSL
 
         from ltspice_mcp.lib import wsl
 

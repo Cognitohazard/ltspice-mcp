@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 import numpy as np
-from spicelib.raw.plot_data import PlotData, dtype_map
+from spicelib.raw.plot_data import PlotData, dtype_map  # noqa: TID251 - spicelib's plot decoder the parser worker extends
 
 from ltspice_mcp.lib.decoded_raw import deck_time, transient_time_offset
 from ltspice_mcp.lib.encoding import decode_spice_bytes_strictly, encode_spice_text

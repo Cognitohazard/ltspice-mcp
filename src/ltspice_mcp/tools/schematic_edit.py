@@ -42,7 +42,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypeVar, cast, get_args
 
 from mcp import types
 from pydantic import Field
-from spicelib import AscEditor
+from spicelib import AscEditor  # noqa: TID251 - the .asc editor type the edit handlers pass
 
 from ltspice_mcp.errors import InvalidCursorError, NetlistError
 from ltspice_mcp.lib import O_BINARY, fsync_dir, fsync_fd, replace_file
