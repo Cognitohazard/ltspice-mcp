@@ -1,0 +1,1 @@
+The `budget` that a thinned inline waveform of `analyze_results` names as sending every point is now enough when the call is the first of a session, whose reply also carries the read-the-guide reminder; before, that call could thin the series again and name the same budget.

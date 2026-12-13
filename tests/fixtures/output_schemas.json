@@ -286,6 +286,13 @@
       "metric": {
        "type": "string"
       },
+      "observation_codes": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "x-cut": "never"
+      },
       "run_index": {
        "type": "integer"
       },

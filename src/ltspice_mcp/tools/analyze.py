@@ -79,6 +79,7 @@ from ltspice_mcp.lib.presenter import (
     not_sent,
     resolve_pointer,
     say_where_the_rest_is,
+    size_sent_whole,
     split_pointer,
     stamp_sources,
     stored_cursor,
@@ -155,6 +156,8 @@ from ltspice_mcp.tools._base import (
     presented,
     register_page_reader,
     registry,
+    reply_payload,
+    replying_as,
     resolve_response_budget,
     safe_path,
     sanitize_payload,
@@ -2051,25 +2054,58 @@ _Group = tuple[str, str, str, str]
 
 def _value_observations(key: str, records: list[Record]) -> list[Observation]:
     """The observations a recipe's metric made of its rows' values that limit
-    or qualify the number beside them (``_LIFTED_KINDS``). Each is given once,
-    naming the recipe and every row it was made of, and is taken out of the
-    rows' values, so no observation appears twice in one reply whichever
-    fields it shows. At most ``_LIFTED_PER_CODE`` of one code are lifted; the
-    others stay in the values they were made of, and the reply says how many.
+    or qualify the number beside them, lifted to the reply by
+    :func:`lift_value_observations`, each naming the recipe and the rows it
+    was made of. A lean row leaves the lists of its value out, so this is
+    where they reach the reply.
+    """
+    rows: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for position, record in enumerate(records):
+        if not isinstance(record.value, dict):
+            continue
+        # The row's position in its recipe's rows, which a cut reply
+        # turns into the cursor that starts at it (say_what_was_cut).
+        where: dict[str, Any] = {"source": record.source, "index": position}
+        for name in ("case_id", "step_index"):
+            if (value := getattr(record.identity, name)) is not None:
+                where[name] = value
+        rows.append((record.value, where))
+    return lift_value_observations(
+        {"recipe": key},
+        rows,
+        left_where=(
+            "of this recipe are in its rows' values; read them with include.fields=['value']"
+        ),
+    )
 
-    A lean row leaves the lists of its value out, so this is where they reach
-    the reply. A value's other observations (``_KEPT_KINDS``: a fit's
-    description, a relayed log line) stay in the value. The values are each
-    evaluation's own, built fresh by its metric, so taking an observation out
-    of one changes no other reply.
+
+def lift_value_observations(
+    owner: Mapping[str, Any],
+    rows: Sequence[tuple[dict[str, Any], dict[str, Any]]],
+    *,
+    left_where: str,
+) -> list[Observation]:
+    """The observations a metric made of the ``rows``' values (each a value
+    and where its row is) that limit or qualify the number beside them
+    (``_LIFTED_KINDS``): the one rule of what a reply relays of a recipe's
+    value beside the value, for ``analyze_results`` and a chart's marks.
+
+    Each is given once, its evidence naming ``owner`` (the recipe or mark)
+    and every row it was made of, and is taken out of the values, so no
+    observation appears twice in one reply whichever fields it shows. At
+    most ``_LIFTED_PER_CODE`` of one code are lifted; the others stay in the
+    values they were made of, and the last lifted one says how many and
+    where they are (``left_where``). A value's other observations
+    (``_KEPT_KINDS``: a fit's description, a relayed log line) stay in it.
+    The values are each evaluation's own, built fresh by its metric, so
+    taking an observation out of one changes no other reply.
     """
     grouped: dict[_Group, tuple[dict[str, Any], list[dict[str, Any]]]] = {}
-    sites: list[tuple[Record, _Group | None, Any]] = []
-    for position, record in enumerate(records):
-        found = record.value.get("observations") if isinstance(record.value, dict) else None
-        for item in found or []:
+    sites: list[tuple[int, _Group | None, Any]] = []
+    for at, (value, where) in enumerate(rows):
+        for item in value.get("observations") or []:
             if not isinstance(item, Mapping) or item.get("kind") not in _LIFTED_KINDS:
-                sites.append((record, None, item))
+                sites.append((at, None, item))
                 continue
             evidence = dict(item.get("evidence") or {})
             group = (
@@ -2078,14 +2114,8 @@ def _value_observations(key: str, records: list[Record]) -> list[Observation]:
                 str(item.get("detail", "")),
                 json.dumps(evidence, sort_keys=True, default=str),
             )
-            # The row's position in its recipe's rows, which a cut reply
-            # turns into the cursor that starts at it (say_what_was_cut).
-            where: dict[str, Any] = {"source": record.source, "index": position}
-            for name in ("case_id", "step_index"):
-                if (value := getattr(record.identity, name)) is not None:
-                    where[name] = value
-            grouped.setdefault(group, (evidence, []))[1].append(where)
-            sites.append((record, group, item))
+            grouped.setdefault(group, (evidence, []))[1].append(dict(where))
+            sites.append((at, group, item))
     lifted: list[_Group] = []
     left: dict[str, int] = {}
     for group in grouped:
@@ -2094,32 +2124,30 @@ def _value_observations(key: str, records: list[Record]) -> list[Observation]:
         else:
             left[group[0]] = left.get(group[0], 0) + 1
     chosen = set(lifted)
-    for record in {id(record): record for record, _, _ in sites}.values():
+    for at in dict.fromkeys(at for at, _, _ in sites):
+        value = rows[at][0]
         kept = [
             item
-            for owner, group, item in sites
-            if owner is record and (group is None or group not in chosen)
+            for owner_at, group, item in sites
+            if owner_at == at and (group is None or group not in chosen)
         ]
         if kept:
-            record.value["observations"] = kept
+            value["observations"] = kept
         else:
-            record.value.pop("observations", None)
+            value.pop("observations", None)
     observations = []
     for index, group in enumerate(lifted):
         code, kind, detail, _ = group
-        evidence, rows = grouped[group]
+        evidence, made_of = grouped[group]
         last = all(other[0] != code for other in lifted[index + 1 :])
         if last and left.get(code):
-            detail = (
-                f"{detail} ({left[code]} more {code} observation(s) of this recipe are in "
-                "its rows' values; read them with include.fields=['value'].)"
-            )
+            detail = f"{detail} ({left[code]} more {code} observation(s) {left_where}.)"
         observations.append(
             Observation(
                 code=code,
                 kind=kind,
                 detail=detail,
-                evidence={**evidence, "recipe": key, "rows": rows},
+                evidence={**evidence, **owner, "rows": made_of},
             )
         )
     return observations
@@ -4147,8 +4175,12 @@ def say_what_was_cut(
 
     @functools.cache
     def whole_size() -> int:
-        # The target at which the presenter sends this answer whole.
-        return estimate_tokens(dict(whole))
+        # The target at which the presenter sends this answer whole as a
+        # reply of this tool, whichever door asked (a receipt's attached
+        # analysis, a page read through inspect), in any session: with the
+        # note the door may close it with counted.
+        with replying_as(TOOL):
+            return size_sent_whole(reply_payload(dict(whole)))
 
     def part(cut: Mapping[str, ListCut], stored: StoredAnswer | None) -> dict[str, Any]:
         groups: dict[str, not_shown.LeftOut] = {}
