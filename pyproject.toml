@@ -263,7 +263,7 @@ known-first-party = ["ltspice_mcp"]
 "ltspice_mcp.tools._base.in_automatic_door".msg = "Return the whole answer and let the presenter cut it (tools._base.present_reply): answer code does not ask which surface called. The places that ask are counted in tests/test_pointers_followed.py."
 "ltspice_mcp.tools.jobs.in_automatic_door".msg = "Return the whole answer and let the presenter cut it (tools._base.present_reply): answer code does not ask which surface called. The places that ask are counted in tests/test_pointers_followed.py."
 "ltspice_mcp.tools.inspect_tools.in_automatic_door".msg = "Return the whole answer and let the presenter cut it (tools._base.present_reply): answer code does not ask which surface called. The places that ask are counted in tests/test_pointers_followed.py."
-"spicelib".msg = "spicelib is a pinned dependency whose bugs the server works around (docs/spicelib_bugs.md): reach it through the module that already wraps the part you need, or mark the new import with what the server uses it for."
+"spicelib".msg = "spicelib is a pinned dependency whose bugs the server works around (docs/spicelib_bugs.md): reach it through the module that already wraps the part you need, or mark the new import with what the server uses it for. A module loaded by name in a call is held by tests/test_layers.py."
 
 [tool.ruff.lint.per-file-ignores]
 # Tests exercise a banned name directly.
