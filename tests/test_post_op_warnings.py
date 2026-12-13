@@ -7,8 +7,8 @@ validate-before-write doctrine.
 
 The envelope flattens the pass to message strings, so the tests that care about a
 finding's ``kind``/``ref``/coordinates call the pass itself against the editor an
-op batch just mutated. That is the same object ``edit_schematic`` hands it — the
-runner and the pass are driven directly, never stubbed.
+``edit_schematic`` call just mutated (``tests/_asc_ops.run_ops``): the same object
+the tool hands it, never stubbed.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ class TestFloatingPinWarnings:
         # Two unwired resistors: every pin floats. Each warning must carry the
         # fields a caller needs to act without a follow-up inspection turn.
         await build_sheet(asc_state, "clean")
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             work_dir / "clean.asc",
             [
@@ -60,7 +60,7 @@ class TestFloatingPinWarnings:
         self, asc_state: SessionState, work_dir: Path
     ) -> None:
         await build_sheet(asc_state, "float1")
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             work_dir / "float1.asc",
             [{"op": "add_component", "reference": "R1", "symbol": "res", "x": 100, "y": 100}],
@@ -78,7 +78,7 @@ class TestFloatingPinWarnings:
         # origin (100,196), pin 1 (-48 offset) lands at (100,148) — same
         # spot. Two pins at the same coord ⇒ neither is "floating".
         await build_sheet(asc_state, "shared")
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             work_dir / "shared.asc",
             [
@@ -110,7 +110,7 @@ class TestDuplicateWire:
         same request — which is how one measured session disconnected a cap
         while tidying up. Not creating it is what makes that impossible."""
         await build_sheet(asc_state, "dupwire")
-        entries, _, editor = run_ops(
+        entries, _, editor = await run_ops(
             asc_state,
             work_dir / "dupwire.asc",
             [
@@ -142,7 +142,7 @@ class TestDuplicateWire:
         path = work_dir / "handdup.asc"
         path.write_text(path.read_text() + "WIRE 100 100 200 100\nWIRE 200 100 100 100\n")
 
-        _, _, editor = run_ops(asc_state, path, [{"op": "add_directive", "instruction": ".op"}])
+        _, _, editor = await run_ops(asc_state, path, [{"op": "add_directive", "instruction": ".op"}])
         assert "duplicate_wire" in _kinds(structured_warnings(editor))
 
 
@@ -155,7 +155,7 @@ class TestDanglingLabel:
     async def test_dangling_label_detected(self, asc_state: SessionState, work_dir: Path) -> None:
         await build_sheet(asc_state, "dangle")
         # Place a label at coordinates with no wire and no pin.
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             work_dir / "dangle.asc",
             [{"op": "add_net_label", "net": "ORPHAN", "x": 500, "y": 500}],
@@ -308,7 +308,7 @@ class TestReadabilityWarnings:
     ) -> None:
         await build_sheet(asc_state, "labover")
         path = work_dir / "labover.asc"
-        entries, _, _ = run_ops(
+        entries, _, _ = await run_ops(
             asc_state,
             path,
             [{"op": "add_component", "reference": "R1", "symbol": "res", "x": 100, "y": 100}],
@@ -317,7 +317,7 @@ class TestReadabilityWarnings:
         # bbox centre is strict-interior and (for res) not a pin coordinate.
         cx = bb["x"] + bb["width"] // 2
         cy = bb["y"] + bb["height"] // 2
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state, path, [{"op": "add_net_label", "net": "BURIED", "x": cx, "y": cy}]
         )
         warnings = structured_warnings(editor)
@@ -333,7 +333,7 @@ class TestReadabilityWarnings:
         # global pin-exclusion (a per-component check would false-positive here).
         await build_sheet(asc_state, "foreignpin")
         path = work_dir / "foreignpin.asc"
-        entries, _, _ = run_ops(
+        entries, _, _ = await run_ops(
             asc_state,
             path,
             [
@@ -350,7 +350,7 @@ class TestReadabilityWarnings:
         ]
         assert inside, (r1_bb, entries[1]["pins"])  # precondition for the test
         target = inside[0]
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             path,
             [{"op": "add_net_label", "net": "0", "x": target["x"], "y": target["y"]}],
@@ -370,7 +370,7 @@ class TestReadabilityWarnings:
         # guards the strict `<` interior test against a `<=` regression.
         await build_sheet(asc_state, "boundary")
         path = work_dir / "boundary.asc"
-        entries, _, _ = run_ops(
+        entries, _, _ = await run_ops(
             asc_state,
             path,
             [{"op": "add_component", "reference": "R1", "symbol": "res", "x": 100, "y": 100}],
@@ -378,7 +378,7 @@ class TestReadabilityWarnings:
         bb = entries[0]["bounding_box"]
         # Left edge, vertical midpoint: on the boundary, not a pin (res pins are
         # at the top/bottom mid-x).
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state,
             path,
             [
@@ -400,7 +400,7 @@ class TestReadabilityWarnings:
         # surface BOTH components — no early break may hide the second.
         await build_sheet(asc_state, "twobox")
         path = work_dir / "twobox.asc"
-        entries, _, _ = run_ops(
+        entries, _, _ = await run_ops(
             asc_state,
             path,
             [
@@ -414,7 +414,7 @@ class TestReadabilityWarnings:
         oy1, oy2 = max(r1["y"], r2["y"]), min(r1["y"] + r1["height"], r2["y"] + r2["height"])
         lx, ly = (ox1 + ox2) // 2, (oy1 + oy2) // 2
         assert ox1 < lx < ox2 and oy1 < ly < oy2  # precondition for the test
-        _, _, editor = run_ops(
+        _, _, editor = await run_ops(
             asc_state, path, [{"op": "add_net_label", "net": "MID", "x": lx, "y": ly}]
         )
         over_refs = {
