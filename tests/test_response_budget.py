@@ -761,9 +761,8 @@ class TestTheNamedBudgetSendsEveryPoint:
     ):
         """A page of a cut reply, read with the page call, names for its
         thinned series the budget at which the first call sends the whole
-        answer. Guards against measuring the page, or the answer with the
-        kept fields of the tool that reads the page, in place of the
-        answer as analyze_results sends it."""
+        answer. Guards against measuring the page in place of the answer as
+        analyze_results sends it."""
         receipt = await _grid_receipt(
             state_with_sim,
             grid_deck,

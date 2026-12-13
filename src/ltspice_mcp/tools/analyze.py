@@ -2141,9 +2141,7 @@ def lift_value_observations(
         evidence, made_of = grouped[group]
         last = all(other[0] != code for other in lifted[index + 1 :])
         if last and left.get(code):
-            detail = (
-                f"{detail} ({left[code]} more {code} observation(s) {left_where}.)"
-            )
+            detail = f"{detail} ({left[code]} more {code} observation(s) {left_where}.)"
         observations.append(
             Observation(
                 code=code,
