@@ -108,12 +108,13 @@ async def apply_ops(
     )
 
 
-# --- direct seams -----------------------------------------------------------
+# --- op facts past the envelope -----------------------------------------------
 #
 # The envelope folds per-op geometry into paginated views and flattens the
-# validation pass to message strings. A test about the op runner or the
-# validation pass itself therefore drives those seams directly — the same
-# objects ``edit_schematic`` builds, not a stand-in for them.
+# validation pass to message strings. A test about one op's facts or about the
+# validation pass therefore reads the runner's own entries and the editor the
+# batch mutated, taken from inside an ``edit_schematic`` call: every edit goes
+# through the tool, so the sheet edit record holds it.
 
 
 def load_editor(state: SessionState, path: Path):
@@ -123,34 +124,52 @@ def load_editor(state: SessionState, path: Path):
     return get_asc_editor(path, state)
 
 
-def run_ops(
+async def run_ops(
     state: SessionState,
     path: Path,
     ops: list[dict[str, Any]],
     *,
-    stop_on_error: bool = False,
-    save: bool = True,
+    stop_on_error: bool = True,
 ) -> tuple[list[dict[str, Any]], str | None, Any]:
-    """Apply ``ops`` through the shared op runner; return (entries, abort, editor).
+    """Apply ``ops`` through ``edit_schematic``; return (entries, abort, editor).
 
     Entries are the runner's unified ``{index, op, ok, error, **op_result}``
-    records, which carry the per-op geometry the response envelope pages away.
+    records, which carry the per-op geometry the response envelope pages away,
+    and the editor is the one the call mutated: both are taken as the tool's
+    own ``run_op_batch`` hands them back, the call otherwise untouched. A batch
+    that goes on past a refused op (``stop_on_error=False``) is the tool's dry
+    run, which writes nothing: read what it did off the returned editor.
     """
-    from pydantic import TypeAdapter
+    from ltspice_mcp.tools import schematic_edit
 
-    from ltspice_mcp.lib.schematic_ops import run_op_batch
-    from ltspice_mcp.tools.schematic_edit import ConsolidatedOp
+    dry_run = not stop_on_error
+    seen: list[tuple[list[dict[str, Any]], str | None, Any]] = []
+    runner = schematic_edit.run_op_batch  # pyright: ignore[reportPrivateImportUsage]
 
-    editor = load_editor(state, path)
-    typed = TypeAdapter(list[ConsolidatedOp]).validate_python(ops)
-    entries, abort = run_op_batch(editor, typed, path, stop_on_error=stop_on_error)
-    if save and abort is None:
-        editor.save_netlist(path)
-        # As edit_schematic's commit does: the cached entry's stamp is the
-        # file's before this save, so a later write of the same size within
-        # one file-time tick would otherwise hand back this edited editor.
-        state.editors.invalidate(path)
+    def observed(editor: Any, *args: Any, **kw: Any) -> tuple[list[dict[str, Any]], str | None]:
+        entries, abort = runner(editor, *args, **kw)
+        seen.append((entries, abort, editor))
+        return entries, abort
+
+    schematic_edit.run_op_batch = observed  # pyright: ignore[reportPrivateImportUsage]
+    try:
+        data = await apply_ops(state, path, ops, **({"dry_run": True} if dry_run else {}))
+    finally:
+        schematic_edit.run_op_batch = runner  # pyright: ignore[reportPrivateImportUsage]
+    assert len(seen) == 1, f"edit_schematic ran no op batch: {data}"
+    entries, abort, editor = seen[0]
+    if abort is None and not dry_run:
+        assert data["commit_state"] == "committed", data
     return entries, abort, editor
+
+
+def editor_text(editor: Any) -> str:
+    """The sheet ``editor`` holds, as the tool would write it."""
+    from ltspice_mcp.tools.schematic_edit import (
+        _render_editor_text,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    return _render_editor_text(editor)
 
 
 def sheet_findings(editor: Any) -> list[Finding]:
@@ -161,12 +180,9 @@ def sheet_findings(editor: Any) -> list[Finding]:
     """
     from ltspice_mcp.lib.circuit_checks import sheet_findings_of
     from ltspice_mcp.lib.schematic_ops import symbols_of
-    from ltspice_mcp.tools.schematic_edit import (
-        _render_editor_text,  # pyright: ignore[reportPrivateUsage]
-    )
 
     return sheet_findings_of(
-        _render_editor_text(editor), Path(editor.asc_file_path), symbols_of(editor)
+        editor_text(editor), Path(editor.asc_file_path), symbols_of(editor)
     ).findings
 
 
@@ -177,7 +193,7 @@ def structured_warnings(editor: Any) -> list[dict[str, Any]]:
     return [finding_row(found) for found in sheet_findings(editor)]
 
 
-def batch_view(
+async def batch_view(
     state: SessionState,
     path: Path,
     ops: list[dict[str, Any]],
@@ -191,7 +207,7 @@ def batch_view(
     validation pass's output for the editor it mutated. An aborted batch saves
     nothing, so it carries no warnings about a state that was never written.
     """
-    entries, abort, editor = run_ops(state, path, ops, stop_on_error=stop_on_error)
+    entries, abort, editor = await run_ops(state, path, ops, stop_on_error=stop_on_error)
     view: dict[str, Any] = {
         "results": entries,
         "saved": abort is None,
@@ -207,12 +223,10 @@ def batch_view(
     return view
 
 
-def apply_one(
+async def apply_one(
     state: SessionState,
     path: Path,
     op: dict[str, Any],
-    *,
-    save: bool = True,
 ) -> dict[str, Any]:
     """Apply a single op and return its facts, re-raising a per-op refusal.
 
@@ -223,14 +237,14 @@ def apply_one(
     """
     from ltspice_mcp.errors import NetlistError
 
-    entries, _, _ = run_ops(state, path, [op], stop_on_error=True, save=save)
+    entries, _, _ = await run_ops(state, path, [op])
     entry = entries[0]
     if not entry["ok"]:
         raise NetlistError(str(entry["error"]))
     return entry
 
 
-def add_component(
+async def add_component(
     state: SessionState,
     path: Path,
     reference: str,
@@ -239,15 +253,15 @@ def add_component(
     y: int,
     **kw: Any,
 ) -> dict[str, Any]:
-    """Place one component through the live op runner; returns the op's facts."""
-    return apply_one(
+    """Place one component through ``edit_schematic``; returns the op's facts."""
+    return await apply_one(
         state,
         path,
         {"op": "add_component", "reference": reference, "symbol": symbol, "x": x, "y": y, **kw},
     )
 
 
-def wire_pins(
+async def wire_pins(
     state: SessionState,
     path: Path,
     from_pin: str | dict[str, int],
@@ -255,17 +269,17 @@ def wire_pins(
     waypoints: list[dict[str, int]] | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
-    """Wire two endpoints (a pin, a label, or {x, y}) through the live op runner;
+    """Wire two endpoints (a pin, a label, or {x, y}) through ``edit_schematic``;
     returns the op's facts."""
     op: dict[str, Any] = {"op": "wire_pins", "from_pin": from_pin, "to_pin": to_pin, **kw}
     if waypoints is not None:
         op["waypoints"] = waypoints
-    return apply_one(state, path, op)
+    return await apply_one(state, path, op)
 
 
-def add_net_label(state: SessionState, path: Path, net: str, **kw: Any) -> dict[str, Any]:
-    """Place one net label through the live op runner; returns the op's facts."""
-    return apply_one(state, path, {"op": "add_net_label", "net": net, **kw})
+async def add_net_label(state: SessionState, path: Path, net: str, **kw: Any) -> dict[str, Any]:
+    """Place one net label through ``edit_schematic``; returns the op's facts."""
+    return await apply_one(state, path, {"op": "add_net_label", "net": net, **kw})
 
 
 async def _inspect_item(state: SessionState, query: dict[str, Any]) -> dict[str, Any]:

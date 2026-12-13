@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the ngspice class the recovery launch subclasses, and the family a replay must be
 
 from ltspice_mcp.lib import atomic_write_bytes
 from ltspice_mcp.lib.deck_staging import sha256_file
@@ -114,7 +114,7 @@ def simulator_command(simulator: type, executable: SimulatorExecutable) -> tuple
 
 def verify_execution_policy(execution: ExecutionRecord, simulator: type) -> None:
     """Refuse changed executable, command, platform or native launch policy."""
-    from spicelib.simulators.ltspice_simulator import LTspice
+    from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to tell which family a recorded run used
 
     if issubclass(simulator, LTspice):
         from ltspice_mcp.lib.controlled_ltspice import verify_ltspice_execution

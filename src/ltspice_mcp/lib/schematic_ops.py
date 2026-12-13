@@ -54,10 +54,10 @@ from typing import Annotated, Any, Literal, NamedTuple
 from weakref import WeakKeyDictionary
 
 from pydantic import Field, StringConstraints, model_validator
-from spicelib import AscEditor, SpiceEditor
-from spicelib.editor.asc_editor import LTSPICE_ATTRIBUTES, LTSPICE_PARAMETERS
-from spicelib.editor.asy_reader import AsyReader
-from spicelib.editor.base_schematic import (
+from spicelib import AscEditor, SpiceEditor  # noqa: TID251 - spicelib's .asc and netlist editors behind edit_schematic
+from spicelib.editor.asc_editor import LTSPICE_ATTRIBUTES, LTSPICE_PARAMETERS  # noqa: TID251 - the attribute names LTspice keeps on a part
+from spicelib.editor.asy_reader import AsyReader  # noqa: TID251 - spicelib's .asy reader, extended for placed symbols
+from spicelib.editor.base_schematic import (  # noqa: TID251 - the shapes the .asc editor reads a sheet into
     ERotation,
     Line,
     Point,
@@ -65,8 +65,8 @@ from spicelib.editor.base_schematic import (
     Text,
     TextTypeEnum,
 )
-from spicelib.editor.ltspice_utils import TEXT_REGEX, asc_text_align_set
-from spicelib.utils.detect_encoding import EncodingDetectError
+from spicelib.editor.ltspice_utils import TEXT_REGEX, asc_text_align_set  # noqa: TID251 - the text pattern and alignment of an .asc line
+from spicelib.utils.detect_encoding import EncodingDetectError  # noqa: TID251 - the error spicelib raises for a file it cannot decode
 
 # The concrete class to instantiate for a from-scratch .asc component.
 # spicelib 1.6 introduced ``AscComponent`` (the type its own .asc parser

@@ -915,8 +915,8 @@ def prepare_startup(
     ini_source: Path | None = None,
 ) -> StartupPolicy:
     """Capture simulator startup without changing the user's settings or environment."""
-    from spicelib.simulators.ltspice_simulator import LTspice
-    from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+    from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to capture its startup settings
+    from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the ngspice class, to capture its startup settings
 
     from ltspice_mcp.lib.simulator import platform_key
 

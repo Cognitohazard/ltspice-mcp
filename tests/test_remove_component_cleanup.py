@@ -546,12 +546,12 @@ class TestRemovalsInOneBatch:
         await _remove(asc_state, sheet)
         before = sheet.read_bytes()
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
+            await apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
         assert str(refused.value).startswith(
             "No wire to remove: no wire has an end at (96,100) or (96,196)."
         )
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_net_label", "x": 96, "y": 100})
+            await apply_one(asc_state, sheet, {"op": "remove_net_label", "x": 96, "y": 100})
         assert str(refused.value).startswith("No net label at (96,100), and nothing else is there.")
         assert sheet.read_bytes() == before
 
@@ -571,7 +571,7 @@ class TestRemovalsInOneBatch:
         await _remove(asc_state, sheet)
         before = sheet.read_bytes()
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
+            await apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
         message = str(refused.value)
         assert "the wires with an end at (96,100) or (96,196) are (96,100)->(192,100)" in message
         assert sheet.read_bytes() == before
@@ -607,7 +607,7 @@ class TestRemovalsInOneBatch:
     async def test_a_point_no_wire_ends_on_is_refused(self, asc_state: SessionState):
         sheet = _sheet(asc_state, "nowire.asc", _R1, "WIRE 96 196 96 100")
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_wire", "x": 96, "y": 50})
+            await apply_one(asc_state, sheet, {"op": "remove_wire", "x": 96, "y": 50})
         assert "no wire has an end at (96,50)" in str(refused.value)
 
 
@@ -617,14 +617,14 @@ class TestARemovalThatFindsNothing:
     ):
         sheet = _sheet(asc_state, "seg.asc", _R1, _res("R2", 288, 244), "WIRE 96 196 288 196")
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
+            await apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100})
         assert "(96,196)->(288,196)" in str(refused.value)
 
     async def test_a_long_list_of_wires_at_the_ends_is_cut_at_ten(self, asc_state: SessionState):
         spokes = [f"WIRE 400 400 {500 + 16 * i} 400" for i in range(12)]
         sheet = _sheet(asc_state, "spokes.asc", *spokes)
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 400, "y1": 400, "x2": 400, "y2": 300})
+            await apply_one(asc_state, sheet, {"op": "remove_wire", "x1": 400, "y1": 400, "x2": 400, "y2": 300})
         message = str(refused.value)
         assert message.count("->") == 10 and "and 2 more" in message
 
@@ -633,6 +633,6 @@ class TestARemovalThatFindsNothing:
     ):
         sheet = _sheet(asc_state, "lbl.asc", _R1, _res("R2", 288, 244), "WIRE 96 196 288 196")
         with pytest.raises(NetlistError) as refused:
-            apply_one(asc_state, sheet, {"op": "remove_net_label", "x": 96, "y": 196})
+            await apply_one(asc_state, sheet, {"op": "remove_net_label", "x": 96, "y": 196})
         message = str(refused.value)
         assert "R1.1" in message and "(96,196)->(288,196)" in message
