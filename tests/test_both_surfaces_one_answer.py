@@ -742,7 +742,7 @@ CASES: tuple[Case, ...] = (
     Case(
         "run_experiments",
         "many runs, cut",
-        lambda side, _: _run(side, "many", budget=600, variations=_sweep(12)),
+        lambda side, _: _run(side, "many", budget=1000, variations=_sweep(12)),
         _then(_rc, _replaying),
         simulator=True,
         cut=True,
@@ -817,7 +817,7 @@ CASES: tuple[Case, ...] = (
     Case(
         "jobs",
         "runs, cut",
-        lambda side, _: {"action": "runs", "job_id": "exp_many", "budget": 500},
+        lambda side, _: {"action": "runs", "job_id": "exp_many", "budget": 1000},
         _job("exp_many", count=40, raw=False),
         cut=True,
     ),
@@ -833,8 +833,8 @@ CASES: tuple[Case, ...] = (
     Case(
         "jobs",
         "list, cut",
-        lambda side, _: {"action": "list", "budget": 500},
-        _recent_circuits(12),
+        lambda side, _: {"action": "list", "budget": 1000},
+        _recent_circuits(40),
         cut=True,
     ),
     Case(
@@ -912,7 +912,7 @@ CASES: tuple[Case, ...] = (
             "sources": [{"job_id": "exp_ar", "label": "dut"}],
             "recipes": [_VALUE_AT],
             "include": {"per_run": True},
-            "budget": 600,
+            "budget": 1000,
         },
         _job("exp_ar", count=30),
         cut=True,
@@ -967,9 +967,9 @@ CASES: tuple[Case, ...] = (
         "many components, cut",
         lambda side, _: {
             "queries": [{"kind": "components", "path": str(side.folder / "ohms.cir")}],
-            "budget": 500,
+            "budget": 1000,
         },
-        _many_resistors(60),
+        _many_resistors(150),
         cut=True,
     ),
     Case(
@@ -1120,12 +1120,14 @@ _LINT_FILE = (
 
 #: What still differs between the two doors, by operation, case and field,
 #: each with what the tool and the Python API answer. The list only shrinks.
+#: A ``*`` in a field's path stands for any index of a list: how many rows a
+#: cut reply keeps depends on how long the machine's paths are.
 KNOWN_DIFFERENCES: dict[tuple[str, str, str], str] = {
     ("run_experiments", "many runs, cut", "/hint"): _CUT_HINT
     + " The tool's also says what runs.every_row means.",
     ("run_experiments", "many runs, cut", "/runs/every_row"): _EVERY_ROW,
-    ("run_experiments", "many runs, cut", "/runs/items/0/diagnostics_coverage"): _EVERY_ROW,
-    ("run_experiments", "many runs, cut", "/runs/items/0/simulator_version"): _EVERY_ROW,
+    ("run_experiments", "many runs, cut", "/runs/items/*/diagnostics_coverage"): _EVERY_ROW,
+    ("run_experiments", "many runs, cut", "/runs/items/*/simulator_version"): _EVERY_ROW,
     ("run_experiments", "lint finding, warned", "/lint/0/file"): _LINT_FILE,
     ("run_experiments", "lint finding, warned", "/lint/0/findings/0/at/file"): _LINT_FILE,
     ("run_experiments", "lint finding, blocked", "/lint/0/file"): _LINT_FILE,
@@ -1270,11 +1272,18 @@ async def test_both_doors_give_one_answer(
         for (operation, name, where) in KNOWN_DIFFERENCES
         if (operation, name) == (case.operation, case.name)
     }
+    patterns = {
+        pinned: re.compile(re.escape(pinned).replace(r"\*", r"\d+") + "$") for pinned in listed
+    }
     unlisted = [
         "{}: tool {}, Python API {}".format(where, *_shown(mcp, api))
         for where, (mcp, api) in found.items()
-        if where not in listed
+        if not any(pattern.match(where) for pattern in patterns.values())
     ]
-    gone = sorted(listed - found.keys())
+    gone = sorted(
+        pinned
+        for pinned, pattern in patterns.items()
+        if not any(pattern.match(where) for where in found)
+    )
     assert not unlisted, "differences no rule explains:\n" + "\n".join(unlisted)
     assert not gone, "listed differences that are gone; remove them: " + ", ".join(gone)
