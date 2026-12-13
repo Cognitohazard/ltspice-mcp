@@ -62,6 +62,7 @@ from tests.conftest import (
     replaying_simulator,
     stage_recorded_fixture,
 )
+from tests.test_edit_schematic import _UNTIDY_OPS, _many_labeled_ops
 from tests.test_page_readers_unchanged import _Normal
 
 OPERATIONS = (
@@ -348,6 +349,22 @@ class Side:
     held: list[Callable[[], None]] = field(default_factory=list)
 
 
+ReadOn = Callable[[dict[str, str], dict[str, Any], str], dict[str, Any]]
+
+
+def _views_read_on(
+    cursors: dict[str, str], arguments: dict[str, Any], sha256: str
+) -> dict[str, Any]:
+    """The plain page call: the same sheet, no ops, the views' cursors."""
+    return {
+        "path": arguments["path"],
+        "ops": [],
+        "expected_sha256": sha256,
+        "view_cursors": cursors,
+        "view_limit": arguments.get("view_limit", 100),
+    }
+
+
 class ToolDoor:
     """The MCP tool, called as a client calls it: through the server's own
     dispatch, each list a reply cut read on with the page call it names."""
@@ -357,6 +374,9 @@ class ToolDoor:
         self.replies: list[dict[str, Any]] = []
         #: Whether the last answer's reply cut a list.
         self.cut = False
+        #: The call that reads an ``edit_schematic`` view on, given the
+        #: cursors of the views still cut, the answer's arguments and sheet.
+        self.read_on: ReadOn = _views_read_on
 
     async def earlier(
         self, operation: str, arguments: dict[str, Any], *, at_once: bool
@@ -391,33 +411,33 @@ class ToolDoor:
         return as_the_api_answers(reply, arguments, self.side.state)
 
     async def _view_pages(self, reply: Reply, arguments: dict[str, Any]) -> None:
-        """Each ``edit_schematic`` view page read on to its end, with the call
-        the view names: the same sheet, no ops, its ``next_cursor`` as
-        ``view_cursors``."""
+        """Every cut ``edit_schematic`` view read on to its end, with the call
+        :attr:`read_on` makes of the cursors the views name."""
         views = {f"/views/{name}": name for name in reply.data.get("views", {})}
         views["/wiring/label_only_pins"] = "label_only_pins"
-        for holder, name in views.items():
-            node = resolve_pointer(reply.data, holder, default=None)
-            cursor = node.get("next_cursor") if isinstance(node, dict) else None
-            rest: list[Any] = []
-            while cursor is not None:
-                result = await dispatch(
-                    self.side.state,
-                    "edit_schematic",
-                    {
-                        "path": arguments["path"],
-                        "ops": [],
-                        "expected_sha256": reply.data["sha256"],
-                        "view_cursors": {name: cursor},
-                        "view_limit": arguments.get("view_limit", 100),
-                    },
-                )
-                assert result.structured_content is not None and not result.is_error, result
-                page = resolve_pointer(result.structured_content, holder)
-                rest.extend(page.get("items", []))
-                cursor = page.get("next_cursor")
-            if rest:
-                reply.rest[(holder, "/items")] = rest
+        rest: dict[str, list[Any]] = {holder: [] for holder in views}
+        data = reply.data
+        while True:
+            cursors = {}
+            for holder, name in views.items():
+                node = resolve_pointer(data, holder, default=None)
+                if isinstance(node, dict) and node.get("next_cursor") is not None:
+                    cursors[name] = node["next_cursor"]
+            if not cursors:
+                break
+            result = await dispatch(
+                self.side.state,
+                "edit_schematic",
+                self.read_on(cursors, arguments, reply.data["sha256"]),
+            )
+            assert result.structured_content is not None and not result.is_error, result
+            data = result.structured_content
+            for holder, name in views.items():
+                if name in cursors:
+                    rest[holder].extend(resolve_pointer(data, holder).get("items", []))
+        for holder, items in rest.items():
+            if items:
+                reply.rest[(holder, "/items")] = items
 
     async def close(self) -> None:
         return None
@@ -503,6 +523,8 @@ class Case:
     needs_ngspice: bool = False
     #: Whether the tool's reply cuts a list, which the case is there to show.
     cut: bool = False
+    #: The call that reads a cut ``edit_schematic`` view on.
+    read_on: ReadOn = _views_read_on
 
     @property
     def id(self) -> str:
@@ -646,19 +668,46 @@ def _sweep(count: int) -> list[dict[str, Any]]:
 
 
 _VALUE_AT = {"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}
+# The edit_schematic cases send calls the tests of edit_schematic already send,
+# on the same sheets, so the sheet edit record holds each of them
+# (tests/sheet_edit_record.py compares a call by what it is, not by its test).
 _SET_R1 = [{"op": "set_component_value", "reference": "R1", "value": "2k"}]
+_SET_R999 = [{"op": "set_component_value", "reference": "R999", "value": "1k"}]
+_ADD_R5 = [{"op": "add_component", "reference": "R5", "symbol": "res", "x": 1100, "y": 300}]
 
 
-def _sheet_edit(side: Side, ops: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
-    sheet = side.folder / "amp.asc"
-    return {"path": "amp.asc", "ops": ops, "expected_sha256": sha_of(sheet), **extra}
+def _draft(side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sheet the ``asc_state`` fixture starts from."""
+    shutil.copy(FIXTURES_DIR / "Draft1.asc", side.folder / "Draft1.asc")
 
 
-def _many_parts(count: int) -> list[dict[str, Any]]:
-    return [
-        {"op": "add_component", "reference": f"R{index}", "symbol": "res", "x": 96 * index, "y": 0}
-        for index in range(1, count + 1)
-    ]
+def _draft_edit(side: Side, ops: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
+    sheet = side.folder / "Draft1.asc"
+    return {"path": "Draft1.asc", "expected_sha256": sha_of(sheet), "ops": ops, **extra}
+
+
+def _untidy(side: Side) -> tuple[str, dict[str, Any]]:
+    """The untidy sheet of ``test_an_edit_reports_what_it_introduced_and_counts_the_rest``."""
+    return "edit_schematic", {"path": "untidy-add.asc", "base": "blank", "ops": _UNTIDY_OPS}
+
+
+def _pages_read_on(
+    cursors: dict[str, str], arguments: dict[str, Any], sha256: str
+) -> dict[str, Any]:
+    """The page call of ``test_view_pagination_cursor_resumption``: a dry
+    run that moves each part to where it is, so the paged lists stay the same."""
+    return {
+        "path": arguments["path"],
+        "expected_sha256": sha256,
+        "dry_run": True,
+        "return_views": ["pin_legend"],
+        "view_limit": 2,
+        "view_cursors": cursors,
+        "ops": [
+            {"op": "move_component", "reference": f"R{i}", "x": 200 + 200 * i, "y": 300}
+            for i in range(5)
+        ],
+    }
 
 
 CASES: tuple[Case, ...] = (
@@ -922,50 +971,49 @@ CASES: tuple[Case, ...] = (
     Case(
         "edit_schematic",
         "build a sheet",
-        lambda side, _: {"path": "div.asc", "base": "blank", "ops": DIVIDER_OPS},
+        lambda side, _: {"path": "parity_edit.asc", "base": "blank", "ops": DIVIDER_OPS},
     ),
     Case(
         "edit_schematic",
         "many parts, views cut",
         lambda side, _: {
-            "path": "row.asc",
+            "path": "pages.asc",
             "base": "blank",
-            "ops": _many_parts(40),
+            "ops": _many_labeled_ops(5),
             "return_views": ["pin_legend"],
-            "view_limit": 10,
+            "view_limit": 2,
         },
         cut=True,
+        read_on=_pages_read_on,
     ),
-    Case("edit_schematic", "edit", lambda side, _: _sheet_edit(side, _SET_R1), _sheet),
+    Case(
+        "edit_schematic",
+        "edit with findings",
+        lambda side, _: {
+            "path": "untidy-add.asc",
+            "ops": _ADD_R5,
+            "expected_sha256": sha_of(side.folder / "untidy-add.asc"),
+        },
+        earlier=_untidy,
+    ),
     Case(
         "edit_schematic",
         "dry run with a failing op",
-        lambda side, _: _sheet_edit(
-            side,
-            [*_SET_R1, {"op": "set_component_value", "reference": "R99", "value": "1"}],
-            dry_run=True,
-        ),
-        _sheet,
+        lambda side, _: _draft_edit(side, _SET_R999, dry_run=True),
+        _draft,
     ),
-    Case(
-        "edit_schematic",
-        "op fails",
-        lambda side, _: _sheet_edit(
-            side, [{"op": "set_component_value", "reference": "R99", "value": "1"}]
-        ),
-        _sheet,
-    ),
+    Case("edit_schematic", "op fails", lambda side, _: _draft_edit(side, _SET_R999), _draft),
     Case(
         "edit_schematic",
         "revision conflict",
-        lambda side, _: {"path": "amp.asc", "ops": _SET_R1, "expected_sha256": "0" * 64},
-        _sheet,
+        lambda side, _: {"path": "Draft1.asc", "expected_sha256": "0" * 64, "ops": _SET_R1},
+        _draft,
     ),
     Case(
         "edit_schematic",
         "expected_sha256 missing",
-        lambda side, _: {"path": "amp.asc", "ops": _SET_R1},
-        _sheet,
+        lambda side, _: {"path": "Draft1.asc", "ops": _SET_R1},
+        _draft,
     ),
     Case(
         "edit_schematic",
@@ -1130,6 +1178,8 @@ async def test_both_doors_give_one_answer(
         monkeypatch.setenv("LTSPICE_MCP_HOME", str(side.folder.parent / "home"))
         case.prepare(side, monkeypatch)
         entry = ToolDoor(side) if door == "mcp" else PythonDoor(side, monkeypatch)
+        if isinstance(entry, ToolDoor):
+            entry.read_on = case.read_on
         try:
             earlier: dict[str, Any] = {}
             if case.earlier is not None:
