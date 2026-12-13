@@ -30,17 +30,23 @@ keep what must outlive that on disk, in a file or in a job you can find again
 by its `request_id`. When a module of yours changes on disk, all your
 modules are read again before the next snippet (`modules_reread`), so their
 module-level state starts again and their import time counts against
-`timeout_s`; the names bound to them and to their functions and classes then
-hold the new code. An object made earlier, such as an instance or a value
-taken with `from m import X`, keeps its old value, so make it or import it
-again. A name whose module no longer imports, or no longer defines it, is
-unbound, and `modules_not_reread` gives the error. A
+`timeout_s`. A name bound to a module, or to a callable a module holds (a
+function, a class, a decorated function, a `functools.partial`), then holds
+what the new module holds at the same place, and is unbound and listed in
+`names_unbound` when the new module holds nothing there. Any other object
+made earlier, such as a constant taken with `from m import X` or a function
+a factory made, keeps its old value, so make it or import it again. A name
+whose module no longer imports is unbound, and `modules_not_reread` gives
+the error. A
 snippet is bounded by `timeout_s` (60 s by default, held to the cap the
-`run_code` tool states), and one runs at a time. A blocking wait in it
-(`run_experiments` with `wait=True`, or `api.wait`) ends just before
-`timeout_s` and raises `ApiInterrupted` naming its job. The job keeps
-running, so read it with `api.wait(job_id)` in a later snippet, or submit a
-long run with `wait=False` from the start. A snippet that holds more memory
+`run_code` tool states), and one runs at a time. Every blocking wait in it
+(`run_experiments` with `wait=True`, `api.wait`, `api.jobs(action="wait")`)
+ends just before `timeout_s` and raises `ApiInterrupted` naming its job. The
+job keeps running, so read it with `api.wait(job_id)` in a later snippet, or
+submit a long run with `wait=False` from the start. A resume's `wait_s` is cut
+to the time left instead, and the receipt says so in `warnings`. A refusal of
+an `api` call answers with its `code` in `error`, its recovery step as the
+reply's `hint`, and the traceback's frames outside the package. A snippet that holds more memory
 than `[tools] run_code_memory_mb` (default half the machine's) is stopped
 with its worker and answers a `MemoryLimit` error, so work on one step's
 traces or a window of samples at a time. The snippet
@@ -72,7 +78,8 @@ keywords, nested ones as plain dicts and lists, and return the reply as a dict.
 
 `api.reference()` lists them. `api.reference("analyze_results")` prints one
 operation's whole argument tree, with every field's type, default and allowed
-values, and a worked example; `help(api.analyze_results)` prints the same.
+values, a worked example, and under `result` the top-level fields of each
+form of its reply; `help(api.analyze_results)` prints the same.
 Read it before guessing an argument. From a shell,
 `python -m ltspice_mcp.api reference analyze_results` prints it without
 starting a session.
