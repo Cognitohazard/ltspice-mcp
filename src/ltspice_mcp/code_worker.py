@@ -48,7 +48,6 @@ import ast
 import contextlib
 import importlib
 import importlib.machinery
-import inspect
 import io
 import json
 import os
@@ -261,6 +260,42 @@ def _resolve(module: ModuleType, qualname: str) -> Any:
     return target
 
 
+def _place_in(
+    value: Any, watched: dict[str, tuple[ModuleType, str, Any]]
+) -> tuple[str, str | None] | None:
+    """Where a dropped module holds ``value``: ``(module, None)`` for a module
+    object, else ``(module, place)``, which ``_resolve`` reads in the module
+    imported again; None when no dropped module holds it, or it is no callable.
+
+    The place is the value's ``__qualname__`` in its ``__module__`` when that
+    module holds it there, whatever its type: a function, a class, a
+    ``functools.lru_cache`` or any ``functools.wraps`` decorator. A callable
+    the qualname does not reach (a ``functools.partial``, a lambda, a callable
+    instance) is placed at the top-level name a dropped module holds it at.
+    """
+    if isinstance(value, ModuleType):
+        return (value.__name__, None) if value.__name__ in watched else None
+    try:
+        owner = getattr(value, "__module__", None)
+        qualname = getattr(value, "__qualname__", None)
+        if not callable(value):
+            return None
+    except Exception:
+        # An object's own attribute lookup may raise anything.
+        return None
+    if isinstance(owner, str) and isinstance(qualname, str):
+        module = watched[owner][0] if owner in watched else sys.modules.get(owner)
+        if module is not None and _resolve(module, qualname) is value:
+            # A module not dropped holds it at its qualname: it is that module's.
+            return (owner, qualname) if owner in watched else None
+    # The value's own module first, then the others.
+    for name in sorted(watched, key=lambda name: name != owner):
+        for attr, held in vars(watched[name][0]).items():
+            if held is value and not _is_dunder(attr):
+                return name, attr
+    return None
+
+
 @contextlib.contextmanager
 def _interrupts_held() -> Iterator[list[bool]]:
     """Hold an interrupt (SIGINT, or ``_thread.interrupt_main`` on Windows,
@@ -380,13 +415,13 @@ class _ModuleWatch:
         Every user module goes, not only the changed one: a module that holds
         another's function or module object runs the new code only when it is
         read again too, and no import graph says which do. The names bound to
-        a dropped module, or to its functions and classes, are unbound before
-        the imports and bound to the new objects after, so no snippet runs on
-        code a file no longer holds: a name whose module could not be imported
-        again, or which the new module no longer defines, stays unbound. A
-        function or class is the module's only when the module holds it at its
-        name: a lambda or a function a factory made keeps its value, as an
-        instance does.
+        a dropped module, or to what it holds (``_place_in``), are unbound
+        before the imports and bound after to what the new module holds at the
+        same place, so no snippet runs on code a file no longer holds: a name
+        whose module could not be imported again, or whose place the new
+        module no longer holds, stays unbound. A value held at no place of a
+        dropped module, such as a function a factory made, or one that is not
+        callable keeps its value.
 
         An interrupt (the timeout, a cancellation) ends the imports; the
         modules not imported are left for the next import of them. The reply
@@ -404,7 +439,9 @@ class _ModuleWatch:
         with _interrupts_held() as held:
             holding = signal.getsignal(signal.SIGINT)
             watched = {
-                name: seen for name, seen in self._seen.items() if sys.modules.get(name) is seen[0]
+                name: seen
+                for name, seen in self._seen.items()
+                if sys.modules.get(name) is seen[0]
             }
             for name, (module, _path, _stamp_then) in watched.items():
                 sys.modules.pop(name, None)
@@ -417,16 +454,9 @@ class _ModuleWatch:
             for key, value in list(namespace.items()):
                 if key in SNIPPET_NAMES or _is_dunder(key):
                     continue
-                if isinstance(value, ModuleType):
-                    owner, qualname = value.__name__, None
-                elif inspect.isfunction(value) or inspect.isclass(value):
-                    owner, qualname = getattr(value, "__module__", None), value.__qualname__
-                    if owner not in watched or _resolve(watched[owner][0], qualname) is not value:
-                        continue
-                else:
-                    continue
-                if owner in watched:
-                    holders[key] = (owner, qualname)
+                place = _place_in(value, watched)
+                if place is not None:
+                    holders[key] = place
                     del namespace[key]
             held_modules = {owner for owner, _ in holders.values()}
             # Parents first; a package that a name holds keeps its submodules.
@@ -469,9 +499,7 @@ class _ModuleWatch:
             for key, (owner, qualname) in holders.items():
                 new = sys.modules.get(owner) if owner not in failed else None
                 if new is None and owner not in failed:
-                    failed[owner] = (
-                        "ImportError: the module was not in sys.modules after its import"
-                    )
+                    failed[owner] = "ImportError: the module was not in sys.modules after its import"
                 if new is None:
                     unbound.setdefault(owner, []).append(key)
                 elif qualname is None:
