@@ -785,6 +785,36 @@ class TestTheNamedBudgetSendsEveryPoint:
         )
         assert _thinned_series(whole) == [] and "cut" not in whole, whole.get("cut")
 
+    async def test_the_call_a_receipt_names_is_not_enough_and_its_reply_names_one_that_is(
+        self, state_with_sim: SessionState, grid_deck: Path
+    ):
+        """The analysis attached to a receipt is not the reply a later
+        analyze_results call gives (its source is the experiment, not the
+        job), so the budget it names is short of the later reply's need: the
+        named call thins again. The budget that reply names sends every
+        point, so a caller following the names arrives in two calls."""
+        request = {"recipes": [{"key": "w", "metric": "waveform", "signals": ["V(in)", "V(out)"]}]}
+        receipt = await _grid_receipt(state_with_sim, grid_deck, 4, None, **request)
+        attached = receipt["analysis"]["result"]
+        assert _thinned_series(attached), "the premise: the receipt thins its series"
+        sources = [{"job_id": receipt["job_id"], "runs": "all"}]
+        first = await dispatched(
+            state_with_sim,
+            "analyze_results",
+            sources=sources,
+            **request,
+            budget=_named_budget(attached),
+        )
+        assert _thinned_series(first), "the receipt's named budget now sends every point"
+        second = await dispatched(
+            state_with_sim,
+            "analyze_results",
+            sources=sources,
+            **request,
+            budget=_named_budget(first),
+        )
+        assert _thinned_series(second) == [] and "cut" not in second, second.get("cut")
+
 
 @pytest.mark.asyncio
 class TestJobsBudget:
