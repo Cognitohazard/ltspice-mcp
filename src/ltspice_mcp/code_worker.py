@@ -404,9 +404,7 @@ class _ModuleWatch:
         with _interrupts_held() as held:
             holding = signal.getsignal(signal.SIGINT)
             watched = {
-                name: seen
-                for name, seen in self._seen.items()
-                if sys.modules.get(name) is seen[0]
+                name: seen for name, seen in self._seen.items() if sys.modules.get(name) is seen[0]
             }
             for name, (module, _path, _stamp_then) in watched.items():
                 sys.modules.pop(name, None)
@@ -471,7 +469,9 @@ class _ModuleWatch:
             for key, (owner, qualname) in holders.items():
                 new = sys.modules.get(owner) if owner not in failed else None
                 if new is None and owner not in failed:
-                    failed[owner] = "ImportError: the module was not in sys.modules after its import"
+                    failed[owner] = (
+                        "ImportError: the module was not in sys.modules after its import"
+                    )
                 if new is None:
                     unbound.setdefault(owner, []).append(key)
                 elif qualname is None:
@@ -558,11 +558,7 @@ def execute(code: str, namespace: dict[str, Any]) -> dict[str, Any]:
             }
     except BaseException as exc:
         reply["status"] = "error"
-        reply["error"] = {
-            "type": type(exc).__name__,
-            "message": str(exc),
-            "traceback_tail": _tail(traceback.format_exc(), TRACEBACK_CHARS),
-        }
+        reply["error"] = _error_of(exc)
     finally:
         sys.stdout, sys.stderr = saved
     reply.update(
@@ -573,6 +569,61 @@ def execute(code: str, namespace: dict[str, Any]) -> dict[str, Any]:
         elapsed_s=round(time.monotonic() - started, 3),
     )
     return reply
+
+
+#: The folder of this package, in the one spelling ``_normalized`` gives.
+_PACKAGE_DIR = _normalized(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _error_of(exc: BaseException) -> dict[str, Any]:
+    """The ``error`` of a snippet that raised ``exc``.
+
+    A refusal of the Python API (an ``ApiCallError`` with any code but
+    ``internal_error``) carries its ``code`` and, for the supervisor to make
+    the reply's hint, its ``hint``; its traceback is the frames outside this
+    package (``_refusal_traceback``). Any other exception keeps its whole
+    traceback, the cause too: those frames are what a bug report needs.
+    """
+    from ltspice_mcp.api import ApiCallError
+
+    error: dict[str, Any] = {"type": type(exc).__name__, "message": str(exc)}
+    if isinstance(exc, ApiCallError):
+        error["code"] = exc.code
+        if exc.code != "internal_error":
+            if exc.hint is not None:
+                error["hint"] = exc.hint
+            error["traceback_tail"] = _tail(_refusal_traceback(exc), TRACEBACK_CHARS)
+            return error
+    error["traceback_tail"] = _tail(traceback.format_exc(), TRACEBACK_CHARS)
+    return error
+
+
+def _refusal_traceback(exc: BaseException) -> str:
+    """A refusal's traceback: the frames whose file is outside this package
+    (the snippet's, the user's modules', a library's between them), one line
+    counting the package's frames left out, and the exception line without
+    its notes, since the reply's hint says the hint. The server error the
+    refusal was raised from, its ``__cause__``, is not written."""
+    frames = traceback.extract_tb(exc.__traceback__)
+    inside = _PACKAGE_DIR + os.sep
+    kept = [
+        frame
+        for frame in frames
+        if frame.filename.startswith("<") or not _normalized(frame.filename).startswith(inside)
+    ]
+    lines = ["Traceback (most recent call last):\n", *traceback.format_list(kept)]
+    if left_out := len(frames) - len(kept):
+        plural = "" if left_out == 1 else "s"
+        lines.append(f"  [{left_out} frame{plural} inside the ltspice_mcp package left out]\n")
+    kind = type(exc)
+    name = (
+        kind.__qualname__
+        if kind.__module__ == "builtins"
+        else f"{kind.__module__}.{kind.__qualname__}"
+    )
+    message = str(exc)
+    lines.append(f"{name}: {message}\n" if message else f"{name}\n")
+    return "".join(lines)
 
 
 def _wait_deadline(timeout_s: object) -> float | None:
