@@ -145,18 +145,18 @@ async def run_ops(
 
     dry_run = not stop_on_error or not save
     seen: list[tuple[list[dict[str, Any]], str | None, Any]] = []
-    runner = schematic_edit.run_op_batch
+    runner = getattr(schematic_edit, "run_op_batch")  # noqa: B009 - not exported
 
     def observed(editor: Any, *args: Any, **kw: Any) -> tuple[list[dict[str, Any]], str | None]:
         entries, abort = runner(editor, *args, **kw)
         seen.append((entries, abort, editor))
         return entries, abort
 
-    schematic_edit.run_op_batch = observed
+    setattr(schematic_edit, "run_op_batch", observed)  # noqa: B010 - not exported
     try:
         data = await apply_ops(state, path, ops, **({"dry_run": True} if dry_run else {}))
     finally:
-        schematic_edit.run_op_batch = runner
+        setattr(schematic_edit, "run_op_batch", runner)  # noqa: B010 - not exported
     assert len(seen) == 1, f"edit_schematic ran no op batch: {data}"
     entries, abort, editor = seen[0]
     if abort is None and not dry_run:

@@ -244,7 +244,7 @@ class TestReplaceComponent:
                 sheet.name,
                 [{"op": "replace_component", "reference": "R1", "symbol": "res"}],
             )
-        assert sheet.read_bytes() == before  # noqa: ASYNC240
+        assert sheet.read_bytes() == before
 
     async def test_a_pin_landing_on_a_crossing_of_two_named_nets_is_refused(
         self, asc_state: SessionState, work_dir: Path
