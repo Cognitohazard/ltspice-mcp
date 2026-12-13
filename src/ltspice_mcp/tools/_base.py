@@ -37,7 +37,11 @@ from ltspice_mcp.lib import (
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
 from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, mcp_call
-from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
+from ltspice_mcp.lib.encoding import (
+    eight_bit_statement,
+    reading_observation,
+    recording_eight_bit_reads,
+)
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
 from ltspice_mcp.lib.job_registry import (
     recording_unread_records,
@@ -2161,21 +2165,6 @@ class RegisteredTool:
     instructions all derive from."""
 
 
-#: The code of the observation that states an 8-bit reading.
-_READ_AS_WINDOWS_1252 = "read_as_windows_1252"
-
-
-def reading_observation(statement: str) -> dict[str, str]:
-    """The observation that states an 8-bit reading (``statement``, from
-    ``encoding``), as every reply that carries one states it."""
-    return {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
-
-
-def is_reading_observation(note: object) -> bool:
-    """Whether ``note`` is the observation of an 8-bit reading."""
-    return isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
-
-
 def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     """``payload``, a reply of ``tool``, with what the call says of how it read
     in its ``observations``, each once: the statement of the call's 8-bit
@@ -2215,16 +2204,6 @@ def call_statement() -> str | None:
     the observations :func:`state_reading` adds to its reply, as words."""
     parts = [part for part in (eight_bit_statement(), unread_record_statement()) if part]
     return " ".join(parts) if parts else None
-
-
-def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str, Any]:
-    """``target``, an answer rebuilt from a record after the call that read the
-    circuit, with the reading statement ``source``, that call's reply, made
-    (:func:`state_reading`)."""
-    stated = [note for note in source.get("observations") or [] if is_reading_observation(note)]
-    if not stated:
-        return target
-    return {**target, "observations": [*(target.get("observations") or []), *stated]}
 
 
 def _declare_reply_schema(

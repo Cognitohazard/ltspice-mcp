@@ -30,7 +30,7 @@ name is still exactly what the simulator was given.
 from __future__ import annotations
 
 import codecs
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -434,6 +434,33 @@ def eight_bit_statement() -> str | None:
     if not reads:
         return None
     return _eight_bit_statement(set().union(*reads.values()))
+
+
+#: The code of the observation that states an 8-bit reading.
+_READ_AS_WINDOWS_1252 = "read_as_windows_1252"
+
+
+def reading_observation(statement: str) -> dict[str, str]:
+    """The observation that states an 8-bit reading (``statement``, from
+    :func:`eight_bit_statement`), as every reply that carries one states it."""
+    return {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
+
+
+def is_reading_observation(note: object) -> bool:
+    """Whether ``note`` is the observation of an 8-bit reading."""
+    return isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
+
+
+def job_reading_observations() -> list[dict[str, str]]:
+    """What a job submitted by the current call records of how the call read
+    its circuit files: the reading observation, or nothing.
+
+    Recorded on the job when it is made, so every later delivery of it (a
+    status, a wait, a replay, a resume) states the reading the job's names
+    were read in, without reading the files again: they may have changed.
+    """
+    statement = eight_bit_statement()
+    return [] if statement is None else [reading_observation(statement)]
 
 
 def unmatched_name_note(

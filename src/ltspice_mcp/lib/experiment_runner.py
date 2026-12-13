@@ -30,6 +30,7 @@ from ltspice_mcp.lib.controlled_ngspice import (
 )
 from ltspice_mcp.lib.deck_staging import sha256_file, verify_staged_manifest
 from ltspice_mcp.lib.device_names import naming_disagreement
+from ltspice_mcp.lib.encoding import job_reading_observations
 from ltspice_mcp.lib.experiment_inputs import (
     capture_produced_artifacts,
     verify_case_inputs,
@@ -803,7 +804,10 @@ class ExperimentRunner(RunnerBase):
             # reconstructs them from here.
             output_folder=run_dir_in(self.output_folder, job_id),
             failures=failures,
-            observations=[copy.deepcopy(note) for note in request.observations],
+            observations=[
+                *(copy.deepcopy(note) for note in request.observations),
+                *job_reading_observations(),
+            ],
             analysis=analysis,
         )
 
