@@ -25,7 +25,7 @@ from functools import partial
 from typing import Any
 
 from ltspice_mcp.lib import asc_document
-from ltspice_mcp.lib.asc_document import AscDocument, Flag, Record, Symbol, Text, Wire
+from ltspice_mcp.lib.asc_document import AscDocument, Flag, Opaque, Record, Symbol, Text, Wire
 from ltspice_mcp.lib.schematic_scene import decode_text_lines
 
 #: Each way the editor today changes a line outside the records a call reports,
@@ -437,10 +437,14 @@ def _starts(doc: AscDocument) -> list[int]:
 
 def _kind_order(records: Sequence[Record]) -> list[int]:
     """The order the editor writes ``records`` in: by kind, each kind in the
-    order it had; a line kept as text stays behind the record it followed."""
-    ranks: list[int] = []
+    order it had. A data label goes after the flags and ahead of the symbols
+    (``schematic_edit._with_data_flags``); another line kept as text stays
+    behind the record it followed."""
+    ranks: list[float] = []
     for record in records:
         rank = record.rank
+        if rank is None and isinstance(record, Opaque) and record.keyword == "DATAFLAG":
+            rank = 2.5
         ranks.append(rank if rank is not None else (ranks[-1] if ranks else 0))
     return sorted(range(len(records)), key=lambda k: ranks[k])
 

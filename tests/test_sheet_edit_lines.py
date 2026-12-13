@@ -156,6 +156,12 @@ def test_records_reordered_other_than_by_kind_are_named_by_no_kind():
     assert _kinds(before, after, _value("R9", "1")) == ["unexplained: records reordered"]
 
 
+def test_a_data_label_regrouped_ahead_of_the_symbols_is_regrouped_by_kind():
+    before = _HEAD + 'FLAG 0 0 IN\nDATAFLAG 80 0 ""\nFLAG 160 0 OUT\n'
+    after = _HEAD + 'FLAG 0 0 IN\nFLAG 160 0 OUT\nDATAFLAG 80 0 ""\n'
+    assert _kinds(before, after, _value("R9", "1")) == ["records regrouped by kind"]
+
+
 def _ops(*ops: dict[str, Any]) -> list[Any]:
     return list(EditSchematicInput.model_validate({"path": "a.asc", "ops": list(ops)}).ops)
 
