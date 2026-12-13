@@ -288,7 +288,9 @@ def serialize_job(job: ExperimentJob) -> dict[str, Any]:
         simulator_executable=(
             job.simulator_executable.to_record() if job.simulator_executable else None
         ),
-        deck_names_xvii=job.deck_names_xvii,
+        # Left out only for a record read without it: one written before the
+        # field re-serializes to its own keys, and every other record keeps it.
+        **({} if job.deck_names_xvii_unrecorded else {"deck_names_xvii": job.deck_names_xvii}),
         completeness=asdict(job.completeness),
         cases=cases,
         sources=sources,
@@ -658,6 +660,7 @@ def deserialize_job(
         deck_names_xvii=(
             data.get("deck_names_xvii") if isinstance(data.get("deck_names_xvii"), bool) else None
         ),
+        deck_names_xvii_unrecorded="deck_names_xvii" not in data,
         failures=list(data.get("failures") or []),
         observations=list(data.get("observations") or []),
         artifacts=list(data.get("artifacts") or []),

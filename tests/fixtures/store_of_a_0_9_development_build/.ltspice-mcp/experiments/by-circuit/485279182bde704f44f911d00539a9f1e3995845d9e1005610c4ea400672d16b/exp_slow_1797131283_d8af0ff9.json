@@ -1,0 +1,8 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "circuit-index",
+  "job_id": "exp_slow_1797131283_d8af0ff9",
+  "circuit": "/tmp/store-of-a-dev-build/slow.cir",
+  "created_at": "2026-12-12T22:08:03.774535-05:00"
+}

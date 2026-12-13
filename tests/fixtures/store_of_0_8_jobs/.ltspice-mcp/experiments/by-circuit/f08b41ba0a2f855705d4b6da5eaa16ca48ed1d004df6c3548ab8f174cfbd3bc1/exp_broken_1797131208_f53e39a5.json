@@ -1,0 +1,8 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "circuit-index",
+  "job_id": "exp_broken_1797131208_f53e39a5",
+  "circuit": "/tmp/store-of-0.8/broken.cir",
+  "created_at": "2026-12-12T22:06:48.734778-05:00"
+}
