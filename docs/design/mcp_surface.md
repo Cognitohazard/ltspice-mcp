@@ -445,8 +445,8 @@ on the job when it is submitted (`encoding.job_reading_observations`), and a
 resumed attempt keeps its parent's, so every delivery of the job (receipt,
 status, wait, replay, resume) states it as a note of the job, shortened as
 the job's other notes are, without reading the files again. A job recorded
-before this states nothing of it. A refusal of a name the caller gives that holds a character outside
-ASCII and matches nothing in such a file, or in a results header read the
+before this states nothing of it. A refusal of a name the caller gives that
+holds a character outside ASCII and matches nothing in such a file, or in a results header read the
 same way, keeps its own text (its route, any "Did you mean" and the names as
 read) and adds that the name may be spelled otherwise here
 (`encoding.unmatched_name_note`). An ASCII name reads the same in every code

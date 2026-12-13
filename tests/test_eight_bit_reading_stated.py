@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from ltspice_mcp.api import ApiCallError
+from ltspice_mcp.api import Api, ApiCallError
 from ltspice_mcp.lib.encoding import (
     WHOLE_BYTE_CP1252,
     decode_windows_1252,
@@ -34,6 +34,7 @@ from tests.conftest import (
     dispatched,
     fake_simulator,
     needs_controlled_startup,
+    patch_stub_bootstrap,
 )
 
 SHEET = (
@@ -348,7 +349,9 @@ async def test_the_export_of_a_sheet_read_as_8_bit_text_is_stated_as_the_sheet(
     netlist = "* amp.asc\nR1 out 0 1µ\n.op\n.backanno\n.end\n"
     install_fixed_exporter(asc_state, netlist, encoding="cp1252")
     if how == "dispatch":
-        data = await dispatched(asc_state, "verify_circuit", path=str(path), export_to=export_to)
+        data = await dispatched(
+            asc_state, "verify_circuit", path=str(path), export_to=export_to
+        )
     else:
         data = await via_api(asc_state, "verify_circuit", path=str(path), export_to=export_to)
     assert readings(data) == [statement(netlist.encode("cp1252"), "sheet")]
@@ -371,7 +374,9 @@ async def test_the_previous_export_of_a_sheet_read_as_8_bit_text_is_stated_as_th
         path.with_suffix(".net").write_bytes(netlist.encode("cp1252"))
     install_fixed_exporter(asc_state, netlist, encoding="utf-8")
     if how == "dispatch":
-        data = await dispatched(asc_state, "verify_circuit", path=str(path), export_to=export_to)
+        data = await dispatched(
+            asc_state, "verify_circuit", path=str(path), export_to=export_to
+        )
     else:
         data = await via_api(asc_state, "verify_circuit", path=str(path), export_to=export_to)
     assert readings(data) == [statement(netlist.encode("cp1252"), "sheet")]
@@ -432,43 +437,75 @@ async def test_every_delivery_of_a_job_of_an_8_bit_deck_states_the_reading(
         ]
 
 
+_RESUME_PARENT = {
+    "variations": [{"kind": "assign", "assign": {"R1": ["1k", "2k"]}}],
+    "execution": {"recoverable": True, "wait_s": LIVENESS_S},
+    "lint": "off",
+    "request_id": "eight-bit-recoverable",
+}
+
+
+def _resume_child(parent: dict[str, Any]) -> dict[str, Any]:
+    assert parent["status"] == "completed_with_failures", parent
+    return {
+        "action": "resume",
+        "job_id": parent["job_id"],
+        "resume_request_id": "eight-bit-retry",
+        "retry_failed": True,
+        "wait_s": LIVENESS_S,
+    }
+
+
+def _check_resumed_reading(
+    note: str, parent: dict[str, Any], child: dict[str, Any], status: dict[str, Any]
+) -> None:
+    whole = {"code": "read_as_windows_1252", "kind": "provenance", "detail": note}
+    assert child["job_id"] != parent["job_id"] and child["status"] == "completed", child
+    assert stated_reading(child) == [whole]
+    assert stated_reading(status) == [whole]
+
+
+_NGSPICE = pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
+
+
 @needs_controlled_startup
-@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
+@_NGSPICE
 async def test_a_resumed_job_of_an_8_bit_deck_states_the_reading_of_its_parent(
     work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """A resumed attempt runs the decks its parent staged: its receipt and its
-    status state the reading recorded when the parent was submitted."""
+    status state the reading recorded when the parent was submitted, after the
+    file itself no longer needs it."""
     from tests.test_resume_surface import _fail_second_case, _state
 
     _fail_second_case(monkeypatch)
     path = deck_file(work_dir)
     note = statement(path.read_bytes(), "deck")
-    whole = {"code": "read_as_windows_1252", "kind": "provenance", "detail": note}
     state = _state(work_dir)
-    parent = await dispatched(
-        state,
-        "run_experiments",
-        circuits=[{"path": str(path), "id": "amp"}],
-        variations=[{"kind": "assign", "assign": {"R1": ["1k", "2k"]}}],
-        execution={"recoverable": True, "wait_s": LIVENESS_S},
-        lint="off",
-        request_id="eight-bit-recoverable",
-    )
-    assert parent["status"] == "completed_with_failures", parent
+    circuits = [{"path": str(path), "id": "amp"}]
+    parent = await dispatched(state, "run_experiments", circuits=circuits, **_RESUME_PARENT)
     path.write_bytes(b"* now ASCII\nR1 out 0 1k\nV1 out 0 1\n.op\n.end\n")
-
-    child = await dispatched(
-        state,
-        "jobs",
-        action="resume",
-        job_id=parent["job_id"],
-        resume_request_id="eight-bit-retry",
-        retry_failed=True,
-        wait_s=LIVENESS_S,
-    )
+    child = await dispatched(state, "jobs", **_resume_child(parent))
     status = await dispatched(state, "jobs", action="status", job_id=child["job_id"])
+    _check_resumed_reading(note, parent, child, status)
 
-    assert child["job_id"] != parent["job_id"] and child["status"] == "completed", child
-    assert stated_reading(child) == [whole]
-    assert stated_reading(status) == [whole]
+
+@needs_controlled_startup
+@_NGSPICE
+def test_a_resumed_job_of_an_8_bit_deck_states_the_reading_of_its_parent_in_python(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same through ``ltspice_mcp.api.Api``, whose own loop runs the job."""
+    from tests.test_resume_surface import _fail_second_case, _state
+
+    _fail_second_case(monkeypatch)
+    path = deck_file(work_dir)
+    note = statement(path.read_bytes(), "deck")
+    patch_stub_bootstrap(monkeypatch, _state(work_dir))
+    circuits = [{"path": str(path), "id": "amp"}]
+    with Api(working_dir=work_dir) as api:
+        parent = api.run_experiments(circuits=circuits, **_RESUME_PARENT)
+        path.write_bytes(b"* now ASCII\nR1 out 0 1k\nV1 out 0 1\n.op\n.end\n")
+        child = api.jobs(**_resume_child(parent))
+        status = api.jobs(action="status", job_id=child["job_id"])
+    _check_resumed_reading(note, parent, child, status)
