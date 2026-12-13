@@ -130,7 +130,6 @@ async def run_ops(
     ops: list[dict[str, Any]],
     *,
     stop_on_error: bool = True,
-    save: bool = True,
 ) -> tuple[list[dict[str, Any]], str | None, Any]:
     """Apply ``ops`` through ``edit_schematic``; return (entries, abort, editor).
 
@@ -138,30 +137,39 @@ async def run_ops(
     records, which carry the per-op geometry the response envelope pages away,
     and the editor is the one the call mutated: both are taken as the tool's
     own ``run_op_batch`` hands them back, the call otherwise untouched. A batch
-    that goes on past a refused op (``stop_on_error=False``) or is not saved is
-    the tool's dry run, which writes nothing.
+    that goes on past a refused op (``stop_on_error=False``) is the tool's dry
+    run, which writes nothing: read what it did off the returned editor.
     """
     from ltspice_mcp.tools import schematic_edit
 
-    dry_run = not stop_on_error or not save
+    dry_run = not stop_on_error
     seen: list[tuple[list[dict[str, Any]], str | None, Any]] = []
-    runner = getattr(schematic_edit, "run_op_batch")  # noqa: B009 - not exported
+    runner = schematic_edit.run_op_batch  # pyright: ignore[reportPrivateImportUsage]
 
     def observed(editor: Any, *args: Any, **kw: Any) -> tuple[list[dict[str, Any]], str | None]:
         entries, abort = runner(editor, *args, **kw)
         seen.append((entries, abort, editor))
         return entries, abort
 
-    setattr(schematic_edit, "run_op_batch", observed)  # noqa: B010 - not exported
+    schematic_edit.run_op_batch = observed  # pyright: ignore[reportPrivateImportUsage]
     try:
         data = await apply_ops(state, path, ops, **({"dry_run": True} if dry_run else {}))
     finally:
-        setattr(schematic_edit, "run_op_batch", runner)  # noqa: B010 - not exported
+        schematic_edit.run_op_batch = runner  # pyright: ignore[reportPrivateImportUsage]
     assert len(seen) == 1, f"edit_schematic ran no op batch: {data}"
     entries, abort, editor = seen[0]
     if abort is None and not dry_run:
         assert data["commit_state"] == "committed", data
     return entries, abort, editor
+
+
+def editor_text(editor: Any) -> str:
+    """The sheet ``editor`` holds, as the tool would write it."""
+    from ltspice_mcp.tools.schematic_edit import (
+        _render_editor_text,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    return _render_editor_text(editor)
 
 
 def sheet_findings(editor: Any) -> list[Finding]:
@@ -172,12 +180,9 @@ def sheet_findings(editor: Any) -> list[Finding]:
     """
     from ltspice_mcp.lib.circuit_checks import sheet_findings_of
     from ltspice_mcp.lib.schematic_ops import symbols_of
-    from ltspice_mcp.tools.schematic_edit import (
-        _render_editor_text,  # pyright: ignore[reportPrivateUsage]
-    )
 
     return sheet_findings_of(
-        _render_editor_text(editor), Path(editor.asc_file_path), symbols_of(editor)
+        editor_text(editor), Path(editor.asc_file_path), symbols_of(editor)
     ).findings
 
 
@@ -222,8 +227,6 @@ async def apply_one(
     state: SessionState,
     path: Path,
     op: dict[str, Any],
-    *,
-    save: bool = True,
 ) -> dict[str, Any]:
     """Apply a single op and return its facts, re-raising a per-op refusal.
 
@@ -234,7 +237,7 @@ async def apply_one(
     """
     from ltspice_mcp.errors import NetlistError
 
-    entries, _, _ = await run_ops(state, path, [op], stop_on_error=True, save=save)
+    entries, _, _ = await run_ops(state, path, [op])
     entry = entries[0]
     if not entry["ok"]:
         raise NetlistError(str(entry["error"]))

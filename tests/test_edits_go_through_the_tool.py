@@ -57,17 +57,51 @@ def _uses() -> set[str]:
                     if alias.name in _APPLIERS and alias.asname
                 }
         for scope, nodes in scopes(tree):
-            for node in nodes:
-                named = (
-                    node.id
-                    if isinstance(node, ast.Name)
-                    else node.attr
-                    if isinstance(node, ast.Attribute)
-                    else None
-                )
-                if named in names:
-                    found.add(f"{path.relative_to(TESTS).as_posix()}:{scope}")
+            if any(_named(node) & names for node in nodes):
+                found.add(f"{path.relative_to(TESTS).as_posix()}:{scope}")
     return found
+
+
+#: Calls that reach an attribute by a name given as text.
+_BY_TEXT = frozenset({"getattr", "setattr", "delattr", "hasattr"})
+
+
+def _named(node: ast.AST) -> set[str]:
+    """The names ``node`` reaches: a name or attribute, or the text naming an
+    attribute in ``getattr``/``setattr`` (``monkeypatch.setattr`` included,
+    with a dotted target)."""
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, ast.Attribute):
+        return {node.attr}
+    if isinstance(node, ast.Call):
+        func = node.func
+        called = (
+            func.id
+            if isinstance(func, ast.Name)
+            else func.attr
+            if isinstance(func, ast.Attribute)
+            else ""
+        )
+        if called in _BY_TEXT:
+            return {
+                arg.value.rsplit(".", 1)[-1]
+                for arg in node.args
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+            }
+    return set()
+
+
+def test_the_scan_sees_an_applier_reached_by_text():
+    for source in (
+        'getattr(module, "run_op_batch")',
+        'monkeypatch.setattr(module, "apply_op_inplace", fake)',
+        'monkeypatch.setattr("ltspice_mcp.lib.schematic_ops.apply_op_inplace", fake)',
+        "module.run_op_batch",
+        "run_op_batch",
+    ):
+        nodes = ast.walk(ast.parse(source))
+        assert any(_named(node) & _APPLIERS for node in nodes), source
 
 
 def test_an_op_is_applied_past_the_tool_only_where_the_list_says_why():

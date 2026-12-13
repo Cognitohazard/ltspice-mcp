@@ -18,7 +18,7 @@ import pytest
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.schematic_ops import blank_sheet, sheet_nets
 from ltspice_mcp.state import SessionState
-from tests._asc_ops import apply_one, run_ops
+from tests._asc_ops import apply_one, editor_text, run_ops
 from tests._schematic_fixtures import open_editor
 
 
@@ -116,6 +116,9 @@ async def test_pins_of_other_names_are_paired_by_the_caller(
     assert "label 'in'" in message
     assert sheet.read_bytes() == original
     # Put back in the editor as it was, so a later op of the batch sees the resistor.
+    entries, editor = await _refused_in_a_dry_run(asc_state, sheet, [unpaired])
+    assert [entry["ok"] for entry in entries] == [False]
+    assert editor_text(editor).splitlines() == original.decode().splitlines()
     entries, editor = await _refused_in_a_dry_run(
         asc_state,
         sheet,
@@ -123,7 +126,6 @@ async def test_pins_of_other_names_are_paired_by_the_caller(
     )
     assert [entry["ok"] for entry in entries] == [False, True]
     assert editor.components["R1"].symbol == "res"
-    assert "_WINDOW 3" in editor.components["R1"].attributes
 
     await _replace(asc_state, sheet, "R1", "diode", pins={"1": "A", "2": "K"})
     assert _joined(sheet, "R1") == {"A": {"in"}, "K": {"0"}}

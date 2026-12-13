@@ -31,6 +31,7 @@ from tests._asc_ops import (
     blank_sheet_file,
     build_sheet,
     components_of,
+    editor_text,
     inspect_one,
     inspect_refusal,
     load_editor,
@@ -4068,7 +4069,8 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         # With stop_on_error off the batch keeps going past a refused op, so
-        # the move must refuse before it changes anything.
+        # the move must refuse before it changes anything. Such a batch is a
+        # dry run, so the sheet it leaves is read off the editor it mutated.
         asc = _write_sheet(work_dir / "mv_goes_on.asc", *_PAIR, "FLAG 480 196 b")
         data = await batch_view(
             asc_state,
@@ -4080,7 +4082,12 @@ class TestMoveOp:
             stop_on_error=False,
         )
         assert [entry["ok"] for entry in data["results"]] == [False, True]
-        assert "FLAG 480 196 b" in _records(asc)
+        left = editor_text(data["editor"]).splitlines()
+        assert "FLAG 480 196 b" in left
+        assert "FLAG 600 100 c" in left
+        assert sorted(line for line in left if line.startswith(("SYMBOL ", "WIRE "))) == sorted(
+            line for line in _records(asc) if line.startswith(("SYMBOL ", "WIRE "))
+        )
 
     @pytest.mark.parametrize(
         ("op", "refusal"),

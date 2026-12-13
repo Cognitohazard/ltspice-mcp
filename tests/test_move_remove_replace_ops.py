@@ -246,6 +246,30 @@ class TestReplaceComponent:
             )
         assert sheet.read_bytes() == before
 
+    async def test_a_moved_pin_with_no_wire_back_to_its_net_is_refused(
+        self, asc_state: SessionState, work_dir: Path
+    ):
+        """cap's pin 1 lands at (0,-32), on the line of res's pin at (0,-48);
+        the one route back, straight, runs through label x at (0,-40), which
+        would join x to net in."""
+        sheet = _write(
+            work_dir / "no_bridge.asc",
+            "WIRE 0 -96 0 -48",
+            "WIRE 0 48 0 96",
+            "FLAG 0 -96 in",
+            "FLAG 0 96 0",
+            "FLAG 0 -40 x",
+            "SYMBOL res 0 0 R0",
+            "SYMATTR InstName R1",
+        )
+        await _refused(
+            asc_state,
+            sheet,
+            {"op": "replace_component", "reference": "R1", "symbol": "cap"},
+            r"Refused to replace R1: its pin 1 moves to \(0,-32\), and no wire back to "
+            r"\(0,-48\), where its wiring ends, can be drawn: .*merge named nets \['in', 'x'\]",
+        )
+
     async def test_a_pin_landing_on_a_crossing_of_two_named_nets_is_refused(
         self, asc_state: SessionState, work_dir: Path
     ):
@@ -471,7 +495,7 @@ class TestRemoveWire:
             ({"x1": 0, "y1": -96, "x2": 0}, "remove_wire needs either all of x1,y1,x2,y2"),
             ({"x1": 160, "y1": 0, "x2": 160, "y2": 96}, r"\(160,0\)"),
             ({"x": 320, "y": 320}, r"\(320,320\)"),
-            ({"pin": "R9.1"}, "R9"),
+            ({"pin": "R9.1"}, r"Component 'R9' not found\. Available: R1"),
             (
                 {"x1": 0, "y1": 96, "x2": 0, "y2": 144},
                 "Refusing to remove the 2 copies of \\(0,96\\)->\\(0,144\\): they are one "
@@ -633,7 +657,7 @@ class TestMove:
             asc_state,
             sheet,
             {"op": "move", "dx": 160, "dy": 0, "references": ["R1"], "drag": True},
-            "R2",
+            r"would cut R2\.1 off from R1\.2\. R2 stays\. Name it in references to move it too",
         )
 
 
@@ -714,7 +738,10 @@ class TestMoveComponent:
     ):
         sheet = _write(work_dir / "mirrored.asc", *_MIRRORED)
         await _refused(
-            asc_state, sheet, {"op": "move_component", "reference": "R9", "x": 0, "y": 0}, "R9"
+            asc_state,
+            sheet,
+            {"op": "move_component", "reference": "R9", "x": 0, "y": 0},
+            r"Component 'R9' not found\. Available: R1",
         )
 
     async def test_a_pin_landing_on_a_crossing_of_two_named_nets_is_refused(
@@ -840,6 +867,9 @@ def _batch_ops() -> list[dict[str, Any]]:
 async def test_a_batch_of_forty_ops_applies_each_as_one_call_at_a_time_does(
     asc_state: SessionState, work_dir: Path
 ):
+    """A batch is the sequence of its ops (mcp_surface.md, ``edit_schematic``):
+    forty ops of every kind applied in one call leave the sheet that the same
+    ops applied one call each leave."""
     ops = _batch_ops()
     assert len(ops) == 40
     counted = Counter(op["op"] for op in ops)
@@ -862,7 +892,12 @@ async def test_a_batch_of_forty_ops_applies_each_as_one_call_at_a_time_does(
         await apply_one(asc_state, single, op)
 
     assert _sheet_records(batch) == _sheet_records(single)
-    assert _sheet_records(batch) != _with(_batch_sheet())
+    text = batch.read_text(encoding="utf-8").splitlines()
+    assert not any(".param p1=1" in line or ".param p2=1" in line for line in text)
+    assert "FLAG 160 -96 n1" not in text and "FLAG 320 -96 n2" not in text
+    assert "SYMBOL res 1120 320 R0" in text and "SYMBOL res 640 700 R90" in text
+    assert "SYMBOL ind 800 0 R0" in text and "SYMBOL cap 960 0 R0" in text
+    assert "WIRE 0 432 64 432" not in text and "WIRE 0 592 64 592" in text
 
 
 async def test_a_dry_run_of_a_refused_op_leaves_the_editor_as_it_was(
