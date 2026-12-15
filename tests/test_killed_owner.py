@@ -74,15 +74,22 @@ def _environment(work_dir: Path) -> dict[str, str]:
 
 
 def _kill_tree(process: subprocess.Popen[str]) -> None:
-    """Kill ``process`` and every process it started, as a crash ends them."""
+    """Kill ``process`` and every process it started, as a crash ends them,
+    and wait until each has exited: on Windows a kill returns before the
+    process is gone, and a venv's ``python.exe`` runs the interpreter that
+    owns the job as a child of its own."""
     parent = psutil.Process(process.pid)
-    for member in [*parent.children(recursive=True), parent]:
+    members = [*parent.children(recursive=True), parent]
+    for member in members:
         with contextlib.suppress(psutil.NoSuchProcess):
             member.kill()
+    _, alive = psutil.wait_procs(members, timeout=LIVENESS_S)
+    assert not alive, alive
     process.wait(LIVENESS_S)
 
 
 def _summary(status: dict) -> dict:
+    assert "failures" in status, status
     (failure,) = status["failures"]
     return {
         "status": status["status"],
