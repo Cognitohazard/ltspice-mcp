@@ -614,6 +614,7 @@ def _call_result(
                 "window_refused",
                 "raw_holds_no_point",
                 "raw_holds_no_signal",
+                "dialect_not_named",
                 "ownership_failed",
             }:
                 raise ValueError("Invalid parser error code")

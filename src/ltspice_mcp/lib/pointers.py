@@ -36,7 +36,14 @@ from enum import Enum
 from typing import Any, Final, Literal
 
 from ltspice_mcp.lib import lint_rules, sheet_findings
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, cancel_call, mcp_call
+from ltspice_mcp.lib.continuation import (
+    PAGE_CALL,
+    Unfilled,
+    call_again_with,
+    cancel_call,
+    inspect_call,
+    mcp_call,
+)
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
 
 #: The scope a session pointer is remembered under, in place of a job id.
@@ -140,6 +147,83 @@ def _remedy_pointer(rule_id: str, remedy: str) -> Pointer:
     )
 
 
+def _dialect_call(path: str | Unfilled) -> str:
+    """The read of a result file by path with the simulator that wrote it named."""
+    return inspect_call("results", path=path, dialect=Unfilled("the simulator that wrote it"))
+
+
+#: The path of a result file, where a reply has none to name.
+_THE_PATH: Final = Unfilled("the path")
+
+
+def _dialect_not_named(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
+    return (
+        "The file's header does not name the simulator that wrote it: name it with "
+        f"`dialect`, as in {_dialect_call(path)}; an analyze_results source and "
+        "plot_waveform take `dialect` the same way."
+    )
+
+
+def _recoverable_refused(simulator: str | None) -> bool:
+    """Whether this server refuses a recoverable run of the job's simulator
+    (its recorded class name) on this platform."""
+    from ltspice_mcp.lib.experiment_inputs import startup_refusal
+
+    return simulator is not None and startup_refusal(simulator) is not None
+
+
+def _not_recoverable(simulator: str | None = None, **_facts: Any) -> str:
+    """A resume of a job not submitted as recoverable: the submission that
+    makes one, where this server runs a recoverable job of its simulator."""
+    if _recoverable_refused(simulator):
+        return (
+            "The job was not submitted as recoverable, so it has nothing to resume, and "
+            "this server cannot run a recoverable experiment with its simulator on this "
+            "platform."
+        )
+    return (
+        "The job was not submitted as recoverable, so it has nothing to resume. "
+        "To run its cases in a job that can be resumed, send its request again "
+        f"with a new request_id and `recoverable` set: {_RECOVERABLE_CALL}."
+    )
+
+
+#: What each flag of a resume retries, by flag.
+_RETRIED_BY: Final = {"retry_failed": "failed", "retry_cancelled": "cancelled"}
+
+
+def _resume_call(
+    job_id: str, flags: Iterable[str], control_token: bool
+) -> str:
+    """The resume of ``job_id`` again with ``flags`` set, under a new request id."""
+    arguments: dict[str, Any] = {
+        "action": "resume",
+        "job_id": job_id,
+        "resume_request_id": Unfilled("a new resume_request_id"),
+    }
+    if control_token:
+        arguments["control_token"] = Unfilled("the job's control_token")
+    return mcp_call("jobs", {**arguments, **dict.fromkeys(flags, True)})
+
+
+def _resume_retry(
+    job_id: str, flags: tuple[str, ...] = ("retry_failed",), control_token: bool = False, **_: Any
+) -> str:
+    cases = " and ".join(_RETRIED_BY[flag] for flag in flags)
+    return (
+        f"No case was run again: a resume runs {cases} cases only when asked "
+        f"({' and '.join(flags)}); {_resume_call(job_id, flags, control_token)} runs them."
+    )
+
+
+#: The submission again, recoverable: a new request id, since the flag is
+#: part of what a request id names.
+_RECOVERABLE_CALL: Final = call_again_with(
+    "run_experiments",
+    {"request_id": Unfilled("a new request_id"), "execution": {"recoverable": True}},
+)
+
+
 #: The route to the measurements recipe once this session was sent it in full.
 _SHORT_MEASUREMENTS_ROUTE: Final = (
     "The measurements recipe over this job reads every .meas value (said before)."
@@ -240,6 +324,42 @@ POINTERS: Final[Mapping[str, Pointer]] = {
                 "in Python. Its index names the section for this task."
             ),
             calls=lambda **_: (_GUIDE_CALL,),
+        ),
+        # A result file whose header names no simulator, read by path or by
+        # job: every route that reads it takes ``dialect``.
+        Pointer(
+            "dialect_not_named",
+            "reply",
+            _dialect_not_named,
+            calls=lambda path=_THE_PATH, **_: (_dialect_call(path),),
+        ),
+        # A resume that ran nothing because cases were left out by default
+        # (``experiment_resume.retries_left_out``).
+        Pointer(
+            "resume_retry",
+            "reply",
+            _resume_retry,
+            calls=lambda job_id, flags=("retry_failed",), control_token=False, **_: (
+                _resume_call(job_id, flags, control_token),
+            ),
+        ),
+        # A resume that ran nothing, and no flag would run anything.
+        Pointer(
+            "resume_nothing_to_run",
+            "reply",
+            lambda **_: (
+                "No case was run again, and none would be with retry_failed or "
+                "retry_cancelled: every case named produced results or cannot be run again."
+            ),
+        ),
+        # The refusal of a resume of a job that was not submitted as recoverable.
+        Pointer(
+            "not_recoverable",
+            "reply",
+            _not_recoverable,
+            calls=lambda simulator=None, **_: (
+                () if _recoverable_refused(simulator) else (_RECOVERABLE_CALL,)
+            ),
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(
@@ -469,6 +589,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "deadline": _own("ask for the work in a call of its own, or raise the bound"),
     "deck_sets_simulator_seed": _own("remove the deck's seed option, or drop simulator_draws"),
     "detached_owner": _ends("Says the job runs in a detached process, which the evidence names."),
+    "dialect_not_named": _pointer("dialect_not_named"),
     "device_op_log_precision": _ends(_PROVENANCE),
     "device_op_points_absent": _own("save the device values the recipe reads"),
     "device_table_request_unknown": _own("run an analysis whose log prints the device table"),
@@ -571,9 +692,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "non_minimum_phase": _ends(_DESCRIPTION),
     "not_found": _own("name one of the listed items"),
     "not_ltspice": _ends("Only an LTspice run's results are placed beside its sheet."),
-    "not_recoverable": _ends(
-        "The job was not submitted as recoverable, so it has nothing to resume."
-    ),
+    "not_recoverable": _pointer("not_recoverable"),
     "op_failed": _own("correct the op the message names"),
     "open_failed": _own("open the file the message names yourself"),
     "open_window_differs": _own("choose the window's copy or the file's with open_window"),
@@ -892,3 +1011,14 @@ def way_on(code: str) -> tuple[Way, str] | None:
     if found is None and (rule := lint_rule_of(code)) is not None:
         found = WAY_ON.get(rule)
     return found
+
+
+def refusal_pointer(code: str, **facts: Any) -> str | None:
+    """The way on of a refusal whose code goes on by a pointer of the table
+    (:data:`WAY_ON`), rendered from no fact of the reply; None for any other
+    code. ``errors.recovery_hint`` gives it as the refusal's hint, so every
+    surface that reports the refusal says it."""
+    found = WAY_ON.get(code)
+    if found is None or found[0] is not Way.POINTER:
+        return None
+    return say(found[1], **facts)

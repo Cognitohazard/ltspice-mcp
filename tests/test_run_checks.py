@@ -172,7 +172,7 @@ def _open_pin_and_wire_end(sheet: Path) -> list[dict[str, Any]]:
                 "detail": "Floating pin: Resr.1 at (672,176)",
                 "refs": ["Resr"],
                 "coords": [[672, 176]],
-                "pin": "1",
+                "pin": "Resr.1",
             },
             "at": {"file": str(sheet), "x": 672, "y": 176},
             "subject": "Resr",

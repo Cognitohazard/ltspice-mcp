@@ -189,7 +189,7 @@ def judge(view: SheetView, nets: NamedNets, route: Route) -> Judgement:
                 "will create unintended connection",
                 refs=(pin.reference,),
                 points=((px, py),),
-                facts={"pin": name},
+                facts={"pin": pin.qualified_name},
             )
         )
 

@@ -501,18 +501,22 @@ async def test_a_folded_finding_names_its_pins_with_their_parts_and_keeps_what_i
         )
 
 
-async def test_an_a_device_finding_with_every_symbol_usable_names_its_pins_without_the_part(
+async def test_an_a_device_finding_with_every_symbol_usable_names_its_pins_as_beside_an_unusable_one(
     config: ServerConfig, work_dir: Path
 ):
-    """Guards the unfolded shape: one finding per A-device, naming the part,
-    with its bare pin names, as before."""
+    """One finding per A-device, naming the part, spells its pins as REF.PIN,
+    as the finding gathered beside a part with no usable symbol does; and the
+    one pin of a floating_pin finding is spelled the same way."""
     state = _state(config)
     sheet = _sheet(work_dir, "open_pins", *_OPEN_PINS)
     for reply in await _verify(state, sheet, ["layout"]):
-        (devices,) = [f for f in reply["findings"] if f["rule_id"] == "a_device_open_pins"]
+        found = [f for f in reply["findings"] if f["rule_id"] == "a_device_open_pins"]
+        (devices,) = found
         assert devices["subject"] == "A1"
-        assert devices["evidence"]["pins"] == ["1", "2", "3"]
+        assert devices["evidence"]["pins"] == ["A1.1", "A1.2", "A1.3"]
         assert devices["evidence"]["node"] == "0"
+        floating = [f["evidence"]["pin"] for f in reply["findings"] if f["rule_id"] == "floating_pin"]
+        assert floating == ["P1.1", "P1.2"]
 
 
 # ---------------------------------------------------------------------------
@@ -920,8 +924,8 @@ def test_on_every_suite_sheet_a_folded_rule_keeps_every_place_it_finds(
 def test_the_open_pins_of_a_folded_finding_are_read_as_those_of_its_unfolded_findings(
     config: ServerConfig, work_dir: Path
 ):
-    """``open_pins`` reads the pins a folded finding names (REF.PIN) as the
-    pairs the unfolded findings give, a dot in a reference included."""
+    """``open_pins`` reads the pins a folded finding names (REF.PIN) as those
+    the unfolded findings give, a dot in a reference included."""
     sheet = _sheet(
         work_dir,
         "open_pins",
@@ -943,12 +947,12 @@ def test_the_open_pins_of_a_folded_finding_are_read_as_those_of_its_unfolded_fin
         open_pins(read.findings)
         == open_pins(unfolded)
         == {
-            ("A1", "1"),
-            ("A1", "2"),
-            ("A1", "3"),
-            ("P1", "1"),
-            ("P1", "2"),
-            ("R.a", "1"),
-            ("R.a", "2"),
+            "A1.1",
+            "A1.2",
+            "A1.3",
+            "P1.1",
+            "P1.2",
+            "R.a.1",
+            "R.a.2",
         }
     )

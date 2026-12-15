@@ -2403,8 +2403,10 @@ a part whose symbol is not found, a wire LTspice leaves out of the netlist,
 floating pins, the open pins of an A-device (`a_device_open_pins`, an
 observation that LTspice writes them as node 0), loose wire ends, dangling labels, duplicate wires, overlapping
 parts, a wire through a part, a label or text inside a part, stacked
-directives, and a net joined only by labels. The edit computes them on the
-text it is about to write. The findings and the label-only-pin list describe
+directives, and a net joined only by labels. A finding names a pin of a part
+as `part.pin` (`R1.2`; the reference alone for a pin with no name), under
+`pin` for one pin and `pins` for several. The
+edit computes them on the text it is about to write. The findings and the label-only-pin list describe
 the whole sheet, and on an existing sheet most of them predate the call. The
 transaction therefore computes both before and after the ops, each on the
 sheet as the server writes it out (so the server's own formatting of the file
@@ -2774,8 +2776,7 @@ that reports a point meeting nothing (`dangling_wire_end`, `dangling_label`,
 `floating_pin`, `a_device_open_pins`, `unjoined_crossing`) gives one finding
 instead of one per place: it keeps every place in `evidence.coords`, counts
 them (`evidence.count`), names the parts whose pins are not known
-(`evidence.unknown_pins`) and, for pins, names each as `part.pin`
-(`evidence.pins`). A sheet whose symbols are all usable gets one finding per
+(`evidence.unknown_pins`) and, for pins, lists each under `evidence.pins`. A sheet whose symbols are all usable gets one finding per
 place, as before. `edit_schematic` refuses a sheet with such a part (error
 `symbol_unresolved`), so its findings never hold one.
 

@@ -1493,17 +1493,17 @@ def _sample_observations(cases: Sequence[ExperimentCase]) -> list[dict[str, Any]
         # Each circuit is one of three kinds, and the detail says which.
         every = [c for c in alike if whole[c]]
         everywhere = [
-            c for c, rows in alike.items() if len(rows) == compared_points[c] and not whole[c]
+            c for c, found in alike.items() if len(found) == compared_points[c] and not whole[c]
         ]
-        partly = [c for c, rows in alike.items() if len(rows) < compared_points[c]]
+        partly = [c for c, found in alike.items() if len(found) < compared_points[c]]
         groups: list[dict[str, Any]] = []
         named = 0
         listed = 0
-        for circuit, rows in alike.items():
-            if circuit not in partly and len(rows) > 1:
-                groups.append({"circuit": circuit, "points": len(rows)})
+        for circuit, found in alike.items():
+            if circuit not in partly and len(found) > 1:
+                groups.append({"circuit": circuit, "points": len(found)})
                 continue
-            for row in rows:
+            for row in found:
                 named += 1
                 if listed < _SAMPLE_POINT_CAP:
                     groups.append(row)

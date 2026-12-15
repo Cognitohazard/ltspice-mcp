@@ -39,6 +39,7 @@ from tests.conftest import (
     LIVENESS_S,
     await_until,
     identify,
+    needs_controlled_startup,
     persist_experiment_record,
     process_running,
     start_when,
@@ -1636,6 +1637,7 @@ _SLOW_DECK = "* slow\nV1 in 0 SIN(0 1 1k)\nR1 in out 1k\nC1 out 0 1u\n.tran 1m 2
 
 
 @_LIVE
+@needs_controlled_startup
 @ASYNC
 async def test_a_resume_whose_dwell_the_limit_ends_returns_its_receipt_saying_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

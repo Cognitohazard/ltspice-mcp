@@ -131,7 +131,7 @@ class TestARouteThatIsRefused:
         assert (refusal.refs, refusal.points, refusal.facts) == (
             ("R2",),
             ((200, 0),),
-            {"pin": "1"},
+            {"pin": "R2.1"},
         )
 
     def test_along_a_wire_and_that_wire_is_complained_of_once(self) -> None:

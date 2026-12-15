@@ -1379,7 +1379,7 @@ async def test_a_row_carries_every_part_and_point_of_its_finding(asc_state):
         "ref": "R3",
         "x": 500,
         "y": 252,
-        "pin": "1",
+        "pin": "R3.1",
         "message": "Floating pin: R3.1 at (500,252)",
     }
 
