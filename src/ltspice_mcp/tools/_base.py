@@ -1228,10 +1228,7 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
                 "type": "array",
                 "items": {"type": "string"},
                 CUT: NEVER,
-                "description": (
-                    "The pins the finding names: bare pin names of its one part, or, "
-                    "beside unknown_pins, qualified as part.pin."
-                ),
+                "description": "The pins the finding names, each as part.pin.",
             },
             "labels": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
             "problem": {

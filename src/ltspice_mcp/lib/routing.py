@@ -171,14 +171,14 @@ def judge(view: SheetView, nets: NamedNets, route: Route) -> Judgement:
     # route and must be refused, or a waypoint landing on it shorts the part
     # unremarked.
     for pin in nets.pins:
-        (px, py), name = pin.point, pin.name
+        px, py = pin.point
         if pin.point in ends:
             continue
         # A pin at the shared corner of two consecutive segments is on
         # both, so the route is tested once per pin.
         if not wires_through(pin.point, segments):
             continue
-        pin_label = f"{pin.reference}.{name}"
+        pin_label = pin.qualified_name
         if nets.of_pin(pin) in end_nets:
             said.junctions.append({"x": px, "y": py, "via": "pin", "pin": pin_label})
             continue
@@ -189,7 +189,7 @@ def judge(view: SheetView, nets: NamedNets, route: Route) -> Judgement:
                 "will create unintended connection",
                 refs=(pin.reference,),
                 points=((px, py),),
-                facts={"pin": name},
+                facts={"pin": pin_label},
             )
         )
 

@@ -486,13 +486,12 @@ async def _verified(staged: Staged, readings: SheetReadings) -> None:
     for found in data.get("findings", ()):
         evidence = found["evidence"]
         if found["rule_id"] == "floating_pin":
-            # One pin's finding names it by its part and name; several pins'
-            # finding, merged, lists each as REF.pin.
-            pins = evidence.get("pins") or [pin_name(evidence["refs"][0], evidence["pin"])]
+            # One pin's finding names it under ``pin``, a merged one several
+            # under ``pins``; each as REF.PIN.
+            pins = evidence.get("pins") or [evidence["pin"]]
             readings.open.update(dict.fromkeys(pins, "floating"))
         elif found["rule_id"] == "a_device_open_pins":
-            for pin in evidence["pins"]:
-                readings.open[pin_name(evidence["refs"][0], pin)] = evidence["node"]
+            readings.open.update(dict.fromkeys(evidence["pins"], evidence["node"]))
 
 
 async def read_every_route(staged: Staged, *, legend: bool) -> SheetReadings:

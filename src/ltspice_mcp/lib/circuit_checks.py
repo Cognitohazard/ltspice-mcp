@@ -31,6 +31,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
+from ltspice_mcp.lib.nets import qualified_pin
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
 from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared, open_pins
 from ltspice_mcp.lib.sheet_findings import (
@@ -509,7 +510,7 @@ class SheetPlaces:
             evidence.update(extra)
         at: dict[str, Any] = {"file": str(self.sheet)}
         if on:
-            evidence["pins"] = [f"{pin.reference}.{pin.pin}" for pin in on]
+            evidence["pins"] = [qualified_pin(pin.reference, pin.pin) for pin in on]
             first = next((pin for pin in on if pin.line == line), on[0])
             place = self.places.get((first.reference, first.pin))
             if place is not None:

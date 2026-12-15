@@ -74,6 +74,11 @@ def _sheet(directory: Path, body: str, name: str = "open.asc") -> Path:
     return sheet
 
 
+def _pins(reference: str, names: str) -> tuple[str, ...]:
+    """The pins of ``reference`` named by the characters of ``names``, as ``REF.PIN``."""
+    return tuple(f"{reference}.{name}" for name in names)
+
+
 def _open_pins(found: list[Any]) -> dict[str, tuple[str, ...]]:
     return {one.refs[0]: one.facts["pins"] for one in found if one.rule == "a_device_open_pins"}
 
@@ -216,10 +221,10 @@ def test_a_prefix_no_recording_establishes_leaves_the_pins_uncompared(tmp_path: 
 @pytest.mark.parametrize(
     ("extra", "open_pins", "node_0"),
     [
-        ("", ("3", "4", "6", "8"), "34568"),
+        ("", ("A1.3", "A1.4", "A1.6", "A1.8"), "34568"),
         ("FLAG 64 96 p3\nFLAG 64 112 p4\nFLAG 128 64 p6\nFLAG 128 96 p8\n", None, "5"),
-        ("FLAG 64 96 c\n", ("4", "6", "8"), "4568"),
-        ("FLAG 64 96 0\n", ("4", "6", "8"), "34568"),
+        ("FLAG 64 96 c\n", ("A1.4", "A1.6", "A1.8"), "4568"),
+        ("FLAG 64 96 0\n", ("A1.4", "A1.6", "A1.8"), "34568"),
     ],
     ids=["open", "all-wired", "labelled", "labelled-ground"],
 )
@@ -243,7 +248,7 @@ def test_a_loose_wire_gives_the_pin_a_node_of_its_own(tmp_path: Path):
     assert nets.open_node(next(pin for pin in nets.pins if pin.name == "3")) is None
     for found in _both_tools(sheet):
         assert [one.points for one in found if one.rule == "dangling_wire_end"] == [((0, 96),)]
-        assert _open_pins(found) == {"A1": ("2", "4", "5", "6", "8")}
+        assert _open_pins(found) == {"A1": ("A1.2", "A1.4", "A1.5", "A1.6", "A1.8")}
     assert _groups(sheet) == {
         frozenset({"a1.1"}),
         frozenset({"a1.3"}),
@@ -261,7 +266,7 @@ def test_two_a_devices_open_pins_are_one_node_but_not_one_wiring_net(tmp_path: P
     )
     sheet = _sheet(tmp_path, body)
     for found in _both_tools(sheet):
-        assert _open_pins(found) == {"A1": tuple("34568"), "A2": tuple("34568")}
+        assert _open_pins(found) == {"A1": _pins("A1", "34568"), "A2": _pins("A2", "34568")}
     nets = sheet_nets(_editor(sheet)).nets
     third = [pin for pin in nets.pins if pin.name == "3"]
     assert nets.of_pin(third[0]) != nets.of_pin(third[1])
@@ -277,7 +282,7 @@ def test_the_open_pins_of_an_a_device_inside_a_block_are_the_subcircuits(
 ):
     top = rec.stage_sheet(build, "export/adevice_block_top", tmp_path)
     block = top.parent / "adevice_block.asc"
-    assert _open_pins(sheet_findings(_editor(block))) == {"A1": tuple("234568")}
+    assert _open_pins(sheet_findings(_editor(block))) == {"A1": _pins("A1", "234568")}
     nets = sheet_nets(_editor(block)).nets
     assert {pin.name: nets.open_node(pin) for pin in nets.pins if nets.open_node(pin)} == (
         dict.fromkeys("234568", OpenNode(fixed="0"))
@@ -300,7 +305,7 @@ def test_stacked_pins_and_a_dropped_wire_leave_every_pin_open(tmp_path: Path):
     )
     sheet = _sheet(tmp_path, body)
     for found in _both_tools(sheet):
-        assert _open_pins(found) == {"A1": tuple("12345678"), "A2": tuple("12345678")}
+        assert _open_pins(found) == {"A1": _pins("A1", "12345678"), "A2": _pins("A2", "12345678")}
         assert [one.refs for one in found if one.rule == "dropped_wire"] == [("A2",)]
     assert _groups(sheet) == {frozenset(f"a{part}.{pin}" for part in (1, 2) for pin in "12345678")}
 
@@ -328,7 +333,7 @@ async def test_wiring_an_open_pin_to_another_net_neither_shorts_nor_grounds_it(
     assert not any("short" in w or "ground" in w for w in data.get("warnings", [])
                    if not w.startswith("A1 has")), data["warnings"]
     found = sheet_findings(load_editor(state_no_sim, sheet))
-    assert _open_pins(found) == {"A1": ("4", "6", "8")}
+    assert _open_pins(found) == {"A1": ("A1.4", "A1.6", "A1.8")}
     nets = sheet_nets(load_editor(state_no_sim, sheet))
     third = next(pin for pin in nets.pins if pin.reference == "A1" and pin.name == "3")
     assert nets.texts(nets.of_pin(third)) == frozenset({"in"})
@@ -376,7 +381,7 @@ async def test_labelling_an_open_pin_ground_puts_it_on_ground(
     nets = sheet_nets(load_editor(state_no_sim, sheet))
     third = next(pin for pin in nets.pins if pin.name == "3")
     assert "0" in nets.texts(nets.of_pin(third))
-    assert _open_pins(sheet_findings(load_editor(state_no_sim, sheet))) == {"A1": ("4", "6", "8")}
+    assert _open_pins(sheet_findings(load_editor(state_no_sim, sheet))) == {"A1": ("A1.4", "A1.6", "A1.8")}
 
 
 async def test_replacing_a_resistor_with_an_a_device_bridges_nothing(
@@ -436,7 +441,9 @@ async def _verify_rows(state: SessionState, sheet: Path) -> list[str]:
     assert rows[0]["evidence"]["refs"] == ["A1"]
     assert rows[0]["evidence"]["coords"] == [[64, 96], [64, 112], [128, 64], [128, 96]]
     assert data["rules_run"]["a_device_open_pins"] == 1
-    return _named_by(rows[0]["evidence"]["coords"])
+    named = _named_by(rows[0]["evidence"]["coords"])
+    assert rows[0]["evidence"]["pins"] == named
+    return named
 
 
 async def _edit_rows(state: SessionState, sheet: Path) -> list[str]:
@@ -445,6 +452,7 @@ async def _edit_rows(state: SessionState, sheet: Path) -> list[str]:
     named = [f"A1.{pin['name']}" for pin in legend if pin.get("open_node") == "0"]
     rows = [r for r in data["views"]["preexisting"]["items"] if r.get("kind") == "a_device_open_pins"]
     assert [row["message"] for row in rows] == [DETAIL], rows
+    assert [row["pins"] for row in rows] == [named], rows
     return named
 
 
@@ -482,6 +490,7 @@ async def _python_api(state: SessionState, sheet: Path) -> list[str]:
     rows = [f for f in data["findings"] if f["rule_id"] == "a_device_open_pins"]
     assert [row["evidence"]["detail"] for row in rows] == [DETAIL]
     named = _named_by(rows[0]["evidence"]["coords"])
+    assert rows[0]["evidence"]["pins"] == named
     queries = [{"kind": "net", "path": str(sheet), "at": f"A1.{name}"} for name in A8_PINS]
     queries.append({"kind": "net", "path": str(sheet), "at": "0"})
     results = (await asyncio.to_thread(lambda: api.inspect(queries=queries)))["results"]
@@ -508,6 +517,7 @@ async def _python_api(state: SessionState, sheet: Path) -> list[str]:
         if row.get("kind") == "a_device_open_pins"
     ]
     assert [row["message"] for row in found] == [DETAIL], found
+    assert [row["pins"] for row in found] == [named], found
     return named
 
 

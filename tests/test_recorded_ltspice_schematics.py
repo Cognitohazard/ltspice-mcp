@@ -9,6 +9,7 @@ connected, and how a card is spelled.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import re
 from collections.abc import Hashable, Iterator
@@ -18,7 +19,7 @@ from typing import Any
 import pytest
 from spicelib.editor.asc_editor import AscEditor
 
-from ltspice_mcp.errors import NetlistError
+from ltspice_mcp.errors import NetlistError, SymbolResolutionError
 from ltspice_mcp.lib import symbol_library
 from ltspice_mcp.lib.asc_document import parse_asc, read_window
 from ltspice_mcp.lib.connectivity import NamedNets, name_keys, named_labels, signature
@@ -927,7 +928,7 @@ def test_both_tools_call_floating_the_pins_ltspice_left_on_nothing(
     editor = _editor(sheet)
     # Both sheets' symbols name each pin by its SpiceOrder.
     from_the_editor = sorted(
-        f"{found.refs[0]}.{found.facts['pin']}".lower()
+        found.facts["pin"].lower()
         for found in sheet_findings(editor)
         if found.rule == "floating_pin"
     )
@@ -935,7 +936,7 @@ def test_both_tools_call_floating_the_pins_ltspice_left_on_nothing(
 
     scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
     from_the_checker = sorted(
-        f"{found.refs[0]}.{found.facts['pin']}".lower()
+        found.facts["pin"].lower()
         for found in findings(sheet_view(scene), ["floating_pin"])
     )
     assert from_the_checker == alone
@@ -1015,16 +1016,16 @@ def test_both_tools_call_floating_exactly_the_pins_ltspice_exports_unconnected(
         for node, pins in on_node.items()
         if len(pins) == 1 and re.fullmatch(r"NC_\d{2}|P\d{3}", node)
     )
+    by_pin = {f"{reference}.{name}": ours for (reference, name), ours in names.items()}
     editor = _editor(sheet)
     from_the_editor = sorted(
-        names[found.refs[0], found.facts["pin"]]
+        by_pin[found.facts["pin"]]
         for found in sheet_findings(editor)
         if found.rule == "floating_pin"
     )
     scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
     from_the_checker = sorted(
-        names[found.refs[0], found.facts["pin"]]
-        for found in findings(sheet_view(scene), ["floating_pin"])
+        by_pin[found.facts["pin"]] for found in findings(sheet_view(scene), ["floating_pin"])
     )
     assert from_the_editor == from_the_checker == unconnected
 
@@ -1166,8 +1167,6 @@ class TestTheServerFindsASymbolWhereEitherBuildDoes:
         sheet's and kept a folder the name gave, and its cache of each name's
         file for the whole process (docs/spicelib_bugs.md, Bug 17), decide
         nothing: a cache warmed by a sheet in another folder is passed over."""
-        from ltspice_mcp.errors import SymbolResolutionError
-
         sheet, name, libraries = _staged_search(case_id, tmp_path)
         if cache != "empty":
             elsewhere = tmp_path / "elsewhere"
@@ -2806,15 +2805,24 @@ def test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them(
 @pytest.mark.parametrize(
     ("case_id", "open_pins"),
     [
-        ("export/adevice_open_pin", {"A1": ("3", "4", "6", "8")}),
-        ("export/adevice_open_pin_three", {"A1": ("2", "3")}),
-        ("export/adevice_open_pin_loose_wire", {"A1": ("2", "4", "5", "6", "8")}),
-        ("export/adevice_two_open", {"A1": ("3", "4", "5", "6", "8"), "A2": ("3", "4", "5", "6", "8")}),
-        ("export/adevice_prefix_by_attribute", {"A1": ("A", "B"), "A2": ("a", "b", "c", "d")}),
-        ("export/adevice_prefix_lower_case", {"a1": ("a", "b", "c", "d")}),
+        ("export/adevice_open_pin", {"A1": ("A1.3", "A1.4", "A1.6", "A1.8")}),
+        ("export/adevice_open_pin_three", {"A1": ("A1.2", "A1.3")}),
+        ("export/adevice_open_pin_loose_wire", {"A1": ("A1.2", "A1.4", "A1.5", "A1.6", "A1.8")}),
+        (
+            "export/adevice_two_open",
+            {
+                "A1": ("A1.3", "A1.4", "A1.5", "A1.6", "A1.8"),
+                "A2": ("A2.3", "A2.4", "A2.5", "A2.6", "A2.8"),
+            },
+        ),
+        (
+            "export/adevice_prefix_by_attribute",
+            {"A1": ("A1.A", "A1.B"), "A2": ("A2.a", "A2.b", "A2.c", "A2.d")},
+        ),
+        ("export/adevice_prefix_lower_case", {"a1": ("a1.a", "a1.b", "a1.c", "a1.d")}),
         (
             "export/adevice_stacked_pins",
-            {"A1": tuple("12345678"), "A2": tuple("12345678")},
+            {"A1": tuple(f"A1.{n}" for n in "12345678"), "A2": tuple(f"A2.{n}" for n in "12345678")},
         ),
     ],
 )
@@ -2843,6 +2851,48 @@ def test_both_tools_name_the_a_device_pins_ltspice_writes_as_node_0(
         assert {
             one.facts["node"] for one in found if one.rule == "a_device_open_pins"
         } == {"0"}
+
+
+#: Every recorded sheet with a pin on nothing: the sheets whose export says
+#: which pins are one node, and those of the A-devices and of the element
+#: letters LTspice writes an open pin of.
+OPEN_PIN_CASES = NET_CASES + [
+    case.case_id
+    for case in rec.CASES.cases
+    if case.source.endswith(".asc")
+    and ("adevice" in case.case_id or "open_pin" in case.case_id)
+    and case.case_id not in NET_CASES
+]
+
+
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(OPEN_PIN_CASES)))
+def test_a_finding_on_every_recorded_sheet_names_each_pin_as_part_dot_pin(
+    build: str, case_id: str, tmp_path: Path
+):
+    """Every ``floating_pin`` and ``a_device_open_pins`` finding of the
+    editor and the checker names each pin as ``REF.PIN``, one per place, and
+    each is a pin of a part the finding names at one of its places; a sheet
+    with one part's finding spells it as a sheet with several parts' does."""
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    view = sheet_view(build_scene(sheet, SymbolResolver(local_dir=sheet.parent)))
+    at = {
+        f"{part.name}.{name}" if name else part.name: (x, y)
+        for part in view.parts
+        for name, x, y in part.pins
+    }
+    by_tool = [findings(view)]
+    # The editor refuses a sheet with a part whose symbol is not usable.
+    with contextlib.suppress(SymbolResolutionError):
+        by_tool.append(sheet_findings(_editor(sheet)))
+    for found in by_tool:
+        for one in found:
+            if one.rule not in ("floating_pin", "a_device_open_pins"):
+                continue
+            named = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
+            assert len(named) == len(one.points), one
+            for spelled, point in zip(named, one.points, strict=True):
+                assert at.get(spelled) == point, (spelled, one)
+                assert spelled.rsplit(".", 1)[0] in one.refs, (spelled, one)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)

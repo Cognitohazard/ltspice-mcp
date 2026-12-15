@@ -824,7 +824,7 @@ def _floating_pins(ix: _Index) -> list[Finding]:
                 f"Floating pin: {pin.qualified_name} at {_at(pin.point)}{why}",
                 refs=(pin.reference,),
                 points=(pin.point,),
-                facts={"pin": pin.name},
+                facts={"pin": pin.qualified_name},
             )
         )
     return found
@@ -861,10 +861,7 @@ def _a_device_open_pins(ix: _Index) -> list[Finding]:
                 + " to give it another node.",
                 refs=(pins[0].reference,),
                 points=tuple(pin.point for pin in pins),
-                # ``pins`` here are bare names of the one part in ``refs``;
-                # a folded finding (``_folded``) names pins of several parts
-                # and so qualifies them (``U1.2``). ``open_pins`` reads both.
-                facts={"pins": tuple(pin.name for pin in pins), "node": node},
+                facts={"pins": tuple(pin.qualified_name for pin in pins), "node": node},
             )
         )
     return found
@@ -1432,10 +1429,6 @@ def _fold_at_unknown_pins(found: list[Finding], ix: _Index) -> list[Finding]:
     one finding is at the first place, keeps every place in the order found,
     and names the parts whose pins are not known. On a sheet where every
     symbol is usable, ``found`` is returned as it is.
-
-    A folded finding's ``pins`` are qualified names (``R2.1``), since it spans
-    several parts; an unfolded ``a_device_open_pins`` finding names its one
-    part and holds that part's bare pin names. :func:`open_pins` reads both.
     """
     unknown = tuple(
         dict.fromkeys(name for symbol in ix.view.unresolved for name in symbol.references)
@@ -1488,18 +1481,15 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
         )
     else:
         pins = _open_pins_of(found, ix)
-        # Qualified (``R2.1``), since the pins are of several parts; the
-        # unfolded findings name bare pins of their one part. ``open_pins``
-        # reads both forms.
-        facts["pins"] = tuple(_spec(pin) for pin, _node in pins)
+        facts["pins"] = tuple(pin.qualified_name for pin, _node in pins)
         if rule == "floating_pin":
             not_known = tuple(
-                (_spec(pin), node.unknown) for pin, node in pins if node.unknown is not None
+                (pin.qualified_name, node.unknown) for pin, node in pins if node.unknown is not None
             )
             if not_known:
                 facts["not_known"] = not_known
             named = ", ".join(
-                f"{_spec(pin)} at {_at(pin.point)}"
+                f"{pin.qualified_name} at {_at(pin.point)}"
                 + (f" ({node.unknown})" if node.unknown is not None else "")
                 for pin, node in pins
             )
@@ -1509,10 +1499,10 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
                 f"{'this net' if len(pins) == 1 else 'any of these nets'} may reach one of them."
             )
         else:
-            facts["nodes"] = tuple((_spec(pin), node.fixed) for pin, node in pins)
+            facts["nodes"] = tuple((pin.qualified_name, node.fixed) for pin, node in pins)
             nodes = {node.fixed for _pin, node in pins}
             named = ", ".join(
-                f"{_spec(pin)} at {_at(pin.point)}"
+                f"{pin.qualified_name} at {_at(pin.point)}"
                 + ("" if len(nodes) == 1 else f" (node {node.fixed})")
                 for pin, node in pins
             )
@@ -1524,11 +1514,6 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
                 f"{'it' if len(pins) == 1 else 'any of these'} may be on one of them."
             )
     return Finding(rule, detail, refs=refs, points=tuple(points), facts=facts)
-
-
-def _spec(pin: PinAt) -> str:
-    """A pin as a folded finding names it: ``REF.PIN``, read back by :func:`open_pins`."""
-    return f"{pin.reference}.{pin.name}"
 
 
 def _open_pins_of(found: list[Finding], ix: _Index) -> list[tuple[PinAt, OpenNode]]:
@@ -1547,19 +1532,21 @@ def _open_pins_of(found: list[Finding], ix: _Index) -> list[tuple[PinAt, OpenNod
 
 def _pins_named(one: Finding) -> list[tuple[str, str]]:
     """The ``(reference, pin)`` a ``floating_pin`` or ``a_device_open_pins``
-    finding names, one per point, in either form: one finding per pin or per
-    part (bare pin names of ``refs[0]``), or one gathered beside parts with no
-    usable symbol, whose ``pins`` are qualified names (``R2.1``), split at the
-    last dot as ``Sheet.net_pin`` splits one. The one reader of those pins."""
-    if "unknown_pins" in one.facts:
-        return [_split_pin(spec) for spec in one.facts["pins"]]
-    names = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
-    return [(one.refs[0], name) for name in names]
+    finding names, one per point. Every such finding spells a pin as
+    ``PinAt.qualified_name`` does (``R2.1``, or ``R2`` for a pin with no name),
+    under ``pin`` for one pin or ``pins`` for several, and names the pin's part
+    among ``refs``; the longest reference the spelling starts with is the
+    part, so a dot in a pin's name stays in the name. The one reader of those
+    pins."""
+    specs = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
+    return [_split_pin(spec, one.refs) for spec in specs]
 
 
-def _split_pin(spec: str) -> tuple[str, str]:
-    reference, pin = spec.rsplit(".", 1)
-    return reference, pin
+def _split_pin(spec: str, refs: tuple[str, ...]) -> tuple[str, str]:
+    reference = max(
+        (ref for ref in refs if spec == ref or spec.startswith(f"{ref}.")), key=len
+    )
+    return reference, spec[len(reference) + 1 :]
 
 
 def open_pins(found: Iterable[Finding]) -> set[tuple[str, str]]:
