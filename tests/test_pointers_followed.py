@@ -34,6 +34,7 @@ from ltspice_mcp.lib import experiment_store, lint_rules
 from ltspice_mcp.lib.continuation import inspect_call
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.pointers import POINTERS, say
+from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -698,13 +699,15 @@ async def _follow_server_restarted(
         # The resume follows a recoverable job, which the server refuses here.
         pytest.skip(CONTROLLED_STARTUP_REASON)
     held = asyncio.Event()
+    callbacks = {}
 
     def held_submission(self, netlist, run_filename, callback, **kwargs):
+        callbacks[Path(run_filename).stem] = callback
         self.loop.call_soon_threadsafe(held.set)
         return object()
 
     async def confirmed_kill(self, token):
-        return None
+        callbacks.pop(token)(RunOutcome("", "", 0, "Stopped by test simulator"))
 
     monkeypatch.setattr(ExperimentRunner, "submit_netlist", held_submission)
     monkeypatch.setattr(ExperimentRunner, "_kill_case", confirmed_kill)
@@ -719,6 +722,8 @@ async def _follow_server_restarted(
         )
         await asyncio.wait_for(held.wait(), LIVENESS_S)
         await running.job_registry.cancel_running(running.runners, running)
+        # The resume is refused while the stopped job's coordinator still runs.
+        await running.settled()
         status = await dispatched(running, "jobs", action="status", job_id=receipt["job_id"])
         assert status["status"] == "interrupted", status
         (call,) = _resume_calls(status["hint"])
