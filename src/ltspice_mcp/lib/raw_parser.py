@@ -152,24 +152,6 @@ def other_raws(raw: Path) -> list[str]:
     return [kind for kind in OTHER_RAW_KINDS if os.path.isfile(other_raw_path(raw, kind))]
 
 
-def has_valid_raw_header(path: Path | None) -> bool:
-    """True if ``path`` looks like a real ``.raw`` file, by header magic.
-
-    The one answer to "did this run actually write results?" wherever a restart
-    promotes an interrupted job from the filesystem. A truncated or unrelated
-    file at the expected path must not be mistaken for a result, and two copies
-    of that check are how one of them comes to accept what the other rejects.
-    """
-    if path is None:
-        return False
-    try:
-        with path.open("rb") as handle:
-            header = handle.read(max(map(len, _RAW_HEADER_UTF16)))
-    except OSError:
-        return False
-    return header.startswith(_RAW_HEADER_ASCII) or header.startswith(_RAW_HEADER_UTF16)
-
-
 class _MultiPlotAsciiGuard:
     """Break spicelib's trailing-empty-line skip when it meets the next plot.
 

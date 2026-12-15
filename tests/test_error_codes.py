@@ -634,6 +634,7 @@ FROZEN_ERROR_CODES = (
     "receipt_failed",
     "recipe_failed",
     "recipe_invalid",
+    "recovered_runs_withdrawn",
     "recovery_artifact_invalid",
     "recovery_artifact_missing",
     "recovery_attempt_invalid",

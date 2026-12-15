@@ -31,6 +31,7 @@ from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
     ACTIVE_CASE_STATUSES,
+    OWNER_STOPPED,
     TERMINAL_CASE_STATUSES,
     Completeness,
     ExperimentCase,
@@ -1665,6 +1666,9 @@ class ReceiptSnapshot:
     simulator: JobSimulator = field(default_factory=lambda: JobSimulator(None))
     """The job's simulator as its replies name it (``job_simulator``)."""
     lineage: dict[str, Any] | None = None
+    simulator_class: str | None = None
+    """The class name of the job's simulator as its record keeps it, which
+    says whether this server runs a recoverable job of it."""
     measures: bool = False
     """Whether a finished job's deck requests a ``.meas``, as the runner kept
     it on its cases (:func:`_requests_measures`)."""
@@ -2111,6 +2115,15 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
         )
     if snapshot.failures:
         routes.append(say("failures_route", lint=bool(snapshot.lint)))
+    if any(row.get("code") == OWNER_STOPPED for row in snapshot.failures):
+        routes.append(
+            say(
+                "server_restarted",
+                job_id=snapshot.job_id,
+                recoverable=snapshot.lineage is not None,
+                simulator=snapshot.simulator_class,
+            )
+        )
     read = snapshot.measurements_read
     if any(
         key in row
@@ -2254,6 +2267,7 @@ def snapshot_receipt(
         analysis_request=copy.deepcopy(analysis.request),
         simulator_executable=job.simulator_executable,
         simulator=job_simulator(job, state),
+        simulator_class=job.simulator or None,
         measures=_requests_measures(job),
         measurements_read=_measurements_read(job),
         lineage=(

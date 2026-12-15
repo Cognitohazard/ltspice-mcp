@@ -193,7 +193,7 @@ _RETRIED_BY: Final = {"retry_failed": "failed", "retry_cancelled": "cancelled"}
 
 
 def _resume_call(
-    job_id: str, flags: Iterable[str], control_token: bool
+    job_id: str | Unfilled, flags: Iterable[str], control_token: bool
 ) -> str:
     """The resume of ``job_id`` again with ``flags`` set, under a new request id."""
     arguments: dict[str, Any] = {
@@ -222,6 +222,53 @@ _RECOVERABLE_CALL: Final = call_again_with(
     "run_experiments",
     {"request_id": Unfilled("a new request_id"), "execution": {"recoverable": True}},
 )
+
+
+#: The job a pointer said with no fact of a reply names.
+_THE_JOB: Final = Unfilled("the job's id")
+
+#: The submission again under a new request id, which runs every circuit of
+#: the caller's request again.
+_RESUBMIT_CALL: Final = call_again_with(
+    "run_experiments", {"request_id": Unfilled("a new request_id")}
+)
+
+
+def _server_restarted(
+    job_id: str | Unfilled = _THE_JOB,
+    recoverable: bool = False,
+    simulator: str | None = None,
+    **_: Any,
+) -> str:
+    """The way on from cases the stopped process left unfinished, which
+    depends on the job: a resume runs them only for a recoverable job, and
+    only where this server runs a recoverable job of its simulator."""
+    stopped = "The process running the job stopped before every case finished (server_restarted)"
+    if not recoverable:
+        return (
+            f"{stopped}; the job was not submitted as recoverable, so a resume refuses it. "
+            f"Run those cases by submitting the circuits again with a new request_id: "
+            f"{_RESUBMIT_CALL}."
+        )
+    if _recoverable_refused(simulator):
+        return (
+            f"{stopped}; this server cannot run a recoverable experiment with the job's "
+            "simulator on this platform, so it cannot resume the job here."
+        )
+    return f"{stopped}; a resume runs those cases again: {_resume_call(job_id, (), True)}."
+
+
+def _server_restarted_calls(
+    job_id: str | Unfilled = _THE_JOB,
+    recoverable: bool = False,
+    simulator: str | None = None,
+    **_: Any,
+) -> tuple[str, ...]:
+    if not recoverable:
+        return (_RESUBMIT_CALL,)
+    if _recoverable_refused(simulator):
+        return ()
+    return (_resume_call(job_id, (), True),)
 
 
 #: The route to the measurements recipe once this session was sent it in full.
@@ -360,6 +407,14 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             calls=lambda simulator=None, **_: (
                 () if _recoverable_refused(simulator) else (_RECOVERABLE_CALL,)
             ),
+        ),
+        # A job whose stopped process left cases unfinished: submit again, or
+        # resume where the job is recoverable and this server runs it.
+        Pointer(
+            "server_restarted",
+            "reply",
+            _server_restarted,
+            calls=_server_restarted_calls,
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(
@@ -732,6 +787,10 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "receipt_failed": _ends(_SERVER_FAULT),
     "recipe_failed": _own("correct the recipe the failure names"),
     "recipe_invalid": _hint("RecipeInvalidError"),
+    "recovered_runs_withdrawn": _ends(
+        "Says which cases an earlier release counted as produced without a record that "
+        "their runs ended."
+    ),
     "recovery_artifact_invalid": _ends(_LINEAGE),
     "recovery_artifact_missing": _ends(_LINEAGE),
     "recovery_attempt_invalid": _ends(_LINEAGE),
@@ -801,7 +860,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "search_error": _own("correct the search the message names"),
     "selector_conflict": _own("pass one of job_id and request_id"),
     "semantic_profile_required": _own("pass semantic_profile"),
-    "server_restarted": _own("resume the job, or keep its process running"),
+    "server_restarted": _pointer("server_restarted"),
     "several_cases_per_sheet": _own("name one case with case_id"),
     "sheet_changed": _own("run the sheet again and place that run"),
     "sheet_locked": _own("close the sheet in LTspice, then place again"),
@@ -850,7 +909,8 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "unknown_section": _own("name one of the listed sections, or none"),
     "unmet_request": _own("correct the .meas the observation names"),
     "unpersisted_runs_recovered": _ends(
-        "Says the server recorded runs that ended before they were recorded."
+        "Says which runs the server counted from their recorded end after the process "
+        "running the job stopped."
     ),
     "unsupported_file": _own("pass a circuit file of a kind the tool takes"),
     "unsupported_model": _own("set the parameter on a model that takes it"),

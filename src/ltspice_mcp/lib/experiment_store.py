@@ -12,7 +12,7 @@ import logging
 import secrets
 import sys
 from collections.abc import Mapping
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,7 @@ from typing import Any
 from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.experiment_types import (
-    TERMINAL_CASE_STATUSES,
+    OWNER_STOPPED,
     AnalysisStage,
     CaseSteps,
     Completeness,
@@ -28,6 +28,7 @@ from ltspice_mcp.lib.experiment_types import (
     ExperimentJob,
     ManifestEntry,
     SourceRecord,
+    failure_row,
 )
 from ltspice_mcp.lib.filelock import file_lock
 from ltspice_mcp.lib.job_lifecycle import (
@@ -37,14 +38,10 @@ from ltspice_mcp.lib.job_lifecycle import (
 )
 from ltspice_mcp.lib.job_types import NON_TERMINAL_LIVE_STATUSES, TERMINAL_STATUSES
 from ltspice_mcp.lib.native_records import NativeCaseRecord
-from ltspice_mcp.lib.raw_parser import has_valid_raw_header, other_raws
 from ltspice_mcp.lib.recovery_records import CaseRecovery, JobRecovery, RecoveryError
 from ltspice_mcp.lib.redirect import canonical, redirect_below, same_location
 from ltspice_mcp.lib.simulator import raw_extension_for
-from ltspice_mcp.lib.simulator_build import (
-    SimulatorExecutable,
-    reported_build,  # noqa: TID251 - recovery reads the build a run's own files name
-)
+from ltspice_mcp.lib.simulator_build import SimulatorExecutable
 from ltspice_mcp.lib.store import (
     KIND_CANCELLATION,
     KIND_CIRCUIT_INDEX,
@@ -517,43 +514,86 @@ def case_raw_path(job: ExperimentJob, case: ExperimentCase) -> Path | None:
     return case.raw_file or job.output_folder / f"{case.run_token}{extension}"
 
 
-def _produced_artifacts(job: ExperimentJob, case: ExperimentCase) -> tuple[Path, Path] | None:
-    """A non-terminal case's raw/log pair when both verify on disk, else None.
+#: The observation a job records when it withdraws the produced cases an
+#: earlier release counted from their files alone (``_withdraw_unproven_runs``).
+RUNS_WITHDRAWN = "recovered_runs_withdrawn"
 
-    Case progress is checkpointed sparsely (every ``total // 20``-th event), so
-    a crash can lose the terminal mark of a case that already wrote its results.
-    Counting that as a shortfall is data loss dressed as accounting: the run
-    happened and its artifacts are still there. The path is deterministic —
-    the runner names every artifact ``{run_token}.{ext}`` inside the job's
-    output folder, the same reconstruction ``_remove_case_artifacts`` uses to
-    DELETE them — and the raw's header magic (``has_valid_raw_header``) is what
-    keeps a truncated or unrelated file from being promoted.
 
-    Returns None (and the case stays a failure) for a record written before the
-    output folder was persisted: the honest direction when the artifacts cannot
-    be located at all.
+def _withdraw_unproven_runs(job: ExperimentJob) -> None:
+    """Fail the cases an earlier release counted as produced without a record
+    that their runs ended.
+
+    Releases before the server recorded the end of a run promoted a case,
+    after the process running its job died, on a raw with a valid header and
+    a log, which ngspice and LTspice write when a run starts: a killed run
+    read as one that ended (``run_end``). Their observation carries no
+    ``run_end``. Each case it names that is still produced is asked again of
+    ``run_end.recorded_run_end``; one with no record fails as a case the
+    stopped process left, and the observation is replaced by one naming the
+    cases withdrawn. The record is written back once (``restart_reconciled``),
+    after which it carries no such observation. A recoverable job never had
+    that rescue.
     """
-    # Recoverable completion needs a durable intent and complete solve evidence.
-    # The coordinator owns that probe; generic reload must never promote from
-    # just a raw header before the stricter reconciliation has run.
-    if job.recovery is not None:
-        return None
-    raw = case_raw_path(job, case)
-    if raw is None or job.output_folder is None:
-        return None
-    log = case.log_file or job.output_folder / f"{case.run_token}.log"
-    if not has_valid_raw_header(raw):
-        return None
-    try:
-        if not log.is_file():
-            return None
-    except OSError:
-        return None
-    return raw, log
+    from ltspice_mcp.lib.job_lifecycle import OWNER_STOPPED_CASE_ERROR, RUNS_RECOVERED
+    from ltspice_mcp.lib.run_end import (
+        RunEnded,
+        recorded_run_end,  # noqa: TID251 - withdraws a rescue made without a record
+    )
+
+    if job.recovery is not None or job.status not in TERMINAL_STATUSES:
+        return
+    unproven = [
+        item
+        for item in job.observations
+        if isinstance(item, Mapping)
+        and item.get("code") == RUNS_RECOVERED
+        and not (isinstance(item.get("evidence"), Mapping) and "run_end" in item["evidence"])
+    ]
+    if not unproven:
+        return
+    named = {
+        str(case_id)
+        for item in unproven
+        if isinstance(item.get("evidence"), Mapping)
+        for case_id in item["evidence"].get("case_ids") or ()
+    }
+    withdrawn: list[ExperimentCase] = []
+    for case in job.cases:
+        if case.case_id not in named or case.status != "produced":
+            continue
+        ended = recorded_run_end(job, case)
+        if isinstance(ended, RunEnded):
+            continue
+        case.status = "failed"
+        case.failure_code = OWNER_STOPPED
+        case.error = OWNER_STOPPED_CASE_ERROR
+        case.failure_evidence = ended.evidence()
+        case.raw_file = None
+        case.log_file = None
+        case.other_raws = []
+        case.result_digest = None
+        withdrawn.append(case)
+    job.observations[:] = [item for item in job.observations if item not in unproven]
+    job.observations.append(
+        {
+            "code": RUNS_WITHDRAWN,
+            "kind": "reconciliation",
+            "detail": (
+                f"{len(withdrawn)} case(s) an earlier release counted as produced after "
+                "the process running the job stopped had no record that their runs "
+                "ended, so they count as failed; submit their circuits again to run them."
+            ),
+            "evidence": {"case_ids": [case.case_id for case in withdrawn]},
+        }
+    )
+    job.failures.extend(failure_row(case) for case in withdrawn)
+    job.completeness.recount(job.cases, execution_job_id=job.job_id)
+    job.restart_reconciled = True
 
 
 def _reconcile_restart(job: ExperimentJob, *, liveness: OwnerLiveness) -> None:
     if job.status not in NON_TERMINAL_LIVE_STATUSES:
+        _withdraw_unproven_runs(job)
         return
     if liveness is OwnerLiveness.UNKNOWN:
         # Not an answer, so not grounds to take a peer's live experiment away
@@ -567,46 +607,7 @@ def _reconcile_restart(job: ExperimentJob, *, liveness: OwnerLiveness) -> None:
     # rather than something each caller re-derives from the report channel.
     job.restart_reconciled = True
     runs_were_finished = finished(job, "runs")
-    # What only a reader of the record can find: a case whose runs wrote their
-    # results before the process died but never recorded them. Every other
-    # word is the one any stopped owner leaves (``stop_for_owner``).
-    recovered: list[ExperimentCase] = []
-    for index, case in enumerate(job.cases):
-        if case.status in TERMINAL_CASE_STATUSES:
-            continue
-        artifacts = _produced_artifacts(job, case)
-        if artifacts is None:
-            continue
-        raw, log = artifacts
-        job.cases[index] = replace(
-            case,
-            status="produced",
-            raw_file=raw,
-            log_file=log,
-            other_raws=other_raws(raw),
-            completed_at=case.completed_at or now(),
-            simulator_version=case.simulator_version or reported_build(log, raw),
-            # Loading a record reads no result data, so the raw is not
-            # digested here: a recovered sample keeps no digest and its
-            # receipt reports it as not compared.
-            result_digest=case.result_digest,
-        )
-        recovered.append(job.cases[index])
-    status = stop_for_owner(job, runs_were_finished=runs_were_finished)
-    if recovered:
-        job.observations.append(
-            {
-                "code": "unpersisted_runs_recovered",
-                "kind": "reconciliation",
-                "detail": (
-                    f"{len(recovered)} case(s) had written their results before the "
-                    "process running the job stopped but never recorded them; the "
-                    "artifacts were verified on disk and the cases count as produced."
-                ),
-                "evidence": {"case_ids": [case.case_id for case in recovered]},
-            }
-        )
-    reconcile_experiment_restart(job, status)
+    reconcile_experiment_restart(job, stop_for_owner(job, runs_were_finished=runs_were_finished))
 
 
 def deserialize_job(

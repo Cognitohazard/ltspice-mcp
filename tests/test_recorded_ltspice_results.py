@@ -58,7 +58,6 @@ from ltspice_mcp.lib.raw_header import RawHeaderError, preflight_raw
 from ltspice_mcp.lib.raw_parser import (
     build_simulation_summary,
     get_step_count,
-    has_valid_raw_header,
     may_hold_compressed_transient,
     raw_writer_command,
     read_partial_raw_progress,
@@ -165,7 +164,6 @@ def test_every_recorded_raw_decodes_to_the_traces_its_header_declares(
 @pytest.mark.parametrize(("build", "case_id"), ALL_COMPLETE)
 def test_every_recorded_raw_is_recognised_as_ltspices(build: str, case_id: str):
     path = rec.recorded(build, f"{case_id}.raw")
-    assert has_valid_raw_header(path)
     command = raw_writer_command(path)
     assert command is not None
     assert "LTspice" in command

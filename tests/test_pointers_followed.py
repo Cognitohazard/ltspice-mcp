@@ -30,8 +30,9 @@ import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib import lint_rules
+from ltspice_mcp.lib import experiment_store, lint_rules
 from ltspice_mcp.lib.continuation import inspect_call
+from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.pointers import POINTERS, say
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
@@ -662,6 +663,79 @@ async def _follow_not_recoverable(
         await running.job_registry.drain_pending()
 
 
+async def _follow_server_restarted(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The call the reply of a job whose process stopped writes runs the
+    stopped case again: a job not submitted as recoverable is submitted again
+    under a new request id, and a recoverable job is resumed."""
+    from tests.conftest import (
+        CONTROLLED_STARTUP_REASON,
+        CONTROLLED_STARTUP_REFUSED,
+        recorded_fixture_simulator,
+    )
+    from tests.test_refusal_ways_on import _filled, _resume_calls
+    from tests.test_run_end import _stopped_job
+
+    stopped = _stopped_job(work_dir, "exp_stopped_plain", "FakeSim", ["running"])
+    experiment_store.save_job(stopped)
+    status = await dispatched(state, "jobs", action="status", job_id=stopped.job_id)
+    assert not _resume_calls(status["hint"]), status["hint"]
+    (call,) = [c for c in calls_named(status["hint"]) if c.startswith("run_experiments(")]
+    written = _filled(call, **{"a new request_id": "follow-again"})
+    fake_simulator(monkeypatch)
+    sent = {"circuits": [{"path": str(work_dir / "deck.cir")}], "lint": "off", **written}
+    again = await _follow(
+        state,
+        "run_experiments(" + ", ".join(f"{k}={json.dumps(v)}" for k, v in sent.items()) + ")",
+    )
+    assert again["completeness"]["produced"] == 1, again
+    await state.settled()
+    monkeypatch.undo()
+
+    running = _ngspice_state(work_dir)
+    if CONTROLLED_STARTUP_REFUSED:
+        # The resume follows a recoverable job, which the server refuses here.
+        pytest.skip(CONTROLLED_STARTUP_REASON)
+    held = asyncio.Event()
+
+    def held_submission(self, netlist, run_filename, callback, **kwargs):
+        self.loop.call_soon_threadsafe(held.set)
+        return object()
+
+    async def confirmed_kill(self, token):
+        return None
+
+    monkeypatch.setattr(ExperimentRunner, "submit_netlist", held_submission)
+    monkeypatch.setattr(ExperimentRunner, "_kill_case", confirmed_kill)
+    try:
+        receipt = await dispatched(
+            running,
+            "run_experiments",
+            request_id="follow-stopped",
+            circuits=[{"path": "divider.cir"}],
+            execution={"recoverable": True, "wait_s": 0},
+            lint="off",
+        )
+        await asyncio.wait_for(held.wait(), LIVENESS_S)
+        await running.job_registry.cancel_running(running.runners, running)
+        status = await dispatched(running, "jobs", action="status", job_id=receipt["job_id"])
+        assert status["status"] == "interrupted", status
+        (call,) = _resume_calls(status["hint"])
+        monkeypatch.undo()
+        recorded_fixture_simulator(monkeypatch)
+        resumed = await _follow(
+            running,
+            call.replace("<a new resume_request_id>", json.dumps("again")).replace(
+                "<the job's control_token>", json.dumps(receipt["control_token"])
+            ),
+        )
+        assert resumed["resumed"] is True, resumed
+    finally:
+        await running.job_registry.cancel_running(running.runners, running)
+        await running.job_registry.drain_pending()
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -674,6 +748,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "dialect_not_named": _follow_dialect_not_named,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
+    "server_restarted": _follow_server_restarted,
 }
 
 
