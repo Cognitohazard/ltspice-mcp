@@ -104,8 +104,7 @@ def did_you_mean(
     else, so it is offered only where ``meanings`` (each known name's
     description) says what it means: with it, the other known names that
     share a word with ``name``, the closest first, at most :data:`OFFERED` in
-    all, each with the
-    first clause of its description. ``written`` adds ``for '<name>'``.
+    all, each with the first clause of its description. ``written`` adds ``for '<name>'``.
     """
     known = list(known)
     close = closest_name(name, known, fold=fold, cutoff=cutoff)
