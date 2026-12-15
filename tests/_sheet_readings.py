@@ -32,7 +32,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.connectivity import NamedNets, name_key, name_keys, signature
 from ltspice_mcp.lib.export_nets import exported_name, exported_pin_nodes
 from ltspice_mcp.lib.netlist_graph import canon_ref
-from ltspice_mcp.lib.nets import Nets, PinAt
+from ltspice_mcp.lib.nets import Nets, PinAt, qualified_pin
 from ltspice_mcp.lib.schematic_ops import collect_component_geometry, sheet_nets
 from ltspice_mcp.lib.schematic_scene import build_scene, sheet_view
 from ltspice_mcp.lib.sheet import Sheet, read_sheet_file
@@ -163,7 +163,7 @@ def stage(build: str, case_id: str, directory: Path, config: ServerConfig) -> St
 
 
 def pin_name(reference: str, pin: str) -> str:
-    return f"{reference}.{pin}"
+    return qualified_pin(reference, pin)
 
 
 def model_pins(model: Sheet) -> tuple[str, ...]:
@@ -486,13 +486,12 @@ async def _verified(staged: Staged, readings: SheetReadings) -> None:
     for found in data.get("findings", ()):
         evidence = found["evidence"]
         if found["rule_id"] == "floating_pin":
-            # One pin's finding names it by its part and name; several pins'
-            # finding, merged, lists each as REF.pin.
-            pins = evidence.get("pins") or [pin_name(evidence["refs"][0], evidence["pin"])]
+            # One pin's finding names it under ``pin``, a merged one several
+            # under ``pins``; each as REF.PIN.
+            pins = evidence.get("pins") or [evidence["pin"]]
             readings.open.update(dict.fromkeys(pins, "floating"))
         elif found["rule_id"] == "a_device_open_pins":
-            for pin in evidence["pins"]:
-                readings.open[pin_name(evidence["refs"][0], pin)] = evidence["node"]
+            readings.open.update(dict.fromkeys(evidence["pins"], evidence["node"]))
 
 
 async def read_every_route(staged: Staged, *, legend: bool) -> SheetReadings:

@@ -223,7 +223,7 @@ class TestAFloatingPin:
     """What LTspice was recorded doing."""
 
     def floating(self, view: SheetView) -> list[str]:
-        return [f"{one.refs[0]}.{one.facts['pin']}" for one in findings(view, ["floating_pin"])]
+        return [one.facts["pin"] for one in findings(view, ["floating_pin"])]
 
     def test_a_pin_on_nothing(self) -> None:
         view = SheetView(parts=(Part("R1", pins=(("1", 0, 0), ("2", 0, 96)), element="R"),))
@@ -272,14 +272,14 @@ class TestAFloatingPin:
                 "Floating pin: R1.A at (16,0)",
                 refs=("R1",),
                 points=((16, 0),),
-                facts={"pin": "A"},
+                facts={"pin": "R1.A"},
             ),
             Finding(
                 "floating_pin",
                 "Floating pin: R1 at (16,96)",
                 refs=("R1",),
                 points=((16, 96),),
-                facts={"pin": ""},
+                facts={"pin": "R1"},
             ),
         ]
 

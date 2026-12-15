@@ -31,6 +31,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
+from ltspice_mcp.lib.nets import qualified_pin
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
 from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared, open_pins
 from ltspice_mcp.lib.sheet_findings import (
@@ -445,12 +446,13 @@ class SheetPlaces:
     """Where the export puts each pin of a sheet: what a deck finding of the
     sheet's export is placed by. ``pins`` are in the export's card order;
     ``places`` give each pin's point on the sheet; ``open_pins`` are the pins
-    a ``floating_pin`` or ``a_device_open_pins`` finding names."""
+    a ``floating_pin`` or ``a_device_open_pins`` finding names, each spelled
+    by ``qualified_pin``."""
 
     sheet: Path
     pins: list[ExportedPin] = field(default_factory=list)
     places: dict[tuple[str, str], tuple[int, int]] = field(default_factory=dict)
-    open_pins: frozenset[tuple[str, str]] = frozenset()
+    open_pins: frozenset[str] = frozenset()
 
     @classmethod
     def of(
@@ -485,7 +487,7 @@ class SheetPlaces:
         if issue.rule_id != "dangling_node":
             return False
         on = self.pins_on(_nodes_of(issue.issue))
-        return bool(on) and all((pin.reference, pin.pin) in self.open_pins for pin in on)
+        return bool(on) and all(qualified_pin(pin.reference, pin.pin) in self.open_pins for pin in on)
 
     def finding(self, issue: DeckIssue) -> dict[str, Any]:
         """A deck finding of the export placed on the sheet: at the pin of
@@ -509,7 +511,7 @@ class SheetPlaces:
             evidence.update(extra)
         at: dict[str, Any] = {"file": str(self.sheet)}
         if on:
-            evidence["pins"] = [f"{pin.reference}.{pin.pin}" for pin in on]
+            evidence["pins"] = [qualified_pin(pin.reference, pin.pin) for pin in on]
             first = next((pin for pin in on if pin.line == line), on[0])
             place = self.places.get((first.reference, first.pin))
             if place is not None:
