@@ -152,7 +152,11 @@ def _dialect_call(path: str | Unfilled) -> str:
     return inspect_call("results", path=path, dialect=Unfilled("the simulator that wrote it"))
 
 
-def _dialect_not_named(path: str | Unfilled = Unfilled("the path"), **_facts: Any) -> str:
+#: The path of a result file, where a reply has none to name.
+_THE_PATH: Final = Unfilled("the path")
+
+
+def _dialect_not_named(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     return (
         "The file's header does not name the simulator that wrote it: name it with "
         f"`dialect`, as in {_dialect_call(path)}; an analyze_results source and "
@@ -303,7 +307,7 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "dialect_not_named",
             "reply",
             _dialect_not_named,
-            calls=lambda path=Unfilled("the path"), **_: (_dialect_call(path),),
+            calls=lambda path=_THE_PATH, **_: (_dialect_call(path),),
         ),
         # A resume that ran nothing because cases were left out by default
         # (``experiment_resume.retries_left_out``).

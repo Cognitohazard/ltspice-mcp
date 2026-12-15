@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -210,6 +211,15 @@ async def test_a_resume_with_nothing_left_to_run_says_so_and_names_no_flag(
         hint = resumed["hint"]
         assert hint.startswith(say("resume_nothing_to_run")), hint
         assert not _resume_calls(hint) and "analyze_results" not in hint
+        api_resumed = await asyncio.to_thread(
+            SyncApi(state).jobs,
+            action="resume",
+            job_id=job["job_id"],
+            resume_request_id="nothing",
+            retry_failed=True,
+            retry_cancelled=True,
+        )
+        assert api_resumed["hint"].startswith(say("resume_nothing_to_run"))
     finally:
         await state.job_registry.drain_pending()
 
@@ -264,6 +274,14 @@ async def test_a_resume_that_left_a_cancelled_case_out_names_retry_cancelled(
         (call,) = _resume_calls(resumed["hint"])
         assert "retry_cancelled=true" in call and "retry_failed" not in call
         assert calls_refused(call) == []
+        api_resumed = await asyncio.to_thread(
+            SyncApi(state).jobs,
+            action="resume",
+            job_id=job.job_id,
+            resume_request_id="left-out",
+            control_token=receipt["control_token"],
+        )
+        assert _resume_calls(api_resumed["hint"]) == [call]
     finally:
         await state.job_registry.cancel_running(state.runners, state)
         await state.job_registry.drain_pending()
@@ -337,31 +355,88 @@ async def test_a_resume_of_a_job_not_submitted_as_recoverable_states_the_job_and
 _EXECUTION_REQUEST = {"request_id": "x", "circuits": [{"path": "divider.cir"}]}
 
 
-@pytest.mark.parametrize("written", ["timeout_s", "wait_timeout_s"])
+def _offer(message: str) -> str:
+    return message[message.index("Did you mean") :].partition("?")[0] + "?"
+
+
+#: What ``wait_s`` and ``run_timeout_s`` bound, as their argument descriptions
+#: begin (``ExecutionOptions``).
+_WAIT_S = "'wait_s' (dwell before returning)"
+_RUN_TIMEOUT_S = (
+    "'run_timeout_s' (kill any single case whose simulator exceeds this and mark it failed)"
+)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        # Shares only its unit with wait_s, and a word with run_timeout_s.
+        "timeout_s",
+        # Shares a word with each, and its first word is not run's.
+        "wait_timeout_s",
+    ],
+)
 @pytest.mark.asyncio
 async def test_a_time_bound_of_another_meaning_is_offered_with_what_each_bounds(
     state_no_sim: SessionState, written: str
 ):
     """``run_timeout_s`` is the limit of one run, not the bound of the wait:
-    the offer names both, each with what it means."""
+    the offer names both, each with what it bounds."""
     arguments = {**_EXECUTION_REQUEST, "execution": {written: LIVENESS_S}}
     refused = await dispatched(state_no_sim, "run_experiments", **arguments)
-    message = refused["error"]
-    offer = message[message.index("Did you mean") :].partition("?")[0]
-    assert "'wait_s' (dwell before returning)" in offer, offer
-    assert "'run_timeout_s' (kill any single case" in offer, offer
-    with pytest.raises(ApiValidationError) as raised:
+    offer = _offer(refused["error"])
+    assert offer == f"Did you mean {_RUN_TIMEOUT_S} or {_WAIT_S} for {written!r}?"
+    with pytest.raises(ApiValidationError, match=re.escape(offer)):
         await asyncio.to_thread(SyncApi(state_no_sim).run_experiments, **arguments)
-    assert offer in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("written", "meant"),
+    [
+        # One letter dropped inside a word.
+        ("run_timout_s", "run_timeout_s"),
+        # A word separator dropped: as many letters, one word fewer.
+        ("runtimeout_s", "run_timeout_s"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_respelled_name_is_offered_alone(
+    state_no_sim: SessionState, written: str, meant: str
+):
+    """A name that differs from the written one by its spelling only has the
+    same meaning: it is offered alone."""
+    arguments = {**_EXECUTION_REQUEST, "execution": {written: LIVENESS_S}}
+    refused = await dispatched(state_no_sim, "run_experiments", **arguments)
+    offer = f"Did you mean {meant!r} for {written!r}?"
+    assert _offer(refused["error"]) == offer
+    with pytest.raises(ApiValidationError, match=re.escape(offer)):
+        await asyncio.to_thread(SyncApi(state_no_sim).run_experiments, **arguments)
 
 
 @pytest.mark.asyncio
-async def test_a_respelled_name_is_offered_alone(state_no_sim: SessionState):
-    """A name that differs from the written one by its spelling only has the
-    same meaning: it is offered alone, as before."""
-    refused = await dispatched(
-        state_no_sim,
-        "run_experiments",
-        **{**_EXECUTION_REQUEST, "execution": {"run_timout_s": LIVENESS_S}},
-    )
-    assert "Did you mean 'run_timeout_s' for 'run_timout_s'?" in refused["error"]
+async def test_a_name_with_a_separator_dropped_is_offered_where_no_meanings_are_known(
+    state_no_sim: SessionState,
+):
+    """A refusal whose names carry no descriptions (an edit_schematic op)
+    still offers a name the written one respells by joining its words."""
+    arguments = {"path": "sheet.asc", "ops": [{"op": "addnetlabel"}]}
+    refused = await dispatch(state_no_sim, "edit_schematic", arguments)
+    assert refused.is_error
+    message = refused.structured_content["error"]
+    assert "Did you mean 'add_net_label'" in message, message
+
+
+def test_every_refusal_code_that_goes_on_by_a_pointer_renders_without_facts():
+    """``errors.recovery_hint`` renders a refusal's pointer from no fact of the
+    reply, on every error path: a pointer that needs one would fail there."""
+    from ltspice_mcp.lib.pointers import WAY_ON, Way, refusal_pointer
+    from tests.test_error_codes import FROZEN_ERROR_CODES
+
+    pointed = [
+        code
+        for code in FROZEN_ERROR_CODES
+        if code in WAY_ON and WAY_ON[code][0] is Way.POINTER
+    ]
+    assert "not_recoverable" in pointed
+    for code in pointed:
+        assert refusal_pointer(code), code

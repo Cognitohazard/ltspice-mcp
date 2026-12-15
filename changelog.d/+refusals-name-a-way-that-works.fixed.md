@@ -15,5 +15,5 @@ Refusals now name a way on that works for the request they refuse:
   again with a new `request_id` and `execution.recoverable` set.
 - An unknown argument close to an argument of another meaning is offered only
   with what each offered argument means: `execution.timeout_s` is answered
-  with `run_timeout_s`, `wait_s` and `job_deadline_s`, each with what it
-  bounds. A plain misspelling is still offered alone.
+  with `run_timeout_s` and `wait_s`, each with what it bounds. A plain
+  misspelling, or a name with a `_` dropped or added, is still offered alone.

@@ -1558,8 +1558,9 @@ def failed_jobs_evaluation(
         # The refusal read the job before it refused: its reply states it, as
         # this session holds it where the session runs it (its record on disk
         # can lag the session's copy until the job's last write).
-        if state is not None:
-            job = state.all_jobs.get(job.job_id, job)
+        held = state.all_jobs.get(job.job_id) if state is not None else None
+        if isinstance(held, ExperimentJob):
+            job = held
         snapshot = snapshot_receipt(job, state)
         prior = JobsEvaluation(
             args=args,

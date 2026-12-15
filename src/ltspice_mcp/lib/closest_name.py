@@ -8,10 +8,13 @@ back, and nothing is suggested where no known name is close.
 A close name can mean something else: ``run_timeout_s`` is a word longer
 than ``timeout_s`` and bounds one run, not the wait a caller who wrote
 ``timeout_s`` may have meant. So a close name is offered alone only where it
-respells the written one (as many ``_``-separated words, each alike). Any
-other close name is offered only with what it means, beside every other
-known name that shares a word with the written one, each with its meaning
-too; a refusal that cannot say what the names mean offers none.
+respells the written one: as many ``_``-separated words, each alike, or the
+same letters but for one typo once the ``_`` are dropped (``addwire`` for
+``add_wire``). Any other close name is offered only with what it means,
+beside the next closest known name that shares a word with the written one
+(a unit suffix such as ``s`` is a word, so one time bound offers another),
+each with its meaning too; a refusal that cannot say what the names mean
+offers none.
 """
 
 from __future__ import annotations
@@ -23,7 +26,11 @@ from collections.abc import Callable, Iterable, Mapping
 CLOSENESS = 0.6
 
 #: The most names one offer lists.
-OFFERED = 3
+OFFERED = 2
+
+#: How many letters, on both sides together, a respelling may differ by once
+#: the ``_`` are dropped: one added, dropped or changed letter, or two swapped.
+_TYPO_LETTERS = 2
 
 
 def closest_name(
@@ -54,11 +61,19 @@ def _words(name: str) -> list[str]:
 
 def respells(name: str, close: str, *, fold: Callable[[str], str] | None = None) -> bool:
     """Whether ``close`` differs from ``name`` by its spelling only: as many
-    words, each alike to the word in its place (:data:`CLOSENESS`)."""
+    words, each alike to the word in its place (:data:`CLOSENESS`), or the
+    same letters but for one typo (:data:`_TYPO_LETTERS`) with the ``_``
+    dropped."""
     written, offered = _words((fold or str)(name)), _words((fold or str)(close))
-    return len(written) == len(offered) and all(
+    if len(written) == len(offered) and all(
         _alike(one, other) >= CLOSENESS for one, other in zip(written, offered, strict=True)
+    ):
+        return True
+    one, other = "".join(written), "".join(offered)
+    matched = sum(
+        block.size for block in difflib.SequenceMatcher(None, one, other).get_matching_blocks()
     )
+    return len(one) + len(other) - 2 * matched <= _TYPO_LETTERS
 
 
 def _meaning(description: str) -> str:
@@ -88,7 +103,8 @@ def did_you_mean(
     respells ``name`` (:func:`respells`). Otherwise it may mean something
     else, so it is offered only where ``meanings`` (each known name's
     description) says what it means: with it, the other known names that
-    share a word with ``name``, at most :data:`OFFERED` in all, each with the
+    share a word with ``name``, the closest first, at most :data:`OFFERED` in
+    all, each with the
     first clause of its description. ``written`` adds ``for '<name>'``.
     """
     known = list(known)
