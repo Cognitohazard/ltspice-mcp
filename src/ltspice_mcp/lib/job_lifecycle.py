@@ -39,6 +39,9 @@ from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.observability import JobEvent, emit_job_event
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
+    from ltspice_mcp.lib.experiment_types import ExperimentCase
     from ltspice_mcp.state import SessionState
 
 logger = logging.getLogger(__name__)
@@ -200,8 +203,9 @@ def _settle_ended_runs(job: ExperimentJob) -> list[str]:
     the server recorded as ended (``run_end.recorded_run_end``), and give
     every other one the reason it does not count; the ids of those counted.
 
-    A queued case never ran, and a recoverable job's cases count as produced
-    only through their own checkpoint, so neither is asked. A case counted
+    A recoverable job's cases count as produced only through their own
+    checkpoint, so none is asked. A case with no launch, mark or raw on
+    record never ran and gets no evidence. A case counted
     keeps no digest of what it computed: loading a record reads no result data.
     """
     from ltspice_mcp.lib.run_end import (
@@ -213,8 +217,11 @@ def _settle_ended_runs(job: ExperimentJob) -> list[str]:
         return []
     counted: list[str] = []
     for case in job.cases:
-        if case.status in TERMINAL_CASE_STATUSES or case.submitted_at is None:
+        if case.status in TERMINAL_CASE_STATUSES:
             continue
+        # Asked of a case the record still holds as queued too: progress is
+        # saved every few case events, so a run can launch, end and be
+        # recorded as ended between two saves.
         ended = recorded_run_end(job, case)
         if isinstance(ended, RunEnded):
             case.status = "produced"
@@ -224,9 +231,28 @@ def _settle_ended_runs(job: ExperimentJob) -> list[str]:
             case.simulator_version = case.simulator_version or ended.simulator_version
             case.completed_at = case.completed_at or ended.ended_at or now()
             counted.append(case.case_id)
-        else:
+        elif case.submitted_at is not None or ended.raw_left is not None or (
+            ended.reason == "files_changed"
+        ):
+            # A case with no launch, mark or raw on record never ran: no evidence.
             case.failure_evidence = ended.evidence()
     return counted
+
+
+def fail_as_owner_stopped(
+    job: ExperimentJob, cases: list[ExperimentCase], *, stopped_at: datetime | None
+) -> None:
+    """Fail ``cases`` of ``job`` as cases the stopped process left: the code a
+    default resume retries, a failure row each, and the job's counts again. ``stopped_at`` is their end, or ``None`` to keep the
+    one each has."""
+    for case in cases:
+        case.status = "failed"
+        case.failure_code = OWNER_STOPPED
+        case.error = OWNER_STOPPED_CASE_ERROR
+        if stopped_at is not None:
+            case.completed_at = stopped_at
+    job.failures.extend(failure_row(case) for case in cases)
+    job.completeness.recount(job.cases, execution_job_id=job.job_id)
 
 
 def stop_for_owner(job: ExperimentJob, *, runs_were_finished: bool) -> str:
@@ -263,14 +289,7 @@ def stop_for_owner(job: ExperimentJob, *, runs_were_finished: bool) -> str:
     if counted:
         job.observations.append(runs_recovered_observation(counted))
     stopped = [case for case in job.cases if case.status not in TERMINAL_CASE_STATUSES]
-    stopped_at = now()
-    for case in stopped:
-        case.status = "failed"
-        case.failure_code = OWNER_STOPPED
-        case.error = OWNER_STOPPED_CASE_ERROR
-        case.completed_at = stopped_at
-    job.failures.extend(failure_row(case) for case in stopped)
-    job.completeness.recount(job.cases, execution_job_id=job.job_id)
+    fail_as_owner_stopped(job, stopped, stopped_at=now())
     if not runs_were_finished:
         return "interrupted"
     if job.completeness.fell_short or job.analysis.status in {"failed", "cancelled"}:

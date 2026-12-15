@@ -258,8 +258,11 @@ def test_a_run_whose_files_changed_after_its_end_is_not_produced(
 def test_a_job_reads_the_same_after_a_shutdown_and_after_a_crash(work_dir: Path):
     """Three cases at the moment the process stops: one whose run ended and
     whose end was recorded (it is in its end-of-run checks), one still
-    running, one queued. Settled by a clean stop of this process and read back
-    after a death, the job says the same."""
+    running, one queued. Settled as a clean stop settles them
+    (``LiveJob.stop_for_owner``, which ``JobRegistry.cancel_running`` and the
+    coordinator's finish both call) and read back after a death, the job says
+    the same. A run the clean stop kills itself is the coordinator's, and its
+    failure carries what the kill read instead."""
 
     def staged(job_id: str) -> ExperimentJob:
         job = _stopped_job(work_dir, job_id, "LTspice", ["running", "running", "queued"])
@@ -403,15 +406,38 @@ def test_the_way_on_from_a_stopped_process_depends_on_the_job():
 
 
 def test_a_case_queued_when_the_process_stopped_gets_no_end_evidence(work_dir: Path):
-    """A guard: a case that never launched has no run to have ended, so its
-    failure carries no ``run_end``. Fails if the settling asks a case that
-    was never submitted for its end."""
+    """A guard: a case that never launched has no run to have ended, and no
+    end or raw on disk, so its failure carries no ``run_end``. Fails if the
+    settling gives evidence to a case that never ran."""
     job = _stopped_job(work_dir, "exp_queued", "LTspice", ["queued"])
 
     loaded = _reloaded(job)
 
     assert loaded.cases[0].failure_code == "server_restarted"
     assert loaded.cases[0].failure_evidence is None
+
+
+@pytest.mark.parametrize("ended", [True, False])
+def test_a_case_whose_launch_was_never_saved_is_read_from_its_run(work_dir: Path, ended: bool):
+    """Progress is saved every few case events, so the record can still hold a
+    case as queued whose run launched, and ended or was killed, before the
+    next save. Its recorded end counts it as produced; with none, its failure
+    names the raw its run left."""
+    job = _stopped_job(work_dir, "exp_unsaved", "LTspice", ["queued"])
+    case = job.cases[0]
+    raw, log = _ended(job, case) if ended else _files_of(job, case, *_KILLED["ltspice26"][:2])
+
+    loaded = _reloaded(job)
+
+    if ended:
+        assert loaded.cases[0].status == "produced"
+        assert (loaded.cases[0].raw_file, loaded.cases[0].log_file) == (raw, log)
+    else:
+        assert loaded.cases[0].failure_code == "server_restarted"
+        assert loaded.cases[0].failure_evidence == {
+            "run_end": "not_recorded",
+            "raw_left": str(raw),
+        }
 
 
 def test_a_mark_of_another_case_does_not_count(work_dir: Path):

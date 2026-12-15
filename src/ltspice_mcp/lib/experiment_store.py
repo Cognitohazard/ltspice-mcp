@@ -20,7 +20,6 @@ from typing import Any
 from ltspice_mcp.errors import JobRecordUnreadableError
 from ltspice_mcp.lib import now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.experiment_types import (
-    OWNER_STOPPED,
     AnalysisStage,
     CaseSteps,
     Completeness,
@@ -28,10 +27,11 @@ from ltspice_mcp.lib.experiment_types import (
     ExperimentJob,
     ManifestEntry,
     SourceRecord,
-    failure_row,
 )
 from ltspice_mcp.lib.filelock import file_lock
 from ltspice_mcp.lib.job_lifecycle import (
+    RUNS_RECOVERED,
+    fail_as_owner_stopped,
     finished,
     reconcile_experiment_restart,
     stop_for_owner,  # noqa: TID251 - a record whose owner died has no live job
@@ -534,7 +534,6 @@ def _withdraw_unproven_runs(job: ExperimentJob) -> None:
     after which it carries no such observation. A recoverable job never had
     that rescue.
     """
-    from ltspice_mcp.lib.job_lifecycle import OWNER_STOPPED_CASE_ERROR, RUNS_RECOVERED
     from ltspice_mcp.lib.run_end import (
         RunEnded,
         recorded_run_end,  # noqa: TID251 - withdraws a rescue made without a record
@@ -564,15 +563,16 @@ def _withdraw_unproven_runs(job: ExperimentJob) -> None:
         ended = recorded_run_end(job, case)
         if isinstance(ended, RunEnded):
             continue
-        case.status = "failed"
-        case.failure_code = OWNER_STOPPED
-        case.error = OWNER_STOPPED_CASE_ERROR
         case.failure_evidence = ended.evidence()
         case.raw_file = None
         case.log_file = None
         case.other_raws = []
         case.result_digest = None
         withdrawn.append(case)
+    if not withdrawn:
+        return
+    # Each keeps its end and build: the earlier release read both off the run.
+    fail_as_owner_stopped(job, withdrawn, stopped_at=None)
     job.observations[:] = [item for item in job.observations if item not in unproven]
     job.observations.append(
         {
@@ -586,8 +586,6 @@ def _withdraw_unproven_runs(job: ExperimentJob) -> None:
             "evidence": {"case_ids": [case.case_id for case in withdrawn]},
         }
     )
-    job.failures.extend(failure_row(case) for case in withdrawn)
-    job.completeness.recount(job.cases, execution_job_id=job.job_id)
     job.restart_reconciled = True
 
 

@@ -1408,8 +1408,10 @@ LTspice it lags the data. `last_axis_value` is in deck coordinates. `run_timeout
 
 **Keeping a stopped case's raw.** `execution.keep_partial_raw: true` keeps the
 raw of a stopped case instead of deleting it, cut to the points a full read
-reaches. A run whose process stopped is not cut: its raw stays as the run left
-it, named by the failure's `evidence.raw_left`. An LTspice raw keeps the points its header's count declares, which is
+reaches. A clean shutdown stops a running case the same way. A run killed
+with the process running its job, which no stop of the server's reached, is
+not cut: its raw stays as the run left it, named by the failure's
+`evidence.raw_left`. An LTspice raw keeps the points its header's count declares, which is
 as far as LTspice's own reader reads it, because LTspice XVII's records past
 that count need not continue forward in time. An ngspice raw keeps every
 complete record. The `partial_progress` observation then reports
