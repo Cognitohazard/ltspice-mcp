@@ -2853,15 +2853,45 @@ def test_both_tools_name_the_a_device_pins_ltspice_writes_as_node_0(
         } == {"0"}
 
 
-#: Every recorded sheet with a pin on nothing: the sheets whose export says
-#: which pins are one node, and those of the A-devices and of the element
-#: letters LTspice writes an open pin of.
-OPEN_PIN_CASES = NET_CASES + [
-    case.case_id
-    for case in rec.CASES.cases
-    if case.source.endswith(".asc")
-    and ("adevice" in case.case_id or "open_pin" in case.case_id)
-    and case.case_id not in NET_CASES
+#: Every recorded sheet on which a floating_pin or an a_device_open_pins
+#: finding is given, on both builds.
+OPEN_PIN_CASES = [
+    "connectivity/pins_of_one_part_on_one_point",
+    "connectivity/same_instance_bare",
+    "connectivity/unconnected_pins",
+    "connectivity/zero_length_wire",
+    "draw/attribute_defaults",
+    "draw/attribute_windows",
+    "draw/part_text",
+    "draw/part_text_font_40",
+    "draw/suite_res_orientations",
+    "draw/symbol_text",
+    "draw/value2",
+    "draw/value2_at_origin",
+    "draw/window_short",
+    "draw/windows_hidden_moved",
+    "export/adevice_open_pin",
+    "export/adevice_open_pin_loose_wire",
+    "export/adevice_open_pin_three",
+    "export/adevice_prefix_by_attribute",
+    "export/adevice_prefix_lower_case",
+    "export/adevice_stacked_pins",
+    "export/adevice_two_open",
+    "export/attributes",
+    "export/block_symbol",
+    "export/boilerplate",
+    "export/elements",
+    "export/instance_names",
+    "export/instance_prefix",
+    "export/open_pin_controlled",
+    "export/open_pin_letters",
+    "export/text_irregular_spacing",
+    "export/value_inner_space",
+    "export/value_spaces",
+    "export/window_no_justification",
+    "export/window_no_size",
+    "export/window_short_symbol",
+    "run_checks/ldo_open",
 ]
 
 
@@ -2870,9 +2900,10 @@ def test_a_finding_on_every_recorded_sheet_names_each_pin_as_part_dot_pin(
     build: str, case_id: str, tmp_path: Path
 ):
     """Every ``floating_pin`` and ``a_device_open_pins`` finding of the
-    editor and the checker names each pin as ``REF.PIN``, one per place, and
-    each is a pin of a part the finding names at one of its places; a sheet
-    with one part's finding spells it as a sheet with several parts' does."""
+    checker, and of the editor where it opens the sheet, names each pin as
+    ``REF.PIN``, one per place, and each is a pin of a part the finding names
+    at one of its places: a finding of one part spells a pin as a finding
+    gathered beside a part with no usable symbol does."""
     sheet = rec.stage_sheet(build, case_id, tmp_path)
     view = sheet_view(build_scene(sheet, SymbolResolver(local_dir=sheet.parent)))
     at = {
@@ -2881,18 +2912,19 @@ def test_a_finding_on_every_recorded_sheet_names_each_pin_as_part_dot_pin(
         for name, x, y in part.pins
     }
     by_tool = [findings(view)]
-    # The editor refuses a sheet with a part whose symbol is not usable.
-    with contextlib.suppress(SymbolResolutionError):
+    # The editor refuses a sheet it cannot save unchanged, or with a part
+    # whose symbol is not usable.
+    with contextlib.suppress(NetlistError):
         by_tool.append(sheet_findings(_editor(sheet)))
     for found in by_tool:
-        for one in found:
-            if one.rule not in ("floating_pin", "a_device_open_pins"):
-                continue
-            named = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
-            assert len(named) == len(one.points), one
-            for spelled, point in zip(named, one.points, strict=True):
-                assert at.get(spelled) == point, (spelled, one)
-                assert spelled.rsplit(".", 1)[0] in one.refs, (spelled, one)
+        named = [one for one in found if one.rule in ("floating_pin", "a_device_open_pins")]
+        assert named, case_id
+        for one in named:
+            spelled = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
+            assert len(spelled) == len(one.points), one
+            for pin, point in zip(spelled, one.points, strict=True):
+                assert at.get(pin) == point, (pin, one)
+                assert any(pin == ref or pin.startswith(f"{ref}.") for ref in one.refs), (pin, one)
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)

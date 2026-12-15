@@ -446,12 +446,13 @@ class SheetPlaces:
     """Where the export puts each pin of a sheet: what a deck finding of the
     sheet's export is placed by. ``pins`` are in the export's card order;
     ``places`` give each pin's point on the sheet; ``open_pins`` are the pins
-    a ``floating_pin`` or ``a_device_open_pins`` finding names."""
+    a ``floating_pin`` or ``a_device_open_pins`` finding names, each spelled
+    by ``qualified_pin``."""
 
     sheet: Path
     pins: list[ExportedPin] = field(default_factory=list)
     places: dict[tuple[str, str], tuple[int, int]] = field(default_factory=dict)
-    open_pins: frozenset[tuple[str, str]] = frozenset()
+    open_pins: frozenset[str] = frozenset()
 
     @classmethod
     def of(
@@ -486,7 +487,7 @@ class SheetPlaces:
         if issue.rule_id != "dangling_node":
             return False
         on = self.pins_on(_nodes_of(issue.issue))
-        return bool(on) and all((pin.reference, pin.pin) in self.open_pins for pin in on)
+        return bool(on) and all(qualified_pin(pin.reference, pin.pin) in self.open_pins for pin in on)
 
     def finding(self, issue: DeckIssue) -> dict[str, Any]:
         """A deck finding of the export placed on the sheet: at the pin of

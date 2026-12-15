@@ -1184,7 +1184,7 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
                 CUT: NEVER,
                 "description": "Every part the finding names, when it names more than one.",
             },
-            "pin": {"type": "string"},
+            "pin": {"type": "string", "description": "The pin the finding names, as part.pin."},
             "label": {"type": "string"},
             "symbol": {"type": "string"},
             "net": {"type": "string"},

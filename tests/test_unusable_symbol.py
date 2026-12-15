@@ -924,8 +924,8 @@ def test_on_every_suite_sheet_a_folded_rule_keeps_every_place_it_finds(
 def test_the_open_pins_of_a_folded_finding_are_read_as_those_of_its_unfolded_findings(
     config: ServerConfig, work_dir: Path
 ):
-    """``open_pins`` reads the pins a folded finding names (REF.PIN) as the
-    pairs the unfolded findings give, a dot in a reference included."""
+    """``open_pins`` reads the pins a folded finding names (REF.PIN) as those
+    the unfolded findings give, a dot in a reference included."""
     sheet = _sheet(
         work_dir,
         "open_pins",
@@ -947,12 +947,12 @@ def test_the_open_pins_of_a_folded_finding_are_read_as_those_of_its_unfolded_fin
         open_pins(read.findings)
         == open_pins(unfolded)
         == {
-            ("A1", "1"),
-            ("A1", "2"),
-            ("A1", "3"),
-            ("P1", "1"),
-            ("P1", "2"),
-            ("R.a", "1"),
-            ("R.a", "2"),
+            "A1.1",
+            "A1.2",
+            "A1.3",
+            "P1.1",
+            "P1.2",
+            "R.a.1",
+            "R.a.2",
         }
     )

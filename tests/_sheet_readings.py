@@ -32,7 +32,7 @@ from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.connectivity import NamedNets, name_key, name_keys, signature
 from ltspice_mcp.lib.export_nets import exported_name, exported_pin_nodes
 from ltspice_mcp.lib.netlist_graph import canon_ref
-from ltspice_mcp.lib.nets import Nets, PinAt
+from ltspice_mcp.lib.nets import Nets, PinAt, qualified_pin
 from ltspice_mcp.lib.schematic_ops import collect_component_geometry, sheet_nets
 from ltspice_mcp.lib.schematic_scene import build_scene, sheet_view
 from ltspice_mcp.lib.sheet import Sheet, read_sheet_file
@@ -163,7 +163,7 @@ def stage(build: str, case_id: str, directory: Path, config: ServerConfig) -> St
 
 
 def pin_name(reference: str, pin: str) -> str:
-    return f"{reference}.{pin}"
+    return qualified_pin(reference, pin)
 
 
 def model_pins(model: Sheet) -> tuple[str, ...]:

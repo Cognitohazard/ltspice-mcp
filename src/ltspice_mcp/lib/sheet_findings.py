@@ -1519,39 +1519,29 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
 def _open_pins_of(found: list[Finding], ix: _Index) -> list[tuple[PinAt, OpenNode]]:
     """The pins ``floating_pin`` or ``a_device_open_pins`` findings name, in
     their order, each with the node LTspice writes it as (``Nets.open_node``)."""
-    named = {(pin.reference, pin.name, pin.point): pin for pin in ix.pins}
+    named = {(pin.qualified_name, pin.point): pin for pin in ix.pins}
     pins: list[tuple[PinAt, OpenNode]] = []
     for one in found:
-        for (reference, name), point in zip(_pins_named(one), one.points, strict=True):
-            pin = named[(reference, name, point)]
+        for spelled, point in zip(_pins_named(one), one.points, strict=True):
+            pin = named[(spelled, point)]
             node = ix.nets.open_node(pin)
             assert node is not None, pin
             pins.append((pin, node))
     return pins
 
 
-def _pins_named(one: Finding) -> list[tuple[str, str]]:
-    """The ``(reference, pin)`` a ``floating_pin`` or ``a_device_open_pins``
-    finding names, one per point. Every such finding spells a pin as
-    ``PinAt.qualified_name`` does (``R2.1``, or ``R2`` for a pin with no name),
-    under ``pin`` for one pin or ``pins`` for several, and names the pin's part
-    among ``refs``; the longest reference the spelling starts with is the
-    part, so a dot in a pin's name stays in the name. The one reader of those
+def _pins_named(one: Finding) -> tuple[str, ...]:
+    """The pins a ``floating_pin`` or ``a_device_open_pins`` finding names,
+    one per point, each spelled as ``PinAt.qualified_name`` spells it: under
+    ``pin`` for one pin, under ``pins`` for several. The one reader of those
     pins."""
-    specs = (one.facts["pin"],) if "pin" in one.facts else one.facts["pins"]
-    return [_split_pin(spec, one.refs) for spec in specs]
+    return (one.facts["pin"],) if "pin" in one.facts else tuple(one.facts["pins"])
 
 
-def _split_pin(spec: str, refs: tuple[str, ...]) -> tuple[str, str]:
-    reference = max(
-        (ref for ref in refs if spec == ref or spec.startswith(f"{ref}.")), key=len
-    )
-    return reference, spec[len(reference) + 1 :]
-
-
-def open_pins(found: Iterable[Finding]) -> set[tuple[str, str]]:
-    """Every ``(reference, pin)`` that a ``floating_pin`` or
-    ``a_device_open_pins`` finding names as on nothing (:func:`_pins_named`)."""
+def open_pins(found: Iterable[Finding]) -> set[str]:
+    """Every pin, spelled as ``PinAt.qualified_name`` spells it, that a
+    ``floating_pin`` or ``a_device_open_pins`` finding names as on nothing
+    (:func:`_pins_named`)."""
     return {
         pin
         for one in found

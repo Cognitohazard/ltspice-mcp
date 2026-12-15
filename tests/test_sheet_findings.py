@@ -21,7 +21,6 @@ from ltspice_mcp.lib.sheet_findings import (
     Part,
     SheetView,
     findings,
-    open_pins,
 )
 from ltspice_mcp.tools._base import VALIDATION_WARNING_KINDS
 from ltspice_mcp.tools.verify import CHECK_ORDER
@@ -283,8 +282,6 @@ class TestAFloatingPin:
                 facts={"pin": "R1"},
             ),
         ]
-        # The reader of a finding's pins gives back the pin with no name too.
-        assert open_pins(only(view, "floating_pin")) == {("R1", "A"), ("R1", "")}
 
 
 def part(ref: str, box: tuple[int, int, int, int], *pins: tuple[str, int, int]) -> Part:
