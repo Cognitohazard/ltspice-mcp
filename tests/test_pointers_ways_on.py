@@ -361,6 +361,7 @@ NEVER_CARRIED: tuple[str, ...] = (
     "deadline",
     "deck_sets_simulator_seed",
     "detached_owner",
+    "dialect_not_named",
     "duplicate_assignment_target",
     "duplicate_native_family",
     "external_cancellation_requested",
@@ -577,7 +578,7 @@ def test_the_rules_that_wait_for_their_remedy():
 
 
 def test_the_codes_no_reply_of_the_suite_carries():
-    assert len(NEVER_CARRIED) == 149
+    assert len(NEVER_CARRIED) == 150
     assert list(NEVER_CARRIED) == sorted(set(NEVER_CARRIED))
     assert set(NEVER_CARRIED) <= set(WAY_ON)
 

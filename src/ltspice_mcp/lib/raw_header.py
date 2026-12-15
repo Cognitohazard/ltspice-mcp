@@ -146,6 +146,19 @@ class RawDialectError(RawHeaderError):
     """Dialect evidence is ambiguous or contradictory."""
 
 
+class RawDialectNotNamedError(RawDialectError):
+    """Nothing names the simulator that wrote the file: no ``dialect`` was
+    given, no job produced it, its header has no ``Command:`` line naming one,
+    and its layout matches no profile. ngspice writes such a header
+    (``tests/fixtures/ngspice_runs/op_device_params.raw``). A caller who names
+    the simulator with ``dialect`` reads the file.
+
+    ``parser_code`` is the code the parser worker reports it under, so the
+    caller is told the argument that makes the read work."""
+
+    parser_code = "dialect_not_named"
+
+
 class RawLayoutError(RawHeaderError):
     """A storage layout has no allowlisted byte formula."""
 
@@ -611,7 +624,9 @@ def _resolve_dialect(
             and any(v.declared_type == "voltage-density" for v in variables[1:])
         ):
             return "ngspice", ("legacy:ngspice-noise-grid",)
-    raise scanner.error(RawDialectError, "ambiguous dialect; supply explicit or producing dialect")
+    raise scanner.error(
+        RawDialectNotNamedError, "ambiguous dialect; supply explicit or producing dialect"
+    )
 
 
 def _layout(

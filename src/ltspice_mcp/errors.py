@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
-from ltspice_mcp.lib.closest_name import closest_name, did_you_mean
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
@@ -20,7 +20,7 @@ def compact_validation_error(
     nested: Mapping[str, Sequence[str]] | None = None,
     renamed: Mapping[str, str] | None = None,
     removed: Mapping[str, str] | None = None,
-    accepted: Mapping[str, Sequence[str]] | None = None,
+    accepted: Mapping[str, Mapping[str, str]] | None = None,
     branches: Mapping[str, Mapping[str, Sequence[str]]] | None = None,
 ) -> str:
     """Render validation failures without input echoes or documentation URLs.
@@ -158,7 +158,7 @@ def _place(loc: Sequence[object], tags: Collection[str] = ()) -> str:
 def _accepted_here(
     field: str,
     loc: Sequence[object],
-    accepted: Mapping[str, Sequence[str]],
+    accepted: Mapping[str, Mapping[str, str]],
     taken: Sequence[str] = (),
 ) -> str:
     """The names the place of an unknown ``field`` takes, the closest first.
@@ -167,9 +167,9 @@ def _accepted_here(
     the branches of an untagged item take, offered as the closest only.
     """
     place = _place(loc)
-    names = list(accepted.get(place, ()))
-    close = closest_name(field, names or taken)
-    guess = f" Did you mean {close!r} for {field!r}?" if close is not None else ""
+    meanings = accepted.get(place, {})
+    names = list(meanings)
+    guess = did_you_mean(field, names or taken, meanings=meanings, written=True)
     if not names:
         return guess
     where = "This tool takes" if not place else f"{place} takes"
@@ -683,12 +683,20 @@ def recovery_hint(exc: BaseException, sandbox_guidance: Callable[[], str] | None
 
     A refused path's is the session's sandbox guidance (``sandbox_guidance``
     reads the sandbox as it stands; None without a session to read); any
-    other's is its type's entry in :data:`ERROR_HINTS` (:func:`error_hint`).
-    None for a failure with no step, or one whose message says its own.
+    other's is its type's entry in :data:`ERROR_HINTS` (:func:`error_hint`),
+    or, for a code whose way on is a pointer of ``lib/pointers.WAY_ON``, that
+    pointer. None for a failure with no step, or one whose message says its
+    own.
     """
     if isinstance(exc, PathSecurityError):
         return sandbox_guidance() if sandbox_guidance is not None else None
-    return error_hint(exc)
+    hint = error_hint(exc)
+    if hint is None and isinstance(exc, LTSpiceMCPError):
+        # Imported here: the table's modules import this one.
+        from ltspice_mcp.lib.pointers import refusal_pointer
+
+        hint = refusal_pointer(exc.code)
+    return hint
 
 
 def failure_text(

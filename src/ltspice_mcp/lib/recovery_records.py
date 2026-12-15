@@ -25,10 +25,19 @@ class RecoveryError(SimulationError):
     code = "recovery_refused"
     takes_family_hint = False
 
-    def __init__(self, code: str, message: str, *, evidence: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        evidence: dict[str, Any] | None = None,
+        job: Any = None,
+    ):
         super().__init__(message, show_hint=False)
         self.code = code
         self.evidence = evidence or {}
+        #: The job the refusal read, where it read one: a reply states it as read.
+        self.job = job
 
 
 class _Record:
