@@ -57,6 +57,7 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_simulator import job_simulator
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.pagination import unpaged
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.presenter import (
     Answer,
     ListCut,
@@ -128,6 +129,7 @@ from ltspice_mcp.tools.receipts import (
     finalize_receipt,
     receipt_parts,
     render_jobs_receipt_snapshot,
+    render_receipt_snapshot,
     render_runs_envelope,
     resolve_run_fields,
     run_rows_record,
@@ -1282,19 +1284,14 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
                 head_job_id=evaluation.head_job_id,
             )
             if evaluation.snapshot is not None:
-                snapshot = evaluation.snapshot
-                common.update(
-                    job_id=snapshot.job_id,
-                    request_id=snapshot.request_id,
-                    job_type="experiment",
-                    status=snapshot.status,
-                    analysis_status=snapshot.analysis_status,
-                    dialect=snapshot.dialect,
-                    completeness=snapshot.completeness,
-                    **snapshot.simulator.fields(),
-                )
-                if snapshot.lineage is not None:
-                    common["lineage"] = dict(snapshot.lineage)
+                # The refusal read the job: the reply states it as read, with
+                # the refusal's own outcome, error and way on.
+                read = render_receipt_snapshot(evaluation.snapshot)
+                common = {
+                    **common,
+                    **read,
+                    **{key: common[key] for key in ("action", "outcome", "hint", "error")},
+                }
             if evaluation.resumed and evaluation.control_token is not None:
                 common["control_token"] = evaluation.control_token
         return finalize_receipt(common)
@@ -1383,6 +1380,8 @@ class JobsEvaluation:
     control_token: str | None = None
     head_job_id: str | None = None
     placed: dict[str, Any] | None = None
+    left_out: tuple[str, ...] = ()
+    """For a resume that ran nothing, the flags that left its cases out."""
 
     @property
     def is_error(self) -> bool:
@@ -1425,6 +1424,7 @@ async def evaluate_jobs(args: JobsInput, state: SessionState) -> JobsEvaluation:
                 control_token=receipt.control_token if receipt.resumed else None,
                 head_job_id=receipt.job.job_id if receipt.resumed else None,
                 warnings=() if note is None else (note,),
+                left_out=receipt.left_out,
             )
             try:
                 job = receipt.job
@@ -1552,6 +1552,22 @@ def failed_jobs_evaluation(
             replayed=receipt.replayed,
             control_token=receipt.control_token,
             head_job_id=receipt.job.job_id,
+        )
+    job = getattr(exc, "job", None) if isinstance(exc, RecoveryError) else None
+    if prior is None and job is not None:
+        # The refusal read the job before it refused: its reply states it, as
+        # this session holds it where the session runs it (its record on disk
+        # can lag the session's copy until the job's last write).
+        held = state.all_jobs.get(job.job_id) if state is not None else None
+        if isinstance(held, ExperimentJob):
+            job = held
+        snapshot = snapshot_receipt(job, state)
+        prior = JobsEvaluation(
+            args=args,
+            snapshot=snapshot,
+            job_id=snapshot.job_id,
+            request_id=snapshot.request_id,
+            status=snapshot.status,
         )
     code, stage, retryable = _jobs_error_details(exc)
     error = _JobsError(
@@ -1696,10 +1712,17 @@ def render_jobs_data(
             if evaluation.control_token is not None:
                 data["control_token"] = evaluation.control_token
         else:
-            data["hint"] = (
-                "No eligible cases remain; use analyze_results over this job_id "
-                "to retry or change analysis. " + data["hint"]
+            said = (
+                say(
+                    "resume_retry",
+                    job_id=evaluation.job_id,
+                    flags=evaluation.left_out,
+                    control_token=args.control_token is not None,
+                )
+                if evaluation.left_out
+                else say("resume_nothing_to_run")
             )
+            data["hint"] = f"{said} {data['hint']}"
         return data
     return _without_control_tokens(data)
 

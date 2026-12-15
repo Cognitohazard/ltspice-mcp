@@ -561,6 +561,98 @@ async def _follow_page_call(
     assert page["results"]["values"]["per_run"]["items"]
 
 
+async def _follow_dialect_not_named(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The read the refusal of a raw whose header names no simulator writes,
+    with the simulator filled in, reads the file."""
+    del monkeypatch
+    from tests.test_refusal_ways_on import _follow_dialect_call, _says_dialect, _unnamed_raw
+
+    raw = _unnamed_raw(work_dir)
+    query = [{"kind": "results", "view": "signals", "path": str(raw)}]
+    (entry,) = (await dispatched(state, "inspect", queries=query))["results"]
+    await _follow_dialect_call(state, _says_dialect(entry["error"]["message"], raw))
+
+
+def _ngspice_state(work_dir: Path) -> SessionState:
+    if shutil.which("ngspice") is None:
+        pytest.skip("ngspice not on PATH")
+    from tests.test_resume_surface import _DECK, _state
+
+    (work_dir / "divider.cir").write_text(_DECK, encoding="utf-8")
+    return _state(work_dir)
+
+
+async def _follow_resume_retry(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A resume that left a failed case out names retry_failed; the call it
+    writes, with a new request id, runs that case again."""
+    del state
+    from tests.test_refusal_ways_on import _resume_calls, _run
+    from tests.test_resume_surface import _fail_second_case
+
+    running = _ngspice_state(work_dir)
+    _fail_second_case(monkeypatch)
+    job = await _run(running, "follow-retry", recoverable=True)
+    try:
+        resumed = await dispatched(
+            running, "jobs", action="resume", job_id=job["job_id"], resume_request_id="first"
+        )
+        (call,) = _resume_calls(resumed["hint"])
+        followed = await _follow(
+            running, call.replace("<a new resume_request_id>", json.dumps("second"))
+        )
+        assert followed["resumed"] is True, followed
+    finally:
+        await running.job_registry.drain_pending()
+
+
+async def _follow_not_recoverable(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The submission the refusal of a resume of a job not submitted as
+    recoverable writes, over the caller's request with a new request id, is
+    accepted and runs a job a resume reads without refusing."""
+    del state
+    from tests.conftest import recorded_fixture_simulator
+    from tests.test_refusal_ways_on import _filled, _request
+
+    running = _ngspice_state(work_dir)
+    recorded_fixture_simulator(monkeypatch)
+    sent = _request(running, "follow-plain")
+    try:
+        job = await dispatched(running, "run_experiments", **sent)
+        refused = await dispatched(
+            running, "jobs", action="resume", job_id=job["job_id"], resume_request_id="r"
+        )
+        assert refused["error"]["code"] == "not_recoverable"
+        (call,) = [c for c in calls_named(refused["hint"]) if c.startswith("run_experiments(")]
+        written = _filled(call, **{"a new request_id": "follow-recoverable"})
+        again = await _follow(
+            running,
+            "run_experiments("
+            + ", ".join(
+                f"{key}={json.dumps(value)}"
+                for key, value in {
+                    **sent,
+                    **written,
+                    "execution": {**sent["execution"], **written["execution"]},
+                }.items()
+            )
+            + ")",
+        )
+        resumed = await _follow(
+            running,
+            f'jobs(action="resume", job_id={json.dumps(again["job_id"])}, '
+            'resume_request_id="r")',
+        )
+        assert resumed["resumed"] is False
+    finally:
+        await running.job_registry.drain_pending()
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -570,6 +662,9 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "remedy:unresolved_symbol": _follow_unresolved_symbol,
     "guide_reminder": _follow_guide_reminder,
     "page_call": _follow_page_call,
+    "dialect_not_named": _follow_dialect_not_named,
+    "resume_retry": _follow_resume_retry,
+    "not_recoverable": _follow_not_recoverable,
 }
 
 

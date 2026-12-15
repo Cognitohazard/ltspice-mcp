@@ -44,6 +44,7 @@ from ltspice_mcp.lib.parser_process import (
     run_parser_sync,
 )
 from ltspice_mcp.lib.parser_protocol import read_parsed_artifacts
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.raw_header import RawLimits
 from ltspice_mcp.lib.result_cache import ParserCleanupError
 from ltspice_mcp.lib.store import is_sha256
@@ -391,6 +392,11 @@ def _load(
             raise ResultHoldsNoPointError(f"{label}: {exc}", show_hint=False) from exc
         if exc.code == "raw_holds_no_signal":
             raise ResultHoldsNoSignalError(f"{label}: {exc}", show_hint=False) from exc
+        if exc.code == "dialect_not_named":
+            # The family's hint names a job; a file read by path has none.
+            raise ResultError(
+                f"{label}: {exc}. {say('dialect_not_named', path=str(label))}", show_hint=False
+            ) from exc
         if exc.code in ("signals_not_found", "window_refused"):
             raise ResultError(f"{label}: {exc}", show_hint=False) from exc
         if exc.code == "too_large":

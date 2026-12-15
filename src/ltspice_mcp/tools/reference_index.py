@@ -1183,24 +1183,26 @@ def _nested_fields(tool: str) -> dict[str, tuple[str, ...]]:
 
 
 @functools.cache
-def _accepted_fields(tool: str) -> dict[str, tuple[str, ...]]:
-    """The names each place in ``tool``'s own arguments takes, by place:
-    ``""`` for the top level, as ``tools/list`` advertises it (every jobs
-    action's fields), and ``circuits[]`` inside each circuit."""
+def _accepted_fields(tool: str) -> dict[str, dict[str, str]]:
+    """The names each place in ``tool``'s own arguments takes, by place, each
+    with its description: ``""`` for the top level, as ``tools/list``
+    advertises it (every jobs action's fields), and ``circuits[]`` inside
+    each circuit."""
     # The registry rather than the package's get_tools, as _argument_sources.
     from ltspice_mcp.tools._base import registry
 
     _, dispatch = registry.get_tools()
-    accepted: dict[str, list[str]] = {
-        "": list(dispatch[tool].definition.input_schema.get("properties", {}))
+    properties = dispatch[tool].definition.input_schema.get("properties", {})
+    accepted: dict[str, dict[str, str]] = {
+        "": {name: str(spec.get("description", "")) for name, spec in properties.items()}
     }
     for entry in build_index():
         if entry.tool == tool and entry.family == "argument":
             for field in entry.fields:
                 place, _, name = field.name.rpartition(".")
                 if place:
-                    accepted.setdefault(place, []).append(name)
-    return {place: tuple(names) for place, names in accepted.items()}
+                    accepted.setdefault(place, {})[name] = field.description
+    return accepted
 
 
 @functools.cache
