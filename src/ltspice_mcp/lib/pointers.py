@@ -164,6 +164,30 @@ def _dialect_not_named(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     )
 
 
+def _recoverable_refused(simulator: str | None) -> bool:
+    """Whether this server refuses a recoverable run of the job's simulator
+    (its recorded class name) on this platform."""
+    from ltspice_mcp.lib.experiment_inputs import startup_refusal
+
+    return simulator is not None and startup_refusal(simulator) is not None
+
+
+def _not_recoverable(simulator: str | None = None, **_facts: Any) -> str:
+    """A resume of a job not submitted as recoverable: the submission that
+    makes one, where this server runs a recoverable job of its simulator."""
+    if _recoverable_refused(simulator):
+        return (
+            "The job was not submitted as recoverable, so it has nothing to resume, and "
+            "this server cannot run a recoverable experiment with its simulator on this "
+            "platform."
+        )
+    return (
+        "The job was not submitted as recoverable, so it has nothing to resume. "
+        "To run its cases in a job that can be resumed, send its request again "
+        f"with a new request_id and `recoverable` set: {_RECOVERABLE_CALL}."
+    )
+
+
 #: What each flag of a resume retries, by flag.
 _RETRIED_BY: Final = {"retry_failed": "failed", "retry_cancelled": "cancelled"}
 
@@ -332,12 +356,10 @@ POINTERS: Final[Mapping[str, Pointer]] = {
         Pointer(
             "not_recoverable",
             "reply",
-            lambda **_: (
-                "The job was not submitted as recoverable, so it has nothing to resume. "
-                "To run its cases in a job that can be resumed, send its request again "
-                f"with a new request_id and `recoverable` set: {_RECOVERABLE_CALL}."
+            _not_recoverable,
+            calls=lambda simulator=None, **_: (
+                () if _recoverable_refused(simulator) else (_RECOVERABLE_CALL,)
             ),
-            calls=lambda **_: (_RECOVERABLE_CALL,),
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(
@@ -991,7 +1013,7 @@ def way_on(code: str) -> tuple[Way, str] | None:
     return found
 
 
-def refusal_pointer(code: str) -> str | None:
+def refusal_pointer(code: str, **facts: Any) -> str | None:
     """The way on of a refusal whose code goes on by a pointer of the table
     (:data:`WAY_ON`), rendered from no fact of the reply; None for any other
     code. ``errors.recovery_hint`` gives it as the refusal's hint, so every
@@ -999,4 +1021,4 @@ def refusal_pointer(code: str) -> str | None:
     found = WAY_ON.get(code)
     if found is None or found[0] is not Way.POINTER:
         return None
-    return say(found[1])
+    return say(found[1], **facts)

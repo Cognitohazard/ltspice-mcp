@@ -695,7 +695,10 @@ def recovery_hint(exc: BaseException, sandbox_guidance: Callable[[], str] | None
         # Imported here: the table's modules import this one.
         from ltspice_mcp.lib.pointers import refusal_pointer
 
-        hint = refusal_pointer(exc.code)
+        # A refusal that read a job renders its pointer for that job's simulator.
+        job = getattr(exc, "job", None)
+        simulator = getattr(job, "simulator", None)
+        hint = refusal_pointer(exc.code, **({"simulator": simulator} if simulator else {}))
     return hint
 
 

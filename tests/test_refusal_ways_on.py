@@ -20,12 +20,14 @@ import asyncio
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ltspice_mcp.api import ApiCallError, ApiValidationError
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.runner_base import RunOutcome
@@ -33,10 +35,12 @@ from ltspice_mcp.state import SessionState
 from tests.call_check import _arguments, calls_named, calls_refused
 from tests.conftest import (
     LIVENESS_S,
+    FakeSim,
     SyncApi,
     dispatch,
     dispatched,
     needs_controlled_startup,
+    recorded_fixture_simulator,
 )
 from tests.test_resume_surface import _DECK, _fail_second_case, _state
 
@@ -190,7 +194,6 @@ async def test_a_resume_that_left_a_failed_case_out_names_retry_failed(
 async def test_a_resume_with_nothing_left_to_run_says_so_and_names_no_flag(
     work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from tests.conftest import recorded_fixture_simulator
 
     (work_dir / "divider.cir").write_text(_DECK, encoding="utf-8")
     state = _state(work_dir)
@@ -312,7 +315,7 @@ async def test_a_resume_of_a_job_not_submitted_as_recoverable_states_the_job_and
         assert reply["completeness"]["failed"] == 1
         assert reply["runs"]["total"] == 2
         assert "unknown" not in (reply["status"], reply["job_type"])
-        assert reply["hint"] == say("not_recoverable")
+        assert reply["hint"] == say("not_recoverable", simulator="NGspiceSimulator")
         (call,) = [c for c in calls_named(reply["hint"]) if c.startswith("run_experiments(")]
         assert calls_refused(call) == []
 
@@ -343,6 +346,46 @@ async def test_a_resume_of_a_job_not_submitted_as_recoverable_states_the_job_and
         )
         assert "error" not in resumed, resumed
         assert resumed["resumed"] is False
+    finally:
+        await state.job_registry.drain_pending()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the server runs a recoverable LTspice job on Windows"
+)
+@pytest.mark.asyncio
+async def test_a_resume_of_a_job_whose_simulator_cannot_run_recoverable_here_names_no_resubmit(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The capability table declares controlled LTspice startup on Windows
+    only, so elsewhere a resubmission with ``recoverable`` set is refused: the
+    refusal names none."""
+    (work_dir / "divider.cir").write_text(_DECK, encoding="utf-8")
+    state = SessionState.create(config, available={"ltspice": type("LTspice", (FakeSim,), {})})
+    recorded_fixture_simulator(monkeypatch)
+    job = await _run(state, "plain-ltspice")
+    arguments = {"action": "resume", "job_id": job["job_id"], "resume_request_id": "again"}
+    try:
+        refused = await dispatch(state, "jobs", arguments)
+        assert refused.is_error
+        reply = refused.structured_content
+        assert reply is not None
+        assert reply["error"]["code"] == "not_recoverable"
+        assert "cannot run a recoverable experiment" in reply["hint"], reply["hint"]
+        assert not calls_named(reply["hint"]), reply["hint"]
+        with pytest.raises(ApiCallError, match="not submitted as recoverable") as raised:
+            await asyncio.to_thread(SyncApi(state).jobs, **arguments)
+        assert raised.value.hint == reply["hint"]
+
+        # The submission the reply leaves out is refused here.
+        sent = _request(state, "plain-ltspice-recoverable")
+        resubmitted = await dispatch(
+            state,
+            "run_experiments",
+            {**sent, "execution": {**sent["execution"], "recoverable": True}},
+        )
+        assert resubmitted.is_error
+        assert "recovery_startup_unsupported" in json.dumps(resubmitted.structured_content)
     finally:
         await state.job_registry.drain_pending()
 

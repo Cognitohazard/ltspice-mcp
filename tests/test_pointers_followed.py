@@ -590,9 +590,13 @@ async def _follow_resume_retry(
     """A resume that left a failed case out names retry_failed; the call it
     writes, with a new request id, runs that case again."""
     del state
+    from tests.conftest import CONTROLLED_STARTUP_REASON, CONTROLLED_STARTUP_REFUSED
     from tests.test_refusal_ways_on import _resume_calls, _run
     from tests.test_resume_surface import _fail_second_case
 
+    if CONTROLLED_STARTUP_REFUSED:
+        # The reply follows a recoverable job, which the server refuses here.
+        pytest.skip(CONTROLLED_STARTUP_REASON)
     running = _ngspice_state(work_dir)
     _fail_second_case(monkeypatch)
     job = await _run(running, "follow-retry", recoverable=True)
@@ -614,9 +618,10 @@ async def _follow_not_recoverable(
 ) -> None:
     """The submission the refusal of a resume of a job not submitted as
     recoverable writes, over the caller's request with a new request id, is
-    accepted and runs a job a resume reads without refusing."""
+    accepted and runs a job a resume reads without refusing. Where the server
+    refuses a recoverable ngspice run, the refusal writes no call."""
     del state
-    from tests.conftest import recorded_fixture_simulator
+    from tests.conftest import CONTROLLED_STARTUP_REFUSED, recorded_fixture_simulator
     from tests.test_refusal_ways_on import _filled, _request
 
     running = _ngspice_state(work_dir)
@@ -628,6 +633,10 @@ async def _follow_not_recoverable(
             running, "jobs", action="resume", job_id=job["job_id"], resume_request_id="r"
         )
         assert refused["error"]["code"] == "not_recoverable"
+        if CONTROLLED_STARTUP_REFUSED:
+            assert refused["hint"] == say("not_recoverable", simulator="NGspiceSimulator")
+            assert not calls_named(refused["hint"]), refused["hint"]
+            return
         (call,) = [c for c in calls_named(refused["hint"]) if c.startswith("run_experiments(")]
         written = _filled(call, **{"a new request_id": "follow-recoverable"})
         again = await _follow(
