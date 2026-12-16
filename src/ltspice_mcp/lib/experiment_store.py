@@ -605,7 +605,11 @@ def _reconcile_restart(job: ExperimentJob, *, liveness: OwnerLiveness) -> None:
     # rather than something each caller re-derives from the report channel.
     job.restart_reconciled = True
     runs_were_finished = finished(job, "runs")
-    reconcile_experiment_restart(job, stop_for_owner(job, runs_were_finished=runs_were_finished))
+    # A stored record, read off the loop and saved only every few case events:
+    # every unfinished case is asked whether its run ended (not ``live``).
+    reconcile_experiment_restart(
+        job, stop_for_owner(job, runs_were_finished=runs_were_finished, live=False)
+    )
 
 
 def deserialize_job(

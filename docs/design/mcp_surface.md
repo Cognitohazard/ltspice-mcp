@@ -1768,7 +1768,10 @@ handle, both in `analyze_results` and in a `run_experiments` receipt. A
 carries, and so is a `plot` value's scalar leaves.
 
 Receipt failure rows with the same `code` and message (numbers in the message
-ignored) are merged into one row. That row is the merged failure whose
+ignored) are merged into one row; a `server_restarted` row merges only with
+rows whose `evidence` is equal too, so a row that names a `raw_left` stays the
+row of its one case, and the cases that never launched merge into one row
+with no evidence. That row is the merged failure whose
 `case_id` sorts first, not the first to finish, so two identical runs report
 the same excerpt. `count` is the number of failures merged, and `case_ids`
 lists at most 10 of their case ids.
