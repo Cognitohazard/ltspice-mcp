@@ -171,6 +171,7 @@ from ltspice_mcp.lib.signal_analysis import (
     window_span,
 )
 from ltspice_mcp.lib.trace_names import (
+    SignalExpression,
     ambiguous_candidates,
     find_trace,  # noqa: TID251 - an op-point value's name, read against the .log's names
     is_input_noise,
@@ -511,7 +512,13 @@ async def load_real_signal(
     """Load ``(axis, wave)`` for a transient signal, rejecting AC/complex data."""
     raw = await services.load_raw(source, state)
     reject_non_transient(raw)
-    resolved = services.resolve_signal(raw, signal)
+    return _real_wave(raw, services.resolve_signal(raw, signal), step)
+
+
+def _real_wave(
+    raw: DecodedRaw, resolved: services.Signal, step: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """``(axis, wave)`` of ``resolved`` at ``step`` of a transient result."""
     services.validate_step(raw, step)
     axis = guarded_axis(raw, step)
     wave = resolved.wave(raw, step)
@@ -523,121 +530,40 @@ async def load_real_signal(
     return axis, wave
 
 
-@dataclass(frozen=True)
-class SignalExpression:
-    """What a recipe's ``signal`` names: ``numerator / denominator``, negated
-    or not. ``numerator`` None is the constant 1 (``1/A``); ``denominator``
-    None divides by nothing (``A``). Each operand is one signal as the raw
-    names it, a node pair included."""
-
-    numerator: str | None
-    denominator: str | None = None
-    negated: bool = False
-
-    @property
-    def operands(self) -> tuple[str, ...]:
-        return tuple(name for name in (self.numerator, self.denominator) if name is not None)
-
-    @property
-    def unsigned(self) -> str:
-        """The expression without its sign, as a caller writes it."""
-        if self.denominator is None:
-            return self.numerator or "1"
-        return f"{self.numerator or '1'}/{self.denominator}"
-
-    @property
-    def text(self) -> str:
-        return f"-{self.unsigned}" if self.negated else self.unsigned
-
-    def forms(self) -> list[SignalExpression]:
-        """This expression, its negative, its reciprocal and its negative
-        reciprocal: the four ways a gain measured facing either way can be
-        written, in that order."""
-        reciprocal = SignalExpression(self.denominator, self.numerator, self.negated)
-        return [
-            self,
-            replace(self, negated=not self.negated),
-            reciprocal,
-            replace(reciprocal, negated=not reciprocal.negated),
-        ]
-
-
-def signal_expression(signal: str) -> SignalExpression:
-    """Read a recipe's ``signal``: ``A``, ``A/B`` or ``1/A``, each optionally
-    under one leading ``-`` that negates the whole expression. ``A`` and ``B``
-    are signals as the raw names them (``V(out)``, ``V(inp,inn)``,
-    ``gain_1``); SPICE node names hold no ``/``, so the operator is
-    unambiguous.
-
-    The one reader of these operators: every recipe that reads a ratio asks
-    here, so each reads the same forms the same way. No other operator is
-    read; a ``/`` that does not give two operands, a second ``-``, or a ``-``
-    on the denominator alone is refused rather than read as a trace name.
-    """
-    text = signal.strip()
-    negated = text.startswith("-")
-    if negated:
-        text = text[1:].lstrip()
-    if not text:
-        raise ResultError(
-            f"Signal {signal!r} names nothing; expected 'A', 'A/B' or '1/A', each "
-            "optionally with one leading '-'."
-        )
-    if text.startswith("-"):
-        raise ResultError(
-            f"Signal {signal!r} has more than one leading '-'; one '-' negates the "
-            "whole expression."
-        )
-    if "/" not in text:
-        return SignalExpression(text, None, negated)
-    parts = [part.strip() for part in text.split("/")]
-    if len(parts) != 2 or not all(parts):
-        raise ResultError(
-            f"A ratio signal is 'A/B' or '1/A', two operands and one '/'; got {signal!r}."
-        )
-    numerator, denominator = parts
-    if denominator.startswith("-"):
-        raise ResultError(
-            f"Signal {signal!r} negates its denominator; only a '-' leading the whole "
-            f"signal negates it: write '-{numerator}/{denominator[1:].lstrip()}'."
-        )
-    if denominator == "1":
-        raise ResultError(
-            f"Signal {signal!r} divides by 1; name {numerator!r} alone.", show_hint=False
-        )
-    return SignalExpression(None if numerator == "1" else numerator, denominator, negated)
-
-
-def _singular_ratio(expression: SignalExpression, denominator: str, where: str) -> ResultError:
-    """The refusal of a ratio whose denominator is zero where it is read: a
-    pole of the requested transfer function, which a recipe reports rather
-    than read around."""
-    return ResultError(
-        f"Ratio {expression.unsigned} is singular {where}: the denominator "
-        f"{denominator} is ~0 there, so the transfer function has a pole. Narrow the "
-        "window to exclude the null, or pick a denominator that does not cross zero."
-    )
-
-
 async def load_ac_signal(
     source: services.AnalysisSource,
     signal: str,
     step: int,
     state: SessionState,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Load ``(freqs, H)`` for an AC signal. Rejects transient data.
+    """Load ``(freqs, H)`` for an AC signal (:func:`load_ac_response`)."""
+    _, freqs, h = await load_ac_response(source, signal, step, state)
+    return freqs, h
 
-    ``signal`` is read by :func:`signal_expression`: a single trace (``V(out)``), a
-    transfer-function ratio of two traces (``V(out)/V(mid)``), whose two
-    complex AC waves are divided element-wise, or a reciprocal (``1/V(out)``).
-    A ratio is the way to express an inter-stage gain, loop gain or PSRR that
-    the simulator never stores as its own trace, and either side may be a node
-    pair, so an open-loop gain reads as ``V(out)/V(inp,inn)``. A leading ``-``
-    negates the whole expression: a 180° phase flip, so a loop gain probed with
-    an inverting sense reads in its natural convention without a behavioral
-    inverter node in the deck.
+
+async def load_ac_response(
+    source: services.AnalysisSource,
+    signal: str,
+    step: int,
+    state: SessionState,
+) -> tuple[services.Signal, np.ndarray, np.ndarray]:
+    """The signal ``signal`` reads and its ``(freqs, H)`` on an AC result.
+    Rejects transient data.
+
+    ``signal`` is read by the one reader of a signal string
+    (``trace_names.read_name``), forms included: a single trace
+    (``V(out)``), a transfer-function ratio of two traces (``V(out)/V(mid)``),
+    whose two complex AC waves are divided element-wise, or a reciprocal
+    (``1/V(out)``). A ratio is the way to express an inter-stage gain, loop
+    gain or PSRR that the simulator never stores as its own trace, and either
+    side may be a node pair, so an open-loop gain reads as
+    ``V(out)/V(inp,inn)``. A leading ``-`` negates the whole expression: a
+    180° phase flip, so a loop gain probed with an inverting sense reads in
+    its natural convention without a behavioral inverter node in the deck.
+    A ratio whose denominator is ~0 at a frequency is refused
+    (``Signal.checked_wave``): a pole of the requested transfer function,
+    which every metric would otherwise read around.
     """
-    expression = signal_expression(signal)
     raw = await services.load_raw(source, state)
     if not is_ac_analysis(raw):
         # show_hint=False: precise redirect; the generic hint would misdirect.
@@ -646,39 +572,12 @@ async def load_ac_signal(
             "Use signal_stats (transient) or run a .AC sweep first.",
             show_hint=False,
         )
+    resolved = services.resolve_signal(raw, signal, expressions=True)
     services.validate_step(raw, step)
     axis = guarded_axis(raw, step)
-
-    numerator = (
-        None
-        if expression.numerator is None
-        else services.resolve_signal(raw, expression.numerator).wave(raw, step)
-    )
-    if expression.denominator is None:
-        assert numerator is not None
-        wave = numerator
-    else:
-        den_signal = services.resolve_signal(raw, expression.denominator)
-        den = den_signal.wave(raw, step)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            wave = (1.0 if numerator is None else numerator) / den
-        # A null (or non-finite) denominator makes the ratio singular at those
-        # bins — a genuine pole of the requested transfer function.
-        # prepare_ac_arrays would silently drop them and analyze the rest,
-        # hiding the pole and skewing every metric. Surface the singularity
-        # (which frequencies, how many) instead of fabricating clean numbers.
-        singular = ~np.isfinite(wave)
-        if singular.any():
-            example = float(np.real(axis)[int(np.argmax(singular))])
-            raise _singular_ratio(
-                expression,
-                den_signal.name,
-                f"at {int(singular.sum())} of {singular.size} frequencies (e.g. {example:.6g} Hz)",
-            )
-    if expression.negated:
-        wave = -wave
+    wave = resolved.checked_wave(raw, step, axis)
     try:
-        return prepare_ac_arrays(axis, wave)
+        return resolved, *prepare_ac_arrays(axis, wave)
     except ValueError as e:
         raise ResultError(str(e)) from e
 
@@ -2309,55 +2208,57 @@ async def tone(
 ) -> MetricValue:
     """Amplitude and phase of one frequency over the window's whole periods.
 
-    A ratio (``A/B``, ``1/A``, read by :func:`signal_expression`) is the phasor of
-    ``A`` divided by that of ``B``, both taken over the same whole periods of
-    the same samples: the gain and phase shift from ``B`` to ``A`` at that
-    frequency, with no ``dc``.
+    A ratio (``A/B``, ``1/A``, read by the one reader of a signal string,
+    ``trace_names.read_name``) is the phasor of ``A`` divided by that of
+    ``B``, both taken over the same whole periods of the same samples: the
+    gain and phase shift from ``B`` to ``A`` at that frequency, with no
+    ``dc``. ``-A`` negates the phasor.
     """
-    expression = signal_expression(recipe.signal)
+    raw = await services.load_raw(source, state)
+    reject_non_transient(raw)
+    resolved = services.resolve_signal(raw, recipe.signal, expressions=True)
     frequency = await tone_frequency(source, recipe, step, state)
     t_start, t_end = window_bounds(recipe.window)
 
-    async def one(signal: str) -> tuple[MetricValue, float]:
-        axis, wave = await load_real_signal(source, signal, step, state)
+    async def one(signal: services.Signal) -> tuple[MetricValue, float]:
+        axis, wave = _real_wave(raw, signal, step)
         t, y, _ = apply_window(axis, wave, t_start, t_end)
         found = await run_metric(source, state, analyze_tone, t, y, frequency)
         return found, float(np.max(np.abs(y))) if y.size else 0.0
 
-    if expression.denominator is None:
-        assert expression.numerator is not None
-        data, _ = await one(expression.numerator)
-        if expression.negated:
+    if resolved.denominator is None:
+        data, _ = await one(resolved.numerator or resolved)
+        if resolved.negated:
             for key in ("sin_component", "cos_component", "dc"):
                 data[key] = -data[key]
             data["phase_deg"] = _wrapped_degrees(data["phase_deg"] + 180.0)
         data["signal"] = recipe.signal
-        await _label_unit(source, expression.numerator, data, state)
+        unit = services.stated_unit(raw, resolved)
+        if unit:
+            data["unit"] = unit
         return await relay_solve_failures(source, data, state)
 
-    den, den_peak = await one(expression.denominator)
+    den, den_peak = await one(resolved.denominator)
     den_phasor = _tone_phasor(den)
     if abs(den_phasor) <= 1e-9 * den_peak:
-        raw = await services.load_raw(source, state)
-        raise _singular_ratio(
-            expression,
-            services.resolve_signal(raw, expression.denominator).name,
+        raise services.singular_ratio(
+            resolved,
             f"at {frequency:g} Hz (the denominator's amplitude there is "
             f"{abs(den_phasor):.3g} against a peak of {den_peak:.3g})",
         )
-    num = None if expression.numerator is None else (await one(expression.numerator))[0]
+    num = None if resolved.numerator is None else (await one(resolved.numerator))[0]
     ratio = (1.0 if num is None else _tone_phasor(num)) / den_phasor
-    if expression.negated:
+    if resolved.negated:
         ratio = -ratio
     warnings = [
-        f"{name}: {warning}"
-        for name, found in ((expression.numerator, num), (expression.denominator, den))
-        if found is not None
+        f"{operand.name}: {warning}"
+        for operand, found in ((resolved.numerator, num), (resolved.denominator, den))
+        if operand is not None and found is not None
         for warning in found.get("warnings", [])
     ]
     if abs(den_phasor) < _SMALL_DENOMINATOR * den_peak:
         warnings.append(
-            f"The denominator {expression.denominator} has an amplitude of "
+            f"The denominator {resolved.denominator.name} has an amplitude of "
             f"{abs(den_phasor):.3g} at {frequency:g} Hz, {abs(den_phasor) / den_peak:.2g} of "
             "its peak: little of it is at that frequency, so the ratio is that of a small "
             "component and solver noise in it is magnified. Check that the run injects "
@@ -2375,7 +2276,7 @@ async def tone(
         "warnings": warnings,
         "signal": recipe.signal,
     }
-    unit = await _ratio_unit(source, expression, state)
+    unit = services.stated_unit(raw, resolved)
     if unit:
         data["unit"] = unit
     return await relay_solve_failures(source, data, state)
@@ -2388,33 +2289,14 @@ def _wrapped_degrees(degrees: float) -> float:
     return wrapped - 180.0
 
 
-async def _ratio_unit(
-    source: services.AnalysisSource, expression: SignalExpression, state: SessionState
-) -> str | None:
-    """The unit of a ratio of two signals: none when both share one or either
-    is not known, else ``num/den`` (``1/den`` for a reciprocal)."""
-    units = []
-    for operand in (expression.numerator, expression.denominator):
-        found: MetricValue = {}
-        if operand is not None:
-            await _label_unit(source, operand, found, state)
-        units.append(found.get("unit"))
-    numerator_unit, denominator_unit = units
-    if denominator_unit is None or (expression.numerator is not None and numerator_unit is None):
-        return None  # an operand's unit is not known, so neither is the ratio's
-    if numerator_unit == denominator_unit:
-        return None
-    return f"{numerator_unit or '1'}/{denominator_unit}"
-
-
 async def _label_unit(
     source: services.AnalysisSource, signal: str, data: MetricValue, state: SessionState
 ) -> None:
-    """The signal's native unit, which a spectral metric's amplitudes are in.
-    A differential signal takes its unit from its resolved voltage trace."""
+    """The signal's native unit, which a spectral metric's amplitudes are in,
+    as every reply states a signal's unit (``services.stated_unit``): a node
+    pair's where both its sides declare it."""
     raw = await services.load_raw(source, state)
-    resolved = services.resolve_signal(raw, signal)
-    unit = trace_unit(raw, resolved.trace)
+    unit = services.stated_unit(raw, services.resolve_signal(raw, signal))
     if unit:
         data["unit"] = unit
 
@@ -2640,7 +2522,7 @@ async def stability(
     On a frequency response analysis's results, the margin is checked against
     the one LTspice printed for the same analyzer (:func:`_fra_margin_check`).
     """
-    freqs, h = await load_ac_signal(source, recipe.signal, step, state)
+    resolved, freqs, h = await load_ac_response(source, recipe.signal, step, state)
     data = await run_metric(
         source,
         state,
@@ -2654,7 +2536,7 @@ async def stability(
     if raw.descriptor.analysis == "fra":
         check = await _fra_margin_check(
             source,
-            signal_expression(recipe.signal),
+            resolved.form,
             data,
             (freqs, h),
             step,

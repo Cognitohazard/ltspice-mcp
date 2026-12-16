@@ -3809,8 +3809,22 @@ AC run. `V(a,0)` and `V(a,gnd)` are `V(a)`, a missing node is named, and a
 `.noise` run refuses a pair because spectral densities do not subtract. The AC
 recipes and `tone` also accept a ratio `A/B` of two such signals, a reciprocal
 `1/A`, and one leading `-` that negates the whole expression
-(`metrics.signal_expression` is the one reader of these; no other operator is
-read). Other
+(`trace_names.read_name` is the one reader of these, through
+`services.resolve_signal`; no other operator is read). A whole string a raw
+stores as a trace reads that trace first, so a stored `v(a/b)` or `-x` is
+never read as a form, and a `/` or `-` inside parentheses belongs to a name.
+`plot_waveform` and the `plot` recipe draw `-A`, `A/B` and `1/A` on an AC or
+FRA result, from the complex values of each step, and `-A` on any other
+result with a sampled axis except `.noise`. A chart refuses a ratio of a
+result that is not AC or FRA (naming `tone` on a transient result, and
+Python), any form of a `.noise` result (naming the densities drawn as they
+are), a form with `in_ltspice` (LTspice's reading of a form in a plot
+settings file is not recorded), and a ratio whose denominator is ~0 where it
+is drawn, as the AC recipes refuse it. A form's unit is its operands':
+`-A` has the unit of `A`, `A/B` is `u/v` and `1/A` `1/u`, and a chart puts
+it in a panel of that unit. A mark whose recipe reads one trace or a node
+pair, on a form drawn, is refused with the call that marks its operand.
+Other
 trace math is done in Python on `RawResult.trace`. A not-found error for an
 input that looks like an expression includes the Python snippet and names
 where to run it, which is `run_code` when the session serves it and the

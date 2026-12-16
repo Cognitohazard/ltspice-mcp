@@ -23,6 +23,10 @@ spellings name a quantity that the simulator did not write as a trace:
   reciprocal of one, and a leading `-` negates the whole expression (`-A/B`,
   `-1/A`). For example, `V(out)/V(inp,inn)` is an open-loop gain. No other
   operator is read, so write any other combination in Python.
+- `plot_waveform` and the `plot` recipe draw the same forms on an AC or FRA
+  result, and `-A` on any other result with an axis except `.noise`, so a
+  chart and a recipe read one expression the same way. A name the raw stores
+  whole (`v(a/b)`, `-x`) reads that trace, not a form.
 
 `value` reads the sample nearest `at` on the run's axis, without
 interpolation, and needs `at` whenever that axis has more than one sample. A

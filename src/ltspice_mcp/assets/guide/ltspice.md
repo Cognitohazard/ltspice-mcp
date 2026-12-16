@@ -306,7 +306,9 @@ C1 out 0 {C}
   as `@1 a b` with `a` the output that drives the loop and `b` the rest of
   the loop, `gain_1` is the negative of the loop gain the `stability` recipe
   takes: read `stability` on `-gain_1`, which gives the crossover and phase
-  margin LTspice prints at the end of the log. Facing the other way
+  margin LTspice prints at the end of the log, and draw it with
+  `plot_waveform(signals=["-gain_1"], marks=[{"key": "st", "metric":
+  "stability", "signal": "-gain_1"}])`. Facing the other way
   (`@1 b a`), the loop gain is `-1/gain_1`, and LTspice prints the crossover
   and phase margin as `inf`. `stability` on these results compares its
   margin with the printed one: an observation `fra_margin_differs` gives both

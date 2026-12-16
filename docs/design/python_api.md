@@ -618,7 +618,10 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   -FastAccess <file>.raw` converts one) is decoded only for the traces kept.
   A name is refused before the read for the reason `trace` would refuse it
   (no such trace, a step value, an expression, a pair naming ground twice, a
-  node pair of a noise result), with the plot's traces; the result's
+  node pair of a noise result), with the plot's traces; `trace` and `signals`
+  read no form (`-A`, `A/B`, `1/A`) that `analyze_results` and `plot_waveform`
+  read, because the Python result returns stored samples and arithmetic on
+  them is the caller's; the result's
   `observations` include `signals_chosen`, and `trace` of a trace not read
   says how to read it. A whole-file read over the limit is refused with how
   many bytes of numbers it counted (at least that many, in a file of several

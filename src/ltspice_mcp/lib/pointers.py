@@ -313,6 +313,86 @@ def _server_restarted_calls(
     return (_resume_call(job_id, (), True),)
 
 
+#: The ratio a chart pointer names where a reply has none.
+_A_RATIO: Final = "V(out)/V(in)"
+
+
+def _python_form(numerator: str | None, denominator: str, negated: bool) -> str:
+    """A form ``A/B`` or ``1/A`` as Python reads it from a loaded result
+    ``r`` (``RawResult.trace``, which reads one trace or a node pair)."""
+    top = "1" if numerator is None else f"r.trace({numerator!r})"
+    return f"{'-' if negated else ''}{top} / r.trace({denominator!r})"
+
+
+def _tone_call(signal: str) -> str:
+    """The tone recipe at one frequency of the source a chart drew, which
+    reads a ratio of a transient result's traces."""
+    return mcp_call(
+        "analyze_results",
+        {
+            "sources": [{"path": Unfilled("the path charted")}],
+            "recipes": [
+                {
+                    "key": "ratio",
+                    "metric": "tone",
+                    "signal": signal,
+                    "frequency_hz": Unfilled("a frequency in Hz"),
+                }
+            ],
+        },
+    )
+
+
+def _chart_ratio_off_ac(
+    signal: str = _A_RATIO,
+    numerator: str | None = "V(out)",
+    denominator: str = "V(in)",
+    negated: bool = False,
+    analysis: str = "transient",
+    **_: Any,
+) -> str:
+    """A chart refuses a ratio on a result that is not AC or FRA: the tone
+    recipe reads it at one frequency of a transient result, and Python
+    divides the samples of any result."""
+    python = (
+        f"r = api.load_raw(<the path charted>); {_python_form(numerator, denominator, negated)}"
+    )
+    said = (
+        f"{signal!r} is a ratio, which a chart draws on an AC or FRA result; this is a "
+        f"{analysis} result."
+    )
+    if analysis == "transient":
+        said += f" The tone recipe reads the ratio at one frequency: {_tone_call(signal)}."
+    return f"{said} In Python, divide the samples: {python}"
+
+
+def _chart_ratio_calls(
+    signal: str = _A_RATIO, analysis: str = "transient", **_: Any
+) -> tuple[str, ...]:
+    return (_tone_call(signal),) if analysis == "transient" else ()
+
+
+def _densities_call(operands: tuple[str, ...]) -> str:
+    return call_again_with("plot_waveform", {"signals": list(operands)})
+
+
+def _window_call() -> str:
+    """The chart again over a window that leaves a ratio's null out."""
+    return call_again_with("plot_waveform", {"t_start": Unfilled("a frequency above the null")})
+
+
+def _form_in_ltspice_call() -> str:
+    return call_again_with("plot_waveform", {"in_ltspice": False})
+
+
+def _mark_on_operand_call(signals: list[str], marks: list[dict[str, Any]]) -> str:
+    return call_again_with("plot_waveform", {"signals": signals, "marks": marks})
+
+
+#: The mark a pointer names where a reply has none.
+_A_MARK: Final = {"key": "tr", "metric": "transient_response", "signal": "V(out)", "mode": "step"}
+
+
 #: The route to the measurements recipe once this session was sent it in full.
 _SHORT_MEASUREMENTS_ROUTE: Final = (
     "The measurements recipe over this job reads every .meas value (said before)."
@@ -467,6 +547,61 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "session",
             _preflight_coverage,
             short=_preflight_coverage_short,
+        ),
+        # A chart of a ratio of a result that is not AC or FRA
+        # (tools/analysis.chart_signal).
+        Pointer(
+            "chart_ratio_off_ac",
+            "reply",
+            _chart_ratio_off_ac,
+            calls=_chart_ratio_calls,
+        ),
+        # A chart of a form of noise densities (tools/analysis.chart_signal).
+        Pointer(
+            "chart_noise_form",
+            "reply",
+            lambda signal="-V(onoise)", operands=("V(onoise)",), **_: (
+                f"{signal!r} is a form of noise results, whose traces are spectral "
+                "densities; a chart draws a form on an AC or FRA result. Draw the "
+                f"densities as they are: {_densities_call(tuple(operands))}."
+            ),
+            calls=lambda operands=("V(onoise)",), **_: (_densities_call(tuple(operands)),),
+        ),
+        # A chart of a ratio whose denominator is ~0 where it is drawn
+        # (services.singular_ratio, from tools/analysis.extract_cases).
+        Pointer(
+            "chart_singular_ratio",
+            "reply",
+            lambda **_: (
+                "Draw it over a window that leaves the null out, with t_start or t_end: "
+                f"{_window_call()}, or pick a denominator that does not cross zero."
+            ),
+            calls=lambda **_: (_window_call(),),
+        ),
+        # in_ltspice with a form drawn (tools/analysis.handle_plot_waveform).
+        Pointer(
+            "chart_form_in_ltspice",
+            "reply",
+            lambda signals=("-gain_1",), **_: (
+                f"LTspice's window is not recorded reading "
+                f"{', '.join(map(repr, signals))} from a plot settings file, so in_ltspice "
+                f"is refused with a form; the chart draws it: {_form_in_ltspice_call()}."
+            ),
+            calls=lambda **_: (_form_in_ltspice_call(),),
+        ),
+        # A mark whose recipe reads one trace or a node pair, on a form the
+        # chart draws (tools/analysis._mark_readings).
+        Pointer(
+            "mark_on_operand",
+            "reply",
+            lambda key="tr", signal="-V(out)", metric="transient_response", operand="V(out)", signals=("-V(out)", "V(out)"), marks=(_A_MARK,), **_: (
+                f"marks: {key!r} reads {signal!r}; {metric} reads one trace or a node "
+                f"pair. Mark {operand!r} and draw it: "
+                f"{_mark_on_operand_call(list(signals), list(marks))}."
+            ),
+            calls=lambda signals=("-V(out)", "V(out)"), marks=(_A_MARK,), **_: (
+                _mark_on_operand_call(list(signals), list(marks)),
+            ),
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(

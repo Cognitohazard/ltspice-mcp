@@ -118,7 +118,9 @@ CFB  inn 0 1
 
 Keep the DUT instance, load, temperature, and servo identical to the `.op`
 deck. Single-ended `AC 1` makes `V(out)/V(inp,inn)` the unambiguous loop gain;
-use the differential denominator even when it is numerically one.
+use the differential denominator even when it is numerically one. The same
+expression is a `stability` signal and a `plot_waveform` signal, so the chart
+draws the gain the margin was read from.
 
 ```spice
 * generated open-loop AC bench

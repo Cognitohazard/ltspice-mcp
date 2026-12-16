@@ -38,6 +38,7 @@ from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
+from tests import test_chart_signal_expressions as charts
 from tests._fake_netlister import install_fixed_exporter
 from tests.call_check import _arguments, calls_named, calls_refused
 from tests.conftest import (
@@ -741,6 +742,54 @@ async def _follow_server_restarted(
         await running.job_registry.drain_pending()
 
 
+async def _follow_chart_ratio_off_ac(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ratio charted on a transient result: the tone call it writes reads it."""
+    del monkeypatch
+    await charts.test_a_ratio_on_a_transient_result_names_the_tone_recipe_and_the_python_route(
+        state, work_dir
+    )
+
+
+async def _follow_chart_noise_form(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A form of noise densities: the chart of the densities it writes draws them."""
+    del monkeypatch
+    await charts.test_a_form_of_noise_densities_names_the_densities_drawn_as_they_are(
+        state, work_dir
+    )
+
+
+async def _follow_chart_singular_ratio(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ratio with a null where it is drawn: the windowed chart draws it."""
+    del monkeypatch
+    await charts.test_a_ratio_whose_denominator_is_zero_where_it_is_drawn_is_refused(
+        state, work_dir
+    )
+
+
+async def _follow_chart_form_in_ltspice(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """in_ltspice with a form: the chart without it draws the form."""
+    del monkeypatch
+    await charts.test_in_ltspice_with_a_form_is_refused_and_named_without_it(state, work_dir)
+
+
+async def _follow_mark_on_operand(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A transient mark on a negated trace: the call it writes marks the trace."""
+    del monkeypatch
+    await charts.test_a_transient_mark_on_a_negated_trace_names_the_mark_on_its_trace(
+        state, work_dir
+    )
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -754,6 +803,11 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,
+    "chart_ratio_off_ac": _follow_chart_ratio_off_ac,
+    "chart_noise_form": _follow_chart_noise_form,
+    "chart_form_in_ltspice": _follow_chart_form_in_ltspice,
+    "chart_singular_ratio": _follow_chart_singular_ratio,
+    "mark_on_operand": _follow_mark_on_operand,
 }
 
 

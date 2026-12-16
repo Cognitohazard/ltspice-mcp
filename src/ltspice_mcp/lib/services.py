@@ -65,6 +65,7 @@ from ltspice_mcp.lib.raw_parser import (
     other_raw_path,
     points_reached,
     run_log_path,
+    trace_unit,
 )
 from ltspice_mcp.lib.result_observations import (
     READ_BY_JOB,
@@ -90,6 +91,7 @@ from ltspice_mcp.lib.simulator_build import (
 from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
+    SignalExpression,
     read_in_plot,
     unmatched_signals_note,
     why_not,
@@ -1793,23 +1795,69 @@ class Signal:
     """A requested signal resolved against one raw's trace list.
 
     ``name`` is what a reply reports: the trace as the simulator wrote it, or,
-    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it.
-    The value is ``plus - minus``; either side is None when it is ground, so a
-    plain trace is its own ``plus`` with no ``minus``.
+    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it,
+    or for a form (``-A``, ``A/B``, ``1/A``) the form with each operand so
+    spelled. A trace or a pair is ``plus - minus``; either side is None when
+    it is ground, so a plain trace is its own ``plus`` with no ``minus``. A
+    form is ``numerator / denominator`` (``numerator`` None is 1), negated
+    where ``negated``, each operand a trace or a pair.
     """
 
     name: str
-    plus: str | None
+    plus: str | None = None
     minus: str | None = None
+    numerator: Signal | None = None
+    denominator: Signal | None = None
+    negated: bool = False
+
+    @property
+    def is_expression(self) -> bool:
+        """Whether this signal is a form computed from its operands."""
+        return self.negated or self.denominator is not None
+
+    @property
+    def operands(self) -> tuple[Signal, ...]:
+        """A form's operands; none for a trace or a pair."""
+        return tuple(part for part in (self.numerator, self.denominator) if part is not None)
+
+    @property
+    def unsigned(self) -> str:
+        """A form without its sign, as its name spells its operands."""
+        return self.form.unsigned
+
+    @property
+    def form(self) -> SignalExpression:
+        """The form this signal is, its operands as its name spells them; a
+        trace or a pair is the plain form ``A``."""
+        if not self.is_expression:
+            return SignalExpression(self.name)
+        return SignalExpression(
+            None if self.numerator is None else self.numerator.name,
+            None if self.denominator is None else self.denominator.name,
+            self.negated,
+        )
 
     @property
     def trace(self) -> str:
-        """A trace this signal is read from; both sides of a pair share its unit."""
+        """A trace this signal is read from; both sides of a pair share its
+        unit, and a form's is its first operand's."""
+        if self.operands:
+            return self.operands[0].trace
         return self.plus or self.minus or self.name
 
+    @property
+    def traces(self) -> tuple[str, ...]:
+        """Every stored trace this signal reads, each once."""
+        if self.operands:
+            return tuple(dict.fromkeys(t for part in self.operands for t in part.traces))
+        return tuple(dict.fromkeys(t for t in (self.plus, self.minus) if t is not None))
+
     def wave(self, raw: RawData, step: int) -> np.ndarray:
-        """One step of this signal. Both traces of a pair come from ``raw`` at
-        ``step``, so they share that step's axis sample for sample."""
+        """One step of this signal. Every trace it reads comes from ``raw`` at
+        ``step``, so they share that step's axis sample for sample; a form is
+        computed from its operands' samples, in complex where they are."""
+        if self.is_expression:
+            return self._form_wave(raw, step)
         if self.minus is None:
             assert self.plus is not None
             return np.asarray(raw.get_wave(self.plus, step=step))
@@ -1817,14 +1865,117 @@ class Signal:
         if self.plus is None:
             return -minus
         plus = np.asarray(raw.get_wave(self.plus, step=step))
-        if plus.shape != minus.shape:
-            # One step of one raw has one axis; a shape mismatch is a corrupt
-            # file, and subtracting misaligned samples would hide it.
-            raise ResultError(
-                f"{self.name}: {self.plus} has {plus.size} samples at step {step} but "
-                f"{self.minus} has {minus.size}; the raw file is likely corrupt."
-            )
+        self._same_length(plus, minus, self.plus, self.minus, step)
         return plus - minus
+
+    def _form_wave(self, raw: RawData, step: int) -> np.ndarray:
+        numerator = None if self.numerator is None else self.numerator.wave(raw, step)
+        if self.denominator is None:
+            assert numerator is not None
+            value = numerator
+        else:
+            denominator = self.denominator.wave(raw, step)
+            if numerator is not None:
+                assert self.numerator is not None
+                self._same_length(
+                    numerator, denominator, self.numerator.name, self.denominator.name, step
+                )
+            with np.errstate(divide="ignore", invalid="ignore"):
+                value = (1.0 if numerator is None else numerator) / denominator
+        return -value if self.negated else value
+
+    def _same_length(
+        self, first: np.ndarray, second: np.ndarray, first_name: str, second_name: str, step: int
+    ) -> None:
+        if first.shape != second.shape:
+            # One step of one raw has one axis; a shape mismatch is a corrupt
+            # file, and combining misaligned samples would hide it.
+            raise ResultError(
+                f"{self.name}: {first_name} has {first.size} samples at step {step} but "
+                f"{second_name} has {second.size}; the raw file is likely corrupt."
+            )
+
+    def checked_wave(
+        self,
+        raw: RawData,
+        step: int,
+        axis: np.ndarray,
+        *,
+        window: slice = slice(None),
+        at: str = "",
+        way_on: str | None = None,
+    ) -> np.ndarray:
+        """This signal's samples of ``step`` within ``window``, whose axis
+        values are ``axis``. A ratio whose denominator is ~0 (or not finite)
+        at one of them is refused (:func:`singular_ratio`), ``at`` naming
+        where the read is (a case and a step) before the frequencies: the
+        ratio has a pole there, which a reader reports rather than read
+        around. ``way_on`` replaces the refusal's last sentence where the
+        route has its own (a chart's window)."""
+        wave = self.wave(raw, step)[window]
+        if self.denominator is not None:
+            singular = ~np.isfinite(wave)
+            if singular.any():
+                example = float(np.real(axis)[int(np.argmax(singular))])
+                raise singular_ratio(
+                    self,
+                    f"{at}at {int(singular.sum())} of {singular.size} frequencies "
+                    f"(e.g. {example:.6g} Hz)",
+                    way_on=way_on,
+                )
+        return wave
+
+
+def singular_ratio(signal: Signal, where: str, *, way_on: str | None = None) -> ResultError:
+    """The refusal of the ratio ``signal`` whose denominator is zero
+    ``where`` it is read: a pole of the requested transfer function, which a
+    recipe and a chart report rather than read around."""
+    assert signal.denominator is not None
+    return ResultError(
+        f"Ratio {signal.unsigned} is singular {where}: the denominator "
+        f"{signal.denominator.name} is ~0 there, so the transfer function has a pole. "
+        + (
+            way_on
+            or "Narrow the window to exclude the null, or pick a denominator that does not "
+            "cross zero."
+        )
+    )
+
+
+def signal_unit(raw: DecodedRaw | DecodedPlot, signal: Signal) -> str | None:
+    """The unit of ``signal`` in ``raw``, None where it is not known: the one
+    rule. A trace has the unit its descriptor declares; a pair the unit both
+    its sides declare; ``-A`` the unit of ``A``; ``A/B`` the units of its
+    operands as ``u/v`` (``V/V`` where they are equal), and ``1/A`` ``1/u``;
+    a form any of whose operands has no known unit has none. A unit is never
+    guessed from a name (``raw_parser.trace_unit``)."""
+    if signal.is_expression:
+        numerator = None if signal.numerator is None else signal_unit(raw, signal.numerator)
+        if signal.denominator is None:
+            return numerator
+        denominator = signal_unit(raw, signal.denominator)
+        if denominator is None or (signal.numerator is not None and numerator is None):
+            return None
+        return f"{numerator or '1'}/{denominator}"
+    unit = trace_unit(raw, signal.trace)
+    if (
+        signal.plus is not None
+        and signal.minus is not None
+        and trace_unit(raw, signal.minus) != unit
+    ):
+        return None
+    return unit
+
+
+def stated_unit(raw: DecodedRaw | DecodedPlot, signal: Signal) -> str | None:
+    """The unit a reply states for a value of ``signal`` (:func:`signal_unit`),
+    which leaves out a ratio of two operands of one unit: the units cancel,
+    and a reply states none rather than ``V/V``."""
+    unit = signal_unit(raw, signal)
+    if unit is None or signal.denominator is None or signal.numerator is None:
+        return unit
+    numerator = signal_unit(raw, signal.numerator)
+    return None if numerator == signal_unit(raw, signal.denominator) else unit
 
 
 def _available_signals(raw: RawData) -> str:
@@ -1836,25 +1987,48 @@ def _available_signals(raw: RawData) -> str:
     return available
 
 
-def read_signal(raw: DecodedRaw | DecodedPlot, signal: str) -> NameRead:
+def read_signal(
+    raw: DecodedRaw | DecodedPlot, signal: str, *, expressions: bool = False
+) -> NameRead:
     """What ``signal`` reads of ``raw``'s selected plot, or why it reads none
-    (``trace_names.read_in_plot``, which the parser worker asks too)."""
-    return read_in_plot(raw.header, signal)
+    (``trace_names.read_in_plot``, which the parser worker asks too);
+    ``expressions`` says whether the route reads a form."""
+    return read_in_plot(raw.header, signal, expressions=expressions)
 
 
-def resolve_signal(raw: DecodedRaw | DecodedPlot, signal: str) -> Signal:
-    """Resolve ``signal`` against ``raw``: one trace, or a node pair ``V(a,b)``.
+def resolve_signal(
+    raw: DecodedRaw | DecodedPlot, signal: str, *, expressions: bool = False
+) -> Signal:
+    """Resolve ``signal`` against ``raw``: one trace, a node pair ``V(a,b)``,
+    or, where the route reads them (``expressions``), a form ``-A``, ``A/B``
+    or ``1/A`` of those (``trace_names.read_name``, the one reader).
 
     A trace the raw actually carries wins, including one literally named
     ``V(a,b)``; otherwise a node pair reads as ``V(a) - V(b)``, each side
     resolved like any single trace (``read_signal``). Read the data with
-    :meth:`Signal.wave`: a pair's ``name`` is not a trace of the raw. A name
-    that reads nothing is refused with why (``trace_names.why_not``).
+    :meth:`Signal.wave`: a pair's or a form's ``name`` is not a trace of the
+    raw. A name that reads nothing is refused with why
+    (``trace_names.why_not``); a route that reads no form refuses one as an
+    expression.
     """
-    read = read_signal(raw, signal)
+    read = read_signal(raw, signal, expressions=expressions)
     if read.refused is None:
-        return Signal(read.name, read.plus, read.minus)
+        return _signal_of(read)
     raise signal_refused(raw, signal, read)
+
+
+def _signal_of(read: NameRead) -> Signal:
+    expression = read.expression
+    if expression is None:
+        return Signal(read.name, read.plus, read.minus)
+    return Signal(
+        read.name,
+        numerator=None if expression.numerator is None else _signal_of(expression.numerator),
+        denominator=(
+            None if expression.denominator is None else _signal_of(expression.denominator)
+        ),
+        negated=expression.negated,
+    )
 
 
 def signal_refused(
