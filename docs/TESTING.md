@@ -130,11 +130,14 @@ paths have no spaces, so a run on a user's machine still covers what this job
 cannot.
 
 The release gate in `publish.yml`, and a pull request that changes the
-parser's containment (*CI tiers* below), also run the suite on native macOS
-runners, on Apple silicon and on Intel (`check-macos (arm64)` and
-`check-macos (intel)`, in `.github/workflows/checks.yml`): Python 3.12, ngspice
-and Cairo from Homebrew, one xdist worker per logical core, and no coverage
-gate. On a host whose parser refuses (another platform, or macOS as root),
+parser's containment (*CI tiers* below), also run the suite on a native macOS
+runner on Apple silicon (`check-macos (arm64)`, in
+`.github/workflows/checks.yml`): Python 3.12, ngspice and Cairo from Homebrew,
+one xdist worker per logical core, and no coverage gate. No job tests macOS on
+Intel since December 2026: Homebrew no longer builds bottles for macOS on
+Intel, so installing ngspice and Cairo on that runner built 21 formulae from
+source, and the job reached its 60-minute limit in that step, before a test
+ran. On a host whose parser refuses (another platform, or macOS as root),
 `tests/parser_refusal.py` reports a test that fails because of that refusal as
 skipped, with the refusal as its reason. It records each refusal the
 supervisor's check raises while a test runs, and reports a test that fails
@@ -200,7 +203,7 @@ its jobs run:
 
 | trigger | tier | jobs that run |
 |-|-|-|
-| the release gate in `publish.yml`; a run of `ci.yml` started by hand | release | `static`, `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows`, `check-macos (arm64)`, `check-macos (intel)` |
+| the release gate in `publish.yml`; a run of `ci.yml` started by hand | release | `static`, `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows`, `check-macos (arm64)` |
 | push to `master`; a pull request whose title starts with `Rollup` or that carries the `full-ci` label | full | `static`, `changelog` (pull requests only), `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows` |
 | a pull request that changes only documentation | docs | `static`, `changelog`, `check (3.12)` |
 | any other pull request | pr | `static`, `changelog`, `audit`, `check (3.12)`, `check-windows` |
@@ -223,7 +226,7 @@ job on any error.
 A landing is held to Linux and Windows; macOS is checked at release. The
 exception is a pull request that changes `lib/parser_bootstrap.py`,
 `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`:
-`ci.yml` then passes `macos` to `checks.yml`, which runs both macOS jobs at
+`ci.yml` then passes `macos` to `checks.yml`, which runs the macOS job at
 whatever tier the pull request gets. Otherwise a macOS regression first shows
 when a release is cut, and holds the release until it is fixed. To run the
 release tier on a branch before then, start CI by hand on it: the Actions
@@ -234,8 +237,7 @@ A job a tier leaves out is skipped by its own condition, so it reports as
 skipped under the same name it has in a release run, and a required check of
 that name still passes. That is why the Linux suite is three jobs with fixed
 names, `check (3.11)`, `check (3.12)` and `check (3.13)`, which share one list
-of steps, instead of a matrix, and macOS is two, `check-macos (arm64)` and
-`check-macos (intel)`: a matrix job skipped by its condition reports
+of steps, instead of a matrix: a matrix job skipped by its condition reports
 once, under a name that is not any leg's.
 
 A pull request therefore proves Windows and Linux on 3.12 only. A failure
