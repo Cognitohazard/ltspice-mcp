@@ -31,6 +31,7 @@ from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.experiment_runner import live_run_progress
 from ltspice_mcp.lib.experiment_types import (
     ACTIVE_CASE_STATUSES,
+    OWNER_STOPPED,
     TERMINAL_CASE_STATUSES,
     Completeness,
     ExperimentCase,
@@ -1665,6 +1666,9 @@ class ReceiptSnapshot:
     simulator: JobSimulator = field(default_factory=lambda: JobSimulator(None))
     """The job's simulator as its replies name it (``job_simulator``)."""
     lineage: dict[str, Any] | None = None
+    simulator_class: str | None = None
+    """The class name of the job's simulator as its record keeps it, which
+    says whether this server runs a recoverable job of it."""
     measures: bool = False
     """Whether a finished job's deck requests a ``.meas``, as the runner kept
     it on its cases (:func:`_requests_measures`)."""
@@ -1842,14 +1846,25 @@ def _render_failures(
 
     No fact is dropped: ``count`` is the true number of cases, so a capped
     ``case_ids`` list reports its own shortfall rather than rounding it away.
+
+    A case the stopped process left (``OWNER_STOPPED``) folds only with cases
+    whose evidence is equal too: its evidence says why its run does not count
+    and names the raw it left, which no other case shares. The cases that
+    never launched carry none, and fold into one counted row.
     """
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
-        key = (str(row.get("code", "")), diagnostic_collapse_key(str(row.get("message", ""))))
+        code = str(row.get("code", ""))
+        evidence = (
+            json.dumps(row.get("evidence"), sort_keys=True, default=str)
+            if code == OWNER_STOPPED
+            else ""
+        )
+        key = (code, diagnostic_collapse_key(str(row.get("message", ""))), evidence)
         grouped.setdefault(key, []).append(row)
 
     collapsed: list[dict[str, Any]] = []
-    for (code, _message), members in grouped.items():
+    for (code, _message, _evidence), members in grouped.items():
         group = sorted(members, key=lambda item: str(item.get("case_id", "")))
         rendered = dict(group[0])
         if len(group) > 1:
@@ -2111,6 +2126,15 @@ def _recovery_routes(snapshot: ReceiptSnapshot) -> list[str]:
         )
     if snapshot.failures:
         routes.append(say("failures_route", lint=bool(snapshot.lint)))
+    if any(row.get("code") == OWNER_STOPPED for row in snapshot.failures):
+        routes.append(
+            say(
+                "server_restarted",
+                job_id=snapshot.job_id,
+                recoverable=snapshot.lineage is not None,
+                simulator=snapshot.simulator_class,
+            )
+        )
     read = snapshot.measurements_read
     if any(
         key in row
@@ -2254,6 +2278,7 @@ def snapshot_receipt(
         analysis_request=copy.deepcopy(analysis.request),
         simulator_executable=job.simulator_executable,
         simulator=job_simulator(job, state),
+        simulator_class=job.simulator or None,
         measures=_requests_measures(job),
         measurements_read=_measurements_read(job),
         lineage=(
@@ -2397,9 +2422,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(
-    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
-) -> str:
+def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,

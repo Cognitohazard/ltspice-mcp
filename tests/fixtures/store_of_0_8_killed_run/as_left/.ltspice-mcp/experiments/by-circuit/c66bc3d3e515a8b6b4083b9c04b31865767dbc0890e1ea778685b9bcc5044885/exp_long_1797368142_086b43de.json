@@ -1,0 +1,8 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "circuit-index",
+  "job_id": "exp_long_1797368142_086b43de",
+  "circuit": "/tmp/store-of-0.8-killed/long.cir",
+  "created_at": "2026-12-15T15:55:42.342424-05:00"
+}

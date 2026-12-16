@@ -88,6 +88,9 @@ from ltspice_mcp.lib.result_observations import (
     deck_observation_inputs,
     subcircuit_nodes_not_saved,
 )
+from ltspice_mcp.lib.run_end import (
+    write_run_end,  # noqa: TID251 - the coordinator records a run it read as produced
+)
 from ltspice_mcp.lib.runner_base import (
     DEFAULT_MAX_PARALLEL,
     NativeLaunchContext,
@@ -1736,6 +1739,8 @@ class ExperimentRunner(RunnerBase):
             if stop_reason is not None:
                 await self._stop_active_case(execution, case, future, stop_reason)
             elif outcome is not None:
+                if outcome.error is None and execution.job.recovery is None:
+                    await self._record_run_end(execution, case, outcome)
                 # The simulator has exited: its permit goes to the next case
                 # before the log is read, which waits on the one parser.
                 self._release_slot(execution, case.case_id)
@@ -1817,6 +1822,28 @@ class ExperimentRunner(RunnerBase):
             )
             if acquired and case.case_id not in execution.retained_slots:
                 self._release_slot(execution, case.case_id)
+
+    @staticmethod
+    async def _record_run_end(
+        execution: _Execution, case: ExperimentCase, outcome: RunOutcome
+    ) -> None:
+        """Record that ``case``'s run ended by itself with the files ``outcome``
+        names, before any other end-of-run work, so a process that stops from
+        here on still counts the case as produced (``run_end``). A recoverable
+        job keeps its own checkpoint instead. A write that fails leaves the
+        end unproven; the case still produces."""
+        run_dir = execution.job.output_folder
+        if run_dir is None:
+            return
+        try:
+            await asyncio.to_thread(write_run_end, run_dir, case.run_token, outcome)
+        except Exception:
+            logger.warning(
+                "Experiment job %s: the end of case %s was not recorded",
+                execution.job.job_id,
+                case.case_id,
+                exc_info=True,
+            )
 
     async def _await_case(
         self,
