@@ -251,6 +251,7 @@ _PATH_MEMBERS: dict[str, Any] = {
     "stored_answer": ("sa_" + "0" * 32,),
     "stored_answers_swept": (),
     "verify_artifact": ("export",),
+    "preflight_staging": ("deck.0123456789ab",),
     "edit_export": ("build_1",),
     "run_export": ("amp.0123456789ab",),
     "exports_dir": (),

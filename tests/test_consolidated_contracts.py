@@ -930,7 +930,11 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # read the rest, through the tool and without run_code. Measured 5,357.
     # Reset to the measured size when the old ways of reading on were removed
     # (was 5360): 5218.
-    "verify_circuit": 5218,
+    # Raised by about 30 characters for the preflight check, which says whether
+    # a run with no execution starts the circuit: its name in the checks enum
+    # and one sentence on the checks argument; the rest was spent by shortening
+    # the compare argument's description. Measured 5,247.
+    "verify_circuit": 5247,
     # Job/case addressing, windowing, and delivery flags.
     # Raised by about 500 characters for what the model gets back: the
     # description says the reply summarizes each trace and that attach_plot

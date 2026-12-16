@@ -74,9 +74,21 @@ _ROOT_ESCAPE_REMEDY = (
 class DeckStagingError(ValueError):
     """A deck snapshot could not satisfy staged-only provenance."""
 
-    def __init__(self, code: str, message: str, *, reference: str | None = None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        reference: str | None = None,
+        file: Path | None = None,
+        line: int | None = None,
+    ):
         self.code = code
         self.reference = reference
+        # The file and line of the card that names the reference, where the
+        # refusal is about one card.
+        self.file = file
+        self.line = line
         super().__init__(message)
 
 
@@ -512,6 +524,8 @@ def stage_deck(
                     f"{resolved}: {error.message}, so which file it names is not "
                     f"known. {error.suggestion[:1].upper()}{error.suggestion[1:]}.",
                     reference=" ".join(card.body.split()),
+                    file=resolved,
+                    line=card.line_start,
                 )
             for reference in scan_include_references(
                 parsed.read, anchor, family=dialect, depth=depth, reader=reader
@@ -556,6 +570,8 @@ def stage_deck(
                                 )
                                 + ".",
                                 reference=reference.raw_path,
+                                file=resolved,
+                                line=reference.card.line_start,
                             )
                         # Only the root escape has these two remedies; an
                         # over-deep chain is not fixed by either, and naming
@@ -567,6 +583,8 @@ def stage_deck(
                             f"{resolved}: {reason}"
                             + (f". {_ROOT_ESCAPE_REMEDY}" if escaped else ""),
                             reference=reference.raw_path,
+                            file=resolved,
+                            line=reference.card.line_start,
                         )
                     live_path = target_resolved or target
                     # A name LTspice may search its own folders for is left
@@ -711,6 +729,8 @@ def stage_deck(
                         f"line {named.card.line_start} of {resolved}: {exc.message}. Write "
                         "the path on one line of the card.",
                         reference=named.raw_path,
+                        file=resolved,
+                        line=named.card.line_start,
                     ) from exc
                 changed = True
 
@@ -768,6 +788,8 @@ def stage_deck(
                 "a card in the deck both read the deck's folder). Name the file by an "
                 "absolute path, or move the card into the deck.",
                 reference=data.raw_path,
+                file=reader,
+                line=data.card.line_start,
             )
         target = _join_reference(stands_at.parent, data.raw_path)
         try:
@@ -779,6 +801,8 @@ def stage_deck(
                 "allowed_paths (LTSPICE_MCP_ALLOWED_PATHS), or move the file into "
                 "an allowed folder.",
                 reference=data.raw_path,
+                file=reader,
+                line=data.card.line_start,
             ) from exc
         if not located.is_file():
             raise DeckStagingError(
@@ -792,6 +816,8 @@ def stage_deck(
                 )
                 + ". Put the file there, or correct the path on the card.",
                 reference=data.raw_path,
+                file=reader,
+                line=data.card.line_start,
             )
         if absolute:
             if located not in live_data:

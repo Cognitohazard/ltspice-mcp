@@ -105,9 +105,9 @@ def _spy_on_staging(
     the scheduler ran it. The spy runs in a worker thread, hence the
     loop-thread hand-off.
     """
-    from ltspice_mcp.tools import experiments as experiments_module
+    from ltspice_mcp.lib import run_preflight as preflight_module
 
-    real = experiments_module.stage_deck
+    real = preflight_module.stage_deck
     staged: list[Path] = []
     loop = asyncio.get_running_loop() if entered is not None else None
 
@@ -117,7 +117,7 @@ def _spy_on_staging(
             loop.call_soon_threadsafe(entered.set)
         return real(source_path, staging_root, *args, **kwargs)
 
-    monkeypatch.setattr(experiments_module, "stage_deck", spy)
+    monkeypatch.setattr(preflight_module, "stage_deck", spy)
     return staged
 
 

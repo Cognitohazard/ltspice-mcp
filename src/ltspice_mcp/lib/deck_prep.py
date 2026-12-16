@@ -8,6 +8,9 @@ does it write" — the questions that sit between a caller's path argument and
   caller already resolved, to a runnable ``.net`` when that is what was
   handed in (from a copy staged in the store, so nothing is written beside
   the sheet; sanitized for ngspice when that is the target simulator).
+* ``sheet_export_refusal`` — why a run cannot read a sheet before any export,
+  and ``runnable_export`` — the deck a run reads of an export; a run and
+  ``verify_circuit``'s check of whether a run starts a sheet ask both.
 * ``_stage_deck_snapshot`` — a content-addressed copy of the exported deck in
   the store, so a parallel session re-exporting the same schematic cannot swap
   the bytes out from under a run that already claimed them.
@@ -116,22 +119,28 @@ def _read_export(net_path: Path, *, for_ngspice: bool) -> tuple[str, bytes]:
     return f"{net_path.stem}.ngspice", encode_spice_text(emit(cards), rewrite_codec(encoding))
 
 
-def _exporter(asc_path: Path, state: SessionState, simulator: type | None) -> type:
-    """The LTspice that exports ``asc_path`` for a run on ``simulator``.
+def sheet_export_refusal(
+    asc_path: Path, state: SessionState, simulator: type | None
+) -> SimulationError | None:
+    """Why a run on ``simulator`` (None: the session's default) cannot read
+    the sheet at ``asc_path``, before any LTspice is launched; None when it can.
 
-    When ``simulator`` is an LTspice, that build exports the schematic: a named
-    executable (LTspice XVII beside a later default) netlists the sheet against
-    its own symbols and model library, as running the sheet in it would.
-    Otherwise the LTspice that serves a request naming none does
-    (``services.request_ltspice``), and a session without one is refused.
-    """
+    A run reads a sheet through the netlist LTspice exports from it, so it is
+    refused for a simulator that cannot read LTspice's netlist dialect
+    (``simulator.asc_export_refusal``), and in a session with no LTspice to
+    export it (``services.request_ltspice``). The one answer for a run
+    (``resolve_runnable_netlist``) and for ``verify_circuit``'s check of
+    whether a run starts a circuit."""
     from ltspice_mcp.lib.services import request_ltspice
+    from ltspice_mcp.lib.simulator import asc_export_refusal
 
-    ltspice_cls = request_ltspice(state, simulator)
-    if ltspice_cls is None:
+    refusal = asc_export_refusal(simulator or state.default_simulator)
+    if refusal is not None:
+        return SimulationError(f"{asc_path.name} is an .asc schematic. {refusal}", show_hint=False)
+    if request_ltspice(state, simulator) is None:
         # Don't recommend export_netlist here — it ALSO needs LTspice, so that
         # advice dead-ends when only ngspice/etc. is available.
-        raise SimulationError(
+        return SimulationError(
             f"{asc_path.name} is an .asc schematic, which only LTspice can "
             "convert to a netlist, and LTspice is not available "
             f"(simulators: {list(state.available_simulators.keys())}). Supply a "
@@ -141,32 +150,38 @@ def _exporter(asc_path: Path, state: SessionState, simulator: type | None) -> ty
             "embedded .model/.lib/analysis directives can be reused in a .cir.)",
             show_hint=False,
         )
+    return None
+
+
+def _exporter(asc_path: Path, state: SessionState, simulator: type | None) -> type:
+    """The LTspice that exports ``asc_path`` for a run on ``simulator``.
+
+    When ``simulator`` is an LTspice, that build exports the schematic: a named
+    executable (LTspice XVII beside a later default) netlists the sheet against
+    its own symbols and model library, as running the sheet in it would.
+    Otherwise the LTspice that serves a request naming none does
+    (``services.request_ltspice``), and a session without one is refused
+    (:func:`sheet_export_refusal`).
+    """
+    from ltspice_mcp.lib.services import request_ltspice
+
+    ltspice_cls = request_ltspice(state, simulator)
+    if ltspice_cls is None:
+        refusal = sheet_export_refusal(asc_path, state, simulator)
+        assert refusal is not None
+        raise refusal
     return ltspice_cls
 
 
-async def _export_copy(
-    asc_path: Path, ltspice_cls: type, state: SessionState, simulator: type | None
-) -> tuple[str, bytes]:
-    """Export a sheet the server copied into a folder of its own, and read the deck.
+async def _create_export(asc_path: Path, ltspice_cls: type, state: SessionState) -> Path:
+    """Export a sheet the server copied into a folder of its own; the deck
+    LTspice wrote, ``<stem>.net`` beside the sheet.
 
-    LTspice writes the deck to ``<stem>.net`` beside the sheet. Every caller
-    exports a copy in a folder no other call writes to, so no export lock is
-    taken. Returns the stem the deck is named by and its bytes.
-
-    ``simulator`` is the class the run will execute on (defaults to the
-    session default): when it is ngspice, the LTspice export is sanitized
-    for it (see ``_read_export``) — without that, every schematic run on
-    ngspice dies on the exporter's ``.backanno``. The LTspice that exports
-    it is the one ``_exporter`` chose.
-
-    The export launches the LTspice binary and blocks until it exits — heavy
-    work that would stall the shared event loop, so it is offloaded via
-    ``asyncio.to_thread``. It touches no cached editors, so the offload is safe
-    under the concurrency contract.
+    Every caller exports a copy in a folder no other call writes to, so no
+    export lock is taken. The export launches the LTspice binary and blocks
+    until it exits, so it is offloaded via ``asyncio.to_thread``; it touches
+    no cached editors, so the offload is safe under the concurrency contract.
     """
-    from ltspice_mcp.lib.simulator import is_ngspice
-
-    for_ngspice = is_ngspice(simulator or state.default_simulator)
     try:
         # Bound the export: create_netlist launches LTspice, which can hang
         # indefinitely on a Windows-side modal dialog; cap it at the sim
@@ -180,11 +195,23 @@ async def _export_copy(
         )
     except Exception as e:
         raise SimulationError(f"Auto-exporting {asc_path.name} to a netlist failed: {e}") from e
+    if not await asyncio.to_thread(net_path.is_file):
+        raise SimulationError(f"Auto-export of {asc_path.name} produced no .net file")
     exported_from_sheet(net_path)
-    try:
-        return await asyncio.to_thread(_read_export, net_path, for_ngspice=for_ngspice)
-    except FileNotFoundError as e:
-        raise SimulationError(f"Auto-export of {asc_path.name} produced no .net file") from e
+    return net_path
+
+
+def runnable_export(net_path: Path, state: SessionState, simulator: type | None) -> Path:
+    """The deck a run on ``simulator`` (None: the session's default) reads of
+    the netlist LTspice exported to ``net_path``: adapted for ngspice
+    (``_read_export``) and kept as a content-addressed snapshot in the store
+    (``_stage_deck_snapshot``). The one adaptation of an export for a run,
+    which a run of a sheet and ``verify_circuit``'s check of whether a run
+    starts it both read. Blocking."""
+    from ltspice_mcp.lib.simulator import is_ngspice
+
+    stem, data = _read_export(net_path, for_ngspice=is_ngspice(simulator or state.default_simulator))
+    return _stage_deck_snapshot(state.store, stem, data)
 
 
 async def _read_sheet_locked(asc_path: Path) -> bytes:
@@ -224,10 +251,10 @@ class RunnableDeck:
 
 async def _export_schematic(
     asc_path: Path, state: SessionState, simulator: type | None
-) -> tuple[bytes, tuple[str, bytes] | SimulationError]:
+) -> tuple[bytes, Path | SimulationError]:
     """Export the caller's sheet at ``asc_path`` from a copy staged in the store:
-    the sheet's bytes it read, and the stem and bytes of the deck, or the
-    error of an export that failed.
+    the sheet's bytes it read, and the deck a run reads of the export
+    (:func:`runnable_export`), or the error of an export that failed.
 
     A run writes nothing beside the caller's files: LTspice writes the deck it
     exports to ``<stem>.net`` beside the sheet, where it would replace a
@@ -245,9 +272,10 @@ async def _export_schematic(
         if note:
             logger.warning(note)
         try:
-            return sheet, await _export_copy(staged, ltspice_cls, state, simulator)
+            net_path = await _create_export(staged, ltspice_cls, state)
         except SimulationError as exc:
             return sheet, exc
+        return sheet, await asyncio.to_thread(runnable_export, net_path, state, simulator)
     finally:
         await asyncio.to_thread(shutil.rmtree, staging, True)
 
@@ -274,24 +302,18 @@ async def resolve_runnable_netlist(
     (``deck_staging.stage_deck``).
 
     A schematic is refused, before LTspice is launched, for a simulator that
-    cannot read LTspice's netlist dialect (``simulator.asc_export_refusal``).
+    cannot read LTspice's netlist dialect and in a session with no LTspice
+    (:func:`sheet_export_refusal`).
     """
     if not is_asc(netlist_path):
         return RunnableDeck(None, netlist_path)
-    from ltspice_mcp.lib.simulator import asc_export_refusal
-
-    refusal = asc_export_refusal(simulator or state.default_simulator)
+    refusal = sheet_export_refusal(netlist_path, state, simulator)
     if refusal is not None:
-        raise SimulationError(
-            f"{netlist_path.name} is an .asc schematic. {refusal}", show_hint=False
-        )
+        raise refusal
     sheet, exported = await _export_schematic(netlist_path, state, simulator)
     if isinstance(exported, SimulationError):
         return RunnableDeck(sheet, failure=exported)
-    stem, data = exported
-    return RunnableDeck(
-        sheet, await asyncio.to_thread(_stage_deck_snapshot, state.store, stem, data)
-    )
+    return RunnableDeck(sheet, exported)
 
 
 #: What a sheet's folder holds that LTspice reads when it exports the sheet: the
@@ -399,7 +421,12 @@ async def export_netlist_text(asc_path: Path, state: SessionState) -> str:
     admitted, so no sandbox check runs (the store need not sit inside
     ``allowed_paths``), and no snapshot is kept, because nothing will name it.
     """
-    _stem, data = await _export_copy(asc_path, _exporter(asc_path, state, None), state, None)
+    from ltspice_mcp.lib.simulator import is_ngspice
+
+    net_path = await _create_export(asc_path, _exporter(asc_path, state, None), state)
+    _stem, data = await asyncio.to_thread(
+        _read_export, net_path, for_ngspice=is_ngspice(state.default_simulator)
+    )
     return decode_spice_bytes(data)
 
 
