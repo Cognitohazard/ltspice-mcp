@@ -2948,8 +2948,15 @@ check of the call already reports at the same file and line under the same
 rule is left out. A sheet that no LTspice of the session can export is the
 error finding `asc_export_unavailable` at the sheet, decided by the function
 a run refuses the sheet with, and a `checks_skipped` row says that no export
-was read, so no lint rule ran. With no simulator detected the check is skipped, since a
-run is refused. When the check answered, `hint` ends with the session pointer
+was read, so no lint rule ran. A sheet whose managed export LTspice fails,
+as it fails a run's export of the same staged copy, is the same error
+finding, with the export's message in `evidence.detail`, decided by the
+function that gives a run its code (`deck_prep.sheet_export_failure_code`);
+the check counts as run, and the export check's `failures` row says what the
+export met. A failure a run would not meet (a sidecar export, or a step
+around the export) leaves the check skipped with "the export failed". With no
+simulator detected the check is skipped, since a run is
+refused. When the check answered, or failed, `hint` ends with the session pointer
 `preflight_coverage`: what the deck was read as, the defaults assumed, and
 what is not read (the request's variations, case decks and options, other
 simulators' rules, and what only the simulator finds when it runs); a repeat

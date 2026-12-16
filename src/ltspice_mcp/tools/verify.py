@@ -117,6 +117,7 @@ from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_prep import (
     asc_export_lock,
     runnable_export,
+    sheet_export_failure_code,
     sheet_export_refusal,
     stage_sheet_copy,
 )
@@ -1789,12 +1790,24 @@ class _ExportOutcome(NamedTuple):
     warnings: list[str]
     # About the exported netlist's text: value suffixes spelled outside ASCII.
     findings: Sequence[dict[str, Any]] = ()
-    # The deck a run on ``for_run`` reads of the export (deck_prep.runnable_export).
-    runnable: Path | None = None
+    # The deck a run on ``for_run`` reads of the export
+    # (deck_prep.runnable_export), or the error of an export that failed.
+    runnable: Path | SimulationError | None = None
 
 
 # What every failed export can fall back to: the checks that need no LTspice.
 _OFFLINE_REMEDY = "drop 'export' from checks to run the offline checks only"
+
+
+def _failed_for_run(
+    error: str, for_run: type | None, run_meets_it: bool
+) -> SimulationError | None:
+    """The error a run on ``for_run`` meets when it exports the sheet, from
+    the export check's failure ``error``; None when a run would not meet it
+    (``run_meets_it`` false) or no run was asked about."""
+    if for_run is None or not run_meets_it:
+        return None
+    return SimulationError(error)
 
 
 async def _run_export(
@@ -1840,6 +1853,10 @@ async def _run_export(
 
     measured: _MeasuredNetlist | None = None
     runnable: Path | None = None
+    # Whether LTspice failed the managed export: a run exports a staged copy
+    # as the managed mode does, so only that failure is one a run meets. A
+    # sidecar export, or a step around the export, fails here alone.
+    ltspice_failed = False
     try:
         if export_to == "sidecar":
             net_path = asc_path.with_suffix(".net")
@@ -1867,9 +1884,13 @@ async def _run_export(
             if note:
                 observations.append(note)
             async with asc_export_lock(staged_asc):
-                net_path = await asyncio.to_thread(
-                    _create_netlist, simulator_cls, staged_asc, timeout
-                )
+                try:
+                    net_path = await asyncio.to_thread(
+                        _create_netlist, simulator_cls, staged_asc, timeout
+                    )
+                except Exception:
+                    ltspice_failed = True
+                    raise
                 measured = await asyncio.to_thread(
                     _measure_netlist, net_path, cp1252_reader=cp1252_reader, reader=reader
                 )
@@ -1881,11 +1902,12 @@ async def _run_export(
                         payload["diff_vs_prior"] = delta
                     warnings.extend(diff_warnings)
     except Exception as exc:  # the simulator is a subprocess; any failure is data
+        error = f"LTspice netlist export failed: {exc}"
         return _ExportOutcome(
             payload,
             _failure(
                 "export",
-                f"LTspice netlist export failed: {exc}",
+                error,
                 where=str(asc_path),
                 remedy=(
                     f"pass export_to='managed' if the schematic's folder cannot be "
@@ -1896,18 +1918,17 @@ async def _run_export(
             ),
             observations,
             warnings,
+            runnable=_failed_for_run(error, for_run, ltspice_failed),
         )
 
     if measured is None:
+        error = "LTspice exited without an error but produced no .net file"
         return _ExportOutcome(
             payload,
-            _failure(
-                "export",
-                "LTspice exited without an error but produced no .net file",
-                where=str(net_path),
-            ),
+            _failure("export", error, where=str(net_path)),
             observations,
             warnings,
+            runnable=_failed_for_run(error, for_run, export_to == "managed"),
         )
 
     payload.update(
@@ -2608,38 +2629,59 @@ def _not_repeated(
     ]
 
 
+def _sheet_finding(path: Path, error: SimulationError) -> dict[str, Any]:
+    """A sheet whose export a run cannot read, as the error finding of the
+    code the run fails it with (``deck_prep.sheet_export_failure_code``)."""
+    code = sheet_export_failure_code(path, error)
+    assert code is not None  # a sheet and a SimulationError
+    return _finding(
+        rule_id=code,
+        severity="error",
+        at={"file": str(path)},
+        subject=path.name,
+        evidence={"detail": str(error)},
+    )
+
+
+def _preflight_once(state: SessionState, deck: Path, staging: Path, **asked: Any) -> Preflight:
+    """``preflight_deck`` into the folder ``staging``, removed when it returns
+    or raises. It runs on the worker thread, so the folder is removed after
+    the staging has ended, also when the call that started it was cancelled
+    while it ran. Blocking."""
+    try:
+        return preflight_deck(state, deck, staging_root=staging, **asked)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
 async def _preflight(
     path: Path,
     kind: str,
     state: SessionState,
     *,
     simulator: type,
-    export: Path | None,
+    export: Path | SimulationError | None,
     no_export: str,
 ) -> _PreflightOutcome:
     """Whether a run with no ``execution`` and default options starts the
     circuit at ``path``: ``run_preflight.preflight_deck``, asked as such a run
     asks it (``lint: "block"``, no ``suppress``, ``allow_live_includes``
     false). A sheet is read through ``export``, the deck a run reads of the
-    export the ``export`` check wrote; with none, ``no_export`` says why. The
-    staging folder is this call's alone and is removed after."""
+    export the ``export`` check wrote, or the error of that export; with
+    neither, ``no_export`` says why. Every answer the check gives names the
+    simulator and mode it read the deck as (the ``preflight_coverage``
+    pointer)."""
     reader = await asyncio.to_thread(
         deck_producer, state, simulator_dialect(simulator), simulator
     )
     mode = run_ngbehavior(simulator) or None
+    coverage = _coverage(state, simulator, reader, mode)
     if kind == "asc":
         refusal = sheet_export_refusal(path, state, simulator)
         if refusal is not None:
+            # The export was not read, so no lint rule ran: the row says so.
             return _PreflightOutcome(
-                [
-                    _finding(
-                        rule_id="asc_export_unavailable",
-                        severity="error",
-                        at={"file": str(path)},
-                        subject=path.name,
-                        evidence={"detail": str(refusal)},
-                    )
-                ],
+                [_sheet_finding(path, refusal)],
                 [],
                 [],
                 skipped="no export to read: "
@@ -2648,36 +2690,38 @@ async def _preflight(
                     if request_ltspice(state, simulator) is None
                     else "the session's simulator does not read a sheet's export"
                 ),
-                coverage=_coverage(state, simulator, reader, mode),
+                coverage=coverage,
             )
+        if isinstance(export, SimulationError):
+            # A run fails the sheet as this answers; the export check's own
+            # failure row says what the export met.
+            return _PreflightOutcome([_sheet_finding(path, export)], [], [], coverage=coverage)
         if export is None:
             return _PreflightOutcome([], [], [], skipped=f"no export to read: {no_export}")
-    deck = export if export is not None else path
+    deck = export if isinstance(export, Path) else path
+    # Both paths are absolute: ``path`` is the resolved argument, and an
+    # export is a deck the store wrote.
     staging = state.store.preflight_staging(
         f"{sanitize_stem(path.stem) or 'deck'}.{uuid.uuid4().hex[:12]}"
     )
     try:
         preflight = await asyncio.to_thread(
-            preflight_deck,
+            _preflight_once,
             state,
             deck,
+            staging,
             origin=path,
-            staging_root=staging,
             simulator=simulator,
             reader=reader,
             ngbehavior=mode,
         )
     except (NetlistError, OSError, ValueError) as exc:
-        return _PreflightOutcome(
-            [], [], [_failure("preflight", str(exc), where=str(path), code=getattr(exc, "code", None))]
-        )
-    finally:
-        await asyncio.to_thread(shutil.rmtree, staging, True)
+        failure = _failure("preflight", str(exc), where=str(path), code=getattr(exc, "code", None))
+        return _PreflightOutcome([], [], [failure], coverage=coverage)
     observations = [
         f"preflight: {item.get('detail') or item.get('code')}" for item in preflight.observations
     ]
     refusal = preflight.refusal
-    coverage = _coverage(state, simulator, reader, mode)
     if refusal is not None:
         if refusal.code in _STORE_FAULTS:
             failure = _failure("preflight", str(refusal), where=str(path), code=refusal.code)
@@ -3195,9 +3239,9 @@ async def evaluate_verify_circuit(
         if refused_run is not None:
             wanted["preflight"] = False
             skip("preflight", refused_run)
-    # A run's deck of the sheet's export, for the preflight; and why there is
-    # none when the export check did not write one.
-    runnable: Path | None = None
+    # A run's deck of the sheet's export, or the export's error, for the
+    # preflight; and why there is neither when the export check did not run.
+    runnable: Path | SimulationError | None = None
     no_export = "the export did not run"
     coverage: str | None = None
 
@@ -3219,7 +3263,8 @@ async def evaluate_verify_circuit(
                     for_run=run_simulator if wanted.get("preflight") else None,
                 )
                 runnable = export.runnable
-                if export.failure is not None:
+                if export.failure is not None and runnable is None:
+                    # A failure a run would not meet: no deck to read.
                     no_export = "the export failed"
                 observations.extend(export.observations)
                 warnings.extend(export.warnings)

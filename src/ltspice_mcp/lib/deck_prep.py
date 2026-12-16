@@ -9,8 +9,10 @@ does it write" — the questions that sit between a caller's path argument and
   handed in (from a copy staged in the store, so nothing is written beside
   the sheet; sanitized for ngspice when that is the target simulator).
 * ``sheet_export_refusal`` — why a run cannot read a sheet before any export,
-  and ``runnable_export`` — the deck a run reads of an export; a run and
-  ``verify_circuit``'s check of whether a run starts a sheet ask both.
+  ``runnable_export`` — the deck a run reads of an export, and
+  ``sheet_export_failure_code`` — the code a run fails a sheet with when its
+  export is refused or fails; a run and ``verify_circuit``'s check of whether
+  a run starts a sheet ask all three.
 * ``_stage_deck_snapshot`` — a content-addressed copy of the exported deck in
   the store, so a parallel session re-exporting the same schematic cannot swap
   the bytes out from under a run that already claimed them.
@@ -151,6 +153,21 @@ def sheet_export_refusal(
             show_hint=False,
         )
     return None
+
+
+#: The code a run fails a sheet with when it cannot read the sheet's export.
+SHEET_EXPORT_FAILED = "asc_export_unavailable"
+
+
+def sheet_export_failure_code(path: Path, error: BaseException) -> str | None:
+    """The code a run fails the circuit at ``path`` with when getting the deck
+    it reads raised ``error``: ``asc_export_unavailable`` for a sheet whose
+    export was refused (:func:`sheet_export_refusal`) or failed (a
+    ``SimulationError``); None for any other circuit or error. The one
+    answer for a run (``experiments._circuit_error``) and for
+    ``verify_circuit``'s check of whether a run starts a sheet."""
+    code = SHEET_EXPORT_FAILED if is_asc(path) and isinstance(error, SimulationError) else None
+    return code
 
 
 def _exporter(asc_path: Path, state: SessionState, simulator: type | None) -> type:
