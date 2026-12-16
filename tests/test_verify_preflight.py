@@ -12,6 +12,7 @@ read from the run's own reply.
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -423,3 +424,189 @@ async def test_the_check_and_the_run_refuse_a_hard_case_alike(
     data = await _verify(state, deck)
     assert {rule for rule, _line in _errors(data)} == refused
 
+
+
+# ---------------------------------------------------------------------------
+# A sheet whose export fails
+# ---------------------------------------------------------------------------
+
+
+def _install_failing_exporter(state: SessionState, message: str) -> None:
+    """Make ``state``'s LTspice fail every export with ``message``, as an
+    LTspice that exits with an error does; both the run and the check export
+    through it."""
+
+    class _Exporter:
+        @staticmethod
+        def create_netlist(path: str, timeout: float | None = None) -> str:
+            raise RuntimeError(message)
+
+    state.available_simulators["ltspice"] = _Exporter
+
+
+async def test_a_sheet_whose_export_fails_gets_the_run_s_code_from_both_tools(
+    ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A run fails a sheet whose export fails with one code; the check reports
+    that code as an error finding at the sheet, with the export's message,
+    and counts as run: its coverage is in the hint and no skip row is
+    written for it. The export check's own failure row stays."""
+    fake_simulator(monkeypatch)
+    sheet = work_dir / "sheet_directive.asc"
+    shutil.copy(RECORDED_DECKS / "libname" / "sheet_directive.asc", sheet)
+    _install_failing_exporter(ngspice_state, "LTspice exited with code 3")
+    ran = await _run_answer(ngspice_state, sheet, "sheet-export-fails")
+    data = await _verify(ngspice_state, sheet)
+    (finding,) = [f for f in data.get("findings", []) if f["rule_id"] in ran]
+    assert ran == {"asc_export_unavailable"}
+    assert finding["severity"] == "error"
+    assert finding["at"] == {"file": str(sheet)}
+    assert "LTspice exited with code 3" in finding["evidence"]["detail"]
+    assert "preflight" in data["checks_run"], data
+    assert "preflight" not in {row["check"] for row in data.get("checks_skipped", [])}
+    assert "preflight read each deck as a run on ngspice (mode kiltpsa)" in data["hint"]
+    assert [row["stage"] for row in data["failures"]] == ["export"]
+
+
+async def test_a_failed_sidecar_export_is_not_a_run_s_failure(
+    ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A sidecar export writes beside the sheet, which a run never does, so
+    its failure is not what a run meets: the check reports no
+    ``asc_export_unavailable`` and says it had no export to read."""
+    fake_simulator(monkeypatch)
+    sheet = work_dir / "sheet_directive.asc"
+    shutil.copy(RECORDED_DECKS / "libname" / "sheet_directive.asc", sheet)
+    _install_failing_exporter(ngspice_state, "Permission denied: sheet_directive.net")
+    data = await _verify(ngspice_state, sheet, export_to="sidecar")
+    assert "asc_export_unavailable" not in {f["rule_id"] for f in data.get("findings", [])}
+    assert {"check": "preflight", "reason": "no export to read: the export failed"} in data[
+        "checks_skipped"
+    ]
+    assert [row["stage"] for row in data["failures"]] == ["export"]
+
+
+# ---------------------------------------------------------------------------
+# What a call leaves behind
+# ---------------------------------------------------------------------------
+
+
+async def test_a_cancelled_call_leaves_no_staging_folder(
+    ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The call is cancelled while its deck is being staged on a worker
+    thread; the thread goes on staging into the call's folder, and the folder
+    is removed once that staging has ended."""
+    import asyncio
+    import threading
+
+    from ltspice_mcp.lib import run_preflight as preflight_module
+    from ltspice_mcp.tools import verify
+
+    loop = asyncio.get_running_loop()
+    entered = asyncio.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    real_stage = preflight_module.stage_deck
+    real_once = verify._preflight_once
+
+    def held_stage(*args: Any, **kwargs: Any) -> Any:
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(LIVENESS_S)
+        return real_stage(*args, **kwargs)
+
+    def watched_once(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return real_once(*args, **kwargs)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(preflight_module, "stage_deck", held_stage)
+    monkeypatch.setattr(verify, "_preflight_once", watched_once)
+    deck = _deck(work_dir, "nosuch.cir", MISSING_MODEL)
+    call = asyncio.ensure_future(_verify(ngspice_state, deck))
+    await asyncio.wait_for(entered.wait(), LIVENESS_S)
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    release.set()
+    assert await asyncio.to_thread(finished.wait, LIVENESS_S)
+    staging = ngspice_state.store.root / "verify" / "preflight"
+    assert not staging.exists() or list(staging.iterdir()) == []
+
+
+async def test_a_preflight_that_fails_still_names_what_it_read_the_deck_as(
+    ngspice_state: SessionState, work_dir: Path
+):
+    """A file stands where the store keeps its staging folders, so the
+    preflight fails; the reply's failure row says so, and its hint still names
+    the simulator and mode the check read the deck as."""
+    deck = _deck(work_dir, "divider.cir", DIVIDER)
+    store = ngspice_state.store.root / "verify"
+    store.mkdir(parents=True)
+    (store / "preflight").write_bytes(b"not a folder")
+    data = await _verify(ngspice_state, deck)
+    (failure,) = data["failures"]
+    assert failure["stage"] == "preflight"
+    assert "preflight read each deck as a run on ngspice (mode kiltpsa)" in data["hint"]
+
+
+# ---------------------------------------------------------------------------
+# A deck reached by another spelling of its path
+# ---------------------------------------------------------------------------
+
+
+def _other_spelling(work_dir: Path, how: str) -> Path:
+    """The folder ``work_dir/real`` spelled through a symlinked folder, or
+    with a ``..`` part."""
+    real = work_dir / "real"
+    real.mkdir()
+    if how == "symlink":
+        if sys.platform == "win32":
+            pytest.skip("creating a symlink needs a privilege on Windows")
+        link = work_dir / "link"
+        link.symlink_to(real, target_is_directory=True)
+        return link
+    (work_dir / "elsewhere").mkdir()
+    return work_dir / "elsewhere" / ".." / "real"
+
+
+@pytest.mark.parametrize("how", ["symlink", "dotdot"])
+async def test_a_deck_spelled_another_way_is_placed_at_the_user_s_file_and_card(
+    how: str, ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A deck whose folder is reached through a symlink, or spelled with
+    ``..``, gets the check's and the run's finding at the deck the caller
+    named, at its line, quoting the card as the deck writes it."""
+    fake_simulator(monkeypatch)
+    folder = _other_spelling(work_dir, how)
+    (folder / "lib").mkdir()
+    (folder / "lib" / "models.lib").write_text(SECTIONED_LIBRARY, encoding="utf-8")
+    (folder / "sub").mkdir()
+    deck = _deck(folder / "sub", "relative.cir", RELATIVE_SECTIONED_LIB)
+    receipt = await terminal_experiment(
+        ngspice_state,
+        {
+            "request_id": f"spelled-{how}",
+            "circuits": [{"path": str(deck)}],
+            "lint": "warn",
+            "execution": {"wait_s": LIVENESS_S},
+        },
+    )
+    (entry,) = receipt["lint"]
+    run_findings = [f for f in entry["findings"] if f["rule_id"] == "lib-section-ngspice"]
+    data = await _verify(ngspice_state, deck)
+    check_findings = [
+        f for f in data.get("findings", []) if f["rule_id"] == "lib_section_ngspice"
+    ]
+    named = {data["path"], entry["file"]}
+    assert len(named) == 1, named
+    (file,) = named
+    assert Path(file).parts[-3:] == ("real", "sub", "relative.cir"), file
+    # A run's finding names its file only where it is not the entry's.
+    assert [{"file": entry["file"], **f["at"]} for f in run_findings] == [
+        {"file": file, "line": 2}
+    ], entry
+    assert [f["at"] for f in check_findings] == [{"file": file, "line": 2}], data
+    assert RELATIVE_LIB_CARD in _quoted(run_findings), run_findings
+    assert RELATIVE_LIB_CARD in _quoted(check_findings), check_findings

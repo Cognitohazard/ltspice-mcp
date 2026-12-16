@@ -41,7 +41,6 @@ from ltspice_mcp.lib import (
     now,
     response_budget,
 )
-from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.circuit_checks import (
     BLOCKING_RULES,
     CircuitChecks,
@@ -50,7 +49,7 @@ from ltspice_mcp.lib.circuit_checks import (
 )
 from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, cancel_call, mcp_call
-from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
+from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist, sheet_export_failure_code
 from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     resolve_experiment_paths,
@@ -1889,11 +1888,17 @@ def _append_terminal_cases(
 def _circuit_error(exc: Exception, source_path: Path) -> tuple[str, str]:
     if isinstance(
         exc,
-        (CircuitNotFoundError, VariationError, DeckStagingError, MismatchPlanError, UnreadableCardError),
+        (
+            CircuitNotFoundError,
+            VariationError,
+            DeckStagingError,
+            MismatchPlanError,
+            UnreadableCardError,
+        ),
     ):
         return exc.code, str(exc)
-    if is_asc(source_path) and isinstance(exc, SimulationError):
-        return "asc_export_unavailable", str(exc)
+    if (code := sheet_export_failure_code(source_path, exc)) is not None:
+        return code, str(exc)
     return "submission_failed", str(exc)
 
 

@@ -40,6 +40,7 @@ from ltspice_mcp.lib.lint_rules import (
     RULES_BY_ID,
     lint_deck,  # noqa: TID251 - the one linter of a deck before a run
 )
+from ltspice_mcp.lib.redirect import canonical, same_location
 from ltspice_mcp.lib.spice_lex import lex, lex_deck
 from ltspice_mcp.lib.spice_lex_views import card_as_written
 
@@ -90,7 +91,7 @@ class Preflight:
     @property
     def exported(self) -> bool:
         """Whether the deck was exported from the file the user wrote."""
-        return _same_file(self.deck, self.origin) is False
+        return not same_location(self.deck, self.origin)
 
     def place(self, file: Path | str, line: int | None) -> tuple[dict[str, Any], dict[str, Any]]:
         """Where a fact of the staged closure is, in the file the user wrote:
@@ -102,7 +103,7 @@ class Preflight:
         sheet's export that no pin carries, with the reference its card
         starts with (``refs``). Any other file is the user's, at its line."""
         written = self._written(Path(file))
-        if written is None or not _same_file(written, self.deck) or not self.exported:
+        if written is None or not same_location(written, self.deck) or not self.exported:
             at: dict[str, Any] = {"file": str(written or file)}
             if line is not None:
                 at["line"] = line
@@ -118,31 +119,20 @@ class Preflight:
         """The file the user wrote that ``file`` is: itself, or the source of
         a staged copy; the deck handed in is named as it was handed in."""
         if self.staged is not None:
-            source = _authored(self.staged).get(_key(file))
+            source = _authored(self.staged).get(canonical(file))
             if source is not None:
                 file = source
-        if _same_file(file, self.deck):
+        if same_location(file, self.deck):
             return self.deck
         return file
-
-
-def _key(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except OSError:
-        return path
-
-
-def _same_file(one: Path, other: Path) -> bool:
-    return _key(one) == _key(other)
 
 
 def _authored(staged: StagedDeck) -> dict[Path, Path]:
     """Each staged file, by its resolved path, mapped to the file it copies:
     the deck to the deck handed in, an include to its source."""
     return {
-        _key(staged.staged_deck): staged.source_path,
-        **{_key(included.staged_path): included.source for included in staged.includes},
+        canonical(staged.staged_deck): staged.source_path,
+        **{canonical(included.staged_path): included.source for included in staged.includes},
     }
 
 
@@ -179,6 +169,10 @@ def preflight_deck(
     )
     from ltspice_mcp.lib.simulator_build import executable_identity
 
+    # Whether two paths are one file is asked of ``redirect.same_location``,
+    # which answers False for a relative path, so both are made absolute
+    # here, where they enter; ``absolute`` keeps the user's spelling.
+    deck, origin = deck.absolute(), origin.absolute()
     dialect = simulator_dialect(simulator)
     # A micro sign spelled 'u' changes what a value means only to an LTspice
     # that decodes decks as cp1252, so only then is it reported.
@@ -302,14 +296,17 @@ class _CardQuotes:
         self._staged = staged
         # Each staged file's text, and whether it is the deck.
         self._files: dict[Path, tuple[str, bool]] = {
-            _key(staged.staged_deck): (staged.text, True),
-            **{_key(included.staged_path): (included.text, False) for included in staged.includes},
+            canonical(staged.staged_deck): (staged.text, True),
+            **{
+                canonical(included.staged_path): (included.text, False)
+                for included in staged.includes
+            },
         }
         self._sources = _authored(staged)
         self._read: dict[Path, Mapping[str, str]] = {}
 
     def requoted(self, file: Path, evidence: dict[str, Any]) -> dict[str, Any]:
-        quotes = self._quotes(_key(file))
+        quotes = self._quotes(canonical(file))
         if not quotes:
             return evidence
         return {name: _requote(value, quotes) for name, value in evidence.items()}
@@ -328,7 +325,7 @@ class _CardQuotes:
         source = self._sources.get(file)
         if held is None or source is None:
             return {}
-        data = self._staged.source_contents.get(_key(source))
+        data = self._staged.source_contents.get(canonical(source))
         if data is None:
             return {}
         staged_text, is_deck = held

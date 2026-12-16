@@ -517,9 +517,15 @@ class PythonDoor:
 Prepare = Callable[[Side, pytest.MonkeyPatch], None]
 Earlier = Callable[[Side], tuple[str, dict[str, Any]]]
 Arguments = Callable[[Side, dict[str, Any]], dict[str, Any]]
+#: What each door's answer must hold, beyond being the other door's.
+Expect = Callable[[dict[str, Any]], None]
 
 
 def _nothing(_side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
+    return None
+
+
+def _anything(_answer: dict[str, Any]) -> None:
     return None
 
 
@@ -543,6 +549,9 @@ class Case:
     cut: bool = False
     #: The call that reads a cut ``edit_schematic`` view on.
     read_on: ReadOn = _views_read_on
+    #: Checked on each door's answer, so two doors that refuse alike do not
+    #: pass a case that asks for an answer.
+    expect: Expect = _anything
 
     @property
     def id(self) -> str:
@@ -656,6 +665,18 @@ def _missing_model(side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
     (side.folder / "nomodel.cir").write_text(
         "* nomodel\nV1 a 0 1\nR1 a b 1k\nD1 b 0 NOSUCH\n.op\n.end\n", encoding="utf-8"
     )
+
+
+def _stopped_by_missing_model(answer: dict[str, Any]) -> None:
+    """The answer names the preflight's error finding, the lint rule a run
+    stops on, at the diode's card."""
+    errors = [
+        (finding["rule_id"], finding["at"].get("line"))
+        for finding in answer.get("findings", ())
+        if finding["severity"] == "error"
+    ]
+    assert errors == [("model_missing", 4)], answer
+    assert "preflight" in answer["checks_run"], answer
 
 
 def _many_resistors(count: int, name: str = "ohms.cir") -> Prepare:
@@ -1142,6 +1163,7 @@ CASES: tuple[Case, ...] = (
         lambda side, _: {"path": str(side.folder / "nomodel.cir"), "checks": ["preflight"]},
         _missing_model,
         simulator=True,
+        expect=_stopped_by_missing_model,
     ),
     Case("verify_circuit", "refused argument", lambda side, _: {}),
 )
@@ -1300,6 +1322,7 @@ async def test_both_doors_give_one_answer(
                 if case.held:
                     await _launched(side.state, earlier["job_id"])
             answer = await entry.answer(case.operation, case.arguments(side, earlier))
+            case.expect(answer)
             if isinstance(entry, ToolDoor):
                 assert entry.cut == case.cut, f"the tool's reply cut a list: {entry.cut}"
         finally:
