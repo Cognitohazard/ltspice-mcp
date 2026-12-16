@@ -53,6 +53,10 @@ FILE_LEVEL_RULES: dict[str, str] = {
         "The file named by an argument was refused, so it was never read. A refused "
         "include is placed at its directive's line instead."
     ),
+    "asc_export_unavailable": (
+        "No LTspice here converts the sheet to a netlist, so the sheet as a whole is "
+        "what a run refuses; no line of it was read."
+    ),
 }
 
 

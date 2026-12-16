@@ -650,6 +650,14 @@ def _sheet(side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
     copied_sheet(side.folder)
 
 
+def _missing_model(side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deck whose diode names a model nothing defines (lint rule
+    ``model-missing``, which stops a run)."""
+    (side.folder / "nomodel.cir").write_text(
+        "* nomodel\nV1 a 0 1\nR1 a b 1k\nD1 b 0 NOSUCH\n.op\n.end\n", encoding="utf-8"
+    )
+
+
 def _many_resistors(count: int, name: str = "ohms.cir") -> Prepare:
     def prepare(side: Side, _monkeypatch: pytest.MonkeyPatch) -> None:
         cards = "".join(f"R{index} a 0 {index + 1}Ω\n" for index in range(count))
@@ -1128,6 +1136,13 @@ CASES: tuple[Case, ...] = (
         "path outside the sandbox",
         lambda side, _: {"path": str(side.folder.parent / "outside.cir")},
     ),
+    Case(
+        "verify_circuit",
+        "a run would not start it",
+        lambda side, _: {"path": str(side.folder / "nomodel.cir"), "checks": ["preflight"]},
+        _missing_model,
+        simulator=True,
+    ),
     Case("verify_circuit", "refused argument", lambda side, _: {}),
 )
 
@@ -1193,7 +1208,7 @@ COUNTS: dict[str, tuple[int, int]] = {
     "analyze_results": (7, 1),
     "inspect": (11, 1),
     "edit_schematic": (9, 0),
-    "verify_circuit": (7, 2),
+    "verify_circuit": (8, 2),
 }
 
 

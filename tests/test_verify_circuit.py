@@ -272,7 +272,7 @@ def _assert_requested_check_outcome(data: dict, expected: str, not_run: list[str
     for check in not_run:
         assert f"{check} ({reasons[check]})" in data["hint"], data["hint"]
     if not not_run:
-        assert data["hint"].startswith("No problems found in the checks that ran."), data["hint"]
+        assert data["hint"].startswith("No finding in the checks that ran."), data["hint"]
 
 
 class TestARequestedCheckThatDidNotRunIsAShortfall:

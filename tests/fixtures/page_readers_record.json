@@ -6688,6 +6688,10 @@
     {
      "check": "compare",
      "reason": "no reference supplied"
+    },
+    {
+     "check": "preflight",
+     "reason": "no simulator is detected; a run is refused here"
     }
    ],
    "cut": {

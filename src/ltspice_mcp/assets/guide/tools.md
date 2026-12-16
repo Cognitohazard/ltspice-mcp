@@ -253,6 +253,13 @@ in one `analyze_results` call with the same `sources`.
 - Charts: `plot_waveform` draws an interactive chart (`attach_plot` adds a PNG
   you can look at); the `plot` recipe writes a static chart file.
 
+### Whether a run starts a circuit
+
+`verify_circuit(path=<path>, checks=["preflight"])` says whether a run with no
+`execution` starts the circuit, before you run it: it stages the includes,
+libraries and data files and lints the deck as that run does, and reports each
+error that would stop it at the file you wrote.
+
 ### Grouping by a .step axis
 
 A `group_by` name that is a `.step` axis reads every step of each source that
