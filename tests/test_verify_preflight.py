@@ -34,8 +34,8 @@ pytestmark = pytest.mark.asyncio
 
 RECORDED_DECKS = FIXTURES_DIR / "ltspice_recorded" / "inputs" / "deck"
 
-#: The hard cases: each deck, and what a run with defaults refuses it with
-#: (section 9 of the design this check was built to).
+#: Decks a run with defaults does not start, or starts with a warning, each
+#: named for what it lacks.
 MISSING_MODEL = "* missing model\nV1 in 0 1\nR1 in out 1k\nD1 out 0 NOSUCH\n.op\n.end\n"
 MISSING_INCLUDE = "* missing include\n.include missing.inc\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n"
 BARE_LIBRARY_NAME = "* bare library name\n.lib LTC.lib\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n"
@@ -134,7 +134,7 @@ async def _run_answer(state: SessionState, path: Path, request_id: str) -> set[s
 
 
 # ---------------------------------------------------------------------------
-# The hard cases, each by its expected finding
+# Each deck a run does not start, by its expected finding
 # ---------------------------------------------------------------------------
 
 
@@ -263,6 +263,84 @@ async def test_a_finding_the_syntax_check_reports_is_not_repeated(
     data = await _verify(ngspice_state, deck)
     arity = [f for f in data.get("findings", []) if f["rule_id"] == "element_arity"]
     assert len(arity) == 1, arity
+
+
+#: Decks whose one fact the lint and another check report under two ids: the
+#: deck, and the id the other check reports it under.
+ALIASED_FACTS = (
+    ("* twice\nV1 a 0 1\nC1 a 0 1u Rser=1 Rser=2\n.op\n.end\n", "duplicate_parameter"),
+    ("* same name\nV1 x 0 1\nR1 x 0 1k\nR1 x 0 2k\n.op\n.end\n", "shared_reference"),
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "reported_as"), ALIASED_FACTS, ids=["parameter_twice", "reference_twice"]
+)
+async def test_a_fact_another_check_reports_under_another_id_is_not_repeated(
+    ngspice_state: SessionState, work_dir: Path, text: str, reported_as: str
+):
+    """A parameter given twice and a reference used twice are each reported by
+    the syntax or quality check and by a lint rule spelled differently; the
+    reply reports each fact once, under the other check's id."""
+    deck = _deck(work_dir, "aliased.cir", text)
+    data = await _verify(ngspice_state, deck)
+    assert "preflight" in data["checks_run"], data
+    rules = [f["rule_id"] for f in data.get("findings", [])]
+    assert reported_as in rules, rules
+    assert not {"duplicate_param", "repeated_reference"} & set(rules), rules
+
+
+#: A deck one folder down that reads a sectioned library by a relative path,
+#: which a run rewrites to the staged copy's path.
+RELATIVE_SECTIONED_LIB = (
+    "* relative library\n.lib ../lib/models.lib tt\nV1 a 0 1\nR1 a b 1k\n"
+    "D1 b 0 dmod\n.op\n.end\n"
+)
+#: The card as the user's deck writes it.
+RELATIVE_LIB_CARD = ".lib ../lib/models.lib tt"
+
+
+def _quoted(findings: list[dict[str, Any]]) -> list[str]:
+    """Every text a finding's evidence quotes."""
+    texts: list[str] = []
+    for finding in findings:
+        for value in (finding.get("evidence") or {}).values():
+            texts.extend(v for v in (value if isinstance(value, list) else [value]) if isinstance(v, str))
+    return texts
+
+
+async def test_a_card_staging_rewrites_is_quoted_as_the_user_wrote_it(
+    ngspice_state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Staging rewrites a library card's relative path to its staged copy; the
+    run's lint finding and the check's quote the card as the user's deck
+    writes it, at that deck's line."""
+    fake_simulator(monkeypatch)
+    (work_dir / "lib").mkdir()
+    (work_dir / "lib" / "models.lib").write_text(SECTIONED_LIBRARY, encoding="utf-8")
+    (work_dir / "sub").mkdir()
+    deck = _deck(work_dir / "sub", "relative.cir", RELATIVE_SECTIONED_LIB)
+    receipt = await terminal_experiment(
+        ngspice_state,
+        {
+            "request_id": "lint-quote",
+            "circuits": [{"path": str(deck)}],
+            "lint": "warn",
+            "execution": {"wait_s": LIVENESS_S},
+        },
+    )
+    (entry,) = receipt["lint"]
+    run_findings = [f for f in entry["findings"] if f["rule_id"] == "lib-section-ngspice"]
+    assert [f["at"]["line"] for f in run_findings] == [2], entry
+    assert RELATIVE_LIB_CARD in _quoted(run_findings), run_findings
+    data = await _verify(ngspice_state, deck)
+    check_findings = [
+        f for f in data.get("findings", []) if f["rule_id"] == "lib_section_ngspice"
+    ]
+    assert [f["at"] for f in check_findings] == [{"file": str(deck), "line": 2}], data
+    assert RELATIVE_LIB_CARD in _quoted(check_findings), check_findings
+    for text in [*_quoted(run_findings), *_quoted(check_findings)]:
+        assert ".ltspice-mcp" not in text, text
 
 
 async def test_the_coverage_is_said_in_full_once_and_short_after(

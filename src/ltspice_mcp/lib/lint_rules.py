@@ -1983,8 +1983,11 @@ REPORTED_ELSEWHERE_AS: dict[str, str] = {
 
 def reported_as(rule_id: str) -> str:
     """The id a check of ``verify_circuit`` other than ``preflight`` reports
-    the fact of lint rule ``rule_id`` under, if it reports it."""
-    return REPORTED_ELSEWHERE_AS.get(rule_id, finding_rule_id(rule_id))
+    the fact of lint rule ``rule_id`` under, if it reports it. ``rule_id`` is
+    the rule's own spelling or the one ``verify_circuit`` writes
+    (:func:`finding_rule_id`)."""
+    rule = lint_rule_of(rule_id) or rule_id
+    return REPORTED_ELSEWHERE_AS.get(rule, finding_rule_id(rule))
 
 
 def lint_rule_of(code: str) -> str | None:

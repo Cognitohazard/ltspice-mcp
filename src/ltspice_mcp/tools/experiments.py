@@ -104,7 +104,7 @@ from ltspice_mcp.lib.recipes import (
     dormant_pointer,
 )
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
-from ltspice_mcp.lib.run_preflight import preflight_deck
+from ltspice_mcp.lib.run_preflight import include_snapshots, preflight_deck
 from ltspice_mcp.lib.said_once import Delivery
 from ltspice_mcp.lib.services import (
     deck_producer,
@@ -1443,11 +1443,6 @@ async def _prepare_circuit(
     )
 
 
-def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
-    """The staged closure's own snapshots, as the lint and the checks read them."""
-    return [(included.staged_path, included.text, included.codec) for included in staged.includes]
-
-
 def _case_includes(staged: Any, variant: Any) -> tuple[list[tuple[Path, str, str]], bool]:
     """The includes a case reads, each copy it wrote in the place of the file
     it copies and under the copy's own path, as the case's deck names it;
@@ -1542,7 +1537,7 @@ def _run_checks(
         source=source_path,
         sheet=sheet,
         deck=staged.text if staged is not None else None,
-        includes=_include_snapshots(staged) if staged is not None else [],
+        includes=include_snapshots(staged) if staged is not None else [],
         reader=reader,
         resolver=state.symbols.for_sheet(source_path) if sheet is not None else None,
         suppress=suppress,

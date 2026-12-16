@@ -2947,8 +2947,8 @@ user wrote, and on a sheet at the sheet with `export_line`. A finding another
 check of the call already reports at the same file and line under the same
 rule is left out. A sheet that no LTspice of the session can export is the
 error finding `asc_export_unavailable` at the sheet, decided by the function
-a run refuses the sheet with, and a `checks_skipped` row names the lint rules
-that were not read. With no simulator detected the check is skipped, since a
+a run refuses the sheet with, and a `checks_skipped` row says that no export
+was read, so no lint rule ran. With no simulator detected the check is skipped, since a
 run is refused. When the check answered, `hint` ends with the session pointer
 `preflight_coverage`: what the deck was read as, the defaults assumed, and
 what is not read (the request's variations, case decks and options, other

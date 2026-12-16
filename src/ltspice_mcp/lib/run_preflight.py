@@ -233,10 +233,7 @@ def preflight_deck(
             # route the deck's rewritten references cannot be re-read from the
             # Linux side, and a model defined in an include must not lint as
             # missing.
-            includes=[
-                (included.staged_path, included.text, included.codec)
-                for included in staged.includes
-            ],
+            includes=include_snapshots(staged),
             ngbehavior=ngbehavior,
             codec=staged.codec,
             cp1252_reader=cp1252_reader,
@@ -248,6 +245,12 @@ def preflight_deck(
     except UnreadableCardError as exc:
         return _replace(found, refusal=exc)
     return _replace(found, findings=_placed(found, staged, [dict(f) for f in findings]))
+
+
+def include_snapshots(staged: StagedDeck) -> list[tuple[Path, str, str]]:
+    """The staged closure's own snapshots, as the lint and the circuit checks
+    read them: each staged include's path, text and codec."""
+    return [(included.staged_path, included.text, included.codec) for included in staged.includes]
 
 
 def _card_refs(text: str) -> dict[int, str]:
