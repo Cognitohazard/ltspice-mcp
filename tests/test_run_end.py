@@ -33,7 +33,13 @@ from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
-from tests.conftest import FIXTURES_DIR, dispatched, exited_pid
+from tests.conftest import (
+    FIXTURES_DIR,
+    LIVENESS_S,
+    dispatched,
+    exited_pid,
+    needs_controlled_startup,
+)
 
 #: The killed run each build left: the raw and the log, with the class name
 #: a job of that build records.
@@ -453,6 +459,102 @@ def test_a_mark_of_another_case_does_not_count(work_dir: Path):
     assert [case.status for case in loaded.cases] == ["produced", "failed"]
 
 
+def test_a_mark_naming_another_cases_files_does_not_count(work_dir: Path):
+    """A mark counts only when every file it names is the case's own: one at
+    a case's mark name that names another case's files, whose sizes still
+    match, says nothing of this case's run. The case fails as not recorded
+    and names the raw its own run left."""
+    job = _stopped_job(work_dir, "exp_copied", "LTspice", ["running", "running"])
+    assert job.output_folder is not None
+    first, second = job.cases
+    _ended(job, first)
+    killed_raw, killed_log, _ = _KILLED["ltspice26"]
+    raw, _ = _files_of(job, second, killed_raw, killed_log)
+    shutil.copyfile(
+        Store.run_end_mark(job.output_folder, first.run_token),
+        Store.run_end_mark(job.output_folder, second.run_token),
+    )
+
+    loaded = _reloaded(job)
+
+    assert [case.status for case in loaded.cases] == ["produced", "failed"]
+    assert loaded.cases[1].failure_code == "server_restarted"
+    assert loaded.cases[1].failure_evidence == {"run_end": "not_recorded", "raw_left": str(raw)}
+
+
+def test_a_case_never_launched_is_asked_after_a_restart_but_not_when_a_live_job_settles(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Settling a live job runs on the event loop, and its coordinator's
+    launches are in memory: a case it never launched has no run, and the
+    settling asks the filesystem nothing about it. A stored record read at a
+    restart is saved only every few case events, so there the same case is
+    asked, and its recorded end counts it as produced."""
+    from ltspice_mcp.lib import run_end
+
+    asked: list[str] = []
+    reader = run_end.recorded_run_end
+
+    def recorded(job: ExperimentJob, case: ExperimentCase) -> Any:
+        asked.append(case.case_id)
+        return reader(job, case)
+
+    monkeypatch.setattr(run_end, "recorded_run_end", recorded)
+
+    live = _stopped_job(work_dir, "exp_live_queued", "LTspice", ["queued"])
+    _ended(live, live.cases[0])
+    assert LiveJob(live).stop_for_owner() == "interrupted"
+    assert asked == []
+    assert live.cases[0].failure_code == "server_restarted"
+    assert live.cases[0].failure_evidence is None
+
+    stored = _stopped_job(work_dir, "exp_stored_queued", "LTspice", ["queued"])
+    raw, log = _ended(stored, stored.cases[0])
+    loaded = _reloaded(stored)
+    assert asked == ["case_0"]
+    assert loaded.cases[0].status == "produced"
+    assert (loaded.cases[0].raw_file, loaded.cases[0].log_file) == (raw, log)
+
+
+@pytest.mark.parametrize("route", ["tool", "python"])
+async def test_a_failure_row_naming_a_raw_left_is_its_own_cases_row(
+    state_no_sim: SessionState, route: str
+):
+    """Two killed runs fail with the same code and message, and each names the
+    raw it left: each keeps its own row, so no case is shown evidence it does
+    not have. The cases that never launched carry none and fold into one
+    counted row."""
+    import asyncio
+
+    from tests.conftest import SyncApi
+
+    killed_raw, killed_log, simulator = _KILLED["ltspice26"]
+    job = _stopped_job(
+        state_no_sim.working_dir, "exp_rows", simulator, ["running", "running", "queued", "queued"]
+    )
+    left = [_files_of(job, case, killed_raw, killed_log)[0] for case in job.cases[:2]]
+    experiment_store.save_job(job)
+
+    if route == "tool":
+        status = await dispatched(state_no_sim, "jobs", action="status", job_id=job.job_id)
+    else:
+        api = SyncApi(state_no_sim)
+        status = await asyncio.to_thread(
+            lambda: dict(api.jobs(action="status", job_id=job.job_id))
+        )
+
+    rows = status["failures"]
+    assert [row["code"] for row in rows] == ["server_restarted"] * 3
+    killed = [row for row in rows if "evidence" in row]
+    assert sorted((row["case_id"], row["evidence"]["raw_left"]) for row in killed) == [
+        ("case_0", str(left[0])),
+        ("case_1", str(left[1])),
+    ]
+    assert all("count" not in row and "case_ids" not in row for row in killed)
+    (queued,) = [row for row in rows if "evidence" not in row]
+    assert (queued["count"], queued["case_ids"]) == (2, ["case_2", "case_3"])
+
+
 # ---------------------------------------------------------------------------
 # The coordinator's record of a run's end, on live ngspice runs
 # ---------------------------------------------------------------------------
@@ -558,3 +660,29 @@ async def test_a_failed_run_leaves_no_end_mark(work_dir: Path):
     (failure,) = receipt["failures"]
     assert failure["code"] != "server_restarted"
     assert _marks(work_dir, receipt["job_id"]) == []
+
+
+@needs_controlled_startup
+@_LIVE
+async def test_a_recoverable_run_that_ends_leaves_no_end_mark(work_dir: Path):
+    """A guard: a recoverable case counts as produced only through the digests
+    of its files, so the coordinator records no end for it, even for a run
+    that ended by itself and produced. Fails if the end is recorded without
+    asking whether the job is recoverable."""
+    state = _ngspice_state(work_dir)
+    (work_dir / "divider.cir").write_text(_DIVIDER, encoding="utf-8")
+    receipt = await dispatched(
+        state,
+        "run_experiments",
+        request_id="recoverable-ended",
+        circuits=[{"path": "divider.cir"}],
+        execution={"recoverable": True, "wait_s": LIVENESS_S},
+        lint="off",
+    )
+    assert receipt["status"] == "completed", receipt
+    job = state.all_jobs[receipt["job_id"]]
+    (case,) = job.cases
+    assert job.recovery is not None and case.status == "produced" and case.raw_file
+    folder = case.raw_file.parent
+    assert sorted(path.name for path in folder.iterdir() if path.name.endswith(".end.json")) == []
+    assert case.raw_file.is_file()

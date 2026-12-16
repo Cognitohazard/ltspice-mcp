@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from ltspice_mcp.lib import atomic_write_json, now, parse_iso_datetime, read_text_file
 from ltspice_mcp.lib.experiment_store import case_raw_path
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
-from ltspice_mcp.lib.raw_parser import other_raw_path
+from ltspice_mcp.lib.raw_parser import other_raw_path, run_log_path
 from ltspice_mcp.lib.store import KIND_RUN_END, Store, accept, envelope, json_default
 
 if TYPE_CHECKING:
@@ -124,6 +124,25 @@ def _entry(value: Any) -> tuple[str, int] | None:
     return name, size
 
 
+def _names_own_files(
+    own_raw: Path,
+    log: tuple[str, int],
+    raw: tuple[str, int] | None,
+    others: list[tuple[Any, tuple[str, int] | None]],
+) -> bool:
+    """Whether every file a mark names is the case's own, named as the runner
+    names them at launch: its raw, that raw's log and the other raws beside
+    it. A mark naming any other file (another case's) proves nothing here."""
+    if log[0] != run_log_path(own_raw).name:
+        return False
+    if raw is not None and raw[0] != own_raw.name:
+        return False
+    return all(
+        entry is not None and entry[0] == other_raw_path(own_raw, str(kind)).name
+        for kind, entry in others
+    )
+
+
 def _unchanged(path: Path, size: int) -> bool:
     try:
         return os.stat(path).st_size == size
@@ -135,8 +154,9 @@ def recorded_run_end(job: ExperimentJob, case: ExperimentCase) -> RunEnded | Run
     """Whether ``case``'s run ended by itself with results, and with which files.
 
     The one answer, read from the case's end mark (:func:`write_run_end`) and
-    the size of each file it names. Names are resolved in the job's run
-    folder, so a store that moved still reads. Blocking: a handful of small
+    the size of each file it names. A mark counts only when every file it
+    names is this case's own; any other reads ``not_recorded``. Names are
+    resolved in the job's run folder, so a store that moved still reads. Blocking: a handful of small
     reads and stats.
     """
     folder = job.output_folder
@@ -163,6 +183,8 @@ def recorded_run_end(job: ExperimentJob, case: ExperimentCase) -> RunEnded | Run
     if len(other_entries) != len(others) or any(
         not isinstance(kind, str) or entry is None for kind, entry in other_entries
     ):
+        return RunNotEnded("not_recorded", _left(default_raw))
+    if default_raw is None or not _names_own_files(default_raw, log, raw, other_entries):
         return RunNotEnded("not_recorded", _left(default_raw))
     raw_path = folder / raw[0] if raw is not None else None
     named = [(folder / log[0], log[1])]

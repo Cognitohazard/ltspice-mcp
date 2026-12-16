@@ -1846,14 +1846,25 @@ def _render_failures(
 
     No fact is dropped: ``count`` is the true number of cases, so a capped
     ``case_ids`` list reports its own shortfall rather than rounding it away.
+
+    A case the stopped process left (``OWNER_STOPPED``) folds only with cases
+    whose evidence is equal too: its evidence says why its run does not count
+    and names the raw it left, which no other case shares. The cases that
+    never launched carry none, and fold into one counted row.
     """
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
-        key = (str(row.get("code", "")), diagnostic_collapse_key(str(row.get("message", ""))))
+        code = str(row.get("code", ""))
+        evidence = (
+            json.dumps(row.get("evidence"), sort_keys=True, default=str)
+            if code == OWNER_STOPPED
+            else ""
+        )
+        key = (code, diagnostic_collapse_key(str(row.get("message", ""))), evidence)
         grouped.setdefault(key, []).append(row)
 
     collapsed: list[dict[str, Any]] = []
-    for (code, _message), members in grouped.items():
+    for (code, _message, _evidence), members in grouped.items():
         group = sorted(members, key=lambda item: str(item.get("case_id", "")))
         rendered = dict(group[0])
         if len(group) > 1:
@@ -2411,9 +2422,7 @@ def _jobs_receipt_hint(snapshot: ReceiptSnapshot, data: dict[str, Any]) -> str:
     return data.get("hint") or f"Job {snapshot.job_id} is {snapshot.status}."
 
 
-def _with_findings_said(
-    hint: str, snapshot: ReceiptSnapshot, control_token: str | None
-) -> str:
+def _with_findings_said(hint: str, snapshot: ReceiptSnapshot, control_token: str | None) -> str:
     """``hint`` followed by the remedy of each rule the receipt's lint and
     circuit-check findings name (:func:`pointers.remedies`) and, for a job
     still running with circuit-check findings whose token this reply carries,
