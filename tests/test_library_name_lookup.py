@@ -23,8 +23,8 @@ import pytest
 from spicelib.simulators.ltspice_simulator import LTspice
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
+import ltspice_mcp.lib.run_preflight as run_preflight
 import ltspice_mcp.lib.wsl as wsl_mod
-import ltspice_mcp.tools.experiments as experiments_mod
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.deck_staging import (
@@ -984,14 +984,14 @@ class TestEntryPoints:
     ) -> tuple[bool, dict[str, typing.Any]]:
         """The run of ``deck`` with lint on, where ``change`` alters the user's
         files once staging has copied them, before the lint reads the deck."""
-        staged = experiments_mod.stage_deck
+        staged = run_preflight.stage_deck
 
         def stage_then_change(*args: typing.Any, **kwargs: typing.Any) -> typing.Any:
             result = staged(*args, **kwargs)
             change()
             return result
 
-        monkeypatch.setattr(experiments_mod, "stage_deck", stage_then_change)
+        monkeypatch.setattr(run_preflight, "stage_deck", stage_then_change)
         return await submit_experiment(
             state,
             {

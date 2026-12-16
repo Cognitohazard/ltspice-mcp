@@ -61,16 +61,18 @@ class Pointer:
     """One sentence that points a caller on.
 
     ``text`` renders the full sentence from the reply's facts; ``short`` is
-    what a repeat sends once the session was sent it in full, and None leaves
-    it out; ``calls`` gives every call the sentence writes, which the tests
-    validate and follow. A session pointer's text holds no fact of the reply:
-    a call that needs one writes a placeholder (``<the job's id>``).
+    what a repeat sends once the session was sent it in full, rendered from
+    the same facts when it is a function, and None leaves it out; ``calls``
+    gives every call the sentence writes, which the tests validate and
+    follow. A session pointer's text holds no fact of the reply, only facts
+    of the session: a call that needs one writes a placeholder (``<the job's
+    id>``).
     """
 
     code: str
     scope: Scope
     text: Callable[..., str]
-    short: str | None = None
+    short: str | Callable[..., str] | None = None
     calls: Callable[..., tuple[str, ...]] = _no_calls
 
 
@@ -145,6 +147,46 @@ def _remedy_pointer(rule_id: str, remedy: str) -> Pointer:
         lambda **_: sentence,
         calls=lambda **_: calls,
     )
+
+
+def _run_on(simulator: str, build: str | None, mode: str | None, *, short: bool) -> str:
+    """The run a preflight reads a deck as: its simulator, the build when
+    known, and ngspice's mode."""
+    named = f"{simulator} {build}" if build else simulator
+    if not mode:
+        return named
+    return f"{named} ({mode})" if short else f"{named} (mode {mode})"
+
+
+#: The simulator a preflight names when the caller gives none: a session
+#: fact, never one of the reply.
+_THE_RUN_SIMULATOR: Final = "the session's simulator"
+
+
+def _preflight_coverage(
+    simulator: str = _THE_RUN_SIMULATOR,
+    build: str | None = None,
+    mode: str | None = None,
+    **_facts: Any,
+) -> str:
+    return (
+        f"preflight read each deck as a run on {_run_on(simulator, build, mode, short=False)} "
+        'with no `execution` reads it: lint "block", no suppress, allow_live_includes '
+        "false. An error finding stops such a run (a lint rule skips the circuit as "
+        'lint_blocked, which lint "warn" runs; a staging refusal fails it whatever lint '
+        "is); a warning is reported and the run goes on. Not read: the request's "
+        "variations, case decks and options, other simulators' rules, and what only the "
+        "simulator finds when it runs."
+    )
+
+
+def _preflight_coverage_short(
+    simulator: str = _THE_RUN_SIMULATOR,
+    build: str | None = None,
+    mode: str | None = None,
+    **_facts: Any,
+) -> str:
+    return f"preflight: as a run on {_run_on(simulator, build, mode, short=True)} with defaults."
 
 
 def _dialect_call(path: str | Unfilled) -> str:
@@ -416,6 +458,16 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             _server_restarted,
             calls=_server_restarted_calls,
         ),
+        # What verify_circuit's preflight check read a deck as: a run with no
+        # execution on the session's simulator, and what that leaves out. Its
+        # facts are the session's, so it is said once per session while they
+        # hold; the short form keeps the simulator and mode the answer rests on.
+        Pointer(
+            "preflight_coverage",
+            "session",
+            _preflight_coverage,
+            short=_preflight_coverage_short,
+        ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(
             "page_call",
@@ -522,7 +574,8 @@ def say(code: str, **facts: Any) -> str:
     recorded = _USES.get()
     if recorded is not None and pointer.scope != "reply":
         key = SESSION if pointer.scope == "session" else str(facts["job_id"])
-        recorded.append(PointerUse(code, key, full, pointer.short))
+        short = pointer.short(**facts) if callable(pointer.short) else pointer.short
+        recorded.append(PointerUse(code, key, full, short))
     return full
 
 

@@ -391,8 +391,8 @@ async def test_a_lint_entry_states_its_findings_file_once(
     state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Five ``.meas`` that read an angle in degrees (rule ``meas-trig-degrees``,
-    which blocks the run) are found in the one staged deck: the entry names
-    the file once, each finding keeps its line."""
+    which blocks the run) are found in the one deck: the entry names the
+    file the user wrote once, each finding keeps its line."""
     _replay_meas_grid(monkeypatch, work_dir)
     deck = work_dir / "trig.cir"
     lines = ["* trig", "V1 in 0 SIN(0 1 1k)", "R1 in out 1k", "C1 out 0 1u", ".tran 2m"]
@@ -408,8 +408,8 @@ async def test_a_lint_entry_states_its_findings_file_once(
     # Five findings of one rule: the hint gives its remedy once.
     assert receipt["hint"].count("meas-trig-degrees:") == 1
     (entry,) = receipt["lint"]
-    staged = state_with_sim.all_jobs[receipt["job_id"]].sources[0].staged_deck
-    assert Path(entry["file"]) == Path(staged)
+    # The file the user wrote, not the run's staged copy of it.
+    assert Path(entry["file"]) == deck
     assert [finding["at"] for finding in entry["findings"]] == [
         {"line": line} for line in range(6, 11)
     ]
@@ -420,7 +420,7 @@ async def test_a_lint_entry_states_its_findings_file_once(
     )
     (whole,) = automatic["lint"]
     assert "file" not in whole
-    assert {Path(finding["at"]["file"]) for finding in whole["findings"]} == {Path(staged)}
+    assert {Path(finding["at"]["file"]) for finding in whole["findings"]} == {deck}
 
 
 async def test_a_lint_entry_whose_findings_name_two_files_keeps_each_file(

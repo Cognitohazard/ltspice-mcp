@@ -1,0 +1,1 @@
+A run's lint findings now name the file the user wrote instead of the run's staged copy, and quote each card as that file spells it. A finding of a sheet's export is placed at the sheet, with the export's line in `evidence.export_line` and the card's reference in `evidence.refs`. The staged paths are still in the provenance (`include.provenance`).

@@ -88,7 +88,10 @@ from pydantic import BeforeValidator, Field
 from ltspice_mcp.errors import (
     CircuitNotFoundError,
     LTSpiceMCPError,
+    NetlistError,
     PathSecurityError,
+    SimulationError,
+    UnreadableCardError,
     UnsupportedFileError,
     recovery_hint,
 )
@@ -111,7 +114,13 @@ from ltspice_mcp.lib.circuit_checks import finding as _finding
 from ltspice_mcp.lib.circuit_checks import rule_finding as _rule_finding
 from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import PAGE_CALL
-from ltspice_mcp.lib.deck_prep import asc_export_lock, stage_sheet_copy
+from ltspice_mcp.lib.deck_prep import (
+    asc_export_lock,
+    runnable_export,
+    sheet_export_failure_code,
+    sheet_export_refusal,
+    stage_sheet_copy,
+)
 from ltspice_mcp.lib.encoding import (
     exported_from_sheet,
     read_spice_text,
@@ -127,6 +136,7 @@ from ltspice_mcp.lib.lint_rules import (
     export_writer,
     finding_rule_id,
     meas_angle_sites,
+    reported_as,
     rule_severity,
     unreadable_card_sites,
     value_suffix_evidence,
@@ -148,10 +158,11 @@ from ltspice_mcp.lib.netlist_graph import (
     compare_graphs,
     parse_netlist_graph,
 )
-from ltspice_mcp.lib.pointers import remedies
+from ltspice_mcp.lib.pointers import remedies, say
 from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
+from ltspice_mcp.lib.run_preflight import Preflight, Refusal, preflight_deck
 from ltspice_mcp.lib.schematic_scene import (
     WINDOW_ATTRIBUTES,
     Scene,
@@ -159,19 +170,31 @@ from ltspice_mcp.lib.schematic_scene import (
 )
 from ltspice_mcp.lib.services import (
     cp1252_ltspice,
+    deck_producer,
     request_ltspice,
     session_ltspice_builds,
     session_reader,
 )
 from ltspice_mcp.lib.sheet_findings import RULES, Finding
-from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for
-from ltspice_mcp.lib.simulator_build import executable_identity, is_cp1252_ltspice_build
+from ltspice_mcp.lib.simulator import (
+    DEFAULT_FAMILY,
+    family_for,
+    run_ngbehavior,
+    simulator_dialect,
+    simulator_selector,
+)
+from ltspice_mcp.lib.simulator_build import (
+    Producer,
+    executable_identity,
+    is_cp1252_ltspice_build,
+)
 from ltspice_mcp.lib.spice_lex import DefinitionRule, SpiceCard, SpiceLexError, lex_deck
 from ltspice_mcp.lib.spice_lex_ops import (
     MICRO_SIGN_READERS,
     ValueSuffixSite,
     value_suffix_sites,
 )
+from ltspice_mcp.lib.spice_lex_views import card_as_written
 from ltspice_mcp.lib.spice_validator import (
     validate_directive_card,
     validate_netlist_arity,
@@ -190,6 +213,7 @@ from ltspice_mcp.lib.stored_values import (
     summaries,
     value_readings,
 )
+from ltspice_mcp.lib.sweep_utils import sanitize_stem
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     CUT_SCHEMA,
@@ -228,6 +252,7 @@ from ltspice_mcp.tools._base import (
     registry,
     render_scene_artifact,
     resolve_reference,
+    resolve_run_simulator,
     safe_path,
     sandboxed,
     sha256_from_open_in_ltspice,
@@ -432,15 +457,16 @@ def parse_failure_warnings(pairs: Sequence[tuple[str, str | None]]) -> list[str]
     ]
 
 
-CHECK_ORDER = ("syntax", "symbols", "export", "layout", "quality", "compare")
+CHECK_ORDER = ("syntax", "symbols", "export", "layout", "quality", "preflight", "compare")
 
 # Applicable checks per file kind. A netlist carries no geometry and no symbol
 # library, so it gets only the text-deck checks — claiming a layout/symbol/export
 # result for it would be manufacturing a finding out of an absent capability.
 # ``quality`` means different things on the two kinds because the two files hold
 # different evidence: geometry hygiene on a sheet, connectivity on a deck.
-_ASC_CHECKS = frozenset({"symbols", "export", "layout", "quality", "compare"})
-_NETLIST_CHECKS = frozenset({"syntax", "quality", "compare"})
+# ``preflight`` reads a sheet through its export, as a run does.
+_ASC_CHECKS = frozenset({"symbols", "export", "layout", "quality", "preflight", "compare"})
+_NETLIST_CHECKS = frozenset({"syntax", "quality", "preflight", "compare"})
 
 FINDINGS_OMITTED_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -1144,22 +1170,23 @@ class VerifyCircuitInput(ToolInput):
     path: str = Field(
         min_length=1, description=f"Circuit to check: .asc or {NETLIST_SUFFIX_TEXT}."
     )
-    checks: list[Literal["syntax", "symbols", "export", "layout", "quality", "compare"]] | None = (
-        Field(
-            default=None,
-            description=(
-                "Narrow the checks. Default is every check applicable to the "
-                "file type, plus compare whenever 'compare' is given. Use it "
-                "to skip something expensive — 'export' runs LTspice."
-            ),
-        )
+    checks: (
+        list[Literal["syntax", "symbols", "export", "layout", "quality", "preflight", "compare"]]
+        | None
+    ) = Field(
+        default=None,
+        description=(
+            "Narrow the checks. Default is every check applicable to the "
+            "file type, plus compare whenever 'compare' is given. Use it "
+            "to skip something expensive — 'export' runs LTspice. "
+            "'preflight' stages and lints the deck as a run with no execution does."
+        ),
     )
     compare: VerifyCompareSpec | None = Field(
         default=None,
         description=(
             "Compare this circuit against a reference netlist. Omit when there is "
-            "no reference: the syntax, symbol, export, layout and quality checks "
-            "need no reference to run."
+            "no reference; no other check needs one."
         ),
     )
     render: RenderArgument = Field(
@@ -1763,10 +1790,24 @@ class _ExportOutcome(NamedTuple):
     warnings: list[str]
     # About the exported netlist's text: value suffixes spelled outside ASCII.
     findings: Sequence[dict[str, Any]] = ()
+    # The deck a run on ``for_run`` reads of the export
+    # (deck_prep.runnable_export), or the error of an export that failed.
+    runnable: Path | SimulationError | None = None
 
 
 # What every failed export can fall back to: the checks that need no LTspice.
 _OFFLINE_REMEDY = "drop 'export' from checks to run the offline checks only"
+
+
+def _failed_for_run(
+    error: str, for_run: type | None, run_meets_it: bool
+) -> SimulationError | None:
+    """The error a run on ``for_run`` meets when it exports the sheet, from
+    the export check's failure ``error``; None when a run would not meet it
+    (``run_meets_it`` false) or no run was asked about."""
+    if for_run is None or not run_meets_it:
+        return None
+    return SimulationError(error)
 
 
 async def _run_export(
@@ -1776,8 +1817,13 @@ async def _run_export(
     simulator_cls: Any,
     *,
     cp1252_reader: str | None,
+    for_run: type | None = None,
 ) -> _ExportOutcome:
     """Export a schematic to a netlist, managed (scratch copy) or sidecar (in place).
+
+    With ``for_run``, the deck a run on that simulator reads of the export
+    (``deck_prep.runnable_export``) is read too, inside the export's lock, as
+    ``runnable``.
 
     The ``sidecar`` mode runs under the export lock (it overwrites ``<name>.net``);
     ``managed`` stages the schematic with its project-local assets and exports
@@ -1806,6 +1852,11 @@ async def _run_export(
     }
 
     measured: _MeasuredNetlist | None = None
+    runnable: Path | None = None
+    # Whether LTspice failed the managed export: a run exports a staged copy
+    # as the managed mode does, so only that failure is one a run meets. A
+    # sidecar export, or a step around the export, fails here alone.
+    ltspice_failed = False
     try:
         if export_to == "sidecar":
             net_path = asc_path.with_suffix(".net")
@@ -1823,6 +1874,8 @@ async def _run_export(
                 measured = await asyncio.to_thread(
                     _measure_netlist, net_path, cp1252_reader=cp1252_reader, reader=reader
                 )
+                if measured is not None and for_run is not None:
+                    runnable = await asyncio.to_thread(runnable_export, net_path, state, for_run)
         else:
             scratch = (
                 _scratch_dir(state, "export") / f"{asc_path.stem}.{_file_digest(asc_path, 8)}"
@@ -1831,23 +1884,30 @@ async def _run_export(
             if note:
                 observations.append(note)
             async with asc_export_lock(staged_asc):
-                net_path = await asyncio.to_thread(
-                    _create_netlist, simulator_cls, staged_asc, timeout
-                )
+                try:
+                    net_path = await asyncio.to_thread(
+                        _create_netlist, simulator_cls, staged_asc, timeout
+                    )
+                except Exception:
+                    ltspice_failed = True
+                    raise
                 measured = await asyncio.to_thread(
                     _measure_netlist, net_path, cp1252_reader=cp1252_reader, reader=reader
                 )
+                if measured is not None and for_run is not None:
+                    runnable = await asyncio.to_thread(runnable_export, net_path, state, for_run)
                 if measured is not None:
                     delta, diff_warnings = await _diff_vs_last_managed(asc_path, net_path, state)
                     if delta is not None:
                         payload["diff_vs_prior"] = delta
                     warnings.extend(diff_warnings)
     except Exception as exc:  # the simulator is a subprocess; any failure is data
+        error = f"LTspice netlist export failed: {exc}"
         return _ExportOutcome(
             payload,
             _failure(
                 "export",
-                f"LTspice netlist export failed: {exc}",
+                error,
                 where=str(asc_path),
                 remedy=(
                     f"pass export_to='managed' if the schematic's folder cannot be "
@@ -1858,18 +1918,17 @@ async def _run_export(
             ),
             observations,
             warnings,
+            runnable=_failed_for_run(error, for_run, ltspice_failed),
         )
 
     if measured is None:
+        error = "LTspice exited without an error but produced no .net file"
         return _ExportOutcome(
             payload,
-            _failure(
-                "export",
-                "LTspice exited without an error but produced no .net file",
-                where=str(net_path),
-            ),
+            _failure("export", error, where=str(net_path)),
             observations,
             warnings,
+            runnable=_failed_for_run(error, for_run, export_to == "managed"),
         )
 
     payload.update(
@@ -1881,7 +1940,7 @@ async def _run_export(
             "nets": measured.nets,
         }
     )
-    return _ExportOutcome(payload, None, observations, warnings, measured.findings)
+    return _ExportOutcome(payload, None, observations, warnings, measured.findings, runnable)
 
 
 # The in-process half of the lock on a schematic's kept managed export; the
@@ -2482,6 +2541,212 @@ def _render_payload(
 # ---------------------------------------------------------------------------
 
 
+@dataclass
+class _PreflightOutcome:
+    """What the ``preflight`` check hands back to the evaluator: its
+    findings, observations and failures; the reason it did not run, when it
+    did not; and the coverage pointer, when its answer rests on the session's
+    simulator."""
+
+    findings: list[dict[str, Any]]
+    observations: list[str]
+    failures: list[dict[str, Any]]
+    skipped: str | None = None
+    coverage: str | None = None
+
+
+#: The staging refusals that are faults of the store rather than of the
+#: deck: a failure of the check, not a finding.
+_STORE_FAULTS = frozenset({"staging_collision", "windows_native_storage_unavailable"})
+
+
+def _run_simulator(state: SessionState) -> tuple[type | None, str | None]:
+    """The simulator a run with no ``execution`` runs on
+    (``resolve_run_simulator``), or why such a run is refused here."""
+    try:
+        return resolve_run_simulator(None, state), None
+    except SimulationError as exc:
+        if state.default_simulator is None:
+            return None, "no simulator is detected; a run is refused here"
+        return None, f"a run is refused here: {exc}"
+
+
+def _coverage(
+    state: SessionState, simulator: type, reader: Producer, mode: str | None
+) -> str:
+    """The session pointer that says what a preflight read a deck as: the
+    simulator by the selector a run names it by (``simulator_selector``), with
+    the build the reader identified when the selector does not name one."""
+    selector = simulator_selector(simulator, state.offered_simulators) or "the simulator"
+    return say(
+        "preflight_coverage",
+        simulator=selector,
+        build=None if ":" in selector else reader.build,
+        mode=mode or None,
+    )
+
+
+def _refusal_finding(preflight: Preflight, refusal: Refusal) -> dict[str, Any]:
+    """A staging refusal as a finding of the card it is about, at the
+    user's file (``Preflight.place``)."""
+    if isinstance(refusal, UnreadableCardError):
+        file: Path | str | None = refusal.source
+        line: int | None = refusal.card.line_start
+        subject = card_as_written(refusal.card)
+    else:
+        file, line = refusal.file, refusal.line
+        subject = refusal.reference or str(preflight.origin)
+    at, extra = preflight.place(file, line) if file is not None else (
+        {"file": str(preflight.origin)},
+        {},
+    )
+    return _finding(
+        rule_id=refusal.code,
+        severity="error",
+        at=at,
+        subject=subject,
+        evidence={"detail": str(refusal), **extra},
+    )
+
+
+def _not_repeated(
+    findings: list[dict[str, Any]], others: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The lint findings no other check of the call reports: the same fact
+    under the same rule (``lint_rules.reported_as``) at the same file and line."""
+    reported = {
+        (other["rule_id"], other["at"].get("file"), other["at"].get("line")) for other in others
+    }
+    return [
+        finding
+        for finding in findings
+        if (
+            reported_as(finding["rule_id"]),
+            finding["at"].get("file"),
+            finding["at"].get("line"),
+        )
+        not in reported
+    ]
+
+
+def _sheet_finding(path: Path, error: SimulationError) -> dict[str, Any]:
+    """A sheet whose export a run cannot read, as the error finding of the
+    code the run fails it with (``deck_prep.sheet_export_failure_code``)."""
+    code = sheet_export_failure_code(path, error)
+    assert code is not None  # a sheet and a SimulationError
+    return _finding(
+        rule_id=code,
+        severity="error",
+        at={"file": str(path)},
+        subject=path.name,
+        evidence={"detail": str(error)},
+    )
+
+
+def _preflight_once(state: SessionState, deck: Path, staging: Path, **asked: Any) -> Preflight:
+    """``preflight_deck`` into the folder ``staging``, removed when it returns
+    or raises. It runs on the worker thread, so the folder is removed after
+    the staging has ended, also when the call that started it was cancelled
+    while it ran. Blocking."""
+    try:
+        return preflight_deck(state, deck, staging_root=staging, **asked)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+async def _preflight(
+    path: Path,
+    kind: str,
+    state: SessionState,
+    *,
+    simulator: type,
+    export: Path | SimulationError | None,
+    no_export: str,
+) -> _PreflightOutcome:
+    """Whether a run with no ``execution`` and default options starts the
+    circuit at ``path``: ``run_preflight.preflight_deck``, asked as such a run
+    asks it (``lint: "block"``, no ``suppress``, ``allow_live_includes``
+    false). A sheet is read through ``export``, the deck a run reads of the
+    export the ``export`` check wrote, or the error of that export; with
+    neither, ``no_export`` says why. Every answer the check gives names the
+    simulator and mode it read the deck as (the ``preflight_coverage``
+    pointer)."""
+    reader = await asyncio.to_thread(
+        deck_producer, state, simulator_dialect(simulator), simulator
+    )
+    mode = run_ngbehavior(simulator) or None
+    coverage = _coverage(state, simulator, reader, mode)
+    if kind == "asc":
+        refusal = sheet_export_refusal(path, state, simulator)
+        if refusal is not None:
+            # The export was not read, so no lint rule ran: the row says so.
+            return _PreflightOutcome(
+                [_sheet_finding(path, refusal)],
+                [],
+                [],
+                skipped="no export to read: "
+                + (
+                    "LTspice not detected"
+                    if request_ltspice(state, simulator) is None
+                    else "the session's simulator does not read a sheet's export"
+                ),
+                coverage=coverage,
+            )
+        if isinstance(export, SimulationError):
+            # A run fails the sheet as this answers; the export check's own
+            # failure row says what the export met.
+            return _PreflightOutcome([_sheet_finding(path, export)], [], [], coverage=coverage)
+        if export is None:
+            return _PreflightOutcome([], [], [], skipped=f"no export to read: {no_export}")
+    deck = export if isinstance(export, Path) else path
+    # Both paths are absolute: ``path`` is the resolved argument, and an
+    # export is a deck the store wrote.
+    staging = state.store.preflight_staging(
+        f"{sanitize_stem(path.stem) or 'deck'}.{uuid.uuid4().hex[:12]}"
+    )
+    try:
+        preflight = await asyncio.to_thread(
+            _preflight_once,
+            state,
+            deck,
+            staging,
+            origin=path,
+            simulator=simulator,
+            reader=reader,
+            ngbehavior=mode,
+        )
+    except (NetlistError, OSError, ValueError) as exc:
+        failure = _failure("preflight", str(exc), where=str(path), code=getattr(exc, "code", None))
+        return _PreflightOutcome([], [], [failure], coverage=coverage)
+    observations = [
+        f"preflight: {item.get('detail') or item.get('code')}" for item in preflight.observations
+    ]
+    refusal = preflight.refusal
+    if refusal is not None:
+        if refusal.code in _STORE_FAULTS:
+            failure = _failure("preflight", str(refusal), where=str(path), code=refusal.code)
+            return _PreflightOutcome([], observations, [failure], coverage=coverage)
+        found = _refusal_finding(preflight, refusal)
+        line = found["at"].get("line", found["evidence"].get("export_line"))
+        observations.append(
+            f"preflight: staging refused line {line}, so no lint rule ran."
+            if line is not None
+            else "preflight: staging refused the deck, so no lint rule ran."
+        )
+        return _PreflightOutcome([found], observations, [], coverage=coverage)
+    findings = [
+        _finding(
+            rule_id=finding_rule_id(found["rule_id"]),
+            severity=found["severity"],
+            at=found["at"],
+            subject=found["subject"],
+            evidence=found["evidence"],
+        )
+        for found in preflight.findings
+    ]
+    return _PreflightOutcome(findings, observations, [], coverage=coverage)
+
+
 def _comparison_unverified(comparison: dict[str, Any] | None) -> bool:
     """The comparison ran but could not reach a verdict (a side was unparseable)."""
     return comparison is not None and comparison.get("equivalent") is None
@@ -2493,8 +2758,9 @@ def _checks_asked_for(args: VerifyCircuitInput, kind: str) -> frozenset[str]:
     The ``checks`` list when one is given, which with the export below are
     then the only checks that run; otherwise the comparison, when a reference
     is supplied. A sheet is
-    compared as its LTspice export, so asking to compare an ``.asc`` asks for
-    the export it reads too, either way. The default list means "every check
+    compared, and its preflight read, as its LTspice export, so asking to
+    compare an ``.asc`` or for its preflight asks for the export it reads
+    too, either way. The default list means "every check
     that applies", so a check it holds that cannot run here (``export``
     without LTspice, with no comparison) is reported as skipped without being
     a shortfall. ``render.mode='only'`` asks for no check at all.
@@ -2505,6 +2771,9 @@ def _checks_asked_for(args: VerifyCircuitInput, kind: str) -> frozenset[str]:
     if args.checks is None and args.compare is not None:
         asked.add("compare")
     if kind == "asc" and "compare" in asked and args.compare is not None:
+        asked.add("export")
+    # A run reads a sheet through its export, and so does the preflight.
+    if kind == "asc" and "preflight" in asked:
         asked.add("export")
     return frozenset(asked)
 
@@ -2578,10 +2847,15 @@ def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
     return "In front in LTspice."
 
 
-def _hint(data: dict[str, Any], asked: Collection[str]) -> str:
+def _hint(data: dict[str, Any], asked: Collection[str], *, coverage: str | None = None) -> str:
     """The headline (:func:`_headline`), then the remedy of each rule the
-    findings name (:func:`pointers.remedies`)."""
-    return " ".join([_headline(data, asked), *remedies(data["findings"])])
+    findings name (:func:`pointers.remedies`), then what the preflight read
+    the deck as (``coverage``, the ``preflight_coverage`` pointer) when it
+    answered."""
+    parts = [_headline(data, asked), *remedies(data["findings"])]
+    if coverage:
+        parts.append(coverage)
+    return " ".join(parts)
 
 
 def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
@@ -2642,13 +2916,9 @@ def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
     # A caller that left the format to a default that fell back to SVG has
     # nothing to fix, but is not holding a PNG either, so the headline says so.
     delivery_note = (data.get("render") or {}).get("note")
-    if parts:
-        headline = "; ".join(parts) + "."
-    else:
-        skipped = data.get("checks_skipped") or []
-        headline = "No problems found in the checks that ran."
-        if skipped:
-            headline += " Not run: " + ", ".join(f"{s['check']} ({s['reason']})" for s in skipped)
+    # With no part, the checks that did not run, and why, are in
+    # ``checks_skipped``.
+    headline = "; ".join(parts) + "." if parts else "No finding in the checks that ran."
     if delivery_note:
         headline = f"{headline.rstrip('.')}. {delivery_note}"
     in_ltspice = _ltspice_hint(data.get("ltspice"))
@@ -2961,6 +3231,20 @@ async def evaluate_verify_circuit(
         render_task = asyncio.create_task(_do_render(scene, kind, render, path, state))
         render_notes = [f"render.{note}" for note in render.argument_notes()]
 
+    # The simulator a run with no ``execution`` runs on, which the preflight
+    # reads the deck as; or why such a run is refused here.
+    run_simulator: type | None = None
+    if wanted.get("preflight"):
+        run_simulator, refused_run = await asyncio.to_thread(_run_simulator, state)
+        if refused_run is not None:
+            wanted["preflight"] = False
+            skip("preflight", refused_run)
+    # A run's deck of the sheet's export, or the export's error, for the
+    # preflight; and why there is neither when the export check did not run.
+    runnable: Path | SimulationError | None = None
+    no_export = "the export did not run"
+    coverage: str | None = None
+
     try:
         # --- export ---------------------------------------------------------
         candidate: Path | None = path if kind == "netlist" else None
@@ -2968,10 +3252,20 @@ async def evaluate_verify_circuit(
             simulator_cls = request_ltspice(state)
             if simulator_cls is None:
                 skip("export", "LTspice not detected")
+                no_export = "LTspice not detected"
             else:
                 export = await _run_export(
-                    path, state, args.export_to, simulator_cls, cp1252_reader=cp1252_reader
+                    path,
+                    state,
+                    args.export_to,
+                    simulator_cls,
+                    cp1252_reader=cp1252_reader,
+                    for_run=run_simulator if wanted.get("preflight") else None,
                 )
+                runnable = export.runnable
+                if export.failure is not None and runnable is None:
+                    # A failure a run would not meet: no deck to read.
+                    no_export = "the export failed"
                 observations.extend(export.observations)
                 warnings.extend(export.warnings)
                 findings.extend(export.findings)
@@ -2999,6 +3293,25 @@ async def evaluate_verify_circuit(
                                 reader,
                             )
                         )
+
+        # --- preflight ----------------------------------------------------
+        if wanted.get("preflight") and run_simulator is not None:
+            preflight = await _preflight(
+                path,
+                kind,
+                state,
+                simulator=run_simulator,
+                export=runnable,
+                no_export=no_export,
+            )
+            findings.extend(_not_repeated(preflight.findings, findings))
+            observations.extend(preflight.observations)
+            failures.extend(preflight.failures)
+            coverage = preflight.coverage
+            if preflight.skipped is not None:
+                skip("preflight", preflight.skipped)
+            else:
+                checks_run.append("preflight")
 
         # --- compare ------------------------------------------------------------
         if wanted.get("compare") and missing_reference is not None:
@@ -3084,7 +3397,7 @@ async def evaluate_verify_circuit(
         }
     )
     data["outcome"] = _outcome(data, asked)
-    data["hint"] = _hint(data, asked)
+    data["hint"] = _hint(data, asked, coverage=coverage)
     return VerifyCircuitEvaluation(
         data=data,
         inline_image=inline_image,

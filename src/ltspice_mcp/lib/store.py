@@ -886,6 +886,12 @@ class Store:
         """One ``verify_circuit`` export."""
         return self.root / "verify" / _validate_name(name, "verify artifact name")
 
+    def preflight_staging(self, name: str) -> Path:
+        """Where ``verify_circuit`` stages a deck to answer whether a run
+        starts it (``run_preflight.preflight_deck``): a folder of one call,
+        named by the caller uniquely, and removed after the check."""
+        return self.root / "verify" / "preflight" / _validate_name(name, "preflight staging name")
+
     def edit_export(self, build_id: str) -> Path:
         """One ``edit_schematic`` export directory."""
         return self.root / "edit-exports" / _validate_name(build_id, "build id")

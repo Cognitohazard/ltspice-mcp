@@ -41,7 +41,6 @@ from ltspice_mcp.lib import (
     now,
     response_budget,
 )
-from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.circuit_checks import (
     BLOCKING_RULES,
     CircuitChecks,
@@ -50,12 +49,10 @@ from ltspice_mcp.lib.circuit_checks import (
 )
 from ltspice_mcp.lib.circuit_file import existing_circuit
 from ltspice_mcp.lib.continuation import Unfilled, cancel_call, mcp_call
-from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
+from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist, sheet_export_failure_code
 from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     resolve_experiment_paths,
-    stage_deck,
-    verify_staged_manifest,
 )
 from ltspice_mcp.lib.device_names import naming_for
 from ltspice_mcp.lib.experiment_inputs import capture_case_inputs
@@ -85,7 +82,7 @@ from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile, unest
 from ltspice_mcp.lib.instance_targeting import RECORDING_LINEAGE
 from ltspice_mcp.lib.job_simulator import build_change
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
-from ltspice_mcp.lib.lint_rules import RULES_BY_ID, lint_deck, linter_version
+from ltspice_mcp.lib.lint_rules import linter_version
 from ltspice_mcp.lib.native_inputs import NativeCaseValidator
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.observability import emit_circuit_check_failed
@@ -106,21 +103,17 @@ from ltspice_mcp.lib.recipes import (
     dormant_pointer,
 )
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
+from ltspice_mcp.lib.run_preflight import include_snapshots, preflight_deck
 from ltspice_mcp.lib.said_once import Delivery
 from ltspice_mcp.lib.services import (
-    cp1252_ltspice,
     deck_producer,
-    session_ltspice_builds,
     stand_in_reader,
 )
 from ltspice_mcp.lib.sheet_results import NotPlaced, check_request
 from ltspice_mcp.lib.simulator import (
     SIMULATOR_SELECTOR_PATTERN,
-    ltspice_library_of,
-    ltspice_search_path_of,
     run_ngbehavior,
     simulator_dialect,
-    simulator_library_roots,
     simulator_selector,
 )
 from ltspice_mcp.lib.simulator_build import Producer, SimulatorExecutable, executable_identity
@@ -1203,72 +1196,29 @@ async def _prepare_circuit(
             # ngspice's Windows file reader cannot open the long paths produced
             # by the full PDK layout. Compact only the audited pinned models.
             compact_digests = frozenset((await asyncio.to_thread(profile_pins)).values())
-        # A micro sign spelled 'u' changes what a value means only to an
-        # LTspice that decodes decks as cp1252, so only then is it reported.
-        # Off the loop: the answer may read the program file (its version
-        # resource) and scans the recorded runs.
-        cp1252_reader = await asyncio.to_thread(
-            cp1252_ltspice, state, await asyncio.to_thread(executable_identity, simulator)
-        )
-        # Where the LTspice this job runs on finds a bare name: its build's
-        # library and its LibrarySearchPath (deck_staging.locate_reference).
-        # Off the loop: both may read the program file.
-        library = await asyncio.to_thread(ltspice_library_of, simulator)
-        search_path = await asyncio.to_thread(
-            ltspice_search_path_of, simulator, state.config.ltspice_ini
-        )
-        staged = await asyncio.to_thread(
-            stage_deck,
+        # Staged and linted as every check of whether a run starts a deck
+        # stages and lints it (run_preflight). A refusal fails the circuit
+        # below, whatever 'lint' is.
+        preflight = await asyncio.to_thread(
+            preflight_deck,
+            state,
             runnable,
-            paths.staging_root,
-            state.allowed_paths(),
-            # A schematic is simulated through an exported netlist, so without
-            # this the manifest describes only that export — and re-exporting is
-            # exactly what a replay skips, leaving an edited .asc invisible to
-            # every check made over this record.
             origin=source_path,
-            dialect=dialect,
+            staging_root=paths.staging_root,
+            simulator=simulator,
+            reader=reader,
+            ngbehavior=mode,
             allow_live_includes=args.allow_live_includes,
+            suppress=args.suppress,
+            lint=args.lint != "off",
             windows_paths=paths.windows_native,
             compact_digests=compact_digests,
-            # LTspice's own .asc netlister appends a .lib pointing into the
-            # install's model library on every schematic with a MOSFET on it,
-            # so without this no transistor sheet stages under a sandbox that
-            # leaves the install out. Resolved per run from the simulator this
-            # job uses.
-            simulator_roots=await asyncio.to_thread(simulator_library_roots, simulator),
-            cp1252_reader=cp1252_reader,
-            stated_builds=await asyncio.to_thread(session_ltspice_builds, state),
-            library=library,
-            search_path=search_path,
         )
-        findings = (
-            []
-            if args.lint == "off"
-            else await asyncio.to_thread(
-                lint_deck,
-                staged.text,
-                staged.staged_deck,
-                dialect,
-                simulator,
-                suppress=args.suppress,
-                # The staged closure's own snapshots: on a Windows-native
-                # staging route the deck's rewritten references cannot be
-                # re-read from the Linux side, and a model defined in an
-                # include must not lint as missing.
-                includes=[
-                    (included.staged_path, included.text, included.codec)
-                    for included in staged.includes
-                ],
-                ngbehavior=mode,
-                codec=staged.codec,
-                cp1252_reader=cp1252_reader,
-                reader=reader,
-                library=library,
-                search_path=search_path,
-                authored=staged.authored_files,
-            )
-        )
+        if preflight.refusal is not None:
+            raise preflight.refusal
+        staged = preflight.staged
+        assert staged is not None
+        findings = preflight.findings
         source = SourceRecord(
             circuit=circuit_id,
             path=source_path,
@@ -1283,10 +1233,7 @@ async def _prepare_circuit(
             dialect=dialect,
             lint_findings=findings,
         )
-        observations = [
-            *staged.observations,
-            *await asyncio.to_thread(verify_staged_manifest, staged.manifest),
-        ]
+        observations = preflight.observations
         deck = CircuitDeck(
             circuit_id=circuit_id,
             path=staged.staged_deck,
@@ -1339,11 +1286,7 @@ async def _prepare_circuit(
             max_cases=state.config.max_experiment_cases,
             validate_applies_to=False,
         )
-        blocking = [
-            finding
-            for finding in findings
-            if RULES_BY_ID[finding["rule_id"]].disposition == "blocking"
-        ]
+        blocking = preflight.blocking
         stopped = [
             finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
         ]
@@ -1499,11 +1442,6 @@ async def _prepare_circuit(
     )
 
 
-def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
-    """The staged closure's own snapshots, as the lint and the checks read them."""
-    return [(included.staged_path, included.text, included.codec) for included in staged.includes]
-
-
 def _case_includes(staged: Any, variant: Any) -> tuple[list[tuple[Path, str, str]], bool]:
     """The includes a case reads, each copy it wrote in the place of the file
     it copies and under the copy's own path, as the case's deck names it;
@@ -1598,7 +1536,7 @@ def _run_checks(
         source=source_path,
         sheet=sheet,
         deck=staged.text if staged is not None else None,
-        includes=_include_snapshots(staged) if staged is not None else [],
+        includes=include_snapshots(staged) if staged is not None else [],
         reader=reader,
         resolver=state.symbols.for_sheet(source_path) if sheet is not None else None,
         suppress=suppress,
@@ -1950,11 +1888,17 @@ def _append_terminal_cases(
 def _circuit_error(exc: Exception, source_path: Path) -> tuple[str, str]:
     if isinstance(
         exc,
-        (CircuitNotFoundError, VariationError, DeckStagingError, MismatchPlanError, UnreadableCardError),
+        (
+            CircuitNotFoundError,
+            VariationError,
+            DeckStagingError,
+            MismatchPlanError,
+            UnreadableCardError,
+        ),
     ):
         return exc.code, str(exc)
-    if is_asc(source_path) and isinstance(exc, SimulationError):
-        return "asc_export_unavailable", str(exc)
+    if (code := sheet_export_failure_code(source_path, exc)) is not None:
+        return code, str(exc)
     return "submission_failed", str(exc)
 
 

@@ -276,6 +276,11 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         "includes its pins) and directives stacked on one anchor; on a netlist, "
         "connectivity such as a net with no DC path to ground."
     ),
+    ("verify_circuit", "preflight"): (
+        "Whether a run with no execution starts the circuit: stages its includes, "
+        "libraries and data files and lints the deck as such a run does, on a sheet "
+        "through its LTspice export."
+    ),
     ("verify_circuit", "compare"): (
         "Compare against a reference netlist or schematic: 'equivalence' "
         "graph-compares connectivity and compares the directives, 'structural_diff' "
@@ -528,6 +533,7 @@ _SYNONYMS: dict[tuple[str, str], tuple[str, ...]] = {
         "dangling wire",
     ),
     ("verify_circuit", "quality"): ("label island", "no dc path to ground"),
+    ("verify_circuit", "preflight"): ("will it run", "missing model", "missing include"),
     ("verify_circuit", "compare"): ("diff", "equivalence", "is it the same circuit"),
 }
 

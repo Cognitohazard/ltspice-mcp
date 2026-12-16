@@ -18,7 +18,7 @@ document needs fixing.
 | UNDERSTAND | `analyze_results` | runs a batch of recipes over runs and returns typed values with case and step identity, attributed reductions and spec verdicts; every recipe is evaluated in the call, and a reply too long for its target is cut and read on from the stored answer |
 | UNDERSTAND | `inspect` | reads: capabilities, symbols (list and detail), net trace, components, models, result facts, the guide, and the reference entries for the tools' arguments, recipes, ops and other branches |
 | AUTHOR | `edit_schematic` | applies a batch of typed ops to a sheet (blank or existing) as one transaction; committing to an existing file needs its current `expected_sha256`; returns pin and net tables, per-op results and findings |
-| AUTHOR | `verify_circuit` | gate: lint/syntax, symbols, export, layout, quality, compare (equivalence or structural diff), render |
+| AUTHOR | `verify_circuit` | gate: lint/syntax, symbols, export, layout, quality, preflight, compare (equivalence or structural diff), render |
 
 A seventh tool, `plot_waveform`, is the interactive MCP Apps waveform widget
 and does not use the envelope. Its reply summarizes each plotted trace:
@@ -511,7 +511,11 @@ block (§3.4) applies this rule.
 A circuit absent from `lint` had no findings; findings themselves are always
 emitted. In a reply about a job a `lint` entry whose findings are all in one
 file names that file once, as the entry's `file`, and its findings leave
-`at.file` out; the Python API's automatic mode gives each finding its file. Pages and run rows follow "Fields left out" below like every other
+`at.file` out; the Python API's automatic mode gives each finding its file.
+A lint finding names the file the user wrote, never the run's staged copy, and
+quotes its card as that file spells it; a finding of a sheet's export is at
+the sheet, with the export's line as `evidence.export_line` and the card's
+reference in `evidence.refs`. Pages and run rows follow "Fields left out" below like every other
 part of a reply, so a row that produced no raw has no `raw`. Use `run_fields`
 for a narrower row.
 
@@ -2712,7 +2716,7 @@ warnings, failures, observations, hint`.
 
 ```
 path          .asc | .cir | .net | .sp | .spice
-checks        subset [syntax, symbols, export, layout, quality, compare]
+checks        subset [syntax, symbols, export, layout, quality, preflight, compare]
 compare       {reference, anchors?, rtol,
                mode: "equivalence"|"structural_diff"}
 render        {format: "png"|"svg", scale?, max_pixels?,
@@ -2925,6 +2929,42 @@ check under `render.mode: "only"`. Neither is a check on the default list that
 this session cannot run, such as `export` without LTspice when nothing is
 compared: its `checks_skipped` row says so, and naming it in `checks` makes
 its absence a shortfall.
+
+**Preflight.** `preflight` answers whether a run with no `execution` and
+default options (`lint: "block"`, no `suppress`, `allow_live_includes`
+false) starts the circuit. It asks `run_preflight.preflight_deck`, the
+function a run stages and lints every circuit with, on the simulator such a
+run resolves (`resolve_run_simulator`) and in its ngspice mode, so the two
+give one answer. A sheet is read as a run reads it, through its LTspice
+export, so asking for `preflight` on an `.asc` asks for `export` too. A
+staging refusal (a missing include or data file, a reference outside the
+sandbox, a card no reader can split) is an error finding at the card that
+names it, with the refusal's message in `evidence.detail`, and an
+observation says that no lint rule ran. Each lint finding is reported at the
+error, warning or observation severity of its rule's disposition (blocking,
+warning, observation), under the rule id spelled with `_`, at the file the
+user wrote, and on a sheet at the sheet with `export_line`. A finding another
+check of the call already reports at the same file and line under the same
+rule is left out. A sheet that no LTspice of the session can export is the
+error finding `asc_export_unavailable` at the sheet, decided by the function
+a run refuses the sheet with, and a `checks_skipped` row says that no export
+was read, so no lint rule ran. A sheet whose managed export LTspice fails,
+as it fails a run's export of the same staged copy, is the same error
+finding, with the export's message in `evidence.detail`, decided by the
+function that gives a run its code (`deck_prep.sheet_export_failure_code`);
+the check counts as run, and the export check's `failures` row says what the
+export met. A failure a run would not meet (a sidecar export, or a step
+around the export) leaves the check skipped with "the export failed". With no
+simulator detected the check is skipped, since a run is
+refused. When the check answered, or failed, `hint` ends with the session pointer
+`preflight_coverage`: what the deck was read as, the defaults assumed, and
+what is not read (the request's variations, case decks and options, other
+simulators' rules, and what only the simulator finds when it runs); a repeat
+in the session sends its short form, which still names the simulator and the
+mode.
+
+With every check that ran finding nothing, `hint` starts "No finding in the
+checks that ran."; the checks that did not run are in `checks_skipped`.
 
 In the render block, `sha256` is the image's digest and `source_sha256` the
 digest of the sheet file this call drew. Rendering reads the file on disk, and

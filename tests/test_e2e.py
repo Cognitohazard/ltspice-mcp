@@ -688,7 +688,13 @@ class TestSchematicTools:
             assert not result.is_error, tool_text(result)
             data = _data(result)
             assert data["kind"] == "netlist"
-            assert data["checks_run"] == ["syntax", "quality"]
+            # The preflight runs where a simulator is detected; with none, a
+            # run is refused and its row says so.
+            skipped = {item["check"]: item["reason"] for item in data["checks_skipped"]}
+            ran_preflight = "preflight" not in skipped
+            assert data["checks_run"] == ["syntax", "quality"] + (
+                ["preflight"] if ran_preflight else []
+            )
             assert data["outcome"] == "complete"
 
 
