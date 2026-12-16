@@ -72,9 +72,11 @@ SURVEY_DECKS = (
 )
 
 
-def _ngspice_session(work_dir: Path) -> SessionState:
+def _ngspice_session(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> SessionState:
     """A session whose default simulator is ngspice, run in spicelib's
-    default ``kiltpsa`` mode, sandboxed to ``work_dir``."""
+    default ``kiltpsa`` mode, sandboxed to ``work_dir``. The mode is
+    process-wide and another test may have left another one, so it is set
+    here for the calling test and restored after it."""
     config = ServerConfig(
         simulator="ngspice",
         working_dir=work_dir,
@@ -83,13 +85,13 @@ def _ngspice_session(work_dir: Path) -> SessionState:
         config_path=work_dir.parent / f"{work_dir.name}.ltspice-mcp.toml",
         write_config=False,
     )
-    assert NGspiceSimulator._compatibility_mode == "kiltpsa"
+    monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
     return SessionState.create(config, available={"ngspice": NGspiceSimulator})
 
 
 @pytest.fixture
-def ngspice_state(work_dir: Path) -> SessionState:
-    return _ngspice_session(work_dir)
+def ngspice_state(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> SessionState:
+    return _ngspice_session(work_dir, monkeypatch)
 
 
 def _deck(folder: Path, name: str, text: str) -> Path:
@@ -400,7 +402,7 @@ async def test_the_check_and_the_run_refuse_a_recorded_deck_alike(
     read from the run's own reply."""
     fake_simulator(monkeypatch)
     shutil.copytree(RECORDED_DECKS, work_dir / "deck")
-    state = _ngspice_session(work_dir)
+    state = _ngspice_session(work_dir, monkeypatch)
     deck = work_dir / "deck" / name
     refused = await _run_answer(state, deck, "side-by-side")
     assert refused, f"a run starts {name}"
@@ -418,7 +420,7 @@ async def test_the_check_and_the_run_refuse_a_hard_case_alike(
 ):
     fake_simulator(monkeypatch)
     _deck(work_dir, "models.lib", SECTIONED_LIBRARY)
-    state = _ngspice_session(work_dir)
+    state = _ngspice_session(work_dir, monkeypatch)
     deck = _deck(work_dir, "hard.cir", text)
     refused = await _run_answer(state, deck, "hard-case")
     data = await _verify(state, deck)
