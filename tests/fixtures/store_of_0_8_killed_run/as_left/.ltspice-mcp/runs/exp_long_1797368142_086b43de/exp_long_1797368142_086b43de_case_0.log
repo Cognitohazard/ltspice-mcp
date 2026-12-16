@@ -1,0 +1,60 @@
+
+Note: Compatibility modes selected: ps lt ki a
+
+
+Circuit: * a long run stopped part way
+
+binary raw file "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/exp_long_1797368142_086b43de_case_0.raw"
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+No. of Data Columns : 2  
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+n0                                           0
+n1                                 1.53612e-24
+n2                                 3.07214e-24
+n3                                 4.60669e-24
+n4                                 6.13999e-24
+n5                                 7.67085e-24
+n6                                 9.19898e-24
+n7                                 1.07243e-23
+n8                                 1.22443e-23
+n9                                 1.37583e-23
+n10                                1.52647e-23
+n11                                1.67616e-23
+n12                                1.82485e-23
+n13                                1.97236e-23
+n14                                2.11834e-23
+n15                                2.26262e-23
+n16                                2.40497e-23
+n17                                2.54521e-23
+n18                                2.68299e-23
+n19                                2.81801e-23
+n20                                2.95006e-23
+n21                                 3.0788e-23
+n22                                3.20382e-23
+n23                                3.32489e-23
+n24                                3.44164e-23
+n25                                3.55372e-23
+n26                                3.66088e-23
+n27                                3.76277e-23
+n28                                3.85901e-23
+n29                                3.94926e-23
+n30                                4.03322e-23
+n31                                4.11057e-23
+n32                                4.18112e-23
+n33                                4.24457e-23
+n34                                4.30062e-23
+n35                                4.34921e-23
+n36                                4.39002e-23
+n37                                4.42294e-23
+n38                                4.44776e-23
+n39                                4.46438e-23
+n40                                4.47267e-23
+v1#branch                          1.53612e-27
+

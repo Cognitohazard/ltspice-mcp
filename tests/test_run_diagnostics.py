@@ -625,13 +625,29 @@ def test_the_classifier_reads_a_measurement_line_as_the_measurement_reader_does(
         assert not prints_measurement(period)
 
 
+#: The ngspice fixture lines no rule reads, by log, as in
+#: :data:`LINES_NO_RULE_READS`.
+NGSPICE_LINES_NO_RULE_READS: dict[str, tuple[int, str, str]] = {
+    "tran_killed.log": (
+        46,
+        "Initial Transient Solution",
+        "ngspice prints the operating point a transient starts from, a title, a "
+        "header and one line per node and branch; no rule reads that table, so each "
+        "of its lines is counted.",
+    ),
+}
+
+
 def test_every_ngspice_fixture_line_is_a_known_condition_or_routine():
     leftover = {
-        path.name: found
+        path.name: [(entry["count"], entry["first_text"]) for entry in found]
         for path in _NGSPICE_FIXTURES
         if (found := _unclassified(path, "ngspice", path.with_suffix(".exe.log")))
     }
-    assert leftover == {}
+    assert leftover == {
+        log: [(count, first_text)]
+        for log, (count, first_text, _) in NGSPICE_LINES_NO_RULE_READS.items()
+    }
 
 
 @pytest.mark.parametrize("build", ["ltspice26", "ltspice17"])

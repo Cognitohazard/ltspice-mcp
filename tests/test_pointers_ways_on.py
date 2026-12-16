@@ -293,7 +293,6 @@ WAITS_FOR_REMEDY: tuple[str, ...] = (
     "search_error",
     "selector_conflict",
     "semantic_profile_required",
-    "server_restarted",
     "sheet_changed",
     "sheet_locked",
     "sheet_not_open",
@@ -571,7 +570,7 @@ def test_an_error_hint_entry_is_its_classes_family_hint():
 
 
 def test_the_rules_that_wait_for_their_remedy():
-    assert len(WAITS_FOR_REMEDY) == 190
+    assert len(WAITS_FOR_REMEDY) == 189
     assert list(WAITS_FOR_REMEDY) == sorted(set(WAITS_FOR_REMEDY))
     for code in WAITS_FOR_REMEDY:
         assert WAY_ON[code][0] is Way.OWN_MESSAGE, code
