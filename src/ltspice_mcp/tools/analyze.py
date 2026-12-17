@@ -1358,7 +1358,8 @@ async def _run_end_observations(
                 if read.reason == "raw_not_read":
                     continue
             else:
-                if read.status == "unknown":
+                if read.status in ("unknown", "not_produced"):
+                    # ngspice says it in the raw's point count.
                     read = await services.result_run_end(run.source, logs, state, raw=raw)
                 held = await asyncio.to_thread(services.results_held, run.source, raw)
         if read.said is not None:
@@ -1373,8 +1374,9 @@ async def _run_end_observations(
         key = (
             read.status,
             read.reason,
+            read.file_reason,
+            read.run_end,
             read.job_id,
-            read.case_id,
             diagnostic_collapse_key(read.line or ""),
         )
         grouped.setdefault(key, []).append((read, run.label, held))
@@ -1386,34 +1388,41 @@ async def _run_end_observations(
 def _run_end_group(
     members: list[tuple[services.RunEndRead, str, dict[str, Any] | None]],
 ) -> dict[str, Any]:
-    """One run-end observation for runs of which it says the same, as the
-    solve_failure relay groups a sweep's runs: the first run's line,
-    the runs (a sample, ``run_count`` the total), and what each run's file
-    holds. One run's file and log are named in the detail; several runs'
-    differ, so each run's log and what its file holds, where it was read,
-    are in ``held`` (a sample of the same runs)."""
+    """One run-end observation for runs of which it says the same, by cause,
+    as the solve_failure relay groups a sweep's runs: the runs (a sample,
+    ``run_count`` the total). One run's facts are in its detail and evidence.
+    Several runs' are each in ``held`` (a sample of the same runs): its log,
+    the line it quotes, its case and what its file holds, where each was
+    read; a line stands at the top only where every run's is the same."""
     read, _, held = members[0]
     labels = [label for _, label, _ in members]
-    if len(members) > 1:
-        read = replace(read, log=None)
-    found = read.observation(held if len(members) == 1 else None)
+    if len(members) == 1:
+        found = read.observation(held)
+        assert found is not None
+        evidence = {**(found.get("evidence") or {}), "runs": labels, "run_count": 1}
+        return {**found, "evidence": evidence}
+    lines = {member.line for member, _, _ in members}
+    shared = replace(
+        read, log=None, case_id=None, line=read.line if len(lines) == 1 else None
+    )
+    found = shared.observation(None, runs=len(members))
     assert found is not None
+    each = [
+        {
+            "run": label,
+            **({"log_file": member.log} if member.log else {}),
+            **({"log": member.line} if member.line is not None else {}),
+            **({"case_id": member.case_id} if member.case_id is not None else {}),
+            **{k: v for k, v in (item or {}).items() if v is not None},
+        }
+        for member, label, item in members[:_SOLVE_FAILURE_RUN_CAP]
+    ]
     evidence = {
         **(found.get("evidence") or {}),
         "runs": labels[:_SOLVE_FAILURE_RUN_CAP],
         "run_count": len(labels),
+        "held": each,
     }
-    if len(members) > 1:
-        each = [
-            {
-                "run": label,
-                **({"log": member.log} if member.log else {}),
-                **{k: v for k, v in (item or {}).items() if v is not None},
-            }
-            for member, label, item in members[:_SOLVE_FAILURE_RUN_CAP]
-        ]
-        if each:
-            evidence["held"] = each
     return {**found, "evidence": evidence}
 
 

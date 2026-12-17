@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
@@ -41,6 +41,7 @@ from ltspice_mcp.lib.decoded_raw import (
 from ltspice_mcp.lib.decoded_raw import steps_unvalued as _steps_unvalued
 from ltspice_mcp.lib.experiment_store import (
     case_at_path,  # noqa: TID251 - result_run_end is its one caller
+    case_raw_path,
 )
 from ltspice_mcp.lib.experiment_types import (
     TERMINAL_CASE_STATUSES,
@@ -69,8 +70,11 @@ from ltspice_mcp.lib.raw_parser import (
     other_raw_path,
     points_reached,
     run_log_path,
+    run_raw_path,
     trace_unit,
 )
+from ltspice_mcp.lib.recovery_journal import load_journal
+from ltspice_mcp.lib.recovery_records import RecoveryError
 from ltspice_mcp.lib.result_observations import (
     READ_BY_JOB,
     coarse_compressed_waveform,
@@ -98,7 +102,7 @@ from ltspice_mcp.lib.simulator_build import (
     same_executable,
     which_ltspice,
 )
-from ltspice_mcp.lib.store import validate_job_id
+from ltspice_mcp.lib.store import Store, validate_job_id
 from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
@@ -410,12 +414,16 @@ def source_reported_build(
     ``decoded``: the build as the parser worker read the files, opening no
     log in this process: the log's first line as its decoder found it
     (``LogDiagnostics.printed_by``), else the ``Command:`` of ``raw``, the
-    decoded raw, or of the raw's header where none was decoded. A reader of
-    a log alone asks this, as it opens no log itself; it leaves out the Xyce
+    decoded raw, or of the raw's header where none was decoded: for a log
+    read alone, the raw whose run's log it is (``raw_parser.run_raw_path``).
+    A reader of a log alone asks this, as it opens no log itself; it leaves out the Xyce
     and ngspice banners ``reported_build`` reads in a log's head and console,
     which name no LTspice build."""
     other_run = logs is not None and logs.pairing.status == "other_run"
     log = None if other_run else source.log
+    paired = source.raw
+    if paired is None and source.log is not None:
+        paired = run_raw_path(source.log)
     if banner_only:
         return log_head_build(log) if log is not None else None
     if decoded:
@@ -427,8 +435,8 @@ def source_reported_build(
         if raw is not None:
             fields = {key.casefold(): value for key, value in raw.header.fields}
             return command_build(fields.get("command", ""))
-        return reported_build(None, source.raw)
-    return reported_build(log, source.raw)
+        return reported_build(None, paired)
+    return reported_build(log, paired)
 
 
 def compression_drops_points(source: AnalysisSource, raw: DecodedRaw) -> bool:
@@ -624,26 +632,30 @@ def pairing_observations(
 class RunEndRead:
     """Whether the run that wrote a read's results ended (:func:`result_run_end`).
 
-    ``status`` is ``ended``, ``not_ended``, ``stopped_on_failure`` or
-    ``unknown``, the last two with a ``reason``.
+    ``status`` is ``ended``, ``not_ended``, ``stopped_on_failure``,
+    ``unknown`` (with a ``reason``) or ``not_produced``, a job's case its job
+    did not count as produced, of whose run's end nothing is said.
     ``line`` is the log's line that ended an analysis. ``job_id``,
-    ``case_id`` and ``run_end`` name a job's case whose run did not produce
-    the file. ``said`` is the job's own observation of a file it says ended
+    ``case_id``, ``reason`` (the case's failure) and ``run_end`` name a job's
+    case its job did not count as produced, and ``file_reason`` why its files
+    show its run did not end, where they do. ``said`` is the job's own observation of a file it says ended
     early (a stopped case's ``partial_raw``)."""
 
-    status: Literal["ended", "not_ended", "stopped_on_failure", "unknown"]
+    status: Literal["ended", "not_ended", "stopped_on_failure", "unknown", "not_produced"]
     reason: str | None = None
     line: str | None = None
     log: str | None = None
     job_id: str | None = None
     case_id: str | None = None
     run_end: str | None = None
+    file_reason: str | None = None
     said: dict[str, Any] | None = None
 
-    def observation(self, held: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    def observation(self, held: Mapping[str, Any] | None, *, runs: int = 1) -> dict[str, Any] | None:
         """What a read says of it, with ``held``, what the read's results file
         holds (:func:`results_held`): the job's own observation, or
-        ``result_observations.run_end_observation``'s."""
+        ``result_observations.run_end_observation``'s, which stands for
+        ``runs`` runs."""
         if self.said is not None:
             return dict(self.said)
         found = run_end_observation(
@@ -655,6 +667,8 @@ class RunEndRead:
             job_id=self.job_id,
             case_id=self.case_id,
             run_end=self.run_end,
+            file_reason=self.file_reason,
+            runs=runs,
         )
         return None if found is None else dict(found)
 
@@ -710,15 +724,7 @@ async def result_run_end(
         job, case = found
         unreadable = case_unreadable(job, case)
         if unreadable is not None:
-            evidence = case.failure_evidence or {}
-            run_end = evidence.get("run_end")
-            return RunEndRead(
-                "not_ended",
-                reason=case.failure_code or unreadable.code,
-                job_id=job.job_id,
-                case_id=case.case_id,
-                run_end=run_end if isinstance(run_end, str) else None,
-            )
+            return await _unproduced_case_run_end(source, logs, state, job, case, unreadable, raw)
         held = partial_raw(case)
         if held is not None:
             if source.trusted_job_artifact:
@@ -733,6 +739,83 @@ async def result_run_end(
         return _stopped_or_ended(logged_run_end(logs, producer, points=points), log)
     producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
     return _as_read(logged_run_end(logs, producer, points=points), log)
+
+
+#: The failure codes of a case whose job stopped its run before the run ended
+#: by itself: a stop someone asked for, a time limit, and a kill whose exit was
+#: not confirmed. A case whose process went away (``OWNER_STOPPED``) is not
+#: among them: its run may have ended before, and its files say whether.
+_STOPPED_BY_JOB = frozenset({"cancelled", "job_deadline", "run_timeout", "kill_unconfirmed"})
+
+
+async def _unproduced_case_run_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    job: ExperimentJob,
+    case: ExperimentCase,
+    unreadable: CaseUnreadable,
+    raw: DecodedRaw | None,
+) -> RunEndRead:
+    """A file at the path of a case its job did not count as produced, in
+    this order: a run the record shows did not end by itself (stopped, or
+    still running) did not end; a run whose log holds a line after which
+    LTspice wrote no later point of an analysis was stopped on that failure;
+    a run whose files show no end did not end; any other is the job's
+    unproduced case, of whose end nothing is said. The log is the case's own
+    (``case.log_file``): a run LTspice ended with a nonzero status leaves it
+    under another name than the raw's. A run that recorded no build (its
+    process went away before it ended) is of the build its files name."""
+    evidence = case.failure_evidence or {}
+    run_end = evidence.get("run_end")
+    facts: dict[str, Any] = {
+        "reason": case.failure_code or unreadable.code,
+        "job_id": job.job_id,
+        "case_id": case.case_id,
+        "run_end": run_end if isinstance(run_end, str) else None,
+    }
+    if unreadable.code == "run_not_finished" or case.failure_code in _STOPPED_BY_JOB:
+        return RunEndRead("not_ended", **facts)
+    own_log = case.log_file
+    if own_log is not None and (source.log is None or own_log != source.log):
+        logs = await _case_logs(source, own_log, state)
+    producer = run_producer(job, case)
+    if producer.build is None:
+        # The case's raw, which the record names: a failed run's log is a
+        # ``.fail`` file no raw is paired with by its name.
+        named = replace(
+            source,
+            log=own_log or source.log,
+            raw=source.raw or case_raw_path(job, case),
+        )
+        build = await asyncio.to_thread(
+            source_reported_build, named, logs, decoded=True, raw=raw
+        )
+        producer = replace(producer, build=build)
+    points = raw.header.point_count if raw is not None else None
+    read = logged_run_end(logs, producer, points=points)
+    if read.status == "stopped_on_failure":
+        name = own_log.name if own_log is not None else None
+        return RunEndRead("stopped_on_failure", line=read.line, log=name, **facts)
+    if read.status == "not_ended":
+        log = own_log or source.log
+        name = log.name if log is not None else None
+        return RunEndRead("not_ended", log=name, file_reason=read.reason, **facts)
+    return RunEndRead("not_produced", **facts)
+
+
+async def _case_logs(source: AnalysisSource, log: Path, state: SessionState) -> DecodedLog | None:
+    """The case's own log, decoded beside the raw the read names; None when
+    it does not read. A capture of another file, so not bound to the read's
+    (``snapshot_id``)."""
+    identity = {k: v for k, v in (source.identity or {}).items() if k != "snapshot_id"}
+    own = replace(
+        source, log=log, console=None, captured=None, observations=(), identity=identity or None
+    )
+    try:
+        return await load_logs(own, state)
+    except (ResultError, OSError):
+        return None
 
 
 def _as_read(read: LoggedRunEnd, log: str | None) -> RunEndRead:
@@ -764,7 +847,10 @@ async def _job_of_file(
 ) -> tuple[ExperimentJob, ExperimentCase] | None:
     """The job and case whose run wrote the file at ``path``, read by its
     path; None for a file no job of this store wrote. A job's files are in a
-    folder named for the job."""
+    folder named for the job, and so are those of the attempts that resumed
+    it (``JobRecovery``), which write their runs in their lineage's first
+    job's folder: a file none of that job's cases names is asked of each of
+    them."""
     if path is None:
         return None
     try:
@@ -772,7 +858,37 @@ async def _job_of_file(
     except (ValueError, LTSpiceMCPError):
         return None
     case = await asyncio.to_thread(case_at_path, job, path)
-    return None if case is None else (job, case)
+    if case is not None:
+        return job, case
+    for attempt_id in await asyncio.to_thread(_resumed_attempts, job, state):
+        try:
+            attempt = await resolve_job_async(attempt_id, state)
+        except (ValueError, LTSpiceMCPError):
+            continue
+        case = await asyncio.to_thread(case_at_path, attempt, path)
+        if case is not None:
+            return attempt, case
+    return None
+
+
+def _resumed_attempts(job: ExperimentJob, state: SessionState) -> list[str]:
+    """The ids of the attempts that resumed ``job``'s lineage, from its
+    recovery journal, newest first; none for a job no resume can follow.
+    Blocking: it reads the journal."""
+    if job.recovery is None:
+        return []
+    try:
+        journal = load_journal(Store(state.working_dir), job.recovery.root_request_id)
+    except RecoveryError:
+        return []
+    if journal is None:
+        return []
+    entries = sorted(journal.resumes.values(), key=lambda entry: -entry.attempt_index)
+    return [
+        entry.job_id
+        for entry in entries
+        if entry.job_id is not None and entry.job_id != job.job_id
+    ]
 
 
 async def run_end_observations(

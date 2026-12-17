@@ -193,6 +193,9 @@ def test_an_operating_point_raw_beside_a_stepped_run_reads_as_before_with_the_ru
 #: ``run_log_path`` names.
 _LOG_NAMERS = {
     ("lib/raw_parser.py", "run_log_path"): "the one answer for a results file",
+    ("lib/raw_parser.py", "run_raw_path"): (
+        "the raw a log pairs with: only a raw whose run_log_path names that log"
+    ),
     ("lib/ngspice_mode.py", "run_batch"): "a probe deck's own log",
     ("lib/controlled_ngspice.py", "controlled_ngspice.ControlledNGspice.run"): "a deck's own log",
     ("lib/sheet_results.py", "files_beside"): "a circuit's own log",

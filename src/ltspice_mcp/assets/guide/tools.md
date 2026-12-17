@@ -63,10 +63,12 @@ observation.
 
 A raw or log you read by its path is read even when the run that wrote it did
 not end: the read then says `run_not_ended` (no `Total elapsed time` line in
-the LTspice log, or a job case its job did not produce),
+the LTspice log, or a job case whose run was stopped or still runs),
 `run_stopped_on_failure` (LTspice ended an analysis on the quoted line), or
-`run_end_unknown` with the reason it cannot be told. Each states the last axis
-value the file holds; values past it were not simulated.
+`run_end_unknown` with the reason it cannot be told. A file of a job's case
+that its job did not count as produced, whose run's end its files do not
+settle, says `case_not_produced`. Each of these but `run_end_unknown` states
+the last axis value the file holds, where the raw was read.
 
 ## Finding a recipe, op or check and its fields
 

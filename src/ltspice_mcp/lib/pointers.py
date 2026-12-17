@@ -887,7 +887,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "case_cap_exceeded": _own("vary fewer values, or raise max_cases"),
     "case_id_required": _own("name one of the listed cases with case_id"),
     "case_not_found": _own("name a case of the job with case_id"),
-    "case_not_produced": _own("name a case that produced results"),
+    "case_not_produced": _own(
+        "name a case that produced results; the job's status says how this one ended"
+    ),
     "circuit_id_derived": _own("pass id on the circuit to choose its id"),
     "circuit_not_found": _own("pass the path of an existing circuit"),
     "circuits_empty": _own("pass at least one circuit"),

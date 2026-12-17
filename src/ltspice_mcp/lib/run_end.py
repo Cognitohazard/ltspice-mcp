@@ -18,9 +18,10 @@ when it is killed declares the points it holds (the recording
 (``tests/fixtures/ngspice_runs/tran_killed.raw``).
 
 A result file with no job is answered from what its simulator wrote
-(:func:`logged_run_end`): every recorded LTspice log of a run that ended has
-the line ``Total elapsed time: … seconds.`` and the logs of the killed runs
-have none, and ngspice writes a plot's point count only when the plot ends.
+(:func:`logged_run_end`): every recorded LTspice run that ran its analyses to
+their end writes the line ``Total elapsed time: … seconds.`` in its log, and a
+run LTspice refused, or that was killed or stopped, has none; ngspice writes a
+plot's point count only when the plot ends.
 ``services.result_run_end`` chooses between the two answers for every read.
 
 A recoverable job never reads a mark: its produced cases carry the digests of
@@ -235,8 +236,9 @@ RUN_END_UNKNOWN: dict[str, str] = {
 class LoggedRunEnd:
     """What a run's own files say of whether it ended (:func:`logged_run_end`).
 
-    ``ended``: it ended by itself. ``not_ended``: it stopped, failed or still
-    runs (``reason`` ``log_has_no_end``). ``stopped_on_failure``: the
+    ``ended``: it ran its analyses to their end. ``not_ended``: its log has
+    no end line (``reason`` ``log_has_no_end``): LTspice refused it, or it
+    was killed or stopped, or it still runs. ``stopped_on_failure``: the
     simulator ended an analysis on a failure, at ``line`` of its log.
     ngspice's plot that declares no point did not end (``reason``
     ``raw_declares_no_point``). ``unknown``: the files do not say, for ``reason`` (:data:`RUN_END_UNKNOWN`).

@@ -1439,26 +1439,45 @@ shown not to have ended, and is still read (`services.result_run_end`):
 
 |code|kind|when|
 |-|-|-|
-|`run_not_ended`|`coverage`|a job's case that its job did not produce; or an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line|
-|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line and replaces `run_not_ended`|
-|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator without recordings, or an ngspice raw not read|
+|`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point|
+|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line, and for a job's case its job did not count as produced it names the case and its failure|
+|`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed)|
+|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that is not known or has no recordings, or an ngspice raw not read|
 
-The first two say what the file holds (its points and last axis value, and the
-steps a stepped file holds) and never what the deck asked for. A file a later
-step of the same run finished is still said not to have ended when its log
-has no end line. An ngspice raw has ended when its header counts a point,
-because ngspice writes the count only when a plot ends; its log is not read
-for this. A finished run says nothing. `run_not_ended` for a job's case points
-at `jobs(action="status", job_id=<job_id>)`; for a file with no job it points
-at no call. `analyze_results` relays every `solve_failure` of a run but the
-one `run_stopped_on_failure` quotes, and leaves its `outcome` as it was. It
-gives one entry for the runs of which it says the same, as it groups
-`solve_failure` (the same cause, reason and job case): the first run's line,
-the runs and `run_count`, and, for more than one run, what each run's file
-holds and its log under `evidence.held` instead of in the detail (a run whose
-file was not read names its log alone there). A
-plot descriptor carries `completeness` only when it is
-`step_metadata_missing`.
+For a file at the path of a job's case that its job did not count as
+produced, the first that applies is said, in the order `run_not_ended` (the
+record), `run_stopped_on_failure`, `run_not_ended` (the files),
+`case_not_produced`; each names the job, the case, its failure code and the
+job's `run_end` where it holds one, and points at
+`jobs(action="status", job_id=<job_id>)`. `run_not_ended` from the files
+first says what they say, as a copy of them does, with their reason as
+`file_reason` (`reason` is the case's failure). The log read for it is the case's
+own: an LTspice run that exited with a failure leaves it as `.fail`. The file
+of a case of an attempt that resumed a job, written in the first job's
+folder, is that attempt's case. A file copied out of the job's folder says the
+same of the run's end without the job's facts.
+
+Every recorded LTspice run that ran its analyses to their end writes the end
+line; a run LTspice refused, or that was killed or stopped, has none. A log
+read by its path is of the build its banner names, else the build the header
+of the raw it pairs with names (the raw whose run's log it is). The entries
+other than `run_end_unknown` say what the file holds (its points and last
+axis value, and the steps a stepped file holds) where the raw was read, and
+never what the deck asked for. A file a later step of the same run finished
+is still said not to have ended when its log has no end line. An ngspice raw
+has ended when its header counts a point, because ngspice writes the count
+only when a plot ends; its log is not read for this, and an ngspice log read
+alone says `run_end_unknown`. A finished run says nothing. `analyze_results`
+relays every `solve_failure` of a run but the one `run_stopped_on_failure`
+quotes, and leaves its `outcome` as it was; a line LTspice ends an analysis
+on, such as `err_timestep`'s, is said as `run_stopped_on_failure` there too.
+It gives one entry for the runs of which it says the same, by cause (the
+code, the reason, the job and its `run_end`, and the line up to its numbers):
+the runs and `run_count`, and, for more than one run, each run's log, the
+line it quotes, its case and what its file holds under `evidence.held`
+instead of in the detail; a line stands in the detail and in `evidence.log`
+only when every run's line is the same, character for character. A plot
+descriptor carries `completeness` only when it is `step_metadata_missing`.
 
 **Running cases.** While a job runs, receipts from `run_experiments`,
 `jobs(action="status", job_id=<job_id>)` and `jobs(action="wait", job_id=<job_id>)` contain one `run_progress` observation per

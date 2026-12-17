@@ -1472,12 +1472,20 @@ def _file_holds(held: Mapping[str, Any] | None) -> str:
     return f" The results file holds {reached}."
 
 
-def _the_log(log: str | None, runs: str) -> str:
-    """The log a run-end observation names: ``log``, or, where one
-    observation stands for several runs, which name theirs, the log of
-    ``runs`` ("each run" where every log says it, "the first run" where the
-    others say it with numbers of their own)."""
-    return f"the log {log}" if log else f"{runs}'s log"
+def _of_job(job_id: str, case_id: str | None, reason: str | None, run_end: str | None) -> str:
+    """Whose results a file at a job's case's path holds: the case, or, where
+    one observation stands for several runs (``case_id`` None), the job's
+    cases, each run's in ``evidence.held``."""
+    why = reason if run_end is None else f"{reason}, run_end {run_end}"
+    if case_id is None:
+        return (
+            f"These results are cases of job {job_id}, which did not count them as "
+            f"produced ({why}); each run's case is in evidence.held."
+        )
+    return (
+        f"These results are case {case_id} of job {job_id}, which did not count them "
+        f"as produced ({why})."
+    )
 
 
 def run_end_observation(
@@ -1490,77 +1498,142 @@ def run_end_observation(
     job_id: str | None = None,
     case_id: str | None = None,
     run_end: str | None = None,
+    file_reason: str | None = None,
+    runs: int = 1,
 ) -> Observation | None:
     """What a read of a results file says of whether the run that wrote it
     ended (``services.result_run_end``): nothing for a run that ended, else
     one observation. ``held`` is what the file holds (``points``, ``axis``,
     ``last_axis_value``, and ``steps`` for a stepped file), None when the read
-    did not read the results. ``log`` is None for an observation of several
-    runs, each of which names its log beside what its file holds. The one
-    wording of every route."""
+    did not read the results. ``log`` is the name of the run's log, and
+    ``line`` the line of it that ended an analysis. ``job_id``, ``case_id``,
+    ``reason`` and ``run_end`` name a job's case its job did not count as
+    produced, and ``file_reason`` (``log_has_no_end``,
+    ``raw_declares_no_point``) why its files show its run did not end, where
+    the record does not.
+
+    With ``runs`` above one, the observation stands for that many runs of
+    which it says the same, and each run's own facts (its log, its line, its
+    case and what its file holds) are in ``evidence.held``, which its caller
+    adds: ``held``, ``log`` and ``case_id`` are then None, and ``line`` is
+    given only where every run's line is the same. The one wording of every
+    route."""
     # Imported here: run_end imports the raw parser, which imports this module.
     from ltspice_mcp.lib.run_end import RUN_END_UNKNOWN
 
+    one = runs == 1
     facts = {key: value for key, value in (held or {}).items() if value is not None}
     holds = _file_holds(held)
-    if status == "not_ended" and job_id is not None:
-        why = reason if run_end is None else f"{reason}, run_end {run_end}"
+    each_holds = "" if one else " What each run's file holds is in evidence.held."
+    job = (
+        {
+            "job_id": job_id,
+            **({"case_id": case_id} if case_id is not None else {}),
+            "reason": reason,
+            **({"run_end": run_end} if run_end is not None else {}),
+        }
+        if job_id is not None
+        else {}
+    )
+    status_call = f" {say('job_case_status', job_id=job_id)}" if job_id is not None else ""
+    if status == "not_ended" and job_id is not None and file_reason is not None:
+        # What its files say, as of a copy of them, then the job's facts.
+        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs)
+        assert own is not None
+        said = own.get("evidence") or {}
+        files = {key: value for key, value in said.items() if key != "reason"}
         return {
             "code": "run_not_ended",
             "kind": "coverage",
             "detail": (
-                f"These results are case {case_id} of job {job_id}, whose run did not "
-                f"produce them ({why}): it stopped, failed or is still running.{holds} "
-                + say("job_case_status", job_id=job_id)
+                f"{own.get('detail', '')} {_of_job(job_id, case_id, reason, run_end)}"
+                f"{status_call}"
             ),
-            "evidence": {
-                "job_id": job_id,
-                "case_id": case_id,
-                "reason": reason,
-                **({"run_end": run_end} if run_end is not None else {}),
-            },
+            "evidence": {**job, "file_reason": file_reason, **files},
+        }
+    if status == "not_ended" and job_id is not None:
+        ran = "Its run stopped, failed or is still running" if one else (
+            "Their runs stopped, failed or are still running"
+        )
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{_of_job(job_id, case_id, reason, run_end)} {ran}.{holds}{each_holds}"
+                f"{status_call}"
+            ),
+            "evidence": {**job, **facts},
         }
     if status == "not_ended" and reason == "raw_declares_no_point":
+        plot = "The results plot declares" if one else "Each run's results plot declares"
         return {
             "code": "run_not_ended",
             "kind": "coverage",
             "detail": (
-                "The results plot declares no point, a count ngspice writes once a "
-                "plot is over: the run that wrote it stopped, failed or is still "
-                f"running.{holds}"
+                f"{plot} no point, a count ngspice writes once a plot is over: the run "
+                f"that wrote {'it' if one else 'each'} stopped, failed or is still "
+                f"running.{holds}{each_holds}"
             ),
             "evidence": {"reason": reason, **facts},
         }
     if status == "not_ended":
+        the_log = f"The log {log}" if log else "The run's log"
+        has = f"{the_log} has no line" if one else "No run's log has the line"
+        named = "" if one else " Each run's log, and what its file holds, is in evidence.held."
         return {
             "code": "run_not_ended",
             "kind": "coverage",
             "detail": (
-                f"{_the_log(log, 'each run').capitalize()} has no line 'Total elapsed time', which "
-                "LTspice writes "
-                "once a run is over: the run that wrote these results stopped, failed "
-                f"or is still running.{holds}"
+                f"{has} 'Total elapsed time'. Every recorded LTspice run that "
+                "ran its analyses to their end writes it; a run LTspice refused, or "
+                f"that was killed or stopped, has none.{holds}{named}"
             ),
-            "evidence": {**({"log": log} if log else {}), "reason": reason, **facts},
+            "evidence": {**({"log_file": log} if log else {}), "reason": reason, **facts},
         }
     if status == "stopped_on_failure":
+        if one:
+            the_log = f"the log {log}" if log else "the run's log"
+            said = f"{the_log} says: '{line}'.{holds}"
+        elif line is not None:
+            said = f"each run's log says: '{line}'.{each_holds}"
+        else:
+            said = (
+                "the line each run's log says it with, and what its file holds, are "
+                "in evidence.held."
+            )
+        subject = "this run" if one else "each of these runs"
+        of_job = f" {_of_job(job_id, case_id, reason, run_end)}" if job_id is not None else ""
         return {
             "code": "run_stopped_on_failure",
             "kind": "relay",
             "detail": (
-                f"LTspice ended an analysis of this run on a failure, and wrote no later "
-                f"point of that analysis; {_the_log(log, 'the first run')} says: "
-                f"'{line}'.{holds}"
+                f"LTspice ended an analysis of {subject} on a failure, and wrote no later "
+                f"point of that analysis; {said}{of_job}{status_call}"
             ),
-            "evidence": {"log": line, **facts},
+            "evidence": {**({"log": line} if line is not None else {}), **job, **facts},
+        }
+    if status == "not_produced":
+        assert job_id is not None
+        return {
+            "code": "case_not_produced",
+            "kind": "coverage",
+            "detail": (
+                f"{_of_job(job_id, case_id, reason, run_end)}{holds}{each_holds}{status_call}"
+            ),
+            "evidence": {**job, **facts},
         }
     if status == "unknown":
         assert reason is not None
+        wrote = (
+            "the run that wrote this file ended is"
+            if one
+            else "the runs that wrote these files ended is"
+        )
+        each = "" if one else " Each run is in evidence.held."
         return {
             "code": "run_end_unknown",
             "kind": "coverage",
-            "detail": f"Whether the run that wrote these results ended is not known: "
-            f"{RUN_END_UNKNOWN[reason]}.",
+            "detail": f"Whether {wrote} not known: {RUN_END_UNKNOWN[reason]}.{each}",
             "evidence": {"reason": reason},
         }
     return None

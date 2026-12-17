@@ -106,8 +106,9 @@ class _Rule:
     builds: frozenset[str]
     follow: _Follow = _no_follow
     needs_follow: bool = False
-    #: The line ends a run: the simulator writes it once the run is over,
-    #: and only then (:func:`classify_log`).
+    #: The line ends a run: every recorded run that ran its analyses to
+    #: their end writes it, and a run the simulator refused, or that was
+    #: killed or stopped, has none (:func:`classify_log`).
     ends_run: bool = False
     #: The occurrences that end an analysis on a failure, by their first
     #: line: the simulator wrote no later point of that analysis
@@ -523,9 +524,9 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(None, _re(r"^(?:tnom|temp) = \S+$"), _BOTH_LT),
     _Rule(None, _re(r"^method = (?:trap|modified trap|Gear)$"), _BOTH_LT),
     _Rule(None, _re(r"^solver = (?:Normal|Alternate)$"), _BOTH_LT),
-    # Written once the run is over, by every recorded build of a run that
-    # ended by itself, whether its analyses succeeded or not; the logs of the
-    # killed runs (raw/tran_killed) end without it.
+    # Every recorded LTspice run, of both builds, that ran its analyses to
+    # their end writes it, whether they succeeded or not; a run LTspice
+    # refused, or that was killed (raw/tran_killed) or stopped, has none.
     _Rule(None, _re(r"^Total elapsed time: [\d.]+ seconds\.$"), _BOTH_LT, ends_run=True),
     _Rule(None, _re(r"^Total iterations: \d+$"), _ONLY_26),
     _Rule(

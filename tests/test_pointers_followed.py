@@ -903,8 +903,10 @@ async def _follow_mark_on_operand(
 async def _follow_job_case_status(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A results file read by its path is a case's whose run did not produce
-    it: the status call its observation writes reads that case's failure."""
+    """A results file read by its path is a case's its job did not count as
+    produced: the status call its observation writes reads that case's
+    failure. With the log pairing check off (this module's config) its log is
+    not shown to be its run's, so the read says ``case_not_produced``."""
     from tests.test_run_end import _files_of, _stopped_job
 
     job = _stopped_job(state.working_dir, "exp_case_by_path", "LTspice", ["running"])
@@ -919,7 +921,7 @@ async def _follow_job_case_status(
         state, "inspect", queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
     )
     (entry,) = found["results"]
-    (said,) = [item for item in entry["data"]["observations"] if item["code"] == "run_not_ended"]
+    (said,) = [item for item in entry["data"]["observations"] if item["code"] == "case_not_produced"]
     (call,) = calls_named(said["detail"])
     tool, _, arguments = call.partition("(")
     status = await dispatched(state, tool, **_arguments(arguments[:-1]).arguments)

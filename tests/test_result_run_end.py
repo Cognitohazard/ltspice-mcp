@@ -28,8 +28,6 @@ import pytest
 
 from ltspice_mcp.lib import experiment_store
 from ltspice_mcp.lib.experiment_types import ExperimentJob
-from ltspice_mcp.lib.run_end import write_run_end
-from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import FIXTURES_DIR, SyncApi, dispatched
@@ -42,7 +40,12 @@ _KILLED_26_LAST = 0.0030447506786606426
 _COLLAPSE_26_LAST = 4.999999999999868e-06
 
 #: The codes this rule adds.
-_RUN_END_CODES = ("run_not_ended", "run_end_unknown", "run_stopped_on_failure")
+_RUN_END_CODES = (
+    "run_not_ended",
+    "run_end_unknown",
+    "run_stopped_on_failure",
+    "case_not_produced",
+)
 
 
 def _stage(work_dir: Path, build: str, case: str, *, log: bool = True, name: str = "x") -> Path:
@@ -156,9 +159,10 @@ async def test_a_killed_ltspice_26_raw_by_path_says_its_run_did_not_end_on_every
     for route, entry in said.items():
         assert entry["kind"] == "coverage", route
         assert entry["evidence"]["reason"] == "log_has_no_end", (route, entry)
-        assert entry["evidence"]["log"] == "x.log", (route, entry)
+        assert entry["evidence"]["log_file"] == "x.log", (route, entry)
         assert entry["evidence"]["last_axis_value"] == pytest.approx(_KILLED_26_LAST), route
-        assert "stopped, failed or is still running" in entry["detail"], route
+        assert "a run LTspice refused, or that was killed or stopped" in entry["detail"], route
+        assert "results" not in entry["detail"].split(".")[0], route
     loaded = await _api(state_no_sim, "load_raw", str(raw))
     assert len(loaded.trace("V(n40)")) == 3073
 
@@ -181,7 +185,10 @@ async def test_a_killed_ltspice_26_log_read_alone_says_its_run_did_not_end(
     measured = await _api(state_no_sim, "measurements", str(log))
     (entry,) = _run_end(measured.observations)
     assert entry["code"] == "run_not_ended"
-    assert entry["evidence"] == {"log": "x.log", "reason": "log_has_no_end"}
+    assert entry["evidence"] == {"log_file": "x.log", "reason": "log_has_no_end"}
+    # True of a log read alone: it speaks of the log, not of results.
+    assert entry["detail"].startswith("The log x.log has no line 'Total elapsed time'.")
+    assert "results" not in entry["detail"]
 
     inspected = await dispatched(
         state_no_sim,
@@ -195,6 +202,78 @@ async def test_a_killed_ltspice_26_log_read_alone_says_its_run_did_not_end(
     devices = await _api(state_no_sim, "device_op_points", str(log))
     (entry,) = _run_end(devices.observations)
     assert entry["code"] == "run_not_ended"
+
+
+async def _log_routes(state: SessionState, log: Path) -> dict[str, list[dict[str, Any]]]:
+    """The run-end entries of each read of ``log`` by its path alone."""
+    measured = await _api(state, "measurements", str(log))
+    devices = await _api(state, "device_op_points", str(log))
+    inspected = await dispatched(
+        state, "inspect", queries=[{"kind": "results", "view": "measurements", "path": str(log)}]
+    )
+    (result,) = inspected["results"]
+    return {
+        "measurements": _run_end(measured.observations),
+        "device_op_points": _run_end(devices.observations),
+        "inspect": _run_end(result["data"].get("observations", [])),
+    }
+
+
+@pytest.mark.parametrize(
+    ("build", "case", "code"),
+    [
+        ("ltspice17", "raw/tran", None),
+        ("ltspice17", "log/meas_trig", None),
+        ("ltspice17", "deck/save_pattern_v", None),
+        ("ltspice17", "raw/tran_killed", "run_not_ended"),
+        ("ltspice26", "raw/tran", None),
+        ("ltspice26", "raw/tran_killed", "run_not_ended"),
+    ],
+)
+async def test_a_log_read_by_its_path_is_of_the_build_the_raw_it_pairs_with_names(
+    state_no_sim: SessionState, work_dir: Path, build: str, case: str, code: str | None
+):
+    """XVII's log names no build; the raw beside it whose run's log it is
+    (``run_raw_path``) does in its header. A log of a run that ended says
+    nothing; the killed run's says it did not end, as LTspice 26's does."""
+    log = _stage(work_dir, build, case).with_suffix(".log")
+    for route, entries in (await _log_routes(state_no_sim, log)).items():
+        assert [entry["code"] for entry in entries] == ([code] if code else []), (route, entries)
+
+
+@pytest.mark.parametrize("case", ["raw/tran", "raw/tran_killed", "log/meas_trig"])
+def test_a_log_read_alone_is_of_one_build_whether_its_log_was_decoded_or_not(
+    work_dir: Path, case: str
+):
+    """Both answers ``source_reported_build`` gives for an XVII log read by
+    its path, decoded (the run-end rule) or not (the summary's diagnostics),
+    name the build of the raw it pairs with."""
+    from ltspice_mcp.lib.services import AnalysisSource, source_reported_build
+
+    log = _stage(work_dir, "ltspice17", case).with_suffix(".log")
+    source = AnalysisSource(
+        raw=None, log=log, netlist=None, dialect=None, identity=None, trusted_job_artifact=False
+    )
+    logs = rec.decode_log("ltspice17", case, work_dir)
+    decoded = source_reported_build(source, logs, decoded=True)
+    assert decoded is not None and "XVII" in decoded, decoded
+    assert source_reported_build(source, logs) == decoded
+
+
+async def test_an_xvii_log_with_no_raw_beside_it_says_its_end_is_not_known(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A deck XVII refused, which left a log and no raw: nothing names the
+    simulator that wrote it, so the log without the end line does not say
+    the run did not end."""
+    folder = work_dir / "refused"
+    folder.mkdir()
+    log = folder / "x.log"
+    shutil.copyfile(rec.recorded("ltspice17", "deck/ac_and_tran.log"), log)
+    for route, entries in (await _log_routes(state_no_sim, log)).items():
+        assert [entry["evidence"] for entry in entries] == [{"reason": "simulator_not_known"}], (
+            route
+        )
 
 
 async def test_a_cut_reply_still_says_its_run_did_not_end(
@@ -226,7 +305,8 @@ async def test_a_killed_file_at_a_job_cases_path_gets_its_jobs_answer_on_every_r
 ):
     """The process running the job died while the case ran: the job settles
     the case as failed (server_restarted, run_end not_recorded), and a read
-    of its raw by path says the same, naming the job's own read."""
+    of its raw by path says what its files say (its log has no end line)
+    and the job's facts, naming the job's own read."""
     killed_raw = rec.recorded("ltspice26", "raw/tran_killed.raw")
     killed_log = rec.recorded("ltspice26", "raw/tran_killed.log")
     job = _stopped_job(state_no_sim.working_dir, "exp_killed_path", "LTspice", ["running"])
@@ -235,12 +315,19 @@ async def test_a_killed_file_at_a_job_cases_path_gets_its_jobs_answer_on_every_r
 
     found = await _routes(state_no_sim, "V(n40)", path=raw)
     for route, entry in _each_says(found, "run_not_ended").items():
-        assert entry["evidence"] == {
+        evidence = dict(entry["evidence"])
+        assert evidence.pop("last_axis_value") == pytest.approx(_KILLED_26_LAST), route
+        assert evidence == {
             "job_id": "exp_killed_path",
             "case_id": "case_0",
             "reason": "server_restarted",
             "run_end": "not_recorded",
+            "file_reason": "log_has_no_end",
+            "log_file": raw.with_suffix(".log").name,
+            "points": 3073,
+            "axis": "time",
         }, (route, entry)
+        assert "has no line 'Total elapsed time'" in entry["detail"], route
         assert 'jobs(action="status", job_id="exp_killed_path")' in entry["detail"], route
 
     status = await dispatched(state_no_sim, "jobs", action="status", job_id=job.job_id)
@@ -520,32 +607,143 @@ async def test_runs_stopped_on_different_lines_each_quote_their_own(
     assert relayed == ["Simulation Failed: Iteration limit reached"], observations
 
 
-async def test_runs_stopped_by_one_cause_share_an_entry_with_what_each_holds(
-    state_no_sim: SessionState, work_dir: Path
-):
-    """A sweep whose runs collapse alike: one entry quoting the first run's
-    line, naming both runs, with what each run's file holds beside its label
-    (the stepped one holds one step) and no one run's facts in the detail."""
-    first = _stage(work_dir, "ltspice26", "log/timestep_collapse_mid", name="a")
-    second = _stage(work_dir, "ltspice26", "log/cond_grid_step_timestep_collapse", name="b")
+async def _grouped(state: SessionState, runs: dict[str, Path]) -> list[dict[str, Any]]:
+    """The run-end entries of one analyze_results call over ``runs``, by label."""
     reply = await dispatched(
-        state_no_sim,
+        state,
         "analyze_results",
-        sources=[{"path": str(first), "label": "a"}, {"path": str(second), "label": "b"}],
+        sources=[{"path": str(path), "label": label} for label, path in runs.items()],
         recipes=[{"key": "s", "metric": "summary"}],
     )
-    (entry,) = _run_end(reply["observations"])
+    return _run_end(reply["observations"])
+
+
+def _held(entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """What each run of a grouped entry holds, by its label."""
+    return {item["run"]: item for item in entry["evidence"]["held"]}
+
+
+async def test_one_run_stopped_on_a_failure_has_its_line_and_file_at_the_top(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """One run: its log's name, its line and what its file holds are the
+    entry's own, and no ``held`` list is added."""
+    raw = _stage(work_dir, "ltspice26", "log/timestep_collapse_mid", name="a")
+    (entry,) = await _grouped(state_no_sim, {"a": raw})
+    assert entry["evidence"]["log"] == _COLLAPSE_LINE_26
+    assert entry["evidence"]["last_axis_value"] == pytest.approx(_COLLAPSE_26_LAST)
+    assert "held" not in entry["evidence"]
+    assert "the log a.log says" in entry["detail"]
+
+
+async def test_runs_stopped_on_the_same_line_share_it_at_the_top_and_each_holds_its_own(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A sweep whose runs collapse on the same line, character for character
+    (the plain and the stepped recording): one entry quoting it, naming both
+    runs, each run's log, line and what its file holds (the stepped one holds
+    one step) in ``held``, and no one run's log or file in the detail."""
+    first = _stage(work_dir, "ltspice26", "log/timestep_collapse_mid", name="a")
+    second = _stage(work_dir, "ltspice26", "log/cond_grid_step_timestep_collapse", name="b")
+    (entry,) = await _grouped(state_no_sim, {"a": first, "b": second})
     assert entry["code"] == "run_stopped_on_failure"
     evidence = entry["evidence"]
     assert (evidence["runs"], evidence["run_count"]) == (["a", "b"], 2)
     assert evidence["log"] == _COLLAPSE_LINE_26
-    held = {item["run"]: item for item in evidence["held"]}
+    held = _held(entry)
     assert held["a"]["last_axis_value"] == pytest.approx(_COLLAPSE_26_LAST)
     assert "steps" not in held["a"]
     assert held["b"]["steps"] == 1
+    assert (held["a"]["log_file"], held["b"]["log_file"]) == ("a.log", "b.log")
+    assert held["a"]["log"] == held["b"]["log"] == _COLLAPSE_LINE_26
     assert "results file holds" not in entry["detail"]
-    assert "a.log" not in entry["detail"] and "the first run's log says" in entry["detail"]
-    assert (held["a"]["log"], held["b"]["log"]) == ("a.log", "b.log")
+    assert "a.log" not in entry["detail"]
+    assert f"each run's log says: '{_COLLAPSE_LINE_26}'" in entry["detail"]
+
+
+async def test_runs_stopped_on_lines_that_differ_in_a_number_share_an_entry_quoting_none_as_all(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The same collapse at another instant (a copy of LTspice 26's log with
+    ``time = 6e-06, timestep = 3e-19``): one entry by cause, each run's own
+    line in ``held``, and no line in the detail or at the top."""
+    first = _stage(work_dir, "ltspice26", "log/timestep_collapse_mid", name="a")
+    second = _stage(work_dir, "ltspice26", "log/timestep_collapse_mid", name="b")
+    later = _COLLAPSE_LINE_26.replace("time = 5e-06, timestep = 1.25e-19",
+                                      "time = 6e-06, timestep = 3e-19")  # fmt: skip
+    log = second.with_suffix(".log")
+    log.write_bytes(log.read_bytes().replace(_COLLAPSE_LINE_26.encode(), later.encode()))
+    (entry,) = await _grouped(state_no_sim, {"a": first, "b": second})
+    assert entry["code"] == "run_stopped_on_failure"
+    assert "log" not in entry["evidence"]
+    held = _held(entry)
+    assert (held["a"]["log"], held["b"]["log"]) == (_COLLAPSE_LINE_26, later)
+    assert "5e-06" not in entry["detail"] and "6e-06" not in entry["detail"]
+    assert "the line each run's log says it with" in entry["detail"]
+
+
+async def test_runs_whose_logs_have_no_end_line_share_an_entry_naming_each_log(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Two copies of the killed run: one ``run_not_ended``, each run's log
+    and what its file holds in ``held``, none at the top."""
+    first = _stage(work_dir, "ltspice26", "raw/tran_killed", name="a")
+    second = _stage(work_dir, "ltspice26", "raw/tran_killed", name="b")
+    (entry,) = await _grouped(state_no_sim, {"a": first, "b": second})
+    assert entry["code"] == "run_not_ended"
+    assert "log_file" not in entry["evidence"] and "points" not in entry["evidence"]
+    held = _held(entry)
+    assert (held["a"]["log_file"], held["b"]["log_file"]) == ("a.log", "b.log")
+    assert held["a"]["points"] == held["b"]["points"] == 3073
+    assert entry["detail"].startswith("No run's log has the line 'Total elapsed time'.")
+
+
+async def test_runs_whose_end_is_not_known_share_an_entry_by_reason(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Two killed raws with no log beside them, and one with an unrecorded
+    build's log without the end line: one entry for each reason."""
+    first = _stage(work_dir, "ltspice26", "raw/tran_killed", name="a", log=False)
+    second = _stage(work_dir, "ltspice26", "raw/tran_killed", name="b", log=False)
+    other = _rebannered(work_dir, "raw/tran_killed", "LTspice 24.1.9 for Windows")
+    entries = await _grouped(state_no_sim, {"a": first, "b": second, "c": other})
+    by_reason = {entry["evidence"]["reason"]: entry for entry in entries}
+    assert set(by_reason) == {"no_log", "build_unrecorded"}
+    assert by_reason["no_log"]["evidence"]["runs"] == ["a", "b"]
+    assert set(_held(by_reason["no_log"])) == {"a", "b"}
+    assert by_reason["no_log"]["detail"].startswith(
+        "Whether the runs that wrote these files ended is not known"
+    )
+    assert by_reason["build_unrecorded"]["evidence"]["runs"] == ["c"]
+
+
+async def test_cases_one_job_did_not_count_as_produced_share_an_entry_naming_each_case(
+    state_no_sim: SessionState,
+):
+    """Two cases of one job whose process died, each run with its end line,
+    read by their paths: one ``case_not_produced`` naming the job, each run's
+    case in ``held``; a case of another job has its own entry."""
+    from tests.test_result_run_end_jobs import _owner_died
+
+    job = _stopped_job(state_no_sim.working_dir, "exp_two_cases", "LTspice", ["running", "running"])
+    raws = {}
+    for case in job.cases:
+        raw, _ = _files_of(job, case, rec.recorded("ltspice26", "raw/tran.raw"),
+                           rec.recorded("ltspice26", "raw/tran.log"))  # fmt: skip
+        raws[case.case_id] = raw
+    experiment_store.save_job(job)
+    _, other = _owner_died(state_no_sim, "exp_other_job", "raw/tran")
+    entries = await _grouped(state_no_sim, {**raws, "other": other})
+    by_job = {entry["evidence"]["job_id"]: entry for entry in entries}
+    assert {entry["code"] for entry in entries} == {"case_not_produced"}
+    shared = by_job["exp_two_cases"]
+    assert "case_id" not in shared["evidence"]
+    assert {item["run"]: item["case_id"] for item in shared["evidence"]["held"]} == {
+        "case_0": "case_0",
+        "case_1": "case_1",
+    }
+    assert shared["detail"].startswith("These results are cases of job exp_two_cases")
+    assert by_job["exp_other_job"]["evidence"]["case_id"] == "case_0"
 
 
 async def test_a_stop_line_written_more_than_once_is_not_relayed_again(
@@ -577,38 +775,6 @@ async def test_a_stop_line_written_more_than_once_is_not_relayed_again(
     assert not [item for item in observations if item["code"] == "solve_failure"], observations
 
 
-async def test_a_job_read_of_a_run_stopped_on_a_failure_says_what_a_read_by_path_says(
-    state_no_sim: SessionState,
-):
-    """A case whose run ended with its end mark (produced), whose log holds
-    the collapse: by job and by path the same entry."""
-    job = _stopped_job(state_no_sim.working_dir, "exp_collapse", "LTspice", ["running"])
-    case = job.cases[0]
-    raw, log = _files_of(
-        job,
-        case,
-        rec.recorded("ltspice26", "log/timestep_collapse_mid.raw"),
-        rec.recorded("ltspice26", "log/timestep_collapse_mid.log"),
-    )
-    assert job.output_folder is not None
-    write_run_end(
-        job.output_folder,
-        case.run_token,
-        RunOutcome(
-            str(raw), str(log), raw.stat().st_size, None, simulator_version="LTspice 26.1.1"
-        ),
-    )
-    experiment_store.save_job(job)
-    by_job = await _routes(state_no_sim, "V(a)", job_id=job.job_id, case_id="case_0")
-    by_path = await _routes(state_no_sim, "V(a)", path=raw)
-    for route in by_job:
-        (job_entry,) = _run_end(by_job[route])  # type: ignore[arg-type]
-        (path_entry,) = _run_end(by_path[route])  # type: ignore[arg-type]
-        assert job_entry["code"] == "run_stopped_on_failure", (route, job_entry)
-        assert job_entry["evidence"]["log"] == path_entry["evidence"]["log"], route
-        assert job_entry["evidence"]["last_axis_value"] == pytest.approx(_COLLAPSE_26_LAST)
-
-
 _GMIN_26 = (
     'Gmin stepping failed to find operating point. Use".option gminsteps=0" to skip all '
     "Gmin stepping."
@@ -634,7 +800,7 @@ _SOURCE_26 = (
         ),
     ],
 )
-async def test_a_run_stopped_before_its_first_point_keeps_its_other_solve_failures(
+async def test_err_timestep_stopped_before_its_first_point_keeps_run_stopped_on_failure_in_analyze(
     state_no_sim: SessionState, work_dir: Path, build: str, line: str, kept: list[str]
 ):
     """``log/err_timestep`` holds no point: the raw reads refuse it as before,
@@ -687,41 +853,84 @@ async def test_an_ngspice_run_that_finished_keeps_its_solve_failure(
 # The log facts the parser worker decodes
 # --------------------------------------------------------------------------
 
-#: The recorded runs with a raw whose log has no end line, each with why: it
-#: was killed, LTspice XVII ended an analysis on a failure (26 writes the end
-#: line after it), or the run failed.
-_NO_END_LINE: dict[str, frozenset[str]] = {
-    "ltspice26": frozenset({"raw/tran_killed", "export/hier_top_run"}),
-    "ltspice17": frozenset(
-        {
-            "raw/tran_killed",
-            "log/timestep_collapse_mid",
+#: What every recorded log of a build says of whether its run ended, read
+#: alone as a read of a log by its path reads it, by kind: the runs that
+#: ran their analyses to their end; the runs whose log has no end line,
+#: killed (the manifest's ``kill`` cases) or refused (every other, each of
+#: which LTspice exited from with a failure); the runs LTspice stopped on a
+#: failure; and the logs whose end is not known. The counts of ``ended`` and
+#: ``refused``, and the names of the rest.
+_EVERY_LOG: dict[str, dict[str, Any]] = {
+    "ltspice26": {
+        "ended": 494,
+        "refused": 38,
+        "killed": {"raw/tran_killed"},
+        "stopped": {
             "log/cond_grid_step_timestep_collapse",
             "log/err_timestep",
-        }
-    ),
+            "log/timestep_collapse_mid",
+        },
+        # A refused deck whose log LTspice 26 began with no banner, and which
+        # left no raw, names no build.
+        "not known": 55,
+    },
+    "ltspice17": {
+        "ended": 508,
+        "refused": 0,
+        "killed": {"raw/tran_killed"},
+        "stopped": {
+            "log/cond_grid_step_timestep_collapse",
+            "log/err_timestep",
+            "log/timestep_collapse_mid",
+        },
+        # XVII writes no banner: a log that has no raw beside it names no
+        # build, nor do the four grid cells it refused (``refused_raws``),
+        # whose raw header names none; a run without the end line of a build
+        # not named is not said to have not ended.
+        "not known": 76,
+    },
 }
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
-def test_every_recorded_log_of_a_run_with_results_holds_its_end_line_but_those_that_did_not_end(
-    build: str,
-):
-    """Guards the end line across every recording: a run that wrote results
-    and ended has ``Total elapsed time``, and only the runs named here lack
-    it. ``export/hier_top_run`` is a deck LTspice 26 refused, which left a
-    raw. The XVII cells a grid refused (``refused_raws``) crashed."""
-    from ltspice_mcp.lib.log_parser import extract_log_diagnostics
+def test_every_recorded_log_says_whether_its_run_ended_by_kind(build: str, work_dir: Path):
+    """Every recorded log of both builds, with a raw beside it or none, read
+    as a read of the log by its path reads it: decoded by the parser worker,
+    the build its banner or the raw it pairs with names
+    (``source_reported_build``), then ``logged_run_end``."""
+    from ltspice_mcp.lib.run_end import logged_run_end
+    from ltspice_mcp.lib.services import AnalysisSource, source_reported_build
+    from ltspice_mcp.lib.simulator_build import Producer
 
     root = rec.recorded(build, "")
-    lacking = set()
+    kinds: dict[str, set[str]] = {kind: set() for kind in _EVERY_LOG[build]}
     for log in sorted(root.rglob("*.log")):
         name = log.relative_to(root).with_suffix("").as_posix()
-        if not log.with_suffix(".raw").exists() or name in rec.refused_raws(build):
-            continue
-        if not extract_log_diagnostics(log)["run_end_line"]:
-            lacking.add(name)
-    assert lacking == _NO_END_LINE[build]
+        logs = rec.decode_log(build, name, work_dir)
+        source = AnalysisSource(
+            raw=None, log=log, netlist=None, dialect=None, identity=None,
+            trusted_job_artifact=False,
+        )
+        reported = source_reported_build(source, logs, decoded=True)
+        read = logged_run_end(logs, Producer("ltspice", reported, None), points=None)
+        entry = rec.entry(build, name)
+        if read.status == "ended":
+            kinds["ended"].add(name)
+        elif read.status == "stopped_on_failure":
+            kinds["stopped"].add(name)
+        elif read.status == "unknown":
+            assert read.reason == "build_unrecorded", (name, read)
+            kinds["not known"].add(name)
+        else:
+            assert read.reason == "log_has_no_end", (name, read)
+            killed = entry["kind"] == "kill"
+            assert killed or entry["exit_code"] != 0, (name, entry)
+            kinds["killed" if killed else "refused"].add(name)
+    found = {
+        kind: len(names) if isinstance(_EVERY_LOG[build][kind], int) else names
+        for kind, names in kinds.items()
+    }
+    assert found == _EVERY_LOG[build]
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
