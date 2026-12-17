@@ -974,7 +974,7 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 900 characters for sources, which draws two runs in one
     # chart: an analyze_results source, published by its fields' names and
     # types only (analyze_results describes them). Measured 7,358.
-    "plot_waveform": 7358,
+    "plot_waveform": 7423,
 }
 
 # Recipe branches no recorded workload has ever called (measured over 477

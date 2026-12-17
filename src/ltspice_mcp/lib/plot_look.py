@@ -16,6 +16,8 @@ from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
 from ltspice_mcp.lib import chart_style as cs
 from ltspice_mcp.lib.points import value_text
 
@@ -535,18 +537,29 @@ def _not_drawn(r: Reading, key: str, mark: str, codes: Sequence[str]) -> dict[st
 
 
 def stability_marks(
-    readings: Sequence[tuple[Reading, dict[str, Any]]], row: str
+    readings: Sequence[tuple[Reading, dict[str, Any]]],
+    row: str,
+    phases: Mapping[tuple[str, Any], tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> list[dict[str, Any]]:
     """The marks of ``stability`` readings (each with its series' role) on the
     magnitude (``row="magnitude"``) or the phase panel of their signal: the
     reference line, and for each entry of ``phase_margins`` a dot at the
-    crossover, and on the phase panel the bar of its margin from -180°."""
+    crossover, and on the phase panel the bar of its margin.
+
+    The phase drawn is unwrapped, so it may sit a whole number of turns from
+    the recipe's -180° reference (a loop gain whose phase starts near +180°,
+    as a stored FRA gain does). ``phases`` holds each series' drawn phase by
+    ``(signal, point)``; where a reading's series is there, its bar runs from
+    ``-180 + 360k`` and its dot sits at ``margin - 180 + 360k``, ``k`` the
+    turn that puts the dot on the curve drawn at the crossover
+    (:func:`_drawn_turn`). One reference line is drawn per turn used."""
     if not readings:
         return []
-    marks: list[dict[str, Any]] = [
-        {"type": "ref", "axis": "y", "y": 0.0 if row == "magnitude" else -180.0,
-         "label": "0 dB" if row == "magnitude" else f"{cs.MINUS}180°"}
-    ]  # fmt: skip
+    if row == "magnitude":
+        marks: list[dict[str, Any]] = [{"type": "ref", "axis": "y", "y": 0.0, "label": "0 dB"}]
+    else:
+        marks = []
+    turns: list[int] = []
     for reading, role in readings:
         for pm in (reading.value or {}).get("phase_margins") or ():
             f = pm.get("frequency_hz")
@@ -562,11 +575,45 @@ def stability_marks(
             }
             if row == "magnitude":
                 marks.append({"type": "dot", "x": float(f), "y": 0.0, **common})
-            else:
-                end = float(margin) - 180.0
-                marks.append({"type": "bar", "x": float(f), "y0": -180.0, "y1": end, **common})
-                marks.append({"type": "dot", "x": float(f), "y": end, **common})
+                continue
+            end = float(margin) - 180.0
+            curve = (phases or {}).get((reading.signal, reading.point))
+            k = 0 if curve is None else _drawn_turn(curve, float(f), end)
+            if k not in turns:
+                turns.append(k)
+            base = -180.0 + 360.0 * k
+            marks.append(
+                {"type": "bar", "x": float(f), "y0": base, "y1": end + 360.0 * k, **common}
+            )
+            marks.append({"type": "dot", "x": float(f), "y": end + 360.0 * k, **common})
+    if row != "magnitude":
+        refs = [
+            {
+                "type": "ref",
+                "axis": "y",
+                "y": -180.0 + 360.0 * k,
+                "label": _degrees(-180 + 360 * k),
+            }
+            for k in (turns or [0])
+        ]
+        marks = refs + marks
     return marks
+
+
+def _degrees(value: int) -> str:
+    return f"{cs.MINUS}{-value}°" if value < 0 else f"{value}°"
+
+
+def _drawn_turn(curve: tuple[np.ndarray, np.ndarray], f: float, end: float) -> int:
+    """The whole turns between the phase ``end`` (``margin - 180``) and the
+    phase drawn at frequency ``f``, read off the drawn curve by linear
+    interpolation in log frequency; 0 where the curve holds no finite phase."""
+    xs, ys = (np.asarray(part, dtype=float) for part in curve)
+    kept = (xs > 0) & np.isfinite(xs) & np.isfinite(ys)
+    if not kept.any():
+        return 0
+    drawn = float(np.interp(math.log10(f), np.log10(xs[kept]), ys[kept]))
+    return round((drawn - end) / 360.0)
 
 
 def transient_marks(

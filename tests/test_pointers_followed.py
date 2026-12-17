@@ -38,6 +38,7 @@ from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.server import GUIDE_REMINDER
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
+from tests import test_chart_signal_expressions as charts
 from tests._fake_netlister import install_fixed_exporter
 from tests.call_check import _arguments, calls_named, calls_refused
 from tests.conftest import (
@@ -741,6 +742,164 @@ async def _follow_server_restarted(
         await running.job_registry.drain_pending()
 
 
+def _folder(work_dir: Path, name: str) -> Path:
+    """A folder of its own under ``work_dir``, for one of a pointer's cases."""
+    folder = work_dir / name
+    folder.mkdir()
+    return folder
+
+
+async def _follow_chart_ratio_off_ac(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ratio charted on a transient result, by path and by job: the tone
+    call it writes reads the source charted."""
+    del monkeypatch
+    await charts.test_a_ratio_on_a_transient_result_names_the_tone_recipe_and_the_python_route(
+        state, _folder(work_dir, "by_path")
+    )
+    await charts.test_a_ratio_charted_by_job_names_the_job_s_case_in_its_calls(
+        state, _folder(work_dir, "by_job")
+    )
+
+
+async def _follow_chart_noise_form(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A form of noise densities, drawn by signals and by panels: the chart
+    of the densities it writes draws them."""
+    del monkeypatch
+    await charts.test_a_form_of_noise_densities_names_the_densities_drawn_as_they_are(
+        state, _folder(work_dir, "signals")
+    )
+    await charts.test_a_form_of_noise_densities_drawn_by_panels_names_the_panels_of_the_densities(
+        state, _folder(work_dir, "panels")
+    )
+    raw = str(charts._stage(_folder(work_dir, "drawn"), "ltspice26", "raw/noise"))
+    # The density is drawn already, spelled as the tool's examples write it
+    # (LTspice stores v(onoise)): the call names it once.
+    await _follow_panels_call(state, raw, [["V(onoise)"], ["-V(onoise)"]], [["V(onoise)"]])
+    # Every operand of the form drawn in another panel: the form's panel,
+    # left empty, is left out.
+    await _follow_panels_call(
+        state,
+        raw,
+        [["V(onoise)", "V(inoise)"], ["V(onoise)/V(inoise)"]],
+        [["V(onoise)", "V(inoise)"]],
+    )
+    # Every form the request names becomes its densities, in its own panel,
+    # in one panel, or in signals: the call names no form again and drops
+    # no operand.
+    await _follow_panels_call(
+        state, raw, [["-V(onoise)"], ["-V(inoise)"]], [["v(onoise)"], ["v(inoise)"]]
+    )
+    await _follow_panels_call(
+        state, raw, [["-V(onoise)", "V(inoise)/V(onoise)"]], [["v(onoise)", "v(inoise)"]]
+    )
+    await _follow_panels_call(
+        state, raw, ["-V(onoise)", "V(inoise)/V(onoise)"], ["v(onoise)", "v(inoise)"], by="signals"
+    )
+    # Panels and signals both: the call sets both, each form replaced by its
+    # densities, so the request's signals name no form again.
+    for forms, densities in (
+        (["-V(onoise)"], ["v(onoise)"]),
+        (["-V(onoise)", "-V(inoise)"], ["v(onoise)", "v(inoise)"]),
+    ):
+        asked = {"path": raw, "panels": [[f] for f in forms], "signals": forms, "open": False}
+        said = await charts._refused(state, **asked)
+        (call,) = calls_named(said)
+        assert f"signals={json.dumps(densities)}" in call, call
+        assert f"panels={json.dumps([[d] for d in densities])}" in call, call
+        reply = await charts._follow(state, call, asked)
+        assert reply["signals"] == densities
+
+
+async def _follow_panels_call(
+    state: SessionState,
+    raw: str,
+    drawn: list[Any],
+    named: list[Any],
+    marks: list[dict[str, Any]] | None = None,
+    *,
+    by: str = "panels",
+) -> dict[str, Any]:
+    """The refusal of a chart of ``raw`` that draws ``drawn`` by ``panels``
+    (or ``signals``): the call it names draws ``named`` the same way, and
+    sent as written with the request's other arguments it draws them."""
+    asked: dict[str, Any] = {"path": raw, by: drawn, "open": False}
+    if marks is not None:
+        asked["marks"] = marks
+    said = await charts._refused(state, **asked)
+    (call,) = calls_named(said)
+    assert f"{by}={json.dumps(named)}" in call, call
+    return await charts._follow(state, call, asked)
+
+
+async def _follow_chart_singular_ratio(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ratio with a null where it is drawn: the windowed chart draws it."""
+    del monkeypatch
+    await charts.test_a_ratio_whose_denominator_is_zero_where_it_is_drawn_is_refused(
+        state, work_dir
+    )
+
+
+async def _follow_chart_form_in_ltspice(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """in_ltspice with a form: the chart without it draws the form."""
+    del monkeypatch
+    await charts.test_in_ltspice_with_a_form_is_refused_and_named_without_it(state, work_dir)
+
+
+async def _follow_mark_on_operand(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A transient mark on a negated trace, drawn by signals and by panels:
+    the call it writes marks the trace."""
+    del monkeypatch
+    await charts.test_a_transient_mark_on_a_negated_trace_names_the_mark_on_its_trace(
+        state, _folder(work_dir, "signals")
+    )
+    await charts.test_a_transient_mark_on_a_negated_trace_drawn_by_panels_names_the_panels(
+        state, _folder(work_dir, "panels")
+    )
+    # V(out) drawn already, spelled v(out): the call marks it by that
+    # spelling and adds no panel entry.
+    raw = str(charts._stage(_folder(work_dir, "drawn"), "ltspice26", "raw/tran"))
+    mark = {"key": "tr", "metric": "transient_response", "signal": "-V(out)", "mode": "step"}
+    reply = await _follow_panels_call(
+        state, raw, [["v(out)"], ["-V(out)"]], [["v(out)"], ["-V(out)"]], [mark]
+    )
+    (row,) = reply["marks"]
+    assert row["value"]["signal"] == "v(out)"
+    # Two marks on forms: the call moves both to their operands, drawn once
+    # each, by panels and by signals.
+    marks = [
+        mark,
+        {"key": "tri", "metric": "transient_response", "signal": "-V(in)", "mode": "step"},
+    ]
+    for drawn, named, by in (
+        ([["-V(out)"], ["-V(in)"]], [["-V(out)", "V(out)"], ["-V(in)", "V(in)"]], "panels"),
+        (["-V(out)", "-V(in)"], ["-V(out)", "-V(in)", "V(out)", "V(in)"], "signals"),
+    ):
+        reply = await _follow_panels_call(state, raw, drawn, named, marks, by=by)
+        assert [row["value"]["signal"] for row in reply["marks"]] == ["V(out)", "V(in)"]
+    # Panels and signals both: the call draws the operand and marks it.
+    asked = {
+        "path": raw,
+        "panels": [["-V(out)"]],
+        "signals": ["-V(out)"],
+        "marks": [mark],
+        "open": False,
+    }
+    (call,) = calls_named(await charts._refused(state, **asked))
+    reply = await charts._follow(state, call, asked)
+    (row,) = reply["marks"]
+    assert row["value"]["signal"] == "V(out)"
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -754,6 +913,11 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,
+    "chart_ratio_off_ac": _follow_chart_ratio_off_ac,
+    "chart_noise_form": _follow_chart_noise_form,
+    "chart_form_in_ltspice": _follow_chart_form_in_ltspice,
+    "chart_singular_ratio": _follow_chart_singular_ratio,
+    "mark_on_operand": _follow_mark_on_operand,
 }
 
 
