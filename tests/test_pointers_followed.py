@@ -787,24 +787,38 @@ async def _follow_chart_noise_form(
         [["V(onoise)", "V(inoise)"], ["V(onoise)/V(inoise)"]],
         [["V(onoise)", "V(inoise)"]],
     )
+    # Every form the request names becomes its densities, in its own panel,
+    # in one panel, or in signals: the call names no form again and drops
+    # no operand.
+    await _follow_panels_call(
+        state, raw, [["-V(onoise)"], ["-V(inoise)"]], [["v(onoise)"], ["v(inoise)"]]
+    )
+    await _follow_panels_call(
+        state, raw, [["-V(onoise)", "V(inoise)/V(onoise)"]], [["v(onoise)", "v(inoise)"]]
+    )
+    await _follow_panels_call(
+        state, raw, ["-V(onoise)", "V(inoise)/V(onoise)"], ["v(onoise)", "v(inoise)"], by="signals"
+    )
 
 
 async def _follow_panels_call(
     state: SessionState,
     raw: str,
-    panels: list[list[str]],
-    named: list[list[str]],
+    drawn: list[Any],
+    named: list[Any],
     marks: list[dict[str, Any]] | None = None,
+    *,
+    by: str = "panels",
 ) -> dict[str, Any]:
-    """The refusal of a chart of ``raw`` by ``panels``: the call it names
-    draws ``named``, and sent as written with the request's other arguments
-    it draws them."""
-    asked: dict[str, Any] = {"path": raw, "panels": panels, "open": False}
+    """The refusal of a chart of ``raw`` that draws ``drawn`` by ``panels``
+    (or ``signals``): the call it names draws ``named`` the same way, and
+    sent as written with the request's other arguments it draws them."""
+    asked: dict[str, Any] = {"path": raw, by: drawn, "open": False}
     if marks is not None:
         asked["marks"] = marks
     said = await charts._refused(state, **asked)
     (call,) = calls_named(said)
-    assert f"panels={json.dumps(named)}" in call, call
+    assert f"{by}={json.dumps(named)}" in call, call
     return await charts._follow(state, call, asked)
 
 
@@ -847,6 +861,18 @@ async def _follow_mark_on_operand(
     )
     (row,) = reply["marks"]
     assert row["value"]["signal"] == "v(out)"
+    # Two marks on forms: the call moves both to their operands, drawn once
+    # each, by panels and by signals.
+    marks = [
+        mark,
+        {"key": "tri", "metric": "transient_response", "signal": "-V(in)", "mode": "step"},
+    ]
+    for drawn, named, by in (
+        ([["-V(out)"], ["-V(in)"]], [["-V(out)", "V(out)"], ["-V(in)", "V(in)"]], "panels"),
+        (["-V(out)", "-V(in)"], ["-V(out)", "-V(in)", "V(out)", "V(in)"], "signals"),
+    ):
+        reply = await _follow_panels_call(state, raw, drawn, named, marks, by=by)
+        assert [row["value"]["signal"] for row in reply["marks"]] == ["V(out)", "V(in)"]
 
 
 #: The follow case of each pointer that writes a call.

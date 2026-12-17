@@ -2222,29 +2222,31 @@ def _name_read(raws: Sequence[DecodedRaw], entry: str, *, expressions: bool = Fa
     return None
 
 
-def _densities_panels(
-    raw: DecodedRaw, panels: list[list[str]], text: str, operands: tuple[str, ...]
-) -> list[list[str]]:
-    """``panels`` with the form ``text`` replaced by its ``operands``, each
-    operand that another entry already reads left out, and a panel this
-    leaves empty dropped."""
-    drawn = {
-        name
-        for panel in panels
-        for asked in panel
-        if asked != text and (name := _name_read([raw], asked)) is not None
-    }
+def _densities_named(raw: DecodedRaw, drawn: list[list[str]]) -> list[list[str]]:
+    """``drawn`` (a request's panels, or its signals as one) with every entry
+    that reads as a form of the noise result ``raw`` replaced by its
+    operands: one entry per stored name, an entry the request names kept
+    ahead of an operand that reads the same, and no empty panel."""
+
+    def read(asked: str) -> services.Signal | None:
+        try:
+            return services.resolve_signal(raw, asked, expressions=True)
+        except LTSpiceMCPError:
+            return None
+
+    reads = [[(asked, read(asked)) for asked in panel] for panel in drawn]
+    held = {sig.name for panel in reads for _, sig in panel if sig and not sig.is_expression}
     named: list[list[str]] = []
-    for panel in panels:
+    for panel in reads:
         entries: list[str] = []
-        for asked in panel:
-            if asked != text:
+        for asked, sig in panel:
+            if sig is None or not sig.is_expression:
                 entries.append(asked)
                 continue
-            for operand in operands:
-                if operand not in drawn:
-                    drawn.add(operand)
-                    entries.append(operand)
+            for operand in sig.operands:
+                if operand.name not in held:
+                    held.add(operand.name)
+                    entries.append(operand.name)
         if entries:
             named.append(entries)
     return named
@@ -2256,6 +2258,7 @@ def chart_signal(
     *,
     source: Mapping[str, Any] | None = None,
     panels: list[list[str]] | None = None,
+    signals: list[str] | None = None,
 ) -> services.Signal:
     """``text`` as a chart draws it from ``raw``: the one route of every chart.
 
@@ -2266,7 +2269,8 @@ def chart_signal(
     or FRA, where a recipe or Python reads it (``pointers``). A refusal's
     calls read the results the request named, ``source``
     (:func:`source_asked`; None writes no call that needs it), and draw
-    them as it did, by its ``panels`` where it used them."""
+    them as it did, by its ``panels`` where it used them, else its
+    ``signals``."""
     sig = services.resolve_signal(raw, text, expressions=True)
     if not sig.is_expression:
         return sig
@@ -2280,13 +2284,16 @@ def chart_signal(
                 )
     analysis = raw.descriptor.analysis
     if analysis == "noise":
+        # The call draws every form the request names as its densities.
         operands = tuple(operand.name for operand in sig.operands)
+        if panels is None and signals is not None:
+            (operands,) = (tuple(group) for group in _densities_named(raw, [signals]))
         raise ResultError(
             pointers.say(
                 "chart_noise_form",
                 signal=sig.name,
                 operands=operands,
-                panels=None if panels is None else _densities_panels(raw, panels, text, operands),
+                panels=None if panels is None else _densities_named(raw, panels),
             ),
             show_hint=False,
         )
@@ -2885,7 +2892,13 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
     )
     groups = _signal_groups(
         args,
-        functools.partial(chart_signal, raw, source=asked, panels=args.panels),
+        functools.partial(
+            chart_signal,
+            raw,
+            source=asked,
+            panels=args.panels,
+            signals=args.signals if isinstance(args.signals, list) else None,
+        ),
         lambda name: name == axis_name,
         lambda: [name for name in trace_names if name != axis_name],
     )
@@ -3755,7 +3768,13 @@ async def _draw_loaded(
         first_refusal: ResultError | None = None
         for item, _ in stepped:
             try:
-                sig = chart_signal(item.raw, name, source=source_of(item), panels=args.panels)
+                sig = chart_signal(
+                    item.raw,
+                    name,
+                    source=source_of(item),
+                    panels=args.panels,
+                    signals=args.signals if isinstance(args.signals, list) else None,
+                )
             except ResultError as exc:
                 # A refusal with a way on names it ahead of one without.
                 if first_refusal is None or (
@@ -4063,6 +4082,7 @@ async def _mark_readings(
         if value is not None
     }
     readings: list[look_words.Reading] = []
+    on_forms: list[tuple[str, services.Signal]] = []
     for mark in args.marks:
         if window and isinstance(mark, TransientResponseRecipe) and mark.window is None:
             # A transient response is read over the window drawn, as an
@@ -4104,52 +4124,61 @@ async def _mark_readings(
             if drawn is not None and drawn.is_expression and first is not None:
                 # The recipe reads one trace or a node pair, so not the form
                 # drawn: the mark goes on an operand, which the chart draws.
-                raise _mark_on_operand(args, mark.key, drawn, chart)
+                # Every such mark is named in one refusal.
+                on_forms.append((mark.key, drawn))
+                continue
             raise ResultError(
                 f"marks: {mark.key!r} could not be read: {of_mark[0].failure}", show_hint=False
             )
         readings += of_mark
+    if on_forms:
+        raise _mark_on_operand(args, on_forms, chart)
     return readings
 
 
 def _mark_on_operand(
-    args: PlotWaveformInput, key: str, drawn: services.Signal, chart: _Chart
+    args: PlotWaveformInput, on_forms: list[tuple[str, services.Signal]], chart: _Chart
 ) -> ResultError:
-    """The refusal of mark ``key``, whose recipe reads one trace or a node
-    pair, on the form ``drawn``: the call that marks its operand (the
-    numerator, else the denominator) and draws it beside what is drawn."""
-    operand = (drawn.numerator or drawn.denominator or drawn).name
-    signals = [sig.name for sig in chart.plan.signals]
-    if operand not in signals:
-        signals.append(operand)
-    # Drawn by panels: the operand joins the panel of the form marked, unless
-    # an entry already reads it, whose spelling the mark then takes. Entries
-    # are compared by the names they read, not by their spelling.
+    """The refusal of the marks ``on_forms`` (each key with the form it
+    reads), whose recipes read one trace or a node pair: the call that moves
+    every one of them to its form's operand (the numerator, else the
+    denominator) and draws each operand once beside what is drawn."""
     raws = [raw for _, raw in chart.read]
+    signals = [sig.name for sig in chart.plan.signals]
     panels = None if args.panels is None else [list(panel) for panel in args.panels]
-    spelled = operand
-    if panels is not None:
+    spelled: dict[str, str] = {}
+    for key, drawn in on_forms:
+        operand = (drawn.numerator or drawn.denominator or drawn).name
+        if operand not in signals:
+            signals.append(operand)
+        spelled[key] = operand
+        if panels is None:
+            continue
+        # Drawn by panels: the operand joins the panel of the form marked,
+        # unless an entry already reads it, whose spelling the mark then
+        # takes. Entries are compared by the names they read.
         entries = [asked for panel in panels for asked in panel]
         found = next((asked for asked in entries if _name_read(raws, asked) == operand), None)
-        spelled = found or operand
-        if found is None:
-            into = next(
-                (
-                    panel
-                    for panel in panels
-                    if any(
-                        _name_read(raws, asked, expressions=True) == drawn.name for asked in panel
-                    )
-                ),
-                panels[-1],
-            )
-            into.append(operand)
+        if found is not None:
+            spelled[key] = found
+            continue
+        into = next(
+            (
+                panel
+                for panel in panels
+                if any(_name_read(raws, asked, expressions=True) == drawn.name for asked in panel)
+            ),
+            panels[-1],
+        )
+        into.append(operand)
     marks = []
     metric = ""
+    key, drawn = on_forms[0]
     for mark in args.marks or ():
         asked = mark.model_dump(mode="json", exclude_unset=True)
+        if mark.key in spelled:
+            asked["signal"] = spelled[mark.key]
         if mark.key == key:
-            asked["signal"] = spelled
             metric = mark.metric
         marks.append(asked)
     return ResultError(
@@ -4158,7 +4187,7 @@ def _mark_on_operand(
             key=key,
             signal=drawn.name,
             metric=metric,
-            operand=operand,
+            operand=(drawn.numerator or drawn.denominator or drawn).name,
             signals=tuple(signals),
             marks=tuple(marks),
             panels=panels,
