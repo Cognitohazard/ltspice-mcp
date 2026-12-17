@@ -65,6 +65,9 @@ _COLLAPSE_17 = (
 #: The routes that read a results file by its path, and those that read a
 #: log alone.
 _RAW_ROUTES = ("analyze_results", "inspect", "plot_waveform", "load_raw", "result_run_end")
+#: The same routes for a raw the decoder refuses, which ``result_run_end``
+#: is not asked of here: ``analyze_results`` asks it of such a raw.
+_REFUSED_RAW_ROUTES = ("analyze_results", "inspect", "plot_waveform", "load_raw")
 _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_log")
 
 #: What the recording shows each route should say, by build and case: the
@@ -73,7 +76,7 @@ _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_lo
 #: route that refuses a file which gives it nothing to read.
 _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
     **{
-        (build, case): {route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)}
+        (build, case): {route: _NOT_ENDED for route in (*_REFUSED_RAW_ROUTES, *_LOG_ROUTES)}
         for build in (LT26, XVII)
         for case in ("raw/tran_step_killed", "raw/ac_killed", "raw/tran_meas_killed")
     },
@@ -83,8 +86,6 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         "inspect": ("refused", "raw_empty"),
         "plot_waveform": ("refused", "raw_empty"),
         "load_raw": ("refused", "raw_empty"),
-        # Read with its log alone, as the raw gives nothing to decode.
-        "result_run_end": _NOT_ENDED,
         **{route: _NOT_ENDED for route in _LOG_ROUTES},
     },
     (XVII, "raw/op_killed"): {
@@ -95,15 +96,14 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         "inspect_log": ("refused", "log_unread"),
     },
     # The raw is the first run's, which ended; the log is the second run's,
-    # which the build refused.
-    (LT26, "raw/rerun_refused"): {
-        **{route: _ENDED for route in _RAW_ROUTES},
-        **{route: _NOT_ENDED for route in _LOG_ROUTES},
-    },
-    (XVII, "raw/rerun_refused"): {
-        **{route: ("run_end_unknown", "log_of_another_run") for route in _RAW_ROUTES},
-        # Read alone, the log is the refused run's, which did not end.
-        **{route: _NOT_ENDED for route in _LOG_ROUTES},
+    # which the build refused. Read with the raw, the log is another run's;
+    # read alone, it is the refused run's, which did not end.
+    **{
+        (build, "raw/rerun_refused"): {
+            **{route: ("run_end_unknown", "log_of_another_run") for route in _RAW_ROUTES},
+            **{route: _NOT_ENDED for route in _LOG_ROUTES},
+        }
+        for build in (LT26, XVII)
     },
     **{
         (build, "log/tran_step_collapse_second"): {
@@ -143,7 +143,8 @@ _KILLED_17_MEAS = (
 )
 _RERUN_26 = (
     "the raw is the whole first run (exit 0, 1057 points to 20 us); the log beside it is "
-    "the second run's, which LTspice 26 refused, under the same deck name"
+    "the second run's, which LTspice 26 refused, under the same deck name, so it is "
+    "another run's log, as XVII's is said to be"
 )
 
 #: The routes whose answer differs from the recording, and what it shows.
@@ -242,15 +243,8 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
             identity=None,
             trusted_job_artifact=False,
         )
-        try:
-            decoded = rec.decode_file(raw, work_dir, log=log)
-        except Exception:
-            # A raw the decoder refuses is read as its log alone, as
-            # analyze_results reads it.
-            logs, decoded_raw = rec.decode_log_file(log, work_dir), None
-        else:
-            logs, decoded_raw = decoded.logs, decoded.raw
-        read = await result_run_end(source, logs, state, raw=decoded_raw)
+        decoded = rec.decode_file(raw, work_dir, log=log)
+        read = await result_run_end(source, decoded.logs, state, raw=decoded.raw)
         return _READ[read.status], read.reason or read.line
     if route == "inspect_log":
         inspected = await dispatched(
