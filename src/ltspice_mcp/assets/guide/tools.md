@@ -61,6 +61,13 @@ stopped case's raw is deleted unless the run set
 up to the point where the run stopped, and every read reports a `partial_raw`
 observation.
 
+A raw or log you read by its path is read even when the run that wrote it did
+not end: the read then says `run_not_ended` (no `Total elapsed time` line in
+the LTspice log, or a job case its job did not produce),
+`run_stopped_on_failure` (LTspice ended an analysis on the quoted line), or
+`run_end_unknown` with the reason it cannot be told. Each states the last axis
+value the file holds; values past it were not simulated.
+
 ## Finding a recipe, op or check and its fields
 
 `inspect(queries=[{"kind": "reference"}])` finds a recipe, schematic op, variation kind,

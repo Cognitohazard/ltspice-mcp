@@ -36,7 +36,7 @@ import math
 import os
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypeVar
@@ -70,7 +70,12 @@ from ltspice_mcp.lib.ac_analysis import (
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.continuation import Unfilled
-from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor, steps_unvalued
+from ltspice_mcp.lib.decoded_raw import (
+    DecodedRaw,
+    PlotDescriptor,
+    descriptor_shown,
+    steps_unvalued,
+)
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
 from ltspice_mcp.lib.filelock import file_lock
@@ -2097,7 +2102,7 @@ async def _show_without_chart(
         raw.descriptor.original_plot_name,
         [],
     )
-    observations = list(await asyncio.to_thread(services.read_observations, source, raw))
+    observations = list(await services.read_observations(source, raw, state))
     observations.append(
         {
             "code": "no_chart",
@@ -2115,7 +2120,7 @@ async def _show_without_chart(
         **_run_shown(ran),
         "analysis_type": raw.descriptor.analysis,
         "plot_index": raw.plot_index,
-        "descriptor": asdict(raw.descriptor),
+        "descriptor": descriptor_shown(raw.descriptor),
         "ltspice": shown,
         "observations": observations,
     }
@@ -2967,7 +2972,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 **_run_shown(ran),
                 "analysis_type": analysis_type,
                 "plot_index": raw.plot_index,
-                "descriptor": asdict(raw.descriptor),
+                "descriptor": descriptor_shown(raw.descriptor),
                 "signals": [sig.name for sig in cols],
                 "n_steps": n_steps,
                 "steps_plotted": len(steps_to_plot),
@@ -4460,7 +4465,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     # says; one thing several cases say is said once.
     observations: list[dict[str, Any]] = []
     for source, raw in chart.read:
-        for item in await asyncio.to_thread(services.read_observations, source, raw):
+        for item in await services.read_observations(source, raw, state):
             if item not in observations:
                 observations.append(item)
     if plan.unverified_units:

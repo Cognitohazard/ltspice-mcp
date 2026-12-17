@@ -1431,6 +1431,35 @@ it reads ends at the last kept point. A raw with no point to keep, a text
 The flag cannot be combined with `recoverable`, since a resumed job runs its
 stopped cases again.
 
+**Whether the run that wrote a result file ended.** A raw or log read by its
+path, or a job's case read by its job (`analyze_results`, `inspect` results,
+log and measurement pages, `plot_waveform`, and the Python API's `load_raw`,
+`measurements` and `device_op_points`), says so when the run that wrote it is
+shown not to have ended, and is still read (`services.result_run_end`):
+
+|code|kind|when|
+|-|-|-|
+|`run_not_ended`|`coverage`|a job's case that its job did not produce; or an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line|
+|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line and replaces `run_not_ended`|
+|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator without recordings, or an ngspice raw not read|
+
+The first two say what the file holds (its points and last axis value, and the
+steps a stepped file holds) and never what the deck asked for. A file a later
+step of the same run finished is still said not to have ended when its log
+has no end line. An ngspice raw has ended when its header counts a point,
+because ngspice writes the count only when a plot ends; its log is not read
+for this. A finished run says nothing. `run_not_ended` for a job's case points
+at `jobs(action="status", job_id=<job_id>)`; for a file with no job it points
+at no call. `analyze_results` relays every `solve_failure` of a run but the
+one `run_stopped_on_failure` quotes, and leaves its `outcome` as it was. It
+gives one entry for the runs of which it says the same, as it groups
+`solve_failure` (the same cause, reason and job case): the first run's line,
+the runs and `run_count`, and, for more than one run, what each run's file
+holds and its log under `evidence.held` instead of in the detail (a run whose
+file was not read names its log alone there). A
+plot descriptor carries `completeness` only when it is
+`step_metadata_missing`.
+
 **Running cases.** While a job runs, receipts from `run_experiments`,
 `jobs(action="status", job_id=<job_id>)` and `jobs(action="wait", job_id=<job_id>)` contain one `run_progress` observation per
 running case, with the `partial_progress` evidence plus `running_s`, the

@@ -164,7 +164,7 @@ from ltspice_mcp.lib.connectivity import (
 from ltspice_mcp.lib.continuation import PAGE_CALL, inspect_call
 from ltspice_mcp.lib.cursor_codec import canonical_hash
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
-from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor
+from ltspice_mcp.lib.decoded_raw import DecodedRaw, TraceDescriptor, descriptor_shown
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.encoding import (
     EightBitReads,
@@ -2771,7 +2771,11 @@ async def _log_results_page(
         data.update({key: value for key, value in facts.items() if key != "measurements"})
     return _with_observations(
         {"data": data, "_source": _read_from(query, source)},
-        [*source.observations, *services.pairing_observations(source, logs, reads_log=True)],
+        [
+            *source.observations,
+            *services.pairing_observations(source, logs, reads_log=True),
+            *await services.run_end_observations(source, logs, state),
+        ],
     )
 
 
@@ -2867,7 +2871,7 @@ async def _results_page(query: ResultsQuery, state: SessionState) -> dict[str, A
     ]
     rows: Sequence[dict[str, Any]]
     if query.view == "plots":
-        rows = [asdict(plot.descriptor) for plot in raw.plots]
+        rows = [descriptor_shown(plot.descriptor) for plot in raw.plots]
     elif query.view == "signals":
         rows = [
             {
@@ -2881,7 +2885,7 @@ async def _results_page(query: ResultsQuery, state: SessionState) -> dict[str, A
             raise _QueryError("no_table", "table view requires a plot with no sampled axis")
 
         rows = await asyncio.to_thread(_TableRows, raw, traces)
-    observations = await asyncio.to_thread(services.read_observations, source, raw)
+    observations = await services.read_observations(source, raw, state)
     page = await asyncio.to_thread(_bounded_rows, query, rows)
     data = {
         "snapshot_id": descriptor.snapshot_id,

@@ -451,10 +451,16 @@ def reported_build(log_file: Path | None, raw_file: Path | None = None) -> str |
 
             command = raw_writer_command(raw_file)
             if command:
-                return _clean(command)
+                return command_build(command)
     except (OSError, ValueError) as exc:
         logger.debug("Could not read the reported build for %s: %s", log_file or raw_file, exc)
     return None
+
+
+def command_build(command: str) -> str | None:
+    """The build a raw's ``Command:`` value names, as :func:`reported_build`
+    reports it; None for an empty one."""
+    return _clean(command) if command else None
 
 
 def _head_text(path: Path) -> str:

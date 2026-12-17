@@ -10,12 +10,18 @@ process died before the mark was written have none.
 
 :func:`recorded_run_end` is the one answer to "did this case's run end, and
 with which files?" once the process that ran it has stopped. It reads the mark
-and the size of each file the mark names, and nothing else: no file a
+and the size of each file the mark names, and nothing else: no raw a
 simulator writes tells a killed run from one that ended. ngspice and LTspice
 write the raw's header and the log when a run starts; a raw LTspice 26 leaves
 when it is killed declares the points it holds (the recording
 ``raw/tran_killed``), and the one ngspice leaves declares none
 (``tests/fixtures/ngspice_runs/tran_killed.raw``).
+
+A result file with no job is answered from what its simulator wrote
+(:func:`logged_run_end`): every recorded LTspice log of a run that ended has
+the line ``Total elapsed time: … seconds.`` and the logs of the killed runs
+have none, and ngspice writes a plot's point count only when the plot ends.
+``services.result_run_end`` chooses between the two answers for every read.
 
 A recoverable job never reads a mark: its produced cases carry the digests of
 their files, which a resume checks, and a mark holds none.
@@ -37,7 +43,9 @@ from ltspice_mcp.lib.raw_parser import other_raw_path, run_log_path
 from ltspice_mcp.lib.store import KIND_RUN_END, Store, accept, envelope, json_default
 
 if TYPE_CHECKING:
+    from ltspice_mcp.lib.decoded_log import DecodedLog
     from ltspice_mcp.lib.runner_base import RunOutcome
+    from ltspice_mcp.lib.simulator_build import Producer
 
 #: Why a case's run does not count as ended (``RunNotEnded.reason``).
 NotEndedReason = Literal["not_recorded", "files_changed"]
@@ -201,3 +209,86 @@ def recorded_run_end(job: ExperimentJob, case: ExperimentCase) -> RunEnded | Run
         simulator_version=version if isinstance(version, str) and version else None,
         ended_at=parse_iso_datetime(data.get("ended_at")),
     )
+
+
+#: Why what a simulator wrote does not say whether its run ended
+#: (``LoggedRunEnd.reason`` of ``unknown``), each a fact a reply states.
+RUN_END_UNKNOWN: dict[str, str] = {
+    "no_log": "no log of the run was found beside the results",
+    "log_of_another_run": "the log beside the results names another run",
+    "log_not_paired": "it is not known whether the log beside the results is their run's",
+    "log_unread": "the run's log could not be read",
+    "simulator_not_known": "the simulator that wrote the files is not known",
+    "simulator_not_covered": (
+        "the server has no recording of this simulator's files that shows how its "
+        "run ends"
+    ),
+    "build_unrecorded": (
+        "the log names no LTspice build the server has recordings of, and only a "
+        "recorded build is known to write its end line on every run that ended"
+    ),
+    "raw_not_read": "ngspice says it in its results file, which this read did not read",
+}
+
+
+@dataclass(frozen=True)
+class LoggedRunEnd:
+    """What a run's own files say of whether it ended (:func:`logged_run_end`).
+
+    ``ended``: it ended by itself. ``not_ended``: it stopped, failed or still
+    runs (``reason`` ``log_has_no_end``). ``stopped_on_failure``: the
+    simulator ended an analysis on a failure, at ``line`` of its log.
+    ngspice's plot that declares no point did not end (``reason``
+    ``raw_declares_no_point``). ``unknown``: the files do not say, for ``reason`` (:data:`RUN_END_UNKNOWN`).
+    """
+
+    status: Literal["ended", "not_ended", "stopped_on_failure", "unknown"]
+    reason: str | None = None
+    line: str | None = None
+
+
+def logged_run_end(
+    logs: DecodedLog | None, producer: Producer, *, points: int | None
+) -> LoggedRunEnd:
+    """Whether the run that wrote ``logs`` (and the plot of ``points`` points,
+    when its raw was read) ended, from what its simulator wrote.
+
+    ngspice: a plot that declares a point ended, and one that declares none
+    did not (it writes the count when the plot ends); its log is not read for
+    it. LTspice: a log that holds a
+    line after which the simulator wrote no later point of an analysis
+    (``log_conditions.analysis_end_lines``, recorded for 26 and XVII) says the
+    run was stopped on a failure; else the end line says it ended, for any
+    build; else, for a recorded build, it did not end. Only
+    ``services.result_run_end`` asks this: a job's file is answered by its job
+    (:func:`recorded_run_end`)."""
+    from ltspice_mcp.lib.log_conditions import analysis_end_lines, rules_for
+
+    if producer.family is None:
+        return LoggedRunEnd("unknown", "simulator_not_known")
+    if producer.family == "ngspice":
+        if points is None:
+            return LoggedRunEnd("unknown", "raw_not_read")
+        if points == 0:
+            return LoggedRunEnd("not_ended", "raw_declares_no_point")
+        return LoggedRunEnd("ended")
+    if producer.family != "ltspice":
+        return LoggedRunEnd("unknown", "simulator_not_covered")
+    if logs is None or "log" in logs.captured.absent:
+        return LoggedRunEnd("unknown", "no_log")
+    if logs.pairing.status == "other_run":
+        return LoggedRunEnd("unknown", "log_of_another_run")
+    if logs.pairing.status == "not_checked":
+        return LoggedRunEnd("unknown", "log_not_paired")
+    section = logs.section("diagnostics")
+    if section["status"] != "parsed":
+        return LoggedRunEnd("unknown", "log_unread")
+    diagnostics = section["value"]
+    rules, coverage = rules_for(producer)
+    if coverage is None and (lines := analysis_end_lines(diagnostics["conditions"], rules)):
+        return LoggedRunEnd("stopped_on_failure", line=lines[0])
+    if diagnostics["run_end_line"]:
+        return LoggedRunEnd("ended")
+    if coverage is None:
+        return LoggedRunEnd("not_ended", "log_has_no_end")
+    return LoggedRunEnd("unknown", "build_unrecorded")

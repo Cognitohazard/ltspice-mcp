@@ -900,6 +900,33 @@ async def _follow_mark_on_operand(
     assert row["value"]["signal"] == "V(out)"
 
 
+async def _follow_job_case_status(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A results file read by its path is a case's whose run did not produce
+    it: the status call its observation writes reads that case's failure."""
+    from tests.test_run_end import _files_of, _stopped_job
+
+    job = _stopped_job(state.working_dir, "exp_case_by_path", "LTspice", ["running"])
+    raw, _ = _files_of(
+        job,
+        job.cases[0],
+        rec.recorded("ltspice26", "raw/tran_killed.raw"),
+        rec.recorded("ltspice26", "raw/tran_killed.log"),
+    )
+    experiment_store.save_job(job)
+    found = await dispatched(
+        state, "inspect", queries=[{"kind": "results", "view": "signals", "path": str(raw)}]
+    )
+    (entry,) = found["results"]
+    (said,) = [item for item in entry["data"]["observations"] if item["code"] == "run_not_ended"]
+    (call,) = calls_named(said["detail"])
+    tool, _, arguments = call.partition("(")
+    status = await dispatched(state, tool, **_arguments(arguments[:-1]).arguments)
+    (failure,) = status["failures"]
+    assert (failure["case_id"], failure["code"]) == ("case_0", said["evidence"]["reason"])
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -918,6 +945,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "chart_form_in_ltspice": _follow_chart_form_in_ltspice,
     "chart_singular_ratio": _follow_chart_singular_ratio,
     "mark_on_operand": _follow_mark_on_operand,
+    "job_case_status": _follow_job_case_status,
 }
 
 

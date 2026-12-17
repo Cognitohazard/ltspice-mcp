@@ -58,7 +58,11 @@ from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, i
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
-from ltspice_mcp.lib.log_parser import diagnostic_collapse_key, printed_once_refusal
+from ltspice_mcp.lib.log_parser import (
+    diagnostic_collapse_key,
+    printed_once_refusal,
+    repeated_line,
+)
 from ltspice_mcp.lib.log_types import (
     NO_NUMBER_REASONS,
     given_no_value,
@@ -1318,8 +1322,105 @@ def _measurements_failed_everywhere(
     return observations
 
 
+async def _run_end_observations(
+    runs: list[_ResolvedRun],
+    captured_logs: Mapping[str, DecodedLog],
+    captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> tuple[list[Observation], dict[str, str]]:
+    """Whether the run that wrote each run's results ended
+    (``services.result_run_end``), one observation for the runs of which it
+    says the same, with those runs; and, by
+    manifest, the log line each run's stop quotes, which
+    :func:`_relay_solve_failures` does not relay again.
+
+    A run whose answer is not that it ended has its raw read, for what it
+    holds, and for who wrote it where its answer was not known without it; a raw
+    that does not read leaves an ngspice run's answer unsaid, as the read of
+    its results says why, and any other statement without what the raw
+    holds. A case's own observation (``partial_raw``) is said as its job
+    says it."""
+    grouped: dict[tuple[Any, ...], list[tuple[services.RunEndRead, str, dict[str, Any] | None]]] = {}
+    quoted: dict[str, str] = {}
+    observations: list[Observation] = []
+    for run in runs:
+        logs = captured_logs.get(run.manifest_id)
+        if logs is None:
+            continue
+        read = await services.result_run_end(run.source, logs, state)
+        held = None
+        if run.source.raw is not None and read.status != "ended":
+            try:
+                source = await _captured_source(run.source, state, captures, require_raw=True)
+                assert source.captured is not None
+                raw = services.select_raw(source.captured, source.plot_index)
+            except ResultError:
+                if read.reason == "raw_not_read":
+                    continue
+            else:
+                if read.status == "unknown":
+                    read = await services.result_run_end(run.source, logs, state, raw=raw)
+                held = await asyncio.to_thread(services.results_held, run.source, raw)
+        if read.said is not None:
+            said = Observation.of(read.said)
+            if said not in observations:
+                observations.append(said)
+            continue
+        if read.status == "ended":
+            continue
+        if read.line is not None:
+            quoted[run.manifest_id] = read.line
+        key = (
+            read.status,
+            read.reason,
+            read.job_id,
+            read.case_id,
+            diagnostic_collapse_key(read.line or ""),
+        )
+        grouped.setdefault(key, []).append((read, run.label, held))
+    for members in grouped.values():
+        observations.append(Observation.of(_run_end_group(members)))
+    return observations, quoted
+
+
+def _run_end_group(
+    members: list[tuple[services.RunEndRead, str, dict[str, Any] | None]],
+) -> dict[str, Any]:
+    """One run-end observation for runs of which it says the same, as the
+    solve_failure relay groups a sweep's runs: the first run's line,
+    the runs (a sample, ``run_count`` the total), and what each run's file
+    holds. One run's file and log are named in the detail; several runs'
+    differ, so each run's log and what its file holds, where it was read,
+    are in ``held`` (a sample of the same runs)."""
+    read, _, held = members[0]
+    labels = [label for _, label, _ in members]
+    if len(members) > 1:
+        read = replace(read, log=None)
+    found = read.observation(held if len(members) == 1 else None)
+    assert found is not None
+    evidence = {
+        **(found.get("evidence") or {}),
+        "runs": labels[:_SOLVE_FAILURE_RUN_CAP],
+        "run_count": len(labels),
+    }
+    if len(members) > 1:
+        each = [
+            {
+                "run": label,
+                **({"log": member.log} if member.log else {}),
+                **{k: v for k, v in (item or {}).items() if v is not None},
+            }
+            for member, label, item in members[:_SOLVE_FAILURE_RUN_CAP]
+        ]
+        if each:
+            evidence["held"] = each
+    return {**found, "evidence": evidence}
+
+
 def _relay_solve_failures(
-    runs: list[_ResolvedRun], captured_logs: Mapping[str, DecodedLog]
+    runs: list[_ResolvedRun],
+    captured_logs: Mapping[str, DecodedLog],
+    quoted: Mapping[str, str] | None = None,
 ) -> list[Observation]:
     """Relay solve failures from the capture that established each manifest.
 
@@ -1337,6 +1438,8 @@ def _relay_solve_failures(
     of a sweep abort at the same instant; the relayed line is the first run's,
     verbatim. Log facts the contained parser could not read are reported as
     such — an unread log is a gap in coverage, not an absence of failures.
+    A line a run's ``run_stopped_on_failure`` quotes (``quoted``, by
+    manifest) is said there and not relayed again; every other line is.
     """
     grouped: dict[str, tuple[str, list[str]]] = {}
     unread: list[str] = []
@@ -1352,7 +1455,10 @@ def _relay_solve_failures(
         except ResultError:
             unread.append(run.label)
             continue
+        stop = (quoted or {}).get(run.manifest_id)
         for line in lines:
+            if stop is not None and repeated_line(line).strip() == stop.strip():
+                continue
             grouped.setdefault(diagnostic_collapse_key(line), (line, []))[1].append(run.label)
 
     relayed: list[Observation] = [
@@ -1554,7 +1660,9 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                     "digest_error": str(exc),
                 }
             )
-    observations.extend(_relay_solve_failures(runs, captured_logs))
+    run_ends, quoted = await _run_end_observations(runs, captured_logs, captures, state)
+    observations.extend(run_ends)
+    observations.extend(_relay_solve_failures(runs, captured_logs, quoted))
     observations.extend(
         await asyncio.to_thread(_measurements_failed_everywhere, runs, captured_logs)
     )

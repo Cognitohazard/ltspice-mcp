@@ -24,6 +24,7 @@ import numpy as np
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
     JobNotFoundError,
+    LTSpiceMCPError,
     OtherRawNotWritten,
     ResultError,
     RunNotFinishedError,
@@ -38,6 +39,9 @@ from ltspice_mcp.lib.decoded_raw import (
     steps_held,
 )
 from ltspice_mcp.lib.decoded_raw import steps_unvalued as _steps_unvalued
+from ltspice_mcp.lib.experiment_store import (
+    case_at_path,  # noqa: TID251 - result_run_end is its one caller
+)
 from ltspice_mcp.lib.experiment_types import (
     TERMINAL_CASE_STATUSES,
     CaseSteps,
@@ -77,17 +81,24 @@ from ltspice_mcp.lib.result_observations import (
     deck_tran_max_step,
     eight_bit_names_observation,
     log_pairing_observation,
+    run_end_observation,
+)
+from ltspice_mcp.lib.run_end import (
+    LoggedRunEnd,
+    logged_run_end,  # noqa: TID251 - result_run_end is its one caller
 )
 from ltspice_mcp.lib.simulator import dialect_for_simulator_name
 from ltspice_mcp.lib.simulator_build import (
     Producer,
     SimulatorExecutable,
+    command_build,
     executable_identity,
     log_head_build,  # noqa: TID251 - read through source_reported_build
     reported_build,  # noqa: TID251 - read through source_reported_build
     same_executable,
     which_ltspice,
 )
+from ltspice_mcp.lib.store import validate_job_id
 from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
@@ -382,17 +393,41 @@ def read_measurements(source: AnalysisSource, logs: DecodedLog) -> MeasurementsO
 
 
 def source_reported_build(
-    source: AnalysisSource, logs: DecodedLog | None, *, banner_only: bool = False
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    *,
+    banner_only: bool = False,
+    decoded: bool = False,
+    raw: DecodedRaw | None = None,
 ) -> str | None:
     """The build ``source``'s files name (``simulator_build.reported_build``),
     or with ``banner_only`` the build its log's first line names
     (``simulator_build.log_head_build``), leaving out a log that is another
     run's (``DecodedLog.pairing``): such a log names another run's build. The
     one way the server asks a read's files for their build. Blocking: it
-    reads the files' first bytes."""
-    log = None if logs is not None and logs.pairing.status == "other_run" else source.log
+    reads the files' first bytes.
+
+    ``decoded``: the build as the parser worker read the files, opening no
+    log in this process: the log's first line as its decoder found it
+    (``LogDiagnostics.printed_by``), else the ``Command:`` of ``raw``, the
+    decoded raw, or of the raw's header where none was decoded. A reader of
+    a log alone asks this, as it opens no log itself; it leaves out the Xyce
+    and ngspice banners ``reported_build`` reads in a log's head and console,
+    which name no LTspice build."""
+    other_run = logs is not None and logs.pairing.status == "other_run"
+    log = None if other_run else source.log
     if banner_only:
         return log_head_build(log) if log is not None else None
+    if decoded:
+        if logs is not None and not other_run:
+            section = logs.section("diagnostics")
+            value = section["value"] if section["status"] == "parsed" else None
+            if value is not None and "printed_by" in value:
+                return value["printed_by"]
+        if raw is not None:
+            fields = {key.casefold(): value for key, value in raw.header.fields}
+            return command_build(fields.get("command", ""))
+        return reported_build(None, source.raw)
     return reported_build(log, source.raw)
 
 
@@ -585,8 +620,188 @@ def pairing_observations(
     return [] if found is None else [dict(found)]
 
 
-def read_observations(
-    source: AnalysisSource, raw: DecodedRaw, *, reads_log: bool = False
+@dataclass(frozen=True)
+class RunEndRead:
+    """Whether the run that wrote a read's results ended (:func:`result_run_end`).
+
+    ``status`` is ``ended``, ``not_ended``, ``stopped_on_failure`` or
+    ``unknown``, the last two with a ``reason``.
+    ``line`` is the log's line that ended an analysis. ``job_id``,
+    ``case_id`` and ``run_end`` name a job's case whose run did not produce
+    the file. ``said`` is the job's own observation of a file it says ended
+    early (a stopped case's ``partial_raw``)."""
+
+    status: Literal["ended", "not_ended", "stopped_on_failure", "unknown"]
+    reason: str | None = None
+    line: str | None = None
+    log: str | None = None
+    job_id: str | None = None
+    case_id: str | None = None
+    run_end: str | None = None
+    said: dict[str, Any] | None = None
+
+    def observation(self, held: Mapping[str, Any] | None) -> dict[str, Any] | None:
+        """What a read says of it, with ``held``, what the read's results file
+        holds (:func:`results_held`): the job's own observation, or
+        ``result_observations.run_end_observation``'s."""
+        if self.said is not None:
+            return dict(self.said)
+        found = run_end_observation(
+            self.status,
+            held=held,
+            reason=self.reason,
+            line=self.line,
+            log=self.log,
+            job_id=self.job_id,
+            case_id=self.case_id,
+            run_end=self.run_end,
+        )
+        return None if found is None else dict(found)
+
+
+def results_held(source: AnalysisSource, raw: DecodedRaw) -> dict[str, Any] | None:
+    """What the results file a read decoded holds, as a run-end observation
+    says it: its points, its axis and the last value of it, and for a stepped
+    plot its steps. None for a read of part of the axis (``window``), which
+    does not hold the file's last point."""
+    if source.window is not None:
+        return None
+    descriptor = raw.descriptor
+    axis = descriptor.axis.name if descriptor.axis is not None else None
+    held = raw_steps_held(raw)
+    steps = held.count if held.count != 1 or held.parameters or held.kind else None
+    last = None
+    if axis is not None and raw.header.point_count and held.count:
+        with contextlib.suppress(ResultError, IndexError, ValueError):
+            values = raw.get_axis(held.count - 1)
+            if len(values):
+                last = float(np.real(values[-1]))
+    return {
+        "points": raw.header.point_count,
+        "axis": axis,
+        "last_axis_value": last,
+        "steps": steps or None,
+    }
+
+
+async def result_run_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    *,
+    raw: DecodedRaw | None = None,
+) -> RunEndRead:
+    """Whether the run that wrote ``source``'s results ended, and whether the
+    simulator stopped it on a failure: the one answer for every read of a
+    results file, by job or by path, and of a log.
+
+    A job's file, read by its job or by its path
+    (``experiment_store.case_at_path``), takes its case's answer: a case its
+    job cannot read (``case_unreadable``) did not end, with the case's
+    failure; a stopped case with its raw kept ended where its ``partial_raw``
+    says, which a read by job already carries and a read by path is given.
+    Any other file takes what its simulator wrote (``run_end.logged_run_end``).
+    Either way a log that holds a line after which LTspice wrote no later
+    point of an analysis says the run was stopped on a failure. ``raw`` is
+    the results the read decoded, None for a read of the log alone."""
+    points = raw.header.point_count if raw is not None else None
+    log = source.log.name if source.log is not None else None
+    if (found := await _job_of_file(source.raw or source.log, state)) is not None:
+        job, case = found
+        unreadable = case_unreadable(job, case)
+        if unreadable is not None:
+            evidence = case.failure_evidence or {}
+            run_end = evidence.get("run_end")
+            return RunEndRead(
+                "not_ended",
+                reason=case.failure_code or unreadable.code,
+                job_id=job.job_id,
+                case_id=case.case_id,
+                run_end=run_end if isinstance(run_end, str) else None,
+            )
+        held = partial_raw(case)
+        if held is not None:
+            if source.trusted_job_artifact:
+                return RunEndRead("ended")
+            return RunEndRead("ended", said=partial_raw_observation(case, held))
+        producer = run_producer(job, case)
+        return _stopped_or_ended(logged_run_end(logs, producer, points=points), log)
+    if source.trusted_job_artifact:
+        if any(item.get("code") == "partial_raw" for item in source.observations):
+            return RunEndRead("ended")
+        producer = source_producer(source)
+        return _stopped_or_ended(logged_run_end(logs, producer, points=points), log)
+    producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
+    return _as_read(logged_run_end(logs, producer, points=points), log)
+
+
+def _as_read(read: LoggedRunEnd, log: str | None) -> RunEndRead:
+    """A file no job wrote: what its own files say."""
+    return RunEndRead(read.status, reason=read.reason, line=read.line, log=log)
+
+
+def _stopped_or_ended(read: LoggedRunEnd, log: str | None) -> RunEndRead:
+    """A job's run, which ended: stopped on a failure where its log says so."""
+    if read.status == "stopped_on_failure":
+        return RunEndRead("stopped_on_failure", line=read.line, log=log)
+    return RunEndRead("ended")
+
+
+def _bare_producer(
+    source: AnalysisSource, logs: DecodedLog | None, raw: DecodedRaw | None
+) -> Producer:
+    """Who wrote a file read by its path: the dialect its caller named or its
+    raw shows, and the build its decoded files name
+    (``source_reported_build(decoded=True)``). Blocking: it may read a raw's
+    header."""
+    read_dialect = raw.dialect if raw is not None and raw.descriptor.dialect_evidence else None
+    reported = source_reported_build(source, logs, decoded=True, raw=raw)
+    return source_producer(source, read_dialect=read_dialect, reported=reported)
+
+
+async def _job_of_file(
+    path: Path | None, state: SessionState
+) -> tuple[ExperimentJob, ExperimentCase] | None:
+    """The job and case whose run wrote the file at ``path``, read by its
+    path; None for a file no job of this store wrote. A job's files are in a
+    folder named for the job."""
+    if path is None:
+        return None
+    try:
+        job = await resolve_job_async(validate_job_id(path.parent.name), state)
+    except (ValueError, LTSpiceMCPError):
+        return None
+    case = await asyncio.to_thread(case_at_path, job, path)
+    return None if case is None else (job, case)
+
+
+async def run_end_observations(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    *,
+    raw: DecodedRaw | None = None,
+) -> list[dict[str, Any]]:
+    """What a read says of whether the run that wrote its results ended
+    (:func:`result_run_end`): nothing, or one observation."""
+    read = await result_run_end(source, logs, state, raw=raw)
+    held = await asyncio.to_thread(results_held, source, raw) if raw is not None else None
+    found = read.observation(held)
+    return [] if found is None else [found]
+
+
+async def read_observations(
+    source: AnalysisSource, raw: DecodedRaw, state: SessionState, *, reads_log: bool = False
+) -> tuple[dict[str, Any], ...]:
+    """:func:`_read_observations`, then whether the run that wrote ``raw``
+    ended (:func:`run_end_observations`)."""
+    observations = list(await asyncio.to_thread(_read_observations, source, raw, reads_log))
+    observations.extend(await run_end_observations(source, raw.logs, state, raw=raw))
+    return tuple(observations)
+
+
+def _read_observations(
+    source: AnalysisSource, raw: DecodedRaw, reads_log: bool
 ) -> tuple[dict[str, Any], ...]:
     """What a read of ``raw`` from ``source`` says of the results it read: the
     source's own (a stopped case's ``partial_raw``), whether the log beside

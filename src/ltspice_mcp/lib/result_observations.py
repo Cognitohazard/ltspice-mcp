@@ -1452,3 +1452,115 @@ def log_pairing_observation(
         ),
         "evidence": {"log": name, "reason": reason},
     }
+
+
+def _file_holds(held: Mapping[str, Any] | None) -> str:
+    """What a results file holds, as a sentence of a run-end observation:
+    its points and the last axis value, or for a stepped file its steps and
+    where the last one ends. Empty when the results were not read."""
+    # Imported here: the raw parser imports this module.
+    from ltspice_mcp.lib.raw_parser import points_reached
+
+    if not held:
+        return ""
+    axis, last = held.get("axis"), held.get("last_axis_value")
+    steps = held.get("steps")
+    if steps is not None:
+        ends = f"; the last ends at {axis} = {last:g}" if axis and last is not None else ""
+        return f" The results file holds {steps} step{'' if steps == 1 else 's'}{ends}."
+    reached = points_reached(held.get("points"), axis, last)
+    return f" The results file holds {reached}."
+
+
+def _the_log(log: str | None, runs: str) -> str:
+    """The log a run-end observation names: ``log``, or, where one
+    observation stands for several runs, which name theirs, the log of
+    ``runs`` ("each run" where every log says it, "the first run" where the
+    others say it with numbers of their own)."""
+    return f"the log {log}" if log else f"{runs}'s log"
+
+
+def run_end_observation(
+    status: str,
+    *,
+    held: Mapping[str, Any] | None = None,
+    reason: str | None = None,
+    line: str | None = None,
+    log: str | None = None,
+    job_id: str | None = None,
+    case_id: str | None = None,
+    run_end: str | None = None,
+) -> Observation | None:
+    """What a read of a results file says of whether the run that wrote it
+    ended (``services.result_run_end``): nothing for a run that ended, else
+    one observation. ``held`` is what the file holds (``points``, ``axis``,
+    ``last_axis_value``, and ``steps`` for a stepped file), None when the read
+    did not read the results. ``log`` is None for an observation of several
+    runs, each of which names its log beside what its file holds. The one
+    wording of every route."""
+    # Imported here: run_end imports the raw parser, which imports this module.
+    from ltspice_mcp.lib.run_end import RUN_END_UNKNOWN
+
+    facts = {key: value for key, value in (held or {}).items() if value is not None}
+    holds = _file_holds(held)
+    if status == "not_ended" and job_id is not None:
+        why = reason if run_end is None else f"{reason}, run_end {run_end}"
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"These results are case {case_id} of job {job_id}, whose run did not "
+                f"produce them ({why}): it stopped, failed or is still running.{holds} "
+                + say("job_case_status", job_id=job_id)
+            ),
+            "evidence": {
+                "job_id": job_id,
+                "case_id": case_id,
+                "reason": reason,
+                **({"run_end": run_end} if run_end is not None else {}),
+            },
+        }
+    if status == "not_ended" and reason == "raw_declares_no_point":
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                "The results plot declares no point, a count ngspice writes once a "
+                "plot is over: the run that wrote it stopped, failed or is still "
+                f"running.{holds}"
+            ),
+            "evidence": {"reason": reason, **facts},
+        }
+    if status == "not_ended":
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{_the_log(log, 'each run').capitalize()} has no line 'Total elapsed time', which "
+                "LTspice writes "
+                "once a run is over: the run that wrote these results stopped, failed "
+                f"or is still running.{holds}"
+            ),
+            "evidence": {**({"log": log} if log else {}), "reason": reason, **facts},
+        }
+    if status == "stopped_on_failure":
+        return {
+            "code": "run_stopped_on_failure",
+            "kind": "relay",
+            "detail": (
+                f"LTspice ended an analysis of this run on a failure, and wrote no later "
+                f"point of that analysis; {_the_log(log, 'the first run')} says: "
+                f"'{line}'.{holds}"
+            ),
+            "evidence": {"log": line, **facts},
+        }
+    if status == "unknown":
+        assert reason is not None
+        return {
+            "code": "run_end_unknown",
+            "kind": "coverage",
+            "detail": f"Whether the run that wrote these results ended is not known: "
+            f"{RUN_END_UNKNOWN[reason]}.",
+            "evidence": {"reason": reason},
+        }
+    return None

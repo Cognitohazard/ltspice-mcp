@@ -514,6 +514,23 @@ def case_raw_path(job: ExperimentJob, case: ExperimentCase) -> Path | None:
     return case.raw_file or job.output_folder / f"{case.run_token}{extension}"
 
 
+def case_at_path(job: ExperimentJob, path: Path) -> ExperimentCase | None:
+    """The case of ``job`` whose run wrote the file at ``path``, or None.
+
+    A file is a case's only where the runner put it: in the job's output
+    folder (the same place, however each is spelled), named for the case's
+    run token (``{run_token}.raw``, ``{run_token}.log``,
+    ``{run_token}.op.raw``). The same name in any other folder is not the
+    job's. Only ``services.result_run_end`` asks this, which answers a read
+    of a job's file by its path with the job's own answer. Blocking: it
+    compares folders on disk."""
+    folder = job.output_folder
+    if folder is None or not same_location(folder, path.parent):
+        return None
+    token = path.name.partition(".")[0]
+    return next((case for case in job.cases if case.run_token == token), None)
+
+
 #: The observation a job records when it withdraws the produced cases an
 #: earlier release counted from their files alone (``_withdraw_unproven_runs``).
 RUNS_WITHDRAWN = "recovered_runs_withdrawn"
