@@ -1,0 +1,17 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\beside_cmp.cir
+Start Time: Thu Jan 15 00:00:00 2026
+solver = Normal
+Maximum thread count: 1
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.000 seconds.
+Total iterations: 9
+
+Files loaded:
+C:\recording\beside_cmp.cir
+C:\recording\standard.bjt
+
+ic: Ic(Q1)=0.000493492698297 at 0.755964263142

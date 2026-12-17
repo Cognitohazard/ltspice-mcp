@@ -1,0 +1,1 @@
+The suite now holds recordings from LTspice 26 and LTspice XVII of which file each build reads for a name on a `.lib` or `.include` card: beside the card's file, beside the deck, in its own library's `lib/sub` and `lib/cmp`, in its Library Search Path setting, and in other letter cases.

@@ -726,7 +726,9 @@ async def test_cases_one_job_did_not_count_as_produced_share_an_entry_naming_eac
     case in ``held``; a case of another job has its own entry."""
     from tests.test_result_run_end_jobs import _owner_died
 
-    job = _stopped_job(state_no_sim.working_dir, "exp_two_cases", "LTspice", ["running", "running"])
+    job = _stopped_job(
+        state_no_sim.working_dir, "exp_two_cases", "LTspice", ["running", "running"]
+    )
     raws = {}
     for case in job.cases:
         raw, _ = _files_of(job, case, rec.recorded("ltspice26", "raw/tran.raw"),
@@ -863,7 +865,7 @@ async def test_an_ngspice_run_that_finished_keeps_its_solve_failure(
 #: ``refused``, and the names of the rest.
 _EVERY_LOG: dict[str, dict[str, Any]] = {
     "ltspice26": {
-        "ended": 494,
+        "ended": 519,
         "refused": 38,
         "killed": {"raw/tran_killed"},
         "stopped": {
@@ -873,10 +875,10 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         },
         # A refused deck whose log LTspice 26 began with no banner, and which
         # left no raw, names no build.
-        "not known": 55,
+        "not known": 64,
     },
     "ltspice17": {
-        "ended": 508,
+        "ended": 531,
         "refused": 0,
         "killed": {"raw/tran_killed"},
         "stopped": {
@@ -888,7 +890,7 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         # build, nor do the four grid cells it refused (``refused_raws``),
         # whose raw header names none; a run without the end line of a build
         # not named is not said to have not ended.
-        "not known": 76,
+        "not known": 87,
     },
 }
 
@@ -909,7 +911,11 @@ def test_every_recorded_log_says_whether_its_run_ended_by_kind(build: str, work_
         name = log.relative_to(root).with_suffix("").as_posix()
         logs = rec.decode_log(build, name, work_dir)
         source = AnalysisSource(
-            raw=None, log=log, netlist=None, dialect=None, identity=None,
+            raw=None,
+            log=log,
+            netlist=None,
+            dialect=None,
+            identity=None,
             trusted_job_artifact=False,
         )
         reported = source_reported_build(source, logs, decoded=True)

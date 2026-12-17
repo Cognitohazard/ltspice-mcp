@@ -1,0 +1,3 @@
+C:\recording\nowhere_include.cir(2): File not found.
+.include ltmcp_absent.inc
+         ^^^^^^^^^^^^^^^^
