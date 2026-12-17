@@ -335,17 +335,17 @@ _F = np.logspace(1, 5, 41)
 _H = 1 / (1 + 1j * _F / 1e3)
 
 
+@pytest.mark.parametrize("build", ["ltspice26", "ltspice17"])
 async def test_a_source_that_lacks_an_operand_is_named_as_it_is_for_a_stored_trace(
-    state_no_sim: SessionState, work_dir: Path
+    build: str, state_no_sim: SessionState, work_dir: Path
 ):
-    """Two AC results as sources, the second without ``V(in)``: the ratio is
-    drawn from the first, and the second is named as one that lacks it, as
-    it is named for ``V(in)`` itself."""
-    _write_ac(work_dir / "both.raw", {"V(in)": np.ones_like(_H), "V(out)": _H}, _F)
-    _write_ac(work_dir / "out.raw", {"V(out)": _H}, _F)
+    """Two AC results each build wrote as sources: ``raw/step_ac`` holds
+    ``V(in)`` and ``V(out)``, ``bench/servo_ac`` ``V(out)`` and no ``V(in)``.
+    The ratio is drawn from the first, and the second is named as one that
+    lacks it, as it is named for ``V(in)`` itself."""
     sources = [
-        {"path": str(work_dir / "both.raw"), "label": "both"},
-        {"path": str(work_dir / "out.raw"), "label": "out"},
+        {"path": str(_stage(work_dir, build, "raw/step_ac")), "label": "both"},
+        {"path": str(_stage(work_dir, build, "bench/servo_ac")), "label": "out"},
     ]
     ratio = await _plot(state_no_sim, sources=sources, signals=["V(out)/V(in)"])
     stored = await _plot(state_no_sim, sources=sources, signals=["V(in)"])
@@ -359,26 +359,20 @@ async def test_a_source_that_lacks_an_operand_is_named_as_it_is_for_a_stored_tra
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("stored", "signal"),
-    [
-        # ngspice writes v(a/b) for node a/b: the slash is inside the
-        # parentheses.
-        ("v(a/b)", "V(a/b)"),
-        # A bare stored name that parses as a form reads the stored trace,
-        # as a literal V(a,b) trace wins over the pair.
-        ("a/b", "a/b"),
-        ("-x", "-x"),
-    ],
-)
-async def test_a_stored_name_with_a_slash_or_a_sign_reads_its_trace(
-    stored: str, signal: str, state_no_sim: SessionState, work_dir: Path
+@pytest.mark.parametrize("stored", ["a/b", "-x"])
+async def test_the_rule_that_a_stored_name_is_read_before_a_form(
+    stored: str, state_no_sim: SessionState, work_dir: Path
 ):
-    """Each route reads the stored trace, not a ratio or a negation of others:
-    ``tone`` on a transient result, ``bode_point`` on an AC result,
-    plot_waveform and the plot recipe. The traces beside it (``a``,
-    ``b``, ``x``, ``V(a)``) would give other values if they were read. The
-    recipes fail on master, which read a form before the stored name."""
+    """The rule, stated on written files: a whole stored name is read before
+    a form, as a literal ``V(a,b)`` trace is read before the pair. No
+    simulator recorded here writes a bare stored name with a ``/`` or a
+    leading ``-`` (ngspice writes ``v(a/b)`` and ``v(-x)``, read live
+    below); the rule is what a reader of such a name gets. Each route reads
+    the stored trace, not a ratio or a negation of the traces beside it
+    (``a``, ``b``, ``x``), which give other values: ``tone`` on a transient
+    result, ``bode_point`` on an AC result, plot_waveform and the plot
+    recipe."""
+    signal = stored
     t = np.linspace(0.0, 4e-3, 4001)
     tone = 0.5 * np.sin(2 * np.pi * 1e3 * t)
     others = {"a": 3 * tone, "b": tone, "x": 2 * tone, "V(a)": 4 * tone, "V(b)": tone}
@@ -410,6 +404,69 @@ async def test_a_stored_name_with_a_slash_or_a_sign_reads_its_trace(
         {"key": "p", "metric": "plot", "signals": [signal]},
     )
     assert "failures" not in recipe
+
+
+_NGSPICE_NAMES_AC = """* stored names that hold a slash and a sign
+V1 a/b 0 AC 1
+R1 a/b -x 1k
+C1 -x 0 159n
+V2 a 0 AC 3
+V3 b 0 AC 1
+V4 x 0 AC 2
+.ac dec 10 10 100k
+.end
+"""
+
+_NGSPICE_NAMES_TRAN = """* stored names that hold a slash and a sign
+V1 a/b 0 SIN(0 0.5 1k)
+R1 a/b -x 1k
+R2 -x 0 1k
+V2 a 0 SIN(0 1.5 1k)
+V3 b 0 SIN(0 0.5 1k)
+V4 x 0 SIN(0 1 1k)
+.tran 1u 4m
+.end
+"""
+
+
+async def test_the_names_ngspice_writes_for_nodes_with_a_slash_and_a_sign_read_their_traces(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """ngspice run on decks with nodes ``a/b`` and ``-x`` writes ``v(a/b)``
+    and ``v(-x)``, each sign or slash inside the parentheses. ``tone``, the
+    ``bode_point`` recipe and the chart each read those traces, not a form of
+    the nodes ``a``, ``b`` and ``x`` beside them (``v(a)/v(b)`` is 3,
+    ``-v(x)`` has amplitude 1 in the transient run and 2 in the AC run)."""
+    from tests._ngspice_decks import run_ngspice
+
+    decks = work_dir / "decks"
+    decks.mkdir()
+    (decks / "names_tran.cir").write_text(_NGSPICE_NAMES_TRAN, encoding="utf-8")
+    (decks / "names_ac.cir").write_text(_NGSPICE_NAMES_AC, encoding="utf-8")
+    tran = run_ngspice(decks / "names_tran.cir", work_dir / "ran", text=False)
+    ac = run_ngspice(decks / "names_ac.cir", work_dir / "ran", text=False)
+    for signal, amplitude in (("v(a/b)", 0.5), ("v(-x)", 0.25)):
+        found = await _analyze(
+            state_no_sim,
+            {"path": str(tran), "dialect": "ngspice"},
+            {"key": "k", "metric": "tone", "signal": signal, "frequency_hz": "1k"},
+        )
+        (row,) = _rows(found, "k")
+        # ngspice samples the run at a hundredth of its stop time (ngspice_copy).
+        assert row["value"]["amplitude"] == pytest.approx(amplitude, rel=2e-2), signal
+    rc = 1e3 * 159e-9
+    for signal, magnitude in (("v(a/b)", 1.0), ("v(-x)", abs(1 / (1 + 2j * math.pi * 10 * rc)))):
+        point = await _analyze(
+            state_no_sim,
+            {"path": str(ac), "dialect": "ngspice"},
+            {"key": "k", "metric": "bode_point", "signal": signal, "at_hz": "10"},
+        )
+        (row,) = _rows(point, "k")
+        assert row["value"]["points"][0]["magnitude_db"] == pytest.approx(
+            20 * math.log10(magnitude), abs=1e-3
+        ), signal
+    chart = await _plot(state_no_sim, path=str(ac), dialect="ngspice", signals=["v(a/b)", "v(-x)"])
+    assert chart["signals"] == ["v(a/b)", "v(-x)"]
 
 
 # ---------------------------------------------------------------------------
