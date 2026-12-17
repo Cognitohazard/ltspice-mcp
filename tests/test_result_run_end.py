@@ -863,7 +863,7 @@ async def test_an_ngspice_run_that_finished_keeps_its_solve_failure(
 #: ``refused``, and the names of the rest.
 _EVERY_LOG: dict[str, dict[str, Any]] = {
     "ltspice26": {
-        "ended": 494,
+        "ended": 519,
         "refused": 38,
         "killed": {"raw/tran_killed"},
         "stopped": {
@@ -873,10 +873,10 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         },
         # A refused deck whose log LTspice 26 began with no banner, and which
         # left no raw, names no build.
-        "not known": 55,
+        "not known": 64,
     },
     "ltspice17": {
-        "ended": 508,
+        "ended": 531,
         "refused": 0,
         "killed": {"raw/tran_killed"},
         "stopped": {
@@ -888,7 +888,7 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         # build, nor do the four grid cells it refused (``refused_raws``),
         # whose raw header names none; a run without the end line of a build
         # not named is not said to have not ended.
-        "not known": 76,
+        "not known": 87,
     },
 }
 
