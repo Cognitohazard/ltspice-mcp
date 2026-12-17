@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -968,3 +969,61 @@ async def test_an_unrecorded_ltspice_build_without_the_end_line_says_its_end_is_
     ended = _rebannered(work_dir, "raw/tran", "LTspice 24.1.9 for Windows")
     loaded = await _api(state_no_sim, "load_raw", str(ended))
     assert not _run_end(loaded.observations)
+
+
+def _end_line_with_decimal_comma(work_dir: Path, build: str, case: str, name: str) -> Path:
+    """The recording ``case`` of ``build`` staged as :func:`_stage` does, its
+    log's end line with only the number's decimal point written as a comma."""
+    raw = _stage(work_dir, build, case, name=name)
+    log = raw.with_suffix(".log")
+    written, count = re.subn(
+        rb"^(Total elapsed time: \d+)\.(\d+ seconds\.)",
+        rb"\1,\2",
+        log.read_bytes(),
+        flags=re.MULTILINE,
+    )
+    assert count == 1, (build, case)
+    log.write_bytes(written)
+    return raw
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+async def test_an_unrecorded_decimal_comma_in_the_end_line_still_ends_the_run(
+    state_no_sim: SessionState, work_dir: Path, build: str
+):
+    """No recording shows the end line on a Windows whose regional format
+    writes a decimal comma (``Total elapsed time: 0,000 seconds.``). Pins that
+    the server says "has no line 'Total elapsed time'" only of a log that has
+    no such line: a log whose end line writes its number in another form is
+    read, on every route and by ``logged_run_end``, as the unchanged
+    recording is."""
+    from ltspice_mcp.lib.run_end import logged_run_end
+
+    (work_dir / "comma").mkdir()
+    (work_dir / "recorded").mkdir()
+    comma = _end_line_with_decimal_comma(work_dir / "comma", build, "raw/tran", "x")
+    recorded = _stage(work_dir / "recorded", build, "raw/tran", name="x")
+    assert b"Total elapsed time: 0,000 seconds." in comma.with_suffix(".log").read_bytes()
+
+    found = await _routes(state_no_sim, "V(out)", path=comma)
+    for route, observations in found.items():
+        assert isinstance(observations, list), (route, observations)
+        assert not _run_end(observations), (route, observations)
+    assert found == await _routes(state_no_sim, "V(out)", path=recorded)
+
+    for raw in (comma, recorded):
+        decoded = rec.decode_file(raw, raw.parent.parent, log=raw.with_suffix(".log"))
+        read = logged_run_end(decoded.logs, rec.producer(build), points=None)
+        assert (read.status, read.reason) == ("ended", None), (raw, read)
+
+
+def test_an_end_line_with_a_blank_in_its_number_does_not_end_the_run():
+    """Pins the half of the rule that the other tests leave open: the number
+    of the end line is one token. The killed run's log, with a line appended
+    that has a blank where the number is, still has no end line."""
+    from ltspice_mcp.lib.log_conditions import classify_channels
+    from ltspice_mcp.lib.log_parser import read_log_text
+
+    text = read_log_text(rec.recorded("ltspice26", "raw/tran_killed.log"))
+    appended = f"{text}\nTotal elapsed time: 0 000 seconds.\n"
+    assert classify_channels(appended, "")[1] is False

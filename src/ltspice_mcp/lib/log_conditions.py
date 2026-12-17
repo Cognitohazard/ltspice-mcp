@@ -527,7 +527,10 @@ _RULES: tuple[_Rule, ...] = (
     # Every recorded LTspice run, of both builds, that ran its analyses to
     # their end writes it, whether they succeeded or not; a run LTspice
     # refused, or that was killed (raw/tran_killed) or stopped, has none.
-    _Rule(None, _re(r"^Total elapsed time: [\d.]+ seconds\.$"), _BOTH_LT, ends_run=True),
+    # The line is known by its words: the form of its number is not part of
+    # the rule, since every recording was made with a decimal point and none
+    # shows what a regional format with a decimal comma writes there.
+    _Rule(None, _re(r"^Total elapsed time: \S+ seconds\.$"), _BOTH_LT, ends_run=True),
     _Rule(None, _re(r"^Total iterations: \d+$"), _ONLY_26),
     _Rule(
         None,
