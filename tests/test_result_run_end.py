@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -968,3 +969,64 @@ async def test_an_unrecorded_ltspice_build_without_the_end_line_says_its_end_is_
     ended = _rebannered(work_dir, "raw/tran", "LTspice 24.1.9 for Windows")
     loaded = await _api(state_no_sim, "load_raw", str(ended))
     assert not _run_end(loaded.observations)
+
+
+#: The 8-bit encoding each build writes a finished log in (``read_log_text``).
+_FINISHED_LOG_ENCODING = {"ltspice26": "utf-8", "ltspice17": "cp1252"}
+
+
+def _end_line_number_as(work_dir: Path, build: str, case: str, number: str) -> Path:
+    """The recording ``case`` of ``build`` staged as :func:`_stage` does, with
+    only the number of its log's end line written as ``number``, in the
+    encoding the build writes a finished log in."""
+    raw = _stage(work_dir, build, case)
+    log = raw.with_suffix(".log")
+    written, count = re.subn(
+        rb"^(Total elapsed time: )[\d.]+( seconds\.)",
+        lambda match: match[1] + number.encode(_FINISHED_LOG_ENCODING[build]) + match[2],
+        log.read_bytes(),
+        flags=re.MULTILINE,
+    )
+    assert count == 1, (build, case)
+    log.write_bytes(written)
+    return raw
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        pytest.param("0,000", id="decimal_comma"),
+        pytest.param("1 234,5", id="blank"),
+        pytest.param("1\u00a0234,5", id="no_break_space"),
+    ],
+)
+@pytest.mark.parametrize("build", rec.BUILDS)
+async def test_an_unrecorded_form_of_the_end_lines_number_still_ends_the_run(
+    state_no_sim: SessionState, work_dir: Path, build: str, number: str
+):
+    """No recording shows the end line on a Windows whose regional format
+    writes its number with a decimal comma, or groups its digits with a blank
+    or a no-break space. Pins that the server says "has no line 'Total elapsed
+    time'" only of a log that has no such line: a log whose end line writes
+    its number in such a form is read, on every route and by
+    ``logged_run_end``, as the unchanged recording is."""
+    from ltspice_mcp.lib.log_parser import read_log_text
+    from ltspice_mcp.lib.run_end import logged_run_end
+
+    (work_dir / "changed").mkdir()
+    (work_dir / "recorded").mkdir()
+    changed = _end_line_number_as(work_dir / "changed", build, "raw/tran", number)
+    recorded = _stage(work_dir / "recorded", build, "raw/tran")
+    end_line = f"Total elapsed time: {number} seconds."
+    assert end_line in read_log_text(changed.with_suffix(".log")).splitlines()
+
+    found = await _routes(state_no_sim, "V(out)", path=changed)
+    for route, observations in found.items():
+        assert isinstance(observations, list), (route, observations)
+        assert not _run_end(observations), (route, observations)
+    assert found == await _routes(state_no_sim, "V(out)", path=recorded)
+
+    for raw in (changed, recorded):
+        decoded = rec.decode_file(raw, raw.parent.parent, log=raw.with_suffix(".log"))
+        read = logged_run_end(decoded.logs, rec.producer(build), points=None)
+        assert (read.status, read.reason) == ("ended", None), (raw, read)

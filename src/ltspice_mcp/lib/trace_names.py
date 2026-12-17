@@ -657,7 +657,7 @@ def why_not(
         # Where an instance's X relates the name to traces, the naming rules
         # answer (``_respelled``), and decline a guess between two.
         note = did_you_mean(
-            signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS
+            signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS, data=True
         )
     return f"Signal '{signal}' not found.{note}{listed}"
 

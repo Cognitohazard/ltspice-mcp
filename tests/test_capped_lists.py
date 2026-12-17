@@ -91,9 +91,9 @@ _ALLOWED: dict[str, str] = {
     "errors.py:compact_validation_error": (
         "a refusal's sample of validation errors, ending in 'and N more'"
     ),
-    "lib/closest_name.py:did_you_mean": (
-        "offers the likeliest names, each with what it means; it is offered only where "
-        "names have meanings, and there the same refusal lists every name the place takes"
+    "lib/closest_name.py:reading": (
+        "offers the likeliest names a refusal could have taken, never a list of the place's "
+        "names; a refusal that lists them lists every one"
     ),
     "lib/log_pairing.py:shown_name": (
         "cuts one run name, a string and not a list, and its mark says the name's full length"

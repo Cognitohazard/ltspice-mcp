@@ -277,10 +277,15 @@ action, an `edit_schematic` op) that does not take it with that branch's
 fields; a missing field that chooses a branch with the values it takes,
 beside the item's fields that no branch takes; and a branch name no branch
 has (a `jobs` action, an op, a query kind, a mark's or a recipe's metric) with
-the values it takes and, where one is close, "Did you mean '<name>'?".
-`tests/test_refusals_name_the_fix.py` holds every tool to this. Every refusal
-of a name that names nothing asks one function which known name is closest
-(`closest_name`), and offers none where none is close: an unknown signal is
+the values it takes and, where one is close, "Did you mean '<name>'?". A value
+of a fixed list (`lint`, `checks[]`, `rotation`, `dialect`) is refused with
+the values it takes and the close ones, and an unknown field inside a branch
+(a recipe, an `inspect` query, a `jobs` action, an op) with the close fields of
+that branch. `tests/test_refusals_name_the_fix.py` holds every tool to this.
+Every refusal of a name that names nothing asks one function which known names
+are closest (`closest_name.reading`), and offers none where none is close; where
+two known names are as close (`symbol` and `symbols` for `symbolz`), both are
+offered, the one a typo away first. An unknown signal is
 offered a trace the result holds, before the list of its traces, unless the
 result was read for chosen signals, and takes no hint of the result family,
 its own text being the way on. A
