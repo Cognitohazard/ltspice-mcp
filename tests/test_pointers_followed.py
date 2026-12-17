@@ -775,6 +775,37 @@ async def _follow_chart_noise_form(
     await charts.test_a_form_of_noise_densities_drawn_by_panels_names_the_panels_of_the_densities(
         state, _folder(work_dir, "panels")
     )
+    raw = str(charts._stage(_folder(work_dir, "drawn"), "ltspice26", "raw/noise"))
+    # The density is drawn already, spelled as the tool's examples write it
+    # (LTspice stores v(onoise)): the call names it once.
+    await _follow_panels_call(state, raw, [["V(onoise)"], ["-V(onoise)"]], [["V(onoise)"]])
+    # Every operand of the form drawn in another panel: the form's panel,
+    # left empty, is left out.
+    await _follow_panels_call(
+        state,
+        raw,
+        [["V(onoise)", "V(inoise)"], ["V(onoise)/V(inoise)"]],
+        [["V(onoise)", "V(inoise)"]],
+    )
+
+
+async def _follow_panels_call(
+    state: SessionState,
+    raw: str,
+    panels: list[list[str]],
+    named: list[list[str]],
+    marks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The refusal of a chart of ``raw`` by ``panels``: the call it names
+    draws ``named``, and sent as written with the request's other arguments
+    it draws them."""
+    asked: dict[str, Any] = {"path": raw, "panels": panels, "open": False}
+    if marks is not None:
+        asked["marks"] = marks
+    said = await charts._refused(state, **asked)
+    (call,) = calls_named(said)
+    assert f"panels={json.dumps(named)}" in call, call
+    return await charts._follow(state, call, asked)
 
 
 async def _follow_chart_singular_ratio(
@@ -807,6 +838,15 @@ async def _follow_mark_on_operand(
     await charts.test_a_transient_mark_on_a_negated_trace_drawn_by_panels_names_the_panels(
         state, _folder(work_dir, "panels")
     )
+    # V(out) drawn already, spelled v(out): the call marks it by that
+    # spelling and adds no panel entry.
+    raw = str(charts._stage(_folder(work_dir, "drawn"), "ltspice26", "raw/tran"))
+    mark = {"key": "tr", "metric": "transient_response", "signal": "-V(out)", "mode": "step"}
+    reply = await _follow_panels_call(
+        state, raw, [["v(out)"], ["-V(out)"]], [["v(out)"], ["-V(out)"]], [mark]
+    )
+    (row,) = reply["marks"]
+    assert row["value"]["signal"] == "v(out)"
 
 
 #: The follow case of each pointer that writes a call.

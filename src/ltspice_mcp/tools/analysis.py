@@ -2209,6 +2209,47 @@ def source_asked(
     return named
 
 
+def _name_read(raws: Sequence[DecodedRaw], entry: str, *, expressions: bool = False) -> str | None:
+    """The name ``entry`` reads in the first of ``raws`` that reads it, as
+    a chart resolves it (``services.resolve_signal``); None where none does.
+    A refusal's call compares what a request draws by these names, never by
+    their spelling (``V(onoise)`` reads ``v(onoise)``)."""
+    for raw in raws:
+        try:
+            return services.resolve_signal(raw, entry, expressions=expressions).name
+        except LTSpiceMCPError:
+            continue
+    return None
+
+
+def _densities_panels(
+    raw: DecodedRaw, panels: list[list[str]], text: str, operands: tuple[str, ...]
+) -> list[list[str]]:
+    """``panels`` with the form ``text`` replaced by its ``operands``, each
+    operand that another entry already reads left out, and a panel this
+    leaves empty dropped."""
+    drawn = {
+        name
+        for panel in panels
+        for asked in panel
+        if asked != text and (name := _name_read([raw], asked)) is not None
+    }
+    named: list[list[str]] = []
+    for panel in panels:
+        entries: list[str] = []
+        for asked in panel:
+            if asked != text:
+                entries.append(asked)
+                continue
+            for operand in operands:
+                if operand not in drawn:
+                    drawn.add(operand)
+                    entries.append(operand)
+        if entries:
+            named.append(entries)
+    return named
+
+
 def chart_signal(
     raw: DecodedRaw,
     text: str,
@@ -2245,12 +2286,7 @@ def chart_signal(
                 "chart_noise_form",
                 signal=sig.name,
                 operands=operands,
-                panels=None
-                if panels is None
-                else [
-                    [name for asked in panel for name in (operands if asked == text else (asked,))]
-                    for panel in panels
-                ],
+                panels=None if panels is None else _densities_panels(raw, panels, text, operands),
             ),
             show_hint=False,
         )
@@ -4086,23 +4122,36 @@ def _mark_on_operand(
     signals = [sig.name for sig in chart.plan.signals]
     if operand not in signals:
         signals.append(operand)
+    # Drawn by panels: the operand joins the panel of the form marked, unless
+    # an entry already reads it, whose spelling the mark then takes. Entries
+    # are compared by the names they read, not by their spelling.
+    raws = [raw for _, raw in chart.read]
+    panels = None if args.panels is None else [list(panel) for panel in args.panels]
+    spelled = operand
+    if panels is not None:
+        entries = [asked for panel in panels for asked in panel]
+        found = next((asked for asked in entries if _name_read(raws, asked) == operand), None)
+        spelled = found or operand
+        if found is None:
+            into = next(
+                (
+                    panel
+                    for panel in panels
+                    if any(
+                        _name_read(raws, asked, expressions=True) == drawn.name for asked in panel
+                    )
+                ),
+                panels[-1],
+            )
+            into.append(operand)
     marks = []
     metric = ""
-    marked = drawn.name
     for mark in args.marks or ():
         asked = mark.model_dump(mode="json", exclude_unset=True)
         if mark.key == key:
-            marked = mark.signal
-            asked["signal"] = operand
+            asked["signal"] = spelled
             metric = mark.metric
         marks.append(asked)
-    # Drawn by panels: the operand joins the panel of the form marked.
-    panels = None if args.panels is None else [list(panel) for panel in args.panels]
-    if panels is not None and not any(operand in panel for panel in panels):
-        into = next(
-            (panel for panel in panels if marked in panel or drawn.name in panel), panels[-1]
-        )
-        into.append(operand)
     return ResultError(
         pointers.say(
             "mark_on_operand",
