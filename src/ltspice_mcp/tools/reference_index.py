@@ -1153,7 +1153,7 @@ def validation_error_detail(
         renamed=RENAMED_ARGUMENTS.get(tool),
         removed=REMOVED_ARGUMENTS.get(tool),
         accepted=None if field_owners is None else _accepted_fields(tool),
-        branches=_branches(tool),
+        branches=branch_fields(tool),
     )
     if not isinstance(exc, ValidationError):
         return detail
@@ -1212,7 +1212,7 @@ def _accepted_fields(tool: str) -> dict[str, dict[str, str]]:
 
 
 @functools.cache
-def _branches(tool: str) -> dict[str, dict[str, tuple[str, ...]]]:
+def branch_fields(tool: str) -> dict[str, dict[str, tuple[str, ...]]]:
     """Each of ``tool``'s discriminated arguments, by the name of the field that
     chooses a branch (``action``, ``op``): each branch's own top-level fields."""
     fields = {

@@ -87,6 +87,8 @@ def compact_validation_error(
         ctx = error.get("ctx") or {}
         if error_type == "union_tag_invalid":
             loc, message = _tag_mismatch(loc, ctx, message)
+        elif error_type == "literal_error" and isinstance(error.get("input"), str):
+            message += _value_offer(str(error["input"]), ctx)
         elif error_type == "union_tag_not_found" and _discriminator(ctx):
             discriminator = _discriminator(ctx)
             fields = branches.get(discriminator, {})
@@ -121,7 +123,9 @@ def compact_validation_error(
         elif len(loc) == 1 and (field in nested or field in field_owners):
             sentence = referral(field)
         else:
-            sentence = _accepted_here(field, loc[:-1], accepted, taken_at.get(loc, ()))
+            sentence = _accepted_here(
+                field, loc[:-1], accepted, taken_at.get(loc) or _branch_fields(loc, branches)
+            )
         if sentence and sentence not in referrals:
             referrals.append(sentence)
 
@@ -174,6 +178,31 @@ def _accepted_here(
         return guess
     where = "This tool takes" if not place else f"{place} takes"
     return f"{guess} {where} {', '.join(names)}."
+
+
+def _branch_fields(
+    loc: Sequence[object], branches: Mapping[str, Mapping[str, Sequence[str]]]
+) -> tuple[str, ...]:
+    """The fields of the branch an unknown field at ``loc`` sits in: the
+    branch a union chose, which the location carries just before the field
+    (``("signal_stats", "sigal")``, ``("ops", 0, "move", "dxx")``); empty
+    where the field sits in no branch."""
+    if len(loc) < 2 or not isinstance(loc[-2], str):
+        return ()
+    if len(loc) > 2 and not isinstance(loc[-3], int):
+        return ()
+    return tuple(
+        dict.fromkeys(
+            name for chosen in branches.values() for name in chosen.get(str(loc[-2]), ())
+        )
+    )
+
+
+def _value_offer(given: str, ctx: Mapping[str, Any]) -> str:
+    """The values of a fixed list ``given`` is close to, after the refusal's
+    sentence that lists them all."""
+    guess = did_you_mean(given, _EXPECTED_TAG.findall(str(ctx.get("expected", ""))))
+    return f".{guess}" if guess else ""
 
 
 def _discriminator(ctx: Mapping[str, Any]) -> str:

@@ -313,6 +313,7 @@ from ltspice_mcp.tools._base import (
 )
 from ltspice_mcp.tools.reference_index import (
     REMOVED_ARGUMENTS,
+    branch_fields,
     search_branches,
     shared_view,
     table_of_contents,
@@ -1628,7 +1629,7 @@ def _did_you_mean(name: str, written: Iterable[str]) -> str:
     """The sentence offering the name of ``written`` (as the file spells it)
     closest to ``name``, which a net query names nothing with; empty when none
     is close."""
-    return did_you_mean(name, written, fold=fold_case)
+    return did_you_mean(name, written, fold=fold_case, data=True)
 
 
 def _readable_global_names(card: SpiceCard) -> tuple[str, ...]:
@@ -4153,15 +4154,11 @@ async def _fresh_answer(
 
 
 #: The arguments a query no longer takes, keyed by their place in a query
-#: (``REMOVED_ARGUMENTS`` keys them under ``queries[]``), and the kinds, which
-#: a validation error's place carries and a query's fields do not.
+#: (``REMOVED_ARGUMENTS`` keys them under ``queries[]``).
 _REMOVED_IN_A_QUERY: dict[str, str] = {
     place.removeprefix("queries[]."): why
     for place, why in REMOVED_ARGUMENTS["inspect"].items()
     if place.startswith("queries[].")
-}
-_KIND_BRANCHES: dict[str, dict[str, tuple[str, ...]]] = {
-    "kind": {kind: () for kind in SUPPORTED_KINDS}
 }
 
 
@@ -4174,8 +4171,11 @@ def _failure(index: int, raw: Any, exc: BaseException, state: SessionState) -> d
     elif isinstance(exc, ValidationError):
         error = {
             "code": "invalid_query",
+            # Each kind with its fields, which a validation error's place
+            # carries and a query's fields do not, and which the closest name
+            # of an unknown field is found among.
             "message": compact_validation_error(
-                exc, removed=_REMOVED_IN_A_QUERY, branches=_KIND_BRANCHES
+                exc, removed=_REMOVED_IN_A_QUERY, branches=branch_fields("inspect")
             ),
         }
     elif isinstance(exc, LTSpiceMCPError):
