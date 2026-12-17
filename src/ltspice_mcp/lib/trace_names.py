@@ -306,7 +306,11 @@ def parse_expression(signal: str) -> SignalExpression | None:
     each. A plain ``A`` writes no form (None). A ``/`` that does not give two
     operands, a second ``-``, a ``-`` on the denominator alone, a division by
     1 or nothing at all raises :class:`MalformedExpression`, whose message
-    names the form that reads. Only :func:`read_name` calls it.
+    names the form that reads. Two callers in this module read it, and the
+    ban in ``pyproject.toml`` keeps every other module out: :func:`read_name`,
+    after a stored name and a node pair, and :func:`form_operands`, which
+    names a form's operands for a reader that holds no result to read a
+    stored name against.
     """
     text = signal.strip()
     negated = text.startswith("-")

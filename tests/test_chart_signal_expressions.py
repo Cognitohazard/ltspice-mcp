@@ -37,7 +37,7 @@ from tests.call_check import (
     calls_named,
     calls_refused,
 )
-from tests.conftest import SyncApi, dispatched
+from tests.conftest import SyncApi, dispatched, make_experiment_job
 from tests.test_plot_look import _analyze, _blob, _blob_of, _plot, _rows, _write_tran
 
 #: What LTspice printed for analyzer @1 of raw/fra_step, step by step:
@@ -495,24 +495,73 @@ async def test_a_ratio_on_a_transient_result_names_the_tone_recipe_and_the_pytho
     raw = _stage(work_dir, "ltspice26", "raw/tran")
     said = await _refused(state_no_sim, path=str(raw), signals=["V(out)/V(in)"])
     assert "is a ratio, which a chart draws on an AC or FRA result" in said
+    await _follow_ratio_routes(state_no_sim, said)
+
+
+async def _follow_ratio_routes(state: SessionState, said: str) -> None:
+    """The tone call and the Python line a refusal of a ratio on a
+    transient result writes, each run as written (only the frequency is the
+    caller's): the tone recipe answers, and the line divides the samples."""
     (call,) = [c for c in calls_named(said) if c.startswith("analyze_results(")]
-    reply = await _follow(
-        state_no_sim,
-        call,
-        {},
-        {"the path charted": str(raw), "a frequency in Hz": "1k"},
-    )
+    reply = await _follow(state, call, {}, {"a frequency in Hz": "1k"})
     assert "failures" not in reply, reply.get("failures")
-    assert "r.trace('V(out)') / r.trace('V(in)')" in said
-    result = await asyncio.to_thread(SyncApi(state_no_sim).load_raw, str(raw))
+    (row,) = reply["results"]["ratio"]["values"]
+    assert row["value"]["amplitude"] > 0
+    loading, _, form = said.partition("In Python, divide the samples: ")[2].partition("; ")
+    assert loading.startswith("r = api.load_raw(") and "<" not in loading, loading
+    scope: dict[str, Any] = {"api": SyncApi(state)}
+    await asyncio.to_thread(exec, loading, scope)
+    assert form == "r.trace('V(out)') / r.trace('V(in)')"
+    result = scope["r"]
     out, inp = result.trace("V(out)"), result.trace("V(in)")
     with np.errstate(divide="ignore", invalid="ignore"):
-        ratio = out / inp
+        # The form as the refusal wrote it.
+        ratio = eval(form, scope)
     # The line divides sample by sample: where V(in) is not 0 each sample is
     # the quotient of the two stored samples.
     held = inp != 0
     assert held.any()
     assert np.allclose(ratio[held] * inp[held], out[held], rtol=1e-12)
+
+
+async def test_a_ratio_charted_by_job_names_the_job_s_case_in_its_calls(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A chart of a job's case names that case in the tone call and in the
+    Python line, not a path the caller never gave; both run as written."""
+    raw = _stage(work_dir, "ltspice26", "raw/tran")
+    job = make_experiment_job(state_no_sim, job_id="exp_tran", raw=raw)
+    case_id = job.cases[0].case_id
+    said = await _refused(state_no_sim, job_id=job.job_id, signals=["V(out)/V(in)"])
+    assert f"this is a transient result (case {case_id!r} of job 'exp_tran')." in said
+    assert f"api.load_raw(job_id='exp_tran', case_id={case_id!r})" in said
+    assert str(raw) not in said
+    await _follow_ratio_routes(state_no_sim, said)
+    # The plot recipe of the job names the case as the chart does.
+    recipe = await _analyze(
+        state_no_sim,
+        {"job_id": job.job_id},
+        {"key": "p", "metric": "plot", "signals": ["V(out)/V(in)"]},
+    )
+    (failure,) = recipe["failures"]
+    assert f"(case {case_id!r} of job 'exp_tran')" in failure["message"], failure
+    assert f"api.load_raw(job_id='exp_tran', case_id={case_id!r})" in failure["message"]
+
+
+async def test_of_two_sources_a_ratio_is_refused_naming_the_source_that_refused_it(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Two transient results: ``raw/fra`` holds neither operand of
+    ``V(out)/V(in)``, ``raw/tran`` holds both. The refusal is the ratio's,
+    naming ``raw/tran``, whose calls read it; the first source lacking the
+    traces is not the way on."""
+    fra = _stage(work_dir, "ltspice26", "raw/fra")
+    tran = _stage(work_dir, "ltspice26", "raw/tran")
+    sources = [{"path": str(fra), "label": "fra"}, {"path": str(tran), "label": "tran"}]
+    said = await _refused(state_no_sim, sources=sources, signals=["V(out)/V(in)"])
+    assert f"this is a transient result ({str(tran)!r})." in said, said
+    assert str(fra) not in said
+    await _follow_ratio_routes(state_no_sim, said)
 
 
 async def test_a_form_of_noise_densities_names_the_densities_drawn_as_they_are(
@@ -525,6 +574,20 @@ async def test_a_form_of_noise_densities_names_the_densities_drawn_as_they_are(
         (call,) = calls_named(said)
         reply = await _follow(state_no_sim, call, {"path": str(raw), "open": False})
         assert reply["signals"]
+
+
+async def test_a_form_of_noise_densities_drawn_by_panels_names_the_panels_of_the_densities(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Drawn by ``panels``, the call it names puts the densities in the
+    form's place, so sent with the call's other arguments it draws them."""
+    raw = str(_stage(work_dir, "ltspice26", "raw/noise"))
+    asked = {"path": raw, "panels": [["-V(onoise)"]], "open": False}
+    said = await _refused(state_no_sim, **asked)
+    (call,) = calls_named(said)
+    assert "signals" not in call, call
+    reply = await _follow(state_no_sim, call, asked)
+    assert reply["signals"] == ["v(onoise)"]
 
 
 async def test_a_difference_of_two_node_voltages_names_the_node_pair(
@@ -600,6 +663,24 @@ async def test_a_transient_mark_on_a_negated_trace_names_the_mark_on_its_trace(
     )
     (call,) = calls_named(said)
     reply = await _follow(state_no_sim, call, {"path": raw, "open": False})
+    assert reply["signals"] == ["-V(out)", "V(out)"]
+    (row,) = reply["marks"]
+    assert row["value"]["signal"] == "V(out)"
+
+
+async def test_a_transient_mark_on_a_negated_trace_drawn_by_panels_names_the_panels(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Drawn by ``panels``, the call it names adds ``V(out)`` to the panel of
+    ``-V(out)``, so sent with the call's other arguments it draws both and
+    marks ``V(out)``."""
+    raw = str(_stage(work_dir, "ltspice26", "raw/tran"))
+    mark = {"key": "tr", "metric": "transient_response", "signal": "-V(out)", "mode": "step"}
+    asked = {"path": raw, "panels": [["-V(out)"]], "marks": [mark], "open": False}
+    said = await _refused(state_no_sim, **asked)
+    (call,) = calls_named(said)
+    assert "signals" not in call, call
+    reply = await _follow(state_no_sim, call, asked)
     assert reply["signals"] == ["-V(out)", "V(out)"]
     (row,) = reply["marks"]
     assert row["value"]["signal"] == "V(out)"
@@ -689,6 +770,9 @@ async def test_a_ratio_on_a_dc_sweep_names_only_the_python_route(
     transient result), so the refusal writes no call, only the Python line."""
     raw = _stage(work_dir, "ltspice26", "raw/dc")
     said = await _refused(state_no_sim, path=str(raw), signals=["V(out)/V(in)"])
-    assert "is a ratio, which a chart draws on an AC or FRA result; this is a dc result." in said
+    assert (
+        "is a ratio, which a chart draws on an AC or FRA result; "
+        f"this is a dc result ({str(raw)!r})." in said
+    )
     assert calls_named(said) == []
     assert "r.trace('V(out)') / r.trace('V(in)')" in said

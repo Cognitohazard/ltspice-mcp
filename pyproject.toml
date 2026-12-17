@@ -179,7 +179,7 @@ known-first-party = ["ltspice_mcp"]
 "spicelib.simulators.ngspice_simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
 "spicelib.simulators.qspice_simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
 "spicelib.simulators.xyce_simulator.run_function".msg = "Start a simulator with simulator_env.run_simulator, which passes the environment simulator_env.simulator_environment decides."
-"ltspice_mcp.lib.trace_names.parse_expression".msg = "Read a signal string with services.resolve_signal (expressions=True where a form is accepted), or trace_names.read_name; they read a stored name and a node pair before a form."
+"ltspice_mcp.lib.trace_names.parse_expression".msg = "Read a signal string with services.resolve_signal (expressions=True where a form is accepted), or trace_names.read_name; they read a stored name and a node pair before a form. Its callers are read_name and form_operands (the operands of a form, for a reader with no result to read a stored name against), both in trace_names."
 "ltspice_mcp.lib.trace_names.looks_like_expression".msg = "Read a signal string with services.resolve_signal or trace_names.read_name; a refusal of kind 'expression' says the string reads as one."
 "ltspice_mcp.lib.trace_names.find_trace".msg = "Resolve a caller's signal with services.resolve_signal, or ask what it reads of a header with trace_names.read_in_plot; both also read a node pair."
 "ltspice_mcp.lib.format.parse_plain_value".msg = "Read a value a simulator runs with format.parse_spice_value; the plain reader only tells a number from a name."

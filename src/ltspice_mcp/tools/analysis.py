@@ -2181,14 +2181,51 @@ def _rest_of_summary(
     return " ".join(said)
 
 
-def chart_signal(raw: DecodedRaw, text: str) -> services.Signal:
+def source_asked(
+    *,
+    path: str | None = None,
+    job_id: str | None = None,
+    case_id: str | None = None,
+    run_index: int | None = None,
+    plot_index: int | None = None,
+    other_raw: str | None = None,
+    dialect: str | None = None,
+) -> dict[str, Any]:
+    """The results a chart read, as the request named them: a file by
+    ``path``, else a job's case by ``case_id`` or run by ``run_index``, with
+    the plot, other raw and dialect it chose. A refusal's calls name it."""
+    named: dict[str, Any] = {"path": path} if path is not None else {"job_id": job_id}
+    if path is None:
+        named |= {"case_id": case_id} if case_id is not None else {"run_index": run_index or 0}
+    named |= {
+        key: value
+        for key, value in (
+            ("plot_index", plot_index or None),
+            ("other_raw", other_raw),
+            ("dialect", dialect),
+        )
+        if value is not None
+    }
+    return named
+
+
+def chart_signal(
+    raw: DecodedRaw,
+    text: str,
+    *,
+    source: Mapping[str, Any] | None = None,
+    panels: list[list[str]] | None = None,
+) -> services.Signal:
     """``text`` as a chart draws it from ``raw``: the one route of every chart.
 
     It reads what ``services.resolve_signal`` reads with forms
     (``-A``, ``A/B``, ``1/A``), then refuses a form the chart does not draw:
     an operand that is the sweep axis; any form of a noise result, whose
     traces are spectral densities; and a ratio of a result that is not AC
-    or FRA, where a recipe or Python reads it (``pointers``)."""
+    or FRA, where a recipe or Python reads it (``pointers``). A refusal's
+    calls read the results the request named, ``source``
+    (:func:`source_asked`; None writes no call that needs it), and draw
+    them as it did, by its ``panels`` where it used them."""
     sig = services.resolve_signal(raw, text, expressions=True)
     if not sig.is_expression:
         return sig
@@ -2202,11 +2239,18 @@ def chart_signal(raw: DecodedRaw, text: str) -> services.Signal:
                 )
     analysis = raw.descriptor.analysis
     if analysis == "noise":
+        operands = tuple(operand.name for operand in sig.operands)
         raise ResultError(
             pointers.say(
                 "chart_noise_form",
                 signal=sig.name,
-                operands=tuple(operand.name for operand in sig.operands),
+                operands=operands,
+                panels=None
+                if panels is None
+                else [
+                    [name for asked in panel for name in (operands if asked == text else (asked,))]
+                    for panel in panels
+                ],
             ),
             show_hint=False,
         )
@@ -2220,6 +2264,7 @@ def chart_signal(raw: DecodedRaw, text: str) -> services.Signal:
                 denominator=form.denominator,
                 negated=form.negated,
                 analysis=analysis,
+                source=source,
             ),
             show_hint=False,
             python_route=True,
@@ -2793,9 +2838,18 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
 
     trace_names = raw.get_trace_names()
     axis_name = sampled.name
+    asked = source_asked(
+        path=args.path,
+        job_id=args.job_id,
+        case_id=None if case is None else case.identity.get("case_id"),
+        run_index=args.run_index if case is None else case.identity.get("run_index"),
+        plot_index=args.plot_index,
+        other_raw=args.other_raw,
+        dialect=args.dialect,
+    )
     groups = _signal_groups(
         args,
-        functools.partial(chart_signal, raw),
+        functools.partial(chart_signal, raw, source=asked, panels=args.panels),
         lambda name: name == axis_name,
         lambda: [name for name in trace_names if name != axis_name],
     )
@@ -2851,6 +2905,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
                 raw_path, analysis_type, args.job_id, run_index, plot_index=raw.plot_index
             ),
             read=[(source, raw)],
+            asked=[asked],
             head={
                 **_run_shown(ran),
                 "analysis_type": analysis_type,
@@ -3642,13 +3697,36 @@ async def _draw_loaded(
     # The spelling each signal was asked by, to read it in every case.
     asked: dict[str, str] = {}
 
+    def source_of(item: _Loaded) -> dict[str, Any]:
+        """The results of ``item`` as the request named them."""
+        given = two.given[item.of] if two is not None else None
+        if given is not None and given.path is not None:
+            return source_asked(
+                path=given.path,
+                plot_index=given.plot_index,
+                other_raw=given.other_raw,
+                dialect=given.dialect,
+            )
+        return source_asked(
+            job_id=given.job_id if given is not None else args.job_id,
+            case_id=None if item.case is None else item.case.case_id,
+            plot_index=args.plot_index if given is None else given.plot_index,
+            other_raw=args.other_raw if given is None else given.other_raw,
+            dialect=args.dialect if given is None else given.dialect,
+        )
+
     def resolve(name: str) -> services.Signal:
         first_refusal: ResultError | None = None
         for item, _ in stepped:
             try:
-                sig = chart_signal(item.raw, name)
+                sig = chart_signal(item.raw, name, source=source_of(item), panels=args.panels)
             except ResultError as exc:
-                first_refusal = first_refusal or exc
+                # A refusal with a way on names it ahead of one without.
+                if first_refusal is None or (
+                    getattr(exc, "python_route", False)
+                    and not getattr(first_refusal, "python_route", False)
+                ):
+                    first_refusal = exc
                 continue
             asked.setdefault(sig.name, name)
             return sig
@@ -3761,6 +3839,7 @@ async def _draw_loaded(
                 cases=len(stepped),
             ),
             read=[(item.source, item.raw) for item, _ in stepped],
+            asked=[source_of(item) for item, _ in stepped],
             head=head,
             not_drawn=not_drawn,
             notes=_steps_not_as_recorded(by_job, args),
@@ -3873,6 +3952,8 @@ class _Chart:
     file_name: str
     #: Each source drawn with its raw, whose read observations the reply carries.
     read: list[tuple[services.AnalysisSource, DecodedRaw]]
+    #: Each source of ``read`` as the request named it (:func:`source_asked`).
+    asked: list[dict[str, Any]]
     #: The reply's fields that say what was drawn, after its path.
     head: dict[str, Any]
     #: Opens the run in LTspice's window, for ``in_ltspice``.
@@ -3895,9 +3976,9 @@ def _check_marks_drawn(args: PlotWaveformInput, chart: _Chart) -> None:
     for mark in args.marks or ():
         name: str | None = None
         refused: ResultError | None = None
-        for _, raw in chart.read:
+        for (_, raw), asked in zip(chart.read, chart.asked, strict=True):
             try:
-                name = chart_signal(raw, mark.signal).name
+                name = chart_signal(raw, mark.signal, source=asked).name
             except ResultError as exc:
                 refused = refused or exc
                 continue
@@ -3957,9 +4038,9 @@ async def _mark_readings(
         # a case that lacks it gets a failure row.
         signal = mark.signal
         drawn: services.Signal | None = None
-        for _source, raw in chart.read:
+        for (_source, raw), named in zip(chart.read, chart.asked, strict=True):
             try:
-                drawn = chart_signal(raw, mark.signal)
+                drawn = chart_signal(raw, mark.signal, source=named)
                 signal = drawn.name
                 break
             except LTSpiceMCPError:
@@ -4007,12 +4088,21 @@ def _mark_on_operand(
         signals.append(operand)
     marks = []
     metric = ""
+    marked = drawn.name
     for mark in args.marks or ():
         asked = mark.model_dump(mode="json", exclude_unset=True)
         if mark.key == key:
+            marked = mark.signal
             asked["signal"] = operand
             metric = mark.metric
         marks.append(asked)
+    # Drawn by panels: the operand joins the panel of the form marked.
+    panels = None if args.panels is None else [list(panel) for panel in args.panels]
+    if panels is not None and not any(operand in panel for panel in panels):
+        into = next(
+            (panel for panel in panels if marked in panel or drawn.name in panel), panels[-1]
+        )
+        into.append(operand)
     return ResultError(
         pointers.say(
             "mark_on_operand",
@@ -4022,6 +4112,7 @@ def _mark_on_operand(
             operand=operand,
             signals=tuple(signals),
             marks=tuple(marks),
+            panels=panels,
         ),
         show_hint=False,
     )

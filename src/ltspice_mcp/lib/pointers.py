@@ -324,13 +324,49 @@ def _python_form(numerator: str | None, denominator: str, negated: bool) -> str:
     return f"{'-' if negated else ''}{top} / r.trace({denominator!r})"
 
 
-def _tone_call(signal: str) -> str:
+#: The keys of a charted source (``tools/analysis.source_asked``) that both
+#: ``analyze_results``' source and ``api.load_raw`` take as they are.
+_SOURCE_EXTRAS: Final = ("plot_index", "other_raw", "dialect")
+
+
+def _analyze_source(source: Mapping[str, Any]) -> dict[str, Any]:
+    """A charted source as an ``analyze_results`` source names it."""
+    if "path" in source:
+        named: dict[str, Any] = {"path": source["path"]}
+    elif "case_id" in source:
+        named = {"job_id": source["job_id"], "runs": {"case_ids": [source["case_id"]]}}
+    else:
+        named = {"job_id": source["job_id"], "runs": [source.get("run_index", 0)]}
+    return named | {key: source[key] for key in _SOURCE_EXTRAS if key in source}
+
+
+def _load_raw_call(source: Mapping[str, Any]) -> str:
+    """A charted source as ``api.load_raw`` reads it."""
+    said = [repr(source["path"])] if "path" in source else []
+    said += [
+        f"{key}={source[key]!r}"
+        for key in ("job_id", "case_id", "run_index", *_SOURCE_EXTRAS)
+        if key in source
+    ]
+    return f"api.load_raw({', '.join(said)})"
+
+
+def _source_named(source: Mapping[str, Any]) -> str:
+    """A charted source in words: its file, or its case or run of its job."""
+    if "path" in source:
+        return repr(source["path"])
+    if "case_id" in source:
+        return f"case {source['case_id']!r} of job {source['job_id']!r}"
+    return f"run {source.get('run_index', 0)} of job {source['job_id']!r}"
+
+
+def _tone_call(signal: str, source: Mapping[str, Any]) -> str:
     """The tone recipe at one frequency of the source a chart drew, which
     reads a ratio of a transient result's traces."""
     return mcp_call(
         "analyze_results",
         {
-            "sources": [{"path": Unfilled("the path charted")}],
+            "sources": [_analyze_source(source)],
             "recipes": [
                 {
                     "key": "ratio",
@@ -343,37 +379,55 @@ def _tone_call(signal: str) -> str:
     )
 
 
+#: The source a chart pointer names where a reply has none.
+_A_SOURCE: Final = {"path": "tran.raw"}
+
+
 def _chart_ratio_off_ac(
     signal: str = _A_RATIO,
     numerator: str | None = "V(out)",
     denominator: str = "V(in)",
     negated: bool = False,
     analysis: str = "transient",
+    source: Mapping[str, Any] | None = _A_SOURCE,
     **_: Any,
 ) -> str:
     """A chart refuses a ratio on a result that is not AC or FRA: the tone
     recipe reads it at one frequency of a transient result, and Python
-    divides the samples of any result."""
-    python = (
-        f"r = api.load_raw(<the path charted>); {_python_form(numerator, denominator, negated)}"
-    )
+    divides the samples of any result. Each call names the source charted;
+    with none known, none is written."""
+    form = _python_form(numerator, denominator, negated)
     said = (
         f"{signal!r} is a ratio, which a chart draws on an AC or FRA result; this is a "
-        f"{analysis} result."
+        f"{analysis} result"
     )
+    if source is None:
+        return f"{said}. In Python, divide the samples of the loaded result r: {form}"
+    said += f" ({_source_named(source)})."
     if analysis == "transient":
-        said += f" The tone recipe reads the ratio at one frequency: {_tone_call(signal)}."
-    return f"{said} In Python, divide the samples: {python}"
+        said += f" The tone recipe reads the ratio at one frequency: {_tone_call(signal, source)}."
+    return f"{said} In Python, divide the samples: r = {_load_raw_call(source)}; {form}"
 
 
 def _chart_ratio_calls(
-    signal: str = _A_RATIO, analysis: str = "transient", **_: Any
+    signal: str = _A_RATIO,
+    analysis: str = "transient",
+    source: Mapping[str, Any] | None = _A_SOURCE,
+    **_: Any,
 ) -> tuple[str, ...]:
-    return (_tone_call(signal),) if analysis == "transient" else ()
+    if source is None or analysis != "transient":
+        return ()
+    return (_tone_call(signal, source),)
 
 
-def _densities_call(operands: tuple[str, ...]) -> str:
-    return call_again_with("plot_waveform", {"signals": list(operands)})
+def _drawn_as(signals: list[str], panels: list[list[str]] | None) -> dict[str, Any]:
+    """What a chart draws, named as the call named it: ``panels`` where it
+    used them, else ``signals``."""
+    return {"signals": signals} if panels is None else {"panels": panels}
+
+
+def _densities_call(operands: tuple[str, ...], panels: list[list[str]] | None = None) -> str:
+    return call_again_with("plot_waveform", _drawn_as(list(operands), panels))
 
 
 def _window_call() -> str:
@@ -385,8 +439,10 @@ def _form_in_ltspice_call() -> str:
     return call_again_with("plot_waveform", {"in_ltspice": False})
 
 
-def _mark_on_operand_call(signals: list[str], marks: list[dict[str, Any]]) -> str:
-    return call_again_with("plot_waveform", {"signals": signals, "marks": marks})
+def _mark_on_operand_call(
+    signals: list[str], marks: list[dict[str, Any]], panels: list[list[str]] | None = None
+) -> str:
+    return call_again_with("plot_waveform", {**_drawn_as(signals, panels), "marks": marks})
 
 
 #: The mark a pointer names where a reply has none.
@@ -560,12 +616,14 @@ POINTERS: Final[Mapping[str, Pointer]] = {
         Pointer(
             "chart_noise_form",
             "reply",
-            lambda signal="-V(onoise)", operands=("V(onoise)",), **_: (
+            lambda signal="-V(onoise)", operands=("V(onoise)",), panels=None, **_: (
                 f"{signal!r} is a form of noise results, whose traces are spectral "
                 "densities; a chart draws a form on an AC or FRA result. Draw the "
-                f"densities as they are: {_densities_call(tuple(operands))}."
+                f"densities as they are: {_densities_call(tuple(operands), panels)}."
             ),
-            calls=lambda operands=("V(onoise)",), **_: (_densities_call(tuple(operands)),),
+            calls=lambda operands=("V(onoise)",), panels=None, **_: (
+                _densities_call(tuple(operands), panels),
+            ),
         ),
         # A chart of a ratio whose denominator is ~0 where it is drawn
         # (services.singular_ratio, from tools/analysis.extract_cases).
@@ -594,13 +652,13 @@ POINTERS: Final[Mapping[str, Pointer]] = {
         Pointer(
             "mark_on_operand",
             "reply",
-            lambda key="tr", signal="-V(out)", metric="transient_response", operand="V(out)", signals=("-V(out)", "V(out)"), marks=(_A_MARK,), **_: (
+            lambda key="tr", signal="-V(out)", metric="transient_response", operand="V(out)", signals=("-V(out)", "V(out)"), marks=(_A_MARK,), panels=None, **_: (
                 f"marks: {key!r} reads {signal!r}; {metric} reads one trace or a node "
                 f"pair. Mark {operand!r} and draw it: "
-                f"{_mark_on_operand_call(list(signals), list(marks))}."
+                f"{_mark_on_operand_call(list(signals), list(marks), panels)}."
             ),
-            calls=lambda signals=("-V(out)", "V(out)"), marks=(_A_MARK,), **_: (
-                _mark_on_operand_call(list(signals), list(marks)),
+            calls=lambda signals=("-V(out)", "V(out)"), marks=(_A_MARK,), panels=None, **_: (
+                _mark_on_operand_call(list(signals), list(marks), panels),
             ),
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).

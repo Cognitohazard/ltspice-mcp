@@ -2405,7 +2405,17 @@ async def _plot(
             "This plot has no sampled axis; use inspect results table or CSV export."
         )
     axis_name = raw.descriptor.axis.name
-    cols = [an.chart_signal(raw, signal) for signal in recipe.signals]
+    identity = run.source.identity or {}
+    asked = an.source_asked(
+        path=str(run.source.raw) if run.job_id is None else None,
+        job_id=run.job_id,
+        case_id=identity.get("case_id"),
+        run_index=identity.get("run_index"),
+        plot_index=run.source.plot_index,
+        other_raw=identity.get("other_raw"),
+        dialect=run.source.explicit_dialect,
+    )
+    cols = [an.chart_signal(raw, signal, source=asked) for signal in recipe.signals]
     if axis_name in (col.name for col in cols):
         raise ResultError("The sweep axis cannot be plotted as a signal")
     analysis_type = raw.descriptor.analysis

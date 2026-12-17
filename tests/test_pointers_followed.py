@@ -742,23 +742,38 @@ async def _follow_server_restarted(
         await running.job_registry.drain_pending()
 
 
+def _folder(work_dir: Path, name: str) -> Path:
+    """A folder of its own under ``work_dir``, for one of a pointer's cases."""
+    folder = work_dir / name
+    folder.mkdir()
+    return folder
+
+
 async def _follow_chart_ratio_off_ac(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A ratio charted on a transient result: the tone call it writes reads it."""
+    """A ratio charted on a transient result, by path and by job: the tone
+    call it writes reads the source charted."""
     del monkeypatch
     await charts.test_a_ratio_on_a_transient_result_names_the_tone_recipe_and_the_python_route(
-        state, work_dir
+        state, _folder(work_dir, "by_path")
+    )
+    await charts.test_a_ratio_charted_by_job_names_the_job_s_case_in_its_calls(
+        state, _folder(work_dir, "by_job")
     )
 
 
 async def _follow_chart_noise_form(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A form of noise densities: the chart of the densities it writes draws them."""
+    """A form of noise densities, drawn by signals and by panels: the chart
+    of the densities it writes draws them."""
     del monkeypatch
     await charts.test_a_form_of_noise_densities_names_the_densities_drawn_as_they_are(
-        state, work_dir
+        state, _folder(work_dir, "signals")
+    )
+    await charts.test_a_form_of_noise_densities_drawn_by_panels_names_the_panels_of_the_densities(
+        state, _folder(work_dir, "panels")
     )
 
 
@@ -783,10 +798,14 @@ async def _follow_chart_form_in_ltspice(
 async def _follow_mark_on_operand(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A transient mark on a negated trace: the call it writes marks the trace."""
+    """A transient mark on a negated trace, drawn by signals and by panels:
+    the call it writes marks the trace."""
     del monkeypatch
     await charts.test_a_transient_mark_on_a_negated_trace_names_the_mark_on_its_trace(
-        state, work_dir
+        state, _folder(work_dir, "signals")
+    )
+    await charts.test_a_transient_mark_on_a_negated_trace_drawn_by_panels_names_the_panels(
+        state, _folder(work_dir, "panels")
     )
 
 
