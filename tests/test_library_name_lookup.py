@@ -862,7 +862,7 @@ class TestOnlyWhatARecordingShows:
 
         (finding,) = [f for f in findings if f["rule_id"] == "lib-section-ltspice"]
         reason = json.dumps(finding)
-        assert "'m.lib' alone names a file (in more than one place)" in reason
+        assert "'m.lib' alone names a file, though which file LTspice would read for it is not known" in reason
         assert str(deck.parent / "m.lib") not in reason
 
 

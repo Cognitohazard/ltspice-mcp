@@ -1165,7 +1165,7 @@ def scan_include_references(
             first_word = unquote(tokens[1].text)
             found = locate_reference(source, first_word, probe, head=head, exists=exists)
             if found.names_a_file:
-                # None when the name is in more than one place (refused).
+                # None when the lookup refused to settle which file it is.
                 first_word_file = found.path
             else:
                 first_word = None
@@ -1669,9 +1669,13 @@ def _no_file(reference: IncludeReference, reader: LibraryReader, located: Locate
         return (
             "LTspice has no library sections: it reads the rest of the line, "
             f"{reference.raw_path!r}, as one file name, and no such file exists; "
-            f"{reference.first_word!r} alone names a file "
-            f"({reference.first_word_file or 'in more than one place'}). "
-            "Include the file the "
+            f"{reference.first_word!r} alone names a file"
+            + (
+                f" ({reference.first_word_file}). "
+                if reference.first_word_file is not None
+                else ", though which file LTspice would read for it is not known. "
+            )
+            + "Include the file the "
             "section's models are in, or a copy holding only that section"
         )
     if located is not None and located.unread is not None:
