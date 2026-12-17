@@ -1375,8 +1375,11 @@ summary = "Which file a build reads for a bare name, or a name with a folder, on
 model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference", "lib/deck_staging.py:BARE_NAME_SEARCH", "lib/simulator.py", "lib/simulator.py:ltspice_library_of", "lib/simulator.py:ltspice_search_path_of", "lib/lint_rules.py", "lib/hierarchy.py", "lib/netlist_graph.py", "assets/guide/ltspice.md"]
 # Each candidate file gives the deck another measured value (a 2N3904's gain,
 # a follower's gain, a load of 1k, 2k, 3k or 4k), and a file found nowhere
-# makes the run fail, so the log tells which file was read on both builds;
-# LTspice 26 also lists the files it loaded. The shipped_* decks name files
+# makes the run fail, so the raw tells which file was read on both builds.
+# LTspice 26's log also prints the .meas and lists the files it loaded. XVII
+# refuses a FIND with no point in an .op run ("FIND can not be evaluated over
+# an interval"), so its log shows a transistor's gain in the device operating
+# points and nothing for a load or a follower. The shipped_* decks name files
 # the builds ship in lib/sub and lib/cmp; a [[case]] table below adds a file of
 # the same name beside the deck, beside an included file, in the Library
 # Search Path setting's folder, or in the folder the build is started in.
@@ -1384,6 +1387,40 @@ model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference", "lib/dec
 # the build's own library for their run and remove it after, which the
 # recorder does only once the person at the machine agrees
 # (tests/ltspice_recorder.py, --write-library).
+#
+# Recorded on LTspice 26.1.1 and LTspice XVII 17.0.37. For sheet_sub_part.asc
+# each build places the OpAmps\UniversalOpAmp2 symbol of its own library
+# (XVII's file is spelled UniversalOpamp2.asy) and exports the part with
+# .lib UniversalOpAmp2.lib, the model file in its lib/sub.
+#
+# The library these cases were recorded with: the 20 largest files of lib/sub
+# and of lib/cmp, with their sizes in bytes. Each build's lib/sub also holds a
+# Contrib folder. No file name is in both lib/sub and lib/cmp, in any letter
+# case.
+# LTspice 26, lib/sub (3195 files): MAX20444B.sub 267503, LTC.lib 266833,
+# ADI.lib 199653, ADI1.lib 131560, MAX25510.sub 116499, LTC2.lib 82384,
+# LTC7.lib 81629, LTC4.lib 79080, LTC5.lib 72430, LTC3.lib 67699, LTC6.lib
+# 66530, SOAtherm-NMOS.lib 59838, LTC2928.sub 52226, LT8708-1.sub 49099,
+# ADG732.sub 43675, LT8292.sub 42581, ADG726.sub 42521, LT8708.sub 39065,
+# LT3966.sub 38403, MAX22205.sub 32236.
+# LTspice 26, lib/cmp (16 files): standard_ind.db 942080, standard_cap.db
+# 847872, standard.cap 743709, standard.ind 657847, standard.mos 517312,
+# standard_mos.db 290816, standard_dio.db 208896, standard.bjt 204046,
+# standard.dio 181805, standard_bjt.db 122880, standard.jft 54648,
+# standard_bead.db 45056, standard_jft.db 45056, standard_res.db 28672,
+# standard.bead 22709, standard.res 7714.
+# LTspice XVII, lib/sub (2440 files): LTC2925.lib 901904, LTC.lib 291371,
+# ADI.lib 283698, ADI1.lib 194309, LTC2.lib 92809, LTC5.lib 83900, LTC3.lib
+# 82638, LTC4.lib 82130, LTC6.lib 81767, LTC7.lib 81629, LTC1.lib 74003,
+# SOAtherm-NMOS.lib 59838, LT8708-1.sub 49099, LT8708.sub 49080, LT3966.sub
+# 38403, LTM4681.sub 32059, LT3380.sub 30874, LT8705A.sub 29924, LTC4421.sub
+# 29904, LT8685S.sub 29197.
+# LTspice XVII, lib/cmp (16 files): standard.cap 1078859, standard.cap.bak
+# 1078859, standard.ind 785245, standard.ind.bak 785245, standard.dio 261007,
+# standard.dio.bak 261007, standard.mos 260011, standard.mos.bak 260011,
+# standard.bjt 212560, standard.bjt.bak 212560, standard.bead 49196,
+# standard.bead.bak 49196, standard.jft 26981, standard.jft.bak 26981,
+# standard.res 7714, standard.res.bak 7714.
 inputs = [
     "deck/libname/shipped_cmp_include.cir",
     "deck/libname/shipped_cmp_lib.cir",
@@ -1398,7 +1435,6 @@ inputs = [
     "deck/libname/sheet_sub_part.asc",
     "deck/libname/sheet_directive.asc",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py on LTspice 26 and LTspice XVII, the probe cases with --write-library; check that sheet_sub_part.asc places the build's own symbol of the op-amp whose model is in lib/sub (OpAmps\\UniversalOpAmp2 is assumed), and run each sheet's export; also list, per build, the 20 largest files in lib/sub and lib/cmp with their sizes and the file names present in both. Then fill BARE_NAME_SEARCH from the recordings, and remove this key."
 
 [behaviour.model-name-leading-digit]
 summary = "Whether a build reads a model name that starts with a digit (2N5486) as the name of a .model card, as a model swap writes it on an instance."
@@ -3975,6 +4011,63 @@ at = { analysis = "op", stepped = "yes", outcome = "value", printed = "line" }
 refused = { ltspice17 = "XVII prints no measurement of a stepped .op (log/meas_step_op)." }
 [grid.printed-measurement.cell.items]
 m08 = { form = "find", printed_once = { step = 1, of = 2 } }
+
+# The decks of deck-library-names measure, with FIND and no point, the value
+# that tells which file a build read. LTspice 26 prints it; XVII refuses the
+# card, or stops earlier at a card naming a file it does not find. A deck that
+# prints no measurement on either build has no cell.
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/beside/beside_cmp",
+    "deck/libname/nested/nested_lib_both",
+    "deck/libname/nested/nested_lib_deck",
+    "deck/libname/nested/nested_lib_inc",
+    "deck/libname/shipped_cmp_lib",
+    "deck/libname/sp/searchpath_cmp",
+    "deck/libname/sp/searchpath_cmp_beside",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+ic = "find"
+
+[[grid.printed-measurement.cell]]
+cases = ["deck/libname/case_cmp", "deck/libname/nested/nested_lib", "deck/libname/shipped_cmp_include"]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII stops at the .include: it does not find the file the card names." }
+[grid.printed-measurement.cell.items]
+ic = "find"
+
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/beside/beside_sub",
+    "deck/libname/case_sub",
+    "deck/libname/shipped_sub_include",
+    "deck/libname/shipped_sub_lib",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+vout = "find"
+
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/nfolder/nested_folder_both",
+    "deck/libname/nfolder/nested_folder_inc",
+    "deck/libname/sp/searchpath_only",
+    "deck/libname/sp/searchpath_two_folders",
+    "deck/libname/probe/probe_a_lib",
+    "deck/libname/probe/probe_a_include",
+    "deck/libname/probe/probe_b",
+    "deck/libname/probe/probe_c",
+    "deck/libname/probe/probe_f",
+    "deck/libname/probe/probe_h",
+    "deck/libname/probe/probe_i",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+va = "find"
 
 # A stepped run in which one measurement fails in every step and another
 # reads 0 in every step.
@@ -9271,6 +9364,11 @@ cases = ["search/library_folder_named"]
 cases = ["search/library_folder_wrong"]
 [grid.sheet-net.cell.items]
 "V1" = { symbol_not_recorded = "Wrong\\\\battery" }
+
+[[grid.sheet-net.cell]]
+cases = ["deck/libname/sheet_sub_part"]
+[grid.sheet-net.cell.items]
+"U1" = { symbol_not_recorded = "OpAmps\\\\UniversalOpAmp2" }
 
 
 [[grid.sheet-net.cell]]

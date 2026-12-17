@@ -6430,6 +6430,1212 @@
         ".log"
       ]
     },
+    "deck/libname/beside/beside_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/beside_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/beside/beside_cmp.cir": "41ce57b50ab6d74c98f37075f928d90446d236a76323c96714ddcef3905d7ae2",
+        "deck/libname/beside/standard.bjt": "f99b91ed098e76b81e727f5b6bda81ef698447ac3026b59841e86fa7c31ec388"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/beside/beside_cmp.log": {
+          "bytes": 917,
+          "sha256": "245d8406edbb8232fdc2cfaaf0ed44494de95864eb94a9cc9da2ce547373f404"
+        },
+        "deck/libname/beside/beside_cmp.raw": {
+          "bytes": 1016,
+          "sha256": "ae42cdafbd9011b9e8b0455e9200fa00187cdb582c7a5a312f281e34e7fa5170"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/beside/beside_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/beside_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/beside/UniversalOpAmp2.lib": "1dcd090cb9ec3d1525ec21fd6767a69c45292bd6a6b15d4b13dcef2795a6fe1c",
+        "deck/libname/beside/beside_sub.cir": "6ba48f9dc20122750895b4e2ed6172ed6c7ff500b608843e877699eaa5919973"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/beside/beside_sub.log": {
+          "bytes": 1271,
+          "sha256": "8a25f6683f9aaf707a6d384916bc5a893ed5b18a84a0f3faaa98f1b93efaaf67"
+        },
+        "deck/libname/beside/beside_sub.raw": {
+          "bytes": 1264,
+          "sha256": "7a524db43a519326a2355e4e1cde353ad3813deacee53d17c81d09a2297f1329"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/case_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/case_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/case_cmp.cir": "96ac9dfd2d89f20ce8e848c8723a40ae53f60a96e082bb221f0799bea2e1aeb4"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/case_cmp.log": {
+          "bytes": 112,
+          "sha256": "ae6e90bb47ad3d6bdcc7299f0f2485ee7431b6373313656854050d370f8c474a"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/case_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/case_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/case_sub.cir": "3e2e0b64d030e9d17f61ca3b9b1187c8bc055a651f95f45588cbf13a4aa4a38b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/case_sub.log": {
+          "bytes": 1237,
+          "sha256": "e008367ca62edaf6be4d521b97611730ed8dcd21c53edf028e37f4f6905a1e11"
+        },
+        "deck/libname/case_sub.raw": {
+          "bytes": 1196,
+          "sha256": "4b525600bc6ca9474d65ef3ce7bece5606696c47f7d3dae0a5477911e4d2e8c6"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/cwdcase/cwd": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cwd.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "cwd": "run",
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/cwdcase/cwd.cir": "44d56f820af1a602c6087e5e0b5cd874346108ceeb03393ebc609ae903f5ca84",
+        "deck/libname/cwdcase/run/ltmcp_cwd.inc": "9feebf554dae8f2d62e27265c746416aabaeb808fa1f7047948bdc95289b7997"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/cwdcase/cwd.log": {
+          "bytes": 114,
+          "sha256": "60469bf2f4857476f3a0f39b88bba6d5b3840bf8b0ecb5f877eafc6508accf49"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/folder_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/folder_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/folder_cmp.cir": "4e6080ae749f7c7b04d9a2b7282cf5aca0f23d33831387a3c3240828e81d6820"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/folder_cmp.log": {
+          "bytes": 120,
+          "sha256": "3a40ad49c06ed1fa7590bfdfb83440d6338400620ec4c2ef2cdbc7f2ab1053fe"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/folder_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/folder_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/folder_sub.cir": "85a625c11a49bd146aa22cc88c07cd88be2cfa375a7c311644b59ed4670ddf83"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/folder_sub.log": {
+          "bytes": 134,
+          "sha256": "c35f9b161b6fae0adc5573288acec0446138263f3241fd39501e4fc12937ecfd"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nested/nested_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib.log": {
+          "bytes": 112,
+          "sha256": "aa17b60479c72a223f0bc771576ed6a927471674c41fa01d7051680ba1f6a8c8"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nested/nested_lib_both": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/inc/standard.bjt": "2cf0928f6ee458e196c5b79fdda2403fef22d35adea05376be66d4ce05b4b752",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209",
+        "deck/libname/nested/standard.bjt": "3310e00f4001d4bd42694676e4f372ba4fb2a9401943e0aa87d9f9684c6935de"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_both.log": {
+          "bytes": 911,
+          "sha256": "c8ebcf81f352404963770ff841c858bbc7ab9ed888b598e910f785f3bafbb0f1"
+        },
+        "deck/libname/nested/nested_lib_both.raw": {
+          "bytes": 1004,
+          "sha256": "3febd7e3f149ca2a87563709650b06d94d9f2586881bfe6566e6db84506737de"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested/nested_lib_deck": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209",
+        "deck/libname/nested/standard.bjt": "3310e00f4001d4bd42694676e4f372ba4fb2a9401943e0aa87d9f9684c6935de"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_deck.log": {
+          "bytes": 911,
+          "sha256": "c7378f0b0f3f3547829a9c1780f0321ecb69939952b622b6e7dae923e7f9d4c7"
+        },
+        "deck/libname/nested/nested_lib_deck.raw": {
+          "bytes": 1004,
+          "sha256": "48bfef9aed699cb10c123b24bbaa1dd6956964a82bc23936031ecd6a4c15b96d"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested/nested_lib_inc": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_inc.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/inc/standard.bjt": "2cf0928f6ee458e196c5b79fdda2403fef22d35adea05376be66d4ce05b4b752",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_inc.log": {
+          "bytes": 911,
+          "sha256": "c8ebcf81f352404963770ff841c858bbc7ab9ed888b598e910f785f3bafbb0f1"
+        },
+        "deck/libname/nested/nested_lib_inc.raw": {
+          "bytes": 1004,
+          "sha256": "3febd7e3f149ca2a87563709650b06d94d9f2586881bfe6566e6db84506737de"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_both": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nfolder/deep/x.inc": "869a352138e11e2cd0ff446144d6054f1704c5513797d9ef0a21613dd7bbb4f8",
+        "deck/libname/nfolder/inc/deep/x.inc": "bde2eb92c5ace0fb550818a157d2a19337eba7ea363112584ecd447125672ea0",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_both.log": {
+          "bytes": 489,
+          "sha256": "657b1e4baac151a7a09d3b53d868dd7440414da6e9995ebbd42fe980bfe92e57"
+        },
+        "deck/libname/nfolder/nested_folder_both.raw": {
+          "bytes": 736,
+          "sha256": "27b4e6020e3aad7a4de7ad3ce256d22d4806b2c63ad36a57d95306622fe07097"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_deck": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nfolder/deep/x.inc": "869a352138e11e2cd0ff446144d6054f1704c5513797d9ef0a21613dd7bbb4f8",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_deck.log": {
+          "bytes": 489,
+          "sha256": "657b1e4baac151a7a09d3b53d868dd7440414da6e9995ebbd42fe980bfe92e57"
+        },
+        "deck/libname/nfolder/nested_folder_deck.raw": {
+          "bytes": 736,
+          "sha256": "51ae73d854772997b40e2f630e8ee3748c06366c50243615979d02ff1b627fdf"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_inc": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_inc.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nfolder/inc/deep/x.inc": "bde2eb92c5ace0fb550818a157d2a19337eba7ea363112584ecd447125672ea0",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_inc.log": {
+          "bytes": 489,
+          "sha256": "657b1e4baac151a7a09d3b53d868dd7440414da6e9995ebbd42fe980bfe92e57"
+        },
+        "deck/libname/nfolder/nested_folder_inc.raw": {
+          "bytes": 736,
+          "sha256": "27b4e6020e3aad7a4de7ad3ce256d22d4806b2c63ad36a57d95306622fe07097"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nowhere_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nowhere_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nowhere_include.cir": "83e820a693250864e44206ee719d724ad92e3b3e9060bd9a0e4a7168db2f0fd5"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nowhere_include.log": {
+          "bytes": 120,
+          "sha256": "6a8f4c646d1df19e9466d5cb718df8fdcb5a0a946b2a5d7da59466ca64ba7ff2"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nowhere_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nowhere_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nowhere_lib.cir": "af78b67c755d2b38171fa3a343bfb33d6e5eccebff828f3c23b88f9870fa69c3"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nowhere_lib.log": {
+          "bytes": 120,
+          "sha256": "fc862a9e66f5e4a9666255192b5a11e0a0ef2e583130cbdfa940641d1ed0f911"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_a_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_a_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_a_include.cir": "a5837e7e937b49ca50978f4e0580d14efed25988d57ee58fd059bfb757dae7cb"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_a.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_a.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_a_include.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_a_include.raw": {
+          "bytes": 720,
+          "sha256": "1fb10c31ca1f43e784005d5b844a66eafee9273b743b6b5f907c04110a2c758e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_a_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_a_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_a_lib.cir": "d6cbf6d06820af2fd1bfa4a499abe59ddeaf779826ef3516a2c2bb53a3af9e00"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_a.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_a.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_a_lib.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_a_lib.raw": {
+          "bytes": 720,
+          "sha256": "1fb10c31ca1f43e784005d5b844a66eafee9273b743b6b5f907c04110a2c758e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_b": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_b.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_b.cir": "6bf494ef736ecf5dc24259eb68742496c39c47a7833d7109cc63c5f5798839a2"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_b.lib"
+        ],
+        "written": [
+          "cmp/ltmcp_probe_b.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_b.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_b.raw": {
+          "bytes": 720,
+          "sha256": "c9cb9a1b041080b0a3d2a2a0d49eac5792bb5923811c3f05aa71b30e243008cb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_c": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_c.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_c.cir": "3b319d7a621ea28ddaff8af4d9e32ec27df18a4ecf0d30775d6af532543890c8"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_c.lib",
+          "sub/ltmcp_probe_c.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_c.lib",
+          "cmp/ltmcp_probe_c.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_c.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_c.raw": {
+          "bytes": 720,
+          "sha256": "c9cb9a1b041080b0a3d2a2a0d49eac5792bb5923811c3f05aa71b30e243008cb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_d": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_d.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/probe/probe_d.cir": "b212665f56a5103433986c6f7ef2b9d6d6debad882ee9a150fd059b68db639b1"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_dir/ltmcp_probe_d.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_dir/ltmcp_probe_d.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_d.log": {
+          "bytes": 122,
+          "sha256": "65b7eb0a3e736436a4b8ccb6444491da2006d50572db3232302a6de71e2565a4"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_e": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_e.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/probe/probe_e.cir": "4275370df9217f84c9866fc84369b3e63ab34a4d5ffce901b075d49371a6c3a1"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "ltmcp_probe_e.lib"
+        ],
+        "written": [
+          "ltmcp_probe_e.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_e.log": {
+          "bytes": 122,
+          "sha256": "b87ef51506623c2d0c663b17b99ac14d13bf97875c9829b214cd93244c07e954"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_f": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_f.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_f.cir": "3732fe605e310167d9feca8224ae56aebee37c48fc9cc2c13718273f7cf06219"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_g.lib",
+          "sub/ltmcp_probe_f.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_f.lib",
+          "cmp/ltmcp_probe_g.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_f.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_f.raw": {
+          "bytes": 720,
+          "sha256": "c9cb9a1b041080b0a3d2a2a0d49eac5792bb5923811c3f05aa71b30e243008cb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_h": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_h.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_probe_h.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_probe.cir": "f99d393b3ba4d10144bb738c786843b48a3f8c25ed1b7571a4bbea5771f97f99"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_h.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_h.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_h.log": {
+          "bytes": 502,
+          "sha256": "630c38c13671f30af7ead86cf9f8d3931c958b878f7ad1f36811a86a7aa06968"
+        },
+        "deck/libname/probe/probe_h.raw": {
+          "bytes": 762,
+          "sha256": "1266bfde09df3eda29719298f6eca2ceb199e76cbe28d7532d49ee28cdaa58be"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_i": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_i.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_i.cir": "40945a8330126aaa108adebbe3ef71cd902501ac07645721a96af105cd9e6080"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_i.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_i.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_i.log": {
+          "bytes": 481,
+          "sha256": "64f20d7daccaad34bf3bef8bbea81c9775c3c632400af670d7067ff1f22df6b1"
+        },
+        "deck/libname/probe/probe_i.raw": {
+          "bytes": 720,
+          "sha256": "1fb10c31ca1f43e784005d5b844a66eafee9273b743b6b5f907c04110a2c758e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sheet_directive": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/sheet_directive.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sheet_directive.asc": "cf2caf58a0bb88403d200dc76bf8e155e6dee07015ce0450c94fd3f306ef4685"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "deck/libname/sheet_directive.net": {
+          "bytes": 193,
+          "sha256": "d60404e47e1e42ad55c1b5ceeef5e88a3b9b486a0d9da3c265ac428c1a804743"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "deck/libname/sheet_sub_part": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/sheet_sub_part.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sheet_sub_part.asc": "e5e5ad084f113a5702cb625bc353c8ac976909548fec7c5277028c4f49784dac"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "deck/libname/sheet_sub_part.net": {
+          "bytes": 213,
+          "sha256": "b4f68a502564fd76f142e20b207cc559bff14621866691b85a4f600af74beada"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "deck/libname/shipped_cmp_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_cmp_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/shipped_cmp_include.cir": "c5341ebbfda3a30ea7c8c4f4f28feec79a465243fa1d1f8f723dca936401b806"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_cmp_include.log": {
+          "bytes": 112,
+          "sha256": "aa17b60479c72a223f0bc771576ed6a927471674c41fa01d7051680ba1f6a8c8"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/shipped_cmp_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_cmp_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_cmp_lib.cir": "0f557bda294dcc202857412b74e1f789245089f2151d38dc3d657444b2908d18"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_cmp_lib.log": {
+          "bytes": 896,
+          "sha256": "2eb7736aadecad8076358e25e0cb15a91492781ab9a33776521096375f72ce62"
+        },
+        "deck/libname/shipped_cmp_lib.raw": {
+          "bytes": 974,
+          "sha256": "9a678c7693ee4e593be3def6cdc9ff0bd6be96cf7ff8ed68bef53d4de9abe7d1"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/shipped_sub_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_sub_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_sub_include.cir": "8cf30677ff5f33d58cdae610a6a49d42103e92fadcc9dbcc3db1010d3c978cac"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_sub_include.log": {
+          "bytes": 1257,
+          "sha256": "a69ef314355a62965d4c595a32f3449a109c059b032fad5a46985e194dfc7594"
+        },
+        "deck/libname/shipped_sub_include.raw": {
+          "bytes": 1236,
+          "sha256": "43254b1ad2e008e172274b2f06bdb3798a5da02197d3b33856464b547eb20546"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/shipped_sub_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_sub_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_sub_lib.cir": "454ec0973b9bc75d10605ff77ac7186ecce112acff38a89e5b0d14e117b545ef"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_sub_lib.log": {
+          "bytes": 1253,
+          "sha256": "839fccce3262537488185c360d83b61fa6e0fc72f4fb06104718a7bc96c8feb5"
+        },
+        "deck/libname/shipped_sub_lib.raw": {
+          "bytes": 1228,
+          "sha256": "d3c0194eb85c127bb145ea288a3e4dabf0a75b2f14ff19ce4fa15db4e954b25b"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/standard.bjt": "55cddd24baadef9baf523bb3c22e37cdac0e0527ac458c38c11907f44415754b",
+        "deck/libname/sp/searchpath_cmp.cir": "2191a7a42309b47651f80645783dec41f7579a9fff10f11ed87047eb7405131b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_cmp.log": {
+          "bytes": 927,
+          "sha256": "e10fb054d0bea44f3124c539570b3045f9d170c16554a8cc800a31a0a099ec1b"
+        },
+        "deck/libname/sp/searchpath_cmp.raw": {
+          "bytes": 1036,
+          "sha256": "661f765a9b96db30fde567d4847e1ab7181eaff7452e9224a5e2cd56567a9c4d"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_cmp_beside": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_cmp_beside.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/standard.bjt": "55cddd24baadef9baf523bb3c22e37cdac0e0527ac458c38c11907f44415754b",
+        "deck/libname/sp/searchpath_cmp.cir": "2191a7a42309b47651f80645783dec41f7579a9fff10f11ed87047eb7405131b",
+        "deck/libname/sp/standard.bjt": "5099653c4ce8540c657a8ceec13ec91f736f64fb69e8f2ff4a6d1cee641bc0d6"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_cmp_beside.log": {
+          "bytes": 927,
+          "sha256": "da683d5ba862e845db610c1ba63f9a42a93c319f7072a2f341bf2d11bb7a95b2"
+        },
+        "deck/libname/sp/searchpath_cmp_beside.raw": {
+          "bytes": 1036,
+          "sha256": "b90402a72a9765d7d5df60fdbc87224f7f43f514e0c8597767ac6a3c1acc4ac9"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_disabled": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_disabled.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_sp.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_disabled.log": {
+          "bytes": 112,
+          "sha256": "6acfa2c2ab673a7b677b011bb1619ce8f87f776262681d119c2c26fe46a75cd8"
+        }
+      },
+      "reported_build": null,
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib",
+        "LibrarySearchPathDisabled": "true"
+      },
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/sp/searchpath_only": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_only.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_sp.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_only.log": {
+          "bytes": 481,
+          "sha256": "d3401cf4235f9adbaba71ffefc3df2bf11e944a0b4c208f8c0c67d59077c5ebe"
+        },
+        "deck/libname/sp/searchpath_only.raw": {
+          "bytes": 720,
+          "sha256": "b08567b32daf098c0e20f37c55498f2c566731c2d802b5e692484875dd0a13a6"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_two_folders": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_two_folders.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib2/ltmcp_sp.lib": "68d1ec901bb1878e2768289e5235ff952a6b6a4b28242647ded2f42bb051fb56",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_two_folders.log": {
+          "bytes": 481,
+          "sha256": "d3401cf4235f9adbaba71ffefc3df2bf11e944a0b4c208f8c0c67d59077c5ebe"
+        },
+        "deck/libname/sp/searchpath_two_folders.raw": {
+          "bytes": 720,
+          "sha256": "1db2df808a2f7caa3038870cd697e4fa72c6807fce7854319d4878dd51150300"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib1;<dir>\\searchlib2"
+      },
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/meas_function_group_delay": {
       "behaviour": "deck-forms",
       "command": [

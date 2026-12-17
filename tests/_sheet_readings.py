@@ -388,7 +388,8 @@ async def _inspected(staged: Staged, readings: SheetReadings) -> None:
     if not listing["ok"]:
         readings.refused["inspect components"] = listing["error"]["message"]
         return
-    rows = listing["data"]["components"]
+    # A reply leaves an empty list out: a sheet with no parts lists none.
+    rows = listing["data"].get("components", [])
     readings.places["inspect components"] = {
         pin_name(row["reference"], pin["name"]): (pin["x"], pin["y"])
         for row in rows

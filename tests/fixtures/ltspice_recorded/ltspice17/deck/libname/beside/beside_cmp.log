@@ -1,0 +1,44 @@
+Circuit: * .include standard.bjt with a standard.bjt beside the deck (BF=50)
+
+Direct Newton iteration for .op point succeeded.
+Semiconductor Device Operating Points:
+                        --- Bipolar Transistors ---
+Name:       q1
+Model:    2n3904
+Ib:       9.87e-06
+Ic:       4.93e-04
+Vbe:      7.56e-01
+Vbc:     -3.75e+00
+Vce:      4.51e+00
+BetaDC:   5.00e+01
+Gm:       1.91e-02
+Rpi:      2.62e+03
+Rx:       0.00e+00
+Ro:       2.44e+77
+Cbe:      0.00e+00
+Cbc:      0.00e+00
+Cjs:      0.00e+00
+BetaAC:   5.00e+01
+Cbx:      0.00e+00
+Ft:       0.00e+00
+
+
+.meas op ic find ic(q1)
+  Error: FIND can not be evaluated over an interval.
+
+Date: Thu Jan 15 00:00:00 2026
+Total elapsed time: 0.000 seconds.
+
+tnom = 27
+temp = 27
+method = trap
+totiter = 8
+traniter = 0
+tranpoints = 0
+accept = 0
+rejected = 0
+matrix size = 4
+fillins = 0
+solver = Normal
+Matrix Compiler1: (timing-dependent)
+Matrix Compiler2: (timing-dependent)

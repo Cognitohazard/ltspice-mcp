@@ -6344,6 +6344,1247 @@
         ".log"
       ]
     },
+    "deck/libname/beside/beside_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/beside_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/beside/beside_cmp.cir": "41ce57b50ab6d74c98f37075f928d90446d236a76323c96714ddcef3905d7ae2",
+        "deck/libname/beside/standard.bjt": "f99b91ed098e76b81e727f5b6bda81ef698447ac3026b59841e86fa7c31ec388"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/beside/beside_cmp.log": {
+          "bytes": 410,
+          "sha256": "cd5d0644038ec69da1d3adfb4d294233b7b99a64a08b880ba6c1c69877965708"
+        },
+        "deck/libname/beside/beside_cmp.raw": {
+          "bytes": 982,
+          "sha256": "c502ba38330e8e405304471d05824e15c96b1b27352148815a85bee2a70fa307"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/beside/beside_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/beside_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/beside/UniversalOpAmp2.lib": "1dcd090cb9ec3d1525ec21fd6767a69c45292bd6a6b15d4b13dcef2795a6fe1c",
+        "deck/libname/beside/beside_sub.cir": "6ba48f9dc20122750895b4e2ed6172ed6c7ff500b608843e877699eaa5919973"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/beside/beside_sub.log": {
+          "bytes": 392,
+          "sha256": "79db7bac448b047cadd485f3e2f85ac751410404d52aa0c909fba304fda16033"
+        },
+        "deck/libname/beside/beside_sub.raw": {
+          "bytes": 998,
+          "sha256": "67341b597290fa6f08822ad79c13aa63bcf1d31d0f9f5793975730a4bf0499ba"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/case_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/case_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/case_cmp.cir": "96ac9dfd2d89f20ce8e848c8723a40ae53f60a96e082bb221f0799bea2e1aeb4"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/case_cmp.log": {
+          "bytes": 435,
+          "sha256": "d4c5bd74595cff79132251ef7e7e3e6a7b076b56abfbb5705ff5953d57eb53c7"
+        },
+        "deck/libname/case_cmp.raw": {
+          "bytes": 978,
+          "sha256": "d43e38329ba3b2dd1baad0076382619d71b36a697f1f9cab54874a3c7ce9ed63"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/case_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/case_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/case_sub.cir": "3e2e0b64d030e9d17f61ca3b9b1187c8bc055a651f95f45588cbf13a4aa4a38b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/case_sub.log": {
+          "bytes": 508,
+          "sha256": "cf202b3329114736203cde8a8a6cf6c5fbd3c12d8301fc2ad272de9ac9e0690d"
+        },
+        "deck/libname/case_sub.raw": {
+          "bytes": 1214,
+          "sha256": "6c490429e945d073a9c74302a2f423b0c397d6be690e5792f775ab569a7a2189"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/cwdcase/cwd": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/cwd.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "cwd": "run",
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/cwdcase/cwd.cir": "44d56f820af1a602c6087e5e0b5cd874346108ceeb03393ebc609ae903f5ca84",
+        "deck/libname/cwdcase/run/ltmcp_cwd.inc": "9feebf554dae8f2d62e27265c746416aabaeb808fa1f7047948bdc95289b7997"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/cwdcase/cwd.log": {
+          "bytes": 87,
+          "sha256": "9a3cb10871e15e2431d42864512f6ea2b41479087bde55622682a08592953bc7"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/folder_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/folder_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/folder_cmp.cir": "4e6080ae749f7c7b04d9a2b7282cf5aca0f23d33831387a3c3240828e81d6820"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/folder_cmp.log": {
+          "bytes": 100,
+          "sha256": "e46fc8a19a7c84cce7c41ade0867716c1cc5266f8b6cd2d6cf43df0806eb6344"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/folder_sub": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/folder_sub.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/folder_sub.cir": "85a625c11a49bd146aa22cc88c07cd88be2cfa375a7c311644b59ed4670ddf83"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/folder_sub.log": {
+          "bytes": 106,
+          "sha256": "b9910a8ea10e2626552cb9ded9727fb561a7cfc1cd3934e9a11bb5727fa58eba"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nested/nested_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib.log": {
+          "bytes": 466,
+          "sha256": "8b75048505d980eea519a891ee2a61b7960f465fd77a2ee9248d3317b111c672"
+        },
+        "deck/libname/nested/nested_lib.raw": {
+          "bytes": 982,
+          "sha256": "b792fa35fff84570a18a8f9b028f5f16338d23ddff3efe2c9f7ed35e3c380193"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested/nested_lib_both": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/inc/standard.bjt": "2cf0928f6ee458e196c5b79fdda2403fef22d35adea05376be66d4ce05b4b752",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209",
+        "deck/libname/nested/standard.bjt": "3310e00f4001d4bd42694676e4f372ba4fb2a9401943e0aa87d9f9684c6935de"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_both.log": {
+          "bytes": 451,
+          "sha256": "16f35aafa0ce6dd7a78d733cfcde09325c3f1c3e541f4c8c81a47d55a92e4745"
+        },
+        "deck/libname/nested/nested_lib_both.raw": {
+          "bytes": 992,
+          "sha256": "e56bb2fd12bc2136a4496d0f003b8572afc8f750bcc3a070d35c24811bbc4a45"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested/nested_lib_deck": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209",
+        "deck/libname/nested/standard.bjt": "3310e00f4001d4bd42694676e4f372ba4fb2a9401943e0aa87d9f9684c6935de"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_deck.log": {
+          "bytes": 476,
+          "sha256": "13deb4ca9aac452ea5fee37f1b44b677744bd0469204652bd3f030a0b71fa83a"
+        },
+        "deck/libname/nested/nested_lib_deck.raw": {
+          "bytes": 992,
+          "sha256": "d75a47bd9dcb3170a193b592321a3ce43d96b6186cfe64488d9e5abd6f2b0198"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested/nested_lib_inc": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_lib_inc.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested/inc/outer.inc": "687e600af9eaf9f277452359829b7ff7f5945a95968159038a13d8bcd77f0fc7",
+        "deck/libname/nested/inc/standard.bjt": "2cf0928f6ee458e196c5b79fdda2403fef22d35adea05376be66d4ce05b4b752",
+        "deck/libname/nested/nested_lib.cir": "1f53dca8fa8d6f706497ba603b786c44ae344242659fd9f9d33dfe5da5ff1209"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested/nested_lib_inc.log": {
+          "bytes": 449,
+          "sha256": "d64ae3cc41c12745cb1f0a246eee53bc8454f4f21293b9249859609cd4a067ba"
+        },
+        "deck/libname/nested/nested_lib_inc.raw": {
+          "bytes": 990,
+          "sha256": "4ea40f9b4f3d8b29532cb947072072eaac2a5bfb67635d176c9c12f49dcf8802"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_both": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nfolder/deep/x.inc": "869a352138e11e2cd0ff446144d6054f1704c5513797d9ef0a21613dd7bbb4f8",
+        "deck/libname/nfolder/inc/deep/x.inc": "bde2eb92c5ace0fb550818a157d2a19337eba7ea363112584ecd447125672ea0",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_both.log": {
+          "bytes": 431,
+          "sha256": "02ba52a80151ac7be478aa60154306f497f7a66df73d6119995f2640cea99b9e"
+        },
+        "deck/libname/nfolder/nested_folder_both.raw": {
+          "bytes": 700,
+          "sha256": "7f8d0a794b6c595633dd81a24c8f208440d7ceb497f1ccd1e7ec5fbf5f26e797"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_deck": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nfolder/deep/x.inc": "869a352138e11e2cd0ff446144d6054f1704c5513797d9ef0a21613dd7bbb4f8",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_deck.log": {
+          "bytes": 94,
+          "sha256": "51734aed158a5bdcc6dfc6703400c9253daffca6fb2b0910857011b76985210a"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nfolder/nested_folder_inc": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_folder_inc.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nfolder/inc/deep/x.inc": "bde2eb92c5ace0fb550818a157d2a19337eba7ea363112584ecd447125672ea0",
+        "deck/libname/nfolder/inc/outer_folder.inc": "065f022030ae41dd9439f017d49f88acc0c1fc629f68c003108b3170a7d13f42",
+        "deck/libname/nfolder/nested_folder.cir": "d824fffa36f967f657950e683ea179c61a0721570acb703114ab065d75b1611b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nfolder/nested_folder_inc.log": {
+          "bytes": 429,
+          "sha256": "80d73a280a403b4cd148a82c1779a92419c8f91afb50f0af2c502ae6bea019fb"
+        },
+        "deck/libname/nfolder/nested_folder_inc.raw": {
+          "bytes": 698,
+          "sha256": "1e73a05f34f98df07688010f3db39acb833d50b563beb940eb018ddce9239b44"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nowhere_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nowhere_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nowhere_include.cir": "83e820a693250864e44206ee719d724ad92e3b3e9060bd9a0e4a7168db2f0fd5"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nowhere_include.log": {
+          "bytes": 105,
+          "sha256": "717a29cc24ff077d0f08a46c697ec69814c22ff0facc3f8cfab2b5d8c1ee8568"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/nowhere_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/nowhere_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/nowhere_lib.cir": "af78b67c755d2b38171fa3a343bfb33d6e5eccebff828f3c23b88f9870fa69c3"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nowhere_lib.log": {
+          "bytes": 93,
+          "sha256": "1be848522e0cc64b2be3de295dad3c67a9734f06c9207c4ac0ea077cd733b281"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_a_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_a_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_a_include.cir": "a5837e7e937b49ca50978f4e0580d14efed25988d57ee58fd059bfb757dae7cb"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_a.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_a.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_a_include.log": {
+          "bytes": 425,
+          "sha256": "955077682e23d9b88ae71c94c4e3ea3d813194b2e006dc687ad7d50a7ce1acde"
+        },
+        "deck/libname/probe/probe_a_include.raw": {
+          "bytes": 694,
+          "sha256": "81993150aefa942a528242134c0856fd05dd024d3b0881a8a76663b4357c2fa7"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_a_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_a_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_a_lib.cir": "d6cbf6d06820af2fd1bfa4a499abe59ddeaf779826ef3516a2c2bb53a3af9e00"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_a.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_a.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_a_lib.log": {
+          "bytes": 417,
+          "sha256": "c35e65e6fe82e5e3078c257c1287c1817a80e389a71c1e041cfccfa76b82e056"
+        },
+        "deck/libname/probe/probe_a_lib.raw": {
+          "bytes": 686,
+          "sha256": "5463b7e0b650982fa4d23a42440d2601f0d8c8327f99e5ceab7048a6f621037d"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_b": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_b.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_b.cir": "6bf494ef736ecf5dc24259eb68742496c39c47a7833d7109cc63c5f5798839a2"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_b.lib"
+        ],
+        "written": [
+          "cmp/ltmcp_probe_b.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_b.log": {
+          "bytes": 409,
+          "sha256": "70444b9d13fa8277838e3b470ff0afb7dfae03589b0e8ea14f76fae8bf4dc78c"
+        },
+        "deck/libname/probe/probe_b.raw": {
+          "bytes": 678,
+          "sha256": "ccccf49d6588c7b2efce5f74fdb602f71188befb6791846987e7047d7907657c"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_c": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_c.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_c.cir": "3b319d7a621ea28ddaff8af4d9e32ec27df18a4ecf0d30775d6af532543890c8"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_c.lib",
+          "sub/ltmcp_probe_c.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_c.lib",
+          "cmp/ltmcp_probe_c.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_c.log": {
+          "bytes": 409,
+          "sha256": "895cf8289d0d323d9885caec1b725f6296811c84cddc29b15af9842fceb559f0"
+        },
+        "deck/libname/probe/probe_c.raw": {
+          "bytes": 678,
+          "sha256": "150f550e25fd2654e2ff83313e46880eb6517f4bde8c1ca22e46f19c16961b15"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_d": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_d.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/probe/probe_d.cir": "b212665f56a5103433986c6f7ef2b9d6d6debad882ee9a150fd059b68db639b1"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_dir/ltmcp_probe_d.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_dir/ltmcp_probe_d.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_d.log": {
+          "bytes": 91,
+          "sha256": "7f58884c7f69ffb5db96e81424609635ce7856eceb7e3dabf116909b981aeaff"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_e": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_e.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/probe/probe_e.cir": "4275370df9217f84c9866fc84369b3e63ab34a4d5ffce901b075d49371a6c3a1"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "ltmcp_probe_e.lib"
+        ],
+        "written": [
+          "ltmcp_probe_e.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_e.log": {
+          "bytes": 91,
+          "sha256": "7a3c168c44cb4f284687b5f41adb9cdb4a4b51275c917649c3ccec899de89090"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/probe/probe_f": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_f.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_f.cir": "3732fe605e310167d9feca8224ae56aebee37c48fc9cc2c13718273f7cf06219"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "cmp/ltmcp_probe_g.lib",
+          "sub/ltmcp_probe_f.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_f.lib",
+          "cmp/ltmcp_probe_g.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_f.log": {
+          "bytes": 471,
+          "sha256": "d20f6f218a3f73eb943c33671dde6cc38c07e026e2f2f02691915a07ea2bb603"
+        },
+        "deck/libname/probe/probe_f.raw": {
+          "bytes": 678,
+          "sha256": "992ca35e966f39d735849bf1db039c732a9e5e09fbf0168cbdc74a0744363e3b"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_h": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_h.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_probe_h.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_probe.cir": "f99d393b3ba4d10144bb738c786843b48a3f8c25ed1b7571a4bbea5771f97f99"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_h.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_h.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_h.log": {
+          "bytes": 388,
+          "sha256": "464f426e8c9821f64904a07e7afb1576733595397e029bfb1dfb9ad411122131"
+        },
+        "deck/libname/probe/probe_h.raw": {
+          "bytes": 678,
+          "sha256": "35e11e429db37ada9138825342e7da0f824b6fa7f51d7e0c35696e6fd2c694b5"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/probe/probe_i": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/probe_i.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/probe/probe_i.cir": "40945a8330126aaa108adebbe3ef71cd902501ac07645721a96af105cd9e6080"
+      },
+      "kind": "run",
+      "library": {
+        "removed": [
+          "sub/ltmcp_probe_i.lib"
+        ],
+        "written": [
+          "sub/ltmcp_probe_i.lib"
+        ]
+      },
+      "outputs": {
+        "deck/libname/probe/probe_i.log": {
+          "bytes": 409,
+          "sha256": "d8c8b4ba4f07cee6de229d54df3b0e7f369e47943e6ebd8e31ea2416a65b1a1a"
+        },
+        "deck/libname/probe/probe_i.raw": {
+          "bytes": 678,
+          "sha256": "a2b575cc03206c2280447ac26d6f969225ff917c06731a3a0dfe86e5ea18a9cc"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sheet_directive": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/sheet_directive.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sheet_directive.asc": "cf2caf58a0bb88403d200dc76bf8e155e6dee07015ce0450c94fd3f306ef4685"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "deck/libname/sheet_directive.net": {
+          "bytes": 225,
+          "sha256": "fb8793f63d96a9e64e0405e255be84dc7411a620ed152a7212d00e344338f425"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "deck/libname/sheet_sub_part": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/sheet_sub_part.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sheet_sub_part.asc": "e5e5ad084f113a5702cb625bc353c8ac976909548fec7c5277028c4f49784dac"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "deck/libname/sheet_sub_part.net": {
+          "bytes": 423,
+          "sha256": "052399b4ff51f74a11a02a183d51a334af992945dcf91ba2eaf4ee2ccf36f5ad"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "deck/libname/shipped_cmp_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_cmp_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_cmp_include.cir": "c5341ebbfda3a30ea7c8c4f4f28feec79a465243fa1d1f8f723dca936401b806"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_cmp_include.log": {
+          "bytes": 457,
+          "sha256": "12f9acdffcb7adf472ecae8af78f7a69f9846da15177d2fc8d5ec7b4e56c2034"
+        },
+        "deck/libname/shipped_cmp_include.raw": {
+          "bytes": 1000,
+          "sha256": "17955c5fd40864ae12bdb8f588b15ad3d889e0334e0689eb3ca9b9844d82c0c1"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/shipped_cmp_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_cmp_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_cmp_lib.cir": "0f557bda294dcc202857412b74e1f789245089f2151d38dc3d657444b2908d18"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_cmp_lib.log": {
+          "bytes": 449,
+          "sha256": "3468661c6ea4ff8906a3e71396cf29c6cde2e0de22779755b03cba7137141724"
+        },
+        "deck/libname/shipped_cmp_lib.raw": {
+          "bytes": 992,
+          "sha256": "e9fb221a13462e240d8b6c4dcf80c73b28737bc767ff36c86c0db75b0b497d5b"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/shipped_sub_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_sub_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_sub_include.cir": "8cf30677ff5f33d58cdae610a6a49d42103e92fadcc9dbcc3db1010d3c978cac"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_sub_include.log": {
+          "bytes": 530,
+          "sha256": "8eba9759f2c632c029439abdb46b199e56d89533a894d29cc18c543a452e75df"
+        },
+        "deck/libname/shipped_sub_include.raw": {
+          "bytes": 1236,
+          "sha256": "d38d6203cc9170445f7b49fee0b38b86664c902f4f197f12f6641a7ea6e01456"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/shipped_sub_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/shipped_sub_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/shipped_sub_lib.cir": "454ec0973b9bc75d10605ff77ac7186ecce112acff38a89e5b0d14e117b545ef"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/shipped_sub_lib.log": {
+          "bytes": 522,
+          "sha256": "dba9414761a58b8bb0375dc1d9a53d3ec905f62c029f3080d268073edba0cdc9"
+        },
+        "deck/libname/shipped_sub_lib.raw": {
+          "bytes": 1228,
+          "sha256": "a379e8e24709104ac3a1583dd0a3dba6f878cb6d714678adb04ad34909317c9a"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_cmp": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_cmp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/standard.bjt": "55cddd24baadef9baf523bb3c22e37cdac0e0527ac458c38c11907f44415754b",
+        "deck/libname/sp/searchpath_cmp.cir": "2191a7a42309b47651f80645783dec41f7579a9fff10f11ed87047eb7405131b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_cmp.log": {
+          "bytes": 428,
+          "sha256": "eaff5864215977c74a1271d39f156a5ddb96026848b7ff703426831c0134277b"
+        },
+        "deck/libname/sp/searchpath_cmp.raw": {
+          "bytes": 990,
+          "sha256": "a44477db4dda08eab92c8e7716071a87302e3ed4dcd3ebb98ef856bca806ac2b"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_cmp_beside": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_cmp_beside.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/standard.bjt": "55cddd24baadef9baf523bb3c22e37cdac0e0527ac458c38c11907f44415754b",
+        "deck/libname/sp/searchpath_cmp.cir": "2191a7a42309b47651f80645783dec41f7579a9fff10f11ed87047eb7405131b",
+        "deck/libname/sp/standard.bjt": "5099653c4ce8540c657a8ceec13ec91f736f64fb69e8f2ff4a6d1cee641bc0d6"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_cmp_beside.log": {
+          "bytes": 432,
+          "sha256": "aa2399c7dca4e35769a1963e596015aedbf9980ee87e5ccbeeb51d91dac62797"
+        },
+        "deck/libname/sp/searchpath_cmp_beside.raw": {
+          "bytes": 1004,
+          "sha256": "5fdab887f63e475cdef31928a250303198aa069a640a3f16426655e5fe298ea8"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_disabled": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_disabled.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_sp.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_disabled.log": {
+          "bytes": 93,
+          "sha256": "215aed42278cf37e5a8c7ee48ecf3919aa7b636421eade596449be692279c61a"
+        }
+      },
+      "reported_build": null,
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib",
+        "LibrarySearchPathDisabled": "true"
+      },
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/libname/sp/searchpath_only": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_only.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib/ltmcp_sp.lib": "cfeebb95c6a861bd1c479015bc806ecfbfbf08c90e7b3edf635b62a2c39c2e25",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_only.log": {
+          "bytes": 399,
+          "sha256": "90cfbff19221395961143ae06cff728547c966125fb52b8a71666241737bd858"
+        },
+        "deck/libname/sp/searchpath_only.raw": {
+          "bytes": 694,
+          "sha256": "59f5d4d3c1f6d07425886be8994f018522d9b2979e10ee043a8e1720f5c7f314"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib"
+      },
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/sp/searchpath_two_folders": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "LTspice.exe",
+        "-Run",
+        "-b",
+        "<dir>/searchpath_two_folders.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/sp/searchlib2/ltmcp_sp.lib": "68d1ec901bb1878e2768289e5235ff952a6b6a4b28242647ded2f42bb051fb56",
+        "deck/libname/sp/searchpath_only.cir": "824ccc34340cf48737b5bc00d9dd98d8d713efd90fd8d07223229f7a11cc20ab"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/sp/searchpath_two_folders.log": {
+          "bytes": 414,
+          "sha256": "8904ff70b67c4c4b7b779c15e7620a52ab0effab7761edab25f101c06fbbf2ea"
+        },
+        "deck/libname/sp/searchpath_two_folders.raw": {
+          "bytes": 708,
+          "sha256": "f58f392b9d77c7aeb7eb272464ace685c2673b9b56dc0c287edeafa2f357f6ee"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "settings": {
+        "LibrarySearchPath": "<dir>\\searchlib1;<dir>\\searchlib2"
+      },
+      "stopped": false,
+      "written": [
+        ".db",
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/meas_function_group_delay": {
       "behaviour": "deck-forms",
       "command": [
