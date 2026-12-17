@@ -1332,23 +1332,24 @@ def _no_window_on_the_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
     ``plot_waveform`` opens each chart it writes (``[analysis] open_plot``, on
     by default, and the suite's config leaves it on). On a machine with a
     browser, every test that plots a file then opened a window. Here the
-    desktop opener runs as it does on a machine with no browser: each launch
-    it tries fails, so it reports the chart as not opened. A test of the
-    opener passes its own ``spawn``, or replaces ``open_in_desktop``.
+    desktop opener chooses its launch as it does anywhere, and the launch
+    starts nothing, so a reply says what it says where the launch succeeds.
+    A test of the opener passes its own ``spawn``, or replaces
+    ``open_in_desktop``.
     """
     from ltspice_mcp.lib import desktop
 
     real = desktop.open_in_desktop
 
-    def refuse(*args: typing.Any, **kwargs: typing.Any) -> typing.NoReturn:
-        raise OSError("the test suite opens no window on the desktop")
+    def start_nothing(*args: typing.Any, **kwargs: typing.Any) -> None:
+        return None
 
-    def opener(path: Path, *, spawn: typing.Any = refuse) -> tuple[bool, str | None]:
+    def opener(path: Path, *, spawn: typing.Any = start_nothing) -> tuple[bool, str | None]:
         return real(path, spawn=spawn)
 
     monkeypatch.setattr(desktop, "open_in_desktop", opener)
     if sys.platform == "win32":
-        monkeypatch.setattr(os, "startfile", refuse)
+        monkeypatch.setattr(os, "startfile", start_nothing)
 
 
 _spawned: dict[int, psutil.Process] = {}
