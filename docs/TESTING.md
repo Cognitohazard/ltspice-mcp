@@ -375,7 +375,11 @@ All files are under `tests/fixtures/ltspice_recorded/`.
   sheet there and saves it (*Saved sheets* below), and a `draw` case opens one
   there and has it write an image (*Drawn sheets* below). A `[[case]]` with
   `cwd` starts the build in that folder under the case's own, so a case can
-  ask what a relative path is relative to. A behaviour with no
+  ask what a relative path is relative to. A `kill` case is stopped once its
+  raw reaches `kill_after_bytes` or `kill_after_s` has passed, and a `rerun`
+  case runs its deck, writes the input `then` over it and runs the build
+  again in the same folder, so it records what the second run leaves beside
+  the first run's files. A behaviour with no
   input of its own names in an `evidence` key where it is recorded instead (a
   manifest field, the files of other cases, or the bridge recordings), or
   gives in an `unrecordable` key the reason it cannot be recorded. A behaviour
