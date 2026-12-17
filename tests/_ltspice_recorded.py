@@ -269,6 +269,12 @@ def decode_log(build: str, case_id: str, scratch: Path) -> DecodedLog:
     return _decode(build, case_id, scratch, raw=False).logs
 
 
+def decode_log_file(log: Path, scratch: Path) -> DecodedLog:
+    """Decode a log a test staged, read alone as a read of a log by its path
+    reads it."""
+    return _decode_paths(None, log, scratch / f"decode-log-{log.parent.name}-{log.stem}").logs
+
+
 def operating_point(build: str, case_id: str, scratch: Path) -> dict[str, float]:
     """Every trace of a recorded ``.op`` run, by lower-cased name."""
     raw = decode(build, case_id, scratch).raw

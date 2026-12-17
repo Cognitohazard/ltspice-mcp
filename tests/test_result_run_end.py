@@ -726,7 +726,9 @@ async def test_cases_one_job_did_not_count_as_produced_share_an_entry_naming_eac
     case in ``held``; a case of another job has its own entry."""
     from tests.test_result_run_end_jobs import _owner_died
 
-    job = _stopped_job(state_no_sim.working_dir, "exp_two_cases", "LTspice", ["running", "running"])
+    job = _stopped_job(
+        state_no_sim.working_dir, "exp_two_cases", "LTspice", ["running", "running"]
+    )
     raws = {}
     for case in job.cases:
         raw, _ = _files_of(job, case, rec.recorded("ltspice26", "raw/tran.raw"),
@@ -863,32 +865,48 @@ async def test_an_ngspice_run_that_finished_keeps_its_solve_failure(
 #: ``refused``, and the names of the rest.
 _EVERY_LOG: dict[str, dict[str, Any]] = {
     "ltspice26": {
-        "ended": 494,
-        "refused": 38,
-        "killed": {"raw/tran_killed"},
+        "ended": 495,
+        "refused": 39,
+        "killed": {
+            "raw/ac_killed",
+            "raw/op_killed",
+            "raw/tran_killed",
+            "raw/tran_meas_killed",
+            "raw/tran_step_killed",
+        },
         "stopped": {
             "log/cond_grid_step_timestep_collapse",
             "log/err_timestep",
             "log/timestep_collapse_mid",
+            "log/tran_step_collapse_second",
         },
         # A refused deck whose log LTspice 26 began with no banner, and which
         # left no raw, names no build.
         "not known": 55,
     },
     "ltspice17": {
-        "ended": 508,
-        "refused": 0,
-        "killed": {"raw/tran_killed"},
+        "ended": 509,
+        # The log of raw/rerun_refused, which XVII refused, beside a raw that
+        # names the build.
+        "refused": 1,
+        "killed": {
+            "raw/ac_killed",
+            "raw/tran_killed",
+            "raw/tran_meas_killed",
+            "raw/tran_step_killed",
+        },
         "stopped": {
             "log/cond_grid_step_timestep_collapse",
             "log/err_timestep",
             "log/timestep_collapse_mid",
+            "log/tran_step_collapse_second",
         },
         # XVII writes no banner: a log that has no raw beside it names no
         # build, nor do the four grid cells it refused (``refused_raws``),
         # whose raw header names none; a run without the end line of a build
-        # not named is not said to have not ended.
-        "not known": 76,
+        # not named is not said to have not ended. The empty log of the
+        # killed raw/op_killed, which left no raw, is one of them.
+        "not known": 77,
     },
 }
 
@@ -909,7 +927,11 @@ def test_every_recorded_log_says_whether_its_run_ended_by_kind(build: str, work_
         name = log.relative_to(root).with_suffix("").as_posix()
         logs = rec.decode_log(build, name, work_dir)
         source = AnalysisSource(
-            raw=None, log=log, netlist=None, dialect=None, identity=None,
+            raw=None,
+            log=log,
+            netlist=None,
+            dialect=None,
+            identity=None,
             trusted_job_artifact=False,
         )
         reported = source_reported_build(source, logs, decoded=True)

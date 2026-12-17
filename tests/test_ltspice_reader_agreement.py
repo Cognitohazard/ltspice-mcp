@@ -400,6 +400,15 @@ NO_READER_REPLY_YET: dict[str, frozenset[tuple[str, str]]] = {
             # raw-fra-orientation: 2
             ("ltspice26", "fra_reversed"),
             ("ltspice26", "fra_reversed.fra_1"),
+            # raw-partial and run-end-rerun-refused: 8
+            ("ltspice17", "ac_killed"),
+            ("ltspice17", "rerun_refused"),
+            ("ltspice17", "tran_meas_killed"),
+            ("ltspice17", "tran_step_killed"),
+            ("ltspice26", "ac_killed"),
+            ("ltspice26", "rerun_refused"),
+            ("ltspice26", "tran_meas_killed"),
+            ("ltspice26", "tran_step_killed"),
         }
     ),
 }

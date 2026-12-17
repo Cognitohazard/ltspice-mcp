@@ -379,8 +379,32 @@ class TestCaseList:
         with pytest.raises(recorder.RecorderError, match="cwd is a folder under"):
             recorder.load_cases(inputs)
 
+    @pytest.mark.parametrize(
+        ("kind", "then", "refused"),
+        [("rerun", "deck/e.cir", False), ("rerun", "", True), ("run", "deck/e.cir", True)],
+    )
+    def test_a_rerun_case_and_only_one_names_the_deck_of_its_second_run(
+        self, tmp_path: Path, kind: str, then: str, refused: bool
+    ):
+        inputs = tmp_path / "inputs"
+        (inputs / "deck").mkdir(parents=True)
+        (inputs / "deck" / "d.cir").write_text("* d\n.op\n.end\n")
+        (inputs / "deck" / "e.cir").write_text("* e\n.op\n.end\n")
+        (inputs / recorder.CASES_FILE).write_text(
+            '[behaviour.b]\nsummary = "s"\nmodel = ["lib/format.py"]\n'
+            f'[[case]]\nid = "deck/d"\nbehaviour = "b"\nsource = "deck/d.cir"\n'
+            f'kind = "{kind}"\nthen = "{then}"\n'
+        )
+        if refused:
+            with pytest.raises(recorder.RecorderError, match="names `then`"):
+                recorder.load_cases(inputs)
+        else:
+            (case,) = recorder.load_cases(inputs).cases
+            assert case.inputs == ("deck/d.cir", "deck/e.cir")
+            assert case.kept() == ("log", "raw")
+
     def test_every_input_file_belongs_to_a_case(self):
-        used = {name for case in CASES.cases for name in (*case.copies, *case.library.values())}
+        used = {name for case in CASES.cases for name in (*case.inputs, *case.library.values())}
         present = {
             path.relative_to(INPUTS).as_posix()
             for path in INPUTS.rglob("*")
@@ -481,7 +505,7 @@ class TestCommittedRecordings:
     def test_every_case_was_run_on_the_files_it_copies_now(self, build: str):
         """A file added to a behaviour's extra list is copied into each of its
         cases, so each case is recorded again, not only the one it was added for."""
-        copies = {case.case_id: set(case.copies) for case in CASES.cases}
+        copies = {case.case_id: set(case.inputs) for case in CASES.cases}
         stale = sorted(
             case_id
             for case_id, entry in load_manifest(FIXTURES / build)["cases"].items()
