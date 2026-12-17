@@ -2288,12 +2288,20 @@ def chart_signal(
         operands = tuple(operand.name for operand in sig.operands)
         if panels is None and signals is not None:
             (operands,) = (tuple(group) for group in _densities_named(raw, [signals]))
+        named = None if panels is None else _densities_named(raw, panels)
+        kept = None
+        if named is not None and signals is not None:
+            # With panels and signals both, the signals the panels draw.
+            in_panels = {_name_read([raw], asked) for panel in named for asked in panel}
+            (kept,) = _densities_named(raw, [signals]) or ([],)
+            kept = [asked for asked in kept if _name_read([raw], asked) in in_panels] or None
         raise ResultError(
             pointers.say(
                 "chart_noise_form",
                 signal=sig.name,
                 operands=operands,
-                panels=None if panels is None else _densities_named(raw, panels),
+                panels=named,
+                signals=kept,
             ),
             show_hint=False,
         )

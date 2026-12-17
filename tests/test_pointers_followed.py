@@ -799,6 +799,19 @@ async def _follow_chart_noise_form(
     await _follow_panels_call(
         state, raw, ["-V(onoise)", "V(inoise)/V(onoise)"], ["v(onoise)", "v(inoise)"], by="signals"
     )
+    # Panels and signals both: the call sets both, each form replaced by its
+    # densities, so the request's signals name no form again.
+    for forms, densities in (
+        (["-V(onoise)"], ["v(onoise)"]),
+        (["-V(onoise)", "-V(inoise)"], ["v(onoise)", "v(inoise)"]),
+    ):
+        asked = {"path": raw, "panels": [[f] for f in forms], "signals": forms, "open": False}
+        said = await charts._refused(state, **asked)
+        (call,) = calls_named(said)
+        assert f"signals={json.dumps(densities)}" in call, call
+        assert f"panels={json.dumps([[d] for d in densities])}" in call, call
+        reply = await charts._follow(state, call, asked)
+        assert reply["signals"] == densities
 
 
 async def _follow_panels_call(
@@ -873,6 +886,18 @@ async def _follow_mark_on_operand(
     ):
         reply = await _follow_panels_call(state, raw, drawn, named, marks, by=by)
         assert [row["value"]["signal"] for row in reply["marks"]] == ["V(out)", "V(in)"]
+    # Panels and signals both: the call draws the operand and marks it.
+    asked = {
+        "path": raw,
+        "panels": [["-V(out)"]],
+        "signals": ["-V(out)"],
+        "marks": [mark],
+        "open": False,
+    }
+    (call,) = calls_named(await charts._refused(state, **asked))
+    reply = await charts._follow(state, call, asked)
+    (row,) = reply["marks"]
+    assert row["value"]["signal"] == "V(out)"
 
 
 #: The follow case of each pointer that writes a call.

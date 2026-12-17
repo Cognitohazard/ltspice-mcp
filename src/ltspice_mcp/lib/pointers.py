@@ -426,8 +426,17 @@ def _drawn_as(signals: list[str], panels: list[list[str]] | None) -> dict[str, A
     return {"signals": signals} if panels is None else {"panels": panels}
 
 
-def _densities_call(operands: tuple[str, ...], panels: list[list[str]] | None = None) -> str:
-    return call_again_with("plot_waveform", _drawn_as(list(operands), panels))
+def _densities_call(
+    operands: tuple[str, ...],
+    panels: list[list[str]] | None = None,
+    signals: list[str] | None = None,
+) -> str:
+    """The chart of the densities; a request that gave ``panels`` and
+    ``signals`` both gets both (``signals`` then the ones it keeps)."""
+    drawn = _drawn_as(list(operands), panels)
+    if panels is not None and signals is not None:
+        drawn = {"signals": signals, **drawn}
+    return call_again_with("plot_waveform", drawn)
 
 
 def _window_call() -> str:
@@ -616,13 +625,13 @@ POINTERS: Final[Mapping[str, Pointer]] = {
         Pointer(
             "chart_noise_form",
             "reply",
-            lambda signal="-V(onoise)", operands=("V(onoise)",), panels=None, **_: (
+            lambda signal="-V(onoise)", operands=("V(onoise)",), panels=None, signals=None, **_: (
                 f"{signal!r} is a form of noise results, whose traces are spectral "
                 "densities; a chart draws a form on an AC or FRA result. Draw the "
-                f"densities as they are: {_densities_call(tuple(operands), panels)}."
+                f"densities as they are: {_densities_call(tuple(operands), panels, signals)}."
             ),
-            calls=lambda operands=("V(onoise)",), panels=None, **_: (
-                _densities_call(tuple(operands), panels),
+            calls=lambda operands=("V(onoise)",), panels=None, signals=None, **_: (
+                _densities_call(tuple(operands), panels, signals),
             ),
         ),
         # A chart of a ratio whose denominator is ~0 where it is drawn
