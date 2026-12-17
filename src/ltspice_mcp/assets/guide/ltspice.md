@@ -227,13 +227,14 @@ C1 out 0 {C}
   sections (`.lib tt` ... `.endl tt`): LTspice reads the file's own `.lib tt`
   as a file named `tt`, finds none and runs nothing. Include a file that
   holds only the section's cards.
-- A bare name (`.lib UniversalOpAmp2.lib`) is read from beside the file
-  holding the card. A file only in LTspice's own library is not searched for
-  until where the build looks is recorded: `run_experiments` refuses the deck
-  and names the folders it looked in. Name the library file by its full path,
-  or pass `allow_live_includes: true` to pass the card to LTspice as written:
-  where LTspice looks for the file is not recorded yet, so the server does not
-  check that it exists.
+- A bare name (`.lib UniversalOpAmp2.lib`) is looked for where the build
+  looks: beside the file holding the card, then (LTspice 26) the deck's
+  folder, the Library Search Path folders, `lib/cmp`, `lib/sub`; LTspice XVII
+  reads `lib/cmp` only on a `.lib` card, and its `lib/sub` ahead of a file
+  beside the card. A name the build may read from either of two places, or
+  from its library ahead of your file, is refused with both files named: name
+  the one you mean by its full path. A name with a folder is never looked for
+  in the library.
 - Model aliasing: `.model 3904 ako: 2N3904` — inherit and override parameters.
 
 
