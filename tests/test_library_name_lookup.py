@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import sys
 import typing
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -762,21 +762,154 @@ class TestEveryReader:
         assert not looks_like_section_declaration("tt", corners, 1, reader=_reader(lib))
 
 
-#: Five layouts of one name, and the file each recorded build reads for it
-#: by the recorded tables: "library" or "beside" (the file found there),
-#: "refused" (a name in two places that the server does not settle) or None
-#: (no file found). XVII reads lib/sub ahead of a file beside the deck on a
-#: ``.lib`` card (``beside/beside_sub``), which the server refuses.
-LAYOUTS: dict[str, tuple[str, tuple[str, ...], dict[str, str | None]]] = {
-    "only_in_lib_sub": ("amp.lib", ("lib/sub/amp.lib",), {"26": "library", "XVII": "library"}),
-    "only_beside": ("amp.lib", ("work/amp.lib",), {"26": "beside", "XVII": "beside"}),
-    "beside_and_in_lib_sub": (
+def _build_reader(build: str, lib: Path, search_path: SearchPath | None = None) -> LibraryReader:
+    return LibraryReader("ltspice", library=LtspiceLibrary(build, lib), search_path=search_path)
+
+
+class TestOnlyWhatARecordingShows:
+    """Each recorded order is followed only for the pairs of places, the
+    places and the card head its recordings show; anything else is refused,
+    naming the files, rather than settled by the server."""
+
+    def test_ltspice_26_is_not_taken_to_read_a_file_beside_the_deck(
+        self, tmp_path: Path, lib: Path
+    ):
+        # No case shows LTspice 26 reading a file beside the deck for a card in
+        # an included file elsewhere (nested/nested_lib_deck reads lib/cmp).
+        deck = _write(tmp_path / "d.cir", "")
+        included = _write(tmp_path / "inc" / "outer.inc", "")
+        beside_deck = _write(tmp_path / "m.bjt", "")
+
+        for head in (".lib", ".include"):
+            located = locate_reference(
+                included, "m.bjt", _build_reader("LTspice 26", lib), head=head, deck=deck
+            )
+
+            assert located.path is None, head
+            assert located.refused is not None and str(beside_deck) in located.refused
+            assert f"reads a name on {head} from there is not recorded" in located.refused
+
+    def test_ltspice_26_reads_lib_cmp_ahead_of_the_deck_folder_which_is_refused(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "d.cir", "")
+        included = _write(tmp_path / "inc" / "outer.inc", "")
+        _write(tmp_path / "m.bjt", "")
+        in_cmp = _write(lib / "cmp" / "m.bjt", "")
+
+        located = locate_reference(
+            included, "m.bjt", _build_reader("LTspice 26", lib), head=".include", deck=deck
+        )
+
+        assert located.refused is not None
+        assert f"LTspice 26 reads {in_cmp}, the file in lib/cmp" in located.refused
+
+    def test_a_pair_recorded_on_one_head_is_not_taken_for_the_other(
+        self, tmp_path: Path, lib: Path
+    ):
+        # LTspice 26: beside the card before lib/cmp is recorded on .include
+        # (beside/beside_cmp), lib/cmp before lib/sub on .lib (probe/probe_c).
+        deck = _write(tmp_path / "d.cir", "")
+        beside = _write(tmp_path / "m.bjt", "")
+        _write(lib / "cmp" / "m.bjt", "")
+        reader = _build_reader("LTspice 26", lib)
+
+        assert locate_reference(deck, "m.bjt", reader, head=".include").path == beside
+        located = locate_reference(deck, "m.bjt", reader, head=".lib")
+        assert located.path is None
+        assert located.refused is not None and "on .lib is not recorded" in located.refused
+
+        in_cmp = _write(lib / "cmp" / "p.lib", "")
+        _write(lib / "sub" / "p.lib", "")
+        assert locate_reference(deck, "p.lib", reader, head=".lib").path == in_cmp
+        located = locate_reference(deck, "p.lib", reader, head=".include")
+        assert located.path is None
+        assert located.refused is not None and "on .include is not recorded" in located.refused
+
+    def test_an_unreachable_search_path_leaves_open_a_file_it_may_come_before(
+        self, tmp_path: Path, lib: Path
+    ):
+        # Where LTspice XVII's search path stands against lib/cmp on .lib is
+        # not recorded; against lib/sub it comes after (probe/probe_h).
+        deck = _write(tmp_path / "d.cir", "")
+        _write(lib / "cmp" / "m.lib", "")
+        in_sub = _write(lib / "sub" / "n.lib", "")
+        setting = SearchPath(tmp_path / "LTspice.ini", "models")  # no drive: not reachable
+        reader = _build_reader("LTspice XVII", lib, setting)
+
+        located = locate_reference(deck, "m.lib", reader, head=".lib")
+
+        assert located.path is None
+        assert located.refused is not None
+        assert "may search a place before it that the server could not search" in located.refused
+        assert locate_reference(deck, "n.lib", reader, head=".lib").path == in_sub
+
+    def test_the_first_word_of_a_lib_path_found_in_two_places_names_no_one_file(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "d.cir", "* d\n.lib m.lib extra\n.op\n.end\n")
+        _write(lib / "cmp" / "m.lib", "")
+        _write(tmp_path / "m.lib", "")
+
+        findings = lint_deck(
+            deck.read_text(),
+            deck,
+            "ltspice",
+            "ltspice",
+            library=LtspiceLibrary("LTspice 26", lib),
+            search_path=SearchPath(tmp_path / "LTspice.ini", ""),
+        )
+
+        (finding,) = [f for f in findings if f["rule_id"] == "lib-section-ltspice"]
+        reason = json.dumps(finding)
+        assert "'m.lib' alone names a file (in more than one place)" in reason
+        assert str(deck.parent / "m.lib") not in reason
+
+
+@dataclass(frozen=True)
+class Layout:
+    """One card and where files of its name are, and what each recorded build
+    reads for it by the recorded tables: "library", "beside" (beside the
+    deck), "search_path" (the file found there), "refused" (the server
+    names every file and settles none) or None (no file found). ``nested``
+    puts the card in ``work/inc/outer.inc``, which the deck includes."""
+
+    head: str
+    name: str
+    files: tuple[str, ...]
+    answers: dict[str, str | None]
+    nested: bool = False
+
+
+LAYOUTS = {
+    "only_in_lib_sub": Layout(
+        ".lib", "amp.lib", ("lib/sub/amp.lib",), {"26": "library", "XVII": "library"}
+    ),
+    "only_beside": Layout(
+        ".lib", "amp.lib", ("work/amp.lib",), {"26": "beside", "XVII": "beside"}
+    ),
+    # XVII reads lib/sub ahead of the file beside the deck (beside/beside_sub).
+    "beside_and_in_lib_sub": Layout(
+        ".lib",
         "amp.lib",
         ("work/amp.lib", "lib/sub/amp.lib"),
         {"26": "beside", "XVII": "refused"},
     ),
-    "only_in_lib_root": ("amp.lib", ("lib/amp.lib",), {"26": None, "XVII": None}),
-    "name_with_a_folder": ("sub/amp.lib", ("lib/sub/amp.lib",), {"26": None, "XVII": None}),
+    "only_in_lib_root": Layout(".lib", "amp.lib", ("lib/amp.lib",), {"26": None, "XVII": None}),
+    "name_with_a_folder": Layout(
+        ".lib", "sub/amp.lib", ("lib/sub/amp.lib",), {"26": None, "XVII": None}
+    ),
+    "only_in_a_search_path_folder": Layout(
+        ".lib",
+        "amp.lib",
+        ("work/searchlib/amp.lib",),
+        {"26": "search_path", "XVII": "search_path"},
+    ),
+    # No case shows LTspice 26 reading the deck's folder for a card in an
+    # included file; XVII does on .include (nested/nested_lib_deck).
+    "beside_the_deck_for_an_included_card": Layout(
+        ".include", "amp.lib", ("work/amp.lib",), {"26": "refused", "XVII": "beside"}, nested=True
+    ),
 }
 
 
@@ -791,22 +924,26 @@ class TestEveryRouteGivesOneAnswer:
     def test_each_reader_reads_the_file_the_build_reads(
         self, tmp_path: Path, lib: Path, build: str, layout: str
     ):
-        name, files, expected = LAYOUTS[layout]
-        answer = expected[build.removeprefix("LTspice ")]
-        for written in files:
+        case = LAYOUTS[layout]
+        answer = case.answers[build.removeprefix("LTspice ")]
+        for written in case.files:
             _write(tmp_path / written, AMP)
+        card = f"{case.head} {case.name}\n"
+        if case.nested:
+            _write(tmp_path / "work" / "inc" / "outer.inc", card)
+            card = ".include inc/outer.inc\n"
         deck = _write(
-            tmp_path / "work" / "d.cir",
-            f"* d\n.lib {name}\nV1 a 0 1\nX1 a b amp\nR1 b 0 1k\n.op\n.end\n",
+            tmp_path / "work" / "d.cir", f"* d\n{card}V1 a 0 1\nX1 a b amp\nR1 b 0 1k\n.op\n.end\n"
         )
         library = LtspiceLibrary(build, lib)
-        setting = SearchPath(tmp_path / "LTspice.ini", "")
+        setting = SearchPath(tmp_path / "LTspice.ini", str(tmp_path / "work" / "searchlib"))
         profile = SemanticProfile.of(
             Producer("ltspice", None, None), None, library=library, search_path=setting
         )
         target = {
             "library": (lib / "sub" / "amp.lib").resolve(),
             "beside": (tmp_path / "work" / "amp.lib").resolve(),
+            "search_path": (tmp_path / "work" / "searchlib" / "amp.lib").resolve(),
         }.get(answer or "")
 
         def stage() -> StagedDeck:
@@ -825,19 +962,14 @@ class TestEveryRouteGivesOneAnswer:
             with pytest.raises(DeckStagingError) as caught:
                 stage()
             assert caught.value.code == "include_unstaged"
-            # A refusal of a name in two places names both files.
+            # A refusal names every file of the name, and a missing name none.
             message = str(caught.value)
-            both = (
-                str(lib / "sub" / "amp.lib") in message
-                and str(tmp_path / "work" / "amp.lib") in message
-            )
-            assert both == (answer == "refused")
-            # ... and the one the build reads, its library's.
-            assert (f"reads {lib / 'sub' / 'amp.lib'}" in message) == (answer == "refused")
+            named = [str(tmp_path / written) in message for written in case.files]
+            assert named == [answer == "refused"] * len(case.files)
         else:
             staged = stage()
-            (entry,) = [item for item in staged.manifest if item.path != deck.resolve()]
-            assert entry.path == target and entry.staged_path is not None
+            (entry,) = [item for item in staged.manifest if item.path == target]
+            assert entry.staged_path is not None
             # The staged copies are read without a library, as targeting reads them.
             copies = load_hierarchy(
                 str(staged.staged_deck),

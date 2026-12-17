@@ -228,13 +228,13 @@ C1 out 0 {C}
   as a file named `tt`, finds none and runs nothing. Include a file that
   holds only the section's cards.
 - A bare name (`.lib UniversalOpAmp2.lib`) is looked for where the build
-  looks: beside the file holding the card, then (LTspice 26) the deck's
-  folder, the Library Search Path folders, `lib/cmp`, `lib/sub`; LTspice XVII
-  reads `lib/cmp` only on a `.lib` card, and its `lib/sub` ahead of a file
-  beside the card. A name the build may read from either of two places, or
-  from its library ahead of your file, is refused with both files named: name
-  the one you mean by its full path. A name with a folder is never looked for
-  in the library.
+  that runs is recorded reading it: beside the file holding the card, the
+  Library Search Path folders, `lib/sub` and (except LTspice XVII on
+  `.include`) `lib/cmp`. A name in two places whose order is not recorded,
+  one the build reads from its library ahead of your file, or one found only
+  where the build is not recorded reading it, is refused with the files
+  named: name the one you mean by its full path. A name with a folder is
+  never looked for in the library.
 - Model aliasing: `.model 3904 ako: 2N3904` — inherit and override parameters.
 
 
