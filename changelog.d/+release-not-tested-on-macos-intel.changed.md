@@ -1,0 +1,1 @@
+A release is no longer tested on macOS on Intel: Homebrew no longer provides prebuilt packages there, and installing ngspice and Cairo from source reached the job's time limit before any test ran. macOS on Apple silicon is still tested at every release.

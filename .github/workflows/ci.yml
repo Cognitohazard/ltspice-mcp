@@ -5,7 +5,7 @@ name: CI
 # (publish.yml, tier `release`). A pull request that changes the result
 # parser's process containment (lib/parser_bootstrap.py, parser_process.py,
 # parser_worker.py, parser_service.py) or lib/proc_kill.py also runs the macOS
-# jobs, whatever its tier, because that code differs most on macOS.
+# job, whatever its tier, because that code differs most on macOS.
 #
 #   release  a run started by hand (workflow_dispatch) on any branch: the
 #            release gate's jobs, macOS included, without tagging a release.
