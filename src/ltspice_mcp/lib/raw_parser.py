@@ -144,6 +144,19 @@ def run_log_path(results: Path) -> Path:
     return own
 
 
+def run_raw_path(log: Path) -> Path | None:
+    """The results file beside ``log`` whose run's log it is
+    (:func:`run_log_path`), or None where there is none: ``<case>.raw``,
+    else the first other raw of the run (``<case>.<kind>.raw``) that is
+    there. Blocking: it probes the folder by name."""
+    if log.suffix.lower() != ".log":
+        return None
+    raws = (log.with_suffix(".raw"), *(log.with_suffix(f".{kind}.raw") for kind in OTHER_RAW_KINDS))
+    return next(
+        (raw for raw in raws if os.path.isfile(raw) and run_log_path(raw) == log), None
+    )
+
+
 def other_raws(raw: Path) -> list[str]:
     """The kinds of other raw the run wrote beside ``raw``. Each is probed by
     name, so a folder of many runs costs no more than one of a few."""

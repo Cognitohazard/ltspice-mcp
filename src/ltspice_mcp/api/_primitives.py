@@ -7,7 +7,6 @@ import copy
 import dataclasses
 import functools
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
@@ -17,7 +16,7 @@ from ltspice_mcp.api._exceptions import ApiCallError
 from ltspice_mcp.errors import LTSpiceMCPError, ResultError, refusal, state_reading_on
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.ac_analysis import log_interp_at, log_interp_complex_at
-from ltspice_mcp.lib.decoded_raw import DecodedRaw
+from ltspice_mcp.lib.decoded_raw import DecodedRaw, descriptor_shown
 from ltspice_mcp.lib.device_names import (
     TraceKey,
     pair_traces,  # noqa: TID251 - compare is the one pairing of two results
@@ -225,12 +224,12 @@ class RawResult:
     @property
     def descriptor(self) -> dict[str, Any]:
         """Detached metadata for the selected plot."""
-        return asdict(self._raw.descriptor)
+        return descriptor_shown(self._raw.descriptor)
 
     @property
     def plots(self) -> list[dict[str, Any]]:
         """Detached plot inventory, in original artifact order."""
-        return [asdict(plot.descriptor) for plot in self._raw.plots]
+        return [descriptor_shown(plot.descriptor) for plot in self._raw.plots]
 
     @_refusing("RawResult.table")
     def table(self, *, step: int = 0) -> list[dict[str, Any]]:
@@ -515,7 +514,7 @@ async def load_raw_result(
 
     source = dataclasses.replace(source, signals=signals, window=window)
     raw = await services.load_raw(source, state)
-    observations = await asyncio.to_thread(services.read_observations, source, raw)
+    observations = await services.read_observations(source, raw, state)
     assert resolved is not None
     return RawResult(
         raw,
@@ -631,7 +630,7 @@ async def load_log_section(
         )
     else:
         section = logs.value(name)
-    return section, source.observations
+    return section, (*source.observations, *await services.run_end_observations(source, logs, state))
 
 
 async def load_device_op_points(
@@ -660,7 +659,7 @@ async def load_device_op_points(
         else None
     )
     naming = table_naming(writer, printed_by)
-    observations = source.observations
+    observations = (*source.observations, *await services.run_end_observations(source, logs, state))
     # An empty table says why where that is not "no such device"
     # (services.device_table_unread), as every reader of the table does.
     if not section and (

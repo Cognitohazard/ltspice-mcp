@@ -938,7 +938,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     exe_content = read_log_text(log_path.with_suffix(".exe.log"))
     # Classified before the fold below, each stream apart: a reader says which
     # one a line came from.
-    conditions = classify_channels(content, exe_content)
+    conditions, run_end_line = classify_channels(content, exe_content)
+    banner = log_banner_build(content)
     if exe_content.strip():
         # Fold in only lines not already in the -o log (some builds mirror a
         # diagnostic to both streams; avoid double-reporting), separated by a
@@ -975,12 +976,16 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
                         }
                     )
 
-    return {
+    found: LogDiagnostics = {
         "warnings": _collapse_repeats(warnings),
         "errors": _collapse_repeats(errors),
         "meas_errors": meas_errors,
         "conditions": conditions,
+        "run_end_line": run_end_line,
     }
+    if banner is not None:
+        found["printed_by"] = banner
+    return found
 
 
 # A ``filepath(line): message`` diagnostic (matches the same shape _RE_FILE_ERROR
@@ -1066,6 +1071,16 @@ def _render_file_line_family(members: list[str], counts: Counter[str]) -> str:
     if len(line_numbers) > _FAMILY_EXAMPLE_CAP:
         shown += f", +{len(line_numbers) - _FAMILY_EXAMPLE_CAP} more"
     return f"{members[0]}\n(same message at lines {shown}; {total} occurrences total)"
+
+
+_REPEATED = re.compile(r" \(repeated \d+ times\)$")
+
+
+def repeated_line(item: str) -> str:
+    """The line an entry of a ``LogDiagnostics`` error or warning list names,
+    without the count :func:`_collapse_repeats` adds to a line written more
+    than once."""
+    return _REPEATED.sub("", item)
 
 
 def _collapse_repeats(items: list[str]) -> list[str]:

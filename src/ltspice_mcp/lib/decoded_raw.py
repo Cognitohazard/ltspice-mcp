@@ -342,6 +342,17 @@ def unresolved_steps_reason(
     return "Step boundaries are unresolved; this plot supports inventory only"
 
 
+def descriptor_shown(descriptor: PlotDescriptor) -> dict[str, Any]:
+    """``descriptor`` as a reply and the Python API show it: every field, but
+    ``completeness`` only where the plot's step metadata is missing. A plot
+    whose metadata is whole says nothing of whether the run that wrote it
+    ended, which ``services.result_run_end`` answers."""
+    shown = dataclasses.asdict(descriptor)
+    if descriptor.completeness == "complete":
+        del shown["completeness"]
+    return shown
+
+
 def stepped(descriptor: PlotDescriptor) -> bool:
     """Whether the plot ``descriptor`` describes is stepped with its steps'
     values taken from the log beside it. A kind that keeps its step values in

@@ -986,7 +986,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1732,7 +1732,7 @@ inputs = ["log/mos_charges_op.cir", "log/mos_charges_op_plain.cir", "log/mos_cha
 
 [behaviour.log-timestep-collapse]
 summary = "What each build prints when a transient's time step collapses after its operating point is found: the wording, whether it repeats, and where in the log."
-model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:run_diagnostics", "lib/log_parser.py:classify_line"]
+model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:run_diagnostics", "lib/log_parser.py:classify_line", "lib/log_conditions.py:analysis_end_lines", "lib/run_end.py"]
 inputs = ["log/timestep_collapse_mid.cir"]
 
 [behaviour.log-transient-convergence-progress]

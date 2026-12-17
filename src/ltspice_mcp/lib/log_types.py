@@ -188,6 +188,11 @@ class LogCondition(TypedDict):
     #: (``log_conditions.run_diagnostics``).
     written: NotRequired[list[WrittenLine]]
     written_left_out: NotRequired[int]
+    #: Each distinct occurrence after which the simulator wrote no later
+    #: point of its analysis, whole as written (not cut as ``first_text``
+    #: is), in order, at most ``log_conditions.WRITTEN_KEPT``
+    #: (``log_conditions.analysis_end_lines``). Never on a run row.
+    ends_analysis: NotRequired[list[str]]
 
 
 class WrittenLine(TypedDict):
@@ -210,6 +215,15 @@ class LogDiagnostics(TypedDict):
     #: What the log and console say under each set of rules that found
     #: anything, by the set's name (``log_conditions.classify_channels``).
     conditions: dict[str, list[LogCondition]]
+    #: Whether the log holds LTspice's line that ends a run (``Total elapsed
+    #: time: … seconds.``), which every recorded build writes once a run is
+    #: over and a killed run's log lacks (``run_end.logged_run_end``).
+    run_end_line: bool
+    #: The LTspice build the log's first line names
+    #: (``simulator_build.log_banner_build``), absent where it names none: the
+    #: build a log read by its path is answered for (``run_end.logged_run_end``),
+    #: which no reader opens the log again to find.
+    printed_by: NotRequired[str]
 
 
 class UnreadableValue(TypedDict):

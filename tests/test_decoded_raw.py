@@ -14,7 +14,13 @@ from spicelib.raw.raw_classes import Axis
 from spicelib.raw.raw_read import RawRead
 
 from ltspice_mcp.errors import NoAxisError, ResultError
-from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw, RawData, RawTrace
+from ltspice_mcp.lib.decoded_raw import (
+    DecodedPlot,
+    DecodedRaw,
+    RawData,
+    RawTrace,
+    descriptor_shown,
+)
 from ltspice_mcp.lib.raw_header import RawLimits, preflight_raw
 from ltspice_mcp.lib.raw_parser import (
     OffsetAwareRawRead,
@@ -309,6 +315,24 @@ def test_unknown_plot_and_incomplete_step_metadata_stay_honest():
     assert raw.steps is None
     assert raw.get_steps(unrecorded=0) == []
     assert raw.get_wave(0, 1)[0] == 6
+    assert descriptor_shown(raw.descriptor)["completeness"] == "step_metadata_missing"
+
+
+def test_a_shown_descriptor_leaves_out_whole_step_metadata():
+    """A plot whose step metadata is whole says nothing of whether its run
+    ended, so a reply leaves its ``completeness`` out."""
+    raw = view(
+        "Transient Analysis",
+        [("time", "time"), ("V(out)", "voltage")],
+        [
+            np.array([0.0, 1.0]),
+            np.array([5.0, 6.0]),
+        ],
+    )
+    assert raw.descriptor.completeness == "complete"
+    shown = descriptor_shown(raw.descriptor)
+    assert "completeness" not in shown
+    assert shown["analysis"] == raw.descriptor.analysis
 
 
 @pytest.mark.parametrize("status", ["unresolved", "mismatch"])

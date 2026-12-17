@@ -91,21 +91,21 @@
     "label": "dut",
     "manifest_id": "dut:case-0000",
     "plot_index": 0,
-    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+    "snapshot_id": "bd6d9ed28164eb0fce1c74cd8cc33bbba3b3283f35d19bb3c39e8389097e556a"
    },
    {
     "dialect": "ltspice",
     "label": "dut",
     "manifest_id": "dut:case-0001",
     "plot_index": 0,
-    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+    "snapshot_id": "bd6d9ed28164eb0fce1c74cd8cc33bbba3b3283f35d19bb3c39e8389097e556a"
    },
    {
     "dialect": "ltspice",
     "label": "dut",
     "manifest_id": "dut:case-0002",
     "plot_index": 0,
-    "snapshot_id": "63396b75c31d92410148ee1dae6149be3570a37063eda2973223ab43ae9432e3"
+    "snapshot_id": "bd6d9ed28164eb0fce1c74cd8cc33bbba3b3283f35d19bb3c39e8389097e556a"
    }
   ]
  },

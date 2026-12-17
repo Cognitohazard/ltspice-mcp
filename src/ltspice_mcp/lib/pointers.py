@@ -99,6 +99,11 @@ def _measurements_cards_route(job_id: str, **_facts: Any) -> str:
     )
 
 
+def _status_call(job_id: str) -> str:
+    """The call that reads a job's status, cases and failures."""
+    return mcp_call("jobs", {"action": "status", "job_id": job_id})
+
+
 #: The status call as a session pointer writes it: the job is the reply's.
 _STATUS_CALL_ANY_JOB = 'jobs(action="status", job_id=<the job\'s id>)'
 
@@ -526,6 +531,14 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "reply",
             lambda **_: "Name one with step, or set all_steps, to read the others.",
         ),
+        # A results file read by its path is a job's case's, whose run did not
+        # produce it: the job's own read says how the case ended.
+        Pointer(
+            "job_case_status",
+            "reply",
+            lambda job_id, **_: f"The job's own read says how it ended: {_status_call(job_id)}.",
+            calls=lambda job_id, **_: (_status_call(job_id),),
+        ),
         # What a reply that shortened a standing note says once per session.
         Pointer(
             "notes_said_before",
@@ -874,7 +887,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "case_cap_exceeded": _own("vary fewer values, or raise max_cases"),
     "case_id_required": _own("name one of the listed cases with case_id"),
     "case_not_found": _own("name a case of the job with case_id"),
-    "case_not_produced": _own("name a case that produced results"),
+    "case_not_produced": _own(
+        "name a case that produced results; the job's status says how this one ended"
+    ),
     "circuit_id_derived": _own("pass id on the circuit to choose its id"),
     "circuit_not_found": _own("pass the path of an existing circuit"),
     "circuits_empty": _own("pass at least one circuit"),
@@ -1020,6 +1035,12 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "parser_cleanup_failed": _ends(_SERVER_FAULT),
     "partial_progress": _ends("Says how far a stopped run got."),
     "partial_raw": _ends("Says the raw of a stopped run holds part of the run."),
+    "run_not_ended": _ends(
+        "Says the run that wrote the results did not end, so they hold part of it; "
+        "no argument changes it."
+    ),
+    "run_end_unknown": _ends(_COVERAGE),
+    "run_stopped_on_failure": _ends(_RELAY),
     "path_denied": _own("pass a path inside allowed_paths, or add its folder there"),
     "path_without_deck_provenance": _ends(_PROVENANCE),
     "pdk_native_request": _own("ask for a native profile the server supports"),

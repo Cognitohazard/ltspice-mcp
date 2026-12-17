@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -106,6 +106,19 @@ class _Rule:
     builds: frozenset[str]
     follow: _Follow = _no_follow
     needs_follow: bool = False
+    #: The line ends a run: every recorded run that ran its analyses to
+    #: their end writes it, and a run the simulator refused, or that was
+    #: killed or stopped, has none (:func:`classify_log`).
+    ends_run: bool = False
+    #: The occurrences that end an analysis on a failure, by their first
+    #: line: the simulator wrote no later point of that analysis
+    #: (``LogCondition.ends_analysis``).
+    ends_analysis: re.Pattern[str] | None = None
+
+    def ends_an_analysis(self, block: Sequence[str]) -> bool:
+        return self.ends_analysis is not None and bool(
+            self.ends_analysis.search(block[0].strip())
+        )
 
     def starts(self, lines: Sequence[str], index: int) -> bool:
         if isinstance(self.head, re.Pattern):
@@ -406,6 +419,15 @@ _RULES: tuple[_Rule, ...] = (
             r"|Trouble finding operating point\.\.\.\.skipping operating point )"
         ),
         _BOTH_LT,
+        # The lines after which LTspice wrote no later point of the analysis:
+        # in log/timestep_collapse_mid both builds stop at 5 us of a 10 us
+        # transient, and its raw holds no point after it. LTspice goes on
+        # after "Trouble finding operating point" (log/err_timestep).
+        ends_analysis=_re(
+            r"^(?:Convergence Failure:\s+Time step too small"
+            r"|Fatal Error: Analysis:\s+Time step too small"
+            r"|Simulation Failed: Iteration limit reached$)"
+        ),
     ),
     _Rule(
         "device_size_warning",
@@ -502,7 +524,10 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(None, _re(r"^(?:tnom|temp) = \S+$"), _BOTH_LT),
     _Rule(None, _re(r"^method = (?:trap|modified trap|Gear)$"), _BOTH_LT),
     _Rule(None, _re(r"^solver = (?:Normal|Alternate)$"), _BOTH_LT),
-    _Rule(None, _re(r"^Total elapsed time: [\d.]+ seconds\.$"), _BOTH_LT),
+    # Every recorded LTspice run, of both builds, that ran its analyses to
+    # their end writes it, whether they succeeded or not; a run LTspice
+    # refused, or that was killed (raw/tran_killed) or stopped, has none.
+    _Rule(None, _re(r"^Total elapsed time: [\d.]+ seconds\.$"), _BOTH_LT, ends_run=True),
     _Rule(None, _re(r"^Total iterations: \d+$"), _ONLY_26),
     _Rule(
         None,
@@ -754,10 +779,10 @@ def log_lines(text: str) -> list[str]:
     return lines
 
 
-def _occurrences(text: str, rules: _RuleSet) -> list[tuple[str, list[str]]]:
-    """Each condition ``text`` names, with its lines as written, in order."""
+def _walk(text: str, rules: _RuleSet) -> Iterator[tuple[_Rule | None, list[str]]]:
+    """Each rule that applies to ``text``, routine output included, with its
+    lines as written, in order; None for a line no rule recognises."""
     lines = log_lines(text)
-    found: list[tuple[str, list[str]]] = []
     index = 0
     while index < len(lines):
         if not lines[index].strip():
@@ -770,14 +795,27 @@ def _occurrences(text: str, rules: _RuleSet) -> list[tuple[str, list[str]]]:
             if rule.needs_follow and not taken:
                 after = position + 1
                 continue
-            if rule.code is not None:
-                found.append((rule.code, lines[index : index + 1 + taken]))
+            yield rule, lines[index : index + 1 + taken]
             index += 1 + taken
             break
         else:
-            found.append((UNCLASSIFIED, [lines[index]]))
+            yield None, [lines[index]]
             index += 1
-    return found
+
+
+def _coded(
+    text: str, rules: _RuleSet
+) -> Iterator[tuple[_Rule | None, str | None, list[str]]]:
+    """:func:`_walk`, with the code each occurrence is counted under:
+    :data:`UNCLASSIFIED` for a line no rule recognises, None for routine
+    output."""
+    for rule, block in _walk(text, rules):
+        yield rule, UNCLASSIFIED if rule is None else rule.code, block
+
+
+def _occurrences(text: str, rules: _RuleSet) -> list[tuple[str, list[str]]]:
+    """Each condition ``text`` names, with its lines as written, in order."""
+    return [(code, block) for _, code, block in _coded(text, rules) if code is not None]
 
 
 #: How much of a first occurrence an entry holds; the run's log holds all of it.
@@ -805,12 +843,24 @@ def classify(channels: Mapping[Channel, str], rules_name: str) -> list[LogCondit
     ``unverified`` rules, the line classifier's reading (``read_as``), up to :data:`WRITTEN_KEPT`, and ``written_left_out``
     how many more there were: every line the simulator gave a word reaches a
     reader that lists them (:func:`said_lines`), or is counted."""
+    return _classified(channels, rules_name)[0]
+
+
+def _classified(
+    channels: Mapping[Channel, str], rules_name: str
+) -> tuple[list[LogCondition], bool]:
+    """:func:`classify`, and whether the log channel holds a line that ends a
+    run (:attr:`_Rule.ends_run`)."""
     rules = _CLASSIFIERS[rules_name]
     entries: dict[tuple[str, Channel], LogCondition] = {}
     left_out: dict[tuple[str, Channel], set[str]] = {}
+    run_ended = False
     channel: Channel
     for channel in ("log", "console"):
-        for code, block in _occurrences(channels.get(channel) or "", rules):
+        for rule, code, block in _coded(channels.get(channel) or "", rules):
+            if code is None:
+                run_ended = run_ended or (rule is not None and rule.ends_run and channel == "log")
+                continue
             words = [word for line in block if (word := severity_word(line)) is not None]
             strongest = max(words, key=_SEVERITY_RANK.__getitem__, default=None)
             text = _held("\n".join(block))
@@ -827,6 +877,11 @@ def classify(channels: Mapping[Channel, str], rules_name: str) -> list[LogCondit
             ):
                 entry["severity"] = strongest
             entry["count"] += 1
+            if rule is not None and rule.ends_an_analysis(block):
+                ending = entry.setdefault("ends_analysis", [])
+                whole = "\n".join(block)
+                if whole not in ending and len(ending) < WRITTEN_KEPT:
+                    ending.append(whole)
             line: WrittenLine = {"text": text}
             if strongest is not None:
                 line["severity"] = strongest
@@ -845,7 +900,7 @@ def classify(channels: Mapping[Channel, str], rules_name: str) -> list[LogCondit
         entries[key]["written_left_out"] = len(texts)
     # The line classifier's readings were for this log only.
     _READINGS.__dict__.clear()
-    return list(entries.values())
+    return list(entries.values()), run_ended
 
 
 #: How many distinct worded occurrences one condition keeps (``written``); a
@@ -853,18 +908,24 @@ def classify(channels: Mapping[Channel, str], rules_name: str) -> list[LogCondit
 WRITTEN_KEPT = 50
 
 
-def classify_channels(log_text: str, console_text: str) -> dict[str, list[LogCondition]]:
+def classify_channels(
+    log_text: str, console_text: str
+) -> tuple[dict[str, list[LogCondition]], bool]:
     """What a captured log and console capture say, under every set of rules,
-    leaving out a set that found nothing. The parser worker's half: it runs
-    without knowing who wrote the log, and :func:`run_diagnostics` picks the
-    producer's set."""
+    leaving out a set that found nothing, and whether the log holds LTspice's
+    line that ends a run (``Total elapsed time: … seconds.``). The parser
+    worker's half: it runs without knowing who wrote the log, and
+    :func:`run_diagnostics` picks the producer's set."""
     channels: dict[Channel, str] = {"log": log_text, "console": console_text}
     result: dict[str, list[LogCondition]] = {}
+    run_ended = False
     for name in _CLASSIFIERS:
-        found = classify(channels, name)
+        found, ended = _classified(channels, name)
         if found:
             result[name] = found
-    return result
+        if name == "ltspice":
+            run_ended = ended
+    return result, run_ended
 
 
 _LTSPICE_26 = re.compile(r"^LTspice 26\.")
@@ -913,7 +974,11 @@ def run_diagnostics(
     name, coverage = rules_for(producer)
     result: RunDiagnostics = {}
     found = [
-        {k: v for k, v in entry.items() if lines or k not in _WRITTEN_KEYS}
+        {
+            k: v
+            for k, v in entry.items()
+            if k not in _DECODED_KEYS and (lines or k not in _WRITTEN_KEYS)
+        }
         for entry in conditions.get(name, ())
     ]
     if found:
@@ -968,6 +1033,9 @@ def said_as(condition: Mapping[str, Any]) -> Literal["error", "warning"] | None:
 
 #: The keys of a condition that hold its worded lines, kept off a run row.
 _WRITTEN_KEYS = frozenset({"written", "written_left_out"})
+#: The keys of a condition kept off every reading of it: the lines that end an
+#: analysis are read through :func:`analysis_end_lines`.
+_DECODED_KEYS = frozenset({"ends_analysis"})
 
 
 def said_lines(condition: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -1004,3 +1072,18 @@ def reply_fields(found: Mapping[str, Any]) -> dict[str, Any]:
     if found.get("coverage"):
         fields["diagnostics_coverage"] = found["coverage"]
     return fields
+
+
+def analysis_end_lines(
+    conditions: Mapping[str, Sequence[LogCondition]], rules_name: str
+) -> list[str]:
+    """The lines of the log, read with the rules ``rules_name``, after which
+    the simulator wrote no later point of an analysis (``ends_analysis``), in
+    the order their conditions first appear: the one answer to whether a run
+    was stopped on a failure, which ``run_end.logged_run_end`` asks."""
+    return [
+        line
+        for entry in conditions.get(rules_name, ())
+        if entry["channel"] == "log"
+        for line in entry.get("ends_analysis", ())
+    ]
