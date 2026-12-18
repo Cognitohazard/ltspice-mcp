@@ -1771,6 +1771,26 @@ summary = "What each build prints when a transient's time step collapses after i
 model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:run_diagnostics", "lib/log_parser.py:classify_line", "lib/log_conditions.py:analysis_end_lines", "lib/run_end.py"]
 inputs = ["log/timestep_collapse_mid.cir"]
 
+[behaviour.run-end-stepped-stop]
+summary = "What a stepped transient leaves when its second step collapses part way and its first ran whole: whether the build goes on to the third step, the steps and points its raw holds, and which lines its log holds after the collapse."
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+inputs = ["log/tran_step_collapse_second.cir"]
+
+[behaviour.run-end-sweep-failure]
+summary = "What a DC sweep leaves when no operating point is found past part of its range: the points its raw holds, what its log says at each value it could not solve, whether the log ends with the end line, and the exit code. An AC sweep could not be made to fail part way (see the note on the case)."
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+# An AC sweep was tried and does not fail part way on either build: a parallel
+# LC tank of L = 1/(4 pi^2) H with Rser=0 and C = 1 F, driven by an AC current
+# source and swept over .ac lin 3 0.5 1.5 through its resonance at 1 Hz,
+# writes all three points with no failure line and exits 0. Each point of an
+# AC sweep solves one linear system, so only a singular matrix could fail it,
+# and the matrix at f = 0 is the one the operating point already solved.
+inputs = ["log/dc_sweep_fails_part_way.cir"]
+
+[behaviour.run-end-rerun-refused]
+summary = "What stands in a folder after a deck that ran whole there is run again, changed so the build refuses it: whether the first run's raw is left beside the second run's log, and what that log holds."
+model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end"]
+
 [behaviour.log-transient-convergence-progress]
 summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes. Neither build writes a line while it fights: LTspice 26 logs only the operating point and its iteration total, and XVII its operating point and its counts (3 time points rejected of 5089), so there is no repeated Heightened Def Con line or tolerance warning for a count to read."
 model = ["lib/log_conditions.py"]
@@ -2068,6 +2088,62 @@ kill_after_bytes = 20000
 kill_after_s = 20
 volatile = true
 note = "Stopped once the raw holds 20 kB; how far the run got differs every time."
+
+# A stepped transient stopped in its second step, after the first ran whole.
+# The bank of diodes on n20 slows each point. LTspice 26 writes the raw as it
+# runs, a step in about 49 kB, so it is stopped by size; XVII rewrites its raw
+# compressed at the end of each step, so its raw never holds 74 kB and it is
+# stopped by time, about half way through its second step of about 4 s.
+[[case]]
+id = "raw/tran_step_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/tran_step_killed.cir"
+kill_after_bytes = 74000
+kill_after_s = 6.8
+volatile = true
+note = "Stopped in the second of three steps; how far the step got differs every time."
+
+# The bank of diodes on n20 slows each frequency; XVII takes about 16 s to
+# find the operating point before the sweep starts.
+[[case]]
+id = "raw/ac_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/ac_killed.cir"
+kill_after_bytes = 20000
+kill_after_s = 60
+volatile = true
+note = "Stopped once the raw holds 20 kB of a 2000-point sweep; how far the run got differs every time."
+
+[[case]]
+id = "raw/tran_meas_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/tran_meas_killed.cir"
+kill_after_bytes = 20000
+kill_after_s = 20
+volatile = true
+note = "The deck of raw/tran_killed with two .meas cards, stopped once the raw holds 20 kB."
+
+# 65536 diodes: run whole, LTspice 26 finds the operating point in about 12 s
+# and XVII takes longer than 60 s.
+[[case]]
+id = "raw/op_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/op_killed.cir"
+kill_after_s = 5
+volatile = true
+note = "Stopped 5 s after the start, before the operating point is found."
+
+[[case]]
+id = "raw/rerun_refused"
+behaviour = "run-end-rerun-refused"
+kind = "rerun"
+source = "raw/rerun_refused.cir"
+then = "raw/rerun_refused_then.cir"
+note = "The first run ends with exit 0; the second runs raw/rerun_refused_then.cir under the same name in the same folder."
 
 [[case]]
 id = "export/micro_cp1252_as_u"

@@ -686,13 +686,24 @@ class SearchPath:
     ``ini`` is the settings file, None when where it is was not established
     (Wine, an LTspice whose build is not shown). ``value`` is the setting as
     written, None when the file could not be read; ``disabled`` whether
-    ``LibrarySearchPathDisabled`` reads true. How several folders are written
-    in one value is not recorded, so the folders are not read from it.
+    ``LibrarySearchPathDisabled`` reads true; ``conflicting`` whether the
+    file gives the setting more than once, differently, so which value
+    LTspice reads is not known.
     """
 
     ini: Path | None
     value: str | None = None
     disabled: bool = False
+    conflicting: bool = False
+
+    @property
+    def folders(self) -> tuple[str, ...] | None:
+        """The folders the setting names, as written: separated by ``;``, as
+        both builds read two folders (``sp/searchpath_two_folders`` of
+        ``deck-library-names``). None when they cannot be read from it."""
+        if self.value is None or self.conflicting:
+            return None
+        return tuple(entry.strip() for entry in self.value.split(";") if entry.strip())
 
     @property
     def readable(self) -> bool:
@@ -731,7 +742,8 @@ def ltspice_search_path_of(simulator_class: type | None, ini: Path | None) -> Se
     the environment's on Windows, the Windows user's through interop on WSL.
     Under Wine where the prefix keeps it is not established, so it is not
     read. A value written more than once, differently, is kept as written
-    (``in_force``), since which one LTspice reads is not known.
+    and ``conflicting``, so it stays in force but names no folder the server
+    searches, since which one LTspice reads is not known.
     """
     from ltspice_mcp.lib.simulator_build import executable_path, which_ltspice
 
@@ -762,8 +774,9 @@ def ltspice_search_path_of(simulator_class: type | None, ini: Path | None) -> Se
     disabled = values["LibrarySearchPathDisabled"]
     return SearchPath(
         ini,
-        value=paths[0] if len(set(paths)) == 1 else "; ".join(paths),
+        value=paths[0] if len(set(paths)) == 1 else " | ".join(paths),
         disabled=bool(disabled) and all(v.casefold() == "true" for v in disabled),
+        conflicting=len(set(paths)) > 1,
     )
 
 

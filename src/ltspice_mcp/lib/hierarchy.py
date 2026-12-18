@@ -657,7 +657,12 @@ def load_hierarchy(
         missing: list[tuple[str, str]] = []
         for ref in refs:
             located = locate_reference(
-                source, ref.raw_path, reader, deck=None if depth == 0 else root, exists=exists
+                source,
+                ref.raw_path,
+                reader,
+                head=ref.head,
+                deck=None if depth == 0 else root,
+                exists=exists,
             )
             targets.append(
                 (ref.raw_path, resolve_existing(located.path) if located.path else None)

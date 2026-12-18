@@ -420,7 +420,9 @@ def deck_ngspice_interp(netlist: Path) -> tuple[bool | None, str | None]:
         for reference in references:
             # ngspice, as every family but LTspice, finds a name beside the
             # file holding the card only (``locate_reference``).
-            located = locate_reference(path, reference.raw_path, UNDECIDED_READER).path
+            located = locate_reference(
+                path, reference.raw_path, UNDECIDED_READER, head=reference.head
+            ).path
             target = resolve_existing(located) if located is not None else None
             if target is None:
                 unread = unread or f"the file {reference.raw_path} the deck reads was not found"

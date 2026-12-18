@@ -1241,6 +1241,7 @@ def _follow_include(
         base_dir / Path(source or "<netlist>").name,
         target,
         registry.reader.library_reader,
+        head=reference.head,
         deck=None if source is None else registry.deck,
     )
     path = located.path or located.first
@@ -1262,8 +1263,10 @@ def _follow_include(
         # still being read is taken as doing more, since that is not known yet.
         return registry.files.get(selected, False)
     seen.add(selected)
-    if not path.is_file():
-        # What the reader reads instead, and why it is nothing.
+    if located.refused is not None or not path.is_file():
+        # What the reader reads instead, and why it is nothing: a name the
+        # server refused to settle reads nothing, even where a file of that
+        # name is beside the card (``Located.refused``).
         why = library_read(reference, None, registry.reader.library_reader, located).unread
         return missing(why or "not found")
     try:

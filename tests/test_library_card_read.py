@@ -309,7 +309,7 @@ def _library_reads_of(deck: Path, reader: LibraryReader) -> list[LibraryRead]:
     cards = lex_deck(read_spice_text(deck)).cards
     reads = []
     for reference in scan_include_references(cards, deck, family=reader.family):
-        found = locate_reference(deck, reference.raw_path, reader).path
+        found = locate_reference(deck, reference.raw_path, reader, head=reference.head).path
         target = resolve_existing(found) if found is not None else None
         sections = (
             None

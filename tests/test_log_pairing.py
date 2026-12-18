@@ -173,7 +173,9 @@ async def test_a_stepped_raw_beside_another_runs_log_takes_no_step_values_from_i
     (three steps of temp): the steps were given temp = -40, 27 and 125. Each
     step keeps its values from the raw, with no step values, and the reply
     says whose log it is."""
-    own = await _all_steps(state_no_sim, _stage(work_dir, (build, "raw/step_tran.raw"), (build, "raw/step_tran.log")))
+    own = await _all_steps(
+        state_no_sim, _stage(work_dir, (build, "raw/step_tran.raw"), (build, "raw/step_tran.log"))
+    )
     raw = _stage(work_dir, (build, "raw/step_tran.raw"), (build, "raw/step_temp.log"))
     reply = await _all_steps(state_no_sim, raw)
 
@@ -244,7 +246,9 @@ def _without_last_step_row(work_dir: Path) -> Path:
     shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.raw"), raw)
     text = rec.recorded("ltspice26", "raw/step_tran.log").read_bytes()
     assert text.count(b".step r=4000") == 1
-    raw.with_suffix(".log").write_bytes(text.replace(b".step r=4000\r\n", b"").replace(b".step r=4000\n", b""))
+    raw.with_suffix(".log").write_bytes(
+        text.replace(b".step r=4000\r\n", b"").replace(b".step r=4000\n", b"")
+    )
     return raw
 
 
@@ -279,7 +283,9 @@ async def test_a_stepped_raw_beside_another_stepped_runs_log_of_a_decade_grid(
     """``raw/step_tran`` beside the log of a run that stepped a parameter over
     a decade grid: no step values, and no measurement of that run."""
     raw = _stage(
-        work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/step_grid_decade_param.log")
+        work_dir,
+        ("ltspice26", "raw/step_tran.raw"),
+        ("ltspice26", "raw/step_grid_decade_param.log"),
     )
     reply = await dispatched(
         state_no_sim,
@@ -297,7 +303,9 @@ async def test_a_stepped_raw_beside_another_stepped_runs_log_of_a_decade_grid(
     assert "log_of_another_run" in _codes(reply)
     assert "values" not in reply["results"]["m"]
     [failure] = reply["failures"]
-    assert failure["message"].startswith("The run's measurements were not read (log_of_another_run)")
+    assert failure["message"].startswith(
+        "The run's measurements were not read (log_of_another_run)"
+    )
     assert "step_grid_decade_param.cir" in failure["message"]
 
 
@@ -334,9 +342,9 @@ async def test_a_stepped_op_keeps_its_steps_and_gives_no_measurement_of_another_
         codes = _codes(reply)
         assert codes["measurements_not_read"]["evidence"]["reason"] == "log_of_another_run"
         assert "log_of_another_run" in codes
-        assert {row["value"]["diagnostics_coverage"] for row in rows} == {
-            "log_of_another_run"
-        }, route
+        assert {row["value"]["diagnostics_coverage"] for row in rows} == {"log_of_another_run"}, (
+            route
+        )
         text = json.dumps(reply)
         assert "printed_once" not in text and "param_v" not in text, (route, text)
 
@@ -345,7 +353,9 @@ async def test_a_stepped_op_keeps_its_steps_and_gives_no_measurement_of_another_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("recording", "says_not_checked"), [("step_op", False), ("step_tran", True)])
+@pytest.mark.parametrize(
+    ("recording", "says_not_checked"), [("step_op", False), ("step_tran", True)]
+)
 async def test_a_stepped_read_says_the_pairing_was_not_checked_only_when_its_steps_come_from_the_log(
     config: ServerConfig, work_dir: Path, recording: str, says_not_checked: bool
 ):
@@ -375,16 +385,29 @@ async def test_a_log_read_alone_gives_its_measurements_whatever_lies_beside_it(
     alone.mkdir()
     shutil.copyfile(rec.recorded("ltspice26", "log/meas_grid_op_step_find.log"), alone / "x.log")
     expected = await asyncio.to_thread(api.measurements, alone / "x.log")
-    raw = _stage(work_dir, ("ltspice26", "raw/step_op.raw"), ("ltspice26", "log/meas_grid_op_step_find.log"))
+    raw = _stage(
+        work_dir, ("ltspice26", "raw/step_op.raw"), ("ltspice26", "log/meas_grid_op_step_find.log")
+    )
     beside = await asyncio.to_thread(api.measurements, raw.with_suffix(".log"))
     assert dict(beside) == dict(expected)
     assert dict(beside)["measurements"]["find_v"]["printed_once"]["step_count"] == 2
-    assert not {o["code"] for o in beside.observations} & {"log_of_another_run", "log_pairing_not_checked"}
+    assert not {o["code"] for o in beside.observations} & {
+        "log_of_another_run",
+        "log_pairing_not_checked",
+    }
 
 
 # --------------------------------------------------------------------------
 # Every recorded pair
 # --------------------------------------------------------------------------
+
+#: The recorded raws LTspice left beside another run's log: XVII's
+#: ``raw/rerun_refused`` is a run that ended, and the log beside it is the
+#: log of the changed deck run after it in the same folder, which XVII
+#: refused. Its log names that deck's title, so it is called another run's,
+#: and what is read from it is withheld. LTspice 26's log of the same case
+#: names the deck's path, which both runs share, so it is not told apart.
+_ANOTHER_RUNS_LOG = {"ltspice17:raw/rerun_refused"}
 
 #: The recorded raws whose first plot names no run (an empty title, or ``* t``).
 _RAW_NAMES_NO_RUN = {
@@ -395,6 +418,7 @@ _RAW_NAMES_NO_RUN = {
     "ltspice26:log/err_inductor_loop",
     "ltspice26:log/err_source_loop",
     "ltspice26:log/err_zero_resistance",
+    "ltspice26:raw/op_killed",
     "ltspice17:raw/layout_grid_dc_one_model",
     "ltspice17:raw/layout_grid_dc_one_param",
     "ltspice17:raw/layout_grid_dc_one_source",
@@ -429,9 +453,10 @@ def _decoded_logs(raw: Path, log: Path, *, check: bool) -> dict[str, Any]:
 
 def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path: Path):
     """Every recorded raw with the log LTspice wrote beside it, on both builds:
-    none is called another run's, the only ones not checked are the raws that
-    name no run, and what is read from each log is what is read with the check
-    off. Includes the titles with bytes outside cp1252 or a UTF-8 BOM, the
+    none is called another run's but the one LTspice left beside another
+    run's log (``_ANOTHER_RUNS_LOG``), the only ones not checked are the raws
+    that name no run, and what is read from each other log is what is read
+    with the check off. Includes the titles with bytes outside cp1252 or a UTF-8 BOM, the
     second raw of a ``.fra`` run and a killed run."""
     _decoded_logs.scratch = tmp_path  # type: ignore[attr-defined]
     statuses: dict[str, str] = {}
@@ -442,11 +467,16 @@ def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path
         assert off["logs"].pop("log_pairing") == {"status": "not_checked", "reason": "check_off"}
         on.pop("cache_key")
         off.pop("cache_key")
-        assert on == off, f"{build}:{name}"
         statuses[f"{build}:{name}"] = pairing["status"] + "/" + pairing.get("reason", "")
+        if f"{build}:{name}" in _ANOTHER_RUNS_LOG:
+            continue
+        assert on == off, f"{build}:{name}"
 
     assert len(statuses) > 700
-    assert {key for key, status in statuses.items() if status != "agrees/"} == _RAW_NAMES_NO_RUN
+    assert {key for key, status in statuses.items() if status != "agrees/"} == (
+        _RAW_NAMES_NO_RUN | _ANOTHER_RUNS_LOG
+    )
+    assert {statuses[key] for key in _ANOTHER_RUNS_LOG} == {"other_run/"}
     assert {statuses[key] for key in _RAW_NAMES_NO_RUN} == {"not_checked/raw_names_no_run"}
     for key in (
         "ltspice17:deck/bytes_outside_cp1252",
@@ -472,8 +502,16 @@ class _Recorded(LTspice):
     _CASE: tuple[str, str] = ("", "")
 
     @classmethod
-    def run(cls, netlist_file, cmd_line_switches=None, timeout=None, stdout=None,
-            stderr=None, cwd=None, exe_log=False) -> int:
+    def run(
+        cls,
+        netlist_file,
+        cmd_line_switches=None,
+        timeout=None,
+        stdout=None,
+        stderr=None,
+        cwd=None,
+        exe_log=False,
+    ) -> int:
         netlist = Path(netlist_file)
         shutil.copy(rec.recorded(cls._CASE[0], f"{cls._CASE[1]}.log"), netlist.with_suffix(".log"))
         shutil.copy(rec.recorded(cls._CASE[0], f"{cls._CASE[1]}.raw"), netlist.with_suffix(".raw"))
@@ -505,18 +543,25 @@ async def test_a_raw_that_names_no_run_says_its_log_was_not_checked_by_path_only
         state, "analyze_results", sources=[{"path": str(raw), "label": "run"}], recipes=summary
     )
     assert _codes(by_path)["log_pairing_not_checked"]["evidence"] == {
-        "log": "x.log", "reason": "raw_names_no_run"
+        "log": "x.log",
+        "reason": "raw_names_no_run",
     }
 
     deck = work_dir / "deck.cir"
     shutil.copyfile(rec.INPUTS / f"{case[1]}.cir", deck)
     receipt = await terminal_experiment(
         state,
-        {"request_id": "own", "circuits": [{"path": str(deck), "id": "dut"}],
-         "execution": {"wait_s": 30}, "lint": "off"},
+        {
+            "request_id": "own",
+            "circuits": [{"path": str(deck), "id": "dut"}],
+            "execution": {"wait_s": 30},
+            "lint": "off",
+        },
     )
     by_job = await dispatched(
-        state, "analyze_results", sources=[{"job_id": receipt["job_id"], "label": "run"}],
+        state,
+        "analyze_results",
+        sources=[{"job_id": receipt["job_id"], "label": "run"}],
         recipes=summary,
     )
     assert "results" in by_job, by_job
@@ -538,7 +583,11 @@ def test_the_build_of_a_raw_beside_another_runs_log_is_the_raws(tmp_path: Path):
     decoded = rec.decode_file(raw, tmp_path, log=raw.with_suffix(".log"))
     assert decoded.logs.pairing.status == "other_run"
     source = services.AnalysisSource(
-        raw=raw, log=raw.with_suffix(".log"), netlist=None, dialect=None, identity=None,
+        raw=raw,
+        log=raw.with_suffix(".log"),
+        netlist=None,
+        dialect=None,
+        identity=None,
         trusted_job_artifact=False,
     )
     build = services.source_reported_build(source, decoded.logs)
@@ -552,7 +601,8 @@ def test_ltspice26s_raw_beside_xviis_log_of_the_same_deck_is_another_run(tmp_pat
     raw = _stage(tmp_path, ("ltspice26", "raw/step_tran.raw"), ("ltspice17", "raw/step_tran.log"))
     decoded = rec.decode_file(raw, tmp_path, log=raw.with_suffix(".log"))
     assert decoded.logs.pairing.other_run == (
-        _STEP_TRAN_26, "* rc step response over three resistances"
+        _STEP_TRAN_26,
+        "* rc step response over three resistances",
     )
 
 
@@ -567,10 +617,15 @@ async def test_with_the_check_off_another_runs_log_is_read_as_the_raws(
     raw = _stage(work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/step_temp.log"))
     reply = await _all_steps(state, raw)
     rows = reply["results"]["v"]["values"]
-    assert [row["step_values"] for row in rows] == [{"temp": -40.0}, {"temp": 27.0}, {"temp": 125.0}]
+    assert [row["step_values"] for row in rows] == [
+        {"temp": -40.0},
+        {"temp": 27.0},
+        {"temp": 125.0},
+    ]
     assert [row["value"]["value"] for row in rows] == _V_OUT_AT_500U
     assert _codes(reply)["log_pairing_not_checked"]["evidence"] == {
-        "log": "x.log", "reason": "check_off"
+        "log": "x.log",
+        "reason": "check_off",
     }
     assert "log_of_another_run" not in _codes(reply)
 
@@ -598,19 +653,27 @@ async def test_an_ngspice_run_agrees_with_its_log_and_not_with_an_ltspice_one(wo
     another run's."""
     config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
     available = detect_simulators(config)
-    assert "ngspice" in available, "ngspice is on PATH but detect_simulators did not report it usable"
+    assert "ngspice" in available, (
+        "ngspice is on PATH but detect_simulators did not report it usable"
+    )
     state = SessionState.create(config, available)
     (work_dir / "deck.cir").write_bytes(_NON_ASCII_DECK.encode("utf-8"))
     receipt = await terminal_experiment(
         state,
-        {"request_id": "café", "circuits": [{"path": "deck.cir", "id": "dut"}],
-         "execution": {"wait_s": 30}, "lint": "off"},
+        {
+            "request_id": "café",
+            "circuits": [{"path": "deck.cir", "id": "dut"}],
+            "execution": {"wait_s": 30},
+            "lint": "off",
+        },
     )
     summary = [{"key": "s", "metric": "summary"}]
     pairing_codes = {"log_pairing_not_checked", "log_of_another_run"}
 
     by_job = await dispatched(
-        state, "analyze_results", sources=[{"job_id": receipt["job_id"], "label": "run"}],
+        state,
+        "analyze_results",
+        sources=[{"job_id": receipt["job_id"], "label": "run"}],
         recipes=summary,
     )
     assert by_job["results"]["s"].get("values"), by_job
@@ -626,7 +689,9 @@ async def test_an_ngspice_run_agrees_with_its_log_and_not_with_an_ltspice_one(wo
 
     await asyncio.to_thread(copy_the_jobs_pair)
     by_path = await dispatched(
-        state, "analyze_results", sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
+        state,
+        "analyze_results",
+        sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
         recipes=summary,
     )
     assert by_path["results"]["s"].get("values"), by_path
@@ -634,7 +699,9 @@ async def test_an_ngspice_run_agrees_with_its_log_and_not_with_an_ltspice_one(wo
 
     shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), own.with_suffix(".log"))
     other = await dispatched(
-        state, "analyze_results", sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
+        state,
+        "analyze_results",
+        sources=[{"path": str(own), "label": "run", "dialect": "ngspice"}],
         recipes=summary,
     )
     evidence = _codes(other)["log_of_another_run"]["evidence"]
@@ -655,13 +722,15 @@ async def test_a_qspice_raw_is_not_checked(work_dir: Path, state_no_sim: Session
     )
     raw.with_suffix(".log").write_text("Circuit: * another deck\n", encoding="ascii")
     summarized = await dispatched(
-        state_no_sim, "analyze_results",
+        state_no_sim,
+        "analyze_results",
         sources=[{"path": str(raw), "label": "run", "dialect": "qspice"}],
         recipes=[{"key": "s", "metric": "summary"}],
     )
     assert summarized["results"]["s"].get("values"), summarized
     assert _codes(summarized)["log_pairing_not_checked"]["evidence"] == {
-        "log": "x.log", "reason": "simulator_not_covered"
+        "log": "x.log",
+        "reason": "simulator_not_covered",
     }, summarized
     assert "log_of_another_run" not in _codes(summarized)
 
@@ -677,7 +746,9 @@ def _ngspice_raw_beside_ltspice_log(work_dir: Path) -> Path:
     folder = work_dir / "foreign"
     folder.mkdir()
     raw = folder / "x.raw"
-    shutil.copyfile(Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw", raw)
+    shutil.copyfile(
+        Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw", raw
+    )
     shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), raw.with_suffix(".log"))
     return raw
 
@@ -696,14 +767,20 @@ async def test_a_raw_by_path_with_no_simulator_named_is_read_as_one_simulator_on
     source = [{"path": str(raw), "label": "run"}]
 
     measured = await dispatched(
-        state_no_sim, "analyze_results", sources=source, recipes=[{"key": "m", "metric": "measurements"}]
+        state_no_sim,
+        "analyze_results",
+        sources=source,
+        recipes=[{"key": "m", "metric": "measurements"}],
     )
     not_checked = _codes(measured)["log_pairing_not_checked"]
     assert "does not tell which simulator" in json.dumps(not_checked), measured
     assert "another simulator" not in json.dumps(measured)
 
     summary = await dispatched(
-        state_no_sim, "analyze_results", sources=source, recipes=[{"key": "s", "metric": "summary"}]
+        state_no_sim,
+        "analyze_results",
+        sources=source,
+        recipes=[{"key": "s", "metric": "summary"}],
     )
     assert "ambiguous dialect" in json.dumps(summary), summary
     assert "vfinal" not in json.dumps(summary)
@@ -769,11 +846,15 @@ async def test_a_reply_shows_each_runs_name_cut_at_200_characters_and_compares_i
     folder = work_dir / "long"
     folder.mkdir()
     raw = folder / "x.raw"
-    recorded = (Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw").read_bytes()
+    recorded = (
+        Path(__file__).parent / "fixtures" / "ngspice_runs" / "op_device_params.raw"
+    ).read_bytes()
     first, rest = recorded.split(b"\n", 1)
     assert first.startswith(b"Title:")
     raw.write_bytes(f"Title: {raw_title}".encode() + b"\n" + rest)
-    log = rec.recorded("ltspice26", "raw/step_tran.log").read_text(encoding="utf-8", errors="replace")
+    log = rec.recorded("ltspice26", "raw/step_tran.log").read_text(
+        encoding="utf-8", errors="replace"
+    )
     raw.with_suffix(".log").write_text(
         re.sub(r"(?m)^Circuit:.*$", f"Circuit: {log_title}", log), encoding="utf-8"
     )
@@ -781,7 +862,10 @@ async def test_a_reply_shows_each_runs_name_cut_at_200_characters_and_compares_i
     for recipe in ({"key": "m", "metric": "measurements"}, {"key": "s", "metric": "summary"}):
         reply = await dispatched(state_no_sim, "analyze_results", sources=source, recipes=[recipe])
         observation = _codes(reply)["log_of_another_run"]
-        assert observation["evidence"]["raw_names"] == f"{raw_title[:200]}… [cut at 200 of 263 characters]"
+        assert (
+            observation["evidence"]["raw_names"]
+            == f"{raw_title[:200]}… [cut at 200 of 263 characters]"
+        )
         text = json.dumps(reply)
         assert "cut at 200 of 263 characters" in text, reply
         assert shared[:201] not in text, (recipe, reply)
@@ -815,4 +899,7 @@ async def test_a_recipe_that_failed_before_reading_the_log_says_nothing_of_its_p
         recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": 1e3}],
     )
     assert read["results"]["v"].get("values"), read.get("failures")
-    assert _codes(read)["log_pairing_not_checked"]["evidence"] == {"log": "x.log", "reason": "check_off"}
+    assert _codes(read)["log_pairing_not_checked"]["evidence"] == {
+        "log": "x.log",
+        "reason": "check_off",
+    }
