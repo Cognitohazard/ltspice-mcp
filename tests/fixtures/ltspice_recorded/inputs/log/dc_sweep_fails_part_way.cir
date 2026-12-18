@@ -1,0 +1,6 @@
+* a dc sweep with no operating point past its middle: above 0.5 V at in, B1 drives a high while a is low and low while a is high
+V1 in 0 0
+R1 in a 1k
+B1 a 0 V=if(V(in)>0.5, if(V(a)>0.5,0,1), 0)
+.dc V1 0 1 0.1
+.end

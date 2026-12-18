@@ -169,6 +169,7 @@ DEFAULT_KEEP: Mapping[str, tuple[str, ...]] = {
     "run": ("log", "raw"),
     "netlist": ("net",),
     "kill": ("log", "raw"),
+    "rerun": ("log", "raw"),
     "fastaccess": ("raw",),
     "plot": ("plt",),
     "save": ("asc",),
@@ -381,6 +382,12 @@ class Case:
 
     ``pending`` says why a case of a recorded behaviour has no recording yet
     and how to make it, as a behaviour's does (:class:`Behaviour`).
+
+    A ``rerun`` case runs its source, then writes the input ``then`` over the
+    deck and runs the build again in the same folder, so a case can ask what
+    a run leaves beside the files of the run before it. What is kept is what
+    stands in the folder after the second run; the manifest entry also gives
+    the first run's exit code and the files it wrote.
     """
 
     case_id: str
@@ -402,6 +409,13 @@ class Case:
     cwd: str = ""
     library: Mapping[str, str] = field(default_factory=dict)
     pending: str = ""
+    then: str = ""
+
+    @property
+    def inputs(self) -> tuple[str, ...]:
+        """Every input the case reads: the files it copies, and the deck its
+        second run reads (``then``)."""
+        return (*self.copies, *((self.then,) if self.then else ()))
 
     @property
     def copies(self) -> dict[str, str]:
@@ -544,6 +558,7 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
                 cwd=entry.get("cwd", ""),
                 library={str(k): str(v) for k, v in entry.get("library", {}).items()},
                 pending=entry.get("pending", ""),
+                then=entry.get("then", ""),
             )
         )
     seen: set[str] = set()
@@ -565,7 +580,9 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
             raise RecorderError(f"{case.case_id}: cwd is a folder under the case's directory")
         if case.kind == "plot" and not (case.plot or case.steps):
             raise RecorderError(f"{case.case_id}: a plot case reads plot settings or makes them")
-        for name in case.copies:
+        if (case.kind == "rerun") != bool(case.then):
+            raise RecorderError(f"{case.case_id}: a rerun case, and only one, names `then`")
+        for name in case.inputs:
             if not (inputs / name).is_file():
                 raise RecorderError(f"{case.case_id}: missing input {name}")
         for destination, name in case.library.items():
@@ -1901,6 +1918,8 @@ def run_case(
         (work / target).parent.mkdir(parents=True, exist_ok=True)
         (work / target).write_bytes(case.input_in(name, data, work))
         digests[name] = sha256_bytes(data)
+    if case.then:
+        digests[case.then] = sha256_bytes((inputs / case.then).read_bytes())
     # Outside the case directory, so nothing the build writes can pick it up.
     ini = work.parent / f"{work.name}.ini"
     ini.write_bytes(neutral_settings(settings.read_bytes(), case.settings_in(work)))
@@ -1914,6 +1933,19 @@ def run_case(
         convert = [str(build.exe), "-FastAccess", raw, "-ini", str(ini)]
         ended = _launch(desktop, convert, work, case, deck, timeout, build)
         command = [*command, "&&", *convert]
+    first: dict[str, Any] | None = None
+    if case.kind == "rerun" and not ended.stopped:
+        first = {
+            "exit_code": ended.exit_code,
+            "written": sorted(
+                path.name[len(case.stem) :]
+                for path in work.iterdir()
+                if path.is_file() and path.name.startswith(case.stem + ".") and path != deck
+            ),
+        }
+        deck.write_bytes((inputs / case.then).read_bytes())
+        ended = _launch(desktop, command, started_in, case, deck, timeout, build)
+        command = [*command, "&&", *command]
     defaults = read_settings(ini.read_bytes(), BEHAVIOUR_KEYS) if ini.is_file() else {}
     ini.unlink(missing_ok=True)
 
@@ -1948,6 +1980,8 @@ def run_case(
         },
         "reported_build": _reported_build(work, case),
     }
+    if first is not None:
+        entry["first_run"] = first
     if case.cwd:
         entry["cwd"] = case.cwd
     if case.ini:

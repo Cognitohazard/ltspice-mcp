@@ -92,9 +92,17 @@ LEADING_SOURCE_STEP_HAS_NO_KIND = frozenset(
 )
 
 
+#: Stepped raws of a run killed in its second step, whose samples run past
+#: the point count its header declares, which the raw header check refuses
+#: whole (``test_recorded_run_end_kinds.py`` pins each route that refuses it).
+KILLED_STEPPED_RAW_REFUSED = frozenset(
+    (build, "raw/tran_step_killed") for build in ("ltspice26", "ltspice17")
+)
+
+
 @pytest.mark.parametrize(("build", "stem"), _stepped_raws())
 def test_every_stepped_recording_is_of_a_kind(build: str, stem: str, tmp_path: Path):
-    if (build, stem) in rec.HEADER_REFUSED:
+    if (build, stem) in rec.HEADER_REFUSED | KILLED_STEPPED_RAW_REFUSED:
         with pytest.raises(RawHeaderError):
             rec.decode(build, stem, tmp_path)
         return
@@ -110,6 +118,7 @@ def test_each_raw_pinned_without_a_kind_is_a_stepped_recording():
     stepped = set(_stepped_raws())
     assert stepped >= LEADING_SOURCE_STEP_HAS_NO_KIND
     assert stepped >= rec.HEADER_REFUSED
+    assert stepped >= KILLED_STEPPED_RAW_REFUSED
 
 
 #: The recordings of the kinds that keep each step's values in the raw.

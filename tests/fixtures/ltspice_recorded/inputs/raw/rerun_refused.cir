@@ -1,0 +1,6 @@
+* an rc transient that runs whole; raw/rerun_refused_then.cir is the same deck with a diode of an unknown model, run after it in the same folder
+V1 in 0 PULSE(0 1 1u 1n 1n 5u 10u)
+R1 in out 1k
+C1 out 0 1n
+.tran 0 20u
+.end

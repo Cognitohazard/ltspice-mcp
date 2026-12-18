@@ -1,0 +1,6 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\rerun_refused.cir
+Start Time: Thu Jan 15 00:00:00 2026
+C:\recording\rerun_refused.cir(5): Undefined model "nosuchmodel".
+D1 out 0 NOSUCHMODEL
+         ^^^^^^^^^^^

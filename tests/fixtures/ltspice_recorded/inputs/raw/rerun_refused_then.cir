@@ -1,0 +1,7 @@
+* the deck of raw/rerun_refused with a diode of a model no file defines, which the build refuses
+V1 in 0 PULSE(0 1 1u 1n 1n 5u 10u)
+R1 in out 1k
+C1 out 0 1n
+D1 out 0 NOSUCHMODEL
+.tran 0 20u
+.end

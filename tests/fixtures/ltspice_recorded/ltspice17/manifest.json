@@ -14313,6 +14313,38 @@
         ".raw"
       ]
     },
+    "log/dc_sweep_fails_part_way": {
+      "behaviour": "run-end-sweep-failure",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/dc_sweep_fails_part_way.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/dc_sweep_fails_part_way.cir": "f04842a9864a27159f509618fd5f6feb40b081ddb9960084a300ff6f30d60c25"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/dc_sweep_fails_part_way.log": {
+          "bytes": 4446,
+          "sha256": "0817befe5be3d3735ffc4ae6015502c6ec94b130e148e72dbd06bcec68804c47"
+        },
+        "log/dc_sweep_fails_part_way.raw": {
+          "bytes": 1148,
+          "sha256": "cef4b759adc3d3fdf7dd73d9377e645c4df63ad7b4b1c8970ed23a0dc7e12264"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "log/device_op": {
       "behaviour": "log-device-op",
       "command": [
@@ -19015,6 +19047,39 @@
         ".raw"
       ]
     },
+    "log/tran_step_collapse_second": {
+      "behaviour": "run-end-stepped-stop",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/tran_step_collapse_second.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/tran_step_collapse_second.cir": "3e0844c2da2919d4b12a4943abe69bea311f746defbca8d7310d35ad5dbcf51e"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/tran_step_collapse_second.log": {
+          "bytes": 598,
+          "sha256": "3a3e1f2673b1a4d57489ce79d805326850beab4a8f8990225a24a8154c077991"
+        },
+        "log/tran_step_collapse_second.raw": {
+          "bytes": 1266,
+          "sha256": "6908a6d500f462dae952520e059d29d1dfabf66e4ab96b4705d1723a96ffe294"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "log/unknown_model_param": {
       "behaviour": "log-diagnostics",
       "command": [
@@ -19754,6 +19819,40 @@
       "volatile": true,
       "written": [
         ".log",
+        ".raw"
+      ]
+    },
+    "raw/ac_killed": {
+      "behaviour": "raw-partial",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/ac_killed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/ac_killed.cir": "72d6f08833b1490079b7d9f9ced5983c2443f58ae8886a4d77072af42e44ad8d"
+      },
+      "kind": "kill",
+      "outputs": {
+        "raw/ac_killed.log": {
+          "bytes": 144,
+          "sha256": "6d244bffff7ed553533022b5e20f760205528a462f8926ddb88da377a8e949fd"
+        },
+        "raw/ac_killed.raw": {
+          "bytes": 20480,
+          "sha256": "5c3001facefec1d8620d59606011232701e79671a5582659b11ac80e898a4911"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": true,
+      "volatile": true,
+      "written": [
+        ".log",
+        ".op.raw",
         ".raw"
       ]
     },
@@ -22673,6 +22772,34 @@
         ".raw"
       ]
     },
+    "raw/op_killed": {
+      "behaviour": "raw-partial",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/op_killed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/op_killed.cir": "fa254b3d0e5dcfa8fac6a7e4c9092ee5909cc5c9cd8abf552f6fec883fab9913"
+      },
+      "kind": "kill",
+      "outputs": {
+        "raw/op_killed.log": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "volatile": true,
+      "written": [
+        ".log"
+      ]
+    },
     "raw/op_one_subckt": {
       "behaviour": "raw-op",
       "command": [
@@ -22767,6 +22894,55 @@
       "stopped": false,
       "written": [
         ".log",
+        ".raw"
+      ]
+    },
+    "raw/rerun_refused": {
+      "behaviour": "run-end-rerun-refused",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/rerun_refused.cir",
+        "-ini",
+        "<settings>",
+        "&&",
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/rerun_refused.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "first_run": {
+        "exit_code": 0,
+        "written": [
+          ".log",
+          ".op.raw",
+          ".raw"
+        ]
+      },
+      "inputs": {
+        "raw/rerun_refused.cir": "48db3933e57b005827d77ff6dbe476f9988bcaa49ce6781cce3a513986ca5ff6",
+        "raw/rerun_refused_then.cir": "d3e14c395f8203e9e4243b5ebc63acc28a13162e0e2cc0e36611db969bdfc323"
+      },
+      "kind": "rerun",
+      "outputs": {
+        "raw/rerun_refused.log": {
+          "bytes": 342,
+          "sha256": "64f98fbcd37ed1c8b6bab77bc8629260c4e95bd0a65d96bcc916dd28b5b3d418"
+        },
+        "raw/rerun_refused.raw": {
+          "bytes": 2988,
+          "sha256": "e19c0c90764b06fd31213e69c51b829eb61e32b325a1665cad6b657205544b07"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
         ".raw"
       ]
     },
@@ -24981,6 +25157,40 @@
         ".raw"
       ]
     },
+    "raw/tran_meas_killed": {
+      "behaviour": "raw-partial",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/tran_meas_killed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/tran_meas_killed.cir": "024196f8b9bc51550c6fbc9589f0169effc5fe1f1ba58fcc804fe421a2219f31"
+      },
+      "kind": "kill",
+      "outputs": {
+        "raw/tran_meas_killed.log": {
+          "bytes": 182,
+          "sha256": "5d879efbbd1224116ed479e492baff0d687b1e4012b22f22f90d1bb0011424a2"
+        },
+        "raw/tran_meas_killed.raw": {
+          "bytes": 20142,
+          "sha256": "78470cd8d51f49048ca2fabc2c582eae9f117ba89d94c75fbd6363ec4c65ff90"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": true,
+      "volatile": true,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "raw/tran_op_raw": {
       "behaviour": "raw-op",
       "command": [
@@ -25004,6 +25214,40 @@
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
       "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "raw/tran_step_killed": {
+      "behaviour": "raw-partial",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/tran_step_killed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/tran_step_killed.cir": "d3a7ea5ec90eab8037a1c74a73745dde50d387a1542bb5eca4a0e9709b740854"
+      },
+      "kind": "kill",
+      "outputs": {
+        "raw/tran_step_killed.log": {
+          "bytes": 260,
+          "sha256": "f315a65fa18b35c4e949b2ba9a579540523eae2c53ced3f1431f775bf09add0d"
+        },
+        "raw/tran_step_killed.raw": {
+          "bytes": 15276,
+          "sha256": "c4d1da3d3eb2164f76b45672e89a5a4ec48d3064436e19d93805d218d0af4ca1"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": true,
+      "volatile": true,
       "written": [
         ".log",
         ".op.raw",
