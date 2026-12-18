@@ -929,6 +929,25 @@ async def _follow_job_case_status(
     assert (failure["case_id"], failure["code"]) == ("case_0", said["evidence"]["reason"])
 
 
+async def _follow_results_count_not_written(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refusal of a killed LTspice AC sweep's raw, whose plot declares no
+    point, writes an analyze_results call with the path; that call reads the
+    log beside it and says whether the run ended (here not known: this
+    module's config turns the log pairing check off)."""
+    del monkeypatch
+    raw = work_dir / "x.raw"
+    shutil.copyfile(rec.recorded("ltspice26", "raw/ac_killed.raw"), raw)
+    shutil.copyfile(rec.recorded("ltspice26", "raw/ac_killed.log"), raw.with_suffix(".log"))
+    query = [{"kind": "results", "view": "signals", "path": str(raw)}]
+    (entry,) = (await dispatched(state, "inspect", queries=query))["results"]
+    (call,) = calls_named(entry["error"]["message"])
+    reply = await _follow(state, call)
+    codes = [item["code"] for item in reply.get("observations", [])]
+    assert {"run_not_ended", "run_end_unknown"} & set(codes), reply
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -939,6 +958,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "guide_reminder": _follow_guide_reminder,
     "page_call": _follow_page_call,
     "dialect_not_named": _follow_dialect_not_named,
+    "results_count_not_written": _follow_results_count_not_written,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,

@@ -20,9 +20,7 @@ Each build recorded (``cases.toml``):
 Each recording is read through every route that answers "did this run end":
 ``run_end.logged_run_end`` and ``services.result_run_end``, and the files by
 their path through ``analyze_results``, ``inspect``, ``plot_waveform``, the
-Python API and the reads of a log alone. Where a route's answer differs from
-the recording, its test is a strict expected failure whose reason states what
-the recording shows.
+Python API and the reads of a log alone.
 """
 
 from __future__ import annotations
@@ -65,9 +63,6 @@ _COLLAPSE_17 = (
 #: The routes that read a results file by its path, and those that read a
 #: log alone.
 _RAW_ROUTES = ("analyze_results", "inspect", "plot_waveform", "load_raw", "result_run_end")
-#: The same routes for a raw the decoder refuses, which ``result_run_end``
-#: is not asked of here: ``analyze_results`` asks it of such a raw.
-_REFUSED_RAW_ROUTES = ("analyze_results", "inspect", "plot_waveform", "load_raw")
 _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_log")
 
 #: What the recording shows each route should say, by build and case: the
@@ -75,14 +70,29 @@ _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_lo
 #: that ended, of which a read says nothing; ``("refused", why)`` for a
 #: route that refuses a file which gives it nothing to read.
 _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
+    # A killed transient's raw reads to the points its header declares.
     **{
-        (build, case): {route: _NOT_ENDED for route in (*_REFUSED_RAW_ROUTES, *_LOG_ROUTES)}
+        (build, case): {route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)}
         for build in (LT26, XVII)
-        for case in ("raw/tran_step_killed", "raw/ac_killed", "raw/tran_meas_killed")
+        for case in ("raw/tran_step_killed", "raw/tran_meas_killed")
+    },
+    # A killed AC sweep's raw declares no point, and what LTspice's own
+    # reader reads of it is not recorded: the reads that need its points
+    # refuse it, and the others read the log.
+    **{
+        (build, "raw/ac_killed"): {
+            **{route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)},
+            **{
+                route: ("refused", "raw_declares_no_point")
+                for route in ("inspect", "plot_waveform", "load_raw")
+            },
+        }
+        for build in (LT26, XVII)
     },
     (LT26, "raw/op_killed"): {
         # The raw is empty, and holds no title to pair the log with.
         "analyze_results": ("run_end_unknown", "log_not_paired"),
+        "result_run_end": ("run_end_unknown", "log_not_paired"),
         "inspect": ("refused", "raw_empty"),
         "plot_waveform": ("refused", "raw_empty"),
         "load_raw": ("refused", "raw_empty"),
@@ -117,52 +127,6 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         }
         for build in (LT26, XVII)
     },
-}
-
-_KILLED_26_STEPPED = (
-    "LTspice 26 was stopped in the second of three steps: the raw holds the whole "
-    "first step (4029 points to 4 ms) and 2389 points of the second, past the 6077 its "
-    "header declares, and the log has no end line"
-)
-_KILLED_17_STEPPED = (
-    "XVII was stopped in the second of three steps: the raw declares 231 points, holds "
-    "the first step compressed to 193 points to 4 ms and then the second step's "
-    "samples, 645 of which go back in time, and the log has no end line"
-)
-_KILLED_AC = (
-    "the killed AC sweep's raw declares no point and holds {held} points of the "
-    "2000-point sweep, to {last} of 1 MHz, and the log has no end line"
-)
-_KILLED_26_MEAS = (
-    "the killed transient's raw holds 3414 points to 3.39 ms, past the 3073 its header "
-    "declares, and the log has no end line and no measurement"
-)
-_KILLED_17_MEAS = (
-    "the killed transient's raw declares 627 points and holds 1626 samples, the last 658 "
-    "going back in time, and the log has no end line and no measurement"
-)
-_RERUN_26 = (
-    "the raw is the whole first run (exit 0, 1057 points to 20 us); the log beside it is "
-    "the second run's, which LTspice 26 refused, under the same deck name, so it is "
-    "another run's log, as XVII's is said to be"
-)
-
-#: The routes whose answer differs from the recording, and what it shows.
-_DIFFERS: dict[tuple[str, str, str], str] = {
-    **{
-        (build, case, route): fact
-        for (build, case), fact in (
-            ((LT26, "raw/tran_step_killed"), _KILLED_26_STEPPED),
-            ((XVII, "raw/tran_step_killed"), _KILLED_17_STEPPED),
-            ((LT26, "raw/ac_killed"), _KILLED_AC.format(held=616, last="308 kHz")),
-            ((XVII, "raw/ac_killed"), _KILLED_AC.format(held=620, last="310 kHz")),
-            ((LT26, "raw/tran_meas_killed"), _KILLED_26_MEAS),
-            ((XVII, "raw/tran_meas_killed"), _KILLED_17_MEAS),
-        )
-        # These raws are refused whole; analyze_results reads the log alone.
-        for route in ("inspect", "plot_waveform", "load_raw")
-    },
-    **{(LT26, "raw/rerun_refused", route): _RERUN_26 for route in _RAW_ROUTES},
 }
 
 
@@ -212,10 +176,14 @@ _READ: dict[str, Any] = {
 
 async def _answer(state: SessionState, work_dir: Path, build: str, case: str, route: str):
     """What ``route`` says of the run of the recording ``case`` of ``build``."""
+    from ltspice_mcp.errors import ResultHoldsNoPointError
     from ltspice_mcp.lib.run_end import logged_run_end
     from ltspice_mcp.lib.services import (
         AnalysisSource,
+        load_artifacts,
+        load_logs,
         result_run_end,
+        select_raw,
         source_producer,
         source_reported_build,
     )
@@ -232,7 +200,9 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
             trusted_job_artifact=False,
         )
         reported = source_reported_build(source, logs, decoded=True)
-        read = logged_run_end(logs, source_producer(source, reported=reported), points=None)
+        read = logged_run_end(
+            logs, source_producer(source, reported=reported), declared_points=None
+        )
         return _READ[read.status], read.reason or read.line
     if route == "result_run_end":
         source = AnalysisSource(
@@ -243,8 +213,15 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
             identity=None,
             trusted_job_artifact=False,
         )
-        decoded = rec.decode_file(raw, work_dir, log=log)
-        read = await result_run_end(source, decoded.logs, state, raw=decoded.raw)
+        # Decoded as a read by path decodes it: the raw with its log, or the
+        # log alone where the raw is refused.
+        try:
+            artifacts = await load_artifacts(source, state, require_raw=True)
+        except ResultHoldsNoPointError:
+            logs, decoded_raw = await load_logs(source, state), None
+        else:
+            logs, decoded_raw = artifacts.logs, select_raw(artifacts, 0)
+        read = await result_run_end(source, logs, state, raw=decoded_raw)
         return _READ[read.status], read.reason or read.line
     if route == "inspect_log":
         inspected = await dispatched(
@@ -270,15 +247,11 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
 
 
 def _params() -> list[Any]:
-    params = []
-    for (build, case), routes in sorted(_SHOWN.items()):
-        for route in routes:
-            fact = _DIFFERS.get((build, case, route))
-            marks = [pytest.mark.xfail(strict=True, reason=fact)] if fact else []
-            params.append(
-                pytest.param(build, case, route, id=f"{build}-{case}-{route}", marks=marks)
-            )
-    return params
+    return [
+        pytest.param(build, case, route, id=f"{build}-{case}-{route}")
+        for (build, case), routes in sorted(_SHOWN.items())
+        for route in routes
+    ]
 
 
 @pytest.mark.parametrize(("build", "case", "route"), _params())

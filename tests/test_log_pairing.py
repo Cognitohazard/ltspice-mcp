@@ -401,13 +401,17 @@ async def test_a_log_read_alone_gives_its_measurements_whatever_lies_beside_it(
 # Every recorded pair
 # --------------------------------------------------------------------------
 
-#: The recorded raws LTspice left beside another run's log: XVII's
-#: ``raw/rerun_refused`` is a run that ended, and the log beside it is the
-#: log of the changed deck run after it in the same folder, which XVII
-#: refused. Its log names that deck's title, so it is called another run's,
-#: and what is read from it is withheld. LTspice 26's log of the same case
-#: names the deck's path, which both runs share, so it is not told apart.
-_ANOTHER_RUNS_LOG = {"ltspice17:raw/rerun_refused"}
+#: The recorded raws LTspice left beside another run's log, with why it is
+#: another run's: ``raw/rerun_refused`` is a run that ended, and the log
+#: beside it is the log of the changed deck run after it in the same folder,
+#: which the build refused. XVII's log names that deck's title, which
+#: differs; LTspice 26's names the deck's path, which both runs share, and
+#: holds none of the settings LTspice 26 writes once it has read a deck. What
+#: is read from either is withheld.
+_ANOTHER_RUNS_LOG = {
+    "ltspice17:raw/rerun_refused": "other_run/names_differ",
+    "ltspice26:raw/rerun_refused": "other_run/log_run_wrote_no_results",
+}
 
 #: The recorded raws whose first plot names no run (an empty title, or ``* t``).
 _RAW_NAMES_NO_RUN = {
@@ -453,7 +457,7 @@ def _decoded_logs(raw: Path, log: Path, *, check: bool) -> dict[str, Any]:
 
 def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path: Path):
     """Every recorded raw with the log LTspice wrote beside it, on both builds:
-    none is called another run's but the one LTspice left beside another
+    none is called another run's but those LTspice left beside another
     run's log (``_ANOTHER_RUNS_LOG``), the only ones not checked are the raws
     that name no run, and what is read from each other log is what is read
     with the check off. Includes the titles with bytes outside cp1252 or a UTF-8 BOM, the
@@ -474,9 +478,9 @@ def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path
 
     assert len(statuses) > 700
     assert {key for key, status in statuses.items() if status != "agrees/"} == (
-        _RAW_NAMES_NO_RUN | _ANOTHER_RUNS_LOG
+        _RAW_NAMES_NO_RUN | set(_ANOTHER_RUNS_LOG)
     )
-    assert {statuses[key] for key in _ANOTHER_RUNS_LOG} == {"other_run/"}
+    assert {key: statuses[key] for key in _ANOTHER_RUNS_LOG} == _ANOTHER_RUNS_LOG
     assert {statuses[key] for key in _RAW_NAMES_NO_RUN} == {"not_checked/raw_names_no_run"}
     for key in (
         "ltspice17:deck/bytes_outside_cp1252",

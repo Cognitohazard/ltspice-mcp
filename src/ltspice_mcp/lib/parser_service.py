@@ -27,6 +27,7 @@ from uuid import uuid4
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
     PlotNotFoundError,
+    ResultCountNotWrittenError,
     ResultError,
     ResultFileNotFoundError,
     ResultHoldsNoPointError,
@@ -390,6 +391,11 @@ def _load(
             raise AnalysisDeadlineExceeded("Artifact parsing exceeded its deadline") from exc
         if exc.code == "raw_holds_no_point":
             raise ResultHoldsNoPointError(f"{label}: {exc}", show_hint=False) from exc
+        if exc.code == "raw_count_not_written":
+            raise ResultCountNotWrittenError(
+                f"{label}: {exc}. {say('results_count_not_written', path=str(label))}",
+                show_hint=False,
+            ) from exc
         if exc.code == "raw_holds_no_signal":
             raise ResultHoldsNoSignalError(f"{label}: {exc}", show_hint=False) from exc
         if exc.code == "dialect_not_named":
@@ -409,7 +415,12 @@ def _load(
             ) from exc
         if exc.code == "too_large_to_decode":
             raise ResultError(_too_large_to_decode(label, str(exc)), show_hint=False) from exc
-        raise ResultError(f"Failed to parse result file {label}: {exc}") from exc
+        # The family's hint names a job's status; a file read by its path has
+        # no job to name.
+        raise ResultError(
+            f"Failed to parse result file {label}: {exc}",
+            show_hint=source.trusted_job_artifact,
+        ) from exc
     except (ValueError, OSError) as exc:
         if not reaped:
             failure = ParserCleanupError(directory)

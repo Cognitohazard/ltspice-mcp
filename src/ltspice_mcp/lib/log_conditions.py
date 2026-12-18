@@ -114,6 +114,11 @@ class _Rule:
     #: line: the simulator wrote no later point of that analysis
     #: (``LogCondition.ends_analysis``).
     ends_analysis: re.Pattern[str] | None = None
+    #: A setting LTspice 26 writes once it has read a deck: every recorded
+    #: LTspice 26 log beside a results file holds at least one, and the log
+    #: of a run it refused before it solved anything holds none
+    #: (:func:`run_wrote_no_results`).
+    run_settings: bool = False
 
     def ends_an_analysis(self, block: Sequence[str]) -> bool:
         return self.ends_analysis is not None and bool(
@@ -518,12 +523,12 @@ _RULES: tuple[_Rule, ...] = (
         _ONLY_17,
     ),
     # Settings and solver statistics.
-    _Rule(None, _re(r"^Options:\S"), _ONLY_26),
-    _Rule(None, _re(r"^Maximum thread count: \d+$"), _ONLY_26),
+    _Rule(None, _re(r"^Options:\S"), _ONLY_26, run_settings=True),
+    _Rule(None, _re(r"^Maximum thread count: \d+$"), _ONLY_26, run_settings=True),
     _Rule(None, _re(r"^\w+ = (?:true|false)$"), _ONLY_26),
-    _Rule(None, _re(r"^(?:tnom|temp) = \S+$"), _BOTH_LT),
-    _Rule(None, _re(r"^method = (?:trap|modified trap|Gear)$"), _BOTH_LT),
-    _Rule(None, _re(r"^solver = (?:Normal|Alternate)$"), _BOTH_LT),
+    _Rule(None, _re(r"^(?:tnom|temp) = \S+$"), _BOTH_LT, run_settings=True),
+    _Rule(None, _re(r"^method = (?:trap|modified trap|Gear)$"), _BOTH_LT, run_settings=True),
+    _Rule(None, _re(r"^solver = (?:Normal|Alternate)$"), _BOTH_LT, run_settings=True),
     # Every recorded LTspice run, of both builds, that ran its analyses to
     # their end writes it, whether they succeeded or not; a run LTspice
     # refused, or that was killed (raw/tran_killed) or stopped, has none.
@@ -933,6 +938,38 @@ def classify_channels(
 
 
 _LTSPICE_26 = re.compile(r"^LTspice 26\.")
+
+
+#: A line with which LTspice XVII refuses a deck before it solves anything:
+#: ``Fatal Error:`` other than an analysis that stopped (``Fatal Error:
+#: Analysis:``) or an internal error, whose run may have written results
+#: first. Of the recorded XVII logs beside a results file, only that of a
+#: refused rerun (``raw/rerun_refused``) holds one.
+_XVII_REFUSED_DECK = re.compile(r"^Fatal Error:(?!\s*Analysis:)(?!\s+--- Internal Error)")
+
+
+def run_wrote_no_results(text: str) -> bool:
+    """Whether an LTspice log shows that its run wrote no results file: the
+    simulator refused the deck before it solved anything. An LTspice 26 log
+    (opened by its banner) shows it by holding none of the settings LTspice
+    26 writes once it has read a deck (``_Rule.run_settings``); an LTspice
+    XVII log (no banner) by a line that refuses the deck
+    (:data:`_XVII_REFUSED_DECK`). A log of another build says nothing: none
+    is recorded. Recorded: ``raw/rerun_refused`` on both builds, against
+    every recorded log beside a results file."""
+    # Here rather than at the top, as in rules_for.
+    from ltspice_mcp.lib.simulator_build import log_banner_build
+
+    lines = [line.strip() for line in log_lines(text)]
+    banner = log_banner_build(text)
+    if banner is not None:
+        if not _LTSPICE_26.match(banner):
+            return False
+        settings = [
+            rule.head for rule in _RULES if rule.run_settings and isinstance(rule.head, re.Pattern)
+        ]
+        return not any(head.search(line) for head in settings for line in lines)
+    return any(_XVII_REFUSED_DECK.search(line) for line in lines)
 
 
 def rules_for(producer: Producer) -> tuple[str, str | None]:

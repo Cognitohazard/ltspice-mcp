@@ -85,6 +85,7 @@ from ltspice_mcp.lib.result_observations import (
     deck_tran_max_step,
     eight_bit_names_observation,
     log_pairing_observation,
+    results_tail_not_read_observation,
     run_end_observation,
 )
 from ltspice_mcp.lib.run_end import (
@@ -115,6 +116,7 @@ from ltspice_mcp.state import SessionState
 
 if TYPE_CHECKING:
     from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.raw_header import RawPlotHeader
 
 logger = logging.getLogger(__name__)
 
@@ -718,7 +720,7 @@ async def result_run_end(
     Either way a log that holds a line after which LTspice wrote no later
     point of an analysis says the run was stopped on a failure. ``raw`` is
     the results the read decoded, None for a read of the log alone."""
-    points = raw.header.point_count if raw is not None else None
+    declared = raw.header.declared_count if raw is not None else None
     log = source.log.name if source.log is not None else None
     if (found := await _job_of_file(source.raw or source.log, state)) is not None:
         job, case = found
@@ -731,14 +733,14 @@ async def result_run_end(
                 return RunEndRead("ended")
             return RunEndRead("ended", said=partial_raw_observation(case, held))
         producer = run_producer(job, case)
-        return _stopped_or_ended(logged_run_end(logs, producer, points=points), log)
+        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
     if source.trusted_job_artifact:
         if any(item.get("code") == "partial_raw" for item in source.observations):
             return RunEndRead("ended")
         producer = source_producer(source)
-        return _stopped_or_ended(logged_run_end(logs, producer, points=points), log)
+        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
     producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
-    return _as_read(logged_run_end(logs, producer, points=points), log)
+    return _as_read(logged_run_end(logs, producer, declared_points=declared), log)
 
 
 #: The failure codes of a case whose job stopped its run before the run ended
@@ -792,8 +794,8 @@ async def _unproduced_case_run_end(
             source_reported_build, named, logs, decoded=True, raw=raw
         )
         producer = replace(producer, build=build)
-    points = raw.header.point_count if raw is not None else None
-    read = logged_run_end(logs, producer, points=points)
+    declared = raw.header.declared_count if raw is not None else None
+    read = logged_run_end(logs, producer, declared_points=declared)
     if read.status == "stopped_on_failure":
         name = own_log.name if own_log is not None else None
         return RunEndRead("stopped_on_failure", line=read.line, log=name, **facts)
@@ -891,6 +893,14 @@ def _resumed_attempts(job: ExperimentJob, state: SessionState) -> list[str]:
     ]
 
 
+def last_plot(source: AnalysisSource, raw: DecodedRaw) -> tuple[str, RawPlotHeader]:
+    """The name of the results file ``raw`` was read from, with the header of
+    the plot the file ends in: the one plot that can hold bytes after the
+    points read (``result_observations.results_tail_not_read_observation``)."""
+    name = source.raw.name if source.raw is not None else "the results file"
+    return name, raw.plots[-1].header
+
+
 async def run_end_observations(
     source: AnalysisSource,
     logs: DecodedLog | None,
@@ -924,7 +934,10 @@ def _read_observations(
     it is its run's (``result_observations.log_pairing_observation``),
     whether waveform compression left a transient coarse
     (:func:`coarse_waveform`), whether a name it shows was read as 8-bit text
-    (``result_observations.eight_bit_names_observation``), and which signals
+    (``result_observations.eight_bit_names_observation``), whether the file
+    holds bytes after the points read
+    (``result_observations.results_tail_not_read_observation``), and
+    which signals
     and window a selective read kept. Blocking: it may read the deck.
 
     A stepped plot takes its steps' values from the log, so its read takes
@@ -948,6 +961,9 @@ def _read_observations(
     label = str(case_id) if case_id else (source.raw.name if source.raw else "this run")
     if (names := eight_bit_names_observation([(label, raw.header)], run_cap=1)) is not None:
         observations.append(dict(names))
+    tail = results_tail_not_read_observation([last_plot(source, raw)], run_cap=1)
+    if tail is not None:
+        observations.append(dict(tail))
     if found is not None:
         observations.append(dict(coarse_waveform_observation([(label, found)], run_cap=1)))
     elif compression_drops_points(source, raw):

@@ -54,6 +54,7 @@ from ltspice_mcp.lib.raw_header import (
     RawDialectError,
     RawLimits,
     command_writer,
+    readable_points,  # noqa: TID251 - the job's cut is its second caller
 )
 from ltspice_mcp.lib.result_kinds import (
     AC_SHAPED,
@@ -1908,12 +1909,20 @@ def _progress_of_plot(
         at = header.data_start + (points - 1) * axis_size
     else:
         at = header.data_start + (points - 1) * record
-        # LTspice's own reader reads a stopped run's file as far as its
-        # header's count, and LTspice XVII's records past that count need not
-        # run on in time (recorded: raw/tran_killed), so an LTspice file keeps
-        # what its count declares. ngspice's count stays 0 until the plot ends.
-        kept = min(declared, points) if writer == "ltspice" else points
-        if kept > 0 and writer in ("ltspice", "ngspice"):
+        # The points a read of the file reads are the points the cut keeps.
+        readable = readable_points(
+            dialect=writer,
+            storage="binary",
+            order="point",
+            declared=declared,
+            record_bytes=record,
+            held_bytes=size - header.data_start,
+            # The cut rewrites the count to the records it keeps, so a torn
+            # file keeps its whole records here where a read refuses it.
+            short_keeps_whole=True,
+        )
+        kept = readable.points if readable is not None else 0
+        if kept > 0:
             handle.seek(header.data_start + (kept - 1) * record)
             stored = handle.read(axis_size)
             kept_last = (

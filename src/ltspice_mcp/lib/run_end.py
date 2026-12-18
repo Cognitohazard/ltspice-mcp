@@ -250,10 +250,13 @@ class LoggedRunEnd:
 
 
 def logged_run_end(
-    logs: DecodedLog | None, producer: Producer, *, points: int | None
+    logs: DecodedLog | None, producer: Producer, *, declared_points: int | None
 ) -> LoggedRunEnd:
-    """Whether the run that wrote ``logs`` (and the plot of ``points`` points,
-    when its raw was read) ended, from what its simulator wrote.
+    """Whether the run that wrote ``logs`` (and the plot whose header declares
+    ``declared_points`` points, when its raw was read) ended, from what its
+    simulator wrote. It is the declared count, not the points a read took: a
+    killed ngspice file declares 0 and its whole records are read
+    (``raw_header.readable_points``).
 
     ngspice: a plot that declares a point ended, and one that declares none
     did not (it writes the count when the plot ends); its log is not read for
@@ -269,9 +272,9 @@ def logged_run_end(
     if producer.family is None:
         return LoggedRunEnd("unknown", "simulator_not_known")
     if producer.family == "ngspice":
-        if points is None:
+        if declared_points is None:
             return LoggedRunEnd("unknown", "raw_not_read")
-        if points == 0:
+        if declared_points == 0:
             return LoggedRunEnd("not_ended", "raw_declares_no_point")
         return LoggedRunEnd("ended")
     if producer.family != "ltspice":

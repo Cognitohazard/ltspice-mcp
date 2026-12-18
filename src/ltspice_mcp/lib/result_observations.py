@@ -581,6 +581,46 @@ def eight_bit_names_observation(
     )
 
 
+def results_tail_not_read_observation(
+    plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
+) -> Observation | None:
+    """The observation for the results files, each by its file name with the
+    header of a plot a read took from it, whose last plot holds bytes that
+    were not read (``raw_header.readable_points``): what the first such file
+    holds after the points read, and up to ``run_cap`` file names. None when
+    no file holds any. A read of part of the axis or of some signals says it
+    too: the bytes are a fact of the file, not of the points a read keeps."""
+    found = [(name, header) for name, header in plots if header.bytes_not_read > 0]
+    if not found:
+        return None
+    name, header = found[0]
+    declared = header.declared_points if header.declared_points is not None else 0
+    unread = header.bytes_not_read
+    evidence: dict[str, Any] = {"declared_points": declared, "bytes_not_read": unread}
+    if declared == 0:
+        evidence["points_read"] = header.point_count
+        detail = (
+            f"{name}'s plot declares no point, a count ngspice writes when a plot ends; "
+            f"its {header.point_count} whole points were read, and the {unread} bytes "
+            "of a point it had begun were not."
+        )
+    else:
+        detail = (
+            f"{name} holds {unread} bytes after the {declared} points its header "
+            f"declares; the {declared} points were read and the bytes after them were not."
+        )
+        if header.dialect == "ltspice":
+            detail += (
+                " LTspice rewrites the count only now and then while it runs, and "
+                "LTspice XVII leaves stale records past it, an older copy of points "
+                "before them; LTspice's own reader also stops at the count."
+            )
+    if len(found) > 1:
+        evidence["files"] = [file for file, _ in found[:run_cap]]
+        evidence["file_count"] = len(found)
+    return Observation(code="results_tail_not_read", kind="coverage", detail=detail, evidence=evidence)
+
+
 def compressed_xvii_observation(labels: Sequence[str], *, run_cap: int) -> Observation:
     """The observation for LTspice XVII transient runs, each by its label,
     whose samples a read took from a raw saved with waveform compression on
@@ -1431,16 +1471,32 @@ def log_pairing_observation(
     name = log.name if log is not None else "the log"
     if pairing.other_run is not None:
         raw_names, log_names = pairing.other_run
+        reason = pairing.reason or "names_differ"
+        if reason == "log_run_wrote_no_results":
+            why = (
+                f"{name} is the log of a run that LTspice refused before it solved "
+                "anything, and such a run writes no results file: the raw was written "
+                f"by another run, though both name {raw_names!r}."
+            )
+        else:
+            why = (
+                f"{name} is another run's log: the raw names {raw_names!r}, the log "
+                f"{log_names!r}."
+            )
         return {
             "code": "log_of_another_run",
             "kind": "provenance",
             "detail": (
-                f"{name} is another run's log: the raw names {raw_names!r}, the log "
-                f"{log_names!r}. Nothing was read from it, so no measurement, step "
-                "value, condition, error or build is given from it: put this run's "
-                "log beside the raw, under the raw's name."
+                f"{why} Nothing was read from it, so no measurement, step value, "
+                "condition, error or build is given from it: put this run's log beside "
+                "the raw, under the raw's name."
             ),
-            "evidence": {"log": name, "raw_names": raw_names, "log_names": log_names},
+            "evidence": {
+                "log": name,
+                "reason": reason,
+                "raw_names": raw_names,
+                "log_names": log_names,
+            },
         }
     if pairing.status != "not_checked" or not reads_log or trusted:
         return None

@@ -613,6 +613,7 @@ def _call_result(
                 "signals_not_found",
                 "window_refused",
                 "raw_holds_no_point",
+                "raw_count_not_written",
                 "raw_holds_no_signal",
                 "dialect_not_named",
                 "ownership_failed",
@@ -993,6 +994,7 @@ _KEPT_REFUSALS = frozenset(
         "signals_not_found",
         "window_refused",
         "raw_holds_no_point",
+        "raw_count_not_written",
         "raw_holds_no_signal",
         # A malformed request, a missing RAW or a header the reader refuses
         # (InputRefused, InputsUnavailable, RawHeaderRefused).

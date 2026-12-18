@@ -14,7 +14,9 @@ calls it, once for each capture that holds a raw and a log
 (``parser_worker.parse_request``). The names cannot tell apart two LTspice
 XVII decks with the same first line, titles that differ only in characters
 outside printable ASCII, or the same deck run again with other step values:
-each such pair agrees.
+each such pair agrees. A deck run again and refused leaves its log beside the
+raw of the run before it under the same name; the log says so itself
+(``log_conditions.run_wrote_no_results``), and is another run's.
 """
 
 from __future__ import annotations
@@ -23,7 +25,13 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from ltspice_mcp.lib.log_conditions import run_wrote_no_results
+
 PairingStatus = Literal["agrees", "other_run", "not_checked", "no_raw"]
+#: Why a log is another run's: the two runs' names differ, or they agree and
+#: the log shows its run wrote no results file, so the raw beside it is a
+#: run's before it (``log_conditions.run_wrote_no_results``).
+OtherRunReason = Literal["names_differ", "log_run_wrote_no_results"]
 NotCheckedReason = Literal[
     "check_off",
     "simulator_not_covered",
@@ -72,10 +80,11 @@ class LogPairing:
     """The answer for one raw and the log read beside it.
 
     ``raw_names`` is the run the raw names (None when it names none),
-    ``log_names`` the run the log names, given only when it is another's."""
+    ``log_names`` the run the log names, given only when it is another's.
+    ``reason`` says why it was not checked, or why the log is another run's."""
 
     status: PairingStatus
-    reason: NotCheckedReason | None = None
+    reason: NotCheckedReason | OtherRunReason | None = None
     raw_names: str | None = None
     log_names: str | None = None
 
@@ -140,7 +149,10 @@ def pair_log(
     It agrees when the raw's title equals a name the log gives after
     ``Circuit:``, or one is a whole prefix of the other at least
     :data:`PREFIX_AGREES_FROM` characters long, compared as :func:`_normal`
-    spells them. A raw or log that names no run, a simulator outside
+    spells them, unless the log is an LTspice log that shows its run wrote no
+    results file (``log_conditions.run_wrote_no_results``): then the raw is
+    a run's before it, and the log is another run's though the names agree.
+    A raw or log that names no run, a simulator outside
     :data:`COVERED_DIALECTS` and a check turned off are not checked."""
     if not enabled:
         return LogPairing("not_checked", "check_off")
@@ -151,18 +163,21 @@ def pair_log(
     raw = None if raw_title is None else _normal(raw_title)
     if raw is None:
         return LogPairing("not_checked", "raw_names_no_run")
-    named = log_circuit_names(log_text)
-    logged = [text for text in (_normal(name) for name in named) if text is not None]
+    logged = [
+        (text, name)
+        for name in log_circuit_names(log_text)
+        if (text := _normal(name)) is not None
+    ]
     if not logged:
         return LogPairing("not_checked", "log_names_no_run", raw_names=raw_title)
-    for text in logged:
-        if text == raw:
-            return LogPairing("agrees", raw_names=raw_title)
+    for text, name in logged:
         shorter, longer = sorted((text, raw), key=len)
-        if len(shorter) >= PREFIX_AGREES_FROM and longer.startswith(shorter):
+        if text == raw or (len(shorter) >= PREFIX_AGREES_FROM and longer.startswith(shorter)):
+            if raw_dialect == "ltspice" and run_wrote_no_results(log_text):
+                # The same deck run again in the same folder and refused: its
+                # log stands beside the raw of a run before it.
+                return LogPairing(
+                    "other_run", "log_run_wrote_no_results", raw_names=raw_title, log_names=name
+                )
             return LogPairing("agrees", raw_names=raw_title)
-    return LogPairing(
-        "other_run",
-        raw_names=raw_title,
-        log_names=next(name for name in named if _normal(name) is not None),
-    )
+    return LogPairing("other_run", "names_differ", raw_names=raw_title, log_names=logged[0][1])

@@ -10,8 +10,11 @@ from pathlib import Path
 import pytest
 
 from ltspice_mcp.lib.raw_header import (
+    RawCountNotWrittenError,
     RawDialectError,
     RawHeaderError,
+    RawHeaderRefused,
+    RawHoldsNoPointError,
     RawLayoutError,
     RawLimitError,
     RawLimits,
@@ -186,9 +189,17 @@ def test_text_values_encoding_and_rows(tmp_path: Path, encoding: str):
     assert plot.numeric_bytes == 32
 
 
-@pytest.mark.parametrize("value", ["-1", "0", "1.5", "+2", "NaN", "1_000", "\uff19", "9" * 5000])
-@pytest.mark.parametrize("field", ["No. Variables", "No. Points"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        (field, value)
+        for field in ("No. Variables", "No. Points")
+        for value in ("-1", "1.5", "+2", "NaN", "1_000", "\uff19", "9" * 5000)
+    ]
+    + [("No. Variables", "0")],
+)
 def test_bad_counts(tmp_path: Path, field: str, value: str):
+    # A point count of 0 is no bad count: the tests below say what it reads.
     data = synthetic_binary().replace(f"{field}: 2".encode(), f"{field}: {value}".encode())
     with pytest.raises(RawHeaderError, match=field.replace(".", r"\.")):
         preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
@@ -414,13 +425,70 @@ def test_invalid_flags(tmp_path: Path, flags: str):
         b"Title: invalid\xff\n",
         b"\xff\xfeT\0i",
         synthetic_binary()[:-1],
-        synthetic_binary() + b"garbage",
-        synthetic_binary() + b"\n",
         synthetic_header().replace("Binary:\n", "Binary:").encode(),
     ],
 )
-def test_encoding_truncation_and_trailing_garbage(tmp_path: Path, data: bytes):
+def test_encoding_and_truncation(tmp_path: Path, data: bytes):
     with pytest.raises(RawHeaderError):
+        preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
+
+
+@pytest.mark.parametrize("tail", [b"garbage", b"\n"])
+def test_bytes_after_the_last_plot_are_left_unread_and_counted(tmp_path: Path, tail: bytes):
+    """Bytes after the declared points of the plot a file ends in, that open
+    no plot, are not read; the declared points are, and the bytes are
+    counted."""
+    whole = synthetic_binary()
+    (plot,) = preflight_raw(write_raw(tmp_path, whole + tail), limits=LIMITS).plots
+    assert (plot.point_count, plot.declared_points, plot.bytes_not_read) == (2, 2, len(tail))
+    assert plot.payload_end == len(whole)
+
+
+@pytest.mark.parametrize(
+    ("command", "flags", "record"),
+    [("QSPICE", "real", 16), ("Xyce", "real", 16), ("LTspice", "real fastaccess", 12)],
+)
+def test_bytes_after_the_last_plot_of_another_writer_or_order_are_refused(
+    tmp_path: Path, command: str, flags: str, record: int
+):
+    """Only LTspice and ngspice binary plots stored a point at a time are read
+    with bytes after them: no other writer or order is recorded doing so."""
+    header = synthetic_header(command=command, flags=flags)
+    body = bytes(2 * record)
+    whole = write_raw(tmp_path, header.encode() + body)
+    assert preflight_raw(whole, limits=LIMITS).plots[0].bytes_not_read == 0
+    with pytest.raises(RawHeaderRefused, match="missing Title: at plot boundary"):
+        preflight_raw(write_raw(tmp_path, header.encode() + body + b"garbage"), limits=LIMITS)
+
+
+def test_an_ngspice_count_of_0_reads_every_whole_record(tmp_path: Path):
+    """ngspice writes a plot's count when the plot ends, so a count of 0
+    with records after the header holds every whole record; the bytes of a
+    record it had begun are left unread."""
+    data = synthetic_binary().replace(b"No. Points: 2", b"No. Points: 0") + b"\0" * 5
+    (plot,) = preflight_raw(write_raw(tmp_path, data), limits=LIMITS).plots
+    assert (plot.point_count, plot.declared_points, plot.bytes_not_read) == (2, 0, 5)
+
+
+def test_an_ltspice_count_of_0_with_records_is_refused_with_the_bytes_it_holds(tmp_path: Path):
+    data = synthetic_binary(command="Linear Technology Corporation LTspice").replace(
+        b"No. Points: 2", b"No. Points: 0"
+    )
+    with pytest.raises(RawCountNotWrittenError, match="holds 32 bytes after its header"):
+        preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
+
+
+def test_a_count_of_0_followed_by_another_plot_holds_no_point(tmp_path: Path):
+    """A count of 0 followed by another plot's header ended: the bytes after
+    it are that plot, not records of this one."""
+    data = synthetic_header(points=0).encode("ascii") + synthetic_binary()
+    with pytest.raises(RawHoldsNoPointError, match=r"No\. Points: 0"):
+        preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
+
+
+def test_a_count_of_0_with_nothing_after_the_header_holds_no_point(tmp_path: Path):
+    data = synthetic_header(points=0).encode("ascii")
+    with pytest.raises(RawHoldsNoPointError, match=r"No\. Points: 0"):
         preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
 
 

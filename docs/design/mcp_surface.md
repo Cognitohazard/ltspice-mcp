@@ -1641,11 +1641,27 @@ one run: the raw's first `Title:` and the log's `Circuit:` line, compared by
 differ, nothing is taken from the log: its measurements are not read (reason
 `log_of_another_run`), a stepped sweep keeps the raw's steps without values and
 refuses a `step` selection, the build is not read from it, and a
-`log_of_another_run` observation (kind `provenance`) names both runs. A pair
+`log_of_another_run` observation (kind `provenance`) names both runs. Its
+`evidence.reason` is `names_differ`, or `log_run_wrote_no_results` when the
+names agree but the log is of an LTspice run refused before it solved anything,
+which writes no results file (`log_conditions.run_wrote_no_results`). A pair
 that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
 the reply takes something from that log, except for a job's own files.
+
+A `.raw` is read up to the points its header declares
+(`raw_header.readable_points`, called by the preflight and by the cut of a
+stopped job's raw). LTspice rewrites the count only now and then while it runs,
+so a stopped run's file holds records past it; those bytes are left unread and a
+`results_tail_not_read` observation (kind `coverage`) gives `declared_points`
+and `bytes_not_read`, on every route that reads the file, `window` and
+`signals` included. An ngspice file that declares no point (written by a run
+stopped before its plot ended) is read for every whole record it holds, and the
+observation adds `points_read`. An LTspice file that declares no point and holds
+records is refused with `raw_count_not_written`; the refusal names the
+`analyze_results` call that says whether its log shows the run ended. How far a
+stopped job got still counts every whole record.
 
 Runs are rendered as `items: [RunRecord]`, each row an object
 with the same keys at every budget.
