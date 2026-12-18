@@ -248,9 +248,10 @@ def _passed_as_written(raw_path: str, located: Located) -> str:
             "that name. The content it reads is not covered by the staged snapshot hash."
         )
     if located.refused is not None:
+        unsearched = "".join(f" Not searched: {sentence}." for sentence in located.not_searched)
         return (
             f"Which file {raw_path!r} names is not known, so the card is passed to LTspice "
-            "as written; which file it reads, and its content, are not known."
+            f"as written; which file it reads, and its content, are not known.{unsearched}"
         )
     if located.searched_by is not None:
         return (
@@ -2307,11 +2308,22 @@ def _two_places_refused(
     taken: tuple[Place, Path],
     other: tuple[Place, Path],
     search: BareNameSearch,
+    before_other: str | None = None,
 ) -> str:
     """Why a name found in two places is refused: the build reads a library
     file ahead of the user's (recorded, not followed), or the order of the
-    two places, or of two folders of one place, is not recorded."""
+    two places, or of two folders of one place, is not recorded.
+    ``before_other`` says why a place the build may search before the
+    library file could not be searched, which leaves the file read open."""
     (place, path), (other_place, other_path) = taken, other
+    if (other_place, place) in search.library_first and before_other is not None:
+        return (
+            f"{name!r} is in {place.describe()} ({path}) and in {other_place.describe()} "
+            f"({other_path}); {build} reads the file in {other_place.describe()} ahead of "
+            f"the other, but it may search a place before it that the server could not "
+            f"search: {before_other}. So which file it reads is not known. "
+            f"{_ways_on(is_bare_name(name))}"
+        )
     if (other_place, place) in search.library_first:
         return (
             f"{name!r} is in {place.describe()} ({path}) and in {other_place.describe()} "
@@ -2497,16 +2509,26 @@ def _search_places(
     unsettled = [
         other for other in rest if other[0] == place or (place, other[0]) not in search.recorded
     ]
-    refused = (
-        _two_places_refused(raw_path, head, build, hits[0], unsettled[0], search)
-        if unsettled
+    # Where the one file left open is the library's that a recording shows
+    # the build reading ahead of the user's, which file it reads is known,
+    # unless a place it may search before that file could not be searched.
+    library_first = len(unsettled) == 1 and (unsettled[0][0], place) in search.library_first
+    before_library = (
+        next(
+            (
+                sentence
+                for other, sentence in blocked
+                if (unsettled[0][0], other) not in search.recorded
+            ),
+            None,
+        )
+        if library_first
         else None
     )
-    # Where the one file left open is the library's that a recording shows
-    # the build reading ahead of the user's, which file it reads is known.
-    build_reads = (
-        unsettled[0][1]
-        if len(unsettled) == 1 and (unsettled[0][0], place) in search.library_first
+    build_reads = unsettled[0][1] if library_first and before_library is None else None
+    refused = (
+        _two_places_refused(raw_path, head, build, hits[0], unsettled[0], search, before_library)
+        if unsettled
         else None
     )
     if refused is None and place in search.unconfirmed:

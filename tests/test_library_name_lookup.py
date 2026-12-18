@@ -928,6 +928,49 @@ class TestOnlyWhatARecordingShows:
                 )
                 assert located.path == in_cmp, (build, head)
 
+    @pytest.mark.parametrize("build", ["LTspice 26", "LTspice XVII"])
+    def test_a_live_card_names_the_library_file_only_where_no_unsearched_place_may_come_first(
+        self, tmp_path: Path, lib: Path, build: str
+    ):
+        # LTspice 26, .include in an included file: the search path may come
+        # before lib/cmp (unconfirmed there), so with it unreachable which
+        # file the build reads is not known. LTspice XVII, .lib: the search
+        # path comes after lib/sub (probe/probe_h), so lib/sub is still read.
+        work = tmp_path / "work"
+        if build == "LTspice 26":
+            head, name, folder = ".include", "m.bjt", "cmp"
+            _write(work / "inc" / "outer.inc", f"{head} {name}\n")
+            card = ".include inc/outer.inc"
+        else:
+            head, name, folder = ".lib", "m.lib", "sub"
+            card = f"{head} {name}"
+        _write(work / name, AMP)
+        in_library = _write(lib / folder / name, AMP)
+        deck = _write(work / "d.cir", f"* d\n{card}\n.op\n.end\n")
+        setting = SearchPath(tmp_path / "LTspice.ini", "models")  # no drive: reachable nowhere
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            [tmp_path],
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+            library=LtspiceLibrary(build, lib),
+            search_path=setting,
+        )
+
+        (entry,) = [item for item in staged.manifest if item.live]
+        (live,) = [o for o in staged.observations if o["code"] == "live_include"]
+        if build == "LTspice 26":
+            assert entry.path != in_library
+            assert str(in_library) not in live["detail"]
+            assert live["detail"].startswith(f"Which file {name!r} names is not known")
+            assert "Library Search Path" in live["detail"]
+        else:
+            assert entry.path == in_library
+            assert f"reads {in_library}, the file in its library" in live["detail"]
+
     @pytest.mark.parametrize("both", [False, True])
     def test_a_refused_name_with_a_folder_is_not_passed_as_written_with_live_includes(
         self, tmp_path: Path, lib: Path, both: bool
