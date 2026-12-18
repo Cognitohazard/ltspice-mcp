@@ -155,25 +155,16 @@ def _files_loaded(build: str, case_id: str, tree: Tree) -> list[Path]:
 RUN_CASES = [case.case_id for case in rec.CASES.of(BEHAVIOUR) if case.kind == "run"]
 
 
-@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(RUN_CASES)))
+@pytest.mark.parametrize(
+    ("build", "case_id"),
+    [pair for pair in rec.per_build(RUN_CASES) if pair not in LIBRARY_READ_FIRST],
+)
 def test_the_server_names_the_file_each_build_read(build: str, case_id: str, tmp_path: Path):
     tree = _lay_out(build, case_id, tmp_path / "tree")
     read = _measured(build, case_id, tmp_path / "scratch")
 
     loaded, stopped = _follow(tree, tree.deck)
 
-    if (build, case_id) in LIBRARY_READ_FIRST:
-        assert stopped is not None and stopped.refused is not None, loaded
-        assert str(tree.library) in stopped.refused
-        named = [
-            path
-            for path in (*tree.deck.parent.rglob("*"), *tree.library.rglob("*"))
-            if path.is_file() and str(path) in stopped.refused
-        ]
-        (taken,) = [path for path in named if _signature(path.read_text(encoding="utf-8")) == read]
-        # The refusal says which of the two the build reads.
-        assert f"reads {taken}, the file in" in stopped.refused
-        return
     if read is None:
         assert stopped is not None and stopped.refused is None, loaded
         return
@@ -184,6 +175,65 @@ def test_the_server_names_the_file_each_build_read(build: str, case_id: str, tmp
         assert [str(path).casefold() for path in loaded] == [
             str(path).casefold() for path in _files_loaded(build, case_id, tree)
         ]
+
+
+def _read_first(build: str, case_id: str, tree: Tree, scratch: Path) -> tuple[Path, Located]:
+    """Of the files the server's refusal names, the one the build read, by
+    its recorded value; and the refused lookup."""
+    read = _measured(build, case_id, scratch)
+    loaded, stopped = _follow(tree, tree.deck)
+    assert stopped is not None and stopped.refused is not None, loaded
+    (taken,) = [
+        path
+        for path in (*tree.deck.parent.rglob("*"), *tree.library.rglob("*"))
+        if path.is_file()
+        and str(path) in stopped.refused
+        and _signature(path.read_text(encoding="utf-8")) == read
+    ]
+    return taken, stopped
+
+
+@pytest.mark.parametrize(("build", "case_id"), sorted(LIBRARY_READ_FIRST))
+def test_the_server_refuses_where_the_build_reads_its_library_file_ahead_of_the_users(
+    build: str, case_id: str, tmp_path: Path
+):
+    """Decision: the server does not silently replace a file of the user's
+    with the library's; it refuses, naming both and the one the build reads."""
+    tree = _lay_out(build, case_id, tmp_path / "tree")
+    taken, stopped = _read_first(build, case_id, tree, tmp_path / "scratch")
+
+    assert taken.is_relative_to(tree.library)
+    assert stopped.refused is not None
+    assert f"reads {taken}, the file in" in stopped.refused
+    assert stopped.build_reads == taken
+
+
+@pytest.mark.parametrize(("build", "case_id"), sorted(LIBRARY_READ_FIRST))
+def test_a_live_card_the_build_reads_from_its_library_names_that_file(
+    build: str, case_id: str, tmp_path: Path
+):
+    """With ``allow_live_includes``, the card is passed as written, and the
+    manifest and the observation name the file the recording shows read."""
+    tree = _lay_out(build, case_id, tmp_path / "tree")
+    taken, _ = _read_first(build, case_id, tree, tmp_path / "scratch")
+    assert tree.reader.library is not None
+
+    staged = stage_deck(
+        tree.deck,
+        tmp_path / "stage",
+        [tmp_path / "tree"],
+        origin=tree.deck,
+        dialect="ltspice",
+        allow_live_includes=True,
+        simulator_roots=[tree.library],
+        library=tree.reader.library,
+        search_path=tree.reader.search_path,
+    )
+
+    (entry,) = [item for item in staged.manifest if item.live]
+    assert entry.path == taken
+    (live,) = [item for item in staged.observations if item["code"] == "live_include"]
+    assert f"reads {taken}, the file in its library" in live["detail"]
 
 
 SHEET_CASES = [case.case_id for case in rec.CASES.of(BEHAVIOUR) if case.kind == "netlist"]

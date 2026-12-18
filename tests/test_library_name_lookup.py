@@ -862,8 +862,118 @@ class TestOnlyWhatARecordingShows:
 
         (finding,) = [f for f in findings if f["rule_id"] == "lib-section-ltspice"]
         reason = json.dumps(finding)
-        assert "'m.lib' alone names a file, though which file LTspice would read for it is not known" in reason
+        assert (
+            "'m.lib' alone names a file, though which file LTspice would read for it is not known"
+            in reason
+        )
         assert str(deck.parent / "m.lib") not in reason
+
+    def test_a_folder_named_like_the_file_is_not_a_file_of_that_name(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "d.cir", "")
+        (tmp_path / "amp.lib").mkdir()
+        in_sub = _write(lib / "sub" / "amp.lib", "")
+
+        located = locate_reference(deck, "amp.lib", _build_reader("LTspice 26", lib), head=".lib")
+
+        assert located.refused is None
+        assert located.path == in_sub
+
+    @pytest.mark.parametrize(
+        ("build", "head", "written"),
+        [
+            # No case shows a card in an included file read from lib/sub, the
+            # search path or (LTspice 26) the deck's folder.
+            ("LTspice XVII", ".lib", "lib/sub/m.lib"),
+            ("LTspice XVII", ".include", "lib/sub/m.lib"),
+            ("LTspice 26", ".lib", "lib/sub/m.lib"),
+            ("LTspice 26", ".include", "lib/sub/m.lib"),
+            ("LTspice 26", ".include", "searchlib/m.lib"),
+            ("LTspice XVII", ".include", "searchlib/m.lib"),
+        ],
+    )
+    def test_a_place_not_recorded_for_a_card_in_an_included_file_is_refused(
+        self, tmp_path: Path, lib: Path, build: str, head: str, written: str
+    ):
+        deck = _write(tmp_path / "d.cir", "")
+        included = _write(tmp_path / "inc" / "outer.inc", "")
+        found = _write(tmp_path / written, "")
+        if written.startswith("lib/"):
+            found = _write(lib / written.removeprefix("lib/"), "")
+        setting = SearchPath(tmp_path / "LTspice.ini", str(tmp_path / "searchlib"))
+        reader = _build_reader(build, lib, setting)
+
+        nested = locate_reference(included, "m.lib", reader, head=head, deck=deck)
+        top = locate_reference(deck, "m.lib", reader, head=head)
+
+        assert nested.path is None
+        assert nested.refused is not None and str(found) in nested.refused
+        assert "is not recorded" in nested.refused
+        # The same file for a card of the deck itself is read, as recorded.
+        assert top.path == found
+
+    def test_lib_cmp_is_read_for_a_card_in_an_included_file_as_recorded(
+        self, tmp_path: Path, lib: Path
+    ):
+        deck = _write(tmp_path / "d.cir", "")
+        included = _write(tmp_path / "inc" / "outer.inc", "")
+        in_cmp = _write(lib / "cmp" / "m.bjt", "")
+
+        for build in ("LTspice 26", "LTspice XVII"):
+            for head in (".lib",) if build == "LTspice XVII" else (".lib", ".include"):
+                located = locate_reference(
+                    included, "m.bjt", _build_reader(build, lib), head=head, deck=deck
+                )
+                assert located.path == in_cmp, (build, head)
+
+    @pytest.mark.parametrize("both", [False, True])
+    def test_a_refused_name_with_a_folder_is_not_passed_as_written_with_live_includes(
+        self, tmp_path: Path, lib: Path, both: bool
+    ):
+        # LTspice 26 does not search for a name with a folder: passing it as
+        # written would read nothing the server named.
+        work = tmp_path / "work"
+        _write(work / "inc" / "outer.inc", ".lib deep/x.lib\n")
+        _write(work / "deep" / "x.lib", AMP)
+        if both:
+            _write(work / "inc" / "deep" / "x.lib", AMP)
+        deck = _write(work / "d.cir", "* d\n.include inc/outer.inc\n.op\n.end\n")
+        library = LtspiceLibrary("LTspice 26", lib)
+        setting = SearchPath(tmp_path / "LTspice.ini", "")
+        profile = SemanticProfile.of(
+            Producer("ltspice", None, None), None, library=library, search_path=setting
+        )
+
+        messages = []
+        for live in (False, True):
+            with pytest.raises(DeckStagingError) as refused:
+                stage_deck(
+                    deck,
+                    tmp_path / f"stage{live}",
+                    [tmp_path],
+                    origin=deck,
+                    dialect="ltspice",
+                    allow_live_includes=live,
+                    library=library,
+                    search_path=setting,
+                )
+            assert refused.value.code == "include_unstaged"
+            messages.append(str(refused.value))
+        findings = lint_deck(
+            deck.read_text(), deck, "ltspice", "ltspice", library=library, search_path=setting
+        )
+        (finding,) = [f for f in findings if f["rule_id"] == "include-not-read"]
+        messages.append(json.dumps(finding))
+        (missing,) = parse_netlist_graph(deck, reader=profile).missing_includes
+        messages.append(missing.reason)
+        with pytest.raises(NetlistError) as hierarchy:
+            load_hierarchy(str(deck), None, profile, simulator_roots=[lib])
+        messages.append(str(hierarchy.value))
+
+        for message in messages:
+            assert str(work / "deep" / "x.lib") in message, message
+            assert "allow_live_includes" not in message, message
 
 
 @dataclass(frozen=True)
@@ -1093,12 +1203,17 @@ class TestReplies:
         assert entry.reason is not None
         assert "is in the folders LTspice 26 reads it from" in entry.reason
 
-    def test_a_live_name_the_server_refused_says_which_file_is_not_known(
-        self, tmp_path: Path, lib: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("library_first", [False, True])
+    def test_a_live_name_the_server_refused_names_the_file_only_where_a_recording_shows_it(
+        self, tmp_path: Path, lib: Path, monkeypatch: pytest.MonkeyPatch, library_first: bool
     ):
-        given = replace(GIVEN, recorded=frozenset(), library_first=frozenset({(SUB, CARD)}))
+        given = replace(
+            GIVEN,
+            recorded=frozenset(),
+            library_first=frozenset({(SUB, CARD)} if library_first else set()),
+        )
         monkeypatch.setitem(BARE_NAME_SEARCH, "LTspice 26", {".lib": given, ".include": given})
-        _write(lib / "sub" / "amp.lib", AMP)
+        in_library = _write(lib / "sub" / "amp.lib", AMP)
         deck = _write(tmp_path / "work" / "d.cir", "* d\n.lib amp.lib\n.op\n.end\n")
         _write(deck.parent / "amp.lib", AMP)
 
@@ -1114,7 +1229,17 @@ class TestReplies:
 
         assert ".lib amp.lib\n" in staged.staged_deck.read_text()
         (live,) = [o for o in staged.observations if o["code"] == "live_include"]
-        assert live["detail"].startswith("Which file 'amp.lib' names is not known, so the card")
+        (entry,) = [item for item in staged.manifest if item.live]
+        if library_first:
+            assert live["detail"].startswith(
+                f"'amp.lib' is passed to LTspice as written; LTspice 26 reads {in_library}, "
+                "the file in its library"
+            )
+            assert entry.path == in_library
+        else:
+            assert live["detail"].startswith(
+                "Which file 'amp.lib' names is not known, so the card"
+            )
 
     def test_a_lib_path_whose_first_word_is_a_library_file_names_where_it_was_found(
         self, tmp_path: Path, lib: Path, given_order: BareNameSearch

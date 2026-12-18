@@ -1316,8 +1316,12 @@ which one the build reads:
 
 A name found in two places whose order is not recorded for that build and
 head is refused, naming both, and so is a name found only in a place no
-recording shows the build reading from (the deck's folder, for a card in an
-included file, on LTspice 26 and on LTspice XVII's `.lib`). A user's file is
+recording shows the build reading from. For a card in an included file in
+another folder than the deck's, the recordings show fewer places: the card's
+folder and `lib/cmp` (and, on LTspice XVII's `.include`, the card's folder
+then the deck's), so a file found there only in the deck's folder (LTspice 26,
+LTspice XVII's `.lib`), `lib/sub` or a Library Search Path folder is refused,
+naming it. A user's file is
 never replaced silently by a library file: where the build reads a library
 file ahead of a file of the user's of the same name (LTspice XVII's `lib/sub`
 ahead of the card's folder on `.lib`, LTspice 26's `lib/cmp` ahead of the
@@ -1336,7 +1340,9 @@ read, the folders looked in and any other file of the name, which the build
 does not read.
 
 By default, a reference that cannot be staged fails that circuit's submission
-with an `include_unstaged` error naming the reference. For a file that is not
+with an `include_unstaged` error naming the reference. A refused name with a
+folder is refused even with `allow_live_includes`, since LTspice does not
+search for it and no file of the server's naming is the one it reads. For a file that is not
 found, the message names the folders the server looked in, what it did not
 search (the build's library, the Library Search Path setting) and the ways on:
 put the file there, name it by its full path, or, for a bare name on LTspice,
@@ -1350,6 +1356,9 @@ card with a quote or bracket left open, or a closer with nothing open,
 always does, at its line, since which file it names is not known. With
 `allow_live_includes: true`, runs read those files in place, the manifest
 marks them `live: true`, and an observation reports the weaker provenance.
+Where the build reads its library's file ahead of the user's, the card is
+passed as written and the manifest and the observation name the library's
+file, which the build reads.
 Every live reference is listed. A bare LTspice name found nowhere is passed
 to LTspice as written, which may stop on it; the `live_include` observation
 says so, and where the server looked.

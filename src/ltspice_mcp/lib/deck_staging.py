@@ -241,6 +241,12 @@ def _sheet_unread_observation(sheet: Path) -> dict[str, Any]:
 def _passed_as_written(raw_path: str, located: Located) -> str:
     """What a ``live_include`` observation says of a name LTspice may search
     its own folders for, passed to it as written."""
+    if located.build_reads is not None:
+        return (
+            f"{raw_path!r} is passed to LTspice as written; {located.searched_by} reads "
+            f"{located.build_reads}, the file in its library, ahead of the file of yours of "
+            "that name. The content it reads is not covered by the staged snapshot hash."
+        )
     if located.refused is not None:
         return (
             f"Which file {raw_path!r} names is not known, so the card is passed to LTspice "
@@ -582,7 +588,13 @@ def stage_deck(
                     # did not search, and how to fix the request.
                     reason = _no_file(reference, reader, located)
                 if reason is not None:
-                    if not allow_live_includes:
+                    # A refused name with a folder is not passed as written:
+                    # LTspice does not search for it, and naming it where the
+                    # server would read it names a file that is not the one.
+                    refused_in_place = (
+                        located.refused is not None and not located.simulator_searches
+                    )
+                    if not allow_live_includes or refused_in_place:
                         if missing:
                             raise DeckStagingError(
                                 "include_unstaged",
@@ -614,7 +626,9 @@ def stage_deck(
                             file=resolved,
                             line=reference.card.line_start,
                         )
-                    live_path = target_resolved or target
+                    # Where a recording shows which file the build reads for
+                    # a name refused, the manifest names that file.
+                    live_path = located.build_reads or target_resolved or target
                     # A name LTspice may search its own folders for is left
                     # as written, so it does; any other is named where the
                     # server would read it.
@@ -1859,7 +1873,9 @@ class BareNameSearch:
     ``not_recorded`` are places the build may search that no recording
     shows, which the lookup does not search and names in
     ``Located.not_searched``. ``ignore_case`` matches a name in any letter
-    case.
+    case. ``nested`` is the search for a card in an included file in another
+    folder than the deck's, whose recordings are fewer; None when it is this
+    one.
     """
 
     order: tuple[Place, ...]
@@ -1868,6 +1884,7 @@ class BareNameSearch:
     unconfirmed: tuple[Place, ...] = ()
     not_recorded: tuple[Place, ...] = ()
     ignore_case: bool = False
+    nested: BareNameSearch | None = None
 
     def __post_init__(self) -> None:
         kinds = [place.kind for place in self.order]
@@ -1924,6 +1941,13 @@ BARE_NAME_SEARCH: dict[str, Mapping[str, BareNameSearch] | None] = {
             recorded=frozenset({(_CARD, _SUB), (_SEARCH_PATH, _SUB), (_CMP, _SUB)}),
             unconfirmed=(_DECK,),
             ignore_case=True,
+            # For a card in an included file, lib/cmp only (probe/probe_f,
+            # a file in lib/sub naming one in lib/cmp).
+            nested=BareNameSearch(
+                order=(_CARD, _DECK, _SEARCH_PATH, _CMP, _SUB),
+                unconfirmed=(_DECK, _SEARCH_PATH, _SUB),
+                ignore_case=True,
+            ),
         ),
         # Found in lib/cmp (shipped_cmp_include), lib/sub
         # (shipped_sub_include, probe/probe_a_include) and the Library Search
@@ -1945,6 +1969,17 @@ BARE_NAME_SEARCH: dict[str, Mapping[str, BareNameSearch] | None] = {
             unconfirmed=(_DECK,),
             not_recorded=(_LIB_ROOT, _SUB_BELOW),
             ignore_case=True,
+            # For a card in an included file: its folder before the deck's
+            # and lib/cmp, lib/cmp ahead of the deck's folder
+            # (nested/nested_lib*); no case reads lib/sub or the search path.
+            nested=BareNameSearch(
+                order=(_CARD, _DECK, _SEARCH_PATH, _CMP, _SUB),
+                recorded=frozenset({(_CARD, _DECK), (_CARD, _CMP)}),
+                library_first=frozenset({(_CMP, _DECK)}),
+                unconfirmed=(_DECK, _SEARCH_PATH, _SUB),
+                not_recorded=(_LIB_ROOT, _SUB_BELOW),
+                ignore_case=True,
+            ),
         ),
     },
     "LTspice XVII": {
@@ -1964,6 +1999,12 @@ BARE_NAME_SEARCH: dict[str, Mapping[str, BareNameSearch] | None] = {
             library_first=frozenset({(_SUB, _CARD)}),
             unconfirmed=(_DECK,),
             ignore_case=True,
+            # For a card in an included file, lib/cmp only (probe/probe_f).
+            nested=BareNameSearch(
+                order=(_CARD, _DECK, _CMP, _SUB, _SEARCH_PATH),
+                unconfirmed=(_DECK, _SUB, _SEARCH_PATH),
+                ignore_case=True,
+            ),
         ),
         # Never lib/cmp (shipped_cmp_include, case_cmp, nested/nested_lib).
         # Found in lib/sub (shipped_sub_include, probe/probe_a_include), the
@@ -1977,6 +2018,14 @@ BARE_NAME_SEARCH: dict[str, Mapping[str, BareNameSearch] | None] = {
             order=(_CARD, _DECK, _SUB, _SEARCH_PATH),
             recorded=frozenset({(_CARD, _DECK), (_CARD, _SEARCH_PATH)}),
             not_recorded=(_LIB_ROOT, _SUB_BELOW),
+            # For a card in an included file: its folder, then the deck's
+            # (nested/nested_lib_*); no case reads lib/sub or the search path.
+            nested=BareNameSearch(
+                order=(_CARD, _DECK, _SUB, _SEARCH_PATH),
+                recorded=frozenset({(_CARD, _DECK)}),
+                unconfirmed=(_SUB, _SEARCH_PATH),
+                not_recorded=(_LIB_ROOT, _SUB_BELOW),
+            ),
         ),
     },
 }
@@ -2030,6 +2079,9 @@ class Located:
     not_searched: tuple[str, ...] = ()
     others: tuple[Path, ...] = ()
     refused: str | None = None
+    #: For a name refused because the build reads its library's file ahead of
+    #: the user's (``BareNameSearch.library_first``), the file it reads.
+    build_reads: Path | None = None
     #: Whether the simulator may search folders of its own for the name when
     #: it runs: LTspice, for a bare name.
     simulator_searches: bool = False
@@ -2167,19 +2219,25 @@ class FileFacts:
         return cls(existence, listings, live=False)
 
     def __call__(self, path: Path) -> bool:
+        """Whether ``path`` is a file: a folder of the name is no file a card
+        can read."""
         if path not in self.existence:
             if not self._live:
                 raise KeyError(path)
-            self.existence[path] = path.exists()
+            self.existence[path] = path.is_file()
         return self.existence[path]
 
     def entries(self, folder: Path) -> tuple[str, ...]:
-        """The names in ``folder``, sorted; none for a folder not read."""
+        """The names of the files in ``folder``, sorted; none for a folder not
+        read."""
         if folder not in self.listings:
             if not self._live:
                 raise KeyError(folder)
             try:
-                self.listings[folder] = tuple(sorted(os.listdir(folder)))
+                with os.scandir(folder) as found:
+                    self.listings[folder] = tuple(
+                        sorted(entry.name for entry in found if entry.is_file())
+                    )
             except OSError:
                 self.listings[folder] = ()
         return self.listings[folder]
@@ -2226,10 +2284,16 @@ def _place_folders(
     ]
 
 
-_WAYS_ON = (
-    "Name the file to read by its full path, or pass allow_live_includes: true to pass "
-    "the card to LTspice as written"
-)
+def _ways_on(bare: bool) -> str:
+    """How to go on from a refused name. Only a bare name can be passed to
+    LTspice as written: a name with a folder is joined to the folder the
+    server reads it from, so ``allow_live_includes`` does not help it."""
+    if not bare:
+        return "Name the file to read by its full path"
+    return (
+        "Name the file to read by its full path, or pass allow_live_includes: true to pass "
+        "the card to LTspice as written"
+    )
 
 
 def _same(one: Path, other: Path) -> bool:
@@ -2253,7 +2317,7 @@ def _two_places_refused(
             f"{name!r} is in {place.describe()} ({path}) and in {other_place.describe()} "
             f"({other_path}); {build} reads {other_path}, the file in "
             f"{other_place.describe()}, which the server does not follow over a file of "
-            f"yours. {_WAYS_ON}"
+            f"yours. {_ways_on(is_bare_name(name))}"
         )
     which = (
         f"the folders of {place.describe()}"
@@ -2263,7 +2327,7 @@ def _two_places_refused(
     return (
         f"{name!r} names more than one file ({path}, {other_path}), and the order in which "
         f"{build} searches {which} for a name on {head} is not recorded, so which one it "
-        f"reads is not known. {_WAYS_ON}"
+        f"reads is not known. {_ways_on(is_bare_name(name))}"
     )
 
 
@@ -2300,7 +2364,7 @@ def locate_reference(
     ``staged_reference_target`` answers for a staged copy instead, and never
     searches a library: a lost staged copy is not replaced by a library file.
     """
-    exists = exists or Path.exists
+    exists = exists or Path.is_file
     card_dir = card_file.parent
     first = _join_reference(card_dir, raw_path)
     bare = is_bare_name(raw_path)
@@ -2354,6 +2418,9 @@ def _search_places(
     bare = is_bare_name(raw_path)
     library = reader.library
     build = (library.build if library is not None else None) or "this LTspice"
+    nested = deck is not None and deck.parent != card_dir
+    if nested and search.nested is not None:
+        search = search.nested
     order = list(search.order)
     if bare and _SEARCH_PATH not in order:
         # An order given without the search path: it might come before the
@@ -2367,7 +2434,6 @@ def _search_places(
             order=tuple(order),
             recorded=search.recorded | {(place, _SEARCH_PATH) for place in order[:at]},
         )
-    nested = deck is not None and deck.parent != card_dir
     looked: list[Path] = []
     not_searched: list[str] = [
         f"{place.describe()}{', for a card in an included file' if place.kind == 'deck' else ''}"
@@ -2409,7 +2475,7 @@ def _search_places(
                     refused=(
                         f"{raw_path!r} names more than one file ({_folders(found)}), and they "
                         f"differ only in letter case, so which one LTspice reads is not known. "
-                        f"{_WAYS_ON}"
+                        f"{_ways_on(bare)}"
                     ),
                     simulator_searches=bare,
                     searched_by=build,
@@ -2428,18 +2494,25 @@ def _search_places(
             searched_by=build,
         )
     (place, path), rest = hits[0], hits[1:]
-    refused = next(
-        (
-            _two_places_refused(raw_path, head, build, hits[0], other, search)
-            for other in rest
-            if other[0] == place or (place, other[0]) not in search.recorded
-        ),
-        None,
+    unsettled = [
+        other for other in rest if other[0] == place or (place, other[0]) not in search.recorded
+    ]
+    refused = (
+        _two_places_refused(raw_path, head, build, hits[0], unsettled[0], search)
+        if unsettled
+        else None
+    )
+    # Where the one file left open is the library's that a recording shows
+    # the build reading ahead of the user's, which file it reads is known.
+    build_reads = (
+        unsettled[0][1]
+        if len(unsettled) == 1 and (unsettled[0][0], place) in search.library_first
+        else None
     )
     if refused is None and place in search.unconfirmed:
         refused = (
             f"{raw_path!r} is in {place.describe()} ({path}), and whether {build} reads a "
-            f"name on {head} from there is not recorded. {_WAYS_ON}"
+            f"name on {head} from there is not recorded. {_ways_on(bare)}"
         )
     unsearched = next(
         (sentence for other, sentence in blocked if (place, other) not in search.recorded), None
@@ -2447,7 +2520,7 @@ def _search_places(
     if refused is None and unsearched is not None:
         refused = (
             f"{raw_path!r} would be read from {path}, but LTspice may search a place "
-            f"before it that the server could not search: {unsearched}. {_WAYS_ON}"
+            f"before it that the server could not search: {unsearched}. {_ways_on(bare)}"
         )
     if refused is not None:
         return Located(
@@ -2457,6 +2530,7 @@ def _search_places(
             tuple(looked),
             not_searched=tuple(not_searched),
             refused=refused,
+            build_reads=build_reads,
             simulator_searches=bare,
             searched_by=build,
         )
