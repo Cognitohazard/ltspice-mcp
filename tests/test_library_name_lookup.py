@@ -971,6 +971,41 @@ class TestOnlyWhatARecordingShows:
             assert entry.path == in_library
             assert f"reads {in_library}, the file in its library" in live["detail"]
 
+    def test_a_live_card_naming_the_library_file_says_what_was_not_searched(
+        self, tmp_path: Path, lib: Path
+    ):
+        work = tmp_path / "work"
+        included = _write(work / "inc" / "outer.inc", ".include m.bjt\n")
+        _write(work / "m.bjt", AMP)
+        in_cmp = _write(lib / "cmp" / "m.bjt", AMP)
+        deck = _write(work / "d.cir", "* d\n.include inc/outer.inc\n.op\n.end\n")
+        library = LtspiceLibrary("LTspice 26", lib)
+        setting = SearchPath(tmp_path / "LTspice.ini")  # the settings file was not read
+        located = locate_reference(
+            included,
+            "m.bjt",
+            LibraryReader("ltspice", library=library, search_path=setting),
+            head=".include",
+            deck=deck,
+        )
+        assert located.build_reads == in_cmp and located.not_searched
+
+        staged = stage_deck(
+            deck,
+            tmp_path / "stage",
+            [tmp_path],
+            origin=deck,
+            dialect="ltspice",
+            allow_live_includes=True,
+            library=library,
+            search_path=setting,
+        )
+
+        (live,) = [o for o in staged.observations if o["code"] == "live_include"]
+        assert f"reads {in_cmp}, the file in its library" in live["detail"]
+        for sentence in located.not_searched:
+            assert f"Not searched: {sentence}." in live["detail"]
+
     @pytest.mark.parametrize("both", [False, True])
     def test_a_refused_name_with_a_folder_is_not_passed_as_written_with_live_includes(
         self, tmp_path: Path, lib: Path, both: bool
