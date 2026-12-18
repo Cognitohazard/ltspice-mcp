@@ -866,7 +866,8 @@ class TestOnlyWhatARecordingShows:
             "'m.lib' alone names a file, though which file LTspice would read for it is not known"
             in reason
         )
-        assert str(deck.parent / "m.lib") not in reason
+        # Spelled as the JSON text spells it, backslashes escaped on Windows.
+        assert json.dumps(str(deck.parent / "m.lib"))[1:-1] not in reason
 
     def test_a_folder_named_like_the_file_is_not_a_file_of_that_name(
         self, tmp_path: Path, lib: Path
@@ -964,7 +965,7 @@ class TestOnlyWhatARecordingShows:
             deck.read_text(), deck, "ltspice", "ltspice", library=library, search_path=setting
         )
         (finding,) = [f for f in findings if f["rule_id"] == "include-not-read"]
-        messages.append(json.dumps(finding))
+        messages.append(finding["evidence"]["reason"])
         (missing,) = parse_netlist_graph(deck, reader=profile).missing_includes
         messages.append(missing.reason)
         with pytest.raises(NetlistError) as hierarchy:
