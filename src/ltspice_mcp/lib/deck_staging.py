@@ -241,14 +241,16 @@ def _sheet_unread_observation(sheet: Path) -> dict[str, Any]:
 def _passed_as_written(raw_path: str, located: Located) -> str:
     """What a ``live_include`` observation says of a name LTspice may search
     its own folders for, passed to it as written."""
+    # What was not searched, said by every answer that names or withholds a file.
+    unsearched = "".join(f" Not searched: {sentence}." for sentence in located.not_searched)
     if located.build_reads is not None:
         return (
             f"{raw_path!r} is passed to LTspice as written; {located.searched_by} reads "
             f"{located.build_reads}, the file in its library, ahead of the file of yours of "
-            "that name. The content it reads is not covered by the staged snapshot hash."
+            f"that name. The content it reads is not covered by the staged snapshot hash."
+            f"{unsearched}"
         )
     if located.refused is not None:
-        unsearched = "".join(f" Not searched: {sentence}." for sentence in located.not_searched)
         return (
             f"Which file {raw_path!r} names is not known, so the card is passed to LTspice "
             f"as written; which file it reads, and its content, are not known.{unsearched}"
