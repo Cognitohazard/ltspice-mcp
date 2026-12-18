@@ -1146,6 +1146,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 source,
                 reference.raw_path,
                 reader,
+                head=reference.head,
                 deck=None if source == context.path else context.path,
             )
             try:
@@ -1168,6 +1169,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 context.authored_file(source),
                 reference.raw_path,
                 reader,
+                head=reference.head,
                 deck=None if source == context.path else context.authored_file(context.path),
             )
             try:
@@ -1177,7 +1179,9 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             if (resolved, reference.section) in visited:
                 continue
             visited.add((resolved, reference.section))
-            if not resolved.is_file():
+            # A name the server refused to settle reads nothing, even where a
+            # file of that name is beside the card (``Located.refused``).
+            if located.refused is not None or not resolved.is_file():
                 staged_only = False
                 missing = library_read(reference, None, reader, located)
                 if missing.rule_id is None:

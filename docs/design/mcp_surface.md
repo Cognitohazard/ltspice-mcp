@@ -1302,32 +1302,65 @@ Which file a card names is decided in one place, `deck_staging.locate_reference`
 for staging, the lint, the hierarchy query of `inspect` and the comparison of
 `verify_circuit` alike. A name with a folder, and any name for a simulator
 other than LTspice, is read from the folder of the file that holds the card.
-For LTspice, a bare name is looked for beside that file first, then in the
-places a recording of the build that runs shows it searching. No build's
-search is recorded yet, so a bare name is read from beside the card only, and
-the reply says that the build's library (its `lib` folder, found from its
-executable) and its Library Search Path setting were not searched. A file beside the card is never
-replaced by a library file. A file found in the library is staged exactly as
-if the deck had named it by its full path, and one `library_file_read`
-observation per circuit lists each such card, the file read, the folders
-looked in and any other file of the name.
+For LTspice, a bare name is looked for in the places the recordings of the
+build that runs show it reading a name from on that card head
+(`deck-library-names`), and a file is taken only where the recordings settle
+which one the build reads:
+
+| Build, head | Read from | Order recorded | Not read |
+|---|---|---|---|
+| LTspice 26, `.lib` | the card's folder; the Library Search Path folders; `lib/cmp`; `lib/sub` | each of the others before `lib/sub` | `lib` itself, subfolders of `lib/sub` |
+| LTspice 26, `.include` | the card's folder; the Library Search Path folders; `lib/cmp`; `lib/sub` | the card's folder before the deck's, the search path and `lib/cmp`; the search path before `lib/cmp`; `lib/cmp` before the deck's folder | the folder LTspice starts in |
+| LTspice XVII, `.lib` | the card's folder; `lib/cmp`; `lib/sub`; the Library Search Path folders | `lib/cmp` before `lib/sub`, `lib/sub` before the search path and the card's folder | `lib` itself, subfolders of `lib/sub` |
+| LTspice XVII, `.include` | the card's folder; the deck's folder; `lib/sub`; the Library Search Path folders | the card's folder before the deck's and the search path | `lib/cmp`, the folder LTspice starts in |
+
+A name found in two places whose order is not recorded for that build and
+head is refused, naming both, and so is a name found only in a place no
+recording shows the build reading from. For a card in an included file in
+another folder than the deck's, the recordings show fewer places: the card's
+folder and `lib/cmp` (and, on LTspice XVII's `.include`, the card's folder
+then the deck's), so a file found there only in the deck's folder (LTspice 26,
+LTspice XVII's `.lib`), `lib/sub` or a Library Search Path folder is refused,
+naming it. A user's file is
+never replaced silently by a library file: where the build reads a library
+file ahead of a file of the user's of the same name (LTspice XVII's `lib/sub`
+ahead of the card's folder on `.lib`, LTspice 26's `lib/cmp` ahead of the
+deck's folder on `.include`), the name is refused, naming both files and the
+one the build reads. A place that is not recorded either way (`lib` itself and
+the subfolders of `lib/sub` on `.include`) is not searched, and the reply says
+so. Both builds match a bare name in any letter case on `.lib`, and LTspice 26
+on `.include` too. A name with a folder is never looked for in the library: it
+is read from the folder of the file that holds the card and, on LTspice XVII's
+`.include`, then from the deck's folder; on `.lib`, a file of that name only
+under the deck's folder is refused, since whether either build reads it is not
+recorded. A file found in the library or a Library Search Path folder is
+staged exactly as if the deck had named it by its full path, and one
+`library_file_read` observation per circuit lists each such card, the file
+read, the folders looked in and any other file of the name, which the build
+does not read.
 
 By default, a reference that cannot be staged fails that circuit's submission
-with an `include_unstaged` error naming the reference. For a file that is not
+with an `include_unstaged` error naming the reference. A refused name with a
+folder is refused even with `allow_live_includes`, since LTspice does not
+search for it and no file of the server's naming is the one it reads. For a file that is not
 found, the message names the folders the server looked in, what it did not
 search (the build's library, the Library Search Path setting) and the ways on:
 put the file there, name it by its full path, or, for a bare name on LTspice,
-pass `allow_live_includes: true` to pass the card to LTspice as written. A name found in two places whose order is not recorded, a library that
-could not be chosen because the build of the executable is not known, and a
-Library Search Path setting in force before a file the library would give are
-refused the same way, naming the files. An include or library
+pass `allow_live_includes: true` to pass the card to LTspice as written. A name
+found in two places whose order is not recorded, one the build reads from its
+library ahead of the user's file, a library that could not be chosen because
+the build of the executable is not known, and a Library Search Path setting
+in force whose folders the server cannot reach, where the build may read them
+first, are refused the same way, naming the files. An include or library
 card with a quote or bracket left open, or a closer with nothing open,
 always does, at its line, since which file it names is not known. With
 `allow_live_includes: true`, runs read those files in place, the manifest
 marks them `live: true`, and an observation reports the weaker provenance.
+Where the build reads its library's file ahead of the user's, the card is
+passed as written and the manifest and the observation name the library's
+file, which the build reads.
 Every live reference is listed. A bare LTspice name found nowhere is passed
-to LTspice as written. Where LTspice looks for the file is not recorded yet,
-so the server does not check that it exists; the `live_include` observation
+to LTspice as written, which may stop on it; the `live_include` observation
 says so, and where the server looked.
 
 The data files a deck reads are staged with it: on LTspice a source's
