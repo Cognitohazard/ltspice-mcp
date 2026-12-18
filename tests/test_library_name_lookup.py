@@ -535,7 +535,7 @@ class TestLookupByAGivenOrder:
         self, tmp_path: Path, lib: Path
     ):
         _write(lib / "sub" / "amp.lib", AMP)
-        setting = SearchPath(tmp_path / "LTspice.ini", "C:\\models")
+        setting = SearchPath(tmp_path / "LTspice.ini", "models")  # no drive: reachable nowhere
 
         located = locate_reference(
             tmp_path / "d.cir", "amp.lib", _reader(lib, setting), head=".lib", search=GIVEN
@@ -543,7 +543,7 @@ class TestLookupByAGivenOrder:
 
         assert located.path is None
         assert located.refused is not None
-        assert "Library Search Path setting (C:\\models)" in located.refused
+        assert "Library Search Path setting (models)" in located.refused
         assert "allow_live_includes" in located.refused
 
     def test_a_search_path_in_force_leaves_a_file_beside_the_card_alone(
@@ -551,7 +551,7 @@ class TestLookupByAGivenOrder:
     ):
         _write(lib / "sub" / "amp.lib", AMP)
         beside = _write(tmp_path / "amp.lib", AMP)
-        setting = SearchPath(tmp_path / "LTspice.ini", "C:\\models")
+        setting = SearchPath(tmp_path / "LTspice.ini", "models")  # no drive: reachable nowhere
 
         located = locate_reference(
             tmp_path / "d.cir", "amp.lib", _reader(lib, setting), head=".lib", search=GIVEN
