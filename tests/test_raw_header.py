@@ -20,6 +20,8 @@ from ltspice_mcp.lib.raw_header import (
     RawLimits,
     preflight_raw,
 )
+from ltspice_mcp.lib.raw_parser import read_partial_raw_progress
+from tests import _ltspice_recorded as rec
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Test admission budgets, not measured production defaults.
@@ -651,3 +653,102 @@ def test_a_real_variable_of_another_writers_complex_text_plot_is_not_established
     path = write_raw(tmp_path, (header + body).encode())
     with pytest.raises(RawLayoutError, match="established only for ngspice"):
         preflight_raw(path, limits=LIMITS)
+
+
+# --------------------------------------------------------------------------
+# Bytes after a plot that is not the file's last
+# --------------------------------------------------------------------------
+
+
+def test_a_plot_followed_by_bytes_and_then_another_plot_is_refused(tmp_path: Path):
+    """A later plot is never left out with only a byte count: bytes after a
+    plot's declared points that hold another plot's header are refused, as a
+    file whose bytes do not match its count is."""
+    data = synthetic_binary() + b"garbage" + synthetic_binary()
+    with pytest.raises(RawHeaderRefused, match="missing Title: at plot boundary"):
+        preflight_raw(write_raw(tmp_path, data), limits=LIMITS)
+
+
+def test_a_recorded_ltspice_raw_twice_with_bytes_between_is_refused(tmp_path: Path):
+    """The same, of LTspice 26's whole ``raw/tran`` written twice with two
+    bytes between: its first plot is not read as one plot with the second
+    one's bytes "not read"."""
+    whole = rec.recorded("ltspice26", "raw/tran.raw").read_bytes()
+    with pytest.raises(RawHeaderRefused, match="missing Title: at plot boundary"):
+        preflight_raw(write_raw(tmp_path, whole + b"\0\0" + whole), limits=LIMITS)
+
+
+@pytest.mark.parametrize(
+    ("opening", "second"),
+    [
+        ("a UTF-8 byte-order mark", b"\xef\xbb\xbf" + synthetic_binary()),
+        (
+            "UTF-16 big-endian",
+            synthetic_header().encode("utf-16-be") + struct.pack("<4d", 0, 1, 1, 2),
+        ),
+    ],
+)
+def test_the_preflight_and_the_progress_find_the_same_next_plot(
+    tmp_path: Path, opening: str, second: bytes
+):
+    """Where a plot starts is one answer (``raw_header.plot_opening_at``):
+    the preflight reads a second plot that opens with a byte-order mark or in
+    UTF-16 big-endian, and the job's progress never counts its bytes as
+    records of the first plot. It reads the plot behind a UTF-8 mark and,
+    not reading UTF-16 big-endian, says nothing of a file that holds one."""
+    path = write_raw(tmp_path, synthetic_binary() + second)
+    header = preflight_raw(path, limits=LIMITS)
+    assert [plot.point_count for plot in header.plots] == [2, 2], opening
+    progress = read_partial_raw_progress(path, "ngspice")
+    if opening == "UTF-16 big-endian":
+        assert progress is None
+    else:
+        assert progress is not None
+        assert (progress.points, progress.last_axis_value) == (2, 1.0)
+
+
+# --------------------------------------------------------------------------
+# The job's cut where no recording shows the shape
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", ["QSPICE", "Xyce"])
+def test_the_cut_of_a_file_of_another_writer_no_recording_shows_is_not_made(
+    tmp_path: Path, command: str
+):
+    """No recording shows a stopped QSPICE or Xyce run: its file is not cut,
+    even when its bytes match its count."""
+    path = write_raw(tmp_path, synthetic_binary(command=command))
+    progress = read_partial_raw_progress(path)
+    assert progress is not None
+    assert progress.points == 2
+    assert progress.cut is None
+
+
+def test_the_cut_of_an_ngspice_count_above_0_no_recording_shows_keeps_every_whole_record(
+    tmp_path: Path,
+):
+    """No recording shows an ngspice plot whose count is above 0 with whole
+    records after it: the cut keeps every whole record, as it did."""
+    data = synthetic_binary().replace(b"No. Points: 2", b"No. Points: 1") + b"\0" * 5
+    progress = read_partial_raw_progress(write_raw(tmp_path, data))
+    assert progress is not None
+    assert progress.cut is not None
+    assert progress.cut.points == 2
+
+
+@pytest.mark.parametrize(
+    "name", ["dc_current_only.raw", "op_device_params.raw", "tran_killed.raw"]
+)
+def test_an_ngspice_raw_read_as_ltspice_is_refused_and_no_point_is_read_past_its_count(
+    name: str,
+):
+    """ngspice's header names no writer. Read with ``dialect="ltspice"``, its
+    records are read with LTspice's widths, which end before the file does;
+    no recording shows an LTspice file whose header does not name LTspice
+    with bytes after its count, so the file is refused, not read to the
+    count with the rest said as bytes not read."""
+    raw = Path(__file__).parent / "fixtures" / "ngspice_runs" / name
+    with pytest.raises(RawHeaderError):
+        preflight_raw(raw, limits=LIMITS, dialect="ltspice")
+    assert preflight_raw(raw, limits=LIMITS, dialect="ngspice").plots[0].point_count > 0

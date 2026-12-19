@@ -189,21 +189,10 @@ def _error_context(log_path: Path) -> str:
 def _other_run(captured: CapturedInputs, pairing: LogPairing) -> dict[str, Any]:
     """The decoded log of another run's log: every section refused, naming
     both runs and the fix, and nothing read from it."""
-    raw_names, log_names = pairing.other_run or ("", "")
-    if pairing.reason == "log_run_wrote_no_results":
-        why = (
-            "The log beside this raw is the log of a run that LTspice refused before "
-            "it solved anything, which writes no results file, so the raw is another "
-            f"run's though both name {raw_names!r}: nothing is read from the log."
-        )
-    else:
-        why = (
-            f"The log beside this raw is the log of another run: the raw names "
-            f"{raw_names!r}, the log {log_names!r}, so nothing is read from it."
-        )
+    why, way_on = pairing.other_run_said("The log beside this raw")
     message = (
-        f"{why} Put this run's log beside the raw, or read that log on its own; "
-        "[analysis] check_log_pairing = false turns this check off."
+        f"{why} Nothing is read from it: {way_on}. Read that log on its own, or set "
+        "[analysis] check_log_pairing = false to turn this check off."
     )
     section = {
         "status": "error",

@@ -106,6 +106,25 @@ class LogPairing:
             record["log_names"] = self.log_names
         return record
 
+    def other_run_said(self, log: str) -> tuple[str, str]:
+        """Why ``log`` is another run's, and what a reader can do about it:
+        the one wording of every reply that says so. A log of a run that
+        wrote no results file replaced, under the same name, the log of the
+        run that wrote the raw, so no log of that run is left to put beside
+        it."""
+        raw_names, log_names = self.other_run or ("", "")
+        if self.reason == "log_run_wrote_no_results":
+            return (
+                f"{log} is the log of a later run that LTspice refused before it solved "
+                "anything, which writes no results file; it replaced the log of the run "
+                f"that wrote the raw, though both name {raw_names!r}.",
+                "how the run that wrote the raw ended is not known",
+            )
+        return (
+            f"{log} is another run's log: the raw names {raw_names!r}, the log {log_names!r}.",
+            "put this run's log beside the raw, under the raw's name",
+        )
+
 
 NO_RAW = LogPairing("no_raw")
 

@@ -205,7 +205,10 @@ async def test_a_killed_ltspice_transient_is_read_to_its_declared_count_on_every
         assert said is not None, (route, observations)
         assert said["kind"] == "coverage"
         assert said["evidence"] == {"declared_points": points, "bytes_not_read": tail}, route
-        assert f"{tail} bytes after the {points} points its header declares" in said["detail"]
+        assert said["detail"] == (
+            f"x.raw's plot declares {points} points; they were read, "
+            f"and the {tail} bytes after them were not."
+        ), route
     loaded = await _api(state_no_sim, "load_raw", str(raw))
     held = sum(len(loaded.trace("V(n40)", step=step)) for step in range(loaded.step_count))
     assert held == points
@@ -282,6 +285,26 @@ async def test_a_whole_file_with_bytes_appended_reads_its_points_and_says_the_by
     assert len(loaded.trace("V(out)")) == 71
 
 
+async def test_the_bytes_not_read_are_said_as_facts_of_the_file_only(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The detail states what the file declares and holds, with the number
+    word right, and no cause: a finished file with one byte appended says
+    "1 byte", and nothing of how LTspice writes its count or what its own
+    reader reads."""
+    raw = _stage(work_dir, LT26, "raw/tran")
+    with raw.open("ab") as handle:
+        handle.write(b"\x00")
+    found = await _read(state_no_sim, raw, "V(out)")
+    for route in _ROUTES:
+        said = _tail(found[route])
+        assert said is not None, (route, found[route])
+        assert said["detail"] == (
+            "x.raw's plot declares 71 points; they were read, and the 1 byte after "
+            "them was not."
+        ), route
+
+
 @pytest.mark.parametrize("build", [LT26, XVII])
 def test_every_whole_recorded_raw_reads_its_declared_points_and_says_no_tail(build: str):
     """Guards the rule against a whole file: every recorded raw whose plots
@@ -341,8 +364,29 @@ async def test_a_killed_ltspice_ac_sweep_is_refused_naming_the_bytes_it_holds_an
         assert f"holds {held} bytes after its header" in refusal, route
         assert "analyze_results with this path" in refusal, route
         assert "job_id" not in refusal, route
+        assert refusal.count("says whether its log shows the run ended") == 1, route
         assert "'raw_count_not_written'" in refusal or '"raw_count_not_written"' in refusal, route
     assert _ended_as(found["analyze_results"]) == ("run_not_ended", "log_has_no_end")
+
+
+@pytest.mark.parametrize(("build", "held"), [(LT26, 19736), (XVII, 19862)])
+async def test_the_summary_the_ac_refusal_names_says_the_points_were_not_read(
+    state_no_sim: SessionState, work_dir: Path, build: str, held: int
+):
+    """The call the refusal names answers without contradicting it: the
+    summary says the points were not read, with the refusal's code and the
+    bytes the file holds after its header, and never that the results hold
+    no point."""
+    from tests.test_summary_of_a_run_without_points import _SUMMARY, _value
+
+    raw = _stage(work_dir, build, "raw/ac_killed")
+    source = [{"path": str(raw), "label": "p"}]
+    value = _value(await dispatched(state_no_sim, "analyze_results", sources=source, **_SUMMARY))
+    assert value["results_not_read"] == {
+        "code": "raw_count_not_written",
+        "bytes_after_header": held,
+    }
+    assert "results_hold_no_point" not in value, value
 
 
 # --------------------------------------------------------------------------
@@ -373,6 +417,24 @@ async def test_a_killed_ngspice_transient_by_its_path_reads_its_whole_records_on
         assert _tail(observations) is None, route
     loaded = await _api(state_no_sim, "load_raw", str(raw), dialect="ngspice")
     assert len(loaded.axis()) == 1280
+
+
+async def test_a_killed_ngspice_transient_with_no_writer_named_is_refused_with_its_bytes(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Read with no ``dialect``, nothing names the killed ngspice run's
+    writer: its count of 0 with 20480 bytes after the header is refused as
+    not named, saying the bytes and the ``dialect`` that reads it, and never
+    as a file that holds no point."""
+    raw = _stage_ngspice(work_dir)
+    found = await _read(state_no_sim, raw, "v(n40)")
+    for route in ("inspect", "plot_waveform", "load_raw"):
+        refusal = found[route]
+        assert isinstance(refusal, str), (route, refusal)
+        assert "holds 20480 bytes after its header" in refusal, route
+        assert "name it with `dialect`" in refusal.split("Nothing was read", 1)[1], route
+        assert "raw_holds_no_point" not in refusal, route
+        assert "nothing is left to read" not in refusal, route
 
 
 async def test_a_killed_ngspice_raw_decoded_still_reads_as_not_ended(
@@ -436,6 +498,41 @@ async def test_ltspice_26_s_refused_rerun_s_log_is_another_run_s_on_every_route(
     )
     (unread,) = [o for o in summary["observations"] if o["code"] == "measurements_not_read"]
     assert "log_of_another_run" in json.dumps(unread)
+
+
+async def test_a_log_a_later_refused_run_replaced_says_the_end_of_the_raw_s_run_is_not_known(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The log beside LTspice 26's raw is a later run's that wrote no results
+    file, under the raw's name: the log of the run that wrote the raw is not
+    there to put beside it, so no reply says to put it there. Each says the
+    later run's log replaced it and that how the raw's run ended is not
+    known. A log whose run names another deck still says where to put the
+    raw's own."""
+    raw = _stage(work_dir, LT26, "raw/rerun_refused")
+    found = await _read(state_no_sim, raw, "V(out)")
+    for route in _ROUTES:
+        entry = _another_run(found[route])
+        assert "put this run's log beside" not in entry["detail"], (route, entry)
+        assert "it replaced the log of the run that wrote the raw" in entry["detail"], route
+        assert entry["detail"].endswith(
+            ": how the run that wrote the raw ended is not known."
+        ), (route, entry)
+    summary = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"path": str(raw)}],
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    said = json.dumps(summary)
+    assert "beside the raw" not in said, said
+    assert "how the run that wrote the raw ended is not known" in said, said
+    other = _stage(work_dir, XVII, "raw/rerun_refused")
+    for route, observations in (await _read(state_no_sim, other, "V(out)")).items():
+        entry = _another_run(observations)
+        assert entry["detail"].endswith(
+            ": put this run's log beside the raw, under the raw's name."
+        ), (route, entry)
 
 
 async def test_xvii_s_refused_rerun_s_log_names_another_run(

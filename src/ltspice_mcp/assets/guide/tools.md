@@ -75,7 +75,8 @@ them are left unread, and `results_tail_not_read` gives how many, on every
 read, a window or a choice of signals included. An LTspice raw that declares
 no point and holds records (a stopped AC sweep) is refused with
 `raw_count_not_written`; the refusal names the `analyze_results` call that
-reads its log.
+reads its log. Read by path with no `dialect`, a raw that declares no point
+and holds bytes is refused until `dialect` names its writer.
 
 ## Finding a recipe, op or check and its fields
 

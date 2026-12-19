@@ -581,6 +581,11 @@ def eight_bit_names_observation(
     )
 
 
+def _counted(count: int, noun: str) -> str:
+    """``count`` and ``noun``, the noun plural unless the count is 1."""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
 def results_tail_not_read_observation(
     plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
 ) -> Observation | None:
@@ -599,22 +604,20 @@ def results_tail_not_read_observation(
     evidence: dict[str, Any] = {"declared_points": declared, "bytes_not_read": unread}
     if declared == 0:
         evidence["points_read"] = header.point_count
+        read = header.point_count
         detail = (
-            f"{name}'s plot declares no point, a count ngspice writes when a plot ends; "
-            f"its {header.point_count} whole points were read, and the {unread} bytes "
-            "of a point it had begun were not."
+            f"{name}'s plot declares no point; {_counted(read, 'whole point')} after its "
+            f"header {'was' if read == 1 else 'were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if read == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
         )
     else:
         detail = (
-            f"{name} holds {unread} bytes after the {declared} points its header "
-            f"declares; the {declared} points were read and the bytes after them were not."
+            f"{name}'s plot declares {_counted(declared, 'point')}; "
+            f"{'it was' if declared == 1 else 'they were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if declared == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
         )
-        if header.dialect == "ltspice":
-            detail += (
-                " LTspice rewrites the count only now and then while it runs, and "
-                "LTspice XVII leaves stale records past it, an older copy of points "
-                "before them; LTspice's own reader also stops at the count."
-            )
     if len(found) > 1:
         evidence["files"] = [file for file, _ in found[:run_cap]]
         evidence["file_count"] = len(found)
@@ -1472,24 +1475,13 @@ def log_pairing_observation(
     if pairing.other_run is not None:
         raw_names, log_names = pairing.other_run
         reason = pairing.reason or "names_differ"
-        if reason == "log_run_wrote_no_results":
-            why = (
-                f"{name} is the log of a run that LTspice refused before it solved "
-                "anything, and such a run writes no results file: the raw was written "
-                f"by another run, though both name {raw_names!r}."
-            )
-        else:
-            why = (
-                f"{name} is another run's log: the raw names {raw_names!r}, the log "
-                f"{log_names!r}."
-            )
+        why, way_on = pairing.other_run_said(name)
         return {
             "code": "log_of_another_run",
             "kind": "provenance",
             "detail": (
                 f"{why} Nothing was read from it, so no measurement, step value, "
-                "condition, error or build is given from it: put this run's log beside "
-                "the raw, under the raw's name."
+                f"condition, error or build is given from it: {way_on}."
             ),
             "evidence": {
                 "log": name,

@@ -38,6 +38,7 @@ import numpy as np
 from ltspice_mcp.errors import (
     LTSpiceMCPError,
     NoAxisError,
+    ResultCountNotWrittenError,
     ResultError,
     ResultHoldsNoPointError,
     ResultHoldsNoSignalError,
@@ -961,15 +962,21 @@ async def summary(
     plot to summarize, so the summary is what the run's log says, with
     ``results_hold_no_point`` and, when no log is beside the file,
     ``log_not_found``. A results file whose plot declares no variable holds no
-    signal and is summarized the same way, with ``results_hold_no_signal``.
+    signal and is summarized the same way, with ``results_hold_no_signal``;
+    an LTspice file whose plot declares no point but holds bytes after its
+    header is too, with ``results_not_read`` giving the refusal's code and
+    those bytes.
     """
     raw: DecodedRaw | None = None
     holds_no_signal = False
+    count_not_written: ResultCountNotWrittenError | None = None
     if source.raw is not None:
         try:
             raw = await services.load_raw(source, state)
         except ResultHoldsNoSignalError:
             holds_no_signal = True
+        except ResultCountNotWrittenError as exc:
+            count_not_written = exc
         except ResultHoldsNoPointError:
             pass
     # Honor ``step`` for the summary itself (range/point_count), not just for
@@ -1048,7 +1055,15 @@ async def summary(
     # ac_bandwidth_metrics leaves the caller wondering why their AC summary had
     # no metrics. A device parameter (ngspice's v(@m1[vth])) is none.
     if raw is None:
-        facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
+        if count_not_written is not None:
+            # The file holds bytes after its header, so it is not said to
+            # hold no point: its points were not read.
+            facts["results_not_read"] = {
+                "code": count_not_written.code,
+                "bytes_after_header": count_not_written.held_bytes,
+            }
+        else:
+            facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
         return {**facts, **said}

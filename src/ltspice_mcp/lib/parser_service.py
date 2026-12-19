@@ -16,6 +16,7 @@ admission counts that storage; these component limits are not a total RSS cap.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import threading
 import time
@@ -75,6 +76,9 @@ decodes them (``raw_decode.numbers_held``): half its memory, the rest left to
 the interpreter and the arithmetic on the axis."""
 _DIALECTS = {"ltspice", "ngspice", "qspice", "xyce"}
 _ROLES = ("raw", "log", "console")
+#: The bytes a refusal of a plot whose count was not written says it holds
+#: (``raw_header._points_read``).
+_HELD_BYTES = re.compile(r"holds (\d+) bytes after its header")
 _SETTLE_NS = 100_000_000
 """How far in the past a source's last write must be before its stamp is
 recorded: longer than any clock tick a filesystem stamps writes with."""
@@ -392,8 +396,10 @@ def _load(
         if exc.code == "raw_holds_no_point":
             raise ResultHoldsNoPointError(f"{label}: {exc}", show_hint=False) from exc
         if exc.code == "raw_count_not_written":
+            held = _HELD_BYTES.search(str(exc))
             raise ResultCountNotWrittenError(
-                f"{label}: {exc}. {say('results_count_not_written', path=str(label))}",
+                f"{label}: {exc}. {say('raw_count_not_written', path=str(label))}",
+                held_bytes=int(held.group(1)) if held is not None else None,
                 show_hint=False,
             ) from exc
         if exc.code == "raw_holds_no_signal":

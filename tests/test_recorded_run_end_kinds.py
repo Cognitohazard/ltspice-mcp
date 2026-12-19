@@ -67,8 +67,9 @@ _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_lo
 
 #: What the recording shows each route should say, by build and case: the
 #: run-end code and its reason or quoted line; ``(None, None)`` for a run
-#: that ended, of which a read says nothing; ``("refused", why)`` for a
-#: route that refuses a file which gives it nothing to read.
+#: that ended, of which a read says nothing; ``("refused", code)`` for a
+#: route that refuses a file which gives it nothing to read, by the error
+#: code of its refusal.
 _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
     # A killed transient's raw reads to the points its header declares.
     **{
@@ -78,12 +79,12 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
     },
     # A killed AC sweep's raw declares no point, and what LTspice's own
     # reader reads of it is not recorded: the reads that need its points
-    # refuse it, and the others read the log.
+    # refuse it as a count LTspice did not write, and the others read the log.
     **{
         (build, "raw/ac_killed"): {
             **{route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)},
             **{
-                route: ("refused", "raw_declares_no_point")
+                route: ("refused", "raw_count_not_written")
                 for route in ("inspect", "plot_waveform", "load_raw")
             },
         }
@@ -93,17 +94,17 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         # The raw is empty, and holds no title to pair the log with.
         "analyze_results": ("run_end_unknown", "log_not_paired"),
         "result_run_end": ("run_end_unknown", "log_not_paired"),
-        "inspect": ("refused", "raw_empty"),
-        "plot_waveform": ("refused", "raw_empty"),
-        "load_raw": ("refused", "raw_empty"),
+        "inspect": ("refused", "raw_holds_no_point"),
+        "plot_waveform": ("refused", "raw_holds_no_point"),
+        "load_raw": ("refused", "raw_holds_no_point"),
         **{route: _NOT_ENDED for route in _LOG_ROUTES},
     },
     (XVII, "raw/op_killed"): {
         # The log is empty and there is no raw: nothing names the build.
         "logged_run_end": ("run_end_unknown", "simulator_not_known"),
-        "measurements": ("refused", "log_unread"),
+        "measurements": ("refused", "result_unreadable"),
         "device_op_points": ("run_end_unknown", "simulator_not_known"),
-        "inspect_log": ("refused", "log_unread"),
+        "inspect_log": ("refused", "result_unreadable"),
     },
     # The raw is the first run's, which ended; the log is the second run's,
     # which the build refused. Read with the raw, the log is another run's;
@@ -153,17 +154,17 @@ def _said(observations: list[dict[str, Any]]) -> tuple[str | None, str | None]:
     return entry["code"], evidence.get("reason") or evidence.get("log")
 
 
-def _refusal(text: str) -> tuple[str, str]:
-    """A route's refusal, by what it refuses."""
-    for marker, why in (
-        ("missing Title", "raw_header_refused"),
-        ("declares no point", "raw_declares_no_point"),
-        ("RAW input is empty", "raw_empty"),
-        ("log_unread", "log_unread"),
-    ):
-        if marker in text:
-            return "refused", why
-    raise AssertionError(f"an unexpected refusal: {text}")
+def _refusal(refused: str | Exception) -> tuple[str, str]:
+    """A route's refusal, by its error code: the code of a reply's error, or
+    of the Python API's exception."""
+    if isinstance(refused, Exception):
+        code = getattr(refused, "code", None)
+    else:
+        reply = json.loads(refused)
+        error = reply.get("error")
+        code = error.get("code") if isinstance(error, dict) else reply.get("code")
+    assert isinstance(code, str), f"a refusal with no code: {refused}"
+    return "refused", code
 
 
 _READ: dict[str, Any] = {
@@ -237,8 +238,14 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
         try:
             read = await _api(state, route, str(log))
         except Exception as exc:
-            return _refusal(str(exc))
+            return _refusal(exc)
         return _said(read.observations)
+    if route == "load_raw":
+        try:
+            loaded = await _api(state, "load_raw", str(raw))
+        except Exception as exc:
+            return _refusal(exc)
+        return _said(loaded.observations)
     found = await _routes(state, _SIGNAL[case], path=raw)
     said = found[route]
     if isinstance(said, str):
