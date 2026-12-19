@@ -216,7 +216,9 @@ def recorded_run_end(job: ExperimentJob, case: ExperimentCase) -> RunEnded | Run
 #: (``LoggedRunEnd.reason`` of ``unknown``), each a fact a reply states.
 RUN_END_UNKNOWN: dict[str, str] = {
     "no_log": "no log of the run was found beside the results",
-    "log_of_another_run": "the log beside the results names another run",
+    # Why it is another run's is said by ``log_of_another_run``, in the
+    # words of ``LogPairing.other_run_facts``: the names can differ or agree.
+    "log_of_another_run": "the log beside the results is another run's",
     "log_not_paired": "it is not known whether the log beside the results is their run's",
     "log_unread": "the run's log could not be read",
     "simulator_not_known": "the simulator that wrote the files is not known",

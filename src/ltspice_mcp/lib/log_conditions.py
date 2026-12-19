@@ -65,8 +65,7 @@ COVERAGE: dict[str, str] = {
     ),
     "log_unread": "the run's log could not be read, so nothing it said is reported",
     "log_of_another_run": (
-        "the log beside the results names another run than they do, so nothing "
-        "it said is reported"
+        "the log beside the results is another run's, so nothing it said is reported"
     ),
     "not_classified": (
         "the run was recorded before the server classified simulator logs, or its "

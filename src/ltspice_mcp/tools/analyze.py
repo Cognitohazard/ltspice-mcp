@@ -868,9 +868,15 @@ _ROW_FACT_KINDS: tuple[str, ...] = (
 )
 
 #: Every field of a row's value that states a fact: the kinds above, and the
-#: log's diagnostics and what of it was not read. A lean row and a projected
+#: log's diagnostics and what of it was not read, and the results file's
+#: points left unread (``results_not_read``). A lean row and a projected
 #: row keep each one the value carries (:func:`_row_renderer`).
-_FACT_FIELDS: tuple[str, ...] = (*_ROW_FACT_KINDS, "diagnostics", "diagnostics_coverage")
+_FACT_FIELDS: tuple[str, ...] = (
+    *_ROW_FACT_KINDS,
+    "diagnostics",
+    "diagnostics_coverage",
+    "results_not_read",
+)
 
 
 #: Nested value blocks the lean row keeps anyway. The rule is narrow on

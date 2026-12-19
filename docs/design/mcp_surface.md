@@ -1647,8 +1647,8 @@ names agree but the log is of an LTspice run refused before it solved anything,
 which writes no results file (`log_conditions.run_wrote_no_results`). Such a
 log replaced, under the same name, the log of the run that wrote the raw, so
 the observation says that how that run ended is not known instead of asking for
-its log; `LogPairing.other_run_said` is the one wording of both reasons. A pair
-that could not be checked (a title or `Circuit:` line missing, a simulator
+its log; `LogPairing.other_run_facts` and `other_run_way_on` are the one
+wording of both reasons, in every text that says why. A pair that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
 the reply takes something from that log, except for a job's own files.
@@ -1661,9 +1661,11 @@ unread and a `results_tail_not_read` observation (kind `coverage`) gives
 `declared_points` and `bytes_not_read`, on every route that reads the file,
 `window` and `signals` included. Its detail states those counts and nothing
 else. Bytes after the declared points are read so only where they end the file:
-a plot header that opens anywhere in them (found by `raw_header.plot_opening_at`,
-which the preflight and the progress of a job's raw both ask where a plot
-starts) refuses the file. An ngspice file that declares no point (written by a
+a plot header's `Title:`, in any encoding a plot is read in, anywhere in them
+(searched for by `raw_header._plot_opens_in`) refuses the file. Whether a plot
+starts at one offset (right after the declared points, or at the end of a plot)
+is `raw_header.plot_opening_at`, which the preflight and the progress of a
+job's raw both ask. An ngspice file that declares no point (written by a
 run stopped before its plot ended) is read for every whole record it holds, and
 the observation adds `points_read`. An LTspice file that declares no point and
 holds records is refused with `raw_count_not_written`; the refusal names the

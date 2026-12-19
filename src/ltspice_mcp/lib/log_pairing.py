@@ -106,24 +106,34 @@ class LogPairing:
             record["log_names"] = self.log_names
         return record
 
-    def other_run_said(self, log: str) -> tuple[str, str]:
-        """Why ``log`` is another run's, and what a reader can do about it:
-        the one wording of every reply that says so. A log of a run that
-        wrote no results file replaced, under the same name, the log of the
-        run that wrote the raw, so no log of that run is left to put beside
-        it."""
+    def other_run_facts(self) -> str:
+        """Why the log is another run's, as a clause that does not restate
+        that it is: the one source of every text that says why
+        (:meth:`other_run_said`, and the readers that already said the log
+        is another run's). A log of a run that wrote no results file names
+        the same run as the raw, and replaced, under the same name, the log
+        of the run that wrote the raw."""
         raw_names, log_names = self.other_run or ("", "")
         if self.reason == "log_run_wrote_no_results":
             return (
-                f"{log} is the log of a later run that LTspice refused before it solved "
-                "anything, which writes no results file; it replaced the log of the run "
-                f"that wrote the raw, though both name {raw_names!r}.",
-                "how the run that wrote the raw ended is not known",
+                "it is the log of a later run that LTspice refused before it solved "
+                "anything, which writes no results file, and it replaced the log of the "
+                f"run that wrote the raw, though both name {raw_names!r}"
             )
-        return (
-            f"{log} is another run's log: the raw names {raw_names!r}, the log {log_names!r}.",
-            "put this run's log beside the raw, under the raw's name",
-        )
+        return f"the raw names {raw_names!r}, the log {log_names!r}"
+
+    def other_run_way_on(self) -> str:
+        """What a reader can do about a log that is another run's: put the
+        raw's own log beside it, or, where a later run's log replaced it,
+        nothing, since no log of that run is left."""
+        if self.reason == "log_run_wrote_no_results":
+            return "how the run that wrote the raw ended is not known"
+        return "put this run's log beside the raw, under the raw's name"
+
+    def other_run_said(self, log: str) -> tuple[str, str]:
+        """That ``log`` is another run's and why, as a sentence, and what a
+        reader can do about it: the wording of a reply that says so first."""
+        return f"{log} is another run's log: {self.other_run_facts()}.", self.other_run_way_on()
 
 
 NO_RAW = LogPairing("no_raw")

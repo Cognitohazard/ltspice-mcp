@@ -73,10 +73,18 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     holds.
 
     ``parser_code`` is the code the parser worker reports it under, so the
-    caller can say where to learn whether the run ended.
+    caller can say where to learn whether the run ended; ``held_bytes``, the
+    bytes after the header, crosses to the caller as a field of the refusal
+    (``parser_facts``), not as text read back out of the message.
     """
 
     parser_code = "raw_count_not_written"
+    held_bytes: int | None = None
+
+    @property
+    def parser_facts(self) -> dict[str, int]:
+        """The numbers the parser worker reports beside the message."""
+        return {} if self.held_bytes is None else {"held_bytes": self.held_bytes}
 
 
 class RawHoldsNoSignalError(RawHoldsNoPointError):
@@ -930,19 +938,23 @@ def _points_read(
         return declared, 0
     held = readable.held_bytes
     if readable.reason == "count_not_written":
-        raise scanner.error(
+        refusal = scanner.error(
             RawCountNotWrittenError,
             f"the first plot declares no point (No. Points: 0) and holds {held} "
             "bytes after its header. LTspice writes this count when such a plot "
             "ends, and a run stopped before then leaves this file (recorded for an "
             "AC sweep on both LTspice builds). Nothing was read",
         )
+        assert isinstance(refusal, RawCountNotWrittenError)
+        refusal.held_bytes = held
+        raise refusal
     raise scanner.error(
         RawDialectNotNamedError,
+        # That nothing names the writer is said once, by the refusal's way on
+        # (``pointers`` ``dialect_not_named``).
         f"the first plot declares no point (No. Points: 0) and holds {held} bytes "
-        "after its header, and nothing names the simulator that wrote it: ngspice "
-        "writes this count when a plot ends, so what the bytes hold depends on the "
-        "writer. Nothing was read",
+        "after its header; ngspice writes this count when a plot ends, so what the "
+        "bytes hold depends on the simulator that wrote them. Nothing was read",
     )
 
 

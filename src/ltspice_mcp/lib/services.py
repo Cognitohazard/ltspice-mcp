@@ -51,6 +51,7 @@ from ltspice_mcp.lib.experiment_types import (
     failure_summary,
     partial_raw,
 )
+from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.log_parser import (
     LogDiagnostics,
     MeasurementsOutput,
@@ -357,8 +358,8 @@ def _unread_detail(source: AnalysisSource, logs: DecodedLog, unread: str) -> str
     """What made a log's measurements unread, for the refusal that names why:
     the case with no log, or the decoder's own error."""
     if unread == "log_of_another_run":
-        why, way_on = logs.pairing.other_run_said("the log")
-        return f". {why[0].upper()}{why[1:-1]}: {way_on}"
+        pairing = logs.pairing
+        return f" ({pairing.other_run_facts()}); {pairing.other_run_way_on()}"
     if unread != "log_unread":
         return ""
     if source.log is None:
@@ -2108,16 +2109,21 @@ async def read_steps(
 def raw_steps_held(raw: DecodedRaw) -> CaseSteps:
     """How ``raw``'s plot is stepped (``decoded_raw.steps_held``), with the
     runs the raw and its log name when the log is another run's."""
-    return steps_held(raw.descriptor, other_run=raw.logs.pairing.other_run if raw.logs else None)
+    return steps_held(raw.descriptor, other_run=_other_run_pairing(raw))
 
 
 def steps_unvalued(raw: DecodedRaw) -> str | None:
     """Why ``raw``'s steps carry no values to name one by, or None when they
     do or the plot is unstepped: its log is another run's, so a step named by
     its value is refused with this (``recipes.StepSelector.pick``)."""
-    return _steps_unvalued(
-        raw.descriptor, other_run=raw.logs.pairing.other_run if raw.logs else None
-    )
+    return _steps_unvalued(raw.descriptor, other_run=_other_run_pairing(raw))
+
+
+def _other_run_pairing(raw: DecodedRaw) -> LogPairing | None:
+    """The pairing of ``raw`` and its log when that log is another run's."""
+    if raw.logs is None or raw.logs.pairing.other_run is None:
+        return None
+    return raw.logs.pairing
 
 
 async def load_logs(source: AnalysisSource, state: SessionState) -> DecodedLog:

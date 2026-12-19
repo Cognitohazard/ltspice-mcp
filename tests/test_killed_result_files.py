@@ -373,20 +373,53 @@ async def test_a_killed_ltspice_ac_sweep_is_refused_naming_the_bytes_it_holds_an
 async def test_the_summary_the_ac_refusal_names_says_the_points_were_not_read(
     state_no_sim: SessionState, work_dir: Path, build: str, held: int
 ):
-    """The call the refusal names answers without contradicting it: the
-    summary says the points were not read, with the refusal's code and the
-    bytes the file holds after its header, and never that the results hold
-    no point."""
-    from tests.test_summary_of_a_run_without_points import _SUMMARY, _value
+    """The call the refusal names, sent exactly as its text names it, answers
+    without contradicting it: its default row says the points were not read,
+    with the refusal's code and the bytes the file holds after its header,
+    and never that the results hold no point."""
+    from tests.call_check import calls_named
+    from tests.test_pointers_followed import _follow
 
     raw = _stage(work_dir, build, "raw/ac_killed")
-    source = [{"path": str(raw), "label": "p"}]
-    value = _value(await dispatched(state_no_sim, "analyze_results", sources=source, **_SUMMARY))
-    assert value["results_not_read"] == {
+    query = [{"kind": "results", "view": "signals", "path": str(raw)}]
+    (entry,) = (await dispatched(state_no_sim, "inspect", queries=query))["results"]
+    (call,) = calls_named(entry["error"]["message"])
+    reply = await _follow(state_no_sim, call)
+    (result,) = reply["results"].values()
+    (row,) = result["values"]
+    assert row["value"]["results_not_read"] == {
         "code": "raw_count_not_written",
         "bytes_after_header": held,
-    }
-    assert "results_hold_no_point" not in value, value
+    }, row
+    assert "results_hold_no_point" not in row["value"], row
+
+
+@pytest.mark.parametrize(("build", "held"), [(LT26, 19736), (XVII, 19862)])
+async def test_the_bytes_a_count_not_written_file_holds_cross_from_the_parser_as_a_field(
+    state_no_sim: SessionState, work_dir: Path, build: str, held: int
+):
+    """The parser process reports the bytes after the header as a field of its
+    refusal, so the number a summary gives does not depend on the message's
+    wording."""
+    from ltspice_mcp.errors import ResultCountNotWrittenError
+    from ltspice_mcp.lib.parser_process import ParserProcessError
+    from ltspice_mcp.lib.services import AnalysisSource, load_artifacts
+
+    raw = _stage(work_dir, build, "raw/ac_killed")
+    source = AnalysisSource(
+        raw=raw,
+        log=raw.with_suffix(".log"),
+        netlist=None,
+        dialect=None,
+        identity=None,
+        trusted_job_artifact=False,
+    )
+    with pytest.raises(ResultCountNotWrittenError) as refused:
+        await load_artifacts(source, state_no_sim, require_raw=True)
+    cause = refused.value.__cause__
+    assert isinstance(cause, ParserProcessError), cause
+    assert cause.facts == {"held_bytes": held}
+    assert refused.value.held_bytes == held
 
 
 # --------------------------------------------------------------------------
@@ -435,6 +468,9 @@ async def test_a_killed_ngspice_transient_with_no_writer_named_is_refused_with_i
         assert "name it with `dialect`" in refusal.split("Nothing was read", 1)[1], route
         assert "raw_holds_no_point" not in refusal, route
         assert "nothing is left to read" not in refusal, route
+        # That the header names no writer is said once, by the way on.
+        assert refusal.count("does not name the simulator that wrote it") == 1, route
+        assert "nothing names the simulator" not in refusal, route
 
 
 async def test_a_killed_ngspice_raw_decoded_still_reads_as_not_ended(
@@ -533,6 +569,70 @@ async def test_a_log_a_later_refused_run_replaced_says_the_end_of_the_raw_s_run_
         assert entry["detail"].endswith(
             ": put this run's log beside the raw, under the raw's name."
         ), (route, entry)
+
+
+def _texts(value: Any) -> list[str]:
+    """Every string a reply carries, wherever it lies."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _texts(item)]
+    if isinstance(value, (list, tuple)):
+        return [text for item in value for text in _texts(item)]
+    return []
+
+
+@pytest.mark.parametrize(
+    ("build", "facts"),
+    [
+        (LT26, "it is the log of a later run that LTspice refused before it solved anything"),
+        (XVII, "the raw names '* an rc transient that runs whole'"),
+    ],
+)
+async def test_every_text_that_says_why_a_log_is_another_runs_says_it_true_and_once(
+    state_no_sim: SessionState, work_dir: Path, build: str, facts: str
+):
+    """Every route that reads the recorded rerun's raw beside its log says why
+    the log is another run's in the one wording (``LogPairing``), so no
+    clause is false for the reason: LTspice 26's two runs name the same deck,
+    so no text says the names differ, and none asks for a log that a later
+    run replaced. No text says twice that the log is another run's."""
+    raw = _stage(work_dir, build, "raw/rerun_refused")
+    source = [{"path": str(raw)}]
+    replies: dict[str, Any] = {
+        metric: await dispatched(
+            state_no_sim,
+            "analyze_results",
+            sources=source,
+            recipes=[{"key": "k", "metric": metric}],
+        )
+        for metric in ("measurements", "summary")
+    }
+    replies.update(await _read(state_no_sim, raw, "V(out)"))
+    said = [(route, text) for route, reply in replies.items() for text in _texts(reply)]
+    why = [(route, text) for route, text in said if facts in text]
+    assert {route for route, _ in why} >= {"measurements", "summary", *_ROUTES}, why
+    for route, text in said:
+        assert text.count("another run") <= 1, (route, text)
+        if build == LT26:
+            for false in ("name different", "names differ", "names another run", "beside the raw"):
+                assert false not in text, (route, text)
+
+
+@pytest.mark.parametrize("reason", ["names_differ", "log_run_wrote_no_results"])
+def test_the_step_texts_of_a_raw_beside_another_runs_log_say_why_in_the_one_wording(
+    reason: str,
+):
+    """Not recorded for a stepped run: the texts of a stepped plot beside
+    another run's log take why, and the way on, from the pairing."""
+    from ltspice_mcp.lib.decoded_raw import unresolved_steps_reason
+    from ltspice_mcp.lib.log_pairing import LogPairing
+
+    pairing = LogPairing("other_run", reason, raw_names="a", log_names="b")  # type: ignore[arg-type]
+    text = unresolved_steps_reason(None, other_run=pairing)
+    assert f"({pairing.other_run_facts()})" in text
+    assert pairing.other_run_way_on() in text
+    assert text.count("another run") == 1
 
 
 async def test_xvii_s_refused_rerun_s_log_names_another_run(
