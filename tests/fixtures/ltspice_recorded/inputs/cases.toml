@@ -986,7 +986,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1789,7 +1789,7 @@ inputs = ["log/dc_sweep_fails_part_way.cir"]
 
 [behaviour.run-end-rerun-refused]
 summary = "What stands in a folder after a deck that ran whole there is run again, changed so the build refuses it: whether the first run's raw is left beside the second run's log, and what that log holds."
-model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end"]
+model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end", "lib/log_pairing.py", "lib/log_pairing.py:pair_log", "lib/log_conditions.py"]
 
 [behaviour.log-transient-convergence-progress]
 summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes. Neither build writes a line while it fights: LTspice 26 logs only the operating point and its iteration total, and XVII its operating point and its counts (3 time points rejected of 5089), so there is no repeated Heightened Def Con line or tolerance warning for a count to read."
@@ -6585,26 +6585,8 @@ cases = ["raw/layout_grid_noise_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
 raw = { analysis = "noise", steps = 2, differs = [
-    { build = "ltspice17", route = "header analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header dialect", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header double", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header order", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header storage", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header widths", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the 2 declared points are read and the 40 bytes of the third are left unread and said (results_tail_not_read)" },
     { build = "ltspice17", route = "run row points", reason = "the run row counts the records in the file (3, the last all zero), not the 2 points the header declares" },
-    { build = "ltspice17", route = "decoded analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded axis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded steps", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
 ] }
 
 [[grid.results-layout.cell]]

@@ -295,7 +295,7 @@ async def test_a_raw_that_cannot_be_read_when_its_run_ends_records_no_steps(
     """A failed read says nothing of how the results are stepped: the record
     keeps none and the row says not_recorded, never a reason built from the
     parser's error."""
-    raw, log = _recorded("ltspice17", "tran_killed")
+    raw, log = _recorded("ltspice17", "ac_killed")
     receipt = await _ran(state_with_sim, monkeypatch, work_dir, raw, log, "killed")
     job = state_with_sim.all_jobs[receipt["job_id"]]
     (case,) = job.cases

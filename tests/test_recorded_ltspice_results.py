@@ -54,7 +54,7 @@ from ltspice_mcp.lib.log_parser import (
     read_log_text,
 )
 from ltspice_mcp.lib.metrics import aggregate_log_measurements
-from ltspice_mcp.lib.raw_header import RawHeaderError, preflight_raw
+from ltspice_mcp.lib.raw_header import preflight_raw
 from ltspice_mcp.lib.raw_parser import (
     build_simulation_summary,
     get_step_count,
@@ -1336,9 +1336,12 @@ def test_a_run_stopped_part_way_reports_the_records_it_holds(build: str):
     assert progress.plot == "Transient Analysis"
     assert progress.last_axis_value is not None
     assert progress.last_axis_value > 0
-    if declared_points(build, "raw/tran_killed") != held:
-        with pytest.raises(RawHeaderError):
-            preflight_raw(path, limits=rec.RAW_LIMITS)
+    # A read of the file reads the points its header declares, and the
+    # bytes after them are left unread, and counted.
+    declared = declared_points(build, "raw/tran_killed")
+    (plot,) = preflight_raw(path, limits=rec.RAW_LIMITS).plots
+    assert plot.point_count == declared
+    assert plot.bytes_not_read == len(payload) - declared * 12
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)

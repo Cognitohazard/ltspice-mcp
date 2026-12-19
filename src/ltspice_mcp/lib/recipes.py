@@ -238,15 +238,12 @@ class StepSelector(StrictModel):
         1k, 2k and 4k selects none. One that is not a number
         selects a step whose value is the same text. A value no step has is
         refused with the values the run has, as is an axis it does not step.
-        ``unvalued`` is why the run's steps carry no values
-        (``services.steps_unvalued``): a step is then refused by any value.
+        ``unvalued`` is why the run's steps carry no values and what the
+        reader can do (``services.steps_unvalued``): a step is then refused by
+        any value.
         """
         if unvalued is not None:
-            raise ResultError(
-                f"No step can be named by {self.axis} = {self._as_read()}: {unvalued} "
-                "Put this run's log beside the raw, under the raw's name, or read "
-                "every step (all_steps)."
-            )
+            raise ResultError(f"No step can be named by {self.axis} = {self._as_read()}: {unvalued}")
         stepped = [
             values[key]
             for values in step_values

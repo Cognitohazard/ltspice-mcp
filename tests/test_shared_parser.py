@@ -733,7 +733,7 @@ def _kept_refusal(kind: str, work_dir: Path, state: SessionState) -> Any:
 
 
 # What the caller is told, taken from the reads before these refusals kept the
-# worker: the same class, words, code and hint.
+# worker: the same class, words and code, and the hint where a job is read.
 _TOLD = {
     "missing_raw": "FileNotFoundError: Requested RAW file is unavailable",
     "bad_header": "RawHeaderError: RAW plot 0, byte 31: truncated line or missing line ending",
@@ -748,7 +748,12 @@ def test_a_kept_refusal_tells_the_caller_what_it_told_before(state_no_sim, work_
     assert type(raised.value) is ResultError
     assert str(raised.value) == f"Failed to parse result file {refused.raw}: {_TOLD[kind]}"
     assert raised.value.code == "result_unreadable"
-    assert error_hint(raised.value) == error_hint(ResultError("any"))
+    # The hint names a job's status, so only a job's own file is given it: a
+    # file read by its path has no job to name.
+    if refused.trusted_job_artifact:
+        assert error_hint(raised.value) == error_hint(ResultError("any"))
+    else:
+        assert error_hint(raised.value) is None
     assert isinstance(raised.value.__cause__, ParserProcessError)
     assert raised.value.__cause__.code == "worker_error"
 

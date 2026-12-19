@@ -63,7 +63,7 @@ GRID = grid("results-layout")
 #: source is read as a stepped run's .op (``stepped_run_op``),
 #: which names no step. The last on each build is plot_waveform's on the AC
 #: deck.
-KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 63}
+KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 45}
 
 #: What a route answers when the reader behind it refuses the file.
 REFUSED = "refused"

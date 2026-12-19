@@ -125,6 +125,7 @@ from ltspice_mcp.lib.result_observations import (
     eight_bit_names_observation,
     log_pairing_observation,
     measurements_failed_in_every_run,
+    results_tail_not_read_observation,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
 from ltspice_mcp.lib.simulator_build import Producer
@@ -867,9 +868,15 @@ _ROW_FACT_KINDS: tuple[str, ...] = (
 )
 
 #: Every field of a row's value that states a fact: the kinds above, and the
-#: log's diagnostics and what of it was not read. A lean row and a projected
+#: log's diagnostics and what of it was not read, and the results file's
+#: points left unread (``results_not_read``). A lean row and a projected
 #: row keep each one the value carries (:func:`_row_renderer`).
-_FACT_FIELDS: tuple[str, ...] = (*_ROW_FACT_KINDS, "diagnostics", "diagnostics_coverage")
+_FACT_FIELDS: tuple[str, ...] = (
+    *_ROW_FACT_KINDS,
+    "diagnostics",
+    "diagnostics_coverage",
+    "results_not_read",
+)
 
 
 #: Nested value blocks the lean row keeps anyway. The rule is narrow on
@@ -1249,8 +1256,9 @@ def _raw_observations(
 ) -> list[Observation]:
     """The transient runs a unit read that waveform compression left coarse,
     the LTspice XVII ones it saved compressed that are not coarse
-    (``services.compression_drops_points``), and the runs whose names were
-    read as 8-bit text (``eight_bit_names_observation``).
+    (``services.compression_drops_points``), the runs whose names were
+    read as 8-bit text (``eight_bit_names_observation``), and the files that
+    hold bytes after the points read (``results_tail_not_read_observation``).
 
     Every value read from a coarse run is interpolated across its gaps. Only a
     run whose samples were read has them to look at; the evidence is the first
@@ -1260,6 +1268,7 @@ def _raw_observations(
     coarse: list[tuple[str, dict[str, float]]] = []
     dropped: list[str] = []
     eight_bit: list[tuple[str, RawPlotHeader]] = []
+    tails: list[tuple[str, RawPlotHeader]] = []
     observations = []
     for run in runs:
         artifacts = captures.get(_capture_key(run.source))
@@ -1268,6 +1277,7 @@ def _raw_observations(
         with contextlib.suppress(ResultError):
             raw = services.select_raw(artifacts, run.source.plot_index)
             eight_bit.append((run.label, raw.header))
+            tails.append(services.last_plot(run.source, raw))
             if (found := services.coarse_waveform(run.source, raw)) is not None:
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
@@ -1275,6 +1285,9 @@ def _raw_observations(
     names = eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
     if names is not None:
         observations.append(Observation.of(names))
+    tail = results_tail_not_read_observation(tails, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    if tail is not None:
+        observations.append(Observation.of(tail))
     if coarse:
         observations.append(
             Observation.of(coarse_waveform_observation(coarse, run_cap=_SOLVE_FAILURE_RUN_CAP))
