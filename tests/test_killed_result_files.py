@@ -31,7 +31,7 @@ import pytest
 
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
-from tests.conftest import FIXTURES_DIR, dispatched
+from tests.conftest import FIXTURES_DIR, LIVENESS_S, dispatched
 from tests.test_ltspice_reader_agreement import (
     at_the_precision_recorded,
     reader_reply,
@@ -422,6 +422,34 @@ async def test_the_bytes_a_count_not_written_file_holds_cross_from_the_parser_as
     assert refused.value.held_bytes == held
 
 
+def test_every_fact_a_parser_refusal_reports_is_one_the_worker_writes_and_the_server_reads(
+    tmp_path: Path,
+):
+    """The worker and the server read one list of fact names, and each fact an
+    error class reports is on it: a refusal written by the worker's own error
+    writer is read back by the server's own reader with its facts, not
+    turned into an invalid result."""
+    from ltspice_mcp.lib import parser_bootstrap, parser_process
+    from ltspice_mcp.lib.parser_process import ParserProcessError, ParserProcessLimits
+    from ltspice_mcp.lib.raw_header import RawCountNotWrittenError
+
+    assert parser_process.ERROR_FACTS is parser_bootstrap.ERROR_FACTS
+    refusal = RawCountNotWrittenError("RAW plot 0, byte 502: holds 19736 bytes")
+    refusal.held_bytes = 19736
+    assert set(refusal.parser_facts) <= parser_bootstrap.ERROR_FACTS
+    limits = ParserProcessLimits(
+        memory_bytes=128 * 1024 * 1024,
+        request_bytes=65536,
+        metadata_bytes=4096,
+        error_bytes=1024,
+        cleanup_grace_s=LIVENESS_S,
+    )
+    parser_bootstrap._error(tmp_path, refusal, limits.error_bytes)
+    with pytest.raises(ParserProcessError) as read:
+        parser_process._call_result(tmp_path, limits, None, replied=True)
+    assert (read.value.code, read.value.facts) == ("raw_count_not_written", {"held_bytes": 19736})
+
+
 # --------------------------------------------------------------------------
 # ngspice: a plot that declares no point did not end, and its records read
 # --------------------------------------------------------------------------
@@ -624,14 +652,18 @@ def test_the_step_texts_of_a_raw_beside_another_runs_log_say_why_in_the_one_word
     reason: str,
 ):
     """Not recorded for a stepped run: the texts of a stepped plot beside
-    another run's log take why, and the way on, from the pairing."""
+    another run's log take why, and the way on, from the pairing, and say
+    them as two facts: the way on is a sentence of its own, never read as the
+    cause of the clause before it."""
     from ltspice_mcp.lib.decoded_raw import unresolved_steps_reason
     from ltspice_mcp.lib.log_pairing import LogPairing
 
     pairing = LogPairing("other_run", reason, raw_names="a", log_names="b")  # type: ignore[arg-type]
     text = unresolved_steps_reason(None, other_run=pairing)
     assert f"({pairing.other_run_facts()})" in text
-    assert pairing.other_run_way_on() in text
+    way_on = pairing.other_run_way_on()
+    assert text.endswith(f"inventory only. {way_on[0].upper()}{way_on[1:]}"), text
+    assert f": {way_on}" not in text, text
     assert text.count("another run") == 1
 
 

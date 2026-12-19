@@ -130,6 +130,14 @@ class LogPairing:
             return "how the run that wrote the raw ended is not known"
         return "put this run's log beside the raw, under the raw's name"
 
+    def step_way_on(self) -> str:
+        """What a reader can do to name a step of a raw whose steps carry no
+        values because its log is another run's: read every step, or, where
+        the raw's own log can still be put beside it, that too."""
+        if self.reason == "log_run_wrote_no_results":
+            return "read every step (all_steps)"
+        return f"{self.other_run_way_on()}, or read every step (all_steps)"
+
     def other_run_said(self, log: str) -> tuple[str, str]:
         """That ``log`` is another run's and why, as a sentence, and what a
         reader can do about it: the wording of a reply that says so first."""

@@ -327,12 +327,15 @@ def unresolved_steps_reason(
             "an operating point at each step, run .op under the same .step."
         )
     if other_run is not None:
+        # Two facts, each its own sentence: why the steps cannot be told
+        # apart, and what the reader can do (or, for a log a later run
+        # replaced, what is not known).
         way_on = other_run.other_run_way_on()
         return (
             "Step boundaries are unresolved: the log beside this raw is another run's "
             f"({other_run.other_run_facts()}), so where each step starts was not read "
-            "from it, and the raw's own restarts do not mark the steps: "
-            f"{way_on}; this plot supports inventory only"
+            "from it, and the raw's own restarts do not mark the steps, so this plot "
+            f"supports inventory only. {way_on[0].upper()}{way_on[1:]}"
         )
     if absent_log is not None:
         return (

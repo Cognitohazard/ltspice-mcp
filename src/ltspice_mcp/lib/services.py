@@ -2115,8 +2115,14 @@ def raw_steps_held(raw: DecodedRaw) -> CaseSteps:
 def steps_unvalued(raw: DecodedRaw) -> str | None:
     """Why ``raw``'s steps carry no values to name one by, or None when they
     do or the plot is unstepped: its log is another run's, so a step named by
-    its value is refused with this (``recipes.StepSelector.pick``)."""
-    return _steps_unvalued(raw.descriptor, other_run=_other_run_pairing(raw))
+    its value is refused with this (``recipes.StepSelector.pick``), and with
+    what the reader can do, in the pairing's words (``LogPairing.step_way_on``)."""
+    pairing = _other_run_pairing(raw)
+    why = _steps_unvalued(raw.descriptor, other_run=pairing)
+    if why is None:
+        return None
+    way_on = pairing.step_way_on() if pairing is not None else "read every step (all_steps)"
+    return f"{why} {way_on[0].upper()}{way_on[1:]}."
 
 
 def _other_run_pairing(raw: DecodedRaw) -> LogPairing | None:

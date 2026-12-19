@@ -116,6 +116,13 @@ def _reply(fd: int, value: dict[str, Any]) -> None:
         os.write(fd, line)
 
 
+#: The numbers a worker's error may report beside its message, by name (an
+#: error class's ``parser_facts``): the one list the worker writes from and
+#: the server reads by (``parser_process._call_result``), so a fact named on
+#: one side only cannot turn a true refusal into an invalid result.
+ERROR_FACTS: frozenset[str] = frozenset({"held_bytes"})
+
+
 def _error(
     directory: Path | None, error: BaseException, limit: int, *, code: str = "worker_error"
 ) -> None:
@@ -138,7 +145,7 @@ def _error(
             facts = {
                 key: value
                 for key, value in given.items()
-                if isinstance(key, str) and type(value) is int
+                if key in ERROR_FACTS and type(value) is int and value >= 0
             }
     elif isinstance(error, TimeoutError):
         code = "deadline"

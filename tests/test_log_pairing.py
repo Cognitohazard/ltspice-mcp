@@ -225,6 +225,43 @@ async def test_a_step_named_by_value_is_refused_when_its_log_is_another_runs(
 
 
 @pytest.mark.asyncio
+async def test_a_step_named_by_value_beside_a_later_refused_runs_log_names_only_what_can_be_done(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Built from the recordings, not recorded: LTspice 26's ``raw/step_tran``
+    beside the log of ``raw/rerun_refused`` with its ``Circuit:`` line set to
+    the raw's deck, as a rerun refused under the same deck leaves it. That log
+    replaced the raw's own, so the refusal of a step named by value names only
+    reading every step, on both routes that take a step by value, and never
+    a log to put beside the raw."""
+    raw = _stage(work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/rerun_refused.log"))
+    log = raw.with_suffix(".log")
+    text = log.read_bytes()
+    codec = "utf-16-le" if text[1:2] == b"\x00" else "cp1252"
+    lines = text.decode(codec).splitlines(keepends=True)
+    lines = [f"Circuit: {_STEP_TRAN_26}\r\n" if line.startswith("Circuit:") else line for line in lines]
+    log.write_bytes("".join(lines).encode(codec))
+    step = {"axis": "r", "value": 1000}
+    reply = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"path": str(raw), "label": "run"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": 5e-4}],
+        step=step,
+    )
+    assert _codes(reply)["log_of_another_run"]["evidence"]["reason"] == "log_run_wrote_no_results"
+    [failure] = reply["failures"]
+    plotted = json.dumps(
+        await dispatched(state_no_sim, "plot_waveform", path=str(raw), signals=["V(out)"], step=step)
+    )
+    for said in (failure["message"], plotted):
+        assert "No step can be named by r = " in said, said
+        assert "a later run that LTspice refused" in said, said
+        assert "Read every step (all_steps)." in said, said
+        assert "beside the raw" not in said, said
+
+
+@pytest.mark.asyncio
 async def test_inspect_results_says_the_log_is_another_runs(
     state_no_sim: SessionState, work_dir: Path
 ):

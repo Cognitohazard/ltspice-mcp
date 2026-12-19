@@ -36,7 +36,11 @@ from pathlib import Path
 from typing import BinaryIO, TypeAlias
 
 from ltspice_mcp.lib.observability import emit_parser_event
-from ltspice_mcp.lib.parser_bootstrap import DARWIN_ALLOCATOR, require_containment_platform
+from ltspice_mcp.lib.parser_bootstrap import (
+    DARWIN_ALLOCATOR,
+    ERROR_FACTS,
+    require_containment_platform,
+)
 from ltspice_mcp.lib.store import parser_file_in
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
 
@@ -604,10 +608,6 @@ class ParserTree:
         return False
 
 
-#: The numbers a worker's error may report beside its message.
-_ERROR_FACTS = frozenset({"held_bytes"})
-
-
 def _call_result(
     directory: Path, limits: ParserProcessLimits, worker_pid: int | None, *, replied: bool
 ) -> ParserReply:
@@ -637,7 +637,7 @@ def _call_result(
                 raise ValueError("Invalid parser error code")
             facts = error.get("facts", {})
             if not isinstance(facts, dict) or any(
-                key not in _ERROR_FACTS or type(value) is not int or value < 0
+                key not in ERROR_FACTS or type(value) is not int or value < 0
                 for key, value in facts.items()
             ):
                 raise ValueError("Invalid parser error facts")
