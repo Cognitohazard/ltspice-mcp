@@ -2684,7 +2684,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 "description": (
                     "Each mark element not drawn because its recipe returned no value "
                     "for it (crossover, extreme, settling, event or band), with the recipe's reason: "
-                    "always_below_unity, flat_at_unity, not_in_band_at_end, "
+                    "no_unity_crossing, not_in_band_at_end, "
                     "deviation_inside_band, no_deviation, not_returned, outside_window "
                     "(the value lies outside the x range drawn), or recipe_failed "
                     "with the failure in detail."

@@ -649,16 +649,17 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
     Margins (phase, gain) are NOT reported here because they only have
     semantic meaning when the supplied signal is a loop gain, which this
     function can't verify. For full stability analysis with all
-    crossovers, per-crossing margins, and a stability classification,
-    call ``stability_metrics`` directly on a loop-gain signal.
+    crossovers, per-crossing margins and the signs of those margins, call
+    ``ac_analysis.compute_stability_metrics`` on a loop-gain signal.
     """
     # Deferred import — ac_analysis imports raw_parser at module load so
     # the edge in the other direction has to stay late-bound.
     from ltspice_mcp.lib.ac_analysis import (
         HALF_POWER_DB,
         compute_stability_metrics,  # noqa: TID251 - the AC summary of a raw file
-        detect_crossings,
+        detect_crossings,  # noqa: TID251 - the -3 dB crossing of a magnitude
         prepare_ac_arrays,
+        worst_phase_margin,
     )
 
     metrics: dict[str, Any] = {
@@ -690,15 +691,11 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
 
     try:
         stability = compute_stability_metrics(freqs, H)
-        # Worst-case unity-gain crossover: meaningful for amp-shaped
-        # responses; stability_metrics returns this even for non-loop-gain
+        # The crossover the stability recipe names too: meaningful for
+        # amp-shaped responses; it is returned even for non-loop-gain
         # signals (it's just a 0 dB crossing).
-        pm_entries = stability["phase_margins"]
-        if pm_entries:
-            # Worst-case unity-gain crossover is the one with the most negative
-            # (least stable) phase margin — a negative margin must not be masked
-            # by a smaller positive one (matches compute_stability_metrics).
-            worst_pm = min(pm_entries, key=lambda m: m["margin_deg"])
+        worst_pm = worst_phase_margin(stability["phase_margins"])
+        if worst_pm is not None:
             metrics["unity_gain_freq"] = float(worst_pm["frequency_hz"])
     except Exception as exc:
         failures.append(_parse_failure("unity_gain_freq", exc))

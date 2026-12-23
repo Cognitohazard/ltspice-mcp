@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict, TypeVar
 
 import numpy as np
 
@@ -46,12 +46,24 @@ _UNWRAP_WARN_STEP_DEG = 90.0
 # Amplitude deadband (dB) for the unity-gain (0 dB) crossing search in
 # compute_stability_metrics. A loop whose magnitude hovers at unity across the
 # sweep (an allpass, or a flat-gain loop grazing 0 dB) would otherwise register
-# float-epsilon sign flips as dozens of unity-gain crossings, producing a bogus
-# multi-element phase-margin list and a wrong "conditional" label. The magnitude
-# must swing at least this far past 0 dB between crossings for one to count; the
-# value is small enough not to miss any real crossover, where the slope carries
-# the magnitude well past a few tenths of a dB within one sample.
+# float-epsilon sign flips as dozens of unity-gain crossings, each with a phase
+# margin that means nothing. The magnitude must swing at least this far past
+# 0 dB between crossings for one to count; the value is small enough not to miss
+# any real crossover, where the slope carries the magnitude well past a few
+# tenths of a dB within one sample.
 _UNITY_GAIN_DEADBAND_DB = 0.3
+
+# How far (degrees) an unwrapped phase must get from an angle, on both sides,
+# to have passed it. Far above the rounding noise of a phase held on the angle,
+# far below any phase shift a sweep is read for.
+_PHASE_PASS_DEG = 1e-3
+
+# A margin at most this large (dB or degrees) counts as zero.
+_ZERO_MARGIN = 1e-6
+
+# How close to 180 degrees (either sign) a first phase draws the warning that
+# the start is not counted as a crossing.
+_START_NEAR_180_DEG = 10.0
 
 # True half-power point: 20·log10(1/√2) = -3.0103 dB. Every "-3 dB" cutoff,
 # bandwidth and resonance flank is read at this level (not a rounded -3.0), so
@@ -224,6 +236,48 @@ def log_interp_complex_at(freqs: np.ndarray, H: np.ndarray, at: np.ndarray) -> n
     return 10.0 ** (m_db / 20.0) * np.exp(1j * p_rad)
 
 
+class Crossover(TypedDict):
+    """One crossing of a level: where it is and which way it goes."""
+
+    frequency_hz: float
+    direction: CrossingDirection
+
+
+class PhaseCrossing(Crossover):
+    """One place where an unwrapped phase passes an angle.
+
+    ``level`` is the angle as the unwrapped phase reads it there: the angle
+    asked for, or that angle a whole number of turns away.
+    """
+
+    level: float
+
+
+_AnyCrossing = TypeVar("_AnyCrossing", bound=Crossover)
+
+
+def _separated(crossings: Sequence[_AnyCrossing], min_decades: float) -> list[_AnyCrossing]:
+    """``crossings`` without each one that lies within ``min_decades`` of the
+    last one kept; all of them with 0."""
+    if min_decades < 0:
+        raise ValueError(f"min_separation_decades must be >= 0, got {min_decades}")
+    if min_decades == 0:
+        return list(crossings)
+    kept: list[_AnyCrossing] = []
+    last_log = -math.inf
+    for crossing in crossings:
+        log_f = math.log10(crossing["frequency_hz"])
+        if log_f - last_log >= min_decades:
+            kept.append(crossing)
+            last_log = log_f
+    return kept
+
+
+def _check_direction(direction: str) -> None:
+    if direction not in ("any", "rising", "falling"):
+        raise ValueError(f"direction must be 'any', 'rising', or 'falling', got {direction!r}")
+
+
 def detect_crossings(
     freqs: np.ndarray,
     values: np.ndarray,
@@ -243,17 +297,15 @@ def detect_crossings(
     ``min_amplitude`` is an amplitude deadband (in the same units as
     ``values``) for signals that hover at ``level``: a crossing only counts
     once ``values`` has moved at least this far past ``level`` since the
-    previous accepted crossing. With the default of 0.0 every sign flip is
-    reported, so existing callers are unaffected. Set it to suppress the
-    float-epsilon chatter a flat-at-level loop (e.g. an allpass grazing 0 dB)
-    would otherwise register as dozens of crossings.
+    previous accepted crossing, and it is placed where ``values`` last crossed
+    ``level`` before getting that far. With the default of 0.0 every sign flip
+    is reported. Set it to suppress the float-epsilon chatter a flat-at-level
+    loop (e.g. an allpass grazing 0 dB) would otherwise register as dozens of
+    crossings.
     """
-    if direction not in ("any", "rising", "falling"):
-        raise ValueError(f"direction must be 'any', 'rising', or 'falling', got {direction!r}")
+    _check_direction(direction)
     if len(freqs) != len(values):
         raise ValueError(f"freqs ({len(freqs)}) and values ({len(values)}) length mismatch")
-    if min_separation_decades < 0:
-        raise ValueError(f"min_separation_decades must be >= 0, got {min_separation_decades}")
     if min_amplitude < 0:
         raise ValueError(f"min_amplitude must be >= 0, got {min_amplitude}")
 
@@ -261,29 +313,12 @@ def detect_crossings(
     # Interpolated in log frequency, the rule every crossing is found by.
     idx, xc, rising_mask = level_crossings(np.log10(freqs), np.asarray(values), level)
     if len(idx) == 0:
-        return []
+        return _separated([], min_separation_decades)
     fc = np.power(10.0, xc)
+    if direction != "any":
+        wanted = rising_mask if direction == "rising" else ~rising_mask
+        idx, fc, rising_mask = idx[wanted], fc[wanted], rising_mask[wanted]
 
-    directions: list[str]
-    if direction == "rising":
-        fc = fc[rising_mask]
-        seg_idx = idx[rising_mask]
-        directions = ["rising"] * len(fc)
-    elif direction == "falling":
-        fc = fc[~rising_mask]
-        seg_idx = idx[~rising_mask]
-        directions = ["falling"] * len(fc)
-    else:
-        seg_idx = idx
-        directions = ["rising" if r else "falling" for r in rising_mask]
-
-    order = np.argsort(fc)
-    fc = fc[order]
-    seg_idx = seg_idx[order]
-    directions = [directions[i] for i in order]
-
-    crossings: list[Crossover] = []
-    last_log = -np.inf
     # Amplitude-deadband hysteresis, applied via the signal's confirmed side of
     # ``level``. The signal is "confirmed high" once d >= +min_amplitude and
     # "confirmed low" once d <= -min_amplitude; in between it is unconfirmed. A
@@ -292,7 +327,8 @@ def detect_crossings(
     # both sides. A signal that only grazes ``level`` (an allpass at 0 dB, or
     # float-epsilon wobble) never confirms either side, so nothing is emitted.
     if min_amplitude > 0:
-        confirmed_at: list[int] = []  # sample indices where the side flips
+        side = np.where(d >= min_amplitude, 1.0, np.where(d <= -min_amplitude, -1.0, 0.0))
+        confirmed = np.flatnonzero(side)
         # Seed the confirmed side from the signal's sign BEFORE any crossing,
         # not 0. A loop that starts inside the deadband but on the high side
         # (e.g. +0.1 dB) and then drops past -min_amplitude genuinely crosses
@@ -301,54 +337,132 @@ def detect_crossings(
         # (misclassifying the loop as never reaching unity). A pure graze still
         # never reaches +/-min_amplitude, so it records no flips regardless of
         # this seed.
-        confirmed_side = int(np.sign(d[0])) if len(d) else 0
-        for j in range(len(d)):
-            val = float(d[j])
-            if val >= min_amplitude:
-                new_side = 1
-            elif val <= -min_amplitude:
-                new_side = -1
-            else:
-                continue
-            if new_side != confirmed_side:
-                if confirmed_side != 0:
-                    confirmed_at.append(j)
-                confirmed_side = new_side
-        # Each confirmed-side flip brackets exactly one real crossing of
-        # ``level``; map it to the candidate crossing whose segment lies in the
-        # bracket. ``prev`` walks the last sample of the previous confirmed run.
-        kept: list[tuple[float, str]] = []
-        prev = 0
-        cand = sorted(
-            zip(seg_idx.tolist(), fc.tolist(), directions, strict=True),
-            key=lambda t: t[0],
-        )
-        ci = 0
-        for j in confirmed_at:
-            # Advance to the first candidate crossing at/after the previous
-            # bracket end, then take the one inside [prev, j).
-            while ci < len(cand) and cand[ci][0] < prev:
-                ci += 1
-            if ci < len(cand) and cand[ci][0] < j:
-                _si, fcross, dirn = cand[ci]
-                kept.append((float(fcross), dirn))
-                ci += 1
-            prev = j
-        kept.sort(key=lambda t: t[0])
-        # Re-point fc/directions at the deadband-confirmed crossings and fall
-        # through to the shared min_separation filter + emit loop below, instead
-        # of duplicating it here.
-        fc = np.array([f for f, _ in kept], dtype=float)
-        directions = [dirn for _, dirn in kept]
+        previous = np.concatenate(([np.sign(d[0])], side[confirmed][:-1]))[: len(confirmed)]
+        flips = confirmed[(previous != 0) & (previous != side[confirmed])]
+        # A flip is one crossing of ``level``: the last one, in the flip's own
+        # direction, before the sample that confirmed it. An earlier one is a
+        # graze the signal came back from, which can lie decades away. Where
+        # ``direction`` leaves out the flips of one way, none is left to take.
+        kept = []
+        for way in (True, False):
+            candidates = np.flatnonzero(rising_mask == way)
+            last = np.searchsorted(idx[candidates], flips[(side[flips] > 0) == way]) - 1
+            kept.append(candidates[last[last >= 0]])
+        order = np.sort(np.concatenate(kept))
+        fc, rising_mask = fc[order], rising_mask[order]
 
-    for f, dirn in zip(fc, directions, strict=True):
-        lf = float(np.log10(f))
-        if min_separation_decades > 0 and (lf - last_log) < min_separation_decades:
+    crossings: list[Crossover] = [
+        {"frequency_hz": f, "direction": "rising" if rises else "falling"}
+        for f, rises in zip(fc.tolist(), rising_mask.tolist(), strict=True)
+    ]
+    return _separated(crossings, min_separation_decades)
+
+
+def _first_clear_of(values: np.ndarray, level: float, distance: float) -> int:
+    """The index of the first sample at least ``distance`` from ``level``, or
+    the number of samples when none is.
+
+    The samples before it start the sweep on the level. They lie on no side of
+    it, so leaving it is no crossing, whichever side rounding puts them on.
+    """
+    clear = np.flatnonzero(np.abs(values - level) >= distance)
+    return int(clear[0]) if clear.size else len(values)
+
+
+def phase_angle_crossings(
+    freqs: np.ndarray,
+    phase_deg: np.ndarray,
+    angle_deg: float,
+    *,
+    direction: SearchDirection = "any",
+) -> list[PhaseCrossing]:
+    """Every place where an unwrapped phase passes ``angle_deg``, by frequency.
+
+    An angle and the same angle a whole turn away are one angle: which turn an
+    unwrapped phase reads is set by its first sample, not by the response. So
+    every level ``angle_deg + 360k`` in the range of ``phase_deg`` is searched,
+    and each crossing says which one it passed.
+
+    The phase has passed a level once it lies at least 0.001 degrees from it on
+    both sides. A sweep that starts on the angle has not passed it, so the
+    first samples that close to the level are skipped.
+
+    An unwrapped phase moves at most half a turn between samples, so it passes
+    a level between two samples of the turns on either side of it. Each level
+    is searched among the samples of those two turns only, which keeps a sweep
+    over many turns linear in its points.
+    """
+    _check_direction(direction)
+    if not math.isfinite(angle_deg):
+        raise ValueError(f"The phase level must be a finite number, got {angle_deg}")
+    phase = np.asarray(phase_deg, dtype=float)
+    # Turn k holds the phases from angle + 360k up to the next level.
+    turns = np.floor((phase - angle_deg) / 360.0)
+    by_turn = np.argsort(turns, kind="stable")
+    held, starts = np.unique(turns[by_turn], return_index=True)
+    samples = {
+        float(turn): of_turn
+        for turn, of_turn in zip(held, np.split(by_turn, starts[1:]), strict=True)
+        if math.isfinite(turn)
+    }
+    found: list[PhaseCrossing] = []
+    for turn, above in samples.items():
+        below = samples.get(turn - 1)
+        if below is None:
             continue
-        assert dirn in ("rising", "falling")  # narrow the Literal for pyright
-        crossings.append({"frequency_hz": float(f), "direction": dirn})
-        last_log = lf
-    return crossings
+        level = float(angle_deg + 360.0 * turn)
+        near = np.sort(np.concatenate((below, above)))
+        near_phase = phase[near]
+        start = _first_clear_of(near_phase, level, _PHASE_PASS_DEG)
+        found.extend(
+            {**crossing, "level": level}
+            for crossing in detect_crossings(
+                freqs[near[start:]],
+                near_phase[start:],
+                level,
+                direction=direction,
+                min_amplitude=_PHASE_PASS_DEG,
+            )
+        )
+    return sorted(found, key=lambda crossing: crossing["frequency_hz"])
+
+
+def _phase_not_past_warnings(
+    freqs: np.ndarray, phase_deg: np.ndarray, angle_deg: float, first: float, last: float
+) -> list[str]:
+    """What to say of the places between ``first`` and ``last`` where the phase
+    is on ``angle_deg``, on any turn, and :func:`phase_angle_crossings` gives no
+    crossing: the start of the sweep, and a touch that turns back or ends
+    there."""
+    level = angle_deg + 360.0 * np.round((phase_deg - angle_deg) / 360.0)
+    on_level = np.abs(phase_deg - level) < _PHASE_PASS_DEG
+    edges = np.diff(np.concatenate(([0], on_level.astype(int), [0])))
+    begins, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+
+    warnings: list[str] = []
+    if on_level[0] and first <= freqs[0]:
+        warnings.append(
+            f"The phase at the first point, {float(freqs[0]):g} Hz, is on the level, "
+            f"{float(level[0]):g}°. The start is not counted as a crossing."
+        )
+    touches = [
+        float(freqs[begin])
+        for begin, end in zip(begins.tolist(), ends.tolist(), strict=True)
+        if begin > 0
+        and first <= freqs[begin] <= last
+        and (
+            end == len(freqs)
+            or (phase_deg[begin - 1] < level[begin]) == (phase_deg[end] < level[begin])
+        )
+    ]
+    if touches:
+        places = "place" if len(touches) == 1 else "places"
+        warnings.append(
+            f"The phase comes within {_PHASE_PASS_DEG:g}° of the level at {len(touches)} "
+            f"{places}, first at {touches[0]:g} Hz, without getting that far past it; that "
+            "is not counted as a crossing."
+        )
+    return warnings
 
 
 class CrossingWithQuantity(TypedDict):
@@ -356,7 +470,8 @@ class CrossingWithQuantity(TypedDict):
 
     Enriched vs the bare :class:`Crossover` with the quantity+level+units
     that produced the crossing, so downstream consumers can mix multiple
-    crossing searches in one result stream and tell them apart.
+    crossing searches in one result stream and tell them apart. For a phase
+    the level is the one passed, which can lie whole turns from the one asked.
     """
 
     frequency_hz: float
@@ -383,8 +498,10 @@ def find_crossings_any_quantity(
     Selects the quantity to cross over the whole sweep (an unwrapped phase
     from the sweep's first point), keeps the samples in ``[f_start, f_end]``
     (inclusive), and returns at most
-    ``max_results`` crossings. Warnings (e.g. unwrap instability on phase
-    queries) come out in the second return value.
+    ``max_results`` crossings. A phase level is an angle, so it is crossed
+    wherever the phase passes it on any turn (:func:`phase_angle_crossings`).
+    Warnings come out in the second return value: an unwrap that may be wrong,
+    and a phase that starts on the level or touches it, which is no crossing.
     """
     if max_results < 1:
         raise ValueError(f"max_results must be >= 1, got {max_results}")
@@ -409,42 +526,58 @@ def find_crossings_any_quantity(
     # unwrapped phase keeps the sweep's own reference (its first point, as
     # gain_at_frequencies and compute_stability_metrics take it) rather than
     # starting over at the window's first sample.
-    if quantity == "magnitude_db":
-        values = magnitude_db(H)
-        units = "dB"
-    elif quantity == "magnitude_linear":
-        values = np.abs(H).astype(float)
-        units = ""
-    elif quantity == "phase_deg":
+    crossings: list[PhaseCrossing]
+    if quantity == "phase_deg":
         phase_deg, phase_warn = unwrap_phase_safe(H)
         warnings.extend(phase_warn)
-        values = phase_deg
         units = "deg"
+        # Searched before the window cuts it: a phase on the angle at the
+        # window's edge has passed it, where one at the sweep's start has not.
+        # A crossing on the edge sample keeps its place through the log axis
+        # only to rounding.
+        first, last = f_win[0] * (1 - 1e-12), f_win[-1] * (1 + 1e-12)
+        crossings = _separated(
+            [
+                c
+                for c in phase_angle_crossings(freqs, phase_deg, level, direction=direction)
+                if first <= c["frequency_hz"] <= last
+            ],
+            min_separation_decades,
+        )
+        warnings.extend(_phase_not_past_warnings(freqs, phase_deg, level, first, last))
     else:
-        raise ValueError(
-            f"quantity must be 'magnitude_db', 'magnitude_linear', or "
-            f"'phase_deg', got {quantity!r}"
-        )
+        if quantity == "magnitude_db":
+            values = magnitude_db(H)
+            units = "dB"
+        elif quantity == "magnitude_linear":
+            values = np.abs(H).astype(float)
+            units = ""
+        else:
+            raise ValueError(
+                f"quantity must be 'magnitude_db', 'magnitude_linear', or "
+                f"'phase_deg', got {quantity!r}"
+            )
+        crossings = [
+            {**c, "level": float(level)}
+            for c in detect_crossings(
+                f_win,
+                values[mask],
+                level,
+                direction=direction,
+                min_separation_decades=min_separation_decades,
+            )
+        ]
 
-    crossings = detect_crossings(
-        f_win,
-        values[mask],
-        level,
-        direction=direction,
-        min_separation_decades=min_separation_decades,
-    )
-
-    enriched: list[CrossingWithQuantity] = []
-    for c in crossings[:max_results]:
-        enriched.append(
-            {
-                "frequency_hz": c["frequency_hz"],
-                "direction": c["direction"],
-                "quantity": quantity,
-                "level": float(level),
-                "units": units,
-            }
-        )
+    enriched: list[CrossingWithQuantity] = [
+        {
+            "frequency_hz": c["frequency_hz"],
+            "direction": c["direction"],
+            "quantity": quantity,
+            "level": c["level"],
+            "units": units,
+        }
+        for c in crossings[:max_results]
+    ]
 
     if len(crossings) > max_results:
         warnings.append(
@@ -1096,21 +1229,34 @@ def _slope_db_per_decade(freqs: np.ndarray, mag_db: np.ndarray, f_lo: float, f_h
 # ---------------------------------------------------------------------------
 
 
-StabilityLabel = Literal[
-    "stable",
-    "unstable",
-    "conditional",
-    "unconditional",
-    "always_below_unity",
-    "flat_at_unity",
-]
+StabilityLabel = Literal["margin_not_positive", "no_unity_crossing", "margins_positive"]
+
+#: The label a chart also gives as the reason it draws no crossover.
+NO_UNITY_CROSSING: Final = "no_unity_crossing"
 
 
-class Crossover(TypedDict):
-    """One unity-gain or -180° phase crossing in the sweep."""
+def _stability_label(margins: Sequence[float], crosses_unity: bool) -> StabilityLabel:
+    """What the margins found in a sweep say, by the first line that applies.
 
-    frequency_hz: float
-    direction: CrossingDirection
+    The gain crosses 0 dB when it goes from one side of it to at least 0.3 dB
+    on the other. At the start of the sweep any side beyond rounding counts; a
+    start on 0 dB is on neither.
+
+    - ``margin_not_positive``: at least one gain or phase margin found in the
+      sweep is zero or negative.
+    - ``no_unity_crossing``: the gain does not cross 0 dB in the sweep by that
+      rule, and no gain margin found is zero or negative.
+    - ``margins_positive``: the gain crosses 0 dB, and every margin found in
+      the sweep is positive.
+
+    None says how the closed loop behaves: that also takes the number of
+    open-loop poles in the right half-plane, which a sweep does not give.
+    """
+    if any(margin <= _ZERO_MARGIN for margin in margins):
+        return "margin_not_positive"
+    if not crosses_unity:
+        return NO_UNITY_CROSSING
+    return "margins_positive"
 
 
 class PhaseMargin(TypedDict):
@@ -1121,8 +1267,18 @@ class PhaseMargin(TypedDict):
     direction: CrossingDirection
 
 
+def worst_phase_margin(phase_margins: Sequence[PhaseMargin]) -> PhaseMargin | None:
+    """The phase margin that decides, with the crossover it belongs to: the
+    smallest signed one, the first of equals. None without a crossover.
+
+    Selecting by magnitude would let a margin of +5 degrees mask one of -170.
+    Whatever names one crossover of a gain names this one's.
+    """
+    return min(phase_margins, key=lambda margin: margin["margin_deg"], default=None)
+
+
 class GainMargin(TypedDict):
-    """Gain margin measured at one -180° phase crossing."""
+    """Gain margin measured where the phase passes 180 degrees, on any turn."""
 
     frequency_hz: float
     margin_db: float
@@ -1130,8 +1286,14 @@ class GainMargin(TypedDict):
 
 
 class StabilityMetricsOutput(TypedDict):
-    """Return shape of :func:`compute_stability_metrics`."""
+    """Return shape of :func:`compute_stability_metrics`.
 
+    The crossings and margins are those between ``sweep_start_hz`` and
+    ``sweep_stop_hz``: a worst margin of None means none was found there.
+    """
+
+    sweep_start_hz: float
+    sweep_stop_hz: float
     dc_gain_db: float
     high_freq_gain_db: float
     stability: StabilityLabel
@@ -1144,30 +1306,18 @@ class StabilityMetricsOutput(TypedDict):
     warnings: list[str]
 
 
-def compute_stability_metrics(
-    freqs: np.ndarray,
-    H: np.ndarray,
-    *,
-    min_separation_decades: float = 0.1,
-) -> StabilityMetricsOutput:
-    """Unity-gain and -180° crossovers with per-crossover margins.
+def compute_stability_metrics(freqs: np.ndarray, H: np.ndarray) -> StabilityMetricsOutput:
+    """The margins of a loop gain, at every crossing in the sweep.
 
-    Unlike a single-crossover heuristic, this reports EVERY unity-gain
-    crossing and every -180° phase crossing in the sweep, so
-    conditionally-stable loops (where phase dips below -180° and comes
-    back) are characterized correctly.
+    ``H`` is taken as the loop gain, with -1 as the critical point. Each 0 dB
+    crossing gives a phase margin, and each crossing of 180 degrees, on
+    whatever turn the unwrapped phase reads it (:func:`phase_angle_crossings`),
+    gives a gain margin. The worst margin of each kind is the smallest signed
+    one, so a negative margin is never masked by a positive one of smaller
+    size.
 
-    The worst-case margin is the most negative (least stable) margin across
-    crossovers — that's the one that determines stability, and a negative
-    margin at any crossover must not be masked by a smaller positive one. If
-    no unity-gain crossing exists,
-    the loop has |H|<1 everywhere and phase margin is meaningless; if no
-    -180° crossing exists (and phase stays above -180°), gain margin is
-    "infinite" (reported as ``None`` + ``stability: "unconditional"``).
-
-    ``min_separation_decades`` merges near-duplicate crossings from a
-    jittery near-zero-slope region (the magnitude graze near unity of a
-    heavily compensated amp is a classic source of spurious triplets).
+    ``stability`` states the signs of the margins found
+    (:func:`_stability_label`), not whether the closed loop is stable.
     """
     mag_db = magnitude_db(H)
     phase_deg, phase_warnings = unwrap_phase_safe(H)
@@ -1176,44 +1326,53 @@ def compute_stability_metrics(
     dc_gain_db = float(mag_db[0])
     hf_gain_db = float(mag_db[-1])
 
-    # Loop probes start near 0° at DC; CS-amp / inverting outputs start
-    # near ±180°. Margins are computed against -180° and presume the
-    # loop-probe convention, so warn when the input doesn't look like
-    # one — otherwise a closed-loop AC sweep produces a negative phase
-    # margin labelled "unconditional", which is contradictory.
-    dc_phase = float(phase_deg[0])
-    if abs(abs(dc_phase) - 180.0) < 10.0:
+    # A start on 180 degrees is no crossing, so it gives no gain margin. Two
+    # integrators start there, and so does a signal that carries the feedback's
+    # inversion, whose margins belong to its negative.
+    start_phase = float(phase_deg[0])
+    if abs(abs(start_phase) - 180.0) < _START_NEAR_180_DEG:
         warnings.append(
-            f"DC phase is {dc_phase:.0f}° — the input doesn't look like a "
-            "loop-gain probe (those start near 0°). Phase margin is computed "
-            "against -180° and will be misleading on a closed-loop or "
-            "inverting-amplifier output. Wire a Middlebrook probe and run AC "
-            "on the loop signal instead."
+            f"The phase at the first point, {float(freqs[0]):g} Hz, is {start_phase:.1f}° and "
+            f"the gain {dc_gain_db:.1f} dB. The start is not counted as a crossing. Margins "
+            "take the signal as the loop gain, with -1 as the critical point; if it includes "
+            "the feedback's inversion, read stability on its negative."
         )
 
-    unity_crossings = detect_crossings(
-        freqs,
-        mag_db,
-        0.0,
-        direction="any",
-        min_separation_decades=min_separation_decades,
-        min_amplitude=_UNITY_GAIN_DEADBAND_DB,
-    )
-    phase_crossings = detect_crossings(
-        freqs,
-        phase_deg,
-        -180.0,
-        direction="any",
-        min_separation_decades=min_separation_decades,
-    )
+    # A start on 0 dB, to rounding, is on neither side of it, so the search
+    # begins where the gain has left it. A start beyond rounding is a side, even
+    # one inside the 0.3 dB band.
+    start = _first_clear_of(mag_db, 0.0, _ZERO_MARGIN)
+    if start:
+        warnings.append(
+            f"The gain at the first point, {float(freqs[0]):g} Hz, is 0 dB. The start is not "
+            "counted as a crossing, and no phase margin is given there."
+        )
+    after, gain = freqs[start:], mag_db[start:]
+    unity_crossings = detect_crossings(after, gain, 0.0, min_amplitude=_UNITY_GAIN_DEADBAND_DB)
+    # The places the 0.3 dB leaves out. A touch of 0 dB, or rounding noise on
+    # it, goes past it nowhere and is none of them.
+    crossed = detect_crossings(after, gain, 0.0, min_amplitude=_ZERO_MARGIN)
+    not_counted = len(crossed) - len(unity_crossings)
+    if not_counted:
+        more = "more " if unity_crossings else ""
+        places = "place" if not_counted == 1 else "places"
+        warnings.append(
+            f"The gain crosses 0 dB at {not_counted} {more}{places} without moving "
+            f"{_UNITY_GAIN_DEADBAND_DB:g} dB past it; no phase margin is given there."
+        )
+    phase_crossings: list[Crossover] = [
+        {"frequency_hz": c["frequency_hz"], "direction": c["direction"]}
+        for c in phase_angle_crossings(freqs, phase_deg, 180.0)
+    ]
 
     phase_margins: list[PhaseMargin] = []
-    for c in unity_crossings:
+    unity_at = np.array([c["frequency_hz"] for c in unity_crossings])
+    phases = log_interp_at(freqs, phase_deg, unity_at).tolist()
+    for c, p in zip(unity_crossings, phases, strict=True):
         f = c["frequency_hz"]
-        p = log_interp(freqs, phase_deg, f)
         pm = 180.0 + p
         # Normalize phase margin to (-180, 180] for readability — a system
-        # with phase at -190° at unity has pm = -10° (unstable), not +350°.
+        # with phase at -190° at unity has pm = -10°, not +350°.
         while pm > 180.0:
             pm -= 360.0
         while pm <= -180.0:
@@ -1227,13 +1386,13 @@ def compute_stability_metrics(
         )
 
     gain_margins: list[GainMargin] = []
-    for c in phase_crossings:
+    phase_at = np.array([c["frequency_hz"] for c in phase_crossings])
+    gains = log_interp_at(freqs, mag_db, phase_at).tolist()
+    for c, g in zip(phase_crossings, gains, strict=True):
         f = c["frequency_hz"]
-        g = log_interp(freqs, mag_db, f)
-        # Gain margin = how much gain can increase before instability at
-        # the -180° crossing, measured in dB below unity. Negative means
-        # gain is already above unity at that crossing (definitely
-        # unstable at that frequency).
+        # Gain margin = how much gain can increase before it reaches unity at
+        # the crossing, measured in dB below unity. Negative means the gain
+        # is above unity there.
         gm = -g
         gain_margins.append(
             {
@@ -1243,70 +1402,21 @@ def compute_stability_metrics(
             }
         )
 
-    # Worst-case: the signed minimum (most negative, least stable) margin. A
-    # negative margin means instability at that crossover, so it must dominate
-    # any smaller positive margin — selecting by magnitude would let a +5°
-    # margin mask a -170° one and hide the unstable crossing.
-    phase_margin_worst: float | None = (
-        float(min(m["margin_deg"] for m in phase_margins)) if phase_margins else None
-    )
+    worst_pm = worst_phase_margin(phase_margins)
+    phase_margin_worst = worst_pm["margin_deg"] if worst_pm else None
+    # The signed minimum here too.
     gain_margin_worst: float | None = (
         float(min(m["margin_db"] for m in gain_margins)) if gain_margins else None
     )
 
-    # Stability classification.
-    # Magnitude that hovers within the unity-gain deadband across the entire
-    # sweep (an allpass, or a flat 0 dB loop) produces no real crossing — its
-    # sign flips are float-epsilon graze. That is degenerate, not "below unity":
-    # phase margin is ill-defined and the usual stability verdict does not apply.
-    grazes_unity = bool(np.all(np.abs(mag_db) < _UNITY_GAIN_DEADBAND_DB))
-    if not unity_crossings and grazes_unity:
-        stability = "flat_at_unity"
-        warnings.append(
-            "Loop magnitude sits at unity (0 dB) across the whole sweep — the "
-            "gain never crosses 0 dB, so phase margin is ill-defined. "
-            "This looks like an allpass or a flat-gain loop, not a normal "
-            "single-crossover response; the stability verdict does not apply."
-        )
-    elif not unity_crossings:
-        stability = "always_below_unity"
-        warnings.append(
-            "Loop gain never reaches unity in the sweep range — phase "
-            "margin is undefined. The system is stable if the loop is "
-            "designed to have <0 dB gain everywhere, but verify the "
-            "sweep covers the actual crossover frequency."
-        )
-    elif not phase_crossings:
-        # Phase never touches -180° in the sweep → no gain-margin limit, hence
-        # "unconditional". But that label says nothing about phase margin: a
-        # 2-pole loop asymptotes toward -180° without crossing it, so a low
-        # (e.g. ~20°) phase margin still classifies as "unconditional". Flag the
-        # ringing risk so the label isn't read as "comfortably stable".
-        stability = "unconditional"
-        if phase_margin_worst is not None and phase_margin_worst < 45.0:
-            warnings.append(
-                f"Unconditionally stable (loop-gain phase never reaches -180°), "
-                f"but the worst phase margin is only {phase_margin_worst:.1f}° — "
-                "the loop is marginal and will ring or peak. 'unconditional' "
-                "means there is no gain-margin limit; it says nothing about the "
-                "phase margin."
-            )
-    elif len(unity_crossings) > 1 or len(phase_crossings) > 1:
-        stability = "conditional"
-        warnings.append(
-            f"Multiple crossovers detected ({len(unity_crossings)} unity-gain, "
-            f"{len(phase_crossings)} -180° phase). System is conditionally "
-            "stable — worst-case margins govern stability, but inspect each "
-            "crossover individually."
-        )
-    else:
-        # Single unity-gain + single -180° crossing. Stable if both
-        # margins are positive.
-        pm = phase_margins[0]["margin_deg"] if phase_margins else 0.0
-        gm = gain_margins[0]["margin_db"] if gain_margins else 0.0
-        stability = "stable" if pm > 0 and gm > 0 else "unstable"
+    stability = _stability_label(
+        [m["margin_deg"] for m in phase_margins] + [m["margin_db"] for m in gain_margins],
+        bool(unity_crossings),
+    )
 
     return {
+        "sweep_start_hz": float(freqs[0]),
+        "sweep_stop_hz": float(freqs[-1]),
         "dc_gain_db": dc_gain_db,
         "high_freq_gain_db": hf_gain_db,
         "stability": stability,

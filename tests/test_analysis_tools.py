@@ -1242,7 +1242,7 @@ class TestStabilityMetricsTool:
             StabilityRecipe(key="stability", metric="stability", signal="V(loop)"),
         )
         sc = result
-        assert sc["stability"] == "unconditional"
+        assert sc["stability"] == "margins_positive"
         # |H| = 1 where (1 + 1e4 u)(1 + u) = 1e6 with u = (f / 100 kHz)^2.
         u = (-10001 + np.sqrt(10001**2 + 4e4 * (1e6 - 1))) / 2e4
         f_unity = 1e5 * np.sqrt(u)
