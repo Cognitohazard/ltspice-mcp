@@ -74,7 +74,6 @@ from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     other_raw_path,
     points_reached,
-    read_partial_raw_progress,
     run_log_path,
     run_raw_path,
     trace_unit,
@@ -1444,17 +1443,7 @@ async def _ended_without_a_point(
     except (ResultError, OSError) as exc:
         # Not a subclass of it: those say of the file that it holds bytes
         # after its header, or no signal.
-        if type(exc) is not ResultHoldsNoPointError:
-            return False
-    # The refusal is of the first plot: ngspice goes on to its next analysis
-    # after one it failed, so such a file can hold points all the same.
-    try:
-        found = await asyncio.to_thread(
-            read_partial_raw_progress, raw, source.dialect, as_read=True
-        )
-    except FileNotFoundError:
-        return False
-    return found is None or found.points == 0
+        return type(exc) is ResultHoldsNoPointError
 
 
 def _not_finished(

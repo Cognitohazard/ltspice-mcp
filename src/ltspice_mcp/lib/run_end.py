@@ -21,7 +21,8 @@ A result file with no job is answered from what its simulator wrote
 (:func:`logged_run_end`): every recorded LTspice run that ran its analyses to
 their end writes the line ``Total elapsed time: … seconds.`` in its log, and a
 run LTspice refused, or that was killed or stopped, has none; ngspice names an
-analysis it ended on a failure in its log, and writes a plot's point count only
+analysis it ended on a failure in its log, which can hold other runs of the
+deck that finished, and writes a plot's point count only
 when the plot ends, which from version 44 on a transient does on a failure too.
 ``services.result_run_end`` chooses between the two answers for every read.
 
@@ -57,6 +58,7 @@ from ltspice_mcp.lib.store import KIND_RUN_END, Store, accept, envelope, json_de
 
 if TYPE_CHECKING:
     from ltspice_mcp.lib.decoded_log import DecodedLog
+    from ltspice_mcp.lib.log_types import FailedRuns
     from ltspice_mcp.lib.raw_header import RawPlotHeader
     from ltspice_mcp.lib.runner_base import RunOutcome
     from ltspice_mcp.lib.simulator_build import Producer
@@ -119,7 +121,9 @@ class RunLeft:
     not write their count; ``not_counted``, a file whose points could not be
     counted. ``points``, ``axis`` and ``last_axis_value`` are of the plot the
     file ends in, at ``plot_index``. ``log`` is the run's log, None when it
-    left none."""
+    left none. ``ended``: the run's files do not show that it stopped
+    before its end, as when a script makes the simulator exit with a failure
+    after it wrote its results."""
 
     holds: Literal["nothing", "no_point", "points_read", "points_not_read", "not_counted"]
     raw: Path
@@ -129,6 +133,7 @@ class RunLeft:
     axis: str | None = None
     last_axis_value: float | None = None
     plot_index: int = 0
+    ended: bool = False
 
     def sentence(self) -> str:
         """The first sentence of the run's failure: how far it got, and the
@@ -148,10 +153,12 @@ class RunLeft:
             )
         else:
             read = points_reached(self.points, self.axis, self.last_axis_value)
-            said = (
-                "Simulation failed before its run ended. The results file "
-                f"{self.raw} holds {read}"
+            when = (
+                "after its simulator had written results"
+                if self.ended
+                else "before its run ended"
             )
+            said = f"Simulation failed {when}. The results file {self.raw} holds {read}"
             if self.holds == "points_read":
                 way_on = say(
                     "failed_run_points",
@@ -188,10 +195,19 @@ class RunLeft:
         }
 
 
-def left_by_run(raw: Path, log: Path | None, dialect: str | None) -> RunLeft:
+def left_by_run(
+    raw: Path,
+    log: Path | None,
+    dialect: str | None,
+    *,
+    logs: DecodedLog | None = None,
+    build: str | None = None,
+) -> RunLeft:
     """What a run that failed left at its results path ``raw``, read when the
     run has ended: the one answer, which the text and the evidence of the
-    failure say. ``log`` is the run's log and ``dialect`` its simulator's.
+    failure say. ``log`` is the run's log, ``logs`` what it says, and
+    ``dialect`` and ``build`` the simulator's. Whether the run had ended is
+    :func:`logged_run_end`'s answer.
 
     The points are those a read of the file by its path finds
     (``read_partial_raw_progress(as_read=True)``), so the failure and that
@@ -214,6 +230,11 @@ def left_by_run(raw: Path, log: Path | None, dialect: str | None) -> RunLeft:
         return RunLeft("not_counted", raw, log, dialect)
     if found.points == 0:
         return RunLeft("no_point", raw, log, dialect, points=0)
+    from ltspice_mcp.lib.simulator_build import Producer
+
+    read = logged_run_end(
+        logs, Producer(dialect, build, None), declared_points=found.declared_points
+    )
     return RunLeft(
         "points_read" if found.read_takes else "points_not_read",
         raw,
@@ -223,6 +244,7 @@ def left_by_run(raw: Path, log: Path | None, dialect: str | None) -> RunLeft:
         axis=found.axis,
         last_axis_value=found.last_axis_value,
         plot_index=found.plot_index,
+        ended=read.status == "ended" or read.reason == "analysis_not_told",
     )
 
 
@@ -373,6 +395,10 @@ RUN_END_UNKNOWN: dict[str, str] = {
         "the log names no LTspice build the server has recordings of, and only a "
         "recorded build is known to write its end line on every run that ended"
     ),
+    "analysis_not_told": (
+        "the run's log holds a run of the deck that ngspice ended on a failure and "
+        "another that it did not, and does not tell which of them wrote these results"
+    ),
     "raw_not_read": "ngspice says it in its results file, which this read did not read",
 }
 
@@ -421,6 +447,37 @@ def _log_not_read(logs: DecodedLog | None) -> str | None:
     return None
 
 
+def _names_its_version(plot: RawPlotHeader) -> bool:
+    """Whether ngspice wrote ``plot``'s ``Command:`` line, as it does from 44 on."""
+    return any(name.casefold() == "command" for name, _ in plot.fields)
+
+
+def _of_a_failed_run(
+    runs: FailedRuns, declared: int | None, plot: RawPlotHeader | None
+) -> LoggedRunEnd:
+    """How the ngspice run that wrote a plot ended, by a log that holds a run
+    ngspice ended on a failure and another it did not (a ``.control`` script
+    that runs the deck again): the run that logged the count the plot
+    declares. A plot that declares none is the failed run's, unless a run was
+    cut short. Where that does not tell the runs apart, it is not known."""
+    if declared is None:
+        return LoggedRunEnd("unknown", "raw_not_read")
+    # From version 44 on a transient that fails logs its count just before the
+    # failure, so one that does not shows a log out of order.
+    told = runs["in_order"] and not (
+        runs["transient_uncounted"] and plot is not None and _names_its_version(plot)
+    )
+    failed = [run for run in runs["failed"] if declared == 0 or declared in run["counts"]]
+    if declared == 0:
+        if not told or runs["unfinished"]:
+            return LoggedRunEnd("not_ended", "raw_declares_no_point")
+    elif told and not failed and declared in runs["counts"]:
+        return LoggedRunEnd("ended")
+    elif not told or not failed or declared in runs["counts"]:
+        return LoggedRunEnd("unknown", "analysis_not_told")
+    return LoggedRunEnd("stopped_on_failure", line=failed[0]["line"], simulator="ngspice")
+
+
 def _counted_on_a_failure(plot: RawPlotHeader) -> bool:
     """Whether ngspice may have written ``plot``'s count when it ended the
     analysis on a failure: a transient of a version that writes ``Command:``.
@@ -428,9 +485,9 @@ def _counted_on_a_failure(plot: RawPlotHeader) -> bool:
     transient and not of a ``.dc``; those of 42, which writes no
     ``Command:``, of neither. 44 is the first version that does either, by
     its source."""
-    return plot_analysis(plot.plot_name, plot.first_type) == "transient" and any(
-        name.casefold() == "command" for name, _ in plot.fields
-    )
+    return plot_analysis(
+        plot.plot_name, plot.first_type
+    ) == "transient" and _names_its_version(plot)
 
 
 def logged_run_end(
@@ -448,7 +505,8 @@ def logged_run_end(
 
     ngspice: a log that holds the line with which it ends an analysis on a
     failure (``log_conditions.analysis_end_lines``) says the run was stopped on
-    it; else a plot that declares no point did not end (it writes the count
+    it, but in a log that holds another run of the deck too, where the run
+    that wrote the plot answers (:func:`_of_a_failed_run`); else a plot that declares no point did not end (it writes the count
     when the plot ends). A plot that declares points ended, but for one whose
     count ngspice may have written on a failure (:func:`_counted_on_a_failure`):
     without the run's log, whether its run ended is not known. A file of no known writer that declares no point is answered so too:
@@ -480,6 +538,8 @@ def logged_run_end(
         diagnostics = logs.section("diagnostics")["value"]
         rules, coverage = rules_for(producer)
         if coverage is None and (lines := analysis_end_lines(diagnostics["conditions"], rules)):
+            if producer.family == "ngspice" and "failed_runs" in diagnostics:
+                return _of_a_failed_run(diagnostics["failed_runs"], declared_points, plot)
             return LoggedRunEnd(
                 "stopped_on_failure", line=lines[0], simulator=_SIMULATORS[producer.family]
             )

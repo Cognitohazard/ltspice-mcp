@@ -1154,6 +1154,8 @@ class RunnerBase:
                     ),
                     Path(log_name) if log_name not in ("", ".") else None,
                     simulator_dialect(self.simulator_class),
+                    logs=logs,
+                    build=version,
                 )
 
             try:

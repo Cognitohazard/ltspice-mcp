@@ -4,7 +4,7 @@
 
 ## Runs that fail part way
 
-`42/` holds what ngspice 42 on Linux (the Ubuntu package) wrote, and `47/` what ngspice 47 did, built from the official source archive on Linux (`./configure --disable-debug --without-x --with-readline=no`). Each file is `<deck>.<form>.raw` or `.log`, of the deck beside this README, run as `ngspice -n -D ngbehavior=kiltpsa -b -o <deck>.<form>.log -r <deck>.<form>.raw <deck>.cir`; `ascii` was run with `SPICE_ASCIIRAWFILE=1`. Every deck but `whole` exits with status 1.
+`42/` holds what ngspice 42 on Linux (the Ubuntu package) wrote, and `47/` what ngspice 47 did, built from the official source archive on Linux (`./configure --disable-debug --without-x --with-readline=no`). Each file is `<deck>.<form>.raw` or `.log`, of the deck beside this README, run as `ngspice -n -D ngbehavior=kiltpsa -b -o <deck>.<form>.log -r <deck>.<form>.raw <deck>.cir`; `ascii` was run with `SPICE_ASCIIRAWFILE=1`. Every deck but `whole`, `retry` and `failedlater` exits with status 1.
 
 | Deck | What it does | What the two versions left |
 |-|-|-|
@@ -14,5 +14,10 @@
 | `tranopfail.cir` | a transient with no operating point | a header that declares 0, and nothing after it |
 | `dcthentran.cir` | the sweep of `dcfail`, then a transient with no operating point | the sweep's plot, which declares 0 and holds 6 points, then an empty transient plot |
 | `whole.cir` | a transient that finishes | 2008 points, declared |
+| `retry.cir` | a `.control` script: the transient of `tranfail`, then the same deck with the cause removed | 2008 points, declared, of a run without the cause; the log names the failure of the first run |
+| `failedlater.cir` | the deck run whole, then again so that it fails, and the first results written | 2008 points, declared; the log names the failure of the later run |
+| `quit1.cir` | a transient that finishes, then `quit 1` | 2008 points, declared |
+
+A log opens each run with `Doing analysis at TEMP`, writes `No. of Data Rows` as each plot ends, and names a failure once, after the run's analyses. 47 writes that count for the failed transient too, right before the failure; 42 does not.
 
 A `Command:` line in the header names the version from 44 on; 42 writes none.

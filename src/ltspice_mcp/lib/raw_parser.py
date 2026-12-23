@@ -1379,6 +1379,8 @@ class PartialRawProgress:
     #: Whether a read of the file takes the points counted here; None where
     #: it was not asked (``as_read``).
     read_takes: bool | None = None
+    #: The count the plot's own header declares.
+    declared_points: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1477,7 +1479,11 @@ def read_partial_raw_progress(
                     continue
                 if following is None:
                     return None
-                found = replace(following, plot_index=len(before))
+                found = replace(
+                    following,
+                    plot_index=len(before),
+                    declared_points=_int_field(header.fields, "no. points"),
+                )
                 return _as_the_file_is_read(found, header, before) if as_read else found
     except FileNotFoundError:
         raise
@@ -1992,6 +1998,8 @@ def _progress_of_plot(
                 return progress(None, None)
             if end < size:
                 return end
+        elif as_read and _plot_opened(handle, header.data_start, size) is not None:
+            return header.data_start
         elif as_read and plot_opens_in(handle, header.data_start, size):
             return progress(None, None)
         held, last = _ascii_last_point(handle, header.data_start, size, width, n_vars)

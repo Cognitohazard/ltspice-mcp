@@ -24,10 +24,13 @@ import ast
 import asyncio
 import contextlib
 import dataclasses
+import os
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 
 import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
@@ -50,7 +53,7 @@ from tests.conftest import (
     terminal_experiment,
 )
 from tests.test_pointers_followed import _follow
-from tests.test_result_run_end import _api, _each_says, _routes, _run_end
+from tests.test_result_run_end import _api, _each_says, _log_routes, _routes, _run_end
 from tests.test_result_run_end_jobs import _run
 
 RUNS = FIXTURES_DIR / "ngspice_runs"
@@ -68,6 +71,7 @@ _LINE = {
     "tranfail": "doAnalyses: TRAN:  Timestep too small",
     "dcfail": "doAnalyses: DC:  Timestep too small",
     "optran": "doAnalyses: TRAN:  Timestep too small",
+    "retry": "doAnalyses: TRAN:  Timestep too small",
 }
 
 _SUMMARY = {"key": "s", "metric": "summary"}
@@ -77,15 +81,19 @@ def _recorded(version: int, name: str, form: str = "binary") -> Path:
     return RUNS / str(version) / f"{name}.{form}.raw"
 
 
-def _replaying(raw: Path, *, exit_code: int = 1, cut_log: bool = False) -> type:
+def _replaying(
+    raw: Path, *, exit_code: int = 1, cut_log: bool = False, no_raw_for: str | None = None
+) -> type:
     """ngspice writing ``raw`` and its log at the deck's own names. With
     ``cut_log`` the log stops before ngspice says how the analysis ended, as a
-    killed run's does."""
+    killed run's does. A deck that holds the text ``no_raw_for`` leaves a log
+    alone."""
 
     def run(cls, netlist_file, cmd_line_switches=None, timeout=None, stdout=None,
             stderr=None, exe_log=False, cwd=None):  # fmt: skip
         deck = Path(netlist_file)
-        shutil.copyfile(raw, deck.with_suffix(".raw"))
+        if no_raw_for is None or no_raw_for not in deck.read_text(encoding="utf-8"):
+            shutil.copyfile(raw, deck.with_suffix(".raw"))
         log = raw.with_suffix(".log").read_bytes()
         deck.with_suffix(".log").write_bytes(log.partition(b"doAnalyses")[0] if cut_log else log)
         return exit_code
@@ -184,10 +192,15 @@ def _points_call(raw: Path, dialect: str, plot_index: int = 0) -> str:
 
 
 def _says_points_read(
-    message: str, raw: Path, read: str, dialect: str = "ngspice", plot_index: int = 0
+    message: str,
+    raw: Path,
+    read: str,
+    dialect: str = "ngspice",
+    plot_index: int = 0,
+    when: str = "before its run ended",
 ) -> None:
     assert _first_sentences(message) == (
-        f"Simulation failed before its run ended. The results file {raw} holds {read}. "
+        f"Simulation failed {when}. The results file {raw} holds {read}. "
         f"Read them, with how the run ended: {_points_call(raw, dialect, plot_index)}."
     )
 
@@ -338,6 +351,44 @@ async def test_a_failure_whose_results_file_ends_in_a_plot_after_an_uncounted_on
     assert missing["code"] == "raw_not_produced", summary
     assert "whose points could not be counted" in missing["detail"], missing
     assert "results_hold_no_point" not in str(summary)
+
+    # Nor does a read of the file by its path, at the job's path and as a copy.
+    held = {"code": "raw_count_not_written", "bytes_after_header": ANY}
+    for path in (ran.raw, _copied(work_dir, version, "dcthentran")):
+        reply = await dispatched(
+            ran.state,
+            "analyze_results",
+            sources=[{"path": str(path), "dialect": "ngspice"}],
+            recipes=[_SUMMARY],
+        )
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["results_not_read"] == held, reply
+        assert row["value"]["results_not_read"]["bytes_after_header"] >= 6 * 4 * 8, reply
+        assert "results_hold_no_point" not in str(reply), reply
+        found = await _routes(ran.state, "V(in)", path=path, dialect="ngspice")
+        for route in ("inspect", "plot_waveform", "load_raw"):
+            assert "whose points could not be counted" in found[route], (route, found[route])
+            assert "raw_holds_no_point" not in found[route], (route, found[route])
+
+
+@pytest.mark.parametrize("version", [42, 47])
+async def test_a_run_that_finished_and_then_exited_with_a_failure_is_not_said_cut_short(
+    work_dir: Path, version: int
+):
+    """The script ends with ``quit 1`` once the results are written."""
+    ran = await replayed(work_dir, version, "quit1")
+    row = await ran.failure()
+    _says_points_read(
+        row["message"],
+        ran.raw,
+        "2008 points, the last at time = 0.002",
+        when="after its simulator had written results",
+    )
+    assert row["evidence"]["exit_code"] == 1
+    assert row["evidence"]["raw_left_holds"]["points"] == 2008
+    reply = await _follow_named(ran.state, row["message"])
+    said = _run_end(reply["results"][0]["data"].get("observations", []))
+    assert [item["code"] for item in said] == ["case_not_produced"], said
 
 
 @pytest.mark.parametrize("version", [42, 47])
@@ -623,12 +674,29 @@ async def test_an_ngspice_47_transient_beside_another_runs_log_says_its_end_is_n
         assert entry["evidence"]["reason"] == "log_of_another_run", (route, entry)
 
 
+async def test_an_ngspice_47_plot_that_is_no_transient_ended_when_it_has_its_count(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Of a run whose log is not there: ngspice 47 counts the points of a
+    transient it ended on a failure, and of no other analysis it did."""
+    raw = _copied(work_dir, 47, "optran", log=False)
+    for plot_index, code in [(0, []), (1, ["run_end_unknown"])]:
+        loaded = await _api(state_no_sim, "load_raw", str(raw), plot_index=plot_index)
+        assert [item["code"] for item in _run_end(loaded.observations)] == code, plot_index
+
+
 @pytest.mark.parametrize("version", [42, 47])
-async def test_a_finished_ngspice_run_says_nothing_of_its_end(work_dir: Path, version: int):
-    ran = await replayed(work_dir, version, "whole", exit_code=0)
+@pytest.mark.parametrize("name", ["whole", "retry", "failedlater"])
+async def test_a_finished_ngspice_run_says_nothing_of_its_end(
+    work_dir: Path, version: int, name: str
+):
+    """Nor does one whose log also holds a run of the deck that failed,
+    before it (``retry``) or after (``failedlater``): the results are those of
+    the run that logged as many points as they declare."""
+    ran = await replayed(work_dir, version, name, exit_code=0)
     assert ran.case.status == "produced"
     assert "failures" not in ran.receipt
-    copy = _copied(work_dir, version, "whole")
+    copy = _copied(work_dir, version, name)
     by_job = await _routes(ran.state, "V(out)", job_id=ran.job.job_id, case_id=ran.case.case_id)
     for found in (
         by_job,
@@ -638,6 +706,87 @@ async def test_a_finished_ngspice_run_says_nothing_of_its_end(work_dir: Path, ve
         for route, observations in found.items():
             assert isinstance(observations, list), (route, observations)
             assert _run_end(observations) == [], (route, observations)
+    assert _run_end((await ran.summary()).get("observations", [])) == []
+
+
+_ROWS = b"No. of Data Rows : %d\n"
+
+
+def _failure_first(log: bytes) -> bytes:
+    """``log`` as a C library that buffers the standard output by the block
+    leaves it: what was written of the failed run comes after its failure."""
+    (failure,) = re.findall(rb"doAnalyses: .*\n", log)
+    return log.replace(failure, b"").replace(_ROWS % 1037, failure + _ROWS % 1037)
+
+
+@pytest.mark.parametrize(
+    ("version", "declared", "changed", "code", "reason"),
+    [
+        # The count the failed run logged, and one that no run did.
+        (47, 1037, None, "run_stopped_on_failure", None),
+        (42, 1037, None, "run_end_unknown", "analysis_not_told"),
+        (47, 1000, None, "run_end_unknown", "analysis_not_told"),
+        # Both logged the same count.
+        (
+            47,
+            2008,
+            lambda log: log.replace(_ROWS % 1037, _ROWS % 2008),
+            "run_end_unknown",
+            "analysis_not_told",
+        ),
+        (47, 2008, _failure_first, "run_end_unknown", "analysis_not_told"),
+        # No count: the failed run's, but for a log whose last run was cut short.
+        (42, 0, None, "run_stopped_on_failure", None),
+        (
+            42,
+            0,
+            lambda log: log[: log.rindex(b"No. of Data Rows")],
+            "run_not_ended",
+            "raw_declares_no_point",
+        ),
+    ],
+)
+async def test_a_log_of_a_failed_run_and_a_finished_one_is_said_of_the_run_that_wrote_the_file(
+    state_no_sim: SessionState,
+    work_dir: Path,
+    version: int,
+    declared: int,
+    changed: Callable[[bytes], bytes] | None,
+    code: str,
+    reason: str | None,
+):
+    """The recorded retry, with the count its file declares or its log
+    changed: where the log does not tell the runs apart, the end is not
+    known, and it is never said that the run was stopped on the failure."""
+    raw = _copied(work_dir, version, "retry")
+    data = raw.read_bytes()
+    count = b"No. Points: 2008"
+    assert data.count(count) == 1
+    raw.write_bytes(data.replace(count, b"No. Points: %-4d" % declared))
+    log = raw.with_suffix(".log")
+    if changed is not None:
+        written = log.read_bytes()
+        assert changed(written) != written
+        log.write_bytes(changed(written))
+    found = await _routes(state_no_sim, "V(out)", path=raw, dialect="ngspice")
+    for route, entry in _each_says(found, code).items():
+        assert entry["evidence"].get("reason") == reason, (route, entry)
+        if code == "run_stopped_on_failure":
+            assert entry["evidence"]["log"].startswith(_LINE["retry"]), (route, entry)
+
+
+async def test_the_log_of_a_failed_run_and_a_finished_one_read_alone_does_not_say_which(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = _copied(work_dir, 47, "retry")
+    reply = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"path": str(raw.with_suffix(".log")), "dialect": "ngspice"}],
+        recipes=[_SUMMARY],
+    )
+    (said,) = _run_end(reply["observations"])
+    assert (said["code"], said["evidence"]["reason"]) == ("run_end_unknown", "raw_not_read"), said
 
 
 # --------------------------------------------------------------------------
@@ -662,6 +811,23 @@ async def test_a_stepped_run_that_failed_is_read_by_its_path_with_the_log_it_lef
     loaded = await _api(state_no_sim, "load_raw", str(raw))
     assert loaded.step_count == 2
     assert float(loaded.trace("time", step=1)[-1]) == pytest.approx(5e-06)
+
+
+async def test_the_log_a_failed_xvii_run_left_is_of_the_build_its_results_name(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """XVII's log names no build, and the results beside it do."""
+    raw = work_dir / "x.raw"
+    case = "log/tran_step_collapse_second"
+    shutil.copyfile(rec.recorded("ltspice17", case + ".raw"), raw)
+    log = raw.with_suffix(".fail")
+    shutil.copyfile(rec.recorded("ltspice17", case + ".log"), log)
+    for route, entries in (await _log_routes(state_no_sim, log)).items():
+        assert [entry["code"] for entry in entries] == ["run_stopped_on_failure"], (route, entries)
+    raw.unlink()
+    for route, entries in (await _log_routes(state_no_sim, log)).items():
+        (entry,) = entries
+        assert entry["evidence"]["reason"] == "simulator_not_known", (route, entry)
 
 
 def test_the_log_of_a_finished_run_is_taken_before_a_failed_ones(work_dir: Path):
@@ -692,6 +858,41 @@ async def test_two_cases_that_failed_alike_are_one_failure(work_dir: Path):
     assert len({case.run_token for case in ran.job.cases}) == 2
     named = next(case for case in ran.job.cases if case.case_id == row["case_id"])
     assert row["evidence"]["raw_left"] == str(experiment_store.case_raw_path(ran.job, named))
+
+
+async def test_a_case_that_left_a_file_is_not_said_with_one_that_left_none(work_dir: Path):
+    """Two cases a kill ended, of which one left a results file: one job, one
+    failure code, and nothing in either log."""
+    config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
+    simulator = _replaying(_recorded(42, "tranfail"), cut_log=True, no_raw_for="* second")
+    state = SessionState.create(config, {"ngspice": simulator})
+    circuits = []
+    for case in ("first", "second"):
+        deck = work_dir / f"{case}.cir"
+        text = (RUNS / "tranfail.cir").read_text(encoding="utf-8")
+        deck.write_text(text + f"* {case}\n", encoding="utf-8")
+        circuits.append({"path": str(deck), "id": case})
+    receipt = await terminal_experiment(
+        state,
+        {
+            "request_id": "one-left-none",
+            "circuits": circuits,
+            "execution": {"wait_s": LIVENESS_S},
+            "lint": "off",
+        },
+    )
+    reply = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{"job_id": receipt["job_id"], "label": "run"}],
+        recipes=[_SUMMARY],
+    )
+    said = {item["evidence"]["case_id"]: item for item in _run_end(reply["observations"])}
+    assert {item["code"] for item in said.values()} == {"case_not_produced"}, said
+    assert {item["evidence"]["run_count"] for item in said.values()} == {1}, said
+    first, second = (item["detail"] for _, item in sorted(said.items()))
+    assert "left no results file" not in first
+    assert "left no results file" in second
 
 
 async def test_a_failure_an_earlier_release_recorded_keeps_its_text(work_dir: Path):
@@ -759,6 +960,32 @@ async def test_the_installed_ngspice_says_a_failed_operating_point_left_no_point
     assert "before its first solution" in row["message"], row
     (value,) = (await ran.summary())["results"]["s"]["values"]
     assert value["value"]["results_hold_no_point"] is True
+
+
+async def test_the_installed_ngspice_running_a_deck_again_says_nothing_of_the_run_that_failed(
+    live: SessionState,
+):
+    """By its job. By its path, a log whose lines the platform kept in order
+    says nothing either, and any other says the end is not known."""
+    ran = await _submitted(live, "retry")
+    assert ran.case.status == "produced", ran.receipt
+    by_job = await _routes(live, "V(out)", job_id=ran.job.job_id, case_id=ran.case.case_id)
+    for route, observations in by_job.items():
+        assert isinstance(observations, list), (route, observations)
+        assert _run_end(observations) == [], (route, observations)
+    raw = ran.raw.parent / "copy" / "x.raw"
+    raw.parent.mkdir()
+    shutil.copyfile(ran.raw, raw)
+    assert ran.case.log_file is not None
+    shutil.copyfile(ran.case.log_file, raw.with_suffix(".log"))
+    by_path = await _routes(live, "V(out)", path=raw, dialect="ngspice")
+    for route, observations in by_path.items():
+        assert isinstance(observations, list), (route, observations)
+        said = [(item["code"], item["evidence"]["reason"]) for item in _run_end(observations)]
+        if os.name == "nt":
+            assert said in ([], [("run_end_unknown", "analysis_not_told")]), (route, said)
+        else:
+            assert said == [], (route, said)
 
 
 async def test_the_installed_ngspice_refusing_a_deck_leaves_no_results_file(

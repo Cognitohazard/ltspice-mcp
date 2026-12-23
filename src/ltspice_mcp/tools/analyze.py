@@ -1402,7 +1402,6 @@ async def _run_end_observations(
             read.run_end,
             read.job_id,
             read.no_results_file,
-            read.simulator,
             diagnostic_collapse_key(read.line or ""),
         )
         grouped.setdefault(key, []).append((read, run.label, held))

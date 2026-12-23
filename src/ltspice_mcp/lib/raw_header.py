@@ -62,6 +62,8 @@ class RawHoldsNoPointError(RawHeaderError):
 
     parser_code = "raw_holds_no_point"
     parser_keeps = True
+    #: The bytes after the plot's header, another plot's among them.
+    held_bytes: int | None = None
 
 
 class RawCountNotWrittenError(RawHoldsNoPointError):
@@ -72,7 +74,9 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     is not recorded, so nothing is read; the message says what the file
     holds. So does the text (``Values:``) file of any writer whose plot
     declares no point and has content after its header, as ngspice leaves one
-    for a run that did not end: its points are not read either.
+    for a run that did not end: its points are not read either. So does a file
+    whose first plot declares none and that holds points no read counts
+    (``parser_worker._preflight``).
 
     ``parser_code`` is the code the parser worker reports it under, so the
     caller can say where to learn whether the run ended; ``held_bytes``, the
@@ -81,7 +85,6 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     """
 
     parser_code = "raw_count_not_written"
-    held_bytes: int | None = None
 
     @property
     def parser_facts(self) -> dict[str, int]:
@@ -1029,9 +1032,13 @@ def _read_plot(
         if points == 0
         else None
     )
+    if isinstance(no_point, RawHoldsNoPointError):
+        no_point.held_bytes = scanner.size - scanner.handle.tell()
     storage = ""
     try:
         variables, storage = _read_variables(scanner, text_codec, count)
+        if isinstance(no_point, RawHoldsNoPointError):
+            no_point.held_bytes = scanner.size - scanner.handle.tell()
         if no_point is not None and storage == "values":
             held = _text_body_held(scanner, encoding)
             if held:

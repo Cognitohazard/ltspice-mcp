@@ -79,7 +79,8 @@ are left unread, and `results_tail_not_read` gives how many, on every read, a
 window or a choice of signals included. An LTspice raw that declares no point
 and holds records (a stopped AC sweep) is refused with `raw_count_not_written`;
 the refusal names the `analyze_results` call that says how its run ended. A text raw of
-any simulator that declares no point and holds values is refused the same way.
+any simulator that declares no point and holds values is refused the same way,
+and so is an ngspice raw whose first plot declares none and which holds points.
 Read by path with no `dialect`, a binary raw that declares no point and holds
 bytes is refused until `dialect` names its writer.
 
