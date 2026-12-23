@@ -239,6 +239,17 @@ def _count_not_written(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     )
 
 
+def _failed_run_points_call(
+    path: str | Unfilled, dialect: str | None = None, plot_index: int = 0
+) -> str:
+    """The read by its path of the points a failed run left, which also says
+    how the run ended. ``dialect`` is given because ngspice before 44 does not
+    name itself in the file."""
+    named = {"dialect": dialect} if dialect is not None else {}
+    later = {"plot_index": plot_index} if plot_index else {}
+    return inspect_call("results", path=path, **named, **later)
+
+
 def _recoverable_refused(simulator: str | None) -> bool:
     """Whether this server refuses a recoverable run of the job's simulator
     (its recorded class name) on this platform."""
@@ -627,6 +638,24 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "raw_count_not_written",
             "reply",
             _count_not_written,
+            calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
+        ),
+        # What a run that failed left (``run_end.RunLeft``), said by its failure.
+        Pointer(
+            "failed_run_points",
+            "reply",
+            lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                "Read them, with how the run ended: "
+                f"{_failed_run_points_call(path, dialect, plot_index)}."
+            ),
+            calls=lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                _failed_run_points_call(path, dialect, plot_index),
+            ),
+        ),
+        Pointer(
+            "failed_run_log",
+            "reply",
+            lambda path=_THE_PATH, **_: f"Read what the log says: {_run_end_call(path)}.",
             calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
         ),
         # A resume that ran nothing because cases were left out by default
@@ -1109,7 +1138,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "raw_holds_no_point": _ends("The results file holds no point; nothing is left to read."),
     "raw_holds_no_signal": _ends("The results file holds no signal; nothing is left to read."),
     "raw_names_disagree": _ends(_PROVENANCE),
-    "raw_not_produced": _ends("The run wrote no results file; its diagnostics say why."),
+    "raw_not_produced": _ends(
+        "No read of the job takes this case's results; the detail says what its run left."
+    ),
     "read_as_windows_1252": _ends(_PROVENANCE),
     "read_error": _own("check the file the message names"),
     "receipt_failed": _ends(_SERVER_FAULT),

@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from ltspice_mcp.lib.format import cap_note
-from ltspice_mcp.lib.log_types import LogCondition, WrittenLine
+from ltspice_mcp.lib.log_types import FailedRun, FailedRuns, LogCondition, WrittenLine
 
 if TYPE_CHECKING:
     # Only named here, for annotations: the readers construct it.
@@ -272,6 +272,9 @@ def _native_print_rest(_lines: Sequence[str], _index: int) -> int:
     return 4
 
 
+#: ngspice's line for the error that ended an analysis.
+_NGSPICE_ANALYSIS_ENDED = _re(r"^doAnalyses: ")
+
 # The order matters: the first rule whose head matches a line takes it, so a
 # condition comes before the generic rule its wording would also match, and
 # every condition comes before routine output.
@@ -434,6 +437,22 @@ _RULES: tuple[_Rule, ...] = (
             r"|Fatal Error: Analysis:\s+Time step too small"
             r"|Simulation Failed: Iteration limit reached$)"
         ),
+    ),
+    # The line with which ngspice ends an analysis, after which it wrote no
+    # later point of it: ``doAnalyses: TRAN:  Timestep too small; ...``, in the
+    # same words from 42 and 47 for .tran, .dc and .op
+    # (tests/fixtures/ngspice_runs).
+    _Rule(
+        "convergence_failed",
+        _re(r"^doAnalyses: .*(?i:timestep too small|iteration limit reached)"),
+        _ONLY_NG,
+        ends_analysis=_NGSPICE_ANALYSIS_ENDED,
+    ),
+    _Rule(
+        "simulator_error",
+        _NGSPICE_ANALYSIS_ENDED,
+        _ONLY_NG,
+        ends_analysis=_NGSPICE_ANALYSIS_ENDED,
     ),
     _Rule(
         "device_size_warning",
@@ -954,6 +973,84 @@ def save_refused(text: str) -> bool:
     saved as if it were not there: ``Invalid .save command.  Just saving
     everything...`` (the recorded raw/save_subckt_wildcard on XVII)."""
     return any(re.match(_SAVE_REFUSED, line.strip()) for line in log_lines(text))
+
+
+#: The line that opens each ``run`` of an ngspice log, and the count ngspice
+#: writes in it as a plot ends.
+_NGSPICE_RUN_OPENS = _re(r"^Doing analysis at TEMP\b")
+_NGSPICE_ROWS = _re(r"^No\. of Data Rows\s*:\s*(\d+)$")
+#: What ngspice writes as a transient starts from its first solution, or from
+#: the initial conditions with ``uic``; no other analysis writes either.
+_NGSPICE_TRANSIENT_STARTS = _re(
+    r"^(?:Initial Transient Solution$|Operating point simulation skipped by 'uic')"
+)
+
+
+def runs_beside_a_failed_one(text: str) -> FailedRuns | None:
+    """The runs an ngspice log holds, when at least one failed and another did
+    not, or failed on another line; None for any other log, whose one failure
+    is that of whatever results are beside it.
+
+    ngspice opens each ``run`` with ``Doing analysis at TEMP``, writes ``No.
+    of Data Rows`` as each plot ends, and names a failure once, after all the
+    run's analyses (``ngspice_runs/retry``, ``optran``). It writes the failure
+    to the standard error and the rest to the standard output, which a C
+    library that does not buffer by the line (Windows') can put in the log
+    late: a failure that no run was opened for, or that has a row count after
+    it in its own run, shows that (``in_order``)."""
+    runs: list[tuple[list[int], str | None]] = []
+    failures = 0
+    in_order = True
+    transient_uncounted = False
+    counted_before = False
+    transient_counts: set[int] = set()
+    in_transient = False
+    for line in map(str.strip, log_lines(text)):
+        if not line:
+            continue
+        rows = _NGSPICE_ROWS.match(line)
+        if _NGSPICE_RUN_OPENS.match(line):
+            runs.append(([], None))
+            in_transient = False
+        elif rows:
+            if not runs or runs[-1][1] is not None:
+                in_order = False
+            else:
+                runs[-1][0].append(int(rows[1]))
+                if in_transient:
+                    transient_counts.add(int(rows[1]))
+            in_transient = False
+        elif _NGSPICE_TRANSIENT_STARTS.match(line):
+            in_transient = True
+        elif _NGSPICE_ANALYSIS_ENDED.match(line):
+            failures += 1
+            if line.startswith("doAnalyses: TRAN:") and not counted_before:
+                transient_uncounted = True
+            if not runs or runs[-1][1] is not None:
+                in_order = False
+            else:
+                runs[-1] = (runs[-1][0], line)
+        counted_before = rows is not None
+    # A script can run a deck thousands of times: what is alike is kept once.
+    failed: list[FailedRun] = []
+    for counts, line in runs:
+        if line is not None and (one := FailedRun(line=line, counts=counts)) not in failed:
+            failed.append(one)
+    others = [counts for counts, line in runs if line is None]
+    beside_another = len(runs) > failures or (
+        in_order and len({run["line"] for run in failed}) > 1
+    )
+    if not failures or not beside_another:
+        return None
+    counts = {count for counts in others for count in counts}
+    return {
+        "counts": sorted(counts),
+        "transient_counts": sorted(counts & transient_counts),
+        "failed": failed,
+        "unfinished": any(not counts for counts in others),
+        "in_order": in_order,
+        "transient_uncounted": transient_uncounted,
+    }
 
 
 def run_wrote_no_results(text: str) -> bool:

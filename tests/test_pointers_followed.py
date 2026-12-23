@@ -950,6 +950,38 @@ async def _follow_raw_count_not_written(
     assert said["run_end_unknown"]["evidence"]["reason"] == "log_not_paired", reply
 
 
+async def _follow_failed_run_points(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failure of a run ngspice 42 stopped part way writes the read of the
+    points it left, which gives them."""
+    del state, monkeypatch
+    from tests.test_failed_run_left import replayed
+
+    ran = await replayed(work_dir, 42, "tranfail")
+    said = (await ran.failure())["message"]
+    (call,) = [c for c in calls_named(said) if c.startswith("inspect(")]
+    (entry,) = (await _follow(ran.state, call))["results"]
+    assert entry["ok"], entry
+    observed = {item["code"]: item for item in entry["data"]["observations"]}
+    assert observed["run_stopped_on_failure"]["evidence"]["points"] == 1037, entry
+
+
+async def _follow_failed_run_log(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failure of a run whose points no read takes writes the read of its
+    log, which quotes the line ngspice ended the analysis on."""
+    del state, monkeypatch
+    from tests.test_failed_run_left import replayed
+
+    ran = await replayed(work_dir, 42, "tranfail", "ascii")
+    said = (await ran.failure())["message"]
+    (call,) = [c for c in calls_named(said) if c.startswith("analyze_results(")]
+    reply = await _follow(ran.state, call)
+    assert "run_stopped_on_failure" in {item["code"] for item in reply["observations"]}, reply
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -961,6 +993,8 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "page_call": _follow_page_call,
     "dialect_not_named": _follow_dialect_not_named,
     "raw_count_not_written": _follow_raw_count_not_written,
+    "failed_run_points": _follow_failed_run_points,
+    "failed_run_log": _follow_failed_run_log,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,

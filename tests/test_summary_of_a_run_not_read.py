@@ -156,7 +156,7 @@ async def test_a_run_that_failed_part_way_is_missing_from_its_summary(
     )
     assert _points_left(ngspice_state, receipt["job_id"]), "the run left no point"
     await _says_the_case_is_missing(
-        ngspice_state, receipt["job_id"], "execution_failed", run_end="case_not_produced"
+        ngspice_state, receipt["job_id"], "execution_failed", run_end="run_stopped_on_failure"
     )
 
 
@@ -580,7 +580,9 @@ async def test_the_text_file_of_a_killed_ngspice_run_is_said_not_to_have_ended(
 async def test_the_text_file_of_a_run_ngspice_finished_declares_its_points(
     card: str, state_no_sim: SessionState, work_dir: Path
 ):
-    """What the answer above rests on: a plot that ended has its count."""
+    """What the answer above rests on: a plot that ended has its count. Of a
+    transient of ngspice 44 or later, whose header has a ``Command:`` line,
+    the count does not show that it finished, and no log is beside this one."""
     deck = f"* whole\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nC1 out 0 1n\n{card}\n.end\n"
     command, raw = _text_run(work_dir, deck)
     await asyncio.to_thread(
@@ -591,14 +593,15 @@ async def test_the_text_file_of_a_run_ngspice_finished_declares_its_points(
         timeout=LIVENESS_S,
         check=False,
     )
-    assert b"Values:" in raw.read_bytes()
+    written = raw.read_bytes()
+    assert b"Values:" in written
+    counts_a_failure_too = card.startswith(".tran") and b"\nCommand:" in written
+    said = [("run_end_unknown", "no_log")] if counts_a_failure_too else []
     source = {"path": str(raw), "dialect": "ngspice"}
     for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
         (row,) = reply["results"]["s"]["values"]
         assert row["value"]["point_count"] >= 1, reply
-        assert not _said_of_the_end(
-            {"observations": [o for o in reply["observations"] if o["code"] in _RUN_ENDS]}
-        ), reply
+        assert _said_of_the_end(reply) == said, reply
 
 
 @pytest.mark.parametrize("dialect", [None, "ngspice", "xyce", "qspice"])

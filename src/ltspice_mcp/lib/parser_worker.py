@@ -31,8 +31,10 @@ from ltspice_mcp.lib.parser_capture import (
     parser_cache_key,
 )
 from ltspice_mcp.lib.raw_header import (
+    RawCountNotWrittenError,
     RawHeader,
     RawHeaderError,
+    RawHoldsNoPointError,
     RawLimits,
     RawTooLargeError,
     RawTooLargeToDecodeError,
@@ -48,6 +50,33 @@ class InputRefused(ValueError):
     worker stays as clean as a new one, so its tree is kept."""
 
     parser_keeps = True
+
+
+def _preflight(
+    path: Path, *, limits: RawLimits, dialect: str | None, producing_dialect: str | None
+) -> RawHeader:
+    """``preflight_raw``, whose refusal of a file with no point is of its first
+    plot. ngspice goes on to its next analysis after one it failed, so such a
+    file can hold points all the same. Whether it holds any is what the
+    failure of its run says it holds (``read_partial_raw_progress``)."""
+    try:
+        return preflight_raw(
+            path, limits=limits, dialect=dialect, producing_dialect=producing_dialect
+        )
+    except RawHoldsNoPointError as exc:
+        if type(exc) is not RawHoldsNoPointError or not exc.held_bytes:
+            raise
+        from ltspice_mcp.lib.raw_parser import read_partial_raw_progress
+
+        found = read_partial_raw_progress(path, dialect or producing_dialect, as_read=True)
+        if found is None or found.points == 0:
+            raise
+        refusal = RawCountNotWrittenError(
+            f"the first plot declares no point (No. Points: 0) and {exc.held_bytes} bytes "
+            "follow its header, whose points could not be counted. Nothing was read"
+        )
+        refusal.held_bytes = exc.held_bytes
+        raise refusal from exc
 
 
 def _positive(value: Any, name: str) -> int:
@@ -186,7 +215,7 @@ def parse_request(request: dict[str, Any], directory: Path) -> None:
         require_raw=require_raw,
     )
     header = (
-        preflight_raw(
+        _preflight(
             parser_file_in(directory, "input.raw"),
             # A selective read holds the numeric budget to what it keeps and
             # what it decodes (_cut, decode_raw), not to the whole file. A

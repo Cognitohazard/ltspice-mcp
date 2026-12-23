@@ -1,0 +1,27 @@
+
+Note: Compatibility modes selected: ps lt ki a
+
+
+Circuit: * a run that finishes, then an exit with a failure
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+in                                           1
+out                                          1
+k                                            0
+x                                    0.0316228
+b1#branch                         -3.16228e-05
+vk#branch                                    0
+v1#branch                                    0
+
+
+No. of Data Rows : 2008
+binary raw file "quit1.binary.raw"
+ngspice-42 done
