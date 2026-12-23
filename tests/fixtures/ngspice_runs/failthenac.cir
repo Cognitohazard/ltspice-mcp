@@ -1,0 +1,16 @@
+* a transient that fails, then a frequency sweep, and the transient written
+V1 in 0 DC 1 AC 1
+R1 in out 1k
+C1 out 0 1u
+Vk k 0 1
+B1 x 0 V=sqrt(1m-time*V(k))
+R2 x 0 1k
+.tran 1u 2m
+.control
+tran 1u 2m
+ac lin 10 1 1037
+setplot tran1
+write
+quit 0
+.endc
+.end

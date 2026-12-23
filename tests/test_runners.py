@@ -30,7 +30,7 @@ from ltspice_mcp.lib.runner_base import (
 from ltspice_mcp.lib.spice_lex import lex
 from tests import _ltspice_recorded as rec
 from tests.conftest import LIVENESS_S, submit_through_spicelib
-from tests.test_completion_logs import captured_completion_facts
+from tests.test_completion_logs import captured_completion_facts, left_beside
 
 
 @pytest.fixture
@@ -812,6 +812,7 @@ def test_missing_raw_detection_follows_windows_include_separators(tmp_path: Path
         str(log),
         requirements=deck_requirements(deck, reader=LibraryReader("ltspice")),
         exit_code=0,
+        left=left_beside(log),
         logs=captured_completion_facts(tmp_path, log),
     )
 
@@ -940,7 +941,11 @@ def test_failed_run_keeps_its_log_excerpt_apart_from_the_error(tmp_path: Path):
     log.write_text("Circuit: x\nTime step too small; time = 1.7e-05\n")
 
     outcome = collect_run_outcome(
-        "", str(log), exit_code=-9, logs=captured_completion_facts(tmp_path, log)
+        "",
+        str(log),
+        exit_code=-9,
+        left=left_beside(log),
+        logs=captured_completion_facts(tmp_path, log),
     )
 
     assert outcome.log_excerpt is not None

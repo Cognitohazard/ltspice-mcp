@@ -30,6 +30,7 @@ from ltspice_mcp.lib.log_conditions import (
     classify_channels,
     log_lines,
     rules_for,
+    runs_beside_a_failed_one,
     save_refused,
     severity_word,
 )
@@ -942,6 +943,7 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     conditions, run_end_line = classify_channels(content, exe_content)
     banner = log_banner_build(content)
     refused_a_save = save_refused(content)
+    failed_runs = runs_beside_a_failed_one(content)
     if exe_content.strip():
         # Fold in only lines not already in the -o log (some builds mirror a
         # diagnostic to both streams; avoid double-reporting), separated by a
@@ -989,6 +991,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
         found["printed_by"] = banner
     if refused_a_save:
         found["save_refused"] = True
+    if failed_runs is not None:
+        found["failed_runs"] = failed_runs
     return found
 
 

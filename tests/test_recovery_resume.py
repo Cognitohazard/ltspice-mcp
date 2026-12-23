@@ -223,6 +223,7 @@ async def test_a_stopped_recoverable_case_keeps_its_raw(work_dir, monkeypatch):
         assert "The raw is kept" in progress["detail"]
         [raw] = raws.values()
         assert await asyncio.to_thread(raw.exists)
+        assert (job.cases[0].failure_evidence or {})["raw_left"] == str(raw)
     finally:
         await state.job_registry.cancel_running(state.runners, state)
         await state.job_registry.drain_pending()

@@ -61,10 +61,14 @@ stopped case's raw is deleted unless the run set
 up to the point where the run stopped, and every read reports a `partial_raw`
 observation.
 
+A run that failed part way can leave the points it reached. Its failure says
+how many and up to where, and names the call that reads them by the file's
+path; no read by the job takes them.
+
 A raw or log you read by its path is read even when the run that wrote it did
 not end: the read then says `run_not_ended` (no `Total elapsed time` line in
 the LTspice log, or a job case whose run was stopped or still runs),
-`run_stopped_on_failure` (LTspice ended an analysis on the quoted line), or
+`run_stopped_on_failure` (the simulator ended an analysis on the quoted line), or
 `run_end_unknown` with the reason it cannot be told. A file of a job's case
 that its job did not count as produced, whose run's end its files do not
 settle, says `case_not_produced`. Each of these but `run_end_unknown` states
@@ -75,7 +79,8 @@ are left unread, and `results_tail_not_read` gives how many, on every read, a
 window or a choice of signals included. An LTspice raw that declares no point
 and holds records (a stopped AC sweep) is refused with `raw_count_not_written`;
 the refusal names the `analyze_results` call that says how its run ended. A text raw of
-any simulator that declares no point and holds values is refused the same way.
+any simulator that declares no point and holds values is refused the same way,
+and so is an ngspice raw whose first plot declares none and which holds points.
 Read by path with no `dialect`, a binary raw that declares no point and holds
 bytes is refused until `dialect` names its writer.
 

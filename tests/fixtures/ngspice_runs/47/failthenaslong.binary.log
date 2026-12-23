@@ -1,0 +1,109 @@
+Note: gnd in a subcircuit is not set to 0 automatically
+
+Note: Compatibility modes selected: ps lt ki a
+
+
+Circuit: * a transient that fails, then a frequency sweep of as many points, and the transient written
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+in                                           1
+out                                          1
+k                                            1
+x                                    0.0316228
+b1#branch                         -3.16228e-05
+vk#branch                                    0
+v1#branch                                    0
+
+Error: -2.8e-07 out of range for sqrt
+    in line b1
+
+Error: -1.55e-07 out of range for sqrt
+    in line b1
+
+Error: -9.25e-08 out of range for sqrt
+    in line b1
+
+Error: -6.125e-08 out of range for sqrt
+    in line b1
+
+Error: -4.5625e-08 out of range for sqrt
+    in line b1
+
+Error: -6.5625e-09 out of range for sqrt
+    in line b1
+
+Error: -4.60938e-09 out of range for sqrt
+    in line b1
+
+Error: -3.63281e-09 out of range for sqrt
+    in line b1
+
+Error: -2.14844e-10 out of range for sqrt
+    in line b1
+
+Error: -1.53809e-10 out of range for sqrt
+    in line b1
+
+Error: -1.22072e-12 out of range for sqrt
+    in line b1
+
+Error: -5.46265e-11 out of range for sqrt
+    in line b1
+
+Error: -1.22072e-12 out of range for sqrt
+    in line b1
+
+Error: -2.67044e-13 out of range for sqrt
+    in line b1
+
+Error: -3.6049e-12 out of range for sqrt
+    in line b1
+
+Error: -2.67044e-13 out of range for sqrt
+    in line b1
+
+Error: -2.0744e-13 out of range for sqrt
+    in line b1
+
+Error: -5.84279e-14 out of range for sqrt
+    in line b1
+
+Error: -6.27384e-15 out of range for sqrt
+    in line b1
+
+Error: -1.6172e-15 out of range for sqrt
+    in line b1
+
+Error: -4.5298e-16 out of range for sqrt
+    in line b1
+
+Error: -4.55365e-17 out of range for sqrt
+    in line b1
+
+Error: -1.73472e-17 out of range for sqrt
+    in line b1
+
+Error: -7.37257e-18 out of range for sqrt
+    in line b1
+
+
+No. of Data Rows : 1037
+doAnalyses: TRAN:  Timestep too small; time = 0.001, timestep = 1.25e-18: cause unrecorded.
+
+
+tran simulation(s) aborted
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+No. of Data Rows : 1037
+binary raw file "failthenaslong.binary.raw"
+ngspice-47 done

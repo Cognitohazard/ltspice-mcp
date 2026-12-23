@@ -12,8 +12,18 @@ from ltspice_mcp.lib.deck_staging import LibraryReader
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.log_decode import LogLimits, decode_logs
 from ltspice_mcp.lib.parser_capture import SourceFiles, capture_inputs
+from ltspice_mcp.lib.run_end import (
+    RunLeft,
+    left_by_run,
+)
 from ltspice_mcp.lib.store import Store
 from tests.conftest import FIXTURES_DIR, LIVENESS_S, job_done
+
+
+def left_beside(log: str | Path) -> RunLeft:
+    """What a run that failed left beside its ``log``, as the runner reads it
+    when the run ends."""
+    return left_by_run(Path(log).with_suffix(".raw"), Path(log), None)
 
 
 def captured_completion_facts(root, log=None, *, text=None, console=None):
@@ -85,7 +95,9 @@ def test_classifier_uses_snapshot_after_source_deleted(tmp_path, monkeypatch):
         guarded.setattr(Path, "open", forbidden)
         guarded.setattr(Path, "exists", forbidden)
         guarded.setattr(Path, "stat", forbidden)
-        outcome = runner_base.collect_run_outcome("", str(log), exit_code=-9, logs=facts)
+        outcome = runner_base.collect_run_outcome(
+            "", str(log), exit_code=-9, left=left_beside(log), logs=facts
+        )
 
     assert outcome.failure_code == "convergence_failed"
     assert outcome.failure_evidence is not None
@@ -105,7 +117,11 @@ def test_failed_section_cannot_certify_success(tmp_path, section):
         "error": {"type": "ValueError", "message": "synthetic section failure"},
     }
     outcome = runner_base.collect_run_outcome(
-        str(tmp_path / "missing.raw"), "reported.log", exit_code=0, logs=DecodedLog(metadata)
+        str(tmp_path / "missing.raw"),
+        "reported.log",
+        exit_code=0,
+        left=left_beside("reported.log"),
+        logs=DecodedLog(metadata),
     )
     assert outcome.error is not None
     assert "synthetic section failure" in outcome.error
@@ -116,6 +132,7 @@ def test_unavailable_loader_preserves_process_failure():
         "candidate.raw",
         "run.fail",
         exit_code=-2,
+        left=left_beside("run.fail"),
         logs=None,
         logs_error="Parser cleanup could not confirm exit",
         simulator_exception="TimeoutExpired: recorded-simulator",
@@ -225,7 +242,7 @@ async def test_submission_loader_failure_retains_identifiers_and_exit(tmp_path, 
 def test_absent_primary_log_cannot_certify_success(tmp_path, console):
     facts = captured_completion_facts(tmp_path, console=console)
     outcome = runner_base.collect_run_outcome(
-        "missing.raw", "missing.log", exit_code=0, logs=facts
+        "missing.raw", "missing.log", exit_code=0, left=left_beside("missing.log"), logs=facts
     )
     assert outcome.error is not None
     assert outcome.log_excerpt is None
@@ -239,7 +256,12 @@ def test_missing_required_raw_preserves_save_evidence(tmp_path):
     )
     requirements = runner_base.DeckRequirements((".tran",), True, False)
     outcome = runner_base.collect_run_outcome(
-        "missing.raw", "run.log", requirements, exit_code=0, logs=facts
+        "missing.raw",
+        "run.log",
+        requirements,
+        exit_code=0,
+        left=left_beside("run.log"),
+        logs=facts,
     )
     assert outcome.observations[0]["evidence"] == {
         "expected_artifact": "raw",
@@ -262,7 +284,7 @@ def test_diagnostics_error_still_retains_stopped_excerpt(tmp_path):
         "error": {"type": "ValueError", "message": "synthetic diagnostics failure"},
     }
     outcome = runner_base.collect_run_outcome(
-        "", "run.fail", exit_code=-9, logs=DecodedLog(metadata)
+        "", "run.fail", exit_code=-9, left=left_beside("run.fail"), logs=DecodedLog(metadata)
     )
     assert outcome.log_excerpt is not None and outcome.error is not None
     assert outcome.failure_evidence is not None
@@ -311,7 +333,9 @@ async def test_coordinator_injects_explicit_fail_and_console_sources(
     assert "Time step too small" in facts.value("error_context")
     assert "Error: analysis not run" in facts.value("diagnostics")["errors"]
     callbacks[submissions[0]](
-        runner_base.collect_run_outcome("", str(log), exit_code=-9, logs=facts)
+        runner_base.collect_run_outcome(
+            "", str(log), exit_code=-9, left=left_beside(log), logs=facts
+        )
     )
     assert await job_done(state_no_sim, receipt.job)
     assert not list((state_no_sim.store.root / "parsing").glob("*"))

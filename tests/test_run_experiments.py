@@ -74,7 +74,7 @@ from tests.conftest import (
     resolve_local_ref,
     wait_until,
 )
-from tests.test_completion_logs import captured_completion_facts
+from tests.test_completion_logs import captured_completion_facts, left_beside
 
 
 def test_step_and_all_steps_are_exclusive_on_the_attached_block():
@@ -2880,7 +2880,7 @@ def _failing_simulator(
         self.loop.call_soon_threadsafe(
             callback,
             collect_run_outcome(
-                ".", str(log), logs=captured_completion_facts(log.parent, log), **extra
+                ".", str(log), left=left_beside(log), logs=captured_completion_facts(log.parent, log), **extra
             ),
         )
         return object()
@@ -2918,7 +2918,7 @@ def _per_case_simulator(
             fail = log.with_suffix(".fail")
             fail.write_text(text)
             outcome = collect_run_outcome(
-                ".", str(fail), logs=captured_completion_facts(fail.parent, fail)
+                ".", str(fail), left=left_beside(fail), logs=captured_completion_facts(fail.parent, fail)
             )
         self.loop.call_soon_threadsafe(callback, outcome)
         return object()
