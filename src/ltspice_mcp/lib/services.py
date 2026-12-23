@@ -74,6 +74,7 @@ from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     other_raw_path,
     points_reached,
+    read_partial_raw_progress,
     run_log_path,
     run_raw_path,
     trace_unit,
@@ -94,6 +95,7 @@ from ltspice_mcp.lib.result_observations import (
     run_end_observation,
 )
 from ltspice_mcp.lib.run_end import (
+    RAW_LEFT_KEY,
     LoggedRunEnd,
     logged_run_end,  # noqa: TID251 - result_run_end is its one caller
     raw_left_evidence,
@@ -894,7 +896,10 @@ async def _unproduced_case_run_end(
     if unreadable.code == "run_not_finished" or case.failure_code in _STOPPED_BY_JOB:
         return RunEndRead("not_ended", **facts)
     left = await asyncio.to_thread(raw_left_evidence, source.raw or case_raw_path(job, case))
-    facts["no_results_file"] = not left
+    # A file the record names and that is gone since was left all the same.
+    facts["no_results_file"] = (
+        not left and case.raw_file is None and RAW_LEFT_KEY not in evidence
+    )
     own_log = case.log_file
     if own_log is not None and (source.log is None or own_log != source.log):
         logs = await _case_logs(source, own_log, state)
@@ -1432,14 +1437,24 @@ async def _ended_without_a_point(
         if not logged_run_end(logs, producer, declared_points=None).by_its_simulator:
             return False
         await load_raw(source_for_run(_case_context(job, case, state, raw=raw)), state)
+        return False
     except (AnalysisDeadlineExceeded, ParserCleanupError):
         # Neither says anything of the files.
         raise
     except (ResultError, OSError) as exc:
         # Not a subclass of it: those say of the file that it holds bytes
         # after its header, or no signal.
-        return type(exc) is ResultHoldsNoPointError
-    return False
+        if type(exc) is not ResultHoldsNoPointError:
+            return False
+    # The refusal is of the first plot: ngspice goes on to its next analysis
+    # after one it failed, so such a file can hold points all the same.
+    try:
+        found = await asyncio.to_thread(
+            read_partial_raw_progress, raw, source.dialect, as_read=True
+        )
+    except FileNotFoundError:
+        return False
+    return found is None or found.points == 0
 
 
 def _not_finished(

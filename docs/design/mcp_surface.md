@@ -1519,9 +1519,10 @@ of the raw it pairs with names (the raw whose run's log it is). The entries
 other than `run_end_unknown` say what the file holds (its points and last
 axis value, and the steps a stepped file holds) where the raw was read, and
 never what the deck asked for. A file a later step of the same run finished
-is still said not to have ended when its log has no end line. An ngspice run was stopped on a failure when its log has a line that opens
-with `doAnalyses:`, alone or beside its raw. Without one, an ngspice raw
-has ended when its header counts a point, because ngspice writes the count
+is still said not to have ended when its log has no end line. An ngspice run
+was stopped on a failure when its log has a line that opens with
+`doAnalyses:`; a log read alone is ngspice's where a job or `dialect` says so.
+Without such a line, an ngspice raw has ended when its header counts a point, because ngspice writes the count
 only when a plot ends. From version 44, whose headers have a `Command:` line,
 it writes that count for a transient it ended on a failure too, so such a
 transient with no log of its run says `run_end_unknown`, a finished one

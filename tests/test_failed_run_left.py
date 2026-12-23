@@ -331,6 +331,14 @@ async def test_a_failure_whose_results_file_ends_in_a_plot_after_an_uncounted_on
     assert said["code"] == "run_stopped_on_failure", said
     assert said["evidence"]["log"].startswith("doAnalyses: TRAN:"), said
 
+    # The summary by job claims no more: the case is missing, and not
+    # summarised as one whose file holds no point.
+    summary = await ran.summary()
+    (missing,) = summary["coverage"]["missing_cases"]["items"]
+    assert missing["code"] == "raw_not_produced", summary
+    assert "whose points could not be counted" in missing["detail"], missing
+    assert "results_hold_no_point" not in str(summary)
+
 
 @pytest.mark.parametrize("version", [42, 47])
 async def test_a_transient_whose_operating_point_failed_says_it_failed_before_its_first_solution(
@@ -374,6 +382,17 @@ async def test_a_simulator_killed_from_outside_names_the_points_it_left(work_dir
     found = await _routes(ran.state, "V(out)", path=ran.raw, dialect="ngspice")
     for route, entry in _each_says(found, "run_not_ended").items():
         assert entry["evidence"]["points"] == 1037, (route, entry)
+
+
+async def test_a_results_file_deleted_since_is_not_said_never_left(work_dir: Path):
+    """The record names the file, so the entry that says how the run ended
+    does not deny it."""
+    ran = await replayed(work_dir, 42, "tranfail", cut_log=True)
+    (said,) = _run_end((await ran.summary())["observations"])
+    assert said["code"] == "case_not_produced"
+    ran.raw.unlink()
+    (after,) = _run_end((await ran.summary())["observations"])
+    assert after == said
 
 
 async def test_a_killed_ltspice_ac_sweep_holds_points_no_read_takes(work_dir: Path):
