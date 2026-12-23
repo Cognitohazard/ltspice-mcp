@@ -2006,6 +2006,11 @@ _RE_FRA_ROW = re.compile(
 _RE_FRA_ROW_NOT_FINITE = re.compile(r"^ *(?P<step>[1-9]\d*)\tinf°\tinf$")
 #: A line that starts with a step's number, in any spacing.
 _RE_FRA_ROW_STEP = re.compile(r"^\s*(?P<step>[1-9]\d*)(?=\s)")
+#: A stepped measurement of the deck's own, whose name LTspice prints in lower
+#: case (the recorded log/meas_grid_* and raw/step_* decks): its heading, then
+#: its columns, the text it measures and, for some kinds, where.
+_RE_OWN_TABLE = re.compile(r"^Measurement: (?P<name>\S+)$")
+_RE_OWN_COLUMNS = re.compile(r"^  step\t(?P<measured>[^\t]+)(?:\tat|\tFROM\tTO)?$")
 #: A table's analyzer where its heading is in another form.
 _RE_FRA_TABLE_ANALYZER = re.compile(r"margin\s*_\s*(\S+)", re.IGNORECASE)
 
@@ -2047,7 +2052,9 @@ def _fra_line(line: str) -> dict[str, Any]:
 
 class _FraTable:
     """The table of one analyzer's phase margins, read line by line. Its rows
-    are read only while every line of it so far is in the recorded form."""
+    are read only while every line of it so far is in the recorded form. One in
+    the form of the deck's own measurement, which can have LTspice's name in
+    lower case, holds no margin and has no entries."""
 
     def __init__(self, heading: str) -> None:
         match = _RE_FRA_TABLE.match(heading)
@@ -2056,6 +2063,9 @@ class _FraTable:
             named = loose[1]
         self.analyzer = f"@{named}" if named else None
         self.recorded = match is not None
+        own = _RE_OWN_TABLE.match(heading)
+        self.own_heading = own is not None and own["name"] == own["name"].lower()
+        self.own = False
         self.columns = False
         self.blank = False
         self.entries: list[dict[str, Any]] = []
@@ -2069,6 +2079,8 @@ class _FraTable:
         is past the table."""
         if not line.strip():
             self.blank = True
+            return not self.own
+        if self.own:
             return True
         columns = line.split(None, 1)[0].lower() == "step"
         numbered = _RE_FRA_ROW_STEP.match(line)
@@ -2078,6 +2090,11 @@ class _FraTable:
             if not columns and numbered is None:
                 return False
             self.recorded = False
+        elif self.own_heading and columns and not self.entries:
+            named = _RE_OWN_COLUMNS.match(line)
+            self.own = named is not None and named["measured"].lower() != "phasemargin"
+            if self.own:
+                return True
         if columns:
             if line == _FRA_COLUMNS and not self.columns:
                 self.columns = True
@@ -2102,7 +2119,7 @@ class _FraTable:
     def close(self) -> list[dict[str, Any]]:
         """Its entries; a table with none, cut before its first row, has its
         heading as the text not read."""
-        if not self.entries:
+        if not self.entries and not self.own:
             self._unread(None, self.heading)
         return self.entries
 
@@ -2138,7 +2155,7 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
     form a recording shows (another unit word, an exponent, one of the two inf,
     a cut line) is not read: its entry has null numbers and ``unread``, the
     text printed, with a null analyzer or step where the text does not name
-    one.
+    one. A table of the deck's own measurement has no entry, whatever its name.
     """
     found: list[dict[str, Any]] = []
     table: _FraTable | None = None

@@ -876,6 +876,80 @@ async def test_stability_quotes_the_line_of_the_step_asked_for_in_any_unrecorded
     assert "no finite margin" not in detail
 
 
+def _own_table(name: str, columns: str = "MAX(V(a))\tFROM\tTO", row: str = "3\t0\t4") -> str:
+    """The table LTspice prints for a stepped ``.meas`` of the deck's own."""
+    return f"Measurement: {name}\r\n  step\t{columns}\r\n     1\t{row}\r\n     2\t{row}\r\n\r\n"
+
+
+@pytest.mark.parametrize("before", [True, False], ids=["before", "after"])
+@pytest.mark.parametrize(
+    "own",
+    [
+        _own_table("phasemargin_1"),
+        _own_table("phasemargin_1", "V(a)\tat", "12.5\t3"),
+        _own_table("phasemargin_1", "V(a)=1", "12.5"),
+        # Its columns in no recorded form: quoted alone, but not over LTspice's.
+        _own_table("phasemargin_1", "V(a)\tnear", "12.5\t3"),
+    ],
+    ids=["from_to", "at", "value", "unrecorded"],
+)
+@ROUTES
+async def test_ltspices_own_margin_is_the_answer_beside_a_measurement_of_its_name(
+    read: Reader, own: str, before: bool, state_no_sim: SessionState, work_dir: Path
+):
+    """The log is an EDITED COPY of raw/fra_step's: step 0 has no crossover and
+    the deck's own table is put beside LTspice's. Whether LTspice prints both
+    is not recorded (raw/fra_step_meas_named_margin waits for it)."""
+    source = {"job_id": _fra_job(state_no_sim, work_dir, "fra_step"), "other_raw": "fra_1"}
+    log = work_dir / "fra_step.log"
+    text = log.read_bytes().decode("utf-8")
+    table = _TABLE.replace("90.6295°\t15900.4", "inf°\tinf") + "\r\n"
+    assert text.count(_TABLE + "\r\n") == 1
+    text = text.replace(_TABLE + "\r\n", own + table if before else table + own)
+    log.write_bytes(text.encode("utf-8"))
+    _, (observation,) = await _stability(read, state_no_sim, source, "-gain_1", all_steps=True)
+    assert observation["code"] == "fra_margin_not_checked"
+    assert "no finite margin printed for analyzer @1" in observation["detail"]
+    assert "its log prints" not in observation["detail"]
+
+
+@pytest.mark.parametrize("name", ["phasemargin", "phasemargin_1"])
+@ROUTES
+async def test_a_measurement_named_as_the_margin_is_not_quoted_as_ltspices(
+    read: Reader, name: str, state_no_sim: SessionState, work_dir: Path
+):
+    """The log is an EDITED COPY of raw/fra_step's, with the deck's own table in
+    place of LTspice's."""
+    source = {"job_id": _fra_job(state_no_sim, work_dir, "fra_step"), "other_raw": "fra_1"}
+    log = work_dir / "fra_step.log"
+    text = log.read_bytes().decode("utf-8")
+    assert text.count(_TABLE + "\r\n") == 1
+    log.write_bytes(text.replace(_TABLE + "\r\n", _own_table(name)).encode("utf-8"))
+    _, made = await _stability(read, state_no_sim, source, "-gain_1", all_steps=True)
+    assert made
+    for observation in made:
+        assert "its log prints no margin for analyzer @1," in observation["detail"]
+
+
+def test_every_recorded_measurement_of_a_decks_own_has_no_margin_under_the_margins_name():
+    """The tables of the recorded decks, each renamed as LTspice's margin is
+    in the lower case it prints a deck's names in."""
+    tables = 0
+    for build in rec.BUILDS:
+        for path in sorted((rec.recorded(build, "raw/fra.log").parents[1]).rglob("*.log")):
+            text = read_spice_text(path)
+            if "Measurement: PhaseMargin_" in text:
+                continue
+            renamed, count = re.subn(
+                r"(?m)^Measurement: \S+(?=\r?$)", "Measurement: phasemargin_1", text
+            )
+            if not count:
+                continue
+            tables += count
+            assert printed_fra_margins(renamed) == [], path.name
+    assert tables > 300
+
+
 async def test_no_finite_margin_is_said_only_where_the_log_prints_inf(
     state_no_sim: SessionState, work_dir: Path
 ):

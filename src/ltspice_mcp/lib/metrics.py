@@ -2607,10 +2607,16 @@ async def printed_fra_margin(
     at = f" at step {step}" if stepped and wanted in analyzers else ""
     if not of_this:
         return None, f"its log prints no margin for {named}{at}"
-    # A margin read comes first, then the text that says most of whose it is.
+    # What LTspice printed in a recorded form comes first, a number or inf; then
+    # the text that says most of whose it is.
     entry = min(
         of_this,
-        key=lambda one: (one["crossover_hz"] is None, one["step"] is None, one["analyzer"] is None),
+        key=lambda one: (
+            one["crossover_hz"] is None,
+            "unread" in one,
+            one["step"] is None,
+            one["analyzer"] is None,
+        ),
     )
     if entry["crossover_hz"] is not None:
         return entry, ""

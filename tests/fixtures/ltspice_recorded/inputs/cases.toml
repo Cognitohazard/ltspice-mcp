@@ -2053,7 +2053,7 @@ inputs = [
 ]
 
 [behaviour.fra-other-forms]
-summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range."
+summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range. What a stepped .fra prints when the deck has a .meas named as LTspice names its own margin, phasemargin_1."
 model = ["lib/log_decode.py", "lib/ac_analysis.py", "lib/log_parser.py", "lib/log_parser.py:printed_fra_margins"]
 inputs = ["raw/fra_flist.cir", "raw/fra_crossover_mhz.cir", "raw/fra_crossover_hz.cir"]
 
@@ -2651,6 +2651,18 @@ source = "raw/fra_crossover_hz.cir"
 keep = ["log", "raw", "fra_1.raw"]
 builds = ["current"]
 pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26, which keeps the results file named in keep."
+
+# raw/fra_step with a .meas named phasemargin_1: whether the log holds its table
+# beside LTspice's own PhaseMargin_1. The tests of such a log use edited copies
+# of raw/fra_step's (tests/test_loop_gain_recipes.py). Only the current build
+# runs the analyzer.
+[[case]]
+id = "raw/fra_step_meas_named_margin"
+behaviour = "fra-other-forms"
+source = "raw/fra_step_meas_named_margin.cir"
+keep = ["log"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26."
 
 # The Solver setting, which every other case leaves out. The transient is
 # deck/solver_default, so its samples say which solver ran. solver_setting_alt
