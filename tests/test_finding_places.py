@@ -343,8 +343,9 @@ async def test_the_temperature_sweep_advised_on_ngspice_runs(
 async def test_the_card_advised_for_an_included_file_runs_in_the_deck(
     card: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """ngspice looks for the library from the deck's folder, so the advised
-    card is for the deck, and takes the place of the one in the included file."""
+    """ngspice does not look for the library in the included file's folder, so
+    the advised card is for the deck, and takes the place of the one in the
+    included file."""
     deck = _deck(work_dir, ".include parts/setup.inc")
     if "../" not in card:
         (work_dir / "corners.lib").replace(_write(work_dir / "parts" / "corners.lib", ""))
@@ -352,6 +353,7 @@ async def test_the_card_advised_for_an_included_file_runs_in_the_deck(
     state = _session(config, monkeypatch, "ngspice", "hsa")
     advised, reason = await _advice(state, deck)
     assert "written in the deck in place of this card" in reason
+    assert "in the folder it was started in, then in the deck's" in reason
 
     included.write_text("* setup\n", encoding="utf-8")
     text = deck.read_text(encoding="utf-8")
@@ -405,6 +407,44 @@ def test_what_ngspice_42_reads_on_a_card_that_names_a_section(
         )
         answers.append(re.findall(r"Could not find library file (\S+)", run.stdout + run.stderr))
     assert answers == [[], ["my"], ["own.lib"]]
+
+
+@needs_ngspice
+def test_where_ngspice_42_looks_for_the_library_of_an_included_file(work_dir: Path):
+    """The order the advice gives, by the value read with one more folder
+    holding the library each time: 3 V across 1, 2 and 3 kOhm."""
+    build = subprocess.run(
+        ["ngspice", "-v"], capture_output=True, text=True, timeout=60, check=False
+    ).stdout
+    if "ngspice-42" not in build:
+        pytest.skip("the advice speaks for ngspice-42")
+    started_in, folder = work_dir / "started", work_dir / "deck"
+    started_in.mkdir()
+    included = _write(folder / "parts" / "setup.inc", "* setup\n.lib own.lib ff\n")
+    deck = _write(
+        folder / "d.cir",
+        f"* t\n.include {included.as_posix()}\nV1 a 0 3\nR1 a 0 {{rv}}\n"
+        ".op\n.print op i(v1)\n.end\n",
+    )
+    read = []
+    for place, value in ((folder / "parts", "1k"), (folder, "2k"), (started_in, "3k")):
+        _write(place / "own.lib", f".lib ff\n.param rv={value}\n.endl ff\n")
+        run = subprocess.run(
+            ["ngspice", "-n", "-D", "ngbehavior=hsa", "-b", str(deck)],
+            cwd=started_in,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        text = run.stdout + run.stderr
+        if "Could not find library file own.lib" in text:
+            read.append(None)
+        else:
+            row = re.search(r"^0\s+(\S+)", text, re.MULTILINE)
+            assert row is not None, text
+            read.append(abs(float(row[1])))
+    assert read == [None, pytest.approx(1.5e-3), pytest.approx(1e-3)]
 
 
 async def test_a_card_of_an_included_file_is_said_as_that_file_spells_it(

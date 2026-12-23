@@ -1741,7 +1741,8 @@ def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) 
         path = f'"{full}"'
         needs.append(
             "written in the deck in place of this card, since ngspice-42 looks for a library "
-            "with a section from the deck's folder, not from the included file's"
+            "with a section in the folder it was started in, then in the deck's, and not in "
+            "the included file's"
         )
     if any(char.isspace() for char in full):
         needs.append(
