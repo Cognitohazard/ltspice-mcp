@@ -580,13 +580,51 @@ def test_where_a_flag_at_a_junction_of_wires_is_drawn(build: str, tmp_path: Path
         assert tip == pytest.approx((0, GROUND_TRIANGLE[1]), abs=NEAR), flag
 
 
+#: The flags of ``draw/label_junctions`` the scene holds as not recorded: every
+#: one but the label at the right end of a level wire, which both builds draw as
+#: they draw a label on a part's pin facing that way (``draw/suite_*``).
+FLAGS_THE_SCENE_HOLDS_AS_NOT_RECORDED = {
+    *(name for name in LABEL_AT_A_JUNCTION if name != "wire_left"),
+    *GROUND_AT_A_JUNCTION,
+}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_flag_at_a_junction_is_held_as_recorded_only_where_ltspice_draws_it(
+    build: str, tmp_path: Path
+):
+    """Every flag of the sheet the scene holds as recorded lies on the side
+    both builds draw it on, and a ground it holds so points down. The flags it
+    holds as not recorded, which no check compares, are exactly the ones
+    named, so one that comes to be held as recorded is seen here even where
+    the side it is given is right."""
+    flags = _scene(build, "draw/label_junctions", tmp_path).flags
+    wrong = {}
+    for flag in flags:
+        if not flag.placement_recorded:
+            continue
+        placed = (_SIDE_OF[flag.orientation], flag.text_vertical)
+        side = "below" if flag.is_ground else LABEL_AT_A_JUNCTION[flag.text]
+        if placed != (side, False):
+            wrong[flag.text, flag.x, flag.y] = placed
+    assert wrong == {}
+    not_recorded = {
+        (flag.x, flag.y) if flag.is_ground else flag.text
+        for flag in flags
+        if not flag.placement_recorded
+    }
+    assert not_recorded == FLAGS_THE_SCENE_HOLDS_AS_NOT_RECORDED
+
+
 @pytest.mark.parametrize("build", rec.BUILDS)
 @pytest.mark.parametrize(
     "name",
     [
         pytest.param(
             name,
-            marks=pytest.mark.xfail(strict=True, reason=LABEL_THE_SCENE_DRAWS_ELSEWHERE[name])
+            marks=pytest.mark.xfail(
+                strict=True, raises=AssertionError, reason=LABEL_THE_SCENE_DRAWS_ELSEWHERE[name]
+            )
             if name in LABEL_THE_SCENE_DRAWS_ELSEWHERE
             else (),
         )
@@ -607,7 +645,9 @@ def test_the_scene_draws_a_label_at_a_junction_on_the_side_ltspice_does(
     [
         pytest.param(
             point,
-            marks=pytest.mark.xfail(strict=True, reason=GROUND_THE_SCENE_TURNS_UP[point])
+            marks=pytest.mark.xfail(
+                strict=True, raises=AssertionError, reason=GROUND_THE_SCENE_TURNS_UP[point]
+            )
             if point in GROUND_THE_SCENE_TURNS_UP
             else (),
         )
@@ -624,6 +664,7 @@ def test_the_scene_points_a_ground_at_a_junction_down_as_ltspice_does(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "both builds draw the flag at each of these junctions, and the scene marks its place "
         "there as not recorded, so the checks compare nothing with it"

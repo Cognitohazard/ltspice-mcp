@@ -61,6 +61,7 @@ async def _findings(state: SessionState, work_dir: Path, case_id: str) -> list[d
             15.9e6,
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "LTspice 26 prints F(0dB) = 15.900 Megahertz, and the server reads no "
                     "margin from that line"
@@ -117,6 +118,7 @@ def test_ltspice_26_refuses_a_second_definition_and_xvii_runs_the_last(
             "refused",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "LTspice 26 refuses a second definition in these places too, and the "
                     "server calls it not recorded"
@@ -128,6 +130,7 @@ def test_ltspice_26_refuses_a_second_definition_and_xvii_runs_the_last(
             "last",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "XVII runs the last definition in reading order in these places too, and "
                     "the server calls it not recorded"
@@ -167,6 +170,7 @@ def test_both_builds_refuse_a_behavioural_source_with_a_voltage_and_a_current():
             "deck/card_r_value_and_keyed",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "LTspice 26 refuses R1 a 0 1k R=2k (Unknown parameter), and "
                     "verify_circuit finds nothing; it reports the C and L forms"
@@ -179,6 +183,7 @@ def test_both_builds_refuse_a_behavioural_source_with_a_voltage_and_a_current():
             "deck/bsource_v_and_i",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "both builds refuse a B source given V= and I=, and verify_circuit "
                     "finds nothing"
@@ -235,6 +240,7 @@ def test_ltspice_xvii_refuses_the_pattern_and_saves_as_with_no_save(tmp_path: Pa
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26 stores V(x1:mid) for .save V(x1:*), and the lint says that which signals "
         "a pattern saves is not recorded"
@@ -247,6 +253,7 @@ def test_the_lint_knows_what_the_pattern_saves_on_ltspice_26():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "XVII refuses .save V(x1:*) (Invalid .save command) and saves as with no .save, and the "
         "lint finds nothing"
@@ -273,6 +280,7 @@ def test_a_card_x1_beside_a_block_x1_stops_ltspice_26_alone(tmp_path: Path):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26 refuses the netlist it exports for a sheet with a block X1 and a card X1, "
         "and verify_circuit reports no error in it"
@@ -334,6 +342,7 @@ def test_dampinductors_changes_nothing_in_a_transient_of_an_inductor_on_a_source
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "a transient has the capacitor's conductance at time 0 and DampInductors changes "
         "nothing in it, on both builds, and the guide calls both not recorded"
@@ -353,6 +362,7 @@ def test_the_guide_says_what_a_transient_adds_to_a_capacitor_and_an_inductor():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26's window opens the results beside a netlist with Visible Traces when they "
         "were there as the netlist was opened, and the server says this was not checked"
@@ -364,6 +374,7 @@ def test_a_reply_says_what_the_window_does_with_results_beside_a_netlist():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26's window never opens another run's .op.raw or .fra_1.raw with Visible "
         "Traces, and the server says this is not recorded"

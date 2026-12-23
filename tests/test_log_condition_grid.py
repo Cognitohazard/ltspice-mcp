@@ -204,7 +204,7 @@ def _recorded_runs() -> list[Any]:
         for build in rec.BUILDS:
             if (build, case_id) in _NO_RULE_TAKES:
                 reason = _NO_RULE_TAKES[build, case_id]
-                mark = pytest.mark.xfail(reason=reason, strict=True)
+                mark = pytest.mark.xfail(reason=reason, strict=True, raises=AssertionError)
                 runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}", marks=mark))
             elif _recorded(build, case_id):
                 runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}"))
