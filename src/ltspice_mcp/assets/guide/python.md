@@ -240,8 +240,9 @@ for your code to arrange or export. A unit the log does not print is `None`,
 and rows are not assigned to a plot or step. Omit `plot_index` on log views.
 The `measurements` recipe reads the whole log. It gives statistics over every
 step, or with `step` or `all_steps` each step's row with its `step_values`
-(guide section 'tools'). A source whose `path` is a `.log` does not look for a
-RAW beside the log, and in a request that also has RAW recipes, a malformed
+(guide section 'tools'). A `path` that ends in `.log` or `.fail` is read alone,
+without looking for a RAW beside it, and any other is a RAW read with its run's
+`.log`, in a source, in these views and in `api.measurements`. In a request that also has RAW recipes, a malformed
 RAW fails only those recipes. Guide section 'tools' covers what a page says when a file changed
 since its answer was computed, and a timeout while `analyze_results` first reads its sources.
 

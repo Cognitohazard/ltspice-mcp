@@ -872,7 +872,7 @@ inputs = ["raw/tran.cir", "raw/tran_uncompressed.cir", "raw/tran_double.cir"]
 
 [behaviour.results-beside-a-netlist]
 summary = "That a netlist's batch run leaves its results and log beside it, under its name: <name>.raw and <name>.log, and <name>.op.raw or <name>.fra_1.raw where the run wrote one."
-model = ["lib/sheet_results.py"]
+model = ["lib/sheet_results.py", "lib/raw_parser.py", "lib/raw_parser.py:run_log_path", "lib/services.py", "lib/services.py:source_for_path"]
 evidence = "the written list of every case under raw/ in ltspice26/manifest.json and ltspice17/manifest.json: each netlist is run with -Run -b in a folder of its own, and what it wrote stands beside it under its name"
 
 [behaviour.results-beside-a-netlist-two-dots]

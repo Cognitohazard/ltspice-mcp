@@ -548,7 +548,7 @@ def test_log_only_capture_ignores_sibling_raw_and_binds_log_console(state_no_sim
     log.write_bytes((FIXTURES_DIR / "ltspice_tran_rc.log").read_bytes())
     sibling_raw = log.with_suffix(".raw")
     sibling_raw.write_bytes(b"unrelated RAW bytes")
-    selected = services.resolve_analysis_source(state_no_sim, log_file=str(log))
+    selected = services.source_for_path(state_no_sim, str(log))
     logs = services.load_logs_sync(selected, state_no_sim)
     assert "raw" in logs.captured.absent
     assert logs.value("measurements")["measurements"]["vfinal"]["values"] == [0.999876166042]
@@ -564,8 +564,11 @@ def test_log_only_capture_ignores_sibling_raw_and_binds_log_console(state_no_sim
 
 
 def test_log_only_missing_inputs_error_names_log_source(state_no_sim, work_dir):
+    """A log that goes away between the call that found it and the read."""
     log = work_dir / "absent.log"
-    selected = services.resolve_analysis_source(state_no_sim, log_file=str(log))
+    log.write_text("recorded log\n", encoding="ascii")
+    selected = services.source_for_path(state_no_sim, str(log))
+    log.unlink()
     with pytest.raises(ResultFileNotFoundError) as failure:
         services.load_logs_sync(selected, state_no_sim)
     assert str(log) in str(failure.value)

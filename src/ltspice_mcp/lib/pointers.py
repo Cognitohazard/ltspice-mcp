@@ -44,6 +44,7 @@ from ltspice_mcp.lib.continuation import (
     inspect_call,
     mcp_call,
 )
+from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
 
 #: The scope a session pointer is remembered under, in place of a job id.
@@ -208,6 +209,17 @@ def _dialect_not_named(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
         "The file's header does not name the simulator that wrote it: name it with "
         f"`dialect`, as in {_dialect_call(path)}; an analyze_results source and "
         "plot_waveform take `dialect` the same way."
+    )
+
+
+def _results_log_missing(plot_chosen: bool = False, **_facts: Any) -> str:
+    """The way on where no log is at the name a results file's log is read
+    under. A copy, not a move: the path the caller named may be the log."""
+    alone = ", without plot_index" if plot_chosen else ""
+    return (
+        "A path that does not end in .log or .fail is read as a results file, with "
+        "the log of its run: put a copy of the run's log at that name, or give the log "
+        f"by a path that ends in .log or .fail{alone}."
     )
 
 
@@ -595,6 +607,18 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "reply",
             _dialect_not_named,
             calls=lambda path=_THE_PATH, **_: (_dialect_call(path),),
+        ),
+        # A results file read by its path for what its run's log holds, with no
+        # log at the name looked for, which the refusal names before this
+        # (``services._absent_log_detail``).
+        Pointer("results_log_missing", "reply", _results_log_missing),
+        # A log that is another run's than the raw beside it. The worker that
+        # decodes the log writes the same sentence into its sections, so the
+        # pairing holds the wording.
+        Pointer(
+            "log_read_anyway",
+            "reply",
+            lambda plot_chosen=False, **_: LogPairing.read_anyway(plot_chosen=plot_chosen),
         ),
         # A results file whose plot declares no point and holds bytes after
         # its header (``raw_header.RawCountNotWrittenError``), read by path or

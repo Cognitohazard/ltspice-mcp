@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields, replace
-from pathlib import Path, PurePath
+from pathlib import Path
 from stat import S_ISREG
 from typing import Annotated, Any, Final, NamedTuple
 from weakref import WeakValueDictionary
@@ -37,7 +37,6 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     ResultError,
-    ResultFileNotFoundError,
     ResultHoldsNoPointError,
     python_route_text,
     recovery_hint,
@@ -189,11 +188,6 @@ def _no_rows_warning(failures: Sequence[Failure]) -> str:
     return _NO_ROWS_WARNING.format(places=shown + more)
 
 
-def _names_a_log(path: str) -> bool:
-    """A source path ending ``.log``, in any case, is a log read alone."""
-    return PurePath(path).suffix.casefold() == ".log"
-
-
 class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel):
     job_id: str | None = Field(
         default=None,
@@ -208,8 +202,8 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
         default=None,
         min_length=1,
         description=(
-            "Analyze a file this server did not run: a .raw, read with the .log "
-            "of its name, or a .log alone for its .meas results. Its rows carry "
+            "Analyze a file this server did not run: a .raw, read with its .log, "
+            "or a .log/.fail alone for its .meas results. Its rows carry "
             "deck_sha256: null. Exactly one of job_id or path."
         ),
     )
@@ -234,14 +228,14 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
     def is_log(self) -> bool:
         """``path`` names a log, read alone; any other path names a RAW, read
         with the ``.log`` of its name."""
-        return self.path is not None and _names_a_log(self.path)
+        return self.path is not None and services.names_a_log(self.path)
 
     @model_validator(mode="after")
     def _one_source(self) -> AnalyzeSourceInput:
         if (self.job_id is None) == (self.path is None):
             raise ValueError("provide exactly one of job_id or path")
         if self.is_log and self.plot_index is not None:
-            raise ValueError("a .log path does not select a RAW plot")
+            raise ValueError(f"a {Path(str(self.path)).suffix} path does not select a RAW plot")
         check_runs(self)
         # Beside a path, other_raw and a case selection are refused as every
         # reader of a path refuses them. A list of runs is not: a run the file
@@ -1063,12 +1057,12 @@ def _unresolved_source(
 
 def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> services.AnalysisSource:
     """The files a ``path`` source names and is read with: the one
-    resolution that both the evaluation reads and the answer's pages stamp."""
+    resolution that both the evaluation reads and the answer's pages stamp.
+    A path that names no file is refused (``services.source_for_path``)."""
     assert source.path is not None
-    return services.resolve_analysis_source(
+    return services.source_for_path(
         state,
-        raw_file=None if source.is_log else source.path,
-        log_file=source.path if source.is_log else None,
+        source.path,
         plot_index=source.plot_index or 0,
         dialect=source.dialect,
     )
@@ -1101,19 +1095,6 @@ async def _resolve_sources(
                 resolved = await asyncio.to_thread(_resolve_imported, source_input, state)
             except (LTSpiceMCPError, OSError) as exc:
                 missing.append(_unresolved_source(source_input.label, 0, exc, state))
-                continue
-            # The file the source names, not only one read with it: a .raw path
-            # whose .log is there still names nothing to read signals from.
-            named = resolved.raw if resolved.raw is not None else resolved.log
-            if named is not None and not await asyncio.to_thread(os.path.isfile, named):
-                missing.append(
-                    _unresolved_source(
-                        source_input.label,
-                        0,
-                        ResultFileNotFoundError(f"No result file at {named}"),
-                        state,
-                    )
-                )
                 continue
             source = replace(
                 resolved,
@@ -1736,6 +1717,7 @@ def _relays_solve_failures(logs: DecodedLog) -> bool:
 
 
 async def _log_pairing_of_rows(
+    recipe: Recipe,
     runs: list[_ResolvedRun],
     records: list[Record],
     captures: Mapping[_CaptureKey, ParsedArtifacts],
@@ -1743,11 +1725,13 @@ async def _log_pairing_of_rows(
 ) -> list[Observation]:
     """Whether the log of each run a recipe gave rows for is that run's: a
     row takes the run's log warnings, and its steps' values, from the log. A
-    run the recipe gave no row for says nothing of a log it did not use."""
+    run the recipe gave no row for says nothing of a log it did not use, but
+    for a ``measurements`` recipe, which read the log to find no value in it."""
+    reads_every_log = isinstance(recipe, MeasurementsRecipe)
     with_rows = {record.manifest_id for record in records}
     observations: list[Observation] = []
     for run in runs:
-        if run.manifest_id not in with_rows:
+        if run.manifest_id not in with_rows and not reads_every_log:
             continue
         artifacts = captures.get(_capture_key(run.source))
         if artifacts is not None:
@@ -4653,7 +4637,7 @@ async def _evaluate_unit(
         )
         await asyncio.to_thread(_remove_pending, pending)
         records, pending = [], []
-    observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
+    observations.extend(await _log_pairing_of_rows(recipe, eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
     observations.extend(_log_precision_observations(records))

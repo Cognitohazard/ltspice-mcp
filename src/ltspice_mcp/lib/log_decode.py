@@ -190,10 +190,7 @@ def _other_run(captured: CapturedInputs, pairing: LogPairing) -> dict[str, Any]:
     """The decoded log of another run's log: every section refused, naming
     both runs and the fix, and nothing read from it."""
     why, way_on = pairing.other_run_said("The log beside this raw")
-    message = (
-        f"{why} Nothing is read from it: {way_on}. Read that log on its own, or set "
-        "[analysis] check_log_pairing = false to turn this check off."
-    )
+    message = f"{why} Nothing is read from it: {way_on}. {pairing.read_anyway()}"
     section = {
         "status": "error",
         "value": None,

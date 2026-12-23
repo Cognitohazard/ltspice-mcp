@@ -91,7 +91,7 @@ class TestSteppedLogAggregate:
         log = work_dir / "meas_step.log"
         log.write_bytes(rec.recorded(build, "log/meas_step.log").read_bytes())
         data = await measurements(
-            services.resolve_analysis_source(state_no_sim, log_file=str(log)),
+            services.source_for_path(state_no_sim, str(log)),
             MeasurementsRecipe(key="m", metric="measurements"),
             None,
             state_no_sim,

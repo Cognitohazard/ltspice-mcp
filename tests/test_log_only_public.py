@@ -232,7 +232,7 @@ def test_log_paging_reads_the_stored_answer(state_no_sim, work_dir):
 @pytest.mark.parametrize("change", ["log", "console", "raw"])
 async def test_manifests_reject_content_and_absence_drift(state_no_sim, work_dir, change):
     log = recorded_log(work_dir)
-    source = services.resolve_analysis_source(state_no_sim, log_file=str(log))
+    source = services.source_for_path(state_no_sim, str(log))
     if change == "raw":
         # A RAW import records absent log companions, unlike a direct log import.
         raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")

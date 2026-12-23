@@ -65,6 +65,15 @@ _COLLAPSE_17 = (
 _RAW_ROUTES = ("analyze_results", "inspect", "plot_waveform", "load_raw", "result_run_end")
 _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_log")
 
+#: The readers of a log given the results file's path: they read the log of its
+#: run (``services.source_for_path``), and none decodes the raw.
+_LOG_OF_RAW_ROUTES = (
+    "measurements_of_raw",
+    "device_op_points_of_raw",
+    "inspect_log_of_raw",
+    "inspect_native_tables_of_raw",
+)
+
 #: What the recording shows each route should say, by build and case: the
 #: run-end code and its reason or quoted line; ``(None, None)`` for a run
 #: that ended, of which a read says nothing; ``("refused", code)`` for a
@@ -73,7 +82,9 @@ _LOG_ROUTES = ("logged_run_end", "measurements", "device_op_points", "inspect_lo
 _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
     # A killed transient's raw reads to the points its header declares.
     **{
-        (build, case): {route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)}
+        (build, case): {
+            route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES, *_LOG_OF_RAW_ROUTES)
+        }
         for build in (LT26, XVII)
         for case in ("raw/tran_step_killed", "raw/tran_meas_killed")
     },
@@ -82,7 +93,7 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
     # refuse it as a count LTspice did not write, and the others read the log.
     **{
         (build, "raw/ac_killed"): {
-            **{route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)},
+            **{route: _NOT_ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES, *_LOG_OF_RAW_ROUTES)},
             **{
                 route: ("refused", "raw_count_not_written")
                 for route in ("inspect", "plot_waveform", "load_raw")
@@ -98,6 +109,7 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         "plot_waveform": ("refused", "raw_holds_no_point"),
         "load_raw": ("refused", "raw_holds_no_point"),
         **{route: _NOT_ENDED for route in _LOG_ROUTES},
+        **{route: ("run_end_unknown", "log_not_paired") for route in _LOG_OF_RAW_ROUTES},
     },
     (XVII, "raw/op_killed"): {
         # The log is empty and there is no raw: nothing names the build.
@@ -105,6 +117,8 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         "measurements": ("refused", "result_unreadable"),
         "device_op_points": ("run_end_unknown", "simulator_not_known"),
         "inspect_log": ("refused", "result_unreadable"),
+        # The file named is not there, whatever log is.
+        **{route: ("refused", "result_file_not_found") for route in _LOG_OF_RAW_ROUTES},
     },
     # The raw is the first run's, which ended; the log is the second run's,
     # which the build refused. Read with the raw, the log is another run's;
@@ -113,18 +127,21 @@ _SHOWN: dict[tuple[str, str], dict[str, tuple[str | None, str | None]]] = {
         (build, "raw/rerun_refused"): {
             **{route: ("run_end_unknown", "log_of_another_run") for route in _RAW_ROUTES},
             **{route: _NOT_ENDED for route in _LOG_ROUTES},
+            # A log that is another run's gives a log reader nothing.
+            **{route: ("refused", "result_unreadable") for route in _LOG_OF_RAW_ROUTES},
         }
         for build in (LT26, XVII)
     },
     **{
         (build, "log/tran_step_collapse_second"): {
-            route: ("run_stopped_on_failure", line) for route in (*_RAW_ROUTES, *_LOG_ROUTES)
+            route: ("run_stopped_on_failure", line)
+            for route in (*_RAW_ROUTES, *_LOG_ROUTES, *_LOG_OF_RAW_ROUTES)
         }
         for build, line in ((LT26, _COLLAPSE_26), (XVII, _COLLAPSE_17))
     },
     **{
         (build, "log/dc_sweep_fails_part_way"): {
-            route: _ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES)
+            route: _ENDED for route in (*_RAW_ROUTES, *_LOG_ROUTES, *_LOG_OF_RAW_ROUTES)
         }
         for build in (LT26, XVII)
     },
@@ -224,19 +241,21 @@ async def _answer(state: SessionState, work_dir: Path, build: str, case: str, ro
             logs, decoded_raw = artifacts.logs, select_raw(artifacts, 0)
         read = await result_run_end(source, logs, state, raw=decoded_raw)
         return _READ[read.status], read.reason or read.line
-    if route == "inspect_log":
+    named = raw if route in _LOG_OF_RAW_ROUTES else log
+    if route in ("inspect_log", "inspect_log_of_raw", "inspect_native_tables_of_raw"):
+        view = "native_tables" if "native_tables" in route else "measurements"
         inspected = await dispatched(
             state,
             "inspect",
-            queries=[{"kind": "results", "view": "measurements", "path": str(log)}],
+            queries=[{"kind": "results", "view": view, "path": str(named)}],
         )
         (entry,) = inspected["results"]
         if "data" not in entry:
             return _refusal(json.dumps(entry))
         return _said(entry["data"].get("observations", []))
-    if route in _LOG_ROUTES:
+    if named == raw or route in _LOG_ROUTES:
         try:
-            read = await _api(state, route, str(log))
+            read = await _api(state, route.removesuffix("_of_raw"), str(named))
         except Exception as exc:
             return _refusal(exc)
         return _said(read.observations)

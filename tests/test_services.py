@@ -376,7 +376,7 @@ class TestOptionalRawSources:
         log.write_text("recorded log\n", encoding="ascii")
         if sibling_raw:
             log.with_suffix(".raw").write_bytes(b"unrelated sibling")
-        source = services.resolve_analysis_source(state_no_sim, log_file=str(log))
+        source = services.source_for_path(state_no_sim, str(log))
         assert source.raw is None
         assert source.log == log.resolve()
         assert source.console == log.with_suffix(".exe.log").resolve()
