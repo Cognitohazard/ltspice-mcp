@@ -1,0 +1,9 @@
+* a subcircuit body that names R1 twice
+I1 0 a 1
+X1 a sub
+.subckt sub 1
+R1 1 0 1k
+R1 1 0 2k
+.ends sub
+.op
+.end

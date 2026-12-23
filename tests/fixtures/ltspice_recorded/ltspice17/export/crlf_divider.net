@@ -1,0 +1,7 @@
+* C:\recording\crlf_divider.asc
+R1 out N001 1k
+R2 N001 0 2k
+.op
+* a divider
+.backanno
+.end

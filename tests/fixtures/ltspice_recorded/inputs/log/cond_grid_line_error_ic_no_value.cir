@@ -1,0 +1,6 @@
+* an initial condition that names a node and gives no value
+V1 a 0 1
+R1 a 0 1k
+.ic V(a)
+.op
+.end

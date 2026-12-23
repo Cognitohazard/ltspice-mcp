@@ -1,0 +1,14 @@
+* three .save cards, the second naming a node inside a subcircuit with a dot
+V1 a 0 1
+R1 a b 1k
+R2 b 0 1k
+X1 a sub
+.subckt sub 1
+R1 1 mid 1k
+R2 mid 0 1k
+.ends sub
+.save V(a)
+.save V(x1.mid)
+.save V(b)
+.tran 1m
+.end

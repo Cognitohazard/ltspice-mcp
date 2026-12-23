@@ -1,0 +1,8 @@
+* the same deck without .options logopinfo, which XVII refuses
+Vs s 0 3
+Vg g 0 1
+Rd d 0 10k
+M1 d g s s pmod L=1u W=10u
+.model pmod PMOS(level=1 Vto=-0.7 Kp=50u)
+.op
+.end

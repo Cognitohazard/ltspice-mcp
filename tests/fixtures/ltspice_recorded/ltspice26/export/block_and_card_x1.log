@@ -1,0 +1,6 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\block_and_card_x1.net
+Start Time: Thu Jan 15 00:00:00 2026
+C:\recording\block_and_card_x1.net(15): Instance with that name already defined.
+R9 1 2 2k
+^^

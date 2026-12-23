@@ -234,12 +234,16 @@ async def test_a_step_named_by_value_beside_a_later_refused_runs_log_names_only_
     replaced the raw's own, so the refusal of a step named by value names only
     reading every step, on both routes that take a step by value, and never
     a log to put beside the raw."""
-    raw = _stage(work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/rerun_refused.log"))
+    raw = _stage(
+        work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/rerun_refused.log")
+    )
     log = raw.with_suffix(".log")
     text = log.read_bytes()
     codec = "utf-16-le" if text[1:2] == b"\x00" else "cp1252"
     lines = text.decode(codec).splitlines(keepends=True)
-    lines = [f"Circuit: {_STEP_TRAN_26}\r\n" if line.startswith("Circuit:") else line for line in lines]
+    lines = [
+        f"Circuit: {_STEP_TRAN_26}\r\n" if line.startswith("Circuit:") else line for line in lines
+    ]
     log.write_bytes("".join(lines).encode(codec))
     step = {"axis": "r", "value": 1000}
     reply = await dispatched(
@@ -252,7 +256,9 @@ async def test_a_step_named_by_value_beside_a_later_refused_runs_log_names_only_
     assert _codes(reply)["log_of_another_run"]["evidence"]["reason"] == "log_run_wrote_no_results"
     [failure] = reply["failures"]
     plotted = json.dumps(
-        await dispatched(state_no_sim, "plot_waveform", path=str(raw), signals=["V(out)"], step=step)
+        await dispatched(
+            state_no_sim, "plot_waveform", path=str(raw), signals=["V(out)"], step=step
+        )
     )
     for said in (failure["message"], plotted):
         assert "No step can be named by r = " in said, said
@@ -452,13 +458,16 @@ _ANOTHER_RUNS_LOG = {
 
 #: The recorded raws whose first plot names no run (an empty title, or ``* t``).
 _RAW_NAMES_NO_RUN = {
+    "ltspice26:deck/bsource_v_and_i",
     "ltspice26:deck/element_grid_nothing_i",
     "ltspice26:deck/relative_wavefile_cwd_only",
+    "ltspice26:export/block_and_card_x1",
     "ltspice26:export/hier_top_run",
     "ltspice26:log/cond_grid_step_source_loop",
     "ltspice26:log/err_inductor_loop",
     "ltspice26:log/err_source_loop",
     "ltspice26:log/err_zero_resistance",
+    "ltspice26:raw/fra_flist",
     "ltspice26:raw/op_killed",
     "ltspice17:raw/layout_grid_dc_one_model",
     "ltspice17:raw/layout_grid_dc_one_param",

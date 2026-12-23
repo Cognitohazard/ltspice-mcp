@@ -1254,6 +1254,29 @@ def _top(window: int) -> int:
     return int(rect.top)
 
 
+def update_prompt(top_level: Sequence[int]) -> int | None:
+    """The box asking whether to update the build now, among a process's
+    ``top_level`` windows, when it is the one box up; None otherwise.
+
+    A box has a title; a waveform window keeps untitled dialogs of its own
+    for its cursors (``LtspiceFrame._boxes``).
+    """
+    boxes = [w for w in top_level if window_class(w) == DIALOG_CLASS and window_text(w)]
+    if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
+        return None
+    return boxes[0] if _user32().GetDlgItem(boxes[0], _IDNO) else None
+
+
+def decline_update(top_level: Sequence[int]) -> None:
+    """Answer No to the update box among ``top_level``, if there is one that
+    asks the update question. A caller waits for what the box was in the way of."""
+    prompt = update_prompt(top_level)
+    if prompt is None:
+        return
+    if any(_UPDATE_QUESTION in window_text(part) for part in child_windows(prompt)):
+        post_command(prompt, _IDNO)
+
+
 class _Windows:
     """One LTspice process's windows, as a plot or save case drives them."""
 
@@ -1367,13 +1390,8 @@ class _Waits:
         """
         if _UPDATE_QUESTION not in box:
             return False
-        # A box has a title; a waveform window keeps untitled dialogs of its
-        # own for its cursors (``LtspiceFrame._boxes``).
-        boxes = [w for w in self.top_level() if window_class(w) == DIALOG_CLASS and window_text(w)]
-        if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
-            return False
-        prompt = boxes[0]
-        if not _user32().GetDlgItem(prompt, _IDNO):
+        prompt = update_prompt(self.top_level())
+        if prompt is None:
             return False
         try:
             post_command(prompt, _IDNO)

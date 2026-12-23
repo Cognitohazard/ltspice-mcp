@@ -1,0 +1,14 @@
+* three definitions at the top level: 1k, 2k, 3k
+I1 0 in 1
+X1 in twice
+.subckt twice 1
+R1 1 0 1k
+.ends twice
+.subckt twice 1
+R1 1 0 2k
+.ends twice
+.subckt twice 1
+R1 1 0 3k
+.ends twice
+.op
+.end

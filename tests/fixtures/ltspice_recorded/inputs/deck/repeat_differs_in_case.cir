@@ -1,0 +1,6 @@
+* R1 and r1 at the top level of one deck
+I1 0 a 1
+R1 a 0 1k
+r1 a 0 2k
+.op
+.end

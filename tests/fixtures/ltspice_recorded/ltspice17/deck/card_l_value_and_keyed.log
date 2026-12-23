@@ -1,0 +1,20 @@
+Circuit: * an inductor given a positional value and L= on one card
+
+Error on line 3 : l1 a 0 1u l=2u rser=0
+	 Unknown parameter "l"
+
+Date: Thu Jan 15 00:00:00 2026
+Total elapsed time: 0.000 seconds.
+
+tnom = 27
+temp = 27
+method = trap
+totiter = 0
+traniter = 0
+tranpoints = 0
+accept = 0
+rejected = 0
+matrix size = 2
+fillins = 1
+solver = Normal
+

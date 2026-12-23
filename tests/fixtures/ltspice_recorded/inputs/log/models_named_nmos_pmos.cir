@@ -1,0 +1,9 @@
+* models named NMOS and PMOS, the names of their own types
+Vd d 0 1
+Vg g 0 1
+M1 d g 0 0 NMOS L=1u W=1u
+M2 0 g d d PMOS L=1u W=1u
+.model NMOS NMOS(Vto=0.5 Kp=100u)
+.model PMOS PMOS(Vto=-0.5 Kp=50u)
+.op
+.end

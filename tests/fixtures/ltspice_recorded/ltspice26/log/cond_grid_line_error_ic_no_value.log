@@ -1,0 +1,6 @@
+C:\recording\cond_grid_line_error_ic_no_value.cir(4): Expected expression here.
+.ic V(a)
+        ^
+C:\recording\cond_grid_line_error_ic_no_value.cir(4): syntax error
+.ic V(a)
+   ^^^^^

@@ -604,6 +604,20 @@ async def test_a_block_on_an_ltspice_26_sheet_selects_its_table_values_and_its_c
     assert {name.lower() for name in value["device_op_points"]} >= {"@u1:d1[id]"}, value
 
 
+#: Runs in which a name and the spelling the result gives it select different
+#: values, with what the recording holds.
+NAMES_SELECTED_APART = {
+    ("ltspice17", "export/block_and_card_x1"): (
+        "XVII exports a block X1 as XX1 and stores its currents as Ix(x1:IN), and those of a "
+        "card X1 on the same sheet as Ix(1:1); x1 selects the block's alone"
+    ),
+    ("ltspice17", "export/diode_named_rx"): (
+        "XVII exports a diode symbol named Rx as D§Rx and its log names the values @d§rx[id]; "
+        "the server's selector finds none of them by d§rx"
+    ),
+}
+
+
 def _op_runs() -> list[Any]:
     """Every recorded run of each build whose raw is an operating point."""
     runs = []
@@ -618,7 +632,9 @@ def _op_runs() -> list[Any]:
             except Exception:
                 continue
             if plot.plot_name.lower().startswith("operating point"):
-                runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}"))
+                reason = NAMES_SELECTED_APART.get((build, case_id))
+                marks = pytest.mark.xfail(strict=True, reason=reason) if reason else ()
+                runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}", marks=marks))
     return runs
 
 

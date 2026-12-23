@@ -1,0 +1,6 @@
+C:\recording\cond_grid_line_error_expression.cir(4): Expected expression here.
+B1 b 0 V=V(a)+*2
+              ^^
+C:\recording\cond_grid_line_error_expression.cir(4): Unknown parameter
+B1 b 0 V=V(a)+*2
+             ^^^

@@ -1,0 +1,22 @@
+* C:\recording\ldo_open.asc
+V1 vsrc 0 5
+Rsrc vsrc vin 0.1
+Cin vin 0 1µ
+M1 out gate vin vin PMOS_MOD
+E1 eo 0 fbi ref 1000
+Ro eo gate 100k
+Cg gate 0 10p
+Vref ref 0 1.2
+R1 out fb 300k
+R2 fb 0 100k
+Vinj fbi fb 0 AC 1
+Rload out 0 10
+Resr NC_01 N001 1
+Cout N001 0 10µ
+.model NMOS NMOS
+.model PMOS PMOS
+.lib C:\Users\user\Documents\LTspiceXVII\lib\cmp\standard.mos
+.model PMOS_MOD PMOS(VTO=-0.7 KP=50m)
+.ac dec 20 10 10meg
+.backanno
+.end

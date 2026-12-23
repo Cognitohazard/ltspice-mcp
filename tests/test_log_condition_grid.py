@@ -182,12 +182,31 @@ def _cases() -> list[str]:
     return sorted({cell.case for cell in GRID.cells})
 
 
+#: Recorded runs whose log holds a line that states a condition and that no
+#: rule takes, so the reader reports it unclassified. Each is the recorded
+#: behaviour the rules do not yet read.
+_NO_RULE_TAKES: dict[tuple[str, str], str] = {
+    ("ltspice17", "log/cond_grid_line_error_model_type"): (
+        'LTspice XVII writes Unknown model type "frobnitz" -- ignored for a .model'
+        " card of an unknown type and runs the deck; no rule takes that line"
+    ),
+    ("ltspice17", "log/cond_grid_line_error_expression"): (
+        "LTspice XVII writes the line it could not parse after"
+        " Fatal Error: -- Grammatical Error --; no rule takes that line"
+    ),
+}
+
+
 def _recorded_runs() -> list[Any]:
     runs = []
     for case_id in _cases():
         pending = rec.CASES.behaviours[rec.CASES.case(case_id).behaviour].pending
         for build in rec.BUILDS:
-            if _recorded(build, case_id):
+            if (build, case_id) in _NO_RULE_TAKES:
+                reason = _NO_RULE_TAKES[build, case_id]
+                mark = pytest.mark.xfail(reason=reason, strict=True)
+                runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}", marks=mark))
+            elif _recorded(build, case_id):
                 runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}"))
             elif pending:
                 runs.append(

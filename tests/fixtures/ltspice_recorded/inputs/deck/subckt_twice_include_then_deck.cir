@@ -1,0 +1,9 @@
+* the first definition in an included file, the second in the deck
+I1 0 in 1
+X1 in twice
+.include twice_first.lib
+.subckt twice 1
+R1 1 0 2k
+.ends twice
+.op
+.end
