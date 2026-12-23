@@ -1516,9 +1516,7 @@ def _value_suffix_findings(
         evidence["encoding"] = encoding
         if misread:
             evidence["reader"] = cp1252_reader
-            evidence["read_otherwise"] = value_readings(
-                readings, {CP1252_BUILD: None, **session}
-            )
+            evidence["read_otherwise"] = value_readings(readings, {CP1252_BUILD: None, **session})
             rule_id, severity = "value_suffix_micro_sign", "warning"
         elif site.mojibake:
             rule_id, severity = "value_suffix_mojibake", rule_severity("value-suffix-mojibake")
@@ -2348,9 +2346,7 @@ def compare_netlists(
         stated, unchecked = _sheet_readings(
             readings, reference, candidate, ref_source, cand_source
         )
-        comparison["values_read_otherwise"] = summaries(
-            stated, session_ltspice_builds(state)
-        )
+        comparison["values_read_otherwise"] = summaries(stated, session_ltspice_builds(state))
         comparison["values_read_otherwise_not_checked"] = unchecked
     return compared
 
@@ -2571,9 +2567,7 @@ def _run_simulator(state: SessionState) -> tuple[type | None, str | None]:
         return None, f"a run is refused here: {exc}"
 
 
-def _coverage(
-    state: SessionState, simulator: type, reader: Producer, mode: str | None
-) -> str:
+def _coverage(state: SessionState, simulator: type, reader: Producer, mode: str | None) -> str:
     """The session pointer that says what a preflight read a deck as: the
     simulator by the selector a run names it by (``simulator_selector``), with
     the build the reader identified when the selector does not name one."""
@@ -2596,9 +2590,13 @@ def _refusal_finding(preflight: Preflight, refusal: Refusal) -> dict[str, Any]:
     else:
         file, line = refusal.file, refusal.line
         subject = refusal.reference or str(preflight.origin)
-    at, extra = preflight.place(file, line) if file is not None else (
-        {"file": str(preflight.origin)},
-        {},
+    at, extra = (
+        preflight.place(file, line)
+        if file is not None
+        else (
+            {"file": str(preflight.origin)},
+            {},
+        )
     )
     return _finding(
         rule_id=refusal.code,
@@ -2671,9 +2669,7 @@ async def _preflight(
     neither, ``no_export`` says why. Every answer the check gives names the
     simulator and mode it read the deck as (the ``preflight_coverage``
     pointer)."""
-    reader = await asyncio.to_thread(
-        deck_producer, state, simulator_dialect(simulator), simulator
-    )
+    reader = await asyncio.to_thread(deck_producer, state, simulator_dialect(simulator), simulator)
     mode = run_ngbehavior(simulator) or None
     coverage = _coverage(state, simulator, reader, mode)
     if kind == "asc":
@@ -3452,8 +3448,7 @@ def _say_how_to_read_the_rest(
             for f in stored.answer.get("findings", ())[findings.offset + findings.returned :]
         )
         reply["findings_omitted"] = {
-            rule: {"omitted": count, "total": every[rule]}
-            for rule, count in sorted(after.items())
+            rule: {"omitted": count, "total": every[rule]} for rule, count in sorted(after.items())
         }
     said: list[str] = []
     if paged is not None:

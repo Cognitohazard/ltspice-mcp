@@ -338,9 +338,9 @@ class TraceNetInput(ToolInput):
 #: the digest of the bytes it was read from: the queries of one call on one sheet
 #: read and parse it once. ``handle_inspect`` sets it for the call; with none
 #: set, every read is a fresh one.
-_SHEETS_READ: ContextVar[
-    dict[tuple[str, object], tuple[Sheet, str, EightBitReads]] | None
-] = ContextVar("_SHEETS_READ", default=None)
+_SHEETS_READ: ContextVar[dict[tuple[str, object], tuple[Sheet, str, EightBitReads]] | None] = (
+    ContextVar("_SHEETS_READ", default=None)
+)
 
 
 async def _sheet_of_file(path: Path, state: SessionState) -> tuple[Sheet, str]:
@@ -467,7 +467,9 @@ async def handle_trace_net(args: TraceNetInput, state: SessionState) -> types.Ca
             # order of a netlist's (_deck_node): the file is sound, the name
             # names nothing in it.
             labels = list(dict.fromkeys(label.text for label in sheet.net_labels))
-            message = f"Net label '{net_name}' not found in schematic.{_did_you_mean(net_name, labels)}"
+            message = (
+                f"Net label '{net_name}' not found in schematic.{_did_you_mean(net_name, labels)}"
+            )
             if labels:
                 shown = ", ".join(labels[:_NODES_LISTED])
                 more = len(labels) - _NODES_LISTED
@@ -4301,9 +4303,7 @@ def _pages_as_their_tools_send(reply: dict[str, Any]) -> dict[str, Any]:
     results = [
         {
             **entry,
-            "reply": omit_silent(
-                entry["reply"], ALWAYS_PRESENT.get(entry["tool"], ALL_KEPT)
-            ),
+            "reply": omit_silent(entry["reply"], ALWAYS_PRESENT.get(entry["tool"], ALL_KEPT)),
         }
         if isinstance(entry, dict) and entry.get("kind") == "page" and "reply" in entry
         else entry

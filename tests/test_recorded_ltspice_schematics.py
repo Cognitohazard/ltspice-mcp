@@ -740,7 +740,9 @@ def netlisted_groups(sheet: Path) -> set[frozenset[str]]:
     wires = [((x1, y1), (x2, y2)) for x1, y1, x2, y2 in wire_segments_of(editor)]
     drawn = signature(pins, labels, wires)
     assert drawn.uncompared == frozenset(), drawn.uncompared
-    return {frozenset(f"{ref}.{order}" for ref, order in on_net) for on_net, _names in drawn.groups}
+    return {
+        frozenset(f"{ref}.{order}" for ref, order in on_net) for on_net, _names in drawn.groups
+    }
 
 
 @pytest.mark.parametrize(
@@ -936,8 +938,7 @@ def test_both_tools_call_floating_the_pins_ltspice_left_on_nothing(
 
     scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
     from_the_checker = sorted(
-        found.facts["pin"].lower()
-        for found in findings(sheet_view(scene), ["floating_pin"])
+        found.facts["pin"].lower() for found in findings(sheet_view(scene), ["floating_pin"])
     )
     assert from_the_checker == alone
 
@@ -1243,7 +1244,9 @@ class TestTheServerFindsASymbolWhereEitherBuildDoes:
             data = await apply_ops(state, relative, edit)
             assert data["commit_state"] == "committed", data.get("error") or data.get("failures")
         else:
-            with pytest.raises(SymbolResolutionError, match="was not found: searched beside the sheet in "):
+            with pytest.raises(
+                SymbolResolutionError, match="was not found: searched beside the sheet in "
+            ):
                 await apply_ops(state, relative, edit)
         query = {"kind": "symbol", "name": name, "path": str(sheet)}
         if either:
@@ -2822,7 +2825,10 @@ def test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them(
         ("export/adevice_prefix_lower_case", {"a1": ("a1.a", "a1.b", "a1.c", "a1.d")}),
         (
             "export/adevice_stacked_pins",
-            {"A1": tuple(f"A1.{n}" for n in "12345678"), "A2": tuple(f"A2.{n}" for n in "12345678")},
+            {
+                "A1": tuple(f"A1.{n}" for n in "12345678"),
+                "A2": tuple(f"A2.{n}" for n in "12345678"),
+            },
         ),
     ],
 )
@@ -2848,9 +2854,7 @@ def test_both_tools_name_the_a_device_pins_ltspice_writes_as_node_0(
         assert {
             one.refs[0]: one.facts["pins"] for one in found if one.rule == "a_device_open_pins"
         } == open_pins
-        assert {
-            one.facts["node"] for one in found if one.rule == "a_device_open_pins"
-        } == {"0"}
+        assert {one.facts["node"] for one in found if one.rule == "a_device_open_pins"} == {"0"}
 
 
 #: Every recorded sheet on which a floating_pin or an a_device_open_pins

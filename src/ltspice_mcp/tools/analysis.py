@@ -1056,7 +1056,9 @@ def extract_cases(
         # A trace of an AC plot that holds real values is drawn as its values.
         response = is_ac and np.iscomplexobj(first_wave(group[0]))
         if response:
-            suffix = f" · {look_words.signals_text([s.name for s in group])}" if suffix_titles else ""
+            suffix = (
+                f" · {look_words.signals_text([s.name for s in group])}" if suffix_titles else ""
+            )
             rows: list[dict[str, Any]] = [
                 {"name": f"Magnitude{suffix}", "unit": "dB", "kind": "db"},
                 {"name": f"Phase{suffix}", "unit": "°", "kind": "deg"},
@@ -1314,8 +1316,12 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
             points_per_series.append(len(x))
             reduced.append((t.label, x, ys))
         roles = look.roles[first : first + len(traces)]
-        role_of: dict[tuple[str, Any], dict[str, Any]] = {(t.signal, t.point): role for t, role in zip(traces, roles, strict=True)}
-        index_of: dict[tuple[str, Any], int] = {(t.signal, t.point): first + k for k, t in enumerate(traces)}
+        role_of: dict[tuple[str, Any], dict[str, Any]] = {
+            (t.signal, t.point): role for t, role in zip(traces, roles, strict=True)
+        }
+        index_of: dict[tuple[str, Any], int] = {
+            (t.signal, t.point): first + k for k, t in enumerate(traces)
+        }
         indexes = list(range(first, first + len(traces)))
         first += len(traces)
         readings = [
@@ -1390,7 +1396,9 @@ def plot_axis_name(x_label: str, x_unit: str | None) -> str:
     return name.capitalize() if name.isalpha() and name.islower() else name
 
 
-def write_plot_file(plot: PlotData, max_points: int, out_path: Path, look: look_words.Look) -> dict:
+def write_plot_file(
+    plot: PlotData, max_points: int, out_path: Path, look: look_words.Look
+) -> dict:
     """Assemble the offline HTML at ``max_points`` and write it atomically;
     return the projection's facts. Runs in a worker thread (HTML build + file
     I/O)."""
@@ -1478,9 +1486,7 @@ _MAX_MARKS = 4
 #: still sends it.
 _MARK_WIRE_STUB: dict[str, Any] = {
     "type": "object",
-    "description": (
-        "An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))
-    ),
+    "description": ("An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))),
     "properties": {
         "key": {"type": "string", "minLength": 1},
         "metric": {"type": "string", "enum": ["stability", "transient_response"]},
@@ -2462,16 +2468,20 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "label": {"type": "string"},
                         "job_id": {"type": "string"},
                         "path": {"type": "string"},
-                        "cases": {"type": "array", CUT: ITEMS, "items": {
-                            "type": "object",
-                            "properties": {
-                                "case_id": {"type": "string"},
-                                "run_index": {"type": "integer"},
-                                "assignments": {"type": "object"},
-                                "n_steps": {"type": "integer"},
+                        "cases": {
+                            "type": "array",
+                            CUT: ITEMS,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "case_id": {"type": "string"},
+                                    "run_index": {"type": "integer"},
+                                    "assignments": {"type": "object"},
+                                    "n_steps": {"type": "integer"},
+                                },
+                                "required": ["case_id", "run_index", "n_steps"],
                             },
-                            "required": ["case_id", "run_index", "n_steps"],
-                        }},
+                        },
                         "drawn_as": {"type": "string"},
                         "dialect": {"type": "string"},
                     },
@@ -3655,12 +3665,16 @@ async def _refuse_same_cases(
         if shared:
             named = ", ".join(shared[:_NOTHING_TO_DRAW_NAMED])
             if len(shared) > _NOTHING_TO_DRAW_NAMED:
-                named += " (" + cap_note(
-                    _NOTHING_TO_DRAW_NAMED,
-                    len(shared),
-                    "cases",
-                    "each source's runs names the rest",
-                ) + ")"
+                named += (
+                    " ("
+                    + cap_note(
+                        _NOTHING_TO_DRAW_NAMED,
+                        len(shared),
+                        "cases",
+                        "each source's runs names the rest",
+                    )
+                    + ")"
+                )
             raise ResultError(
                 f"Both sources name the same cases of job {first.job_id}: {named}. "
                 "Name other cases in one of them with runs, or draw the job's cases "
