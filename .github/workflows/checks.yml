@@ -278,8 +278,21 @@ jobs:
       - name: Export locked runtime dependencies
         run: uv export --format requirements-txt --no-hashes --no-dev --no-emit-project --output-file requirements.txt
 
+      # One advisory is ignored, by the --ignore-vuln line below:
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), in pillow, locked at 13.0.0.
+      # ImageMath's integer divide and modulo do not guard INT32_MIN divided by
+      # -1, so an application that runs one of them on a crafted image can be
+      # crashed. On 2026-12-23 no pillow release fixes it, and 13.0.0 is the
+      # newest. The server is not exposed: pillow is in the audited set only
+      # because spicelib requires matplotlib, which requires pillow; no module
+      # under src/ltspice_mcp imports PIL or matplotlib, and neither spicelib
+      # nor matplotlib uses ImageMath. When a pillow release fixes the
+      # advisory, update the lock and remove this comment, the line and the
+      # sentence in docs/TESTING.md that names the advisory.
       - name: Audit locked dependencies
-        run: uv run --with pip-audit python -m pip_audit -r requirements.txt --no-deps --strict
+        run: >-
+          uv run --with pip-audit python -m pip_audit -r requirements.txt --no-deps --strict
+          --ignore-vuln CVE-2026-137940
 
   changelog:
     # A pull request tells users what it changed through a fragment under

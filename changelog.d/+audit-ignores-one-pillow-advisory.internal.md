@@ -1,0 +1,1 @@
+The dependency audit in CI ignores one pillow advisory, a crash in ImageMath's integer division, which no pillow release fixes; a dated comment in the workflow says why the server is not exposed and when the line goes.
