@@ -259,12 +259,28 @@ def test_a_margin_of_zero_is_not_positive_and_a_small_one_is(below_db: float, wo
     assert found["stability"] == word
 
 
+_STARTS_AT_0_DB = (
+    "The gain at the first point, 1 Hz, is 0 dB. The start is not counted as a "
+    "crossing, and no phase margin is given there."
+)
+
+
 @pytest.mark.parametrize(
     ("gain_db", "warnings"),
     [
-        pytest.param([0.0, -10.0, -20.0, -30.0, -40.0], [], id="starts on 0 dB"),
+        pytest.param([0.0, -10.0, -20.0, -30.0, -40.0], [_STARTS_AT_0_DB], id="starts on 0 dB"),
+        pytest.param([1e-13, -10.0, -20.0, -30.0, -40.0], [_STARTS_AT_0_DB], id="just above"),
+        pytest.param([-1e-13, 10.0, 20.0, 30.0, 40.0], [_STARTS_AT_0_DB], id="just below"),
         pytest.param([-6.0, -6.0, 0.0, -6.0, -6.0], [], id="touches 0 dB"),
-        pytest.param([1e-13, -1e-13, 1e-13, -1e-13, 1e-13], [], id="noise on 0 dB"),
+        pytest.param([1e-13, -1e-13, 1e-13, -1e-13, 1e-13], [_STARTS_AT_0_DB], id="noise on 0 dB"),
+        pytest.param(
+            [20.0, 10.0, 5.0, 2.0, -0.2],
+            [
+                "The gain crosses 0 dB at 1 place without moving 0.3 dB past it; "
+                "no phase margin is given there."
+            ],
+            id="ends 0.2 dB past",
+        ),
         pytest.param(
             [-0.1, 0.1, -0.1, -0.1, -0.1],
             [
@@ -281,6 +297,66 @@ def test_only_a_gain_that_goes_past_0_db_is_said_to_cross_it(
     found = compute_stability_metrics(np.logspace(0, 4, 5), 10 ** (np.array(gain_db) / 20) + 0j)
     assert found["warnings"] == warnings
     assert found["stability"] == "no_unity_crossing"
+
+
+@pytest.mark.parametrize("start_db", [0.0, 1e-13, -1e-13, 0.1])
+def test_a_gain_that_rises_from_0_db_and_falls_through_it_crosses_it_once(start_db: float):
+    """It is above 0 dB by more than rounding before it falls, so the start
+    takes no crossing away. A start 0.1 dB above is a side of its own."""
+    gain_db = np.array([start_db, 10.0, 10.0, -10.0, -20.0])
+    found = compute_stability_metrics(np.logspace(0, 4, 5), 10 ** (gain_db / 20) + 0j)
+    (margin,) = found["phase_margins"]
+    assert margin["frequency_hz"] == pytest.approx(10**2.5)
+    assert margin["direction"] == "falling"
+    assert found["warnings"] == ([] if start_db == 0.1 else [_STARTS_AT_0_DB])
+
+
+def test_a_gain_that_goes_from_0_db_to_one_side_and_then_the_other_crosses_it():
+    gain_db = np.array([0.0, -0.1, 10.0, 20.0, 30.0])
+    found = compute_stability_metrics(np.logspace(0, 4, 5), 10 ** (gain_db / 20) + 0j)
+    (margin,) = found["phase_margins"]
+    assert margin["direction"] == "rising"
+    assert 10 < margin["frequency_hz"] < 100
+    assert found["warnings"] == [_STARTS_AT_0_DB]
+
+
+@ROUTES
+async def test_the_crossover_named_beside_the_worst_margin_is_the_one_it_belongs_to(
+    read: Reader, state_no_sim: SessionState, work_dir: Path
+):
+    """The peak's three crossovers have margins of 84, 11 and -131 degrees, so
+    the worst is at the last; it is the frequency ``summary`` gives too."""
+    raw = work_dir / "peak.raw"
+    _write_ac(raw, {"V(loop)": _PEAK})
+    data = await read(
+        state_no_sim,
+        {
+            "sources": [{"path": str(raw)}],
+            "include": _WHOLE,
+            "recipes": [
+                {"key": "loop", "metric": "stability", "signal": "V(loop)"},
+                {"key": "sum", "metric": "summary"},
+                {
+                    "key": "most",
+                    "metric": "stability",
+                    "signal": "V(loop)",
+                    "field": "unity_gain_hz",
+                    "reduce": ["max"],
+                },
+            ],
+        },
+    )
+    (row,) = _rows(data, "loop")
+    (summary,) = _rows(data, "sum")
+    margins = compute_stability_metrics(_F, _PEAK)["phase_margins"]
+    assert len(margins) == 3
+    worst = min(margins, key=lambda margin: margin["margin_deg"])
+    assert worst is not margins[0]
+    assert row["value"]["phase_margin_worst_deg"] == pytest.approx(worst["margin_deg"])
+    named = row["value"]["unity_gain_hz"]
+    assert named == pytest.approx(worst["frequency_hz"])
+    assert summary["value"]["ac_bandwidth_metrics"]["unity_gain_freq"] == named
+    assert data["results"]["most"]["reduced"][0]["value"] == named
 
 
 def test_a_crossing_is_placed_where_the_gain_leaves_0_db_not_at_an_earlier_graze():
@@ -448,6 +524,106 @@ def test_a_phase_on_the_angle_at_a_windows_edge_has_passed_it():
             f_start=edge,
         )
         assert [c["frequency_hz"] for c in found] == pytest.approx([edge])
+
+
+def test_a_phase_on_the_angle_at_a_windows_end_has_passed_it():
+    """The crossing on the last sample of the window comes back from its
+    logarithm a rounding above it."""
+    h = np.exp(1j * np.deg2rad([160.0, 170.0, 180.0, 190.0]))
+
+    def search(edge: float, f_end: float | None = None) -> list[float]:
+        found, _ = find_crossings_any_quantity(
+            np.array([1.0, 2.0, edge, 1000.0]), h, quantity="phase_deg", level=180.0, f_end=f_end
+        )
+        return [c["frequency_hz"] for c in found]
+
+    edge = next(at for at in np.arange(3.0, 100.0, 0.1).tolist() if search(at)[0] > at)
+    assert search(edge, f_end=edge) == pytest.approx([edge], rel=1e-12)
+
+
+_ON_THE_LEVEL = (
+    "The phase at the first point, 1 Hz, is on the level, -90°. The start is not counted"
+)
+
+
+@pytest.mark.parametrize(
+    ("phase", "said"),
+    [
+        pytest.param([-90.0, -100.0, -110.0, -120.0, -130.0], [_ON_THE_LEVEL], id="starts on it"),
+        pytest.param(
+            [-80.0, -90.0, -80.0, -90.0, -80.0],
+            ["The phase comes within 0.001° of the level at 2 places, first at 10 Hz, without"],
+            id="touches it",
+        ),
+        pytest.param(
+            [-90.0, -100.0, -90.0, -100.0, -100.0],
+            [
+                _ON_THE_LEVEL,
+                "The phase comes within 0.001° of the level at 1 place, first at 100 Hz, without",
+            ],
+            id="both",
+        ),
+        pytest.param(
+            [-60.0, -70.0, -80.0, -85.0, -90.0],
+            ["The phase comes within 0.001° of the level at 1 place, first at 10000 Hz, without"],
+            id="ends on it",
+        ),
+        pytest.param([-80.0, -80.0, -85.0, -89.0, -89.0], [], id="stays clear"),
+    ],
+)
+@pytest.mark.parametrize("level", [-90.0, 270.0])
+def test_a_phase_that_reaches_the_level_and_does_not_pass_it_is_said_to(
+    phase: list[float], said: list[str], level: float
+):
+    h = np.exp(1j * np.deg2rad(phase))
+    found, warnings = find_crossings_any_quantity(
+        np.logspace(0, 4, 5), h, quantity="phase_deg", level=level
+    )
+    assert found == []
+    assert len(warnings) == len(said), warnings
+    for warning, start in zip(warnings, said, strict=True):
+        assert warning.startswith(start)
+        assert "not counted as a crossing" in warning
+
+
+def test_a_phase_that_passes_the_level_on_a_sample_is_only_a_crossing():
+    h = np.exp(1j * np.deg2rad([-80.0, -90.0, -100.0, -110.0]))
+    found, warnings = find_crossings_any_quantity(
+        np.logspace(0, 3, 4), h, quantity="phase_deg", level=-90.0
+    )
+    assert [c["frequency_hz"] for c in found] == pytest.approx([10.0])
+    assert warnings == []
+
+
+def test_what_a_phase_reaches_outside_the_window_is_not_said():
+    h = np.exp(1j * np.deg2rad([-90.0, -100.0, -110.0, -100.0, -90.0, -100.0]))
+    found, warnings = find_crossings_any_quantity(
+        np.logspace(0, 5, 6), h, quantity="phase_deg", level=-90.0, f_start=5.0, f_end=2e3
+    )
+    assert (found, warnings) == ([], [])
+
+
+@ROUTES
+async def test_a_reply_says_a_phase_starts_on_the_level(
+    read: Reader, state_no_sim: SessionState, work_dir: Path
+):
+    raw = work_dir / "integrator.raw"
+    _write_ac(raw, {"V(loop)": 1e3 / _S / (1 + _S / 1e6)})
+    level = float(np.rad2deg(np.angle(1e3 / _S[0] / (1 + _S[0] / 1e6))))
+    data = await read(
+        state_no_sim,
+        {
+            "sources": [{"path": str(raw)}],
+            "recipes": [
+                {"key": "at", "metric": "bode_crossing", "signal": "V(loop)", "level_deg": level}
+            ],
+        },
+    )
+    (row,) = _rows(data, "at")
+    assert row["value"]["first_crossing_hz"] is None
+    # Beside the row, so a reply that leaves the row's lists out says it too.
+    (warning,) = data["results"]["at"]["warnings"]
+    assert warning.startswith("The phase at the first point, 1 Hz, is on the level")
 
 
 def test_a_phase_search_keeps_its_direction_and_separation():
@@ -681,6 +857,6 @@ def test_only_the_phase_search_looks_for_one_level_of_a_phase():
         ("phase_angle_crossings", "near_phase[start:]"),
         ("find_crossings_any_quantity", "values[mask]"),
         ("compute_filter_metrics", "mag_db"),
-        ("compute_stability_metrics", "mag_db"),
+        ("compute_stability_metrics", "gain"),
         ("compute_resonances", "mag_db"),
     }

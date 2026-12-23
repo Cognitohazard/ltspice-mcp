@@ -64,9 +64,9 @@ REDUCIBLE_FIELDS: dict[str, tuple[str, ...]] = {
         "rolloff_slope_db_per_decade",
         "estimated_order",
     ),
-    # unity_gain_hz is the headline leaf analyze promotes from the crossover
-    # list at row-build time (tools/analyze.py _HEADLINE_LEAVES), so a reduce or
-    # spec reads the same number the row shows.
+    # unity_gain_hz is the headline leaf analyze promotes at row-build time: the
+    # crossover of the worst phase margin (tools/analyze.py _HEADLINE_LEAVES), so
+    # a reduce or spec reads the same number the row shows.
     "stability": ("phase_margin_deg", "gain_margin_db", "unity_gain_hz", "dc_gain_db"),
     # The two components reduce without the wrap at +-180 degrees that a
     # spread of phase_deg straddling it would show.

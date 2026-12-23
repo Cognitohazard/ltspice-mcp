@@ -208,9 +208,9 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         "Average slope in dB per decade between two frequencies — the roll-off rate."
     ),
     ("analyze_results", "stability"): (
-        "Loop stability from an .AC sweep: phase margin in degrees, gain margin in "
-        "dB, the unity-gain crossover frequency, DC gain, and whether every margin "
-        "found is positive."
+        "Loop stability from an .AC sweep: the worst phase margin in degrees and "
+        "the unity-gain crossover frequency it belongs to, the worst gain margin in "
+        "dB, DC gain, and whether every margin found is positive."
     ),
     ("analyze_results", "ac_structure"): (
         "Pole and zero corners read off the .AC magnitude and phase shape, with "

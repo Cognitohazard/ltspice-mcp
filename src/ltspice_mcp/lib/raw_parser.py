@@ -659,6 +659,7 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
         compute_stability_metrics,  # noqa: TID251 - the AC summary of a raw file
         detect_crossings,  # noqa: TID251 - the -3 dB crossing of a magnitude
         prepare_ac_arrays,
+        worst_phase_margin,
     )
 
     metrics: dict[str, Any] = {
@@ -690,15 +691,11 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
 
     try:
         stability = compute_stability_metrics(freqs, H)
-        # Worst-case unity-gain crossover: meaningful for amp-shaped
-        # responses; it is returned even for non-loop-gain
+        # The crossover the stability recipe names too: meaningful for
+        # amp-shaped responses; it is returned even for non-loop-gain
         # signals (it's just a 0 dB crossing).
-        pm_entries = stability["phase_margins"]
-        if pm_entries:
-            # Worst-case unity-gain crossover is the one with the most negative
-            # phase margin — a negative margin must not be masked
-            # by a smaller positive one (matches compute_stability_metrics).
-            worst_pm = min(pm_entries, key=lambda m: m["margin_deg"])
+        worst_pm = worst_phase_margin(stability["phase_margins"])
+        if worst_pm is not None:
             metrics["unity_gain_freq"] = float(worst_pm["frequency_hz"])
     except Exception as exc:
         failures.append(_parse_failure("unity_gain_freq", exc))

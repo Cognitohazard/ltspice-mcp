@@ -2610,18 +2610,19 @@ class TestHeadlineLeafPromotion:
         # This fixture's loop never reaches unity, so the spec has no sample.
         assert data["results"]["ugbw"]["spec"]["verdict"] == "indeterminate"
 
-    def test_stability_headline_is_the_first_crossover_in_sweep_order(self):
+    def test_stability_headline_is_the_crossover_of_the_worst_phase_margin(self):
         """The recorded fixture has no crossover at all, so the end-to-end test
         cannot tell the extraction rule from a hardcoded null."""
         from ltspice_mcp.tools.analyze import _promote_headlines
 
         value = {
-            "unity_gain_crossovers": [
-                {"frequency_hz": 1.2e6, "direction": "falling"},
-                {"frequency_hz": 8.0e6, "direction": "rising"},
+            "phase_margins": [
+                {"frequency_hz": 1.2e6, "margin_deg": 5.0, "direction": "falling"},
+                {"frequency_hz": 8.0e6, "margin_deg": -40.0, "direction": "rising"},
+                {"frequency_hz": 9.0e6, "margin_deg": 60.0, "direction": "falling"},
             ]
         }
-        assert _promote_headlines("stability", value)["unity_gain_hz"] == 1.2e6
+        assert _promote_headlines("stability", value)["unity_gain_hz"] == 8.0e6
 
     def test_promotion_never_overwrites_an_existing_key(self):
         """setdefault contract: if an adapter ever grows its own flat leaf with

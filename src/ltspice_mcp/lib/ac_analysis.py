@@ -358,6 +358,17 @@ def detect_crossings(
     return _separated(crossings, min_separation_decades)
 
 
+def _first_clear_of(values: np.ndarray, level: float, distance: float) -> int:
+    """The index of the first sample at least ``distance`` from ``level``, or
+    the number of samples when none is.
+
+    The samples before it start the sweep on the level. They lie on no side of
+    it, so leaving it is no crossing, whichever side rounding puts them on.
+    """
+    clear = np.flatnonzero(np.abs(values - level) >= distance)
+    return int(clear[0]) if clear.size else len(values)
+
+
 def phase_angle_crossings(
     freqs: np.ndarray,
     phase_deg: np.ndarray,
@@ -402,10 +413,7 @@ def phase_angle_crossings(
         level = float(angle_deg + 360.0 * turn)
         near = np.sort(np.concatenate((below, above)))
         near_phase = phase[near]
-        clear = np.flatnonzero(np.abs(near_phase - level) >= _PHASE_PASS_DEG)
-        if not clear.size:
-            continue
-        start = int(clear[0])
+        start = _first_clear_of(near_phase, level, _PHASE_PASS_DEG)
         found.extend(
             {**crossing, "level": level}
             for crossing in detect_crossings(
@@ -417,6 +425,44 @@ def phase_angle_crossings(
             )
         )
     return sorted(found, key=lambda crossing: crossing["frequency_hz"])
+
+
+def _phase_not_past_warnings(
+    freqs: np.ndarray, phase_deg: np.ndarray, angle_deg: float, first: float, last: float
+) -> list[str]:
+    """What to say of the places between ``first`` and ``last`` where the phase
+    is on ``angle_deg``, on any turn, and :func:`phase_angle_crossings` gives no
+    crossing: the start of the sweep, and a touch that turns back or ends
+    there."""
+    level = angle_deg + 360.0 * np.round((phase_deg - angle_deg) / 360.0)
+    on_level = np.abs(phase_deg - level) < _PHASE_PASS_DEG
+    edges = np.diff(np.concatenate(([0], on_level.astype(int), [0])))
+    begins, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+
+    warnings: list[str] = []
+    if on_level[0] and first <= freqs[0]:
+        warnings.append(
+            f"The phase at the first point, {float(freqs[0]):g} Hz, is on the level, "
+            f"{float(level[0]):g}°. The start is not counted as a crossing."
+        )
+    touches = [
+        float(freqs[begin])
+        for begin, end in zip(begins.tolist(), ends.tolist(), strict=True)
+        if begin > 0
+        and first <= freqs[begin] <= last
+        and (
+            end == len(freqs)
+            or (phase_deg[begin - 1] < level[begin]) == (phase_deg[end] < level[begin])
+        )
+    ]
+    if touches:
+        places = "place" if len(touches) == 1 else "places"
+        warnings.append(
+            f"The phase comes within {_PHASE_PASS_DEG:g}° of the level at {len(touches)} "
+            f"{places}, first at {touches[0]:g} Hz, without getting that far past it; that "
+            "is not counted as a crossing."
+        )
+    return warnings
 
 
 class CrossingWithQuantity(TypedDict):
@@ -454,8 +500,8 @@ def find_crossings_any_quantity(
     (inclusive), and returns at most
     ``max_results`` crossings. A phase level is an angle, so it is crossed
     wherever the phase passes it on any turn (:func:`phase_angle_crossings`).
-    Warnings (e.g. unwrap instability on phase queries) come out in the second
-    return value.
+    Warnings come out in the second return value: an unwrap that may be wrong,
+    and a phase that starts on the level or touches it, which is no crossing.
     """
     if max_results < 1:
         raise ValueError(f"max_results must be >= 1, got {max_results}")
@@ -498,6 +544,7 @@ def find_crossings_any_quantity(
             ],
             min_separation_decades,
         )
+        warnings.extend(_phase_not_past_warnings(freqs, phase_deg, level, first, last))
     else:
         if quantity == "magnitude_db":
             values = magnitude_db(H)
@@ -1191,10 +1238,14 @@ NO_UNITY_CROSSING: Final = "no_unity_crossing"
 def _stability_label(margins: Sequence[float], crosses_unity: bool) -> StabilityLabel:
     """What the margins found in a sweep say, by the first line that applies.
 
+    The gain crosses 0 dB when it goes from one side of it to at least 0.3 dB
+    on the other. At the start of the sweep any side beyond rounding counts; a
+    start on 0 dB is on neither.
+
     - ``margin_not_positive``: at least one gain or phase margin found in the
       sweep is zero or negative.
-    - ``no_unity_crossing``: the gain does not cross 0 dB in the sweep, and no
-      gain margin found is zero or negative.
+    - ``no_unity_crossing``: the gain does not cross 0 dB in the sweep by that
+      rule, and no gain margin found is zero or negative.
     - ``margins_positive``: the gain crosses 0 dB, and every margin found in
       the sweep is positive.
 
@@ -1214,6 +1265,16 @@ class PhaseMargin(TypedDict):
     frequency_hz: float
     margin_deg: float
     direction: CrossingDirection
+
+
+def worst_phase_margin(phase_margins: Sequence[PhaseMargin]) -> PhaseMargin | None:
+    """The phase margin that decides, with the crossover it belongs to: the
+    smallest signed one, the first of equals. None without a crossover.
+
+    Selecting by magnitude would let a margin of +5 degrees mask one of -170.
+    Whatever names one crossover of a gain names this one's.
+    """
+    return min(phase_margins, key=lambda margin: margin["margin_deg"], default=None)
 
 
 class GainMargin(TypedDict):
@@ -1277,10 +1338,20 @@ def compute_stability_metrics(freqs: np.ndarray, H: np.ndarray) -> StabilityMetr
             "the feedback's inversion, read stability on its negative."
         )
 
-    unity_crossings = detect_crossings(freqs, mag_db, 0.0, min_amplitude=_UNITY_GAIN_DEADBAND_DB)
-    # A start on 0 dB, or a touch of it, crosses nothing, and rounding noise on
-    # it is not a crossing either.
-    crossed = detect_crossings(freqs, mag_db, 0.0, min_amplitude=_ZERO_MARGIN)
+    # A start on 0 dB, to rounding, is on neither side of it, so the search
+    # begins where the gain has left it. A start beyond rounding is a side, even
+    # one inside the 0.3 dB band.
+    start = _first_clear_of(mag_db, 0.0, _ZERO_MARGIN)
+    if start:
+        warnings.append(
+            f"The gain at the first point, {float(freqs[0]):g} Hz, is 0 dB. The start is not "
+            "counted as a crossing, and no phase margin is given there."
+        )
+    after, gain = freqs[start:], mag_db[start:]
+    unity_crossings = detect_crossings(after, gain, 0.0, min_amplitude=_UNITY_GAIN_DEADBAND_DB)
+    # The places the 0.3 dB leaves out. A touch of 0 dB, or rounding noise on
+    # it, goes past it nowhere and is none of them.
+    crossed = detect_crossings(after, gain, 0.0, min_amplitude=_ZERO_MARGIN)
     not_counted = len(crossed) - len(unity_crossings)
     if not_counted:
         more = "more " if unity_crossings else ""
@@ -1331,11 +1402,9 @@ def compute_stability_metrics(freqs: np.ndarray, H: np.ndarray) -> StabilityMetr
             }
         )
 
-    # Worst-case: the signed minimum. Selecting by magnitude would let a +5°
-    # margin mask a -170° one.
-    phase_margin_worst: float | None = (
-        float(min(m["margin_deg"] for m in phase_margins)) if phase_margins else None
-    )
+    worst_pm = worst_phase_margin(phase_margins)
+    phase_margin_worst = worst_pm["margin_deg"] if worst_pm else None
+    # The signed minimum here too.
     gain_margin_worst: float | None = (
         float(min(m["margin_db"] for m in gain_margins)) if gain_margins else None
     )

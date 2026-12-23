@@ -16,7 +16,7 @@ import pytest
 from ltspice_mcp.lib.ac_analysis import detect_crossings
 from ltspice_mcp.lib.ac_structure import _f0_at_half_swing
 from ltspice_mcp.lib.signal_analysis import _interp_crossings, level_crossings
-from tests._source_scan import PACKAGE, parsed
+from tests._source_scan import PACKAGE, modules, parsed, scopes
 
 
 @pytest.mark.parametrize(
@@ -81,3 +81,36 @@ def _sign_change_tests() -> list[tuple[str, str]]:
 def test_only_the_crossing_rule_tests_samples_for_a_sign_change():
     found = [entry for entry in _sign_change_tests() if entry not in _NOT_CROSSINGS]
     assert [module for module, _ in found] == ["signal_analysis.py"]
+
+
+def test_only_these_searches_ask_for_the_crossings_of_a_level():
+    """The rule searches one level, so on a phase it misses the same angle a
+    turn away: ``ac_analysis.phase_angle_crossings`` is the search for that.
+    These are all the uses in the package, whatever name a module imports it
+    under. A new one on a phase belongs there; one on another quantity is
+    added here."""
+    used = set()
+    for path, tree in modules().items():
+        for scope, nodes in scopes(tree):
+            for node in nodes:
+                if isinstance(node, ast.ImportFrom):
+                    names = [
+                        f"import {a.name}" + (f" as {a.asname}" if a.asname else "")
+                        for a in node.names
+                    ]
+                elif isinstance(node, ast.Name):
+                    names = [node.id]
+                elif isinstance(node, ast.Attribute):
+                    names = [node.attr]
+                else:
+                    continue
+                used |= {(path, scope, n) for n in names if level_crossings.__name__ in n.split()}
+    rule, imported = "level_crossings", "import level_crossings"
+    assert used == {
+        ("lib/signal_analysis.py", "_interp_crossings", rule),
+        ("lib/ac_analysis.py", "<module>", imported),
+        ("lib/ac_analysis.py", "detect_crossings", rule),
+        ("lib/ac_structure.py", "<module>", imported),
+        # The corner of one phase lobe, at half that lobe's own swing.
+        ("lib/ac_structure.py", "_f0_at_half_swing", rule),
+    }
