@@ -128,3 +128,7 @@ uv export --format requirements-txt --no-hashes --no-dev --no-emit-project \
     --output-file /tmp/reqs.txt
 uv run --with pip-audit python -m pip_audit -r /tmp/reqs.txt --no-deps --strict
 ```
+
+This command ignores nothing, so it also reports an advisory that the CI audit
+ignores. The `audit` job in `.github/workflows/checks.yml` names each ignored
+advisory and says why the project is not exposed to it.
