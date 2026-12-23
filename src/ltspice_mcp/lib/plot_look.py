@@ -429,20 +429,29 @@ def _key_cells(
     not_drawn: list[dict[str, Any]] = []
     if of_key[0].metric == "stability":
         columns: list[list[str]] = []
-        for name, field_, unit_text in (
-            ("phase_margins", "margin_deg", "°"),
-            ("gain_margins", "margin_db", " dB"),
+        for name, field_, unit_text, most in (
+            ("phase_margins", "margin_deg", "°", None),
+            ("gain_margins", "margin_db", " dB", MAX_GAIN_MARGINS_LISTED),
         ):
-            listed = [_margins(r.value, name, field_) for r in of_key]
+            found = [_margins(r.value, name, field_) for r in of_key]
+            listed = found if most is None else [_smallest(margins, most) for margins in found]
+            more = [
+                [f"+{len(every) - len(margins)} more"] if len(every) > len(margins) else []
+                for every, margins in zip(found, listed, strict=True)
+            ]
             hz = cs.column_format([f for margins in listed for f, _ in margins], "Hz")
             columns.append(
                 [
-                    ", ".join(cs.signed(f"{m:.1f}") + unit_text for _, m in margins) or cs.NO_VALUE
-                    for margins in listed
+                    ", ".join([*(cs.signed(f"{m:.1f}") + unit_text for _, m in margins), *rest])
+                    or cs.NO_VALUE
+                    for margins, rest in zip(listed, more, strict=True)
                 ]
             )
             columns.append(
-                [", ".join(hz(f) for f, _ in margins) or cs.NO_VALUE for margins in listed]
+                [
+                    ", ".join([*(hz(f) for f, _ in margins), *rest]) or cs.NO_VALUE
+                    for margins, rest in zip(listed, more, strict=True)
+                ]
             )
         for r, texts in zip(of_key, zip(*columns, strict=True), strict=True):
             filled[(r.signal, r.point)] = list(texts)
@@ -501,6 +510,26 @@ def _margins(value: Mapping[str, Any] | None, name: str, margin: str) -> list[tu
     ]
 
 
+#: Most gain margins drawn on one curve, and most the legend table lists for
+#: it. A phase that wavers about an odd multiple of 180 degrees passes it
+#: hundreds of times, and their marks would hide the curve.
+MAX_GAIN_MARGINS_DRAWN = 12
+MAX_GAIN_MARGINS_LISTED = 6
+
+
+def _smallest(margins: Sequence[tuple[float, float]], most: int) -> list[tuple[float, float]]:
+    """The ``most`` smallest of ``margins`` (signed: the most negative first
+    to be kept), in the order they are given."""
+    ranked = sorted(range(len(margins)), key=lambda i: margins[i][1])
+    return [margins[i] for i in sorted(ranked[:most])]
+
+
+def gain_margins_in(value: Mapping[str, Any] | None, lo: float, hi: float) -> int:
+    """How many gain margins of ``value`` lie in the drawn x range ``[lo, hi]``:
+    :func:`stability_marks` draws the smallest ``MAX_GAIN_MARGINS_DRAWN``."""
+    return sum(lo <= f <= hi for f, _ in _margins(value, "gain_margins", "margin_db"))
+
+
 def _second_cell(value: Mapping[str, Any], extreme: str, dev_fmt: Any) -> str:
     """A step response's overshoot in percent, or a disturbance's signed
     deviation."""
@@ -550,6 +579,8 @@ def _not_drawn(r: Reading, key: str, mark: str, codes: Sequence[str]) -> dict[st
 def stability_marks(
     readings: Sequence[tuple[Reading, dict[str, Any]]],
     row: str,
+    lo: float,
+    hi: float,
     phases: Mapping[tuple[str, Any], tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> list[dict[str, Any]]:
     """The marks of ``stability`` readings (each with its series' role) on the
@@ -558,7 +589,10 @@ def stability_marks(
     ``gain_margins`` a dot on the drawn curve and, on the panel of the
     margin's own quantity, its bar from the reference line to the dot. A gain
     margin's bar ends at the gain at its crossing, the margin's negative, so a
-    negative margin's bar stands above the 0 dB line.
+    negative margin's bar stands above the 0 dB line. Of the gain margins in
+    the drawn x range ``[lo, hi]``, only the ``MAX_GAIN_MARGINS_DRAWN``
+    smallest of a reading are drawn; one outside it is returned for the caller
+    to name (:func:`outside`).
 
     The phase drawn is unwrapped, so it may sit a whole number of turns from
     the recipe's -180° reference (a loop gain whose phase starts near +180°,
@@ -575,13 +609,17 @@ def stability_marks(
     turns: list[int] = []
     for reading, role in readings:
         curve = (phases or {}).get((reading.signal, reading.point))
+        gain_margins = _margins(reading.value, "gain_margins", "margin_db")
+        inside = [margin for margin in gain_margins if lo <= margin[0] <= hi]
+        drawn = _smallest(inside, MAX_GAIN_MARGINS_DRAWN)
+        drawn += [margin for margin in gain_margins if not lo <= margin[0] <= hi]
         # The gain and the phase (from the recipe's reference) at each margin.
         spots = [
             ("phase_margins", f, 0.0, margin - 180.0)
             for f, margin in _margins(reading.value, "phase_margins", "margin_deg")
         ] + [
             ("gain_margins", f, -margin, -180.0)
-            for f, margin in _margins(reading.value, "gain_margins", "margin_db")
+            for f, margin in drawn
         ]
         for name, f, gain, phase in spots:
             common = {
@@ -595,10 +633,11 @@ def stability_marks(
                 base, y, barred = 0.0, gain, name == "gain_margins"
             else:
                 k = 0 if curve is None else _drawn_turn(curve, f, phase)
-                if k not in turns:
+                barred = name == "phase_margins"
+                # A gain margin that is not drawn asks for no reference line.
+                if k not in turns and (barred or lo <= f <= hi):
                     turns.append(k)
                 base, y = -180.0 + 360.0 * k, phase + 360.0 * k
-                barred = name == "phase_margins"
             if barred:
                 marks.append({"type": "bar", "x": f, "y0": base, "y1": y, **common})
             marks.append({"type": "dot", "x": f, "y": y, **common})

@@ -44,6 +44,8 @@ _TITLE_GAP = 30
 _PANEL_GAP = 32
 _LEGEND_ROW = 22
 _LEGEND_KEY = 24
+#: The least width of a legend table's label column.
+_MIN_LABEL = 120.0
 
 # XML 1.0 cannot carry these at all, escaped or not.
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -303,8 +305,8 @@ def _legend_height(legend: Mapping[str, Any], width: float) -> float:
     rows = list(legend.get("rows") or ())
     if not rows:
         return 0.0
-    label_width, _ = _label_width(legend, width)
-    lines = sum(len(cs.wrap(_row_text(r), _SIZE["legend"], label_width)) for r in rows)
+    label_width, columns = _label_width(legend, width)
+    lines = sum(_row_lines(r, label_width, columns) for r in rows)
     head = (_LEGEND_ROW if legend.get("columns") else 0) + (
         _LEGEND_ROW if legend.get("sources") else 0
     )
@@ -325,14 +327,40 @@ def _column_widths(legend: Mapping[str, Any]) -> list[float]:
     return widths
 
 
+def _fit_columns(legend: Mapping[str, Any], widths: list[float], room: float) -> list[float]:
+    """``widths`` with the widest columns narrowed to fit ``room`` together,
+    none below its head; their cells wrap (:func:`_cell_lines`)."""
+    heads = [cs.text_width(h, _SIZE["legend_head"]) + 24 for h in legend.get("columns") or ()]
+    cap = max(widths, default=0.0)
+    while sum(widths) > room and cap > max(heads):
+        cap -= 1.0
+        widths = [max(head, min(w, cap)) for head, w in zip(heads, widths, strict=True)]
+    return widths
+
+
+def _cell_lines(row: Mapping[str, Any], columns: Sequence[float]) -> list[list[str]]:
+    """The lines of each value cell of a legend row in its column's width."""
+    return [
+        cs.wrap(str(cell), _SIZE["legend"], w - 24)
+        for cell, w in zip(row.get("cells") or (), columns, strict=False)
+    ]
+
+
+def _row_lines(row: Mapping[str, Any], label_width: float, columns: Sequence[float]) -> int:
+    """How many lines a legend row takes: its label's, or its longest cell's."""
+    label = cs.wrap(_row_text(row), _SIZE["legend"], label_width)
+    return max(len(label), *(len(cell) for cell in _cell_lines(row, columns)), 1)
+
+
 def _label_width(legend: Mapping[str, Any], width: float) -> tuple[float, list[float]]:
-    columns = _column_widths(legend)
-    available = width - 2 * _GUTTER - _key_width(legend) - 6 - sum(columns)
+    room = width - 2 * _GUTTER - _key_width(legend) - 6
+    columns = _fit_columns(legend, _column_widths(legend), room - _MIN_LABEL)
+    available = room - sum(columns)
     widest = max(
         (cs.text_width(_row_text(r), _SIZE["legend"]) for r in legend.get("rows") or ()),
         default=0.0,
     )
-    return max(120.0, min(available, widest + 24)), columns
+    return max(_MIN_LABEL, min(available, widest + 24)), columns
 
 
 def _stroke(role: Mapping[str, Any]) -> str:
@@ -434,10 +462,11 @@ def _draw_legend(
             for k, line in enumerate(lines):
                 canvas.boxes.append(_box(lx, y + k * _LEGEND_ROW, line, _SIZE["legend"]))
         cx = lx + label_width
-        for cell, w in zip(row.get("cells") or (), columns, strict=False):
-            canvas.text(cx, y, str(cell), size=_SIZE["legend"], cls="legend-cell")
+        for cell, w in zip(_cell_lines(row, columns), columns, strict=False):
+            for k, line in enumerate(cell):
+                canvas.text(cx, y + k * _LEGEND_ROW, line, size=_SIZE["legend"], cls="legend-cell")
             cx += w
-        y += _LEGEND_ROW * len(lines)
+        y += _LEGEND_ROW * _row_lines(row, label_width, columns)
 
 
 def render_plot_svg(spec: Mapping[str, Any], *, theme: str = "light") -> str:

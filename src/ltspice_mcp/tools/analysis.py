@@ -1337,7 +1337,9 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
                 {(t.signal, t.point): (t.x, t.ys[r]) for t in traces} if kind == "deg" else None
             )
             marks = (
-                look_words.stability_marks(stab, "magnitude" if kind == "db" else "phase", phases)
+                look_words.stability_marks(
+                    stab, "magnitude" if kind == "db" else "phase", x_lo, x_hi, phases
+                )
                 if kind in ("db", "deg")
                 else []
             )
@@ -1379,6 +1381,14 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         "marks_outside": [
             {"point": point, "key": key, "mark": element, "reason": "outside_window"}
             for point, key, element in outside
+        ],
+        # Each reading with more gain margins in that range than are drawn.
+        "gain_margins_over_limit": [
+            {"point": rd.point, "key": rd.key, "found": found}
+            for rd in look.readings
+            if rd.metric == "stability"
+            and (found := look_words.gain_margins_in(rd.value, x_lo, x_hi))
+            > look_words.MAX_GAIN_MARGINS_DRAWN
         ],
     }
     return spec, facts
@@ -2687,8 +2697,9 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                     "recipe's reason: "
                     "no_unity_crossing, not_in_band_at_end, "
                     "deviation_inside_band, no_deviation, not_returned, outside_window "
-                    "(the value lies outside the x range drawn), or recipe_failed "
-                    "with the failure in detail."
+                    "(the value lies outside the x range drawn), over_mark_limit (gain "
+                    "margins past the 12 smallest of a curve, counted in detail), or "
+                    "recipe_failed with the failure in detail."
                 ),
                 "items": {
                     "type": "object",
@@ -4582,6 +4593,31 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     observations.extend(chart.notes)
     marks, said_of_marks = _mark_relay(readings, chart)
     observations.extend(said_of_marks)
+    most = look_words.MAX_GAIN_MARGINS_DRAWN
+    over_limit = [
+        {
+            "point": row["point"],
+            "key": row["key"],
+            "mark": "gain_margins",
+            "reason": "over_mark_limit",
+            "detail": f"{row['found'] - most} of {row['found']} gain margins are not drawn.",
+        }
+        for row in facts["gain_margins_over_limit"]
+    ]
+    if over_limit:
+        left_out = sum(row["found"] - most for row in facts["gain_margins_over_limit"])
+        curves = f" on {len(over_limit)} curves" if len(over_limit) > 1 else ""
+        observations.append(
+            {
+                "code": "gain_margins_not_drawn",
+                "kind": "coverage",
+                "detail": (
+                    f"{left_out} gain margin(s){curves} are not drawn: a curve carries at most "
+                    f"{most}, the smallest margins first. marks lists every one; narrow "
+                    "the range with `t_start` and `t_end` to draw those in it."
+                ),
+            }
+        )
     if image_problem is not None:
         observations.append(
             {"code": "image_unavailable", "kind": "coverage", "detail": image_problem}
@@ -4628,7 +4664,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         "marks": marks,
         "marks_not_drawn": [
             {**_point_named(row["point"], chart), **{k: v for k, v in row.items() if k != "point"}}
-            for row in [*look.not_drawn, *facts["marks_outside"]]
+            for row in [*look.not_drawn, *facts["marks_outside"], *over_limit]
         ],
         "observations": observations,
     }
