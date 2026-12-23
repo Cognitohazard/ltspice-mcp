@@ -1843,6 +1843,9 @@ async def _evaluate_edit_schematic(
                 f"({current}); a commit quoting it would return revision_conflict."
             )
 
+        # What the sheet's symbols are found with, for reading a window's copy
+        # of it against the file.
+        symbols = state.symbols.for_sheet(target)
         if args.open_window is not None:
             if on_disk is None or current is None:
                 raise NetlistError(
@@ -1865,7 +1868,7 @@ async def _evaluate_edit_schematic(
             if args.open_window == "discard":
                 try:
                     discarded = await asyncio.to_thread(
-                        state.open_windows.discard, target, on_disk
+                        state.open_windows.discard, target, on_disk, symbols
                     )
                 except BridgeError as exc:
                     left, discarded = str(exc), []
@@ -1891,7 +1894,7 @@ async def _evaluate_edit_schematic(
                 )
             try:
                 saved = await asyncio.to_thread(
-                    state.open_windows.save, target, on_disk, args.window_pid
+                    state.open_windows.save, target, on_disk, symbols, args.window_pid
                 )
             except ChooseWindow as exc:
                 message = f"Nothing was saved: {exc}."
@@ -1934,7 +1937,7 @@ async def _evaluate_edit_schematic(
                     f"LTspice could not be asked whether {target.name} is open in a window "
                     f"({exc}); one that has it open still shows the sheet as it was."
                 )
-            differing = differing_copies(open_sheets, on_disk)
+            differing = await asyncio.to_thread(differing_copies, open_sheets, on_disk, symbols)
             differs = _window_differs(differing) if differing else None
             one = len(differing) == 1
             remedy = _WINDOW_REMEDY if one else _WINDOWS_REMEDY
@@ -2201,7 +2204,7 @@ async def _evaluate_edit_schematic(
                 post_commit_stage = "open_window"
                 assert on_disk is not None  # a window is asked only about a sheet on disk
                 updates = await asyncio.to_thread(
-                    state.open_windows.show_each, open_sheets, committed_text
+                    state.open_windows.show_each, open_sheets, committed_text, symbols
                 )
                 shown = [
                     _window_row(sheet, update)

@@ -88,6 +88,7 @@ from ltspice_mcp.lib.simulator import (
     no_simulator_message,
     simulator_family,
 )
+from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._schema import (
     ToolInput,
@@ -1130,15 +1131,18 @@ def open_window_call(
     return mcp_call("edit_schematic", arguments)
 
 
-def window_difference(on_disk: bytes, window_text: str, *, entries: int = 0) -> dict[str, Any]:
+def window_difference(
+    on_disk: bytes, window_text: str, symbols: SymbolResolver, *, entries: int = 0
+) -> dict[str, Any]:
     """Whether an LTspice window's copy of a sheet is the file's, as a reply says it:
-    ``differs_from_file``, and ``difference`` when it does.
+    ``differs_from_file``, and ``difference`` when it does. ``symbols`` finds the
+    sheet's symbols, which are read from disk: call off the event loop.
 
     With ``entries``, where they differ is listed too, up to that many entries
     from each side, and the rest are counted, with a ``hint`` naming the call
     that reads them (``LTSPICE_DIFFERENCE_ENTRIES``).
     """
-    difference = file_difference(on_disk, window_text)
+    difference = file_difference(on_disk, window_text, symbols)
     if difference is None:
         return {"differs_from_file": False}
     said: dict[str, Any] = {"differs_from_file": True, "difference": difference.summary()}

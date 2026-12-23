@@ -2295,10 +2295,10 @@ def _design_kind(spelled: str) -> str:
     return "netlist" if path.suffix.lower() in NETLIST_SUFFIXES else "other"
 
 
-def _design_row(design: OpenDesign, resolved: Path | None) -> dict[str, Any]:
+def _design_row(design: OpenDesign, resolved: Path | None, state: SessionState) -> dict[str, Any]:
     """One open document as the reply lists it; ``resolved`` is its path where
-    the server may read it, None outside the sandbox. Reads the file: call off
-    the loop."""
+    the server may read it, None outside the sandbox. Reads the file and its
+    symbols: call off the loop."""
     row: dict[str, Any] = {
         "path": design.path,
         "kind": _design_kind(design.path),
@@ -2311,11 +2311,12 @@ def _design_row(design: OpenDesign, resolved: Path | None) -> dict[str, Any]:
         return row
     on_disk = resolved.read_bytes()
     row["sha256"] = hashlib.sha256(on_disk).hexdigest()
-    row.update(window_difference(on_disk, design.text, entries=_DIFFERENCE_ENTRIES_LIMIT))
+    symbols = state.symbols.for_sheet(resolved)
+    row.update(window_difference(on_disk, design.text, symbols, entries=_DIFFERENCE_ENTRIES_LIMIT))
     if row.get("difference_omitted"):
         # The rest of each side is read whole by the query on this sheet and
         # window, which the presenter cuts and continues like any other list.
-        difference = file_difference(on_disk, design.text)
+        difference = file_difference(on_disk, design.text, symbols)
         assert difference is not None
         sides = {
             "only_in_window": difference.only_in_window,
@@ -2379,7 +2380,7 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
 
         count, designs = state.open_windows.designs(is_readable_sheet)
         page = _whole(designs)
-        rows = [_design_row(d, admitted[d.path]) for d in page["items"]]
+        rows = [_design_row(d, admitted[d.path], state) for d in page["items"]]
         files_read.extend(
             str(admitted[d.path])
             for d, row in zip(page["items"], rows, strict=True)
@@ -2474,7 +2475,9 @@ async def _window_difference_page(
             f"{_held_by(chosen)}): pass one as pid.",
         )
     (sheet,) = chosen
-    difference = file_difference(on_disk, sheet.text)
+    difference = await asyncio.to_thread(
+        file_difference, on_disk, sheet.text, state.symbols.for_sheet(target)
+    )
     sides = (difference.only_in_window, difference.only_in_file) if difference else ((), ())
     page = _whole_pair(*sides)
     data: dict[str, Any] = {

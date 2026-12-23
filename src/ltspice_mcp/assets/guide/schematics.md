@@ -42,8 +42,9 @@ they see. Tell them, and ask whether to keep those changes; `edit_schematic`
 saves or drops them with `open_window` (guide section 'schematics',
 heading 'Edits and unsaved changes in an open LTspice window').
 `only_in_window` and `only_in_file`
-list the `.asc` lines where the two differ; a part whose value changed appears
-in both, once with each value. They hold 25 entries a side; past that,
+list the `.asc` lines where the two differ, as LTspice writes them, so a wire
+can be divided or turned otherwise than in the file; a part whose value changed
+appears in both, once with each value. They hold 25 entries a side; past that,
 `difference_omitted` counts the rest, and the same query with that `path` and
 `pid` pages through every entry. Use them to tell the user what is unsaved,
 and do not treat them as the circuit to work on.

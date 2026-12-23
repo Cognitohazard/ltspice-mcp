@@ -841,7 +841,8 @@ class TestSheetOpenInAWindow:
         (held,) = await asyncio.to_thread(windows.holding, sheet)
         assert "SYMATTR Value 2.2k" in held.text
         committed = await asyncio.to_thread(sheet.read_bytes)
-        assert content_difference(committed.decode("cp1252"), held.text) is None
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        assert content_difference(committed.decode("cp1252"), held.text, symbols) is None
 
         # Someone changes the sheet in the window and does not save it.
         changed = held.text.replace("SYMATTR Value 2.2k", "SYMATTR Value 9k")
@@ -876,7 +877,7 @@ class TestSheetOpenInAWindow:
         assert saved["commit_state"] == "committed", saved
         assert [(row["pid"], row["saved"]) for row in saved["open_in_ltspice"]] == [(pid, True)]
         on_disk = await asyncio.to_thread(sheet.read_bytes)
-        assert file_difference(on_disk, changed) is None
+        assert file_difference(on_disk, changed, ltspice_state.symbols.for_sheet(sheet)) is None
         assert saved["sha256"] == hashlib.sha256(on_disk).hexdigest()
         await self._window_settled(ltspice_state, pid)
 
@@ -915,7 +916,8 @@ class TestSheetOpenInAWindow:
         on_disk = await asyncio.to_thread(sheet.read_bytes)
         assert "SYMATTR Value 7k" in on_disk.decode("cp1252")
         now = await asyncio.to_thread(windows.holding, sheet)
-        assert [file_difference(on_disk, each.text) for each in now] == [None, None]
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        assert [file_difference(on_disk, each.text, symbols) for each in now] == [None, None]
         for pid in (first, second):
             await self._window_settled(ltspice_state, pid)
 
@@ -945,7 +947,7 @@ class TestSheetOpenInAWindow:
         ]
         assert await asyncio.to_thread(sheet.read_bytes) == on_disk
         (now,) = await asyncio.to_thread(windows.holding, sheet)
-        assert file_difference(on_disk, now.text) is None
+        assert file_difference(on_disk, now.text, ltspice_state.symbols.for_sheet(sheet)) is None
         await self._window_settled(ltspice_state, pid)
 
         data = await self._edit(ltspice_state, sheet, "2.2k")
@@ -1305,7 +1307,9 @@ class TestSheetOpenInAWindow:
         ), shown
         assert await asyncio.to_thread(sheet.read_bytes) == committed
         (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet)
-        assert file_difference(committed, held.text) is None
+        assert (
+            file_difference(committed, held.text, ltspice_state.symbols.for_sheet(sheet)) is None
+        )
         assert "SYMATTR Value 2.2k" in held.text
         await self._window_settled(ltspice_state, pid)
 

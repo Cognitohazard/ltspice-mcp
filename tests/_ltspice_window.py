@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import sys
 import zlib
 from collections.abc import Callable
@@ -29,6 +30,7 @@ from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.state import SessionState
 from tests.conftest import LIVENESS_S
 from tests.fake_ltspice_bridge import front_design, in_front
+from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, input_symbols
 
 FAKE = Path(__file__).with_name("fake_ltspice_bridge.py")
 PID = 4242
@@ -52,6 +54,24 @@ def read_world(world: Path) -> dict[str, Any]:
 def a_window(designs: dict[str, str] | None = None, **entry: Any) -> dict[str, Any]:
     """One window's entry in a world: the text it holds for each path it has open."""
     return {"pid": PID, "version": VERSION, "designs": designs or {}, **entry}
+
+
+def recorded_pair(name: str, work_dir: Path) -> tuple[Path, str]:
+    """A recorded input copied into the sandbox, and LTspice's copy of it."""
+    sheet = work_dir / f"{name}.asc"
+    shutil.copyfile(INPUTS / f"{name}.asc", sheet)
+    return sheet, (FIXTURES / "ltspice26" / "sheets" / f"{name}.asc").read_text(encoding="utf-8")
+
+
+def recorded_open(name: str, work_dir: Path) -> tuple[Path, str]:
+    """``recorded_pair``, with the symbols the inputs place beside the sheet, as
+    the recorder had them. One of the inputs' own stands in for the battery of
+    LTspice's library: no wire reaches that part."""
+    for symbol in input_symbols():
+        shutil.copyfile(symbol, work_dir / symbol.name)
+    (work_dir / "Misc").mkdir()
+    shutil.copyfile(INPUTS / "leg.asy", work_dir / "Misc" / "battery.asy")
+    return recorded_pair(name, work_dir)
 
 
 def running_in(world: Path) -> Callable[[], frozenset[int]]:

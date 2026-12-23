@@ -1093,6 +1093,114 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/inputs/missing_symbol.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "1k"
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 336
+     },
+     "reference": "X1",
+     "rotation": "R0",
+     "symbol": "nowhere_to_be_found",
+     "symbol_problem": "not found",
+     "value": "sub"
+    }
+   ],
+   "total": 2
+  },
+  "nets": [
+   {
+    "at": "R1.A",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.B",
+    "coordinates_sha256": "4f5a6172e4b3e3ba",
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     96,
+     240
+    ],
+    "coordinates_sha256": "4f5a6172e4b3e3ba",
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 192
+     },
+     "to": {
+      "x": 96,
+      "y": 288
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 1
+   }
+  ]
+ },
  "fixtures/ltspice_bridge_recorded/inputs/older_version.asc": {
   "components": {
    "rows": [
@@ -1822,6 +1930,481 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/inputs/symbol_defaults.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "1k"
+    },
+    {
+     "attributes": {
+      "Description": "a part with several attributes",
+      "SpiceLine": "tol=1 pwr=0.1",
+      "Value2": "temp=27"
+     },
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 144
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "2.2k"
+    },
+    {
+     "bounding_box": {
+      "height": 32,
+      "width": 96,
+      "x": 560,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "right",
+       "name": "A",
+       "order": 1,
+       "x": 656,
+       "y": 144
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 2,
+       "x": 560,
+       "y": 144
+      }
+     ],
+     "position": {
+      "x": 608,
+      "y": 144
+     },
+     "reference": "R3",
+     "rotation": "R90",
+     "symbol": "leg",
+     "value": "3.3k"
+    },
+    {
+     "attributes": {
+      "Prefix": "R"
+     },
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 352
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 352
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 448
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 400
+     },
+     "reference": "R4",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "4k"
+    },
+    {
+     "attributes": {
+      "Value2": "\"\""
+     },
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 608
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 608
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 704
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 656
+     },
+     "reference": "R7",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "\"\""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 608
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 608
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 704
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 656
+     },
+     "reference": "R8",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 608,
+      "y": 352
+     },
+     "reference": "V6",
+     "rotation": "R0",
+     "symbol": "Misc\\battery",
+     "symbol_problem": "not found",
+     "value": "5"
+    },
+    {
+     "attributes": {
+      "Prefix": "X"
+     },
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 352
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 352
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 448
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 400
+     },
+     "reference": "X5",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "5k"
+    }
+   ],
+   "total": 8
+  },
+  "nets": [
+   {
+    "at": "R1.A",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.B",
+    "coordinates_sha256": "e2a95af05202176d",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.A",
+    "coordinates_sha256": "753e3311bdc42d61",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R2",
+      "x": 352,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.B",
+    "coordinates_sha256": "ec1aa31e5c632546",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R2",
+      "x": 352,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R3.A",
+    "coordinates_sha256": "30c056dd820a30c7",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R3",
+      "x": 656,
+      "y": 144
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R3.B",
+    "coordinates_sha256": "0b701c0bbc740907",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R3",
+      "x": 560,
+      "y": 144
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R4.A",
+    "coordinates_sha256": "7284f9052b93cd37",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R4",
+      "x": 96,
+      "y": 352
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R4.B",
+    "coordinates_sha256": "1e77ab936533e5c3",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R4",
+      "x": 96,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "X5.A",
+    "coordinates_sha256": "d8f779238eadb19e",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "X5",
+      "x": 352,
+      "y": 352
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "X5.B",
+    "coordinates_sha256": "51ac2b8060de7091",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "X5",
+      "x": 352,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R7.A",
+    "coordinates_sha256": "de139db9fcecf1a6",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R7",
+      "x": 96,
+      "y": 608
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R7.B",
+    "coordinates_sha256": "7e0df3e29895fbd9",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R7",
+      "x": 96,
+      "y": 704
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R8.A",
+    "coordinates_sha256": "f23b4f6a34661e4d",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R8",
+      "x": 352,
+      "y": 608
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R8.B",
+    "coordinates_sha256": "a8aa4c4867a0c595",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R8",
+      "x": 352,
+      "y": 704
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/text_and_shapes.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": []
+ },
  "fixtures/ltspice_bridge_recorded/inputs/text_off_grid.asc": {
   "components": {
    "rows": [
@@ -2062,6 +2645,2072 @@
     },
     "total_coordinates": 4,
     "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/two_labels_on_a_point.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": [
+   {
+    "at": "net:first",
+    "coordinates_sha256": "24c87ca69d889c59",
+    "is_shorted": true,
+    "labels": [
+     "first",
+     "second"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:second",
+    "coordinates_sha256": "24c87ca69d889c59",
+    "is_shorted": true,
+    "labels": [
+     "first",
+     "second"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:once",
+    "coordinates_sha256": "6faf5fba6e899e3a",
+    "labels": [
+     "once"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:GND",
+    "coordinates_sha256": "921b03ad2ed27fed",
+    "labels": [
+     "0",
+     "GND",
+     "gnd"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:gnd",
+    "coordinates_sha256": "921b03ad2ed27fed",
+    "labels": [
+     "0",
+     "GND",
+     "gnd"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "921b03ad2ed27fed",
+    "labels": [
+     "0",
+     "GND",
+     "gnd"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:port",
+    "coordinates_sha256": "7b282aef9d61801c",
+    "labels": [
+     "port"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     160,
+     96
+    ],
+    "coordinates_sha256": "24c87ca69d889c59",
+    "is_shorted": true,
+    "labels": [
+     "first",
+     "second"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "to": {
+      "x": 224,
+      "y": 96
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     416,
+     96
+    ],
+    "coordinates_sha256": "6faf5fba6e899e3a",
+    "labels": [
+     "once"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 352,
+      "y": 96
+     },
+     "to": {
+      "x": 480,
+      "y": 96
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/wires.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": [
+   {
+    "at": [
+     64,
+     0
+    ],
+    "coordinates_sha256": "1601015ff06a62d5",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 0
+     },
+     "to": {
+      "x": 128,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     256,
+     0
+    ],
+    "coordinates_sha256": "a605178f52fbf928",
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 0
+     },
+     "to": {
+      "x": 192,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     32
+    ],
+    "coordinates_sha256": "5cccb6e412ae340e",
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 0
+     },
+     "to": {
+      "x": 384,
+      "y": 64
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     32
+    ],
+    "coordinates_sha256": "d08f872a9df238a7",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 64
+     },
+     "to": {
+      "x": 448,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     64,
+     64
+    ],
+    "coordinates_sha256": "da85bcdd99fac248",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 64
+     },
+     "to": {
+      "x": 128,
+      "y": 64
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     192,
+     64
+    ],
+    "coordinates_sha256": "da85bcdd99fac248",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 64
+     },
+     "to": {
+      "x": 256,
+      "y": 64
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     80,
+     128
+    ],
+    "coordinates_sha256": "1ae424e75f1a0be9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 128
+     },
+     "to": {
+      "x": 160,
+      "y": 128
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     176,
+     128
+    ],
+    "coordinates_sha256": "1ae424e75f1a0be9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 128
+     },
+     "to": {
+      "x": 256,
+      "y": 128
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     192
+    ],
+    "coordinates_sha256": "82243d521976db79",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 192
+     },
+     "to": {
+      "x": 256,
+      "y": 192
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     192
+    ],
+    "coordinates_sha256": "82243d521976db79",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 192
+     },
+     "to": {
+      "x": 256,
+      "y": 192
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     320
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     128,
+     320
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     64,
+     512
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 0,
+      "y": 512
+     },
+     "to": {
+      "x": 128,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     192,
+     512
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 512
+     },
+     "to": {
+      "x": 256,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     480
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 448
+     },
+     "to": {
+      "x": 128,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     544
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 512
+     },
+     "to": {
+      "x": 128,
+      "y": 576
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     320
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 320
+     },
+     "to": {
+      "x": 448,
+      "y": 320
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     512,
+     320
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 320
+     },
+     "to": {
+      "x": 576,
+      "y": 320
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     320
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     512
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     512
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 512
+     },
+     "to": {
+      "x": 576,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     512
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     768,
+     320
+    ],
+    "coordinates_sha256": "633dd4483dfb40a9",
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     768,
+     288
+    ],
+    "coordinates_sha256": "633dd4483dfb40a9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 768,
+      "y": 256
+     },
+     "to": {
+      "x": 768,
+      "y": 320
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     928,
+     512
+    ],
+    "coordinates_sha256": "5d343abf6588297d",
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 512
+     },
+     "to": {
+      "x": 960,
+      "y": 512
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     1088,
+     512
+    ],
+    "error": "netlist_invalid"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/wires_and_pins.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 288,
+      "y": 672
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 288,
+       "y": 672
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 736
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 672
+     },
+     "reference": "R10",
+     "rotation": "R0",
+     "symbol": "slant",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 144
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 592,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 608,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 608,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 608,
+      "y": 144
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 352
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 352
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 448
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 400
+     },
+     "reference": "R4",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 352
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 352
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 448
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 400
+     },
+     "reference": "R5",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 96,
+      "y": 512
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 512
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 160,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 512
+     },
+     "reference": "R6",
+     "rotation": "R0",
+     "symbol": "slant",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 288,
+      "y": 512
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 288,
+       "y": 512
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 288,
+      "y": 512
+     },
+     "reference": "R7",
+     "rotation": "R0",
+     "symbol": "slant",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 64,
+      "x": 528,
+      "y": 512
+     },
+     "pins": [
+      {
+       "dir": "right",
+       "name": "A",
+       "order": 1,
+       "x": 592,
+       "y": 512
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 2,
+       "x": 528,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 592,
+      "y": 512
+     },
+     "reference": "R8",
+     "rotation": "R90",
+     "symbol": "slant",
+     "value": ""
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 656
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 656
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 752
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 704
+     },
+     "reference": "R9",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": ""
+    }
+   ],
+   "total": 10
+  },
+  "nets": [
+   {
+    "at": "R1.A",
+    "coordinates_sha256": "7c6f0640406f4a49",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.B",
+    "coordinates_sha256": "e2a95af05202176d",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R2.A",
+    "coordinates_sha256": "753e3311bdc42d61",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R2",
+      "x": 352,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R2.A and R2.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R2.B",
+    "coordinates_sha256": "ec1aa31e5c632546",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R2",
+      "x": 352,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R2.A and R2.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R3.A",
+    "coordinates_sha256": "12290656d196887d",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 608,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 1,
+    "warnings": [
+     "R3.A and R3.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R3.B",
+    "coordinates_sha256": "0693cb64bf8f3d8d",
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R3",
+      "x": 608,
+      "y": 192
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 1,
+    "warnings": [
+     "R3.A and R3.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R4.A",
+    "coordinates_sha256": "d8dc8382ae403157",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 96,
+      "y": 352
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 96,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "R4.B",
+    "coordinates_sha256": "d8dc8382ae403157",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 96,
+      "y": 352
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 96,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "R5.A",
+    "coordinates_sha256": "8bc96f5b9b1bafd9",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R5",
+      "x": 352,
+      "y": 352
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": "R5.B",
+    "coordinates_sha256": "51ac2b8060de7091",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R5",
+      "x": 352,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R6.A",
+    "coordinates_sha256": "280b9cb1549bb249",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R6",
+      "x": 96,
+      "y": 512
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R6.A and R6.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R6.B",
+    "coordinates_sha256": "36f82587d7ce36cf",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R6",
+      "x": 160,
+      "y": 576
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R6.A and R6.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R7.A",
+    "coordinates_sha256": "20747421643905c1",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R7",
+      "x": 288,
+      "y": 512
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 1,
+    "warnings": [
+     "R7.A and R7.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R7.B",
+    "coordinates_sha256": "0413f82a447aa85d",
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R7",
+      "x": 352,
+      "y": 576
+     }
+    ],
+    "total_coordinates": 2,
+    "total_pins": 1,
+    "warnings": [
+     "R7.A and R7.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R8.A",
+    "coordinates_sha256": "452fb722aca8bb7f",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "A",
+      "reference": "R8",
+      "x": 592,
+      "y": 512
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R8.A and R8.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R8.B",
+    "coordinates_sha256": "ffce7aa44e3ee38a",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "R8",
+      "x": 528,
+      "y": 576
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "R8.A and R8.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "R9.A",
+    "coordinates_sha256": "438a7e7c46c8f3f2",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R9",
+      "x": 96,
+      "y": 656
+     },
+     {
+      "pin": "B",
+      "reference": "R9",
+      "x": 96,
+      "y": 752
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "R9.B",
+    "coordinates_sha256": "438a7e7c46c8f3f2",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R9",
+      "x": 96,
+      "y": 656
+     },
+     {
+      "pin": "B",
+      "reference": "R9",
+      "x": 96,
+      "y": 752
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "R10.A",
+    "coordinates_sha256": "eee2ec23b50eeb58",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R10",
+      "x": 288,
+      "y": 672
+     },
+     {
+      "pin": "B",
+      "reference": "R10",
+      "x": 352,
+      "y": 736
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "R10.B",
+    "coordinates_sha256": "eee2ec23b50eeb58",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R10",
+      "x": 288,
+      "y": 672
+     },
+     {
+      "pin": "B",
+      "reference": "R10",
+      "x": 352,
+      "y": 736
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "net:mid",
+    "coordinates_sha256": "34cec7014138b0c9",
+    "labels": [
+     "mid"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "9fd05e6855c1e93e",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     96
+    ],
+    "coordinates_sha256": "7c6f0640406f4a49",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     352,
+     120
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     352,
+     168
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     608,
+     144
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     96,
+     400
+    ],
+    "coordinates_sha256": "d8dc8382ae403157",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 96,
+      "y": 352
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 96,
+      "y": 448
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     144,
+     400
+    ],
+    "coordinates_sha256": "d8dc8382ae403157",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 96,
+      "y": 352
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 96,
+      "y": 448
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 400
+     },
+     "to": {
+      "x": 192,
+      "y": 400
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     608,
+     352
+    ],
+    "coordinates_sha256": "34cec7014138b0c9",
+    "labels": [
+     "mid"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     608,
+     448
+    ],
+    "coordinates_sha256": "9fd05e6855c1e93e",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     704
+    ],
+    "coordinates_sha256": "438a7e7c46c8f3f2",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R9",
+      "x": 96,
+      "y": 656
+     },
+     {
+      "pin": "B",
+      "reference": "R9",
+      "x": 96,
+      "y": 752
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     352,
+     704
+    ],
+    "coordinates_sha256": "eee2ec23b50eeb58",
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R10",
+      "x": 288,
+      "y": 672
+     },
+     {
+      "pin": "B",
+      "reference": "R10",
+      "x": 352,
+      "y": 736
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 704
+     },
+     "to": {
+      "x": 384,
+      "y": 704
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 2
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/written_by_the_tools.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 96
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 96
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 192
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "10k"
+    },
+    {
+     "attributes": {
+      "SpiceLine": "tol=1 pwr=0.1",
+      "Value2": "temp=27"
+     },
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 80,
+      "y": 288
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 96,
+       "y": 288
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 96,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 96,
+      "y": 336
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "4.7k"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 32,
+      "x": 336,
+      "y": 288
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "A",
+       "order": 1,
+       "x": 352,
+       "y": 288
+      },
+      {
+       "dir": "down",
+       "name": "B",
+       "order": 2,
+       "x": 352,
+       "y": 384
+      }
+     ],
+     "position": {
+      "x": 352,
+      "y": 336
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "leg",
+     "value": "1u"
+    },
+    {
+     "bounding_box": {
+      "height": 32,
+      "width": 96,
+      "x": 528,
+      "y": 224
+     },
+     "pins": [
+      {
+       "dir": "right",
+       "name": "A",
+       "order": 1,
+       "x": 624,
+       "y": 240
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 2,
+       "x": 528,
+       "y": 240
+      }
+     ],
+     "position": {
+      "x": 576,
+      "y": 240
+     },
+     "reference": "R4",
+     "rotation": "R90",
+     "symbol": "leg",
+     "value": "2k"
+    }
+   ],
+   "total": 4
+  },
+  "nets": [
+   {
+    "at": "R1.A",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "labels": [
+     "in"
+    ],
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "R1.B",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": "R2.A",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": "R2.B",
+    "coordinates_sha256": "9724f3ba5335cb83",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R2",
+      "x": 96,
+      "y": 384
+     },
+     {
+      "pin": "B",
+      "reference": "R3",
+      "x": 352,
+      "y": 384
+     },
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 624,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R3.A",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": "R3.B",
+    "coordinates_sha256": "9724f3ba5335cb83",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R2",
+      "x": 96,
+      "y": 384
+     },
+     {
+      "pin": "B",
+      "reference": "R3",
+      "x": 352,
+      "y": 384
+     },
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 624,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R4.A",
+    "coordinates_sha256": "9724f3ba5335cb83",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R2",
+      "x": 96,
+      "y": 384
+     },
+     {
+      "pin": "B",
+      "reference": "R3",
+      "x": 352,
+      "y": 384
+     },
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 624,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": "R4.B",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": "net:in",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "labels": [
+     "in"
+    ],
+    "pins": [
+     {
+      "pin": "A",
+      "reference": "R1",
+      "x": 96,
+      "y": 96
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:out",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "9724f3ba5335cb83",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R2",
+      "x": 96,
+      "y": 384
+     },
+     {
+      "pin": "B",
+      "reference": "R3",
+      "x": 352,
+      "y": 384
+     },
+     {
+      "pin": "A",
+      "reference": "R4",
+      "x": 624,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     96,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     352,
+     264
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 352,
+      "y": 288
+     },
+     "to": {
+      "x": 352,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     224,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 7,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     440,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "R1",
+      "x": 96,
+      "y": 192
+     },
+     {
+      "pin": "A",
+      "reference": "R2",
+      "x": 96,
+      "y": 288
+     },
+     {
+      "pin": "A",
+      "reference": "R3",
+      "x": 352,
+      "y": 288
+     },
+     {
+      "pin": "B",
+      "reference": "R4",
+      "x": 528,
+      "y": 240
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 528,
+      "y": 240
+     },
+     "to": {
+      "x": 352,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 4
    }
   ]
  },
@@ -2422,6 +5071,45 @@
      }
     },
     "total_coordinates": 4,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/missing_symbol.asc": {
+  "components": {
+   "rows": [
+    {
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": [
+     96,
+     240
+    ],
+    "coordinates_sha256": "4f5a6172e4b3e3ba",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 288
+     },
+     "to": {
+      "x": 96,
+      "y": 192
+     }
+    },
+    "total_coordinates": 2,
     "total_pins": 0
    }
   ]
@@ -3151,6 +5839,117 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/symbol_defaults.asc": {
+  "components": {
+   "rows": [
+    {
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "attributes": {
+      "Description": "a part with several attributes",
+      "SpiceLine": "tol=1 pwr=0.1",
+      "Value2": "temp=27"
+     },
+     "position": {
+      "x": 352,
+      "y": 144
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "2.2k"
+    },
+    {
+     "position": {
+      "x": 608,
+      "y": 144
+     },
+     "reference": "R3",
+     "rotation": "R90",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "3.3k"
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 400
+     },
+     "reference": "R4",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "4k"
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 656
+     },
+     "reference": "R7",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "\"\""
+    },
+    {
+     "position": {
+      "x": 352,
+      "y": 656
+     },
+     "reference": "R8",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 608,
+      "y": 352
+     },
+     "reference": "V6",
+     "rotation": "R0",
+     "symbol": "Misc\\\\battery",
+     "symbol_problem": "not found",
+     "value": "5"
+    },
+    {
+     "attributes": {
+      "Prefix": "X"
+     },
+     "position": {
+      "x": 352,
+      "y": 400
+     },
+     "reference": "X5",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "5k"
+    }
+   ],
+   "total": 8
+  },
+  "nets": []
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/text_and_shapes.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": []
+ },
  "fixtures/ltspice_bridge_recorded/ltspice26/sheets/text_off_grid.asc": {
   "components": {
    "rows": [
@@ -3390,6 +6189,1191 @@
      }
     },
     "total_coordinates": 4,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/two_labels_on_a_point.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": [
+   {
+    "at": "net:second",
+    "coordinates_sha256": "24c87ca69d889c59",
+    "labels": [
+     "second"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:once",
+    "coordinates_sha256": "6faf5fba6e899e3a",
+    "labels": [
+     "once"
+    ],
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "921b03ad2ed27fed",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:port",
+    "coordinates_sha256": "7b282aef9d61801c",
+    "labels": [
+     "port"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     160,
+     96
+    ],
+    "coordinates_sha256": "24c87ca69d889c59",
+    "labels": [
+     "second"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 224,
+      "y": 96
+     },
+     "to": {
+      "x": 96,
+      "y": 96
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     416,
+     96
+    ],
+    "coordinates_sha256": "6faf5fba6e899e3a",
+    "labels": [
+     "once"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 480,
+      "y": 96
+     },
+     "to": {
+      "x": 352,
+      "y": 96
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/wires.asc": {
+  "components": {
+   "rows": [],
+   "total": 0
+  },
+  "nets": [
+   {
+    "at": [
+     64,
+     0
+    ],
+    "coordinates_sha256": "1601015ff06a62d5",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 0
+     },
+     "to": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     256,
+     0
+    ],
+    "coordinates_sha256": "a605178f52fbf928",
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 0
+     },
+     "to": {
+      "x": 192,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     64
+    ],
+    "coordinates_sha256": "721a84b50c46f19d",
+    "snapped_to_wire": {
+     "from": {
+      "x": 256,
+      "y": 64
+     },
+     "to": {
+      "x": 0,
+      "y": 64
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     32
+    ],
+    "coordinates_sha256": "5cccb6e412ae340e",
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 64
+     },
+     "to": {
+      "x": 384,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     32
+    ],
+    "coordinates_sha256": "d08f872a9df238a7",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 64
+     },
+     "to": {
+      "x": 448,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     128
+    ],
+    "coordinates_sha256": "e0e2146f5933f6bc",
+    "snapped_to_wire": {
+     "from": {
+      "x": 256,
+      "y": 128
+     },
+     "to": {
+      "x": 0,
+      "y": 128
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     192
+    ],
+    "coordinates_sha256": "82243d521976db79",
+    "snapped_to_wire": {
+     "from": {
+      "x": 256,
+      "y": 192
+     },
+     "to": {
+      "x": 0,
+      "y": 192
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     320
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     448,
+     288
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 320
+     },
+     "to": {
+      "x": 448,
+      "y": 256
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     320
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 320
+     },
+     "to": {
+      "x": 320,
+      "y": 320
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     512,
+     320
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 576,
+      "y": 320
+     },
+     "to": {
+      "x": 448,
+      "y": 320
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     768,
+     288
+    ],
+    "coordinates_sha256": "633dd4483dfb40a9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 768,
+      "y": 320
+     },
+     "to": {
+      "x": 768,
+      "y": 256
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     704,
+     320
+    ],
+    "coordinates_sha256": "633dd4483dfb40a9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 768,
+      "y": 320
+     },
+     "to": {
+      "x": 640,
+      "y": 320
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     832,
+     320
+    ],
+    "coordinates_sha256": "633dd4483dfb40a9",
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 320
+     },
+     "to": {
+      "x": 768,
+      "y": 320
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     320
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     448,
+     352
+    ],
+    "coordinates_sha256": "50069097cd556ee8",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 384
+     },
+     "to": {
+      "x": 448,
+      "y": 320
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     128,
+     480
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 512
+     },
+     "to": {
+      "x": 128,
+      "y": 448
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     64,
+     512
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 512
+     },
+     "to": {
+      "x": 0,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     192,
+     512
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 256,
+      "y": 512
+     },
+     "to": {
+      "x": 128,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     480
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 512
+     },
+     "to": {
+      "x": 448,
+      "y": 448
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     384,
+     512
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 512
+     },
+     "to": {
+      "x": 320,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     512,
+     512
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "snapped_to_wire": {
+     "from": {
+      "x": 576,
+      "y": 512
+     },
+     "to": {
+      "x": 448,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     928,
+     512
+    ],
+    "coordinates_sha256": "5d343abf6588297d",
+    "snapped_to_wire": {
+     "from": {
+      "x": 960,
+      "y": 512
+     },
+     "to": {
+      "x": 896,
+      "y": 512
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     1088,
+     512
+    ],
+    "error": "netlist_invalid"
+   },
+   {
+    "at": [
+     128,
+     544
+    ],
+    "coordinates_sha256": "998f83b036834239",
+    "snapped_to_wire": {
+     "from": {
+      "x": 128,
+      "y": 576
+     },
+     "to": {
+      "x": 128,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     448,
+     544
+    ],
+    "coordinates_sha256": "ed038a66eab7704a",
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 576
+     },
+     "to": {
+      "x": 448,
+      "y": 512
+     }
+    },
+    "total_coordinates": 5,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/wires_and_pins.asc": {
+  "components": {
+   "rows": [
+    {
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 288,
+      "y": 672
+     },
+     "reference": "R10",
+     "rotation": "R0",
+     "symbol": "slant",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 352,
+      "y": 144
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 608,
+      "y": 144
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 400
+     },
+     "reference": "R4",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 352,
+      "y": 400
+     },
+     "reference": "R5",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 512
+     },
+     "reference": "R6",
+     "rotation": "R0",
+     "symbol": "slant",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 288,
+      "y": 512
+     },
+     "reference": "R7",
+     "rotation": "R0",
+     "symbol": "slant",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 592,
+      "y": 512
+     },
+     "reference": "R8",
+     "rotation": "R90",
+     "symbol": "slant",
+     "symbol_problem": "not found",
+     "value": ""
+    },
+    {
+     "position": {
+      "x": 96,
+      "y": 704
+     },
+     "reference": "R9",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": ""
+    }
+   ],
+   "total": 10
+  },
+  "nets": [
+   {
+    "at": "net:mid",
+    "coordinates_sha256": "34cec7014138b0c9",
+    "labels": [
+     "mid"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "9fd05e6855c1e93e",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     48,
+     96
+    ],
+    "coordinates_sha256": "7c6f0640406f4a49",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "to": {
+      "x": 0,
+      "y": 96
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     144,
+     96
+    ],
+    "coordinates_sha256": "7c6f0640406f4a49",
+    "snapped_to_wire": {
+     "from": {
+      "x": 192,
+      "y": 96
+     },
+     "to": {
+      "x": 96,
+      "y": 96
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     608,
+     48
+    ],
+    "coordinates_sha256": "12290656d196887d",
+    "snapped_to_wire": {
+     "from": {
+      "x": 608,
+      "y": 96
+     },
+     "to": {
+      "x": 608,
+      "y": 0
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     608,
+     240
+    ],
+    "coordinates_sha256": "0693cb64bf8f3d8d",
+    "snapped_to_wire": {
+     "from": {
+      "x": 608,
+      "y": 288
+     },
+     "to": {
+      "x": 608,
+      "y": 192
+     }
+    },
+    "total_coordinates": 2,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     560,
+     352
+    ],
+    "coordinates_sha256": "34cec7014138b0c9",
+    "labels": [
+     "mid"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 608,
+      "y": 352
+     },
+     "to": {
+      "x": 512,
+      "y": 352
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     656,
+     352
+    ],
+    "coordinates_sha256": "34cec7014138b0c9",
+    "labels": [
+     "mid"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 704,
+      "y": 352
+     },
+     "to": {
+      "x": 608,
+      "y": 352
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     376
+    ],
+    "coordinates_sha256": "d8dc8382ae403157",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 400
+     },
+     "to": {
+      "x": 96,
+      "y": 352
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     144,
+     400
+    ],
+    "coordinates_sha256": "d8dc8382ae403157",
+    "snapped_to_wire": {
+     "from": {
+      "x": 192,
+      "y": 400
+     },
+     "to": {
+      "x": 96,
+      "y": 400
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     424
+    ],
+    "coordinates_sha256": "d8dc8382ae403157",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 448
+     },
+     "to": {
+      "x": 96,
+      "y": 400
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     560,
+     448
+    ],
+    "coordinates_sha256": "9fd05e6855c1e93e",
+    "labels": [
+     "0"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 608,
+      "y": 448
+     },
+     "to": {
+      "x": 512,
+      "y": 448
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     656,
+     448
+    ],
+    "coordinates_sha256": "9fd05e6855c1e93e",
+    "labels": [
+     "0"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 704,
+      "y": 448
+     },
+     "to": {
+      "x": 608,
+      "y": 448
+     }
+    },
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     680
+    ],
+    "coordinates_sha256": "438a7e7c46c8f3f2",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 704
+     },
+     "to": {
+      "x": 96,
+      "y": 656
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     352,
+     704
+    ],
+    "coordinates_sha256": "eee2ec23b50eeb58",
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 704
+     },
+     "to": {
+      "x": 320,
+      "y": 704
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     728
+    ],
+    "coordinates_sha256": "438a7e7c46c8f3f2",
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 752
+     },
+     "to": {
+      "x": 96,
+      "y": 704
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 0
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/written_by_the_tools.asc": {
+  "components": {
+   "rows": [
+    {
+     "position": {
+      "x": 96,
+      "y": 144
+     },
+     "reference": "R1",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "10k"
+    },
+    {
+     "attributes": {
+      "SpiceLine": "tol=1 pwr=0.1",
+      "Value2": "temp=27"
+     },
+     "position": {
+      "x": 96,
+      "y": 336
+     },
+     "reference": "R2",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "4.7k"
+    },
+    {
+     "position": {
+      "x": 352,
+      "y": 336
+     },
+     "reference": "R3",
+     "rotation": "R0",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "1\u00b5"
+    },
+    {
+     "position": {
+      "x": 576,
+      "y": 240
+     },
+     "reference": "R4",
+     "rotation": "R90",
+     "symbol": "leg",
+     "symbol_problem": "not found",
+     "value": "2k"
+    }
+   ],
+   "total": 4
+  },
+  "nets": [
+   {
+    "at": "net:in",
+    "coordinates_sha256": "48be8974b1c49ada",
+    "labels": [
+     "in"
+    ],
+    "total_coordinates": 1,
+    "total_pins": 0
+   },
+   {
+    "at": "net:out",
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "9724f3ba5335cb83",
+    "labels": [
+     "0"
+    ],
+    "total_coordinates": 3,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     216
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 240
+     },
+     "to": {
+      "x": 96,
+      "y": 192
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     160,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 224,
+      "y": 240
+     },
+     "to": {
+      "x": 96,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     288,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 352,
+      "y": 240
+     },
+     "to": {
+      "x": 224,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     440,
+     240
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 528,
+      "y": 240
+     },
+     "to": {
+      "x": 352,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     96,
+     264
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 96,
+      "y": 288
+     },
+     "to": {
+      "x": 96,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
+    "total_pins": 0
+   },
+   {
+    "at": [
+     352,
+     264
+    ],
+    "coordinates_sha256": "cd407e0af1cdbc7f",
+    "labels": [
+     "out"
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 352,
+      "y": 288
+     },
+     "to": {
+      "x": 352,
+      "y": 240
+     }
+    },
+    "total_coordinates": 7,
     "total_pins": 0
    }
   ]

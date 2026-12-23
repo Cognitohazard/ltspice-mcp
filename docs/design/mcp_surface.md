@@ -2633,9 +2633,17 @@ a window's copy and does not check. For one that replaces the sheet:
   difference in `observations` and is not refused. The comparison is by
   content rather than text, because LTspice returns its own serialization of
   a sheet. That serialization differs from the file it read in the first
-  line, the order of wires and attributes, attributes with no value, the
-  micro sign and off-grid text, and none of those differences counts as a
-  change.
+  line, the order of its records, the direction of its wires, where a straight
+  run of wire is divided into records, attributes that say what the symbol
+  says, the micro sign and off-grid text, among others
+  (`lib/ltspice_window.py` lists them all), and none of those differences
+  counts as a change. The rules for the runs of wire are the netlister's
+  (`lib/connectivity.py`), so a wire that joins, leaves or crosses another in a
+  different way is a difference. A wire straight between two pins of one part,
+  which LTspice leaves out when it opens a file, is a difference only where the
+  window has it and the file does not. What LTspice loses of a sheet on opening
+  it is a difference too: all but the last of the different labels on one
+  point, and a part whose symbol it does not find.
 - **After the commit**, the committed sheet replaces the window's copy;
   LTspice records this as one step in that window's undo history.
   `open_in_ltspice` has one entry per window, `{pid, version, shown,
@@ -3325,7 +3333,8 @@ answers"):
     and `differs_from_file`. When the window's copy differs from the file,
     `difference` names a few entries in a sentence, and `only_in_window` and
     `only_in_file` list the differing entries (a symbol with its
-    attributes, or one other line), up to 25 a side, with
+    attributes, a run of wire, or one other line, each as LTspice
+    writes it), up to 25 a side, with
     `difference_omitted` counting the rest, a `hint`, and
     `difference_referral: {call, omitted}`, the call that reads every entry
     and how many of each side the row left out. That call names the sheet:

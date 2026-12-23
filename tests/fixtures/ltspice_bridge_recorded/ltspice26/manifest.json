@@ -11,9 +11,20 @@
  },
  "inputs": {
   "micro_sign": "548dd3e2b84e548770d26d802baaf27e62f9524c14f5c9a784c230af919750e0",
+  "missing_symbol": "fd06a3de093888b3ce5f4719bd9d7b843bab0779abd6164e16e0998e6c47c41d",
   "older_version": "b61c49e71278c2a7b5d75bfc6343e72a13d2dbfdfa6afdfb89853dbb43b4c9ee",
   "symbol_attributes": "50940e08abc50fd50a3f8cb290a25782b4756098a73d8e57adb3c9fa4cc7e581",
-  "text_off_grid": "6592c9e5d9a592ff94f837c7d26e625795500f64774ce07a8c272f9c47e3171b"
+  "symbol_defaults": "d525da549ee43f2b17f89dbdca6bf9b7065d0c35aada6d84905bd82a78528033",
+  "text_and_shapes": "d3b107aa54c0f34de1cf4251e1186c57fde96d1a3377593f8f4c401b4cc5fb3e",
+  "text_off_grid": "6592c9e5d9a592ff94f837c7d26e625795500f64774ce07a8c272f9c47e3171b",
+  "two_labels_on_a_point": "857dc3ff020ccc1c60924b754e12e358bab3bb6ed9de99a6da5fbce280429fff",
+  "wires": "584f2e5519ae36da3ed4380e992ba6bd81da891d63d99e068086669fd0e06262",
+  "wires_and_pins": "338937b5458c3c111ad44ae8242e2299df7e6ff02e780a12d97e647629472515",
+  "written_by_the_tools": "94d93bbb4b69d4985423a272a29296f40e2c4db026125ebc6ce477211724a8e3"
+ },
+ "symbols": {
+  "leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e",
+  "slant.asy": "a0e18c1ed999ee914e6a0ab2203ff87629d6d859d2200ebca470fd248677f2a7"
  },
  "reference": {
   "directory": "reference",
@@ -156,7 +167,7 @@
   }
  },
  "files": {
-  "conversation.json": "71cf8431b2fb91d0f8a3933202cfda9588faf5e968631ef139456c256a089daf",
+  "conversation.json": "d068889ed26a06b9ab57a499dd7d367dad39919b59524c8754723a7c10de0390",
   "reader/ltspice17/ac.json": "509fc750a0699105a1dfff5c069959d29f3c841b5608d9692f9024debc2940da",
   "reader/ltspice17/ac_as_text.json": "fedb27dfb1f811c350ce2e86d421354cb0c0c686ebc940b754c8c3ae8ba981a1",
   "reader/ltspice17/ac_numdgt15.json": "567d413f8e366495ac43486228bd088d97f3ab7f1087e86a2d448daa4fc097df",
@@ -261,8 +272,15 @@
   "reader/ltspice26/tran_uncompressed.json": "146791a252af4f090a2110a115ed16387e2d12d1fec8b59c7742f4a2f9943e4e",
   "reader/ltspice26/tran_window.json": "54b079873beba984425b34959f15dcbb08470192b20d86eccc2651fcdffe6d40",
   "sheets/micro_sign.asc": "dbffac4fb966f3ed9e5763b2df01abec94f2377807ed05e0621b1706b0208780",
+  "sheets/missing_symbol.asc": "d1b955c898d147efc40567b7364e76e3abc17b6caadd8dedec52ed9bd81bce0c",
   "sheets/older_version.asc": "40215aa9190185b18b7882456b6fac1e440f59aa0a7ba0e5ad98e158c5b3adda",
   "sheets/symbol_attributes.asc": "bc4f46b09698546d188a8ceca7650b6512d2a2866bab62ba1751903ad7e22129",
-  "sheets/text_off_grid.asc": "aa30476c09102b4cc81d2ec964c099e52c2de9dcd5ea10aff0306a7bff1f0bef"
+  "sheets/symbol_defaults.asc": "acba154408d543896bddead9ba7b8be442d7829ef9944acae286b071749c876b",
+  "sheets/text_and_shapes.asc": "6dde1ad0a5ca3d1abf00a22536d20053454a315a4252de945633158ae32b5071",
+  "sheets/text_off_grid.asc": "aa30476c09102b4cc81d2ec964c099e52c2de9dcd5ea10aff0306a7bff1f0bef",
+  "sheets/two_labels_on_a_point.asc": "3a713d8cd44322cea1a0966ba206d5ad0b2b3ec505d137ac052c71990139435b",
+  "sheets/wires.asc": "0cfa9264e819c9470f4f69e76102ec48defabd954fcd3a40a034430e443d8789",
+  "sheets/wires_and_pins.asc": "1cdea7ee9aa3031ad455c7ba31b57e9644d6aeb39423f1ee985a5a14112225eb",
+  "sheets/written_by_the_tools.asc": "fcd66ee5875a51730be83f321ed0b2707df597029d6884dffa06bcec9d1ddd77"
  }
 }

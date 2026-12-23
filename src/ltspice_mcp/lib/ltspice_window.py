@@ -36,18 +36,29 @@ compared with the file, and one that differs holds work nobody saved: the
 edit is refused there, because committing it would leave two sheets, each
 missing the other's changes. That comparison cannot be of text. LTspice hands
 back its own writing of a sheet, and on 26.1.1 that differs from the file it
-read in ways that change nothing (each recorded from a window; see
+read in ways that change nothing (recorded from windows; see
 ``docs/TESTING.md``, "An open window and the bridge"):
 
 - the first line of a sheet written by an older build becomes ``Version 4.1``,
   and the ``SHEET`` line's extent is worked out again;
-- wires come back sorted, and a symbol's attributes in LTspice's own order;
-- an attribute with no value is dropped;
+- wires come back sorted, each from its lower end to its upper one and a level
+  one from right to left;
+- wires on one line that touch or overlap are one wire, cut wherever another
+  wire's end, a pin or a label is on it, and a wire of no length is dropped;
+- the wire straight between two pins of one part, which the netlist does not
+  hold either, is dropped, so one that only the window has was drawn there;
+- a symbol's attributes come back in LTspice's own order, the last of one given
+  twice, and an attribute or a window that says what the symbol says is dropped;
+- a backslash in a symbol's name is doubled;
+- a ``GND`` label becomes ``0``, and the same label twice on one point is one;
 - a ``u`` multiplier is written as a micro sign;
-- text placed off the grid of 8 is moved onto it.
+- text placed off the grid of 8 is moved onto it, and text above size 7 is
+  size 7.
 
 ``sheet_content`` reads a sheet past all of those, and two sheets are the same
-when it reads them the same.
+when it reads them the same. Two more things LTspice does on loading a sheet
+lose part of it, so the window's copy differs: of two labels on one point only
+the last is kept, and a part whose symbol it does not find is left out.
 """
 
 from __future__ import annotations
@@ -56,16 +67,28 @@ import contextlib
 import functools
 import math
 import os
+import re
 import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import psutil
 
+from ltspice_mcp.lib.asc_document import (
+    Flag,
+    Opaque,
+    Record,
+    SheetHeader,
+    Symbol,
+    Text,
+    Version,
+    Wire,
+)
+from ltspice_mcp.lib.connectivity import GROUND, is_ground
 from ltspice_mcp.lib.encoding import decode_spice_bytes, decode_windows_1252
 from ltspice_mcp.lib.ltspice_bridge import (
     DEFAULT_TIMEOUT_S,
@@ -77,15 +100,22 @@ from ltspice_mcp.lib.ltspice_bridge import (
 )
 from ltspice_mcp.lib.ltspice_frame import SAVE, VISIBLE_TRACES, LtspiceFrame, SaveQuestion
 from ltspice_mcp.lib.ltspice_windows import start_in_view
+from ltspice_mcp.lib.nets import Segment
 from ltspice_mcp.lib.proc_kill import running_processes
+from ltspice_mcp.lib.sheet import SheetPart, read_sheet_text
+from ltspice_mcp.lib.symbol_file import SymbolFile
+from ltspice_mcp.lib.symbol_library import SymbolResolver
 
 # The lines that say how a sheet is stored and how far it extends, which
 # LTspice writes for itself whatever the file said.
 _STORAGE_LINES = frozenset({"Version", "SHEET"})
-# Lines that belong to the symbol above them.
-_SYMBOL_LINES = frozenset({"SYMATTR", "WINDOW"})
 _MICRO_SIGNS = str.maketrans({"µ": "u", "μ": "u"})
 _TEXT_GRID = 8
+_LARGEST_TEXT = 7
+# An attribute's value where it has none, as a sheet writes it.
+_NO_VALUE = '""'
+_BACKSLASHES = re.compile(r"\\+")
+_BLANK_LINES = re.compile(r"(?:(?<=[\r\n])|^)[ \t]*(?:\r\n|\r|\n)")
 _WINDOW = "gui"
 _NO_WINDOW = "no LTspice window is open, and none is started for this"
 _BATCH = "-b"
@@ -159,45 +189,111 @@ def results_beside(sheet: Path) -> Path:
     return sheet.with_suffix(".raw")
 
 
-def _on_text_grid(coordinate: str) -> str:
-    try:
-        value = int(coordinate)
-    except ValueError:
-        return coordinate
+def _on_text_grid(coordinate: int) -> int:
     # To the nearest grid point, and a coordinate half way between two goes to
     # the one further from zero: 20 becomes 24 and -20 becomes -24.
-    return str(int(math.copysign(_TEXT_GRID * math.floor(abs(value) / _TEXT_GRID + 0.5), value)))
+    steps = math.floor(abs(coordinate) / _TEXT_GRID + 0.5)
+    return int(math.copysign(_TEXT_GRID * steps, coordinate))
 
 
-def _has_no_value(attribute_line: str) -> bool:
-    words = attribute_line.split(None, 2)
-    return len(words) < 3 or words[2].strip() in ("", '""')
+def _wire_line(run: Segment) -> str:
+    """A run of wire as LTspice writes it: from its lower end to its upper one,
+    and a level one from right to left."""
+    (x1, y1), (x2, y2) = sorted(run, key=lambda end: (end[1], end[0]), reverse=True)
+    return Wire(x1, y1, x2, y2).format()[0]
 
 
-def sheet_content(text: str) -> list[str]:
+def _kept_attribute(name: str, value: str, symbol: SymbolFile) -> bool:
+    """Whether LTspice writes attribute ``name`` of a part back: not one that
+    says what the part's symbol says. One with no text is the symbol's own, and
+    one written ``""`` is no value, so it stays where the symbol has a value."""
+    its_symbols = symbol.attr(name)
+    if value == _NO_VALUE:
+        return bool(its_symbols)
+    return bool(value) and value.translate(_MICRO_SIGNS) != its_symbols.translate(_MICRO_SIGNS)
+
+
+def _part_entry(part: SheetPart) -> str:
+    """A part as one entry: its SYMBOL line, then the lines under it in a fixed
+    order, without those that say what its symbol says. Where the server cannot
+    use the symbol (``SheetPart.usable``), what it says is not known, and every
+    line with a value stays."""
+    record = part.record
+    symbol = part.symbol.file if part.symbol is not None and part.usable else SymbolFile()
+    # A window or an attribute given twice is the last one.
+    its_windows = {window.number: window for window in symbol.windows}
+    windows = {window.number: window for window in record.windows}
+    under = [
+        window.format() for window in windows.values() if window != its_windows.get(window.number)
+    ]
+    under += [
+        f"SYMATTR {name} {value}"
+        for name, value in record.attributes().items()
+        if _kept_attribute(name, value, symbol)
+    ]
+    under += record.unread
+    name = _BACKSLASHES.sub(r"\\\\", record.symbol)
+    return "\n".join([f"SYMBOL {name} {record.x} {record.y} {record.rotation}", *sorted(under)])
+
+
+def _record_lines(record: Record) -> tuple[str, ...]:
+    """The entries of a record other than a wire or a part."""
+    if isinstance(record, Version | SheetHeader):
+        return ()
+    if isinstance(record, Flag) and is_ground(record.name):
+        record = record.changed(name=GROUND)
+    elif isinstance(record, Text):
+        record = record.changed(
+            x=_on_text_grid(record.x),
+            y=_on_text_grid(record.y),
+            size=min(record.size, _LARGEST_TEXT),
+        )
+    elif isinstance(record, Opaque) and (not record.keyword or record.keyword in _STORAGE_LINES):
+        return ()
+    return tuple(line.rstrip() for line in record.format())
+
+
+class SheetContent(NamedTuple):
+    """What a sheet holds (``sheet_content``), as entries LTspice would write.
+
+    ``left_out`` are the runs of wire LTspice leaves out when it opens a file:
+    those straight between two pins of one part. ``entries`` are all the rest.
+    Two sheets with equal ``entries`` netlist to the same circuit and, those
+    runs aside, draw the same picture, whichever of them LTspice wrote.
+    """
+
+    entries: list[str]
+    left_out: list[str]
+
+
+def sheet_content(text: str, symbols: SymbolResolver) -> SheetContent:
     """What a sheet holds, read past everything LTspice rewrites on loading it.
 
-    One entry per symbol (with its attributes, in a fixed order) and one per
-    other line, sorted: two sheets with equal content draw the same picture
-    and netlist to the same circuit, whichever of them LTspice wrote.
+    One entry per symbol (with its attributes, in a fixed order), one per run
+    of wire and one per other line, each as LTspice writes it. ``symbols``
+    finds the sheet's symbols: a wire is cut at their pins, and an attribute
+    that says what its symbol says is none.
+
+    The runs are those LTspice nets the sheet by (``connectivity``), which are
+    the wires it was recorded writing back.
     """
-    records: list[list[str]] = []
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw.rstrip()
-        words = line.split()
-        if not words or words[0] in _STORAGE_LINES:
+    # A blank line holds nothing, and would part a symbol from its attributes.
+    sheet = read_sheet_text(_BLANK_LINES.sub("", text), symbols)
+    entries = [_wire_line(run) for run in sheet.nets.runs]
+    entries += [_part_entry(part) for part in sheet.parts]
+    labels: set[str] = set()
+    for record in sheet.document.records:
+        if isinstance(record, Wire | Symbol):
             continue
-        if words[0] in _SYMBOL_LINES and records and records[-1][0].startswith("SYMBOL "):
-            if not (words[0] == "SYMATTR" and _has_no_value(line)):
-                records[-1].append(line)
-            continue
-        if words[0] == "TEXT" and len(words) > 2:
-            head = line.split(None, 3)
-            head[1], head[2] = _on_text_grid(head[1]), _on_text_grid(head[2])
-            line = " ".join(head)
-        records.append([line])
-    return sorted(
-        "\n".join([record[0], *sorted(record[1:])]).translate(_MICRO_SIGNS) for record in records
+        lines = _record_lines(record)
+        if isinstance(record, Flag):
+            # The same label twice on one point is one.
+            labels.add(lines[0])
+            lines = lines[1:]
+        entries += lines
+    return SheetContent(
+        [entry.translate(_MICRO_SIGNS) for entry in [*entries, *labels]],
+        [_wire_line(run.segment) for run in sheet.nets.dropped],
     )
 
 
@@ -206,8 +302,8 @@ class Difference:
     """How a window's copy of a sheet differs from its file's.
 
     Each side holds the entries of ``sheet_content`` it has and the other
-    lacks, sorted: a symbol with its attributes, or one other line. A part
-    whose value changed is on both sides, once with each value.
+    lacks, sorted: a symbol with its attributes, a run of wire, or one other
+    line. A part whose value changed is on both sides, once with each value.
     """
 
     only_in_window: tuple[str, ...]
@@ -233,33 +329,47 @@ class Difference:
         return ". ".join(parts)
 
 
-def content_difference(file_text: str, window_text: str) -> Difference | None:
-    """How a window's sheet differs from its file's, or None when it does not."""
-    in_file = Counter(sheet_content(file_text))
-    in_window = Counter(sheet_content(window_text))
-    if in_file == in_window:
+def content_difference(
+    file_text: str, window_text: str, symbols: SymbolResolver
+) -> Difference | None:
+    """How a window's sheet differs from its file's, or None when it does not
+    (``sheet_content``).
+
+    A wire LTspice leaves out when it opens the file is no difference where
+    only the file has it. Where only the window has it, someone drew it there.
+    """
+    in_file = sheet_content(file_text, symbols)
+    in_window = sheet_content(window_text, symbols)
+    all_in_window = Counter([*in_window.entries, *in_window.left_out])
+    only_in_window = all_in_window - Counter([*in_file.entries, *in_file.left_out])
+    only_in_file = Counter(in_file.entries) - all_in_window
+    if not only_in_window and not only_in_file:
         return None
     return Difference(
-        only_in_window=tuple(sorted((in_window - in_file).elements())),
-        only_in_file=tuple(sorted((in_file - in_window).elements())),
+        only_in_window=tuple(sorted(only_in_window.elements())),
+        only_in_file=tuple(sorted(only_in_file.elements())),
     )
 
 
-def file_difference(on_disk: bytes, window_text: str) -> Difference | None:
+def file_difference(
+    on_disk: bytes, window_text: str, symbols: SymbolResolver
+) -> Difference | None:
     """How a window's copy of a sheet differs from the file's bytes, or None.
 
     The file is read both as this server reads it and as LTspice does, which
     differ for a sheet stored as UTF-8: a window showing either reading of the
     file holds nothing of its own. A window that differs has unsaved changes
     or was opened before the file last changed, and nothing tells which.
+    ``symbols`` finds the sheet's symbols, which are read from disk: call off
+    the event loop.
     """
     as_read_here = decode_spice_bytes(on_disk)
-    difference = content_difference(as_read_here, window_text)
+    difference = content_difference(as_read_here, window_text, symbols)
     if difference is None:
         return None
     as_ltspice_reads = decode_windows_1252(on_disk)
     if as_ltspice_reads != as_read_here and (
-        content_difference(as_ltspice_reads, window_text) is None
+        content_difference(as_ltspice_reads, window_text, symbols) is None
     ):
         return None
     return difference
@@ -348,14 +458,14 @@ class Saved:
 
 
 def differing_copies(
-    sheets: Sequence[OpenSheet], on_disk: bytes
+    sheets: Sequence[OpenSheet], on_disk: bytes, symbols: SymbolResolver
 ) -> list[tuple[OpenSheet, Difference]]:
     """The windows of ``sheets`` whose copy differs from the file, ``on_disk``,
-    each with how."""
+    each with how (``file_difference``)."""
     return [
         (each, difference)
         for each in sheets
-        if (difference := file_difference(on_disk, each.text)) is not None
+        if (difference := file_difference(on_disk, each.text, symbols)) is not None
     ]
 
 
@@ -366,14 +476,14 @@ def copies_by_process(differing: Sequence[tuple[OpenSheet, Difference]]) -> str:
     )
 
 
-def _as_read(sheet: OpenSheet) -> Callable[[str], bool]:
+def _as_read(sheet: OpenSheet, symbols: SymbolResolver) -> Callable[[str], bool]:
     """Whether a window's copy is still what ``sheet`` held when it was read."""
-    return lambda text: content_difference(sheet.text, text) is None
+    return lambda text: content_difference(sheet.text, text, symbols) is None
 
 
-def _reads_as(on_disk: bytes) -> Callable[[str], bool]:
+def _reads_as(on_disk: bytes, symbols: SymbolResolver) -> Callable[[str], bool]:
     """Whether a window's copy reads as ``on_disk``, a sheet the file holds or held."""
-    return lambda text: file_difference(on_disk, text) is None
+    return lambda text: file_difference(on_disk, text, symbols) is None
 
 
 def _same_file(ours: Path, theirs: str) -> bool:
@@ -750,7 +860,9 @@ class OpenWindows:
             )
         return True
 
-    def results_from_sheet(self, sheet: Path, place: Callable[[bool], None]) -> Shown:
+    def results_from_sheet(
+        self, sheet: Path, place: Callable[[bool], None], symbols: SymbolResolver
+    ) -> Shown:
         """Open the results beside ``sheet`` from the sheet, tied to it. Blocks.
 
         ``place`` is called to put the results beside the sheet, and the
@@ -776,7 +888,8 @@ class OpenWindows:
         again, which ``sheet_reopened`` says: its place in
         the window and its undo history go with it, and nothing else, because
         it is closed only where the window holds what the file does
-        (``_close_sheet``). Where it holds anything else, the results are
+        (``_close_sheet``), by ``symbols``, which finds the sheet's symbols.
+        Where it holds anything else, the results are
         opened on their own instead: ``tied`` is False, and ``held`` is what
         the window holds.
 
@@ -785,9 +898,11 @@ class OpenWindows:
         sheet cannot be put in front, and when this build has no such
         command; what ``place`` raises is the caller's.
         """
-        return self._starting(lambda: self._results_from_sheet(sheet, place))
+        return self._starting(lambda: self._results_from_sheet(sheet, place, symbols))
 
-    def _results_from_sheet(self, sheet: Path, place: Callable[[bool], None]) -> Shown:
+    def _results_from_sheet(
+        self, sheet: Path, place: Callable[[bool], None], symbols: SymbolResolver
+    ) -> Shown:
         results = results_beside(sheet)
         with self._windows(waits=_CLOSED_S) as (session, windows):
             window, spelled = self._holder(session, windows, sheet)
@@ -819,7 +934,7 @@ class OpenWindows:
                     sheet,
                     spelled,
                     held,
-                    may_lose=_reads_as(sheet.read_bytes()),
+                    may_lose=_reads_as(sheet.read_bytes(), symbols),
                 )
             )
             if unsaved is not None:
@@ -922,9 +1037,12 @@ class OpenWindows:
             raise BridgeError(f"LTspice did not take its answer about {sheet.name}")
         return now if keep else None
 
-    def save(self, sheet: Path, on_disk: bytes, pid: int | None = None) -> Saved | None:
+    def save(
+        self, sheet: Path, on_disk: bytes, symbols: SymbolResolver, pid: int | None = None
+    ) -> Saved | None:
         """Have LTspice save ``sheet`` from the window whose copy differs from the
-        file, ``on_disk``, as its Save command does. Blocks.
+        file, ``on_disk``, as its Save command does. ``symbols`` finds the
+        sheet's symbols. Blocks.
 
         Where more than one window holds a different copy, ``pid`` is the
         process of the one the user chose to keep. None when no window holds a
@@ -944,7 +1062,7 @@ class OpenWindows:
         does not come to hold the window's copy in time.
         """
         holding = self.holding(sheet)
-        differing = differing_copies(holding, on_disk)
+        differing = differing_copies(holding, on_disk, symbols)
         if not differing:
             return None
         chosen = [each for each, _ in differing if pid is None or each.pid == pid]
@@ -952,12 +1070,12 @@ class OpenWindows:
             has_it = any(each.pid == pid for each in holding)
             raise ChooseWindow(differing, pid, has_it=has_it)
         (window,) = chosen
-        data = self._save_window(window, on_disk)
+        data = self._save_window(window, on_disk, symbols)
         others = [each for each in holding if each is not window]
-        updates = self.show_each(others, window.text)
+        updates = self.show_each(others, window.text, symbols)
         return Saved(window, data, list(zip(others, updates, strict=True)))
 
-    def _save_window(self, sheet: OpenSheet, on_disk: bytes) -> bytes:
+    def _save_window(self, sheet: OpenSheet, on_disk: bytes, symbols: SymbolResolver) -> bytes:
         """Send ``sheet``'s window the sheet menu's Save, and return the file
         once it holds the window's copy.
 
@@ -978,7 +1096,7 @@ class OpenWindows:
                 now = path.read_bytes()
             except OSError:
                 return False
-            if now != on_disk and file_difference(now, sheet.text) is None:
+            if now != on_disk and file_difference(now, sheet.text, symbols) is None:
                 saved.append(now)
             return bool(saved)
 
@@ -991,9 +1109,12 @@ class OpenWindows:
             raise BridgeError(f"LTspice did not save {path.name}; it showed a box: {asked}")
         return saved[-1]
 
-    def discard(self, sheet: Path, on_disk: bytes) -> list[tuple[OpenSheet, WindowUpdate]]:
+    def discard(
+        self, sheet: Path, on_disk: bytes, symbols: SymbolResolver
+    ) -> list[tuple[OpenSheet, WindowUpdate]]:
         """Close ``sheet`` without saving in each window whose copy differs from
-        the file, ``on_disk``, and open it there again from the file. Blocks.
+        the file, ``on_disk``, and open it there again from the file.
+        ``symbols`` finds the sheet's symbols. Blocks.
 
         Returns each such window that still has the sheet open, with what it
         shows then; none when no window holds a different copy. Only for a
@@ -1003,17 +1124,17 @@ class OpenWindows:
         be asked.
         """
         updates = [
-            (each, self._discarded(each))
-            for each, _ in differing_copies(self.holding(sheet), on_disk)
+            (each, self._discarded(each, symbols))
+            for each, _ in differing_copies(self.holding(sheet), on_disk, symbols)
         ]
         return [(each, update) for each, update in updates if update is not None]
 
-    def _discarded(self, sheet: OpenSheet) -> WindowUpdate | None:
+    def _discarded(self, sheet: OpenSheet, symbols: SymbolResolver) -> WindowUpdate | None:
         """Close ``sheet`` in its window without saving, if it still holds the
         copy it held when read, and open it again from the file. None where
         the window no longer has it open, so holds nothing to drop."""
         try:
-            came = self._closed_and_opened(sheet, _as_read(sheet))
+            came = self._closed_and_opened(sheet, _as_read(sheet, symbols))
         except BridgeError as error:
             return WindowUpdate(f"it could not be closed and opened again: {error}")
         if came == "gone":
@@ -1062,9 +1183,12 @@ class OpenWindows:
             session.attach(sheet.pid)
             session.replace_design_text(sheet.path, text)
 
-    def show_each(self, sheets: Sequence[OpenSheet], text: str) -> list[WindowUpdate]:
+    def show_each(
+        self, sheets: Sequence[OpenSheet], text: str, symbols: SymbolResolver
+    ) -> list[WindowUpdate]:
         """``show`` for every window, which ``text`` was written to the file
-        over, and what each window shows then.
+        over, and what each window shows then. ``symbols`` finds the sheet's
+        symbols.
 
         A window that does not take the sheet is closed and opened again from
         the file (``_reopened``), where it still holds what it held when it
@@ -1077,12 +1201,14 @@ class OpenWindows:
             try:
                 self.show(sheet, text)
             except BridgeError as error:
-                updates.append(self._reopened(sheet, text, error))
+                updates.append(self._reopened(sheet, text, error, symbols))
             else:
                 updates.append(WindowUpdate())
         return updates
 
-    def _reopened(self, sheet: OpenSheet, text: str, error: BridgeError) -> WindowUpdate:
+    def _reopened(
+        self, sheet: OpenSheet, text: str, error: BridgeError, symbols: SymbolResolver
+    ) -> WindowUpdate:
         """Close ``sheet`` in its window and open the file there, for a window
         that ``show`` did not hand ``text`` (``error``).
 
@@ -1095,8 +1221,8 @@ class OpenWindows:
         try:
             came = self._closed_and_opened(
                 sheet,
-                _as_read(sheet),
-                settled=lambda held: content_difference(text, held) is None,
+                _as_read(sheet, symbols),
+                settled=lambda held: content_difference(text, held, symbols) is None,
             )
         except BridgeError as again:
             return WindowUpdate(f"{error}; closing it and opening it again failed too: {again}")

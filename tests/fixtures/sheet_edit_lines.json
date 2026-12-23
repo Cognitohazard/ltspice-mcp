@@ -239,6 +239,14 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_that_join_two_pins_at_a_point_the_walk_reached_stay"
   ]
  },
+ "36666f3eba9bd304": {
+  "kinds": [
+   "attribute lines reordered"
+  ],
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_sheet_ltspice_only_opened_takes_an_edit[symbol_attributes]"
+  ]
+ },
  "3cdb33f96bd9251c": {
   "kinds": [
    "byte order mark dropped"

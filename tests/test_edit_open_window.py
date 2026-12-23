@@ -51,6 +51,8 @@ from tests._ltspice_window import (
     follow_open_window_referral,
     put_windows,
     read_world,
+    recorded_open,
+    recorded_pair,
     running_in,
     stand_in,
     write_world,
@@ -58,7 +60,12 @@ from tests._ltspice_window import (
 from tests._source_scan import modules, scopes
 from tests.conftest import LIVENESS_S, await_until, written
 from tests.fake_ltspice_bridge import calls_of, silence_of
-from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, observed
+from tests.ltspice_bridge_recorder import (
+    INPUTS,
+    LOSES,
+    input_names,
+    observed,
+)
 from tests.ltspice_recorder import NEUTRAL_DIR
 
 #: The stand-in bridge runs under this interpreter, which is what a message names.
@@ -81,13 +88,6 @@ def file_bytes(sheet: Path) -> bytes:
 
 def as_the_server_reads(sheet: Path) -> str:
     return decode_spice_bytes(sheet.read_bytes())
-
-
-def recorded_pair(name: str, work_dir: Path) -> tuple[Path, str]:
-    """A recorded input copied into the sandbox, and LTspice's copy of it."""
-    sheet = work_dir / f"{name}.asc"
-    shutil.copyfile(INPUTS / f"{name}.asc", sheet)
-    return sheet, (FIXTURES / "ltspice26" / "sheets" / f"{name}.asc").read_text(encoding="utf-8")
 
 
 def store_as_utf8(sheet: Path) -> str:
@@ -238,6 +238,222 @@ async def test_the_call_a_refusal_under_a_different_window_names_is_taken(
     assert (await edit(asc_state, asc_file))["commit_state"] == "committed"
 
 
+# ---------------------------------------------------------------------------
+# A sheet LTspice wrote in its own way as it opened it
+# ---------------------------------------------------------------------------
+
+#: The recorded sheet ``edit_schematic`` wrote.
+_TOOLS_SHEET = "written_by_the_tools"
+
+
+async def marked_changed(state: SessionState, sheet: Path) -> bool:
+    """Whether ``inspect(kind='open_in_ltspice')`` says the window's copy of
+    ``sheet`` differs from the file: the same of its row in the listing and of
+    the query on the sheet itself."""
+    queries: Any = [
+        {"kind": "open_in_ltspice"},
+        {"kind": "open_in_ltspice", "path": str(sheet)},
+    ]
+    read = await handle_inspect(InspectInput(queries=queries), state)
+    assert read.structured_content is not None
+    listing, alone = (item["data"] for item in read.structured_content["results"])
+    (row,) = listing["designs"]
+    said = {one.get("differs_from_file", False) for one in (row, alone)}
+    assert len(said) == 1, (row, alone)
+    return said.pop()
+
+
+async def test_edits_of_a_sheet_the_tools_wrote_commit_while_it_is_open_and_unchanged(
+    asc_state: SessionState, work_dir: Path, window: Window
+):
+    """A sheet edit_schematic wrote, with wires joined inside another, drawn
+    from left to right and from top to bottom, opened in LTspice and changed by
+    nobody: LTspice cuts and turns the wires in its own copy. Every edit was
+    refused as if someone had changed it there."""
+    sheet, held = recorded_open(_TOOLS_SHEET, work_dir)
+    closed = work_dir / "closed" / sheet.name
+    closed.parent.mkdir()
+    shutil.copyfile(INPUTS / "leg.asy", closed.parent / "leg.asy")
+    shutil.copyfile(sheet, closed)
+    window.shows(sheet, held)
+    assert not await marked_changed(asc_state, sheet)
+
+    for value in ("12k", "15k"):
+        ops = [{"op": "set_component_value", "reference": "R1", "value": value}]
+        data = await edit(asc_state, sheet, ops=ops)
+
+        assert data["commit_state"] == "committed", data
+        assert window_notes(data) == []
+        assert data["open_in_ltspice"] == [{"pid": PID, "version": "26.1.1", "shown": True}]
+        # The window was handed the file, which is the one the same edit writes
+        # with no window open: not LTspice's own writing of the sheet.
+        await edit(asc_state, closed, ops=ops)
+        assert file_bytes(sheet) == file_bytes(closed)
+        assert window.text(sheet) == as_the_server_reads(sheet)
+        assert f"SYMATTR Value {value}" in window.text(sheet)
+        assert not await marked_changed(asc_state, sheet)
+
+
+@pytest.mark.parametrize("name", sorted({*input_names()} - LOSES))
+async def test_a_sheet_ltspice_only_opened_is_not_marked(
+    asc_state: SessionState, work_dir: Path, window: Window, name: str
+):
+    """Each recorded sheet, whatever LTspice wrote another way as it opened it."""
+    sheet, held = recorded_open(name, work_dir)
+    window.shows(sheet, held)
+
+    assert not await marked_changed(asc_state, sheet)
+
+
+@pytest.mark.parametrize("name", sorted({*input_names()} - LOSES - {"symbol_defaults"}))
+async def test_a_sheet_ltspice_only_opened_takes_an_edit(
+    asc_state: SessionState, work_dir: Path, window: Window, name: str
+):
+    """The edit answers as the listing does. Without the sheet of symbol
+    defaults: it has an attribute line that ends at its name, and spicelib opens
+    no sheet with one."""
+    sheet, held = recorded_open(name, work_dir)
+    window.shows(sheet, held)
+    note = {"op": "add_directive", "instruction": ".param from_the_tools=1"}
+
+    data = await edit(asc_state, sheet, ops=[note])
+
+    assert data["commit_state"] == "committed", data
+    assert window_notes(data) == []
+    assert ".param from_the_tools=1" in window.text(sheet)
+
+
+#: What a person did to a sheet in LTspice: the recorded sheet it was open as,
+#: and each text of the window's copy with what replaced it.
+CHANGES = {
+    "a wire's end moved one grid step": (
+        _TOOLS_SHEET,
+        [("WIRE 528 240 352 240\n", "WIRE 512 240 352 240\n")],
+    ),
+    "a wire deleted": (_TOOLS_SHEET, [("WIRE 352 288 352 240\n", "")]),
+    "the end of a wire cut off at a joint": (_TOOLS_SHEET, [("WIRE 96 240 96 192\n", "")]),
+    "a wire drawn from one net to another": (
+        _TOOLS_SHEET,
+        [
+            (
+                "WIRE 224 240 96 240\n",
+                "WIRE 224 96 96 96\nWIRE 224 240 96 240\nWIRE 224 240 224 96\n",
+            )
+        ],
+    ),
+    # The nets stay as they were: both ends were on ground already.
+    "a wire drawn between two points of one net": (
+        _TOOLS_SHEET,
+        [("WIRE 224 240 96 240\n", "WIRE 224 240 96 240\nWIRE 352 384 96 384\n")],
+    ),
+    # LTspice leaves such a wire out of its copy as it opens a file, so one in
+    # the window was drawn there. The netlist does not hold it.
+    "a wire drawn straight between two pins of one part": (
+        _TOOLS_SHEET,
+        [("WIRE 96 240 96 192\n", "WIRE 96 192 96 96\nWIRE 96 240 96 192\n")],
+    ),
+    # Two wires that only cross, and four that end at the point: LTspice joins
+    # the second, and draws a dot there.
+    "two crossing wires joined where they cross": (
+        "wires",
+        [
+            ("WIRE 256 320 0 320\n", "WIRE 128 320 0 320\nWIRE 256 320 128 320\n"),
+            ("WIRE 128 384 128 256\n", "WIRE 128 320 128 256\nWIRE 128 384 128 320\n"),
+        ],
+    ),
+    "a gap closed between two wires on one line": (
+        "wires",
+        [("WIRE 320 0 192 0\n", "WIRE 320 0 128 0\n")],
+    ),
+    "a part's value changed": (_TOOLS_SHEET, [("SYMATTR Value 10k", "SYMATTR Value 11k")]),
+    # The window's copy has no line for a value that is the symbol's own.
+    "the symbol's own value changed": (
+        "symbol_defaults",
+        [("SYMATTR InstName R1\n", "SYMATTR InstName R1\nSYMATTR Value 2k\n")],
+    ),
+    "the symbol's own value cleared": (
+        "symbol_defaults",
+        [("SYMATTR InstName R1\n", 'SYMATTR InstName R1\nSYMATTR Value ""\n')],
+    ),
+    "a part's value set to the symbol's own": ("symbol_defaults", [("SYMATTR Value 4k\n", "")]),
+    "a part's text moved": (
+        "symbol_defaults",
+        [("SYMBOL leg 96 144 R0\n", "SYMBOL leg 96 144 R0\nWINDOW 3 32 48 Left 2\n")],
+    ),
+    "a label renamed": (_TOOLS_SHEET, [("FLAG 224 240 out", "FLAG 224 240 output")]),
+    "a directive changed": (_TOOLS_SHEET, [("!.tran 1m", "!.tran 2m")]),
+    "a label made a port": (
+        _TOOLS_SHEET,
+        [("FLAG 224 240 out\n", "FLAG 224 240 out\nIOPIN 224 240 Out\n")],
+    ),
+    "a text's size changed": ("text_and_shapes", [("Right 0 ;small", "Right 1 ;small")]),
+    "a drawn line moved": (
+        "text_and_shapes",
+        [("LINE Normal 400 96 528 224\n", "LINE Normal 400 112 528 224\n")],
+    ),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+async def test_a_change_a_person_made_in_the_window_is_refused_and_marked(
+    asc_state: SessionState, work_dir: Path, window: Window, change: str
+):
+    """guard: reading past what LTspice rewrites hides none of these. Comparing
+    the nets instead of the runs of wire, joining wires that only cross or that
+    leave a gap, passing over a wire the netlist leaves out wherever it is drawn,
+    or leaving out every value a symbol also gives would each hide one. The edit is
+    refused in the words it always was, and the listing marks the sheet."""
+    name, replacements = CHANGES[change]
+    sheet, held = recorded_open(name, work_dir)
+    for old, new in replacements:
+        assert held.count(old) == 1, old
+        held = held.replace(old, new)
+    before = file_bytes(sheet)
+    window.shows(sheet, held)
+
+    data = await edit(asc_state, sheet)
+
+    assert data["error"]["code"] == "open_window_differs", data
+    assert data["hint"] == se._WINDOW_REMEDY
+    assert (file_bytes(sheet), window.text(sheet)) == (before, held)
+    assert await marked_changed(asc_state, sheet)
+
+
+@pytest.mark.parametrize("name", sorted(LOSES))
+async def test_a_sheet_ltspice_lost_part_of_as_it_opened_it_is_refused_and_marked(
+    asc_state: SessionState, work_dir: Path, window: Window, name: str
+):
+    """guard: the window lacks a label or a part the file has, though nobody
+    removed it there: saved from that window, the file would lose it too.
+    Comparing one label a point, or only the parts whose symbol is found, would
+    take the two for the same sheet."""
+    sheet, held = recorded_open(name, work_dir)
+    window.shows(sheet, held)
+
+    data = await edit(asc_state, sheet)
+
+    assert data["error"]["code"] == "open_window_differs", data
+    assert await marked_changed(asc_state, sheet)
+
+
+@pytest.mark.parametrize("open_window", ["save", "discard"])
+async def test_a_sheet_ltspice_only_opened_has_nothing_to_save_or_discard(
+    asc_state: SessionState, work_dir: Path, window: Window, open_window: str
+):
+    """The two calls compare as the edit does, with the sheet's own symbols: a
+    window that holds nothing of its own neither writes the file nor loses its
+    copy. LTspice cut this sheet's wires at the pins of a symbol beside it."""
+    sheet, held = recorded_open("wires_and_pins", work_dir)
+    before = file_bytes(sheet)
+    window.shows(sheet, held)
+
+    data = await edit(asc_state, sheet, ops=[], open_window=open_window)
+
+    assert data["commit_state"] == "not_committed"
+    assert data["hint"].startswith("No LTspice window holds a sheet different from the file")
+    assert (file_bytes(sheet), window.text(sheet)) == (before, held)
+
+
 def _docstrings(tree: ast.AST) -> set[int]:
     """The ids of ``tree``'s strings that stand alone as a statement: the
     docstrings of its module, classes, functions and attributes, which no
@@ -278,7 +494,7 @@ async def test_a_refusal_names_part_of_a_long_difference_and_the_call_that_reads
 ):
     """The refusal names a few entries a side by their first line; the call
     its hint names reads every entry, in full."""
-    added = [f"WIRE {x} 2000 {x} 2016" for x in range(0, 16 * 30, 16)]
+    added = [f"WIRE {x} 2016 {x} 2000" for x in range(0, 16 * 30, 16)]
     window.shows(asc_file, as_ltspice_reads(asc_file) + "".join(f"{w}\n" for w in added))
 
     data = await edit(asc_state, asc_file)

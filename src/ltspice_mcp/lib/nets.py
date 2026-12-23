@@ -192,6 +192,8 @@ class Nets:
         self._label_net = labels
         self.pins: tuple[PinAt, ...] = tuple(pins)
         self.labels: tuple[LabelAt, ...] = tuple(labels)
+        #: The runs of wire the netlister keeps.
+        self.runs: tuple[Segment, ...] = tuple(run for run, _net in runs)
         #: The runs the netlister leaves out, in the order it reports them.
         self.dropped = tuple(dropped)
         #: The form two names are compared in: one key, one name.

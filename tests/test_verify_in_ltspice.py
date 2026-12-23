@@ -32,6 +32,7 @@ from tests._ltspice_window import (
     follow_open_window_referral,
     put_windows,
     read_world,
+    recorded_open,
     sha256_ltspice_shows,
 )
 
@@ -97,6 +98,20 @@ async def test_a_sheet_the_window_already_has_is_put_in_front_as_it_holds_it(
     }
     assert window_of(world)["active"] == str(asc_file)
     assert data["hint"].endswith("In front in LTspice.")
+
+
+async def test_a_sheet_ltspice_wrote_its_own_way_is_the_sheet_that_was_checked(
+    asc_state: SessionState, work_dir: Path, tmp_path: Path
+):
+    """LTspice cut the wires of this sheet at the pins of a symbol beside it as
+    it opened it, so it is compared with that symbol at hand."""
+    sheet, held = recorded_open("wires_and_pins", work_dir)
+    one_window(asc_state, tmp_path / "world.json", {str(sheet): held})
+
+    shown = (await check(asc_state, sheet, in_ltspice=True))["ltspice"]
+
+    assert (shown["shown"], shown["already_open"]) == (True, True)
+    assert "differs_from_file" not in shown, shown
 
 
 async def test_a_window_showing_another_sheet_than_the_file_is_said_to(

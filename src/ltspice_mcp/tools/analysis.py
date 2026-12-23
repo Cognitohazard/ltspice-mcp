@@ -1860,7 +1860,7 @@ def _show_in_ltspice(
         if sheet is None:
             _show_alone(windows, report, results, plot_name, panes)
         else:
-            _show_from_sheet(windows, report, sheet, results, None, plot_name, panes)
+            _show_from_sheet(state, report, sheet, results, None, plot_name, panes)
         return report
     sheet = _sheet_to_tie(run.case.circuit_path, state)
     if sheet is None:
@@ -1874,7 +1874,7 @@ def _show_in_ltspice(
         _say_not_placed(report, refusal.code, str(refusal))
         _show_alone(windows, report, results, plot_name, panes)
         return report
-    _show_from_sheet(windows, report, sheet, results, run, plot_name, panes)
+    _show_from_sheet(state, report, sheet, results, run, plot_name, panes)
     return report
 
 
@@ -2003,7 +2003,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
 
 
 def _show_from_sheet(
-    windows: OpenWindows,
+    state: SessionState,
     report: dict[str, Any],
     sheet: Path,
     results: Path,
@@ -2026,6 +2026,7 @@ def _show_from_sheet(
     no results for it, and the results beside the sheet are then opened on
     their own.
     """
+    windows, symbols = state.open_windows, state.symbols.for_sheet(sheet)
     beside = files_beside(sheet).raw
     left_alone: str | None = None
 
@@ -2041,7 +2042,7 @@ def _show_from_sheet(
         left_alone = _write_panes(report, beside, plot_name, panes, of_a_sheet=True)
 
     try:
-        shown = windows.results_from_sheet(sheet, place)
+        shown = windows.results_from_sheet(sheet, place, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
         # The reply names the sheet once the results are beside it.
@@ -2065,7 +2066,7 @@ def _show_from_sheet(
     report["tied"] = shown.tied
     _say_shown(report, shown, _TIED_NOTE if shown.tied else _ALONE_NOTE, left_alone)
     if shown.held is not None:
-        report.update(window_difference(sheet.read_bytes(), shown.held))
+        report.update(window_difference(sheet.read_bytes(), shown.held, symbols))
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")

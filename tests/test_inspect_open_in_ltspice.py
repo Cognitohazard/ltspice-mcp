@@ -174,22 +174,22 @@ async def test_the_call_the_listing_names_for_a_differing_sheet_is_taken(
 async def test_a_long_difference_is_listed_up_to_a_limit_and_the_rest_counted(
     asc_state: SessionState, asc_file: Path, tmp_path: Path
 ):
-    wires = [f"WIRE {x} 2000 {x} 2016" for x in range(0, 16 * 30, 16)]
-    held = as_ltspice_reads(asc_file) + "".join(f"{wire}\n" for wire in wires)
+    added = wires(2000, 30)
+    held = as_ltspice_reads(asc_file) + lines(added)
     put_windows(asc_state, tmp_path / "world.json", [a_window({str(asc_file): held})])
 
     (row,) = (await ask(asc_state))["data"]["designs"]
 
     assert row["differs_from_file"] is True
-    assert row["only_in_window"] == sorted(wires)[:25]
+    assert row["only_in_window"] == sorted(added)[:25]
     assert "only_in_file" not in row
     assert row["difference_omitted"] == 5
     assert row["hint"] == difference_in_full(window="this pid")
 
 
 def wires(y: int, count: int) -> list[str]:
-    """``count`` short wires along ``y``, as .asc lines."""
-    return [f"WIRE {x} {y} {x} {y + 16}" for x in range(0, 16 * count, 16)]
+    """``count`` short wires along ``y``, as .asc lines LTspice writes."""
+    return [f"WIRE {x} {y + 16} {x} {y}" for x in range(0, 16 * count, 16)]
 
 
 def lines(entries: list[str]) -> str:

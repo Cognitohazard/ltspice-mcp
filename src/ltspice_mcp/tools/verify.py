@@ -2814,7 +2814,9 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
         return report
     report.update(shown_in_window(shown), already_open=shown.held is not None)
     if shown.held is not None and is_asc(path):
-        report.update(window_difference(path.read_bytes(), shown.held))
+        report.update(
+            window_difference(path.read_bytes(), shown.held, state.symbols.for_sheet(path))
+        )
     return report
 
 
