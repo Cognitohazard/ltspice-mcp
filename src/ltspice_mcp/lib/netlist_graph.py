@@ -352,6 +352,11 @@ class NetlistGraph:
     #: The node names the deck's ``.global`` cards list, lowercased: one net
     #: in every subcircuit body.
     global_nets: frozenset[str] = frozenset()
+    #: How many ``.save`` cards the deck and the files it includes hold, each
+    #: file's outside the subcircuit definitions in it and each file counted
+    #: once: both LTspice builds read an included file's (the recorded
+    #: deck/save_in_include).
+    saves: int = 0
     #: The deck's directive cards outside every subcircuit definition and
     #: before its ``.end``.
     directives: tuple[SpiceCard, ...] = ()
@@ -906,6 +911,7 @@ def parse_netlist_graph(
         missing_includes=tuple(registry.missing),
         duplicate_subckts=tuple(registry.duplicates),
         global_nets=frozenset(registry.global_nets),
+        saves=registry.saves,
         directives=directives,
         definition_includes=tuple(card for card in registry.definitions_only if id(card) in held),
         readings=tuple(registry.readings),
@@ -937,6 +943,7 @@ class _SubcktRegistry:
     duplicates: list[DuplicateSubckt] = field(default_factory=list)
     missing: list[MissingInclude] = field(default_factory=list)
     global_nets: set[str] = field(default_factory=set)
+    saves: int = 0
     #: Each include card whose file defines subcircuits and nothing else
     #: (held, so its identity is its own), and whether each file (and
     #: section) read so far does.
@@ -1143,6 +1150,8 @@ def _collect_subckts(
             continue
         # Every directive here could be split into parts (checked above).
         registry.global_nets.update(fold_name(name) for name in global_names(card))
+        if card.kind == "directive" and not card.scope and not card.trailing:
+            registry.saves += directive_head(card) == ".save"
         if card.kind == "subckt":
             try:
                 registry.register(

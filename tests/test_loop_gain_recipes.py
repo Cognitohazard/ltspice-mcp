@@ -21,8 +21,12 @@ from typing import Any, get_args
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
 from ltspice_mcp.lib import trace_names
+from ltspice_mcp.lib.decoded_log import _FraMargin
+from ltspice_mcp.lib.encoding import read_spice_text
+from ltspice_mcp.lib.log_parser import printed_fra_margins
 from ltspice_mcp.lib.recipes import RECIPE_MODELS
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
@@ -446,6 +450,38 @@ def _fra_job(state: SessionState, work_dir: Path, run: str) -> str:
     return job.job_id
 
 
+def _megahertz_fra_job(
+    state: SessionState, work_dir: Path, log_edit: tuple[str, str] | None = None
+) -> str:
+    """A job whose one case ran raw/fra_crossover_mhz, whose log is recorded
+    and whose .fra_1.raw is not.
+
+    The results file is DERIVED from raw/fra's: the same loop a thousand times
+    slower, so its gains are this one's at a thousandth of the frequencies.
+    Its frequencies are multiplied by 1000 and its title names this deck,
+    which the check that the log is this run's reads. ``log_edit`` replaces
+    one text of the recorded log."""
+    name = "fra_crossover_mhz"
+    recorded = rec.recorded("ltspice26", "raw/fra.fra_1.raw").read_bytes()
+    marker = "Binary:\n".encode("utf-16-le")
+    split = recorded.index(marker) + len(marker)
+    header = recorded[:split].decode("utf-16-le")
+    assert header.count("fra.cir") == 1 and "No. Variables: 3" in header
+    points = np.frombuffer(recorded[split:], dtype="<c16").reshape(-1, 3).copy()
+    points[:, 0] *= 1000
+    derived = header.replace("fra.cir", f"{name}.cir").encode("utf-16-le") + points.tobytes()
+    (work_dir / f"{name}.fra_1.raw").write_bytes(derived)
+    shutil.copyfile(rec.recorded("ltspice26", f"raw/{name}.raw"), work_dir / f"{name}.raw")
+    log = rec.recorded("ltspice26", f"raw/{name}.log").read_bytes().decode("utf-8")
+    if log_edit is not None:
+        assert log.count(log_edit[0]) == 1
+        log = log.replace(*log_edit)
+    (work_dir / f"{name}.log").write_bytes(log.encode("utf-8"))
+    job = make_experiment_job(state, job_id=f"exp_{name}", raw=work_dir / f"{name}.raw")
+    job.cases[0].other_raws = ["fra_1"]
+    return job.job_id
+
+
 async def _stability(
     read: Reader, state: SessionState, source: dict[str, Any], signal: str, **extra: Any
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -509,6 +545,56 @@ async def test_stability_on_another_form_says_its_margin_is_not_ltspices(
     assert evidence["agreeing_forms"] == ["-gain_1"]
     assert "-gain_1" in observation["detail"]
     assert "90.6" in observation["detail"]
+
+
+@ROUTES
+async def test_stability_agrees_with_a_crossover_printed_in_megahertz(
+    read: Reader, state_no_sim: SessionState, work_dir: Path
+):
+    """LTspice 26 prints ``F(0dB) = 15.900 Megahertz`` for this loop. The
+    results file is derived (:func:`_megahertz_fra_job`)."""
+    source = {"job_id": _megahertz_fra_job(state_no_sim, work_dir), "other_raw": "fra_1"}
+    (value,), made = await _stability(read, state_no_sim, source, "-gain_1")
+    assert value["phase_margin_worst_deg"] == pytest.approx(90.6, abs=0.05)
+    assert made == []
+
+
+@ROUTES
+async def test_stability_on_another_form_differs_from_a_crossover_in_megahertz(
+    read: Reader, state_no_sim: SessionState, work_dir: Path
+):
+    """As for the crossover in kilohertz; the results file is derived
+    (:func:`_megahertz_fra_job`)."""
+    source = {"job_id": _megahertz_fra_job(state_no_sim, work_dir), "other_raw": "fra_1"}
+    _, (observation,) = await _stability(read, state_no_sim, source, "gain_1")
+    assert observation["code"] == "fra_margin_differs"
+    assert observation["evidence"]["printed"] == {
+        "analyzer": "@1",
+        "crossover_hz": 15.9e6,
+        "phase_margin_deg": 90.6,
+    }
+    assert observation["evidence"]["agreeing_forms"] == ["-gain_1"]
+
+
+@pytest.mark.parametrize("unit", ["MHz", "GHz"])
+@ROUTES
+async def test_stability_quotes_a_margin_printed_in_a_form_no_recording_shows(
+    read: Reader, unit: str, state_no_sim: SessionState, work_dir: Path
+):
+    """No recording shows LTspice print ``MHz`` or ``GHz`` here, so the line is
+    not read as one, nor said to be missing: the reply quotes it."""
+    job_id = _fra_job(state_no_sim, work_dir, "fra")
+    log = work_dir / "fra.log"
+    text = log.read_bytes().decode("utf-8")
+    assert text.count("15.900 kHz") == 1
+    log.write_bytes(text.replace("15.900 kHz", f"15.900 {unit}").encode("utf-8"))
+    source = {"job_id": job_id, "other_raw": "fra_1"}
+    _, (observation,) = await _stability(read, state_no_sim, source, "-gain_1")
+    assert observation["code"] == "fra_margin_not_checked"
+    detail = observation["detail"]
+    assert f"FRA Instance @1: F(0dB) = 15.900 {unit}, Phase Margin = 90.6 degrees" in detail
+    assert "a form no recording shows, so it was not read" in detail
+    assert "no finite margin" not in detail
 
 
 @ROUTES
@@ -618,6 +704,137 @@ def test_the_printed_margins_are_read_with_their_digits(tmp_path: Path):
     ]
     assert [m["phase_margin_digit_deg"] for m in stepped] == pytest.approx([1e-4, 1e-4])
     assert [m["crossover_digit_hz"] for m in stepped] == pytest.approx([0.1, 0.01])
+
+
+#: Null numbers, as an entry not read has them.
+_NO_NUMBERS = dict.fromkeys(
+    ("crossover_hz", "crossover_digit_hz", "phase_margin_deg", "phase_margin_digit_deg")
+)
+
+
+@pytest.mark.parametrize(
+    ("log", "crossover", "digit"),
+    [
+        ("raw/fra_crossover_hz", 15.9, 0.1),
+        ("raw/fra_crossover_mhz", 15.9e6, 1000.0),
+        ("raw/layout_grid_text_fra_no", 15885.0, 1.0),
+    ],
+)
+def test_each_recorded_unit_of_a_crossover_is_read(
+    log: str, crossover: float, digit: float, tmp_path: Path
+):
+    (margin,) = rec.decode_log("ltspice26", log, tmp_path).value("fra_margins")
+    assert margin["crossover_hz"] == pytest.approx(crossover)
+    assert margin["crossover_digit_hz"] == pytest.approx(digit)
+    assert margin["phase_margin_digit_deg"] == pytest.approx(0.1)
+
+
+def test_no_recorded_log_holds_a_margin_the_server_does_not_read(tmp_path: Path):
+    """Every form LTspice was recorded printing is read, or known to say there
+    is no crossover (raw/fra_reversed; step 1 of raw/layout_grid_fra_temp)."""
+    unread = []
+    printed = 0
+    for build in rec.BUILDS:
+        for path in sorted((rec.recorded(build, "raw/fra.log").parents[1]).rglob("*.log")):
+            margins = printed_fra_margins(read_spice_text(path))
+            printed += len(margins)
+            unread += [(path.name, entry["unread"]) for entry in margins if "unread" in entry]
+    assert printed >= 8
+    assert unread == []
+
+
+def test_a_step_with_no_crossover_has_no_entry(tmp_path: Path):
+    margins = rec.decode_log("ltspice26", "raw/layout_grid_fra_temp", tmp_path).value(
+        "fra_margins"
+    )
+    assert [entry["step"] for entry in margins] == [1]
+    assert "unread" not in margins[0]
+
+
+@pytest.mark.parametrize(
+    ("log", "line", "edited", "step"),
+    [
+        # A crossover with an exponent, which no table was recorded with.
+        ("raw/fra_step", "1\t90.6295°\t15900.4", "1\t90.6295°\t1.59e+07", 0),
+        # One of the two finite and the other not.
+        ("raw/fra_step", "2\t90.1991°\t8007.62", "2\t90.1991°\tinf", 1),
+        ("raw/fra", "Phase Margin = 90.6 degrees", "Phase Margin = inf degrees", 0),
+        ("raw/fra", "15.900 kHz", "1.59e+07 Hz", 0),
+    ],
+)
+def test_a_margin_in_another_form_is_kept_as_printed(
+    log: str, line: str, edited: str, step: int, tmp_path: Path
+):
+    """Through the parser process and its record: the entry has the text and no
+    number, and the other step of the table is read as before."""
+    whole = read_spice_text(rec.recorded("ltspice26", f"{log}.log"))
+    assert whole.count(line) == 1
+    path = tmp_path / "edited.log"
+    path.write_text(whole.replace(line, edited), encoding="utf-8")
+    before = printed_fra_margins(whole)
+    after = rec.decode_log_file(path, tmp_path).value("fra_margins")
+    printed = next(one.strip() for one in path.read_text("utf-8").splitlines() if edited in one)
+    assert after == [
+        {"analyzer": "@1", "step": step, **_NO_NUMBERS, "unread": printed}
+        if entry["step"] == step
+        else entry
+        for entry in before
+    ]
+
+
+@pytest.mark.parametrize(
+    ("line", "edited", "quoted"),
+    [
+        # A row that names no step can be the margin of any of them.
+        ("     2\t90.1991°\t8007.62", "  two\t90.1991°\t8007.62", "two\t90.1991°\t8007.62"),
+        # A line that names no analyzer can be the margin of any of them.
+        (
+            "FRA Instance @1: F(0dB) = 15.900 kHz",
+            "FRA Instance: F(0dB) = 15.900 kHz",
+            "FRA Instance: F(0dB) = 15.900 kHz",
+        ),
+    ],
+    ids=["no_step", "no_analyzer"],
+)
+async def test_a_text_that_does_not_say_whose_margin_it_is_is_quoted(
+    line: str, edited: str, quoted: str, state_no_sim: SessionState, work_dir: Path
+):
+    run = "fra_step" if "\t" in line else "fra"
+    source = {"job_id": _fra_job(state_no_sim, work_dir, run), "other_raw": "fra_1"}
+    log = work_dir / f"{run}.log"
+    text = log.read_bytes().decode("utf-8")
+    assert text.count(line) == 1
+    log.write_bytes(text.replace(line, edited).encode("utf-8"))
+    extra = {"all_steps": True} if run == "fra_step" else {}
+    _, (observation,) = await _stability(_through_tool, state_no_sim, source, "-gain_1", **extra)
+    assert observation["code"] == "fra_margin_not_checked"
+    assert quoted in observation["detail"]
+
+
+def test_a_table_of_another_measurement_holds_no_margin():
+    """The gain margin's table follows the phase margin's; here with no blank
+    line between, so its heading alone ends the one before."""
+    text = (
+        "Measurement: PhaseMargin_1\n     1\t90.6295°\t15900.4\n"
+        "Measurement: GainMargin_1\n     1\t12.5\t15900.4\n"
+    )
+    assert [entry["crossover_hz"] for entry in printed_fra_margins(text)] == [15900.4]
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        ({"phase_margin_deg": None}, "has every field, or the text not read"),
+        ({"unread": "FRA Instance @1"}, "was not read has no numbers"),
+    ],
+)
+def test_a_margins_record_has_its_numbers_or_the_text_not_read(fields: dict[str, Any], said: str):
+    (read,) = printed_fra_margins(
+        "FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees"
+    )
+    assert _FraMargin.model_validate(read).model_dump() == read
+    with pytest.raises(ValidationError, match=said):
+        _FraMargin.model_validate({**read, **fields})
 
 
 async def test_a_fit_description_stays_in_the_value(state_no_sim: SessionState, work_dir: Path):

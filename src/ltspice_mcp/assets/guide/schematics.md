@@ -104,9 +104,9 @@ sheet's run leaves nothing beside the sheet; its receipt says so
 results, to open it in LTspice themselves, `jobs(action="place_beside_sheet",
 job_id=..., case_id=...)` copies that case's results beside the sheet under
 its name, replacing any there, without opening anything. It does the same for
-a netlist, beside which LTspice also writes a netlist's results; what
-LTspice's window does with results put there has not been checked, and the
-reply's `not_checked` says so, so tell the user. It refuses a case whose
+a netlist, beside which LTspice also writes a netlist's results; the
+reply's `not_checked` says when LTspice's window opens results put there, so
+tell the user. It refuses a case whose
 circuit has changed since the run, since the results would not match it; a
 netlist with a sheet of its name beside it (`results_belong_to_sheet`),
 since LTspice shows that file as the sheet's run: run the sheet, or copy the

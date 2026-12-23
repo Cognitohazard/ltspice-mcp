@@ -30,6 +30,7 @@ from ltspice_mcp.lib.log_conditions import (
     classify_channels,
     log_lines,
     rules_for,
+    save_refused,
     severity_word,
 )
 from ltspice_mcp.lib.log_types import LogDiagnostics as LogDiagnostics
@@ -940,6 +941,7 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     # one a line came from.
     conditions, run_end_line = classify_channels(content, exe_content)
     banner = log_banner_build(content)
+    refused_a_save = save_refused(content)
     if exe_content.strip():
         # Fold in only lines not already in the -o log (some builds mirror a
         # diagnostic to both streams; avoid double-reporting), separated by a
@@ -985,6 +987,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     }
     if banner is not None:
         found["printed_by"] = banner
+    if refused_a_save:
+        found["save_refused"] = True
     return found
 
 
@@ -1972,10 +1976,21 @@ def _printed_real(text: str) -> float:
 #: The line LTspice 26 prints at the end of an unstepped frequency response
 #: analysis's log, one per analyzer (the recorded raw/fra):
 #: ``FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees, ...``.
+#: The gain margin that follows is not read: no recording shows a finite one.
+_RE_FRA_LINE = re.compile(r"^FRA Instance\b")
 _RE_FRA_RESULT = re.compile(
     r"^FRA Instance (?P<analyzer>@\S+): F\(0dB\) = (?P<crossover>\d+(?:\.\d*)?) "
-    r"(?P<prefix>[kMG]?)Hz, Phase Margin = (?P<margin>-?\d+(?:\.\d*)?) degrees"
+    r"(?P<unit>\w+), Phase Margin = (?P<margin>-?\d+(?:\.\d*)?) degrees"
 )
+#: The same line where LTspice found no crossover (the recorded raw/fra_reversed).
+_RE_FRA_NOT_FINITE = re.compile(
+    r"^FRA Instance @\S+: F\(0dB\) = inf Megahertz, Phase Margin = inf degrees"
+)
+#: The unit words the line is recorded with (raw/fra_crossover_hz, raw/fra,
+#: raw/fra_crossover_mhz). A line with another is not read, never guessed at.
+_FRA_UNIT_HZ = {"Hz": 1.0, "kHz": 1e3, "Megahertz": 1e6}
+#: The analyzer a line in another form names, if it names one.
+_RE_FRA_ANALYZER = re.compile(r"@[^\s:]+")
 #: A stepped run prints a table per analyzer instead (the recorded
 #: raw/fra_step): ``Measurement: PhaseMargin_1``, a ``step PhaseMargin at``
 #: heading, then one row a step, ``     1<TAB>90.6295°<TAB>15900.4``.
@@ -1983,7 +1998,9 @@ _RE_FRA_TABLE = re.compile(r"^Measurement: PhaseMargin_(?P<analyzer>\S+)$")
 _RE_FRA_ROW = re.compile(
     r"^(?P<step>[1-9]\d*)\t(?P<margin>-?\d+(?:\.\d*)?)°\t(?P<crossover>\d+(?:\.\d*)?)$"
 )
-_SI_PREFIX = {"": 1.0, "k": 1e3, "M": 1e6, "G": 1e9}
+#: A row of a step with no crossover (the recorded raw/layout_grid_fra_temp).
+_RE_FRA_ROW_NOT_FINITE = re.compile(r"^[1-9]\d*\tinf°\tinf$")
+_RE_FRA_ROW_STEP = re.compile(r"^[1-9]\d*(?=\s)")
 
 
 def _last_digit(printed: str) -> float:
@@ -2003,6 +2020,18 @@ def _fra_margin(analyzer: str, step: int, crossover: str, scale: float, margin: 
     }
 
 
+def _fra_unread(analyzer: str | None, step: int | None, text: str) -> dict:
+    return {
+        "analyzer": analyzer,
+        "step": step,
+        "crossover_hz": None,
+        "crossover_digit_hz": None,
+        "phase_margin_deg": None,
+        "phase_margin_digit_deg": None,
+        "unread": text,
+    }
+
+
 def printed_fra_margins(text: str) -> list[dict[str, Any]]:
     """The crossover and phase margin LTspice printed for each analyzer and
     step of a frequency response analysis, as printed: each with the size of
@@ -2012,27 +2041,30 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
 
     An unstepped run prints one line per analyzer (step 0); a stepped one a
     ``PhaseMargin_<analyzer>`` table with a row a step, its ``at`` column the
-    crossover. A step whose margin is printed in another form (not a finite
-    number of degrees) has no entry, and neither has a line in another form
-    than the recorded one, so a comparison with it says it was not made.
+    crossover. A margin and crossover both printed as inf, in the two recorded
+    forms, have no entry. A line or a row in any other form that no recording
+    shows (another unit word, an exponent, one of the two inf) is not read: its
+    entry has null numbers and ``unread``, the text printed, with a null
+    analyzer or step where the text does not name one.
     """
     found = []
     table: str | None = None
     for raw_line in io.StringIO(text):
         line = raw_line.strip()
-        if (match := _RE_FRA_RESULT.match(line)) is not None:
-            found.append(
-                _fra_margin(
-                    match["analyzer"],
-                    0,
-                    match["crossover"],
-                    _SI_PREFIX[match["prefix"]],
-                    match["margin"],
+        if _RE_FRA_LINE.match(line):
+            match = _RE_FRA_RESULT.match(line)
+            scale = _FRA_UNIT_HZ.get(match["unit"]) if match else None
+            if match is not None and scale is not None:
+                found.append(
+                    _fra_margin(match["analyzer"], 0, match["crossover"], scale, match["margin"])
                 )
-            )
+            elif not _RE_FRA_NOT_FINITE.match(line):
+                named = _RE_FRA_ANALYZER.search(line)
+                found.append(_fra_unread(named[0] if named else None, 0, line))
             continue
-        if (match := _RE_FRA_TABLE.match(line)) is not None:
-            table = "@" + match["analyzer"]
+        if line.startswith("Measurement:"):
+            heading = _RE_FRA_TABLE.match(line)
+            table = "@" + heading["analyzer"] if heading else None
             continue
         if table is None or not line or line.startswith("step\t"):
             if not line:
@@ -2044,6 +2076,9 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
                     table, int(match["step"]) - 1, match["crossover"], 1.0, match["margin"]
                 )
             )
+        elif not _RE_FRA_ROW_NOT_FINITE.match(line):
+            step = _RE_FRA_ROW_STEP.match(line)
+            found.append(_fra_unread(table, int(step[0]) - 1 if step else None, line))
     return found
 
 

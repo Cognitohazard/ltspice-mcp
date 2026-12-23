@@ -2576,7 +2576,8 @@ async def printed_fra_margin(
     of each (``log_parser.printed_fra_margins``), or None and why there is
     none. ``analyzer`` None takes the run's one analyzer, if it has only one.
     A margin LTspice prints as inf (an analyzer facing away from the loop's
-    driving output) is not read, so it counts as none.
+    driving output) counts as none, and one printed in a form no recording
+    shows is not read: the reason then quotes it.
     """
     try:
         logs = await services.load_logs(source, state)
@@ -2585,16 +2586,28 @@ async def printed_fra_margin(
         return None, f"its log could not be read: {e}"
     if "log" in logs.captured.absent:
         return None, "there is no log beside the results"
-    analyzers = {entry["analyzer"].lower() for entry in printed}
+    analyzers = {entry["analyzer"].lower() for entry in printed if entry["analyzer"]}
     if analyzer is None:
         if len(analyzers) != 1:
             return None, "the signal names no analyzer's gain_N"
         (wanted,) = analyzers
     else:
         wanted = analyzer.lower()
-    for entry in printed:
-        if entry["analyzer"].lower() == wanted and entry["step"] == step:
+    # A text that was not read may not name its analyzer or its step: it can
+    # then be the margin of any, unless this one's own was read.
+    of_this = [
+        entry
+        for entry in printed
+        if (entry["analyzer"] or wanted).lower() == wanted and entry["step"] in (step, None)
+    ]
+    for entry in of_this:
+        if "unread" not in entry:
             return entry, ""
+    if of_this:
+        return None, (
+            f'its log prints "{of_this[0]["unread"]}" for analyzer {analyzer or wanted}, a form no '
+            "recording shows, so it was not read"
+        )
     if wanted in analyzers:
         return None, f"its log holds no finite margin printed for step {step}"
     return None, f"its log holds no finite margin printed for analyzer {analyzer or wanted}"

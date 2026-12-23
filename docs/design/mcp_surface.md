@@ -1557,8 +1557,8 @@ copy was asked for, so its receipt carries only the general
 `results_not_beside_sheet` note, which names the same action.
 A netlist's results are copied beside it the same way, under its name, where
 LTspice's batch run writes them; its `results_placed_beside_sheet` adds
-`evidence.not_checked`, saying that what LTspice's window does with results
-beside a netlist has not been checked. The same list says when a circuit was
+`evidence.not_checked`, saying when LTspice 26's window opens results beside
+a netlist and what of the window is not recorded. The same list says when a circuit was
 not compared with the file that ran because the job holds no digest for it.
 The request is refused before it runs (`commit_state: "not_started"`) when the
 capability table does not put the job's simulator's results beside a circuit
@@ -1728,7 +1728,7 @@ version also has the `remedy` it was stored with):
 | `sheet_rules` | `block_sheets_not_checked` | a hierarchical block's own sheet is not read; the export holds its contents |
 | `deck_checks` | `export_failed`, `staging_failed` | no deck was staged; the circuit's failure row says why |
 | `deck_checks` | `read_as_ltspice` | a QSPICE or Xyce run, whose reading is not recorded |
-| `deck_checks` | `subcircuit_not_read` | an instance calls a subcircuit defined in no file the check read; no floating net is reported through it |
+| `deck_checks` | `subcircuit_not_read` | an instance calls a subcircuit whose body the check did not read: defined in no file it read, defined more than once with no definition known to be the one in force, or with a card that cannot be read; no floating net is reported through it. One row for each of these causes, its `subcircuits` naming those it holds for |
 | `circuit_checks` | `check_failed` | a check raised: the row gives the error, the server logs a `circuit_check_failed` event, and the run goes on |
 | `circuit_checks` | `not_recorded` | a job recorded before runs checked their circuits, or a circuit such a job did not stage |
 
@@ -1986,7 +1986,8 @@ the echoed `action`:
   ones the run read, since only the circuit file is. `left_in_place` names
   each of the circuit's result files beside it that this run did not write
   (an `.op.raw` an earlier run left, say): it is not removed, and
-  `not_checked` says that what LTspice's window does with it is not recorded.
+  `not_checked` says what LTspice's window does with it, as far as it is
+  recorded.
   `case_id` may be left
   out of a job that ran one case (otherwise `case_id_required`). The copy is
   made under the circuit's lock and then the results file's, held until the
@@ -3129,8 +3130,9 @@ The `quality` check of a sheet whose export ran also runs the deck checks
 on the export, placed on the sheet as a run places them (§3.1, "What a run
 checks"), and a sheet finding's evidence carries the rule's facts (`pin`,
 `label`, `node`, `pins`, ...). The check reads the one file: a subcircuit
-defined only in an include, or whose body holds a card no rule can read, is
-stated as a `subcircuit_not_read` observation, and no floating net is
+defined only in an include, defined more than once with no definition known to
+be the one in force, or whose body holds a card no rule can read, is
+stated as a `subcircuit_not_read` observation with that cause, and no floating net is
 reported through it, where a run reads the staged include. On a netlist it
 is at the line that calls it; on a sheet it is on the sheet, with the
 calling reference in `evidence.refs` and the export's line in
@@ -3915,7 +3917,7 @@ it, and reported when the caller names it.
 | `bode_point` | ac | `signal`, `at_hz` | gain and phase at a frequency |
 | `bode_crossing` | ac | `signal`, exactly one of `level_db` / `level_deg`; `ref_hz` with `level_db` | `level_deg` scans the unwrapped phase, so a crossing past 180 degrees is found once rather than at every wrap; `phase_deg` remains accepted as an alias. `ref_hz` measures `level_db` from the gain at that frequency, read as `bode_point` reads it, so the half-power point below a reference is one call; the value's `level` is then the absolute level crossed, and its `reference` gives `frequency_hz`, `magnitude_db` and the relative `level_db`. A `ref_hz` outside the sweep is refused |
 | `bode_slope` | ac | `signal`, `from_hz`, `to_hz` | dB per decade |
-| `stability` | ac | `signal` | phase margin = 180 degrees + phase at unity gain, positive being stable. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none; nothing when they agree |
+| `stability` | ac | `signal` | phase margin = 180 degrees + phase at unity gain, positive being stable. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none, or printed it in a form no recording shows, which it quotes; nothing when they agree |
 | `ac_structure` | ac | `signal` | structural poles and zeros |
 | `resonance` | ac | `signal` | resonant frequency, Q, peak; the bandwidth Q is taken from is read at the half-power level below the peak |
 | `return_loss` | ac | `signal` | `z0?` (default 50); return loss in dB, VSWR, reflection coefficient |

@@ -608,7 +608,8 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
         },
         "not_checked": {
             "type": "array",
-            # One row per circuit and reason: the request bounds it.
+            # One row per circuit and reason, and per cause of a
+            # subcircuit_not_read (three at most): the request bounds it.
             CUT: NEVER,
             "items": said_before_or_whole(
                 {

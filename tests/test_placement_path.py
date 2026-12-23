@@ -36,6 +36,7 @@ from ltspice_mcp.tools.jobs import JOBS_OUTPUT_SCHEMA, JobsInput, handle_jobs
 from tests._ltspice_window import a_window, as_ltspice_reads, put_windows, read_world
 from tests.conftest import (
     LIVENESS_S,
+    SyncApi,
     await_until,
     copied_sheet,
     job_that_ran,
@@ -284,21 +285,48 @@ async def test_a_cancelled_placement_holds_its_locks_until_its_copy_ends(
 # ---------------------------------------------------------------------------
 
 
+#: What a reply says of another run's results file and of its log.
+_RAW_LEFT = (
+    "LTspice 26's Visible Traces does not open it. Whether LTspice's window reads it for "
+    "anything else, and what LTspice XVII does, is not recorded."
+)
+_LOG_LEFT = "What LTspice's window does with another run's log is not recorded."
+
+
+@pytest.mark.parametrize(
+    ("stale", "said"),
+    [
+        (["amp.op.raw"], _RAW_LEFT),
+        (["amp.op.raw", "amp.fra_1.raw"], _RAW_LEFT.replace(" it", " them")),
+        (["amp.log"], _LOG_LEFT),
+        (["amp.log", "amp.op.raw"], f"{_RAW_LEFT} {_LOG_LEFT}"),
+    ],
+    ids=["one_results_file", "two_results_files", "the_log", "both"],
+)
+@pytest.mark.parametrize("route", ["tool", "api"])
 async def test_a_file_of_another_run_left_beside_the_sheet_is_named(
-    state_no_sim: SessionState, work_dir: Path
+    state_no_sim: SessionState, work_dir: Path, stale: list[str], said: str, route: str
 ):
-    """This run wrote no operating point; the sheet's older one stays where it
-    was, and the reply names it and says what is not known of it."""
+    """This run wrote no such file; the sheet's older one stays where it
+    was, and the reply names it and says what the window does with it."""
     sheet = copied_sheet(work_dir)
     job_that_ran(state_no_sim, sheet, work_dir)
-    stale = sheet.with_name("amp.op.raw")
-    stale.write_bytes(EARLIER)
-    placed = await place(state_no_sim)
-    assert stale.read_bytes() == EARLIER
-    assert placed["left_in_place"] == [str(stale)]
-    (said,) = [line for line in placed["not_checked"] if "amp.op.raw" in line]
-    assert "from another run" in said and "left in place" in said
-    assert "not been recorded" in said
+    if "amp.log" in stale:
+        state_no_sim.all_jobs["placed"].cases[0].log_file = None
+    for name in stale:
+        sheet.with_name(name).write_bytes(EARLIER)
+    if route == "tool":
+        placed = await place(state_no_sim)
+    else:
+        api = SyncApi(state_no_sim)
+        placed = await asyncio.to_thread(
+            lambda: api.jobs(action="place_beside_sheet", job_id="placed")
+        )
+    assert all(sheet.with_name(name).read_bytes() == EARLIER for name in stale)
+    assert placed["left_in_place"] == [str(sheet.with_name(name)) for name in stale]
+    (line,) = [line for line in placed["not_checked"] if stale[0] in line]
+    assert "from another run" in line and "left in place" in line
+    assert line.endswith(f"this run wrote no such file. {said}")
 
 
 async def test_a_placement_says_the_files_a_circuit_includes_were_not_compared(
