@@ -142,6 +142,7 @@ from ltspice_mcp.lib.lint_rules import (
     value_suffix_evidence,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
+from ltspice_mcp.lib.ltspice_window import compare_with_file
 from ltspice_mcp.lib.netlist_diff import (
     CONNECTIONS_NOT_COMPARED,
     Deck,
@@ -222,6 +223,7 @@ from ltspice_mcp.tools._base import (
     FINDING_SCHEMA,
     HINT_SCHEMA,
     LTSPICE_SHOWN_PROPERTIES,
+    NOT_IN_WINDOW_SCHEMA,
     PAGE_OF_SCHEMA,
     REPEATABLE_CHANGE_ANNOTATIONS,
     REPEATED_REFERENCE_SCHEMA,
@@ -1060,6 +1062,7 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                     "description": "That copy is not the file's. A sheet already open only.",
                 },
                 "difference": {"type": "string"},
+                "not_in_window": NOT_IN_WINDOW_SCHEMA,
                 "reason": {"type": "string", "description": "Why it was not shown."},
             },
             "required": ["shown", "path"],
@@ -2814,8 +2817,11 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
         return report
     report.update(shown_in_window(shown), already_open=shown.held is not None)
     if shown.held is not None and is_asc(path):
+        symbols = state.symbols.for_sheet(path)
         report.update(
-            window_difference(path.read_bytes(), shown.held, state.symbols.for_sheet(path))
+            window_difference(
+                compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
+            )
         )
     return report
 

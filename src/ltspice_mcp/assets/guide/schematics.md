@@ -48,6 +48,9 @@ appears in both, once with each value. They hold 25 entries a side; past that,
 `difference_omitted` counts the rest, and the same query with that `path` and
 `pid` pages through every entry. Use them to tell the user what is unsaved,
 and do not treat them as the circuit to work on.
+A wire under `not_in_window` is in the file only: LTspice left it out when it
+opened the sheet, or the user deleted it in the window. If they deleted it,
+remove it from the file too.
 
 ### Showing a sheet in the user's LTspice
 

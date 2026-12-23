@@ -199,7 +199,7 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenSheet,
     OpenWindows,
     WindowsUnavailable,
-    file_difference,
+    compare_with_file,
 )
 from ltspice_mcp.lib.model_fields import literal_values, model_union
 from ltspice_mcp.lib.montecarlo import matches_prefix
@@ -278,6 +278,7 @@ from ltspice_mcp.tools._base import (
     LTSPICE_DIFFERENCE_ENTRIES,
     LTSPICE_WINDOW_PROPERTIES,
     MAX_PAGE_SIZE,
+    NOT_IN_WINDOW_SCHEMA,
     PAGE_OF_SCHEMA,
     PRINTED_ONCE_SCHEMA,
     REPEATED_REFERENCE_SCHEMA,
@@ -2315,11 +2316,12 @@ def _design_row(design: OpenDesign, resolved: Path | None, state: SessionState) 
     on_disk = resolved.read_bytes()
     row["sha256"] = hashlib.sha256(on_disk).hexdigest()
     symbols = state.symbols.for_sheet(resolved)
-    row.update(window_difference(on_disk, design.text, symbols, entries=_DIFFERENCE_ENTRIES_LIMIT))
+    compared = compare_with_file(on_disk, design.text, symbols, design.earlier)
+    row.update(window_difference(compared, entries=_DIFFERENCE_ENTRIES_LIMIT))
     if row.get("difference_omitted"):
         # The rest of each side is read whole by the query on this sheet and
         # window, which the presenter cuts and continues like any other list.
-        difference = file_difference(on_disk, design.text, symbols)
+        difference = compared.difference
         assert difference is not None
         sides = {
             "only_in_window": difference.only_in_window,
@@ -2478,9 +2480,10 @@ async def _window_difference_page(
             f"{_held_by(chosen)}): pass one as pid.",
         )
     (sheet,) = chosen
-    difference = await asyncio.to_thread(
-        file_difference, on_disk, sheet.text, state.symbols.for_sheet(target)
+    compared = await asyncio.to_thread(
+        compare_with_file, on_disk, sheet.text, state.symbols.for_sheet(target), sheet.earlier
     )
+    difference = compared.difference
     sides = (difference.only_in_window, difference.only_in_file) if difference else ((), ())
     page = _whole_pair(*sides)
     data: dict[str, Any] = {
@@ -2488,7 +2491,7 @@ async def _window_difference_page(
         "pid": sheet.pid,
         "version": sheet.version,
         "sha256": hashlib.sha256(on_disk).hexdigest(),
-        "differs_from_file": difference is not None,
+        **window_difference(compared),
     }
     # The window's copy the answer was read from: a page of a stored answer
     # checks that window still holds this copy.
@@ -2500,7 +2503,6 @@ async def _window_difference_page(
     if difference is None:
         return {"data": data, "_window": window, "_source": [str(target)]}
     data.update(
-        difference=difference.summary(),
         only_in_window=page["items"],
         only_in_file=page["secondary_items"],
     )
@@ -3150,6 +3152,7 @@ _OPEN_SHEET_PROPERTIES: dict[str, Any] = {
         ),
     },
     "difference": {"type": "string"},
+    "not_in_window": NOT_IN_WINDOW_SCHEMA,
 }
 
 #: Where a listed document's window differs from its file: at most

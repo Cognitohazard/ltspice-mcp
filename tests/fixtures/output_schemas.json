@@ -179,6 +179,9 @@
       "type": "array",
       "x-cut": "never"
      },
+     "not_in_window": {
+      "type": "string"
+     },
      "not_placed": {
       "properties": {
        "code": {
@@ -4816,6 +4819,9 @@
                "other"
               ]
              },
+             "not_in_window": {
+              "type": "string"
+             },
              "only_in_file": {
               "items": {
                "type": "string"
@@ -5168,6 +5174,9 @@
            },
            "type": "array",
            "x-cut": "items"
+          },
+          "not_in_window": {
+           "type": "string"
           },
           "observations": {
            "items": {
@@ -18289,6 +18298,9 @@
      },
      "differs_from_file": {
       "type": "boolean"
+     },
+     "not_in_window": {
+      "type": "string"
      },
      "path": {
       "type": "string"

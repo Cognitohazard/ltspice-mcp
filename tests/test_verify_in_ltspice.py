@@ -104,7 +104,8 @@ async def test_a_sheet_ltspice_wrote_its_own_way_is_the_sheet_that_was_checked(
     asc_state: SessionState, work_dir: Path, tmp_path: Path
 ):
     """LTspice cut the wires of this sheet at the pins of a symbol beside it as
-    it opened it, so it is compared with that symbol at hand."""
+    it opened it, so it is compared with that symbol at hand. The wires LTspice
+    left out are named, because someone may have deleted one in the window."""
     sheet, held = recorded_open("wires_and_pins", work_dir)
     one_window(asc_state, tmp_path / "world.json", {str(sheet): held})
 
@@ -112,6 +113,9 @@ async def test_a_sheet_ltspice_wrote_its_own_way_is_the_sheet_that_was_checked(
 
     assert (shown["shown"], shown["already_open"]) == (True, True)
     assert "differs_from_file" not in shown, shown
+    assert shown["not_in_window"].startswith(
+        "In the file and not in the LTspice window: WIRE 160 576 96 512; "
+    )
 
 
 async def test_a_window_showing_another_sheet_than_the_file_is_said_to(

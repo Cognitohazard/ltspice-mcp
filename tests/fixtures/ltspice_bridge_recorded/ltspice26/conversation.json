@@ -489,6 +489,26 @@
   "observed": true
  },
  {
+  "note": "hand the window a sheet with wires LTspice leaves out of a file it opens",
+  "call": "set_design_content",
+  "arguments": {
+   "path": "C:\\recording\\written_by_the_tools.asc",
+   "text": "Version 4\nSHEET 1 880 680\nWIRE 96 192 96 288\nWIRE 352 288 352 240\nWIRE 352 240 96 240\nWIRE 528 240 352 240\nFLAG 96 96 in\nFLAG 224 240 out\nFLAG 96 384 0\nFLAG 352 384 0\nFLAG 624 240 0\nSYMBOL leg 96 144 R0\nSYMATTR InstName R1\nSYMATTR Value 10k\nSYMBOL leg 96 336 R0\nSYMATTR InstName R2\nSYMATTR Value 4.7k\nSYMATTR SpiceLine tol=1 pwr=0.1\nSYMATTR Value2 temp=27\nSYMBOL leg 352 336 R0\nSYMATTR InstName R3\nSYMATTR Value 1u\nSYMBOL leg 576 240 R90\nSYMATTR InstName R4\nSYMATTR Value 2k\nTEXT 96 480 Left 2 !.tran 1m\nTEXT 96 512 Left 2 ;a divider with a load\nWIRE 96 96 96 192\nWIRE 640 640 640 640\n"
+  },
+  "reply": {
+   "message": "",
+   "status": "ok",
+   "unchanged": "false"
+  }
+ },
+ {
+  "note": "of a wire straight between two pins of one part and one of no length, the window then holds these",
+  "observed": [
+   "WIRE 96 96 96 192",
+   "WIRE 640 640 640 640"
+  ]
+ },
+ {
   "note": "replace a sheet with the text it already holds",
   "call": "set_design_content",
   "arguments": {

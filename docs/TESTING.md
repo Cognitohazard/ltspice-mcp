@@ -762,6 +762,14 @@ recorder): of two different labels on one point it keeps the last, and it
 leaves out a part whose symbol it cannot find. The window then holds another
 sheet than the file, so the two compare as different.
 
+LTspice leaves out a wire straight between two pins of one part, and a wire of
+no length, when it opens a file, and keeps both in a sheet it is handed through
+the bridge. The recording has both cases. A window without such a wire may
+therefore have never held it, or the user may have deleted it there.
+`OpenWindows` remembers which copies it has read from a sheet's pane, and the
+fake window has a pane of its own for each opening of a sheet, so
+`test_edit_open_window.py` covers both.
+
 The manifest also lists the reference documents LTspice installs for an
 assistant to read, by file name and front matter key, the fields
 `lib/simulator_docs.py` reads to serve them through

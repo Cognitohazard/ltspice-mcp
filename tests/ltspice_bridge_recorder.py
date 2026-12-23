@@ -1448,6 +1448,21 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: boo
                     "the window then holds each wire of it as it was handed",
                     _lines_of(handed, "WIRE") == _lines_of(as_written, "WIRE"),
                 )
+                # Between the two pins of R1, and on nothing.
+                left_out = ["WIRE 96 96 96 192", "WIRE 640 640 640 640"]
+                recording.call(
+                    session,
+                    "hand the window a sheet with wires LTspice leaves out of a file it opens",
+                    "set_design_content",
+                    path=str(work / f"{TOOL_WRITTEN}.asc"),
+                    text=as_written + "".join(f"{wire}\n" for wire in left_out),
+                )
+                handed = session.design_text(str(work / f"{TOOL_WRITTEN}.asc"))
+                recording.fact(
+                    "of a wire straight between two pins of one part and one of no length, "
+                    "the window then holds these",
+                    [wire for wire in left_out if wire in _lines_of(handed, "WIRE")],
+                )
 
                 edited = work / f"{EDITED}.asc"
                 on_disk = edited.read_bytes()

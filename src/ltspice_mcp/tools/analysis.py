@@ -85,6 +85,7 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenWindows,
     Shown,
     WindowsUnavailable,
+    compare_with_file,
 )
 from ltspice_mcp.lib.metrics import (
     RESULTS_TABLE_CALL,
@@ -143,6 +144,7 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     LTSPICE_SHOWN_PROPERTIES,
     NEW_WORK_ANNOTATIONS,
+    NOT_IN_WINDOW_SCHEMA,
     OBSERVATIONS_SCHEMA,
     CaseSelection,
     NotedModel,
@@ -1987,7 +1989,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
     report.update(shown_in_window(shown))
     if shown.reopened:
         report["reopened"] = True
-    if shown.sheet_reopened:
+    if shown.closed is not None:
         report["sheet_reopened"] = True
     note = " ".join(
         filter(
@@ -1995,7 +1997,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
             (
                 *said,
                 _REOPENED_NOTE if shown.reopened else None,
-                _SHEET_REOPENED_NOTE if shown.sheet_reopened else None,
+                _SHEET_REOPENED_NOTE if shown.closed is not None else None,
             ),
         )
     )
@@ -2066,8 +2068,13 @@ def _show_from_sheet(
         return
     report["tied"] = shown.tied
     _say_shown(report, shown, _TIED_NOTE if shown.tied else _ALONE_NOTE, left_alone)
-    if shown.held is not None:
-        report.update(window_difference(sheet.read_bytes(), shown.held, symbols))
+    copy = shown.held if shown.closed is None else shown.closed
+    if copy is not None:
+        compared = compare_with_file(sheet.read_bytes(), copy, symbols, shown.earlier)
+        if shown.closed is not None:
+            # The window holds the file now: only what it may have lost is left to say.
+            compared = compared._replace(difference=None)
+        report.update(window_difference(compared))
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")
@@ -2759,6 +2766,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         ),
                     },
                     "difference": {"type": "string"},
+                    "not_in_window": NOT_IN_WINDOW_SCHEMA,
                     "plot_settings": {
                         "type": ["string", "null"],
                         "description": "The .plt written beside it; absent when none was.",

@@ -801,7 +801,8 @@ async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
     """LTspice cut the wires of this sheet at the pins of a symbol beside it as
     it opened it. The sheet holds nothing of its own, so it may be closed and
     opened again for its results, and where that is not needed it is not said
-    to differ."""
+    to differ. The wires LTspice left out are named either way: someone may
+    have deleted one in the window, and the sheet opened again no longer says."""
     sheet, held = recorded_open("wires_and_pins", work_dir)
     a_job_of(state_no_sim, sheet, work_dir)
     known = {"with_results": [str(sheet)]} if knows_of_results else {}
@@ -812,6 +813,9 @@ async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
     assert (shown["shown"], shown["tied"]) == (True, True), shown
     assert shown.get("sheet_reopened", False) is not knows_of_results
     assert "differs_from_file" not in shown, shown
+    assert shown["not_in_window"].startswith(
+        "In the file and not in the LTspice window: WIRE 160 576 96 512; "
+    )
 
 
 @pytest.mark.usefixtures("quick_to_tell")

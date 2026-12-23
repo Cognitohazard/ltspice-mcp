@@ -61,11 +61,12 @@ from ltspice_mcp.lib.ltspice_bridge import BridgeError
 from ltspice_mcp.lib.ltspice_window import (
     ChooseWindow,
     Difference,
+    NothingDiffers,
     OpenSheet,
     Saved,
     WindowUpdate,
+    compared_copies,
     copies_by_process,
-    differing_copies,
 )
 from ltspice_mcp.lib.nets import OpenNode
 from ltspice_mcp.lib.pin_legend import (
@@ -1576,14 +1577,13 @@ def _settled_reply(
     current: str,
     *,
     open_window: Literal["save", "discard"],
-    saved: Saved | None = None,
-    discarded: Sequence[tuple[OpenSheet, WindowUpdate]] = (),
+    settled: Saved | Sequence[tuple[OpenSheet, WindowUpdate]] | NothingDiffers,
 ) -> EditSchematicEvaluation:
     """The reply to open_window once LTspice saved the sheet from a window or
     dropped each window's different copy, or once no window held one."""
     sha256 = current
-    if saved is not None:
-        others = [_window_row(*other) for other in saved.others]
+    if isinstance(settled, Saved):
+        others = [_window_row(*other) for other in settled.others]
         hint = " ".join(
             [
                 f"LTspice saved {target.name}: the file now holds the sheet as the window "
@@ -1591,22 +1591,28 @@ def _settled_reply(
                 *_window_notes(others),
             ]
         )
-        sha256 = hashlib.sha256(saved.data).hexdigest()
-        rows = [_window_row(saved.window, WindowUpdate(saved=True)), *others]
-    elif discarded:
+        sha256 = hashlib.sha256(settled.data).hexdigest()
+        rows = [_window_row(settled.window, WindowUpdate(saved=True)), *others]
+    elif isinstance(settled, NothingDiffers) or not settled:
+        done = "saved" if open_window == "save" else "dropped"
+        missing = settled.missing if isinstance(settled, NothingDiffers) else ()
+        hint = " ".join(
+            [
+                f"No LTspice window holds a sheet different from the file, so nothing was {done}.",
+                *missing,
+            ]
+        )
+        rows = []
+    else:
         hint = (
             f"LTspice closed {target.name} without saving and opened it again from the "
             "file, so the changes made in the window are gone."
         )
-        rows = [_window_row(*each) for each in discarded]
-    else:
-        done = "saved" if open_window == "save" else "dropped"
-        hint = f"No LTspice window holds a sheet different from the file, so nothing was {done}."
-        rows = []
+        rows = [_window_row(*each) for each in settled]
     return EditSchematicEvaluation(
         data=_envelope(
             delivered=True,
-            commit_state="committed" if saved is not None else "not_committed",
+            commit_state="committed" if isinstance(settled, Saved) else "not_committed",
             target=target,
             build_id=build_id,
             base="existing",
@@ -1867,13 +1873,14 @@ async def _evaluate_edit_schematic(
 
             if args.open_window == "discard":
                 try:
-                    discarded = await asyncio.to_thread(
+                    settled = await asyncio.to_thread(
                         state.open_windows.discard, target, on_disk, symbols
                     )
                 except BridgeError as exc:
-                    left, discarded = str(exc), []
+                    left, settled = str(exc), []
                 else:
-                    left = "; ".join(update.refusal for _, update in discarded if update.refusal)
+                    updates = [] if isinstance(settled, NothingDiffers) else settled
+                    left = "; ".join(update.refusal for _, update in updates if update.refusal)
                 if left:
                     said = f"LTspice did not drop the changes to {target.name}: {left}"
                     return unsettled(
@@ -1889,11 +1896,11 @@ async def _evaluate_edit_schematic(
                         stages,
                         current,
                         open_window="discard",
-                        discarded=discarded,
+                        settled=settled,
                     )
                 )
             try:
-                saved = await asyncio.to_thread(
+                settled = await asyncio.to_thread(
                     state.open_windows.save, target, on_disk, symbols, args.window_pid
                 )
             except ChooseWindow as exc:
@@ -1910,10 +1917,12 @@ async def _evaluate_edit_schematic(
                 return unsettled(
                     code="window_not_saved", stage="window_save", failure=str(exc), said=str(exc)
                 )
-            if saved is not None:
+            if isinstance(settled, Saved):
                 state.editors.invalidate(target)
             return finish(
-                _settled_reply(target, build_id, stages, current, open_window="save", saved=saved)
+                _settled_reply(
+                    target, build_id, stages, current, open_window="save", settled=settled
+                )
             )
 
         use_template = args.base == "blank" or not exists
@@ -1937,7 +1946,10 @@ async def _evaluate_edit_schematic(
                     f"LTspice could not be asked whether {target.name} is open in a window "
                     f"({exc}); one that has it open still shows the sheet as it was."
                 )
-            differing = await asyncio.to_thread(differing_copies, open_sheets, on_disk, symbols)
+            differing, missing = await asyncio.to_thread(
+                compared_copies, open_sheets, on_disk, symbols
+            )
+            window_notes += missing
             differs = _window_differs(differing) if differing else None
             one = len(differing) == 1
             remedy = _WINDOW_REMEDY if one else _WINDOWS_REMEDY

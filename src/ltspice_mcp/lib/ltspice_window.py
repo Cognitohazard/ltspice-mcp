@@ -46,7 +46,7 @@ read in ways that change nothing (recorded from windows; see
 - wires on one line that touch or overlap are one wire, cut wherever another
   wire's end, a pin or a label is on it, and a wire of no length is dropped;
 - the wire straight between two pins of one part, which the netlist does not
-  hold either, is dropped, so one that only the window has was drawn there;
+  hold either, is dropped;
 - a symbol's attributes come back in LTspice's own order, the last of one given
   twice, and an attribute or a window that says what the symbol says is dropped;
 - a backslash in a symbol's name is doubled;
@@ -59,6 +59,15 @@ read in ways that change nothing (recorded from windows; see
 when it reads them the same. Two more things LTspice does on loading a sheet
 lose part of it, so the window's copy differs: of two labels on one point only
 the last is kept, and a part whose symbol it does not find is left out.
+
+A window that is handed a sheet keeps the wires it would have dropped on
+loading it (recorded). So one that only the window has did not come from the
+file, and one that only the file has was either dropped as the sheet was opened
+or deleted in the window since. ``OpenWindows`` tells the two apart by the
+sheet's pane, which is another one once the sheet is closed and opened again: a
+wire the pane held at an earlier look was deleted. Where no earlier look shows
+it, nothing says which it was (``Comparison.undecided``), and the reply names
+the wire instead of refusing the edit.
 """
 
 from __future__ import annotations
@@ -69,6 +78,7 @@ import math
 import os
 import re
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
@@ -256,8 +266,9 @@ def _record_lines(record: Record) -> tuple[str, ...]:
 class SheetContent(NamedTuple):
     """What a sheet holds (``sheet_content``), as entries LTspice would write.
 
-    ``left_out`` are the runs of wire LTspice leaves out when it opens a file:
-    those straight between two pins of one part. ``entries`` are all the rest.
+    ``left_out`` are the wires LTspice leaves out when it opens a file: each run
+    straight between two pins of one part, and each wire of no length.
+    ``entries`` are all the rest.
     Two sheets with equal ``entries`` netlist to the same circuit and, those
     runs aside, draw the same picture, whichever of them LTspice wrote.
     """
@@ -282,7 +293,10 @@ def sheet_content(text: str, symbols: SymbolResolver) -> SheetContent:
     entries = [_wire_line(run) for run in sheet.nets.runs]
     entries += [_part_entry(part) for part in sheet.parts]
     labels: set[str] = set()
+    left_out = {_wire_line(run.segment) for run in sheet.nets.dropped}
     for record in sheet.document.records:
+        if isinstance(record, Wire) and (record.x1, record.y1) == (record.x2, record.y2):
+            left_out.add(record.format()[0])
         if isinstance(record, Wire | Symbol):
             continue
         lines = _record_lines(record)
@@ -292,8 +306,7 @@ def sheet_content(text: str, symbols: SymbolResolver) -> SheetContent:
             lines = lines[1:]
         entries += lines
     return SheetContent(
-        [entry.translate(_MICRO_SIGNS) for entry in [*entries, *labels]],
-        [_wire_line(run.segment) for run in sheet.nets.dropped],
+        [entry.translate(_MICRO_SIGNS) for entry in [*entries, *labels]], sorted(left_out)
     )
 
 
@@ -329,32 +342,81 @@ class Difference:
         return ". ".join(parts)
 
 
-def content_difference(
-    file_text: str, window_text: str, symbols: SymbolResolver
-) -> Difference | None:
-    """How a window's sheet differs from its file's, or None when it does not
-    (``sheet_content``).
+class Comparison(NamedTuple):
+    """A window's copy of a sheet held against its file.
 
-    A wire LTspice leaves out when it opens the file is no difference where
-    only the file has it. Where only the window has it, someone drew it there.
+    ``difference`` is how the two differ, or None where they are the same
+    sheet. ``undecided`` are then the wires only the file has that LTspice may
+    have left out as it opened the sheet, or someone may have deleted in the
+    window since.
     """
-    in_file = sheet_content(file_text, symbols)
-    in_window = sheet_content(window_text, symbols)
-    all_in_window = Counter([*in_window.entries, *in_window.left_out])
-    only_in_window = all_in_window - Counter([*in_file.entries, *in_file.left_out])
-    only_in_file = Counter(in_file.entries) - all_in_window
-    if not only_in_window and not only_in_file:
-        return None
-    return Difference(
-        only_in_window=tuple(sorted(only_in_window.elements())),
-        only_in_file=tuple(sorted(only_in_file.elements())),
+
+    difference: Difference | None
+    undecided: tuple[str, ...] = ()
+
+    @property
+    def missing(self) -> str | None:
+        """What a reply says of the ``undecided`` wires, or None where there are none."""
+        if not self.undecided:
+            return None
+        return (
+            f"In the file and not in the LTspice window: {'; '.join(self.undecided)}. LTspice "
+            "leaves out a wire straight between two pins of one part, and one of no length, "
+            "when it opens a sheet, so the window may never have held it. If the user "
+            "deleted it there, delete it from the file too, with edit_schematic's "
+            "remove_wire op."
+        )
+
+
+def _held_one_of(wires: Collection[str], texts: Iterable[str], symbols: SymbolResolver) -> bool:
+    """Whether a sheet of ``texts`` has one of ``wires``."""
+    return any(
+        not set(wires).isdisjoint([*held.entries, *held.left_out])
+        for held in (sheet_content(text, symbols) for text in texts)
     )
 
 
-def file_difference(
-    on_disk: bytes, window_text: str, symbols: SymbolResolver
+def compare_content(
+    file_text: str, window_text: str, symbols: SymbolResolver, earlier: Sequence[str] = ()
+) -> Comparison:
+    """A window's sheet held against its file's (``sheet_content``).
+
+    ``earlier`` are texts the same pane held before. A wire LTspice leaves out
+    when it opens the file is a difference where only the window has it, and,
+    where only the file has it, if the pane held it earlier. Otherwise it is
+    ``undecided``, and listed with the rest where the two differ anyway.
+    """
+    in_file = sheet_content(file_text, symbols)
+    in_window = sheet_content(window_text, symbols)
+    all_in_file = Counter([*in_file.entries, *in_file.left_out])
+    all_in_window = Counter([*in_window.entries, *in_window.left_out])
+    only_in_window = all_in_window - all_in_file
+    only_in_file = all_in_file - all_in_window
+    missing = Counter(in_file.left_out) - all_in_window
+    if not only_in_window and only_in_file == missing:
+        if not missing:
+            return Comparison(None)
+        if not _held_one_of(missing, earlier, symbols):
+            return Comparison(None, tuple(sorted(missing)))
+    return Comparison(
+        Difference(
+            only_in_window=tuple(sorted(only_in_window.elements())),
+            only_in_file=tuple(sorted(only_in_file.elements())),
+        )
+    )
+
+
+def content_difference(
+    file_text: str, window_text: str, symbols: SymbolResolver, earlier: Sequence[str] = ()
 ) -> Difference | None:
-    """How a window's copy of a sheet differs from the file's bytes, or None.
+    """How a window's sheet differs from its file's, or None (``compare_content``)."""
+    return compare_content(file_text, window_text, symbols, earlier).difference
+
+
+def compare_with_file(
+    on_disk: bytes, window_text: str, symbols: SymbolResolver, earlier: Sequence[str] = ()
+) -> Comparison:
+    """A window's copy of a sheet held against the file's bytes (``compare_content``).
 
     The file is read both as this server reads it and as LTspice does, which
     differ for a sheet stored as UTF-8: a window showing either reading of the
@@ -364,15 +426,21 @@ def file_difference(
     the event loop.
     """
     as_read_here = decode_spice_bytes(on_disk)
-    difference = content_difference(as_read_here, window_text, symbols)
-    if difference is None:
-        return None
+    compared = compare_content(as_read_here, window_text, symbols, earlier)
     as_ltspice_reads = decode_windows_1252(on_disk)
-    if as_ltspice_reads != as_read_here and (
-        content_difference(as_ltspice_reads, window_text, symbols) is None
-    ):
-        return None
-    return difference
+    if compared.difference is not None and as_ltspice_reads != as_read_here:
+        as_there = compare_content(as_ltspice_reads, window_text, symbols, earlier)
+        if as_there.difference is None:
+            return as_there
+    return compared
+
+
+def file_difference(
+    on_disk: bytes, window_text: str, symbols: SymbolResolver, earlier: Sequence[str] = ()
+) -> Difference | None:
+    """How a window's copy of a sheet differs from the file's bytes, or None
+    (``compare_with_file``)."""
+    return compare_with_file(on_disk, window_text, symbols, earlier).difference
 
 
 @dataclass(frozen=True)
@@ -381,7 +449,8 @@ class OpenDesign:
 
     ``path`` is as LTspice spells it. ``active`` says it is the document in
     front in that window. ``text`` is the window's copy, read only when the
-    caller asked for this one, and None otherwise.
+    caller asked for this one, and None otherwise. ``earlier`` is as in
+    ``OpenSheet``.
     """
 
     pid: int
@@ -389,6 +458,7 @@ class OpenDesign:
     path: str
     active: bool
     text: str | None = None
+    earlier: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -396,13 +466,15 @@ class OpenSheet:
     """A file as one LTspice window holds it.
 
     ``path`` is the path as LTspice spells it, which is what the bridge takes
-    back; ``text`` is the window's copy, saved or not.
+    back; ``text`` is the window's copy, saved or not. ``earlier`` are the
+    copies the same pane is known to have held since it was last handed one.
     """
 
     pid: int
     version: str
     path: str
     text: str
+    earlier: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -412,19 +484,21 @@ class Shown:
     ``window`` is the LTspice window it is in. ``held`` is that window's own
     copy of a sheet it already had open, and None where it opened the file:
     LTspice does not read a file again, so with the copy the caller can say
-    whether what the person is shown is the file. ``started`` says LTspice
-    was not running and was started for this. ``reopened`` says a plot of the
-    same results was open and was closed to show these. ``sheet_reopened``
-    says the sheet was open, knew of no results, and was closed and opened
-    again so that it would. ``tied`` says results were opened from their
+    whether what the person is shown is the file. ``closed`` is the copy it had
+    of a sheet that was open, knew of no results, and was closed and opened
+    again so that it would. ``earlier`` is as in ``OpenSheet``, of whichever of
+    the two copies there is. ``started`` says LTspice was not running and was
+    started for this. ``reopened`` says a plot of the same results was open and
+    was closed to show these. ``tied`` says results were opened from their
     sheet, so the plot is tied to it.
     """
 
     window: Instance
     held: str | None = None
+    earlier: tuple[str, ...] = ()
     started: bool = False
     reopened: bool = False
-    sheet_reopened: bool = False
+    closed: str | None = None
     tied: bool = False
 
 
@@ -457,16 +531,30 @@ class Saved:
     others: list[tuple[OpenSheet, WindowUpdate]]
 
 
-def differing_copies(
+@dataclass(frozen=True)
+class NothingDiffers:
+    """The answer to a save or a discard where no window holds a sheet
+    different from the file. ``missing`` says for each window what of the file
+    it does not have all the same (``Comparison.missing``)."""
+
+    missing: tuple[str, ...] = ()
+
+
+def compared_copies(
     sheets: Sequence[OpenSheet], on_disk: bytes, symbols: SymbolResolver
-) -> list[tuple[OpenSheet, Difference]]:
+) -> tuple[list[tuple[OpenSheet, Difference]], tuple[str, ...]]:
     """The windows of ``sheets`` whose copy differs from the file, ``on_disk``,
-    each with how (``file_difference``)."""
-    return [
-        (each, difference)
-        for each in sheets
-        if (difference := file_difference(on_disk, each.text, symbols)) is not None
-    ]
+    each with how, and what a reply says of wires another of them does not have
+    (``Comparison.missing``), once where several windows lack the same."""
+    differing: list[tuple[OpenSheet, Difference]] = []
+    missing: dict[str, None] = {}
+    for each in sheets:
+        compared = compare_with_file(on_disk, each.text, symbols, each.earlier)
+        if compared.difference is not None:
+            differing.append((each, compared.difference))
+        elif compared.missing is not None:
+            missing[compared.missing] = None
+    return differing, tuple(missing)
 
 
 def copies_by_process(differing: Sequence[tuple[OpenSheet, Difference]]) -> str:
@@ -478,12 +566,15 @@ def copies_by_process(differing: Sequence[tuple[OpenSheet, Difference]]) -> str:
 
 def _as_read(sheet: OpenSheet, symbols: SymbolResolver) -> Callable[[str], bool]:
     """Whether a window's copy is still what ``sheet`` held when it was read."""
-    return lambda text: content_difference(sheet.text, text, symbols) is None
+    return lambda text: content_difference(sheet.text, text, symbols, [sheet.text]) is None
 
 
-def _reads_as(on_disk: bytes, symbols: SymbolResolver) -> Callable[[str], bool]:
-    """Whether a window's copy reads as ``on_disk``, a sheet the file holds or held."""
-    return lambda text: file_difference(on_disk, text, symbols) is None
+def _reads_as(
+    on_disk: bytes, symbols: SymbolResolver, earlier: Sequence[str]
+) -> Callable[[str], bool]:
+    """Whether a window's copy reads as ``on_disk``, a sheet the file holds or
+    held. ``earlier`` is what the window held before (``OpenSheet``)."""
+    return lambda text: file_difference(on_disk, text, symbols, earlier) is None
 
 
 def _same_file(ours: Path, theirs: str) -> bool:
@@ -543,6 +634,10 @@ class OpenWindows:
         self._frame = frame or LtspiceFrame()
         self._start = start if self._command else None
         self._running = running or possible_windows
+        #: For a sheet open in a process: the panes of its title when it was
+        #: last looked at, and the copies it held since it was last handed one.
+        self._looks: dict[tuple[int, str], tuple[frozenset[int], tuple[str, ...]]] = {}
+        self._looking = threading.Lock()
 
     @property
     def starts_ltspice(self) -> bool:
@@ -643,6 +738,38 @@ class OpenWindows:
                 ],
             )
 
+    def _copy(self, session: BridgeSession, pid: int, spelled: str) -> tuple[str, tuple[str, ...]]:
+        """The copy the attached window ``pid`` holds of the sheet it spells
+        ``spelled``, and the copies the same pane is known to have held before."""
+        text = session.design_text(spelled)
+        return text, self._looked(pid, spelled, text)
+
+    def _looked(
+        self, pid: int, spelled: str, text: str, *, handed: bool = False
+    ) -> tuple[str, ...]:
+        """Note that process ``pid`` holds ``text`` of ``spelled``, and return
+        what the same pane held at the looks before.
+
+        A pane is known by its window, which goes when its sheet is closed. A
+        title can be on the panes of two sheets, so all of its panes must be
+        those of the look before. Where they are not, or cannot be asked for,
+        nothing is known of before. A pane ``handed`` a sheet starts anew: what
+        it held until then was settled by whoever handed it.
+        """
+        try:
+            panes = frozenset(self._frame.panes_titled(pid, Path(spelled).name))
+        except (BridgeError, OSError):
+            panes = frozenset()
+        sheet = pid, os.path.normcase(spelled)
+        with self._looking:
+            seen, earlier = self._looks.pop(sheet, (frozenset(), ()))
+            if handed or not panes or panes != seen:
+                earlier = ()
+            if panes:
+                kept = earlier if text in earlier else (*earlier, text)
+                self._looks[sheet] = panes, kept
+        return earlier
+
     @staticmethod
     def _spelling(session: BridgeSession, path: Path) -> str | None:
         """How the attached window spells ``path``, or None when it does not have it open."""
@@ -725,7 +852,12 @@ class OpenWindows:
         try:
             with self._windows() as (session, windows):
                 return [
-                    OpenSheet(window.pid, window.version, spelled, session.design_text(spelled))
+                    OpenSheet(
+                        window.pid,
+                        window.version,
+                        spelled,
+                        *self._copy(session, window.pid, spelled),
+                    )
                     for window, spelled in self._having(session, windows, path)
                 ]
         except NoWindow:
@@ -747,16 +879,23 @@ class OpenWindows:
                 for window in windows:
                     session.attach(window.pid)
                     in_front = session.active_design()
-                    found += [
-                        OpenDesign(
-                            pid=window.pid,
-                            version=window.version,
-                            path=spelled,
-                            active=in_front is not None and _same_file(Path(in_front), spelled),
-                            text=session.design_text(spelled) if wants_text(spelled) else None,
+                    for spelled in session.open_designs():
+                        text, earlier = (
+                            self._copy(session, window.pid, spelled)
+                            if wants_text(spelled)
+                            else (None, ())
                         )
-                        for spelled in session.open_designs()
-                    ]
+                        found.append(
+                            OpenDesign(
+                                pid=window.pid,
+                                version=window.version,
+                                path=spelled,
+                                active=in_front is not None
+                                and _same_file(Path(in_front), spelled),
+                                text=text,
+                                earlier=earlier,
+                            )
+                        )
                 return len(windows), found
         except NoWindow:
             return 0, []
@@ -775,13 +914,13 @@ class OpenWindows:
         def show() -> Shown:
             with self._windows() as (session, windows):
                 window, spelled = self._holder(session, windows, path)
-                held = None
+                held, earlier = None, ()
                 if spelled is None:
                     session.open_design(str(path))
                 else:
-                    held = session.design_text(spelled)
+                    held, earlier = self._copy(session, window.pid, spelled)
                 session.bring_to_front(spelled or str(path))
-                return Shown(window, held)
+                return Shown(window, held, earlier)
 
         return self._starting(show)
 
@@ -885,7 +1024,7 @@ class OpenWindows:
         no window has open is opened only once ``place`` has been called. One
         that was open before it had any knows of none, which its menu shows
         by turning the command off (recorded), and is closed and opened
-        again, which ``sheet_reopened`` says: its place in
+        again, and its copy handed back as ``closed``: its place in
         the window and its undo history go with it, and nothing else, because
         it is closed only where the window holds what the file does
         (``_close_sheet``), by ``symbols``, which finds the sheet's symbols.
@@ -906,7 +1045,9 @@ class OpenWindows:
         results = results_beside(sheet)
         with self._windows(waits=_CLOSED_S) as (session, windows):
             window, spelled = self._holder(session, windows, sheet)
-            held = None if spelled is None else session.design_text(spelled)
+            held, earlier = (
+                (None, ()) if spelled is None else self._copy(session, window.pid, spelled)
+            )
             reopened = self._close_results(session, window.pid, results)
         place(reopened)
         if held is None:
@@ -921,7 +1062,7 @@ class OpenWindows:
         if knows is not False and self._visible_traces(
             window.pid, sheet, _OPENED_S if knows else _LOOKED_S
         ):
-            return Shown(window, held, reopened=reopened, tied=True)
+            return Shown(window, held, earlier, reopened=reopened, tied=True)
         with self._session(waits=2 * _CLOSED_S) as session:
             session.attach(window.pid)
             spelled = self._spelling(session, sheet)
@@ -934,15 +1075,15 @@ class OpenWindows:
                     sheet,
                     spelled,
                     held,
-                    may_lose=_reads_as(sheet.read_bytes(), symbols),
+                    may_lose=_reads_as(sheet.read_bytes(), symbols, [*earlier, held]),
                 )
             )
             if unsaved is not None:
                 session.show_results(str(results))
-                return Shown(window, unsaved, reopened=reopened)
+                return Shown(window, unsaved, (*earlier, held), reopened=reopened)
             self._sheet_in_front(session, sheet)
         if self._visible_traces(window.pid, sheet, _OPENED_S):
-            return Shown(window, reopened=reopened, sheet_reopened=True, tied=True)
+            return Shown(window, None, earlier, reopened=reopened, closed=held, tied=True)
         raise BridgeError(
             f"LTspice opened {sheet.name} again and did not open {results.name} within "
             f"{_OPENED_S:g} s"
@@ -1039,14 +1180,15 @@ class OpenWindows:
 
     def save(
         self, sheet: Path, on_disk: bytes, symbols: SymbolResolver, pid: int | None = None
-    ) -> Saved | None:
+    ) -> Saved | NothingDiffers:
         """Have LTspice save ``sheet`` from the window whose copy differs from the
         file, ``on_disk``, as its Save command does. ``symbols`` finds the
         sheet's symbols. Blocks.
 
         Where more than one window holds a different copy, ``pid`` is the
-        process of the one the user chose to keep. None when no window holds a
-        copy different from the file, and nothing is saved. Each other window
+        process of the one the user chose to keep. Where no window holds a
+        copy different from the file nothing is saved, and it is
+        ``NothingDiffers``. Each other window
         that has the sheet open is handed the saved sheet, as after a commit,
         and a window with a copy of its own loses it there, which the user's
         choice allows: a second LTspice keeps its copy when the first saves
@@ -1062,9 +1204,9 @@ class OpenWindows:
         does not come to hold the window's copy in time.
         """
         holding = self.holding(sheet)
-        differing = differing_copies(holding, on_disk, symbols)
+        differing, missing = compared_copies(holding, on_disk, symbols)
         if not differing:
-            return None
+            return NothingDiffers(missing)
         chosen = [each for each, _ in differing if pid is None or each.pid == pid]
         if len(chosen) != 1:
             has_it = any(each.pid == pid for each in holding)
@@ -1111,22 +1253,23 @@ class OpenWindows:
 
     def discard(
         self, sheet: Path, on_disk: bytes, symbols: SymbolResolver
-    ) -> list[tuple[OpenSheet, WindowUpdate]]:
+    ) -> list[tuple[OpenSheet, WindowUpdate]] | NothingDiffers:
         """Close ``sheet`` without saving in each window whose copy differs from
         the file, ``on_disk``, and open it there again from the file.
         ``symbols`` finds the sheet's symbols. Blocks.
 
         Returns each such window that still has the sheet open, with what it
-        shows then; none when no window holds a different copy. Only for a
+        shows then; ``NothingDiffers`` when no window holds a different copy.
+        Only for a
         caller whose user agreed to drop the changes made in those windows: a
         window whose copy changes before LTspice has asked about it is left
         open, with the reason. Raises ``BridgeError`` when the windows cannot
         be asked.
         """
-        updates = [
-            (each, self._discarded(each, symbols))
-            for each, _ in differing_copies(self.holding(sheet), on_disk, symbols)
-        ]
+        differing, missing = compared_copies(self.holding(sheet), on_disk, symbols)
+        if not differing:
+            return NothingDiffers(missing)
+        updates = [(each, self._discarded(each, symbols)) for each, _ in differing]
         return [(each, update) for each, update in updates if update is not None]
 
     def _discarded(self, sheet: OpenSheet, symbols: SymbolResolver) -> WindowUpdate | None:
@@ -1182,6 +1325,10 @@ class OpenWindows:
         with self._session() as session:
             session.attach(sheet.pid)
             session.replace_design_text(sheet.path, text)
+            # The window has taken it, whatever comes of asking what it then holds.
+            with contextlib.suppress(BridgeError):
+                holds = session.design_text(sheet.path)
+                self._looked(sheet.pid, sheet.path, holds, handed=True)
 
     def show_each(
         self, sheets: Sequence[OpenSheet], text: str, symbols: SymbolResolver

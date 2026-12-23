@@ -154,6 +154,22 @@ class Window:
     def text(self, sheet: Path) -> str:
         return read_world(self._world)["windows"][0]["designs"][str(sheet)]
 
+    def someone_deletes(self, sheet: Path, line: str) -> None:
+        """Have someone delete ``line`` from the window's copy of ``sheet``."""
+        world = read_world(self._world)
+        designs = world["windows"][0]["designs"]
+        assert designs[str(sheet)].count(line) == 1
+        designs[str(sheet)] = designs[str(sheet)].replace(line, "")
+        write_world(self._world, **world)
+
+    def someone_opens_again(self, sheet: Path, text: str) -> None:
+        """Have someone close ``sheet`` and open it again, and LTspice hold ``text`` of it."""
+        world = read_world(self._world)
+        (entry,) = world["windows"]
+        entry["closings"] = {str(sheet): entry.get("closings", {}).get(str(sheet), 0) + 1}
+        entry["designs"][str(sheet)] = text
+        write_world(self._world, **world)
+
 
 @pytest.fixture
 def window(asc_state: SessionState, tmp_path: Path) -> Window:
@@ -305,13 +321,23 @@ async def test_a_sheet_ltspice_only_opened_is_not_marked(
     assert not await marked_changed(asc_state, sheet)
 
 
+#: The wires of the recorded sheets that LTspice left out as it opened them.
+LEFT_OUT_OF = {
+    "wires": ["WIRE 640 0 640 0"],
+    "wires_and_pins": [
+        "WIRE 160 576 96 512; WIRE 352 192 352 96; WIRE 352 576 288 512; "
+        "WIRE 528 576 592 512; WIRE 608 192 608 96"
+    ],
+}
+
+
 @pytest.mark.parametrize("name", sorted({*input_names()} - LOSES - {"symbol_defaults"}))
 async def test_a_sheet_ltspice_only_opened_takes_an_edit(
     asc_state: SessionState, work_dir: Path, window: Window, name: str
 ):
-    """The edit answers as the listing does. Without the sheet of symbol
-    defaults: it has an attribute line that ends at its name, and spicelib opens
-    no sheet with one."""
+    """The edit answers as the listing does, and names the wires LTspice left
+    out. Without the sheet of symbol defaults: it has an attribute line that
+    ends at its name, and spicelib opens no sheet with one."""
     sheet, held = recorded_open(name, work_dir)
     window.shows(sheet, held)
     note = {"op": "add_directive", "instruction": ".param from_the_tools=1"}
@@ -319,7 +345,10 @@ async def test_a_sheet_ltspice_only_opened_takes_an_edit(
     data = await edit(asc_state, sheet, ops=[note])
 
     assert data["commit_state"] == "committed", data
-    assert window_notes(data) == []
+    assert [note.split(". ")[0] for note in window_notes(data)] == [
+        f"In the file and not in the LTspice window: {wires}"
+        for wires in LEFT_OUT_OF.get(name, [])
+    ]
     assert ".param from_the_tools=1" in window.text(sheet)
 
 
@@ -451,7 +480,134 @@ async def test_a_sheet_ltspice_only_opened_has_nothing_to_save_or_discard(
 
     assert data["commit_state"] == "not_committed"
     assert data["hint"].startswith("No LTspice window holds a sheet different from the file")
+    assert (
+        f"In the file and not in the LTspice window: {LEFT_OUT_OF[sheet.stem][0]}." in data["hint"]
+    )
     assert (file_bytes(sheet), window.text(sheet)) == (before, held)
+
+
+#: Wires of the sheet ``_TOOLS_SHEET`` with one more, by what makes LTspice
+#: leave that one out when it opens the file.
+LEFT_OUT_ON_OPENING = {
+    "straight between two pins of one part": "WIRE 96 96 96 192\n",
+    "of no length": "WIRE 640 640 640 640\n",
+}
+
+
+def as_ltspice_writes(wire: str) -> str:
+    """``wire``, a line drawn downwards, from its lower end to its upper one."""
+    keyword, x1, y1, x2, y2 = wire.split()
+    return " ".join([keyword, x2, y2, x1, y1])
+
+
+def with_a_wire(work_dir: Path, wire: str) -> tuple[Path, str]:
+    """The sheet ``_TOOLS_SHEET`` with ``wire`` added to its file, and LTspice's
+    copy of it once it opened that file, which has no such wire."""
+    sheet, opened = recorded_open(_TOOLS_SHEET, work_dir)
+    text = as_the_server_reads(sheet)
+    at = text.index("WIRE ")
+    sheet.write_bytes((text[:at] + wire + text[at:]).encode("cp1252"))
+    return sheet, opened
+
+
+@pytest.mark.parametrize("known_by", ["an edit handed it over", "the window was read"])
+@pytest.mark.parametrize("wire", LEFT_OUT_ON_OPENING.values(), ids=list(LEFT_OUT_ON_OPENING))
+async def test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back(
+    asc_state: SessionState, work_dir: Path, window: Window, wire: str, known_by: str
+):
+    """LTspice leaves such a wire out when it opens a file, and holds it when it
+    is handed the sheet or someone draws it. So a window without it was taken for
+    one that only opened the file, and the next edit put back, in the file and in
+    the window, a wire someone had deleted there."""
+    sheet, opened = with_a_wire(work_dir, wire)
+    if known_by == "the window was read":
+        window.shows(sheet, as_the_server_reads(sheet))
+        assert not await marked_changed(asc_state, sheet)
+    else:
+        window.shows(sheet, opened)
+        assert (await edit(asc_state, sheet))["commit_state"] == "committed"
+    assert wire in window.text(sheet)
+
+    window.someone_deletes(sheet, wire)
+    before = file_bytes(sheet)
+
+    # Asked again, the answer is the same: having seen the wire gone once does
+    # not make it one that was never there.
+    for _ in range(2):
+        data = await edit(asc_state, sheet)
+        assert data["error"]["code"] == "open_window_differs", data
+        assert f"only in the file: {as_ltspice_writes(wire)}" in data["error"]["message"]
+        assert await marked_changed(asc_state, sheet)
+    assert file_bytes(sheet) == before
+    assert wire not in window.text(sheet)
+
+    saved = await save(asc_state, sheet)
+    assert saved["commit_state"] == "committed", saved
+    assert wire not in as_the_server_reads(sheet)
+
+
+@pytest.mark.parametrize("opened_again", [False, True])
+@pytest.mark.parametrize("wire", LEFT_OUT_ON_OPENING.values(), ids=list(LEFT_OUT_ON_OPENING))
+async def test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there(
+    asc_state: SessionState, work_dir: Path, window: Window, wire: str, opened_again: bool
+):
+    """Nothing says whether LTspice left the wire out as it opened the sheet or
+    someone deleted it since, so nothing is refused and each reply says where the
+    wire is and is not. A sheet someone closed and opened again is one LTspice
+    opened, whatever the window held before."""
+    sheet, opened = with_a_wire(work_dir, wire)
+    window.shows(sheet, opened)
+    if opened_again:
+        assert (await edit(asc_state, sheet))["commit_state"] == "committed"
+        window.someone_opens_again(
+            sheet, opened.replace("SYMATTR Value 10k", "SYMATTR Value 2.2k", 1)
+        )
+    said = f"In the file and not in the LTspice window: {as_ltspice_writes(wire)}."
+
+    assert not await marked_changed(asc_state, sheet)
+    queries: Any = [{"kind": "open_in_ltspice"}, {"kind": "open_in_ltspice", "path": str(sheet)}]
+    read = await handle_inspect(InspectInput(queries=queries), asc_state)
+    assert read.structured_content is not None
+    listing, alone = (item["data"] for item in read.structured_content["results"])
+    for each in (listing["designs"][0], alone):
+        assert each["not_in_window"].startswith(said)
+    nothing = await save(asc_state, sheet)
+    assert nothing["commit_state"] == "not_committed"
+    assert said in nothing["hint"]
+    [note] = window_notes(await edit(asc_state, sheet, dry_run=True))
+    assert note.startswith(said)
+
+    ops = [{"op": "set_component_value", "reference": "R1", "value": "3.3k"}]
+    data = await edit(asc_state, sheet, ops=ops)
+    assert data["commit_state"] == "committed", data
+    [note] = window_notes(data)
+    assert note.startswith(said)
+    # The window was handed the sheet, wire and all, so it is known to hold it.
+    assert wire in window.text(sheet)
+    assert window_notes(await edit(asc_state, sheet)) == []
+
+
+async def test_a_wire_an_edit_took_from_the_window_is_not_one_someone_deleted(
+    asc_state: SessionState, work_dir: Path, window: Window
+):
+    """The window is known to have held the wire, but it was the edit's own sheet
+    that came without it. So when the file has the wire again, written by
+    something else, nobody is known to have deleted it in the window."""
+    wire = LEFT_OUT_ON_OPENING["of no length"]
+    sheet, _ = with_a_wire(work_dir, wire)
+    before = file_bytes(sheet)
+    window.shows(sheet, as_the_server_reads(sheet))
+    ends = dict(zip(("x1", "y1", "x2", "y2"), map(int, wire.split()[1:]), strict=True))
+    data = await edit(asc_state, sheet, ops=[{"op": "remove_wire", **ends}])
+    assert data["commit_state"] == "committed", data
+    assert wire not in window.text(sheet)
+    sheet.write_bytes(before)
+
+    data = await edit(asc_state, sheet)
+
+    assert data["commit_state"] == "committed", data
+    [note] = window_notes(data)
+    assert note.startswith("In the file and not in the LTspice window: WIRE 640 640 640 640.")
 
 
 def _docstrings(tree: ast.AST) -> set[int]:

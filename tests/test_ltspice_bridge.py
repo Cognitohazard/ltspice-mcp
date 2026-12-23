@@ -35,6 +35,7 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenWindows,
     WindowsUnavailable,
     WindowUpdate,
+    compare_content,
     content_difference,
     possible_windows,
     sheet_content,
@@ -138,6 +139,10 @@ class TestRecording:
             "for the bridge": [True, True, True],
             "the window then reads back exactly what it was given": True,
             "the window then holds each wire of it as it was handed": True,
+            # Opened from a file it holds neither (``LEFT_OUT_ON_OPENING`` and
+            # the recorded ``wires`` and ``wires_and_pins``).
+            "of a wire straight between two pins of one part and one of no length, "
+            "the window then holds these": ["WIRE 96 96 96 192", "WIRE 640 640 640 640"],
             "the file is as it was": True,
             "after the file is rewritten the window still holds its own copy": True,
             # The window held 2k and the file 3k when the run was made.
@@ -493,16 +498,45 @@ class TestContentDifference:
             assert content_difference(spaced, self.SHEET, SYMBOLS) is None
 
     def test_a_wire_between_two_pins_of_one_part_counts_where_only_the_window_has_it(self):
-        """LTspice leaves it out of a file it opens (``wires_and_pins``), so the
-        file may have it and the window not, but never the other way round."""
+        """LTspice leaves it out of a file it opens (``wires_and_pins``), and a
+        wire of no length too (``wires``), so the file may have it and the window
+        not, but never the other way round."""
         sheet = input_sheet("written_by_the_tools")
-        with_it = sheet + "WIRE 96 96 96 192\n"
-        assert sheet_content(with_it, SYMBOLS).left_out == ["WIRE 96 192 96 96"]
-        assert content_difference(with_it, sheet, SYMBOLS) is None
-        assert content_difference(with_it, with_it, SYMBOLS) is None
-        said = content_difference(sheet, with_it, SYMBOLS)
+        for wire, entry in (
+            ("WIRE 96 96 96 192\n", "WIRE 96 192 96 96"),
+            ("WIRE 640 640 640 640\n", "WIRE 640 640 640 640"),
+        ):
+            with_it = sheet + wire
+            assert sheet_content(with_it, SYMBOLS).left_out == [entry]
+            assert compare_content(with_it, sheet, SYMBOLS) == (None, (entry,))
+            assert compare_content(with_it, with_it, SYMBOLS) == (None, ())
+            said = content_difference(sheet, with_it, SYMBOLS)
+            assert said is not None
+            assert (said.only_in_window, said.only_in_file) == ((entry,), ())
+
+    def test_a_wire_ltspice_leaves_out_counts_where_the_window_held_it_before(self):
+        """Then it was deleted there. The wire that goes on past both pins loses
+        only the length between them, and what the window held before may have
+        been written either way."""
+        sheet = input_sheet("written_by_the_tools")
+        beyond = "WIRE 96 192 96 288\n"
+        assert sheet.count(beyond) == 1
+        with_it = sheet.replace(beyond, "WIRE 96 96 96 288\n")
+        between = ("WIRE 96 192 96 96",)
+        for earlier in (with_it, sheet + "WIRE 96 192 96 96\n"):
+            said = content_difference(with_it, sheet, SYMBOLS, [sheet, earlier])
+            assert said is not None
+            assert (said.only_in_window, said.only_in_file) == ((), between)
+        assert compare_content(with_it, sheet, SYMBOLS, [sheet]) == (None, between)
+
+    def test_a_wire_the_window_may_never_have_held_is_listed_with_a_difference(self):
+        sheet = input_sheet("written_by_the_tools")
+        said = content_difference(
+            sheet + "WIRE 96 96 96 192\n", sheet + "WIRE 640 640 656 640\n", SYMBOLS
+        )
         assert said is not None
-        assert (said.only_in_window, said.only_in_file) == (("WIRE 96 192 96 96",), ())
+        assert said.only_in_window == ("WIRE 656 640 640 640",)
+        assert said.only_in_file == ("WIRE 96 192 96 96",)
 
     def test_content_is_one_entry_per_symbol_and_per_other_line(self):
         content = sheet_content(self.SHEET, SYMBOLS).entries

@@ -517,6 +517,15 @@
    "tests/test_circuit_asc.py::TestReplaceDirective::test_x_without_y_is_refused"
   ]
  },
+ "0c0368501635f5a2": {
+  "answer": {
+   "reply": "05450f407c11a0fa",
+   "sheet": "17107ad4719326af"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-True]"
+  ]
+ },
  "0c21dff2ff57fae8": {
   "answer": {
    "reply": "5dac23e613d69ef7",
@@ -1078,7 +1087,7 @@
  },
  "16cff1cc98269949": {
   "answer": {
-   "reply": "3a9ced7c7c8fe9dd",
+   "reply": "6bb3475130439df7",
    "sheet": null
   },
   "tests": [
@@ -1156,6 +1165,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_both_tools_find_text_under_the_ground_triangle_ltspice_draws[175-across0]"
+  ]
+ },
+ "18f2847a8161f7cc": {
+  "answer": {
+   "reply": "31af71379abf47fc",
+   "sheet": "57e8fd50c8a59d34"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-True]"
   ]
  },
  "1918524347fe7c25": {
@@ -1981,7 +1999,7 @@
  },
  "299258305ba07ea0": {
   "answer": {
-   "reply": "fe33c9dd8c95b8ca",
+   "reply": "a38e0b1575ef67ae",
    "sheet": "711ab7d12c4ff068"
   },
   "tests": [
@@ -2263,6 +2281,15 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupTakes::test_a_direct_wire_to_a_lone_pin_goes"
   ]
  },
+ "2f197617c929da37": {
+  "answer": {
+   "reply": "783a83ce7a8a0ad0",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-False]"
+  ]
+ },
  "2f2f05aa84eb3e6c": {
   "answer": {
    "reply": "b3d4b557b5ff7691",
@@ -2380,6 +2407,15 @@
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice17-plot/math_grid.plt]",
    "tests/test_set_plot_panes.py::test_the_replaced_panes_put_back_undo_the_op[ltspice26-plot/math_grid.plt]"
   ]
+ },
+ "3341de024c1b51b6": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_an_edit_took_from_the_window_is_not_one_someone_deleted",
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[of no length-an edit handed it over]",
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[of no length-the window was read]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-True]"
+  ],
+  "varies": true
  },
  "3383695a088653f5": {
   "answer": {
@@ -3263,6 +3299,13 @@
    "tests/test_edit_schematic.py::test_a_value_a_resistor_would_read_as_another_node_is_refused_by_every_writer[10k 2-add_component value]"
   ]
  },
+ "4a85eb5906685d19": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[straight between two pins of one part-an edit handed it over]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-True]"
+  ],
+  "varies": true
+ },
  "4a903a677cade870": {
   "answer": {
    "reply": "f0ab57c92e8a4867",
@@ -3436,6 +3479,15 @@
    "tests/test_edit_open_window.py::test_a_change_a_person_made_in_the_window_is_refused_and_marked[the symbol's own value cleared]"
   ],
   "varies": true
+ },
+ "4f58424d9ba0512e": {
+  "answer": {
+   "reply": "517e1c99b87b0f16",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[straight between two pins of one part-an edit handed it over]"
+  ]
  },
  "4f67d9d77d46674a": {
   "answer": {
@@ -3817,6 +3869,15 @@
   },
   "tests": [
    "tests/test_edit_schematic.py::test_a_prefix_written_or_cleared_holds_the_parts_value_to_its_new_class[clear-resistor-symbol-made-a-source]"
+  ]
+ },
+ "58343290a09486a2": {
+  "answer": {
+   "reply": "faea607938ab0118",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-True]"
   ]
  },
  "584820d522b4ca65": {
@@ -5163,6 +5224,13 @@
    "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute1]"
   ]
  },
+ "775e1c061015712a": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[of no length-an edit handed it over]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-True]"
+  ],
+  "varies": true
+ },
  "78189746797694cb": {
   "answer": {
    "reply": "36a7ae85e3f72776",
@@ -5651,6 +5719,15 @@
   },
   "tests": [
    "tests/test_circuit_asc.py::TestWirePins::test_same_instance_tie_refused"
+  ]
+ },
+ "8365442735e52f39": {
+  "answer": {
+   "reply": "f235ebaa9ba07e56",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[of no length-an edit handed it over]"
   ]
  },
  "83b9ba79ef30c78a": {
@@ -6279,6 +6356,13 @@
    "tests/test_a_device_open_pins.py::test_wiring_an_open_pin_to_another_net_neither_shorts_nor_grounds_it"
   ]
  },
+ "94a0a1805b0ebf53": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[of no length-the window was read]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-False]"
+  ],
+  "varies": true
+ },
  "94ade902cdb7e4eb": {
   "answer": {
    "reply": "0e0a784adf99e65d",
@@ -6504,6 +6588,15 @@
   },
   "tests": [
    "tests/test_circuit_asc.py::TestNetConflictInWirePins::test_the_named_remedy_is_one_add_net_label_accepts"
+  ]
+ },
+ "9992afb697342237": {
+  "answer": {
+   "reply": "27cb187020ede316",
+   "sheet": "17107ad4719326af"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-False]"
   ]
  },
  "99e7c29e99d2219b": {
@@ -6837,6 +6930,15 @@
   "tests": [
    "tests/test_move_remove_replace_ops.py::TestMoveComponent::test_the_wires_a_moved_part_leaves_are_said_as_the_sheet_holds_them",
    "tests/test_move_remove_replace_ops.py::TestMoveComponent::test_with_no_turn_given_a_mirrored_part_keeps_its_turn"
+  ]
+ },
+ "a0380077d3459bb7": {
+  "answer": {
+   "reply": "febf79b620bf75d6",
+   "sheet": "d8a951f7f74a7e60"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_an_edit_took_from_the_window_is_not_one_someone_deleted"
   ]
  },
  "a046b2e66b8de78e": {
@@ -7322,6 +7424,13 @@
    "tests/test_edit_schematic.py::test_a_symbol_saved_beside_the_sheet_is_found_by_the_compare_export[beside]"
   ]
  },
+ "a9fcfad9e9588026": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[straight between two pins of one part-the window was read]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-False]"
+  ],
+  "varies": true
+ },
  "aa071e7b97906898": {
   "answer": {
    "reply": "be730a4fac1757ef",
@@ -7384,6 +7493,16 @@
   },
   "tests": [
    "tests/test_circuit_asc.py::TestWirePinsTJunction::test_one_of_two_labels_of_a_name_is_reached_by_its_point"
+  ]
+ },
+ "abd6f4c8710dd55a": {
+  "answer": {
+   "reply": "216cb14c84914458",
+   "sheet": "fffbecfffe434440"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-False]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[of no length-True]"
   ]
  },
  "abe54e217efcbb56": {
@@ -7870,6 +7989,15 @@
   },
   "tests": [
    "tests/test_circuit_asc.py::TestARouteThatJoinsNamedNets::test_across_a_wire_at_the_point_its_label_is_on"
+  ]
+ },
+ "b720a79bd75d35fb": {
+  "answer": {
+   "reply": "4e2cf39ea03442dc",
+   "sheet": "57e8fd50c8a59d34"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-False]"
   ]
  },
  "b7d3281bdd711d97": {
@@ -8945,6 +9073,15 @@
    "tests/test_circuit_asc.py::TestNetConflictInWirePins::test_the_named_remedy_is_one_add_net_label_accepts"
   ]
  },
+ "d26a63360861d73b": {
+  "answer": {
+   "reply": "cd49cfa5a58c9a9f",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-True]"
+  ]
+ },
  "d26af1693561cee6": {
   "answer": {
    "reply": "4914bb933fcd229f",
@@ -9254,6 +9391,16 @@
    "tests/test_a_device_open_pins.py::test_a_numbered_open_pin_carries_open_node_nc_nn"
   ]
  },
+ "d9ef7c143c15676e": {
+  "answer": {
+   "reply": "7d0c0e27cd5db7e8",
+   "sheet": "3fa10b4b151f6d3d"
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-False]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-True]"
+  ]
+ },
  "da424ef651a6dd38": {
   "answer": {
    "reply": "a92ba69c4ccecafb",
@@ -9490,6 +9637,14 @@
    "tests/test_circuit_asc.py::TestAWireGroundedOnItsOwn::test_a_label_where_it_crosses_vss_is_placed"
   ]
  },
+ "e29d1ed3a32b5b87": {
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[straight between two pins of one part-an edit handed it over]",
+   "tests/test_edit_open_window.py::test_a_wire_deleted_from_a_window_that_held_it_is_not_put_back[straight between two pins of one part-the window was read]",
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-True]"
+  ],
+  "varies": true
+ },
  "e2a883b644e84fef": {
   "answer": {
    "reply": "0debad409bf30364",
@@ -9647,7 +9802,7 @@
  },
  "e56c20bfea96074a": {
   "answer": {
-   "reply": "b5d10173b556364e",
+   "reply": "f2a1c9c1e5eb359f",
    "sheet": "e4198e8b11fae60d"
   },
   "tests": [
@@ -9842,7 +9997,7 @@
  },
  "e9c4221c0267f65a": {
   "answer": {
-   "reply": "e91b5de9f7e1b1d7",
+   "reply": "b200ad6695bda6c0",
    "sheet": null
   },
   "tests": [
@@ -10522,6 +10677,15 @@
   "tests": [
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_micro_sign_the_way_both_builds_read_a_sheet[ltspice17]",
    "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_micro_sign_the_way_both_builds_read_a_sheet[ltspice26]"
+  ]
+ },
+ "f904c808e47f5fc3": {
+  "answer": {
+   "reply": "fa14bb2729b60ca4",
+   "sheet": null
+  },
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_wire_the_window_may_never_have_held_is_said_to_be_missing_there[straight between two pins of one part-False]"
   ]
  },
  "f9598a6f080e8cbf": {

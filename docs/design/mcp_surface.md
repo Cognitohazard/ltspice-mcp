@@ -2671,11 +2671,20 @@ a window's copy and does not check. For one that replaces the sheet:
   (`lib/ltspice_window.py` lists them all), and none of those differences
   counts as a change. The rules for the runs of wire are the netlister's
   (`lib/connectivity.py`), so a wire that joins, leaves or crosses another in a
-  different way is a difference. A wire straight between two pins of one part,
-  which LTspice leaves out when it opens a file, is a difference only where the
-  window has it and the file does not. What LTspice loses of a sheet on opening
+  different way is a difference. What LTspice loses of a sheet on opening
   it is a difference too: all but the last of the different labels on one
   point, and a part whose symbol it does not find.
+
+  LTspice also leaves out two kinds of wire when it opens a file: one straight
+  between two pins of one part, and one of no length. A window that is handed a
+  sheet keeps them. Where only the window has such a wire, that is a difference.
+  Where only the file has it, it is a difference if the server saw the wire in
+  that window since the sheet was last opened there, because the user then
+  deleted it. If the server did not see it there, it cannot tell whether
+  LTspice left the wire out or the user deleted it. The edit is then made, and
+  `observations` names each such wire as in the file and not in the window. The
+  `hint` of a `"save"` or `"discard"` that finds nothing to settle names them
+  too.
 - **After the commit**, the committed sheet replaces the window's copy;
   LTspice records this as one step in that window's undo history.
   `open_in_ltspice` has one entry per window, `{pid, version, shown,
@@ -2862,12 +2871,13 @@ export_to     "managed" (default) | "sidecar"
 netlist, in the running LTspice window and brings it to the front, through the
 bridge LTspice ships. The reply's `ltspice` block reports the result:
 `{shown, path, pid, version, already_open?, differs_from_file?, difference?,
-reason?}`. A sheet the window already had open is brought to the front as the
-window has it, because LTspice does not read a file again; its copy is
+not_in_window?, reason?}`. A sheet the window already had open is brought to
+the front as the window has it, because LTspice does not read a file again; its copy is
 compared with the file, and `differs_from_file` is set when the user is
 looking at something other than what was checked; `difference` then names a
 few entries, and the `hint` names `inspect(queries=[{"kind": "open_in_ltspice"}])` with this
-path and the block's `pid` as the call that reads every entry. With no window open,
+path and the block's `pid` as the call that reads every entry. `not_in_window`
+is as in `inspect(queries=[{"kind": "open_in_ltspice"}])`. With no window open,
 LTspice is started in view (`started: true`); with `[schematic]
 start_ltspice` off, the block reports that no window is open and the check
 results are still returned. `in_ltspice` never fails the call.
@@ -3378,7 +3388,11 @@ answers"):
     query answers for the window that has it open, `pid` choosing one
     where more than one has, as {path, pid, version, sha256,
     differs_from_file}, and when they differ `difference`, `only_in_window`
-    and `only_in_file` with every entry. A path no window has open fails as `sheet_not_open`,
+    and `only_in_file` with every entry. In both forms, when the copies do
+    not differ, `not_in_window` names each wire that the file has and the
+    window does not, if the server cannot tell whether LTspice left it out
+    on opening the sheet or the user deleted it (§3.4).
+    A path no window has open fails as `sheet_not_open`,
     and more than one window without a `pid` as `window_not_chosen`, naming
     the processes; `pid` without a `path`, or a path that is not a `.asc`,
     fails as `invalid_query`. Fails as

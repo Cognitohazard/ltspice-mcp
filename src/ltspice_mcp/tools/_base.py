@@ -53,7 +53,7 @@ from ltspice_mcp.lib.job_registry import (
 # below the tool layer declare models too), and the tool modules reach it here.
 from ltspice_mcp.lib.log_conditions import COVERAGE as LOG_COVERAGE
 from ltspice_mcp.lib.log_types import FAILED, NO_NUMBER_REASONS
-from ltspice_mcp.lib.ltspice_window import Shown, file_difference
+from ltspice_mcp.lib.ltspice_window import Comparison, Shown
 from ltspice_mcp.lib.models import StrictModel as StrictModel
 from ltspice_mcp.lib.netlist_graph import IncludeResolver
 from ltspice_mcp.lib.observability import note_request
@@ -88,7 +88,6 @@ from ltspice_mcp.lib.simulator import (
     no_simulator_message,
     simulator_family,
 )
-from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._schema import (
     ToolInput,
@@ -1131,20 +1130,30 @@ def open_window_call(
     return mcp_call("edit_schematic", arguments)
 
 
-def window_difference(
-    on_disk: bytes, window_text: str, symbols: SymbolResolver, *, entries: int = 0
-) -> dict[str, Any]:
-    """Whether an LTspice window's copy of a sheet is the file's, as a reply says it:
-    ``differs_from_file``, and ``difference`` when it does. ``symbols`` finds the
-    sheet's symbols, which are read from disk: call off the event loop.
+#: How a reply says what of the file an LTspice window does not have, though
+#: the two are taken for the same sheet (``Comparison.missing``).
+NOT_IN_WINDOW_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "description": (
+        "Wires the file has and the window does not, where nothing says whether LTspice "
+        "left them out when it opened the sheet or the user deleted them there."
+    ),
+}
+
+
+def window_difference(compared: Comparison, *, entries: int = 0) -> dict[str, Any]:
+    """Whether an LTspice window's copy of a sheet is the file's, as a reply says
+    it of the two ``compared``: ``differs_from_file``, with ``difference`` when it
+    does, and otherwise ``not_in_window`` where a wire of the file is not there.
 
     With ``entries``, where they differ is listed too, up to that many entries
     from each side, and the rest are counted, with a ``hint`` naming the call
     that reads them (``LTSPICE_DIFFERENCE_ENTRIES``).
     """
-    difference = file_difference(on_disk, window_text, symbols)
+    difference = compared.difference
     if difference is None:
-        return {"differs_from_file": False}
+        missing = compared.missing
+        return {"differs_from_file": False} | ({"not_in_window": missing} if missing else {})
     said: dict[str, Any] = {"differs_from_file": True, "difference": difference.summary()}
     if entries:
         sides = (difference.only_in_window, difference.only_in_file)
