@@ -392,15 +392,15 @@ def netlist_findings(
     return [*rows, *not_read_findings(check.not_read, path)]
 
 
-def _not_read_said(names: Sequence[str], cause: NotReadCause, reads: str) -> str:
+def _not_read_said(names: Sequence[str], cause: NotReadCause) -> str:
     """Why the deck checks did not read the body of each subcircuit of
     ``names``, which share ``cause``, and what follows: the one writer of the
-    sentence, for ``verify_circuit`` and for a run. ``reads`` says whose files
-    a definition was looked for in ("this check read", "the run reads")."""
+    sentence, for ``verify_circuit`` and for a run. It speaks of the files this
+    check read: a run can read others, such as an include read live."""
     listed = ", ".join(names)
     one = len(names) == 1
     if cause == "no_definition":
-        why = f"The definition{'' if one else 's'} of {listed} {'is' if one else 'are'} in no file {reads}"
+        why = f"The definition{'' if one else 's'} of {listed} {'is' if one else 'are'} in no file this check read"
     elif cause == "several_definitions":
         why = (
             f"{listed} {'is' if one else 'are each'} defined more than once and this check "
@@ -429,7 +429,7 @@ def not_read_findings(
     rows = []
     for name, (line, cause) in not_read.items():
         evidence: dict[str, Any] = {
-            "detail": _not_read_said([name], cause, "this check read"),
+            "detail": _not_read_said([name], cause),
             "subcircuit": name,
         }
         at: dict[str, Any] = {"file": str(path), "line": line}
@@ -709,7 +709,7 @@ class CircuitChecks:
             _not_checked(
                 "deck_checks",
                 "subcircuit_not_read",
-                _not_read_said(names, cause, "the run reads"),
+                _not_read_said(names, cause),
                 subcircuits=list(names),
             )
             for cause, names in self.not_read.items()

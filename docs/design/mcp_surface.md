@@ -1854,7 +1854,9 @@ a failure with every field but its `hint` and `hint_said_before` in its place
 `source` entry as `{circuit, said_before}`, and the route as a shorter
 sentence. An observation whose code occurs more than once in a reply (one
 `meas_failed_in_every_run` per circuit, one placement per case) is sent whole
-on every reply, since its short form could not say which one it stands for. The first reply of the session that shortens
+on every reply, since its short form could not say which one it stands for, and
+so is a `not_checked` entry whose circuit, check and reason another entry of the
+reply has too (one `subcircuit_not_read` per cause). The first reply of the session that shortens
 anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
 every note in full and that `inspect(queries=[{"kind": "reference", "query":
 <the rule's id>}])` gives a rule's remedy again (`notes_said_before`); later
@@ -3917,7 +3919,7 @@ it, and reported when the caller names it.
 | `bode_point` | ac | `signal`, `at_hz` | gain and phase at a frequency |
 | `bode_crossing` | ac | `signal`, exactly one of `level_db` / `level_deg`; `ref_hz` with `level_db` | `level_deg` scans the unwrapped phase, so a crossing past 180 degrees is found once rather than at every wrap; `phase_deg` remains accepted as an alias. `ref_hz` measures `level_db` from the gain at that frequency, read as `bode_point` reads it, so the half-power point below a reference is one call; the value's `level` is then the absolute level crossed, and its `reference` gives `frequency_hz`, `magnitude_db` and the relative `level_db`. A `ref_hz` outside the sweep is refused |
 | `bode_slope` | ac | `signal`, `from_hz`, `to_hz` | dB per decade |
-| `stability` | ac | `signal` | phase margin = 180 degrees + phase at unity gain, positive being stable. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none, or printed it in a form no recording shows, which it quotes; nothing when they agree |
+| `stability` | ac | `signal` | phase margin = 180 degrees + phase at unity gain, positive being stable. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none, printed it as inf, or printed it in a form no recording shows, which it quotes (the first 200 characters); nothing when they agree |
 | `ac_structure` | ac | `signal` | structural poles and zeros |
 | `resonance` | ac | `signal` | resonant frequency, Q, peak; the bandwidth Q is taken from is read at the half-power level below the peak |
 | `return_loss` | ac | `signal` | `z0?` (default 50); return loss in dB, VSWR, reflection coefficient |

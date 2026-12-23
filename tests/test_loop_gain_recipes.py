@@ -743,12 +743,12 @@ def test_no_recorded_log_holds_a_margin_the_server_does_not_read(tmp_path: Path)
     assert unread == []
 
 
-def test_a_step_with_no_crossover_has_no_entry(tmp_path: Path):
+def test_a_step_with_no_crossover_is_kept_as_not_finite(tmp_path: Path):
     margins = rec.decode_log("ltspice26", "raw/layout_grid_fra_temp", tmp_path).value(
         "fra_margins"
     )
-    assert [entry["step"] for entry in margins] == [1]
-    assert "unread" not in margins[0]
+    assert margins[0] == {"analyzer": "@1", "step": 0, **_NO_NUMBERS, "not_finite": True}
+    assert (margins[1]["step"], margins[1]["crossover_hz"]) == (1, 8085.03)
 
 
 @pytest.mark.parametrize(
@@ -758,15 +758,16 @@ def test_a_step_with_no_crossover_has_no_entry(tmp_path: Path):
         ("raw/fra_step", "1\t90.6295°\t15900.4", "1\t90.6295°\t1.59e+07", 0),
         # One of the two finite and the other not.
         ("raw/fra_step", "2\t90.1991°\t8007.62", "2\t90.1991°\tinf", 1),
-        ("raw/fra", "Phase Margin = 90.6 degrees", "Phase Margin = inf degrees", 0),
-        ("raw/fra", "15.900 kHz", "1.59e+07 Hz", 0),
+        ("raw/fra", "Phase Margin = 90.6 degrees", "Phase Margin = inf degrees", None),
+        ("raw/fra", "15.900 kHz", "1.59e+07 Hz", None),
     ],
 )
 def test_a_margin_in_another_form_is_kept_as_printed(
-    log: str, line: str, edited: str, step: int, tmp_path: Path
+    log: str, line: str, edited: str, step: int | None, tmp_path: Path
 ):
     """Through the parser process and its record: the entry has the text and no
-    number, and the other step of the table is read as before."""
+    number, and the other step of the table is read as before. A line names no
+    step, so its entry has none."""
     whole = read_spice_text(rec.recorded("ltspice26", f"{log}.log"))
     assert whole.count(line) == 1
     path = tmp_path / "edited.log"
@@ -776,7 +777,7 @@ def test_a_margin_in_another_form_is_kept_as_printed(
     printed = next(one.strip() for one in path.read_text("utf-8").splitlines() if edited in one)
     assert after == [
         {"analyzer": "@1", "step": step, **_NO_NUMBERS, "unread": printed}
-        if entry["step"] == step
+        if step is None or entry["step"] == step
         else entry
         for entry in before
     ]
@@ -811,11 +812,118 @@ async def test_a_text_that_does_not_say_whose_margin_it_is_is_quoted(
     assert quoted in observation["detail"]
 
 
+_LINE = (
+    "FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees, Gain Margin not found "
+    "(phase does not cross 0 degrees)."
+)
+_TABLE = (
+    "Measurement: PhaseMargin_1\r\n  step\tPhaseMargin\tat\r\n"
+    "     1\t90.6295°\t15900.4\r\n     2\t90.1991°\t8007.62\r\n"
+)
+_ROW_2 = "2\t90.1991°\t8007.62"
+
+
+def _to_the_end(text: str) -> str:
+    """``text`` as the regular expression that takes the log from there on."""
+    return re.escape(text) + r"[\s\S]*"
+
+
+@pytest.mark.parametrize(
+    ("run", "taken", "put", "quoted"),
+    [
+        ("fra", "FRA Instance", "FRA  Instance", _LINE.replace("FRA I", "FRA  I")),
+        ("fra", "FRA Instance", "fra instance", _LINE.replace("FRA I", "fra i")),
+        ("fra", "FRA Instance", "  FRA\tInstance", _LINE.replace("FRA I", "FRA\tI")),
+        ("fra", _to_the_end(_LINE), "FRA Inst", "FRA Inst"),
+        ("fra", _to_the_end("s, Gain Margin"), "", _LINE.partition("s, Gain")[0]),
+        ("fra_step", "Measurement: PhaseMargin_1", "Measurement: phasemargin_1", _ROW_2),
+        ("fra_step", "Measurement: PhaseMargin_1", "MEASUREMENT :  PhaseMargin_1", _ROW_2),
+        ("fra_step", _ROW_2, "2 90.1991° 8007.62", "2 90.1991° 8007.62"),
+        # The whole table with blanks for its tabs: its column heading is a
+        # text not read too, and the row of the step asked for is quoted.
+        ("fra_step", re.escape(_TABLE), _TABLE.replace("\t", " "), "2 90.1991° 8007.62"),
+        # Its columns named the other way round: no row is read by the old order.
+        ("fra_step", "step\tPhaseMargin\tat", "step\tat\tPhaseMargin", _ROW_2),
+        ("fra_step", "PhaseMargin\tat\r\n", "PhaseMargin\tat\r\n\r\n", _ROW_2),
+        # Cut before its first row, inside its heading, and inside a number.
+        ("fra_step", _to_the_end("     1\t90.6295"), "", "Measurement: PhaseMargin_1"),
+        ("fra_step", _to_the_end("Margin_1\r\n  step\tPhaseM"), "", "Measurement: Phase"),
+        ("fra_step", _to_the_end("07.62"), "", "2\t90.1991°\t80"),
+    ],
+)
+@ROUTES
+async def test_stability_quotes_the_line_of_the_step_asked_for_in_any_unrecorded_form(
+    read: Reader,
+    run: str,
+    taken: str,
+    put: str,
+    quoted: str,
+    state_no_sim: SessionState,
+    work_dir: Path,
+):
+    """A line that is one of the analysis's, in any letter case and spacing or
+    cut short, is not read as a recorded one and not said to be missing."""
+    source = {"job_id": _fra_job(state_no_sim, work_dir, run), "other_raw": "fra_1"}
+    log = work_dir / f"{run}.log"
+    text, count = re.subn(taken, lambda _: put, log.read_bytes().decode("utf-8"))
+    assert count == 1
+    log.write_bytes(text.encode("utf-8"))
+    extra = {"all_steps": True} if run == "fra_step" else {}
+    _, made = await _stability(read, state_no_sim, source, "-gain_1", **extra)
+    assert made[-1]["code"] == "fra_margin_not_checked"
+    detail = made[-1]["detail"]
+    assert f'its log prints "{quoted}" for analyzer @1, a form no recording shows' in detail
+    assert "no finite margin" not in detail
+
+
+async def test_no_finite_margin_is_said_only_where_the_log_prints_inf(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A log that ends before the margins are printed says nothing of them."""
+    source = {"job_id": _fra_job(state_no_sim, work_dir, "fra"), "other_raw": "fra_1"}
+    log = work_dir / "fra.log"
+    log.write_bytes(log.read_bytes().partition(b"FRA Instance")[0])
+    _, (observation,) = await _stability(_through_tool, state_no_sim, source, "-gain_1")
+    assert "its log prints no margin for analyzer @1," in observation["detail"]
+    assert "no finite margin" not in observation["detail"]
+
+
+@ROUTES
+async def test_a_quoted_margin_is_cut_and_says_so(
+    read: Reader, state_no_sim: SessionState, work_dir: Path
+):
+    source = {"job_id": _fra_job(state_no_sim, work_dir, "fra"), "other_raw": "fra_1"}
+    log = work_dir / "fra.log"
+    log.write_bytes(log.read_bytes().replace(b"kHz", b"k" * 60_000))
+    _, (observation,) = await _stability(read, state_no_sim, source, "-gain_1")
+    length = len(_LINE) - len("kHz") + 60_000
+    assert f"kkk… [cut at 200 of {length} characters]" in observation["detail"]
+    assert len(observation["detail"]) < 1000
+
+
+def test_every_recorded_row_of_a_margin_table_ends_with_a_line_end():
+    """So a last row without one can be cut inside a number."""
+    rows = []
+    for build in rec.BUILDS:
+        for path in sorted((rec.recorded(build, "raw/fra.log").parents[1]).rglob("*.log")):
+            text = path.read_bytes().decode("utf-8", "replace")
+            if "Measurement: PhaseMargin_" in text:
+                rows += [one for one in text.splitlines(True) if re.match(r" *\d+\t.*°\t", one)]
+    assert len(rows) >= 8
+    assert all(row.endswith("\r\n") for row in rows)
+
+
+@pytest.mark.parametrize("name", ["phase", "phasemax", "fra", "peak"])
+def test_a_measurement_of_the_decks_own_is_no_margin(name: str):
+    text = f"Measurement: {name}\n  step\tMAX(v(a))\n     1\t12.5\n{name}: MAX(v(a))=1\n"
+    assert printed_fra_margins(text) == []
+
+
 def test_a_table_of_another_measurement_holds_no_margin():
     """The gain margin's table follows the phase margin's; here with no blank
     line between, so its heading alone ends the one before."""
     text = (
-        "Measurement: PhaseMargin_1\n     1\t90.6295°\t15900.4\n"
+        "Measurement: PhaseMargin_1\n  step\tPhaseMargin\tat\n     1\t90.6295°\t15900.4\n"
         "Measurement: GainMargin_1\n     1\t12.5\t15900.4\n"
     )
     assert [entry["crossover_hz"] for entry in printed_fra_margins(text)] == [15900.4]
@@ -825,12 +933,15 @@ def test_a_table_of_another_measurement_holds_no_margin():
     ("fields", "said"),
     [
         ({"phase_margin_deg": None}, "has every field, or the text not read"),
-        ({"unread": "FRA Instance @1"}, "was not read has no numbers"),
+        ({"unread": "FRA Instance @1"}, "not finite or was not read has no numbers"),
+        ({"not_finite": True}, "not finite or was not read has no numbers"),
+        ({"step": None}, "names its analyzer and its step"),
+        ({**_NO_NUMBERS, "not_finite": True, "unread": "x"}, "not known to be infinite"),
     ],
 )
 def test_a_margins_record_has_its_numbers_or_the_text_not_read(fields: dict[str, Any], said: str):
     (read,) = printed_fra_margins(
-        "FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees"
+        "FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees, Gain"
     )
     assert _FraMargin.model_validate(read).model_dump() == read
     with pytest.raises(ValidationError, match=said):

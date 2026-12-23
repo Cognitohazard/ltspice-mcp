@@ -962,9 +962,10 @@ def subcircuit_nodes_not_saved(
     and saved as if the deck had none (``raw/save_subckt_names`` on XVII), and,
     on LTspice, the "Save subcircuit node voltages" setting, off by default
     (``raw/subckt_names_tran`` and its ``_saved`` recording, on LTspice 26 and
-    XVII). Whether a deck can turn the setting
-    on, or a ``.save`` with a wildcard saves one instance's nodes, is not
-    recorded, and the detail claims neither."""
+    XVII). A ``.save`` with
+    a wildcard, ``V(x1:*)``, saves that instance's nodes on LTspice 26, and
+    XVII refuses the card (``raw/save_subckt_wildcard``). Whether a deck can
+    turn the setting on is not recorded, and the detail does not claim it."""
     inner: list[tuple[DevicePath, str]] = []
     holding: set[str] = set()
     for call in flat.calls:

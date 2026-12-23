@@ -317,7 +317,7 @@ C1 out 0 {C}
   and phase margin as `inf`. `stability` on these results compares its
   margin with the printed one: an observation `fra_margin_differs` gives both
   and names the form whose margin agrees, and `fra_margin_not_checked` says
-  why there was none to compare: the log prints no finite one, or prints it in
+  why there was none to compare: the log prints none, or no finite one, or prints it in
   a form the server does not read, which it quotes. Read that observation before
   trusting the margin. LTspice XVII 17.0 has no FRA and refuses the analyzer.
 

@@ -81,6 +81,7 @@ from ltspice_mcp.lib.format import (
     same_value,
 )
 from ltspice_mcp.lib.log_conditions import decoded_run_diagnostics, reply_fields
+from ltspice_mcp.lib.log_pairing import shown_name
 from ltspice_mcp.lib.log_parser import (
     DEVICE_OP_TABLE_DIGITS,
     device_key,
@@ -2577,7 +2578,8 @@ async def printed_fra_margin(
     none. ``analyzer`` None takes the run's one analyzer, if it has only one.
     A margin LTspice prints as inf (an analyzer facing away from the loop's
     driving output) counts as none, and one printed in a form no recording
-    shows is not read: the reason then quotes it.
+    shows is not read: the reason then quotes it, cut as a run's name is
+    (``log_pairing.shown_name``).
     """
     try:
         logs = await services.load_logs(source, state)
@@ -2600,17 +2602,24 @@ async def printed_fra_margin(
         for entry in printed
         if (entry["analyzer"] or wanted).lower() == wanted and entry["step"] in (step, None)
     ]
-    for entry in of_this:
-        if "unread" not in entry:
-            return entry, ""
-    if of_this:
+    named = f"analyzer {shown_name(analyzer or wanted)}"
+    stepped = any(entry["step"] for entry in printed)
+    at = f" at step {step}" if stepped and wanted in analyzers else ""
+    if not of_this:
+        return None, f"its log prints no margin for {named}{at}"
+    # A margin read comes first, then the text that says most of whose it is.
+    entry = min(
+        of_this,
+        key=lambda one: (one["crossover_hz"] is None, one["step"] is None, one["analyzer"] is None),
+    )
+    if entry["crossover_hz"] is not None:
+        return entry, ""
+    if "unread" in entry:
         return None, (
-            f'its log prints "{of_this[0]["unread"]}" for analyzer {analyzer or wanted}, a form no '
+            f'its log prints "{shown_name(entry["unread"])}" for {named}, a form no '
             "recording shows, so it was not read"
         )
-    if wanted in analyzers:
-        return None, f"its log holds no finite margin printed for step {step}"
-    return None, f"its log holds no finite margin printed for analyzer {analyzer or wanted}"
+    return None, f"its log holds no finite margin printed for {named}{at}"
 
 
 def _agrees(stability: Mapping[str, Any], printed: Mapping[str, Any]) -> tuple[Any, Any, bool]:

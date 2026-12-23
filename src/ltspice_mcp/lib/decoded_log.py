@@ -88,7 +88,8 @@ class _Fourier(_Record):
 
 class _FraMargin(_Record):
     """One entry of ``log_parser.printed_fra_margins``: a margin read, with
-    all its fields, or the text of one that was not (``unread``)."""
+    all its fields, one printed as inf (``not_finite``), or the text of one
+    that was not read (``unread``)."""
 
     analyzer: str | None
     step: int | None = Field(ge=0)
@@ -96,6 +97,7 @@ class _FraMargin(_Record):
     crossover_digit_hz: float | None
     phase_margin_deg: float | None
     phase_margin_digit_deg: float | None
+    not_finite: Literal[True] | None = None
     unread: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
@@ -106,18 +108,23 @@ class _FraMargin(_Record):
             self.phase_margin_deg,
             self.phase_margin_digit_deg,
         )
-        if self.unread is None:
-            if None in (self.analyzer, self.step, *numbers):
+        if self.unread is None and None in (self.analyzer, self.step):
+            raise ValueError("A printed FRA margin names its analyzer and its step")
+        if self.unread is None and self.not_finite is None:
+            if None in numbers:
                 raise ValueError("A printed FRA margin has every field, or the text not read")
         elif any(number is not None for number in numbers):
-            raise ValueError("An FRA margin that was not read has no numbers")
+            raise ValueError("An FRA margin that is not finite or was not read has no numbers")
+        elif self.unread is not None and self.not_finite is not None:
+            raise ValueError("An FRA margin that was not read is not known to be infinite")
         return self
 
     @model_serializer(mode="wrap")
-    def _without_absent_text(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _without_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         fields = handler(self)
-        if self.unread is None:
-            del fields["unread"]
+        for name in ("not_finite", "unread"):
+            if fields[name] is None:
+                del fields[name]
         return fields
 
 

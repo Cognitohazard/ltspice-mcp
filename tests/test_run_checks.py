@@ -1566,13 +1566,60 @@ async def test_each_cause_of_a_subcircuit_not_read_has_its_own_row(
     assert await _run_not_read(state, deck) == [
         (
             ["missing", "gone"],
-            "The definitions of missing, gone are in no file the run reads, so no floating "
-            "net is reported through them: each may tie any of its ports to ground.",
+            "The definitions of missing, gone are in no file this check read, so no "
+            "floating net is reported through them: each may tie any of its ports to ground.",
         ),
         *_several("doubled"),
         unreadable,
     ]
     assert unreadable in await _verified_not_read(state, deck)
+
+
+async def test_a_repeated_reply_tells_the_causes_of_subcircuits_not_read_apart(
+    config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    fake_simulator(monkeypatch)
+    state = _ltspice_state(config, "ltspice26")
+    deck = project_dir / "causes.cir"
+    deck.write_text(_THREE_CAUSES, encoding="utf-8")
+    receipt = await _run(state, deck, lint="off")
+    waited = await dispatched(state, "jobs", action="wait", job_id=receipt["job_id"], wait_s=0)
+    first, again = (
+        [
+            row
+            for row in reply["circuit_checks"]["not_checked"]
+            if row["reason"] == "subcircuit_not_read"
+        ]
+        for reply in (receipt, waited)
+    )
+    assert len(first) == 3
+    assert again == first
+
+
+async def test_a_subcircuit_of_an_include_read_live_is_in_no_file_the_check_read(
+    config: ServerConfig, project_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The run reads the include where it is and the check does not, so the
+    reply does not say that no file of the run defines the subcircuit."""
+    fake_simulator(monkeypatch)
+    outside = tmp_path / "outside" / "s.lib"
+    outside.parent.mkdir()
+    outside.write_text(".subckt s p\nR1 p 0 1k\n.ends\n", encoding="utf-8")
+    config.allowed_paths = [project_dir]
+    state = _ltspice_state(config, "ltspice26")
+    deck = project_dir / "live.cir"
+    deck.write_text(f'* t\nV1 in 0 1\nX1 in s\n.include "{outside}"\n.op\n.end\n', "utf-8")
+    receipt = await _run(state, deck, allow_live_includes=True)
+    assert "will be read live" in json.dumps(receipt)
+    (row,) = [
+        row
+        for row in receipt["circuit_checks"]["not_checked"]
+        if row["reason"] == "subcircuit_not_read"
+    ]
+    assert row["detail"] == (
+        "The definition of s is in no file this check read, so no floating net is reported "
+        "through it: it may tie any of its ports to ground."
+    )
 
 
 async def test_a_doubled_subcircuit_named_beyond_ascii_is_said_to_be(
