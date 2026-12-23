@@ -492,8 +492,7 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         "one per file the deck reads: itself, its includes and its libraries"
     ),
     ("inspect_tools.handle_inspect", "results[].data.precedence"): (
-        "one per symbol folder searched: the sheet's, each configured one, and the "
-        "LTspice build's"
+        "one per symbol folder searched: the sheet's, each configured one, and the LTspice build's"
     ),
     ("inspect_tools.handle_inspect", "results[].data.pins_by_rotation.*"): (
         "the pins of one symbol at one of its eight rotations"

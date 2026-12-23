@@ -247,7 +247,9 @@ class TestEditDirectiveCommentKind:
             asc_file,
             {"op": "add_directive", "instruction": "zap me", "kind": "comment"},
         )
-        await apply_one(asc_state, asc_file, {"op": "remove_directive", "instruction": "regex:zap me"})
+        await apply_one(
+            asc_state, asc_file, {"op": "remove_directive", "instruction": "regex:zap me"}
+        )
         # Comment should be gone — re-removing yields no error since the
         # underlying spicelib calls are tolerant of misses. ASC files may
         # contain Latin-1 µ characters, so read raw bytes and replace.
@@ -525,7 +527,9 @@ async def test_a_part_moved_onto_one_wire_by_both_pins_is_judged_as_ltspice_netl
     b and a, and nothing is shorted."""
     sheet = work_dir / "every_kind.asc"
     _copy_file(FIXTURES_DIR / "crossings" / "every_kind.asc", sheet)
-    await apply_one(asc_state, sheet, {"op": "move_component", "reference": "R1", "x": 96, "y": 48})
+    await apply_one(
+        asc_state, sheet, {"op": "move_component", "reference": "R1", "x": 96, "y": 48}
+    )
     one = await inspect_one(asc_state, {"kind": "net", "path": str(sheet), "at": "R1.1"})
     two = await inspect_one(asc_state, {"kind": "net", "path": str(sheet), "at": "R1.2"})
     assert (one["labels"], two["labels"]) == (["b"], ["a"])
@@ -1316,7 +1320,9 @@ class TestEmptyAttributeHandling:
         # add_component now refuses it the same way set_component_attribute does.
         original = asc_file.read_bytes()  # noqa: ASYNC240
         with pytest.raises(NetlistError, match="Unknown attribute"):
-            await add_component(asc_state, asc_file, "RX", "res", 600, 600, attributes={"Val": "10k"})
+            await add_component(
+                asc_state, asc_file, "RX", "res", 600, 600, attributes={"Val": "10k"}
+            )
         assert asc_file.read_bytes() == original  # noqa: ASYNC240
 
     async def test_edit_schematic_refuses_an_empty_value_without_writing(
@@ -1469,7 +1475,9 @@ class TestSetComponentValueParameterSlots:
             *(f"SYMATTR {name} {text}" for name, text in attributes.items()),
         )
 
-        await apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(
+            asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value}
+        )
 
         assert _attributes(asc, ref) == expected
 
@@ -1520,7 +1528,9 @@ class TestSetComponentValueMultiTokenValues:
     async def _set(self, state: SessionState, asc: Path, ref: str, value: str) -> str:
         from spicelib import AscEditor
 
-        await apply_one(state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(
+            state, asc, {"op": "set_component_value", "reference": ref, "value": value}
+        )
         return str(AscEditor(str(asc)).get_component_value(ref))
 
     @pytest.mark.parametrize("value", ["AC 1", "DC 5 AC 1", "1 AC 1 90"])
@@ -1623,7 +1633,9 @@ class TestSetComponentValueSplitsAsTheLexerDoes:
             "SYMATTR Value 1",
         )
 
-        await apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(
+            asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value}
+        )
 
         assert _attributes(asc, ref) == {"Value": head, "SpiceLine": params}
 
@@ -1894,7 +1906,9 @@ class TestNetConflictInWirePins:
         assert "remove_net_label" in str(exc_info.value)
         with pytest.raises(NetlistError, match="shorting them together"):
             await add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
-        await apply_one(asc_state, sheet, {"op": "remove_net_label", "x": left["x"], "y": left["y"]})
+        await apply_one(
+            asc_state, sheet, {"op": "remove_net_label", "x": left["x"], "y": left["y"]}
+        )
         await add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
         assert await _net_pins(asc_state, sheet, "R1.1") == {"R1.1", "R2.1"}
 
@@ -2557,7 +2571,9 @@ async def test_remove_directive_removes_the_texts_move_selects(
     removed = (await apply_one(asc_state, removing, remove))["removed_texts"]
     assert isinstance(removed, list)
     await apply_one(asc_state, moving, move)
-    moved = [int(text.coord.Y) for text in open_editor(moving).directives if int(text.coord.X) == 1016]
+    moved = [
+        int(text.coord.Y) for text in open_editor(moving).directives if int(text.coord.X) == 1016
+    ]
     assert [text["y"] for text in removed] == moved == heights
 
 
@@ -2578,7 +2594,9 @@ class TestReplaceDirective:
     async def _refused(self, sheet: Path, instruction: str, text: str, **at: Any) -> str:
         """The refusal's message, after checking the editor holds the texts it
         held: a refused op changes nothing, so a dry run's later ops see none."""
-        before = [(text.text, text.coord.X, text.coord.Y) for text in open_editor(sheet).directives]
+        before = [
+            (text.text, text.coord.X, text.coord.Y) for text in open_editor(sheet).directives
+        ]
         op = {"op": "replace_directive", "instruction": instruction, "text": text, **at}
         entries, _, editor = await run_ops(self.state, sheet, [op], stop_on_error=False)
         assert [(text.text, text.coord.X, text.coord.Y) for text in editor.directives] == before
@@ -2641,7 +2659,9 @@ class TestReplaceDirective:
         await self._apply(sheet, done["now"], done["was"], x=done["x"], y=done["y"])
         assert sheet.read_text(encoding="utf-8").splitlines() == before
 
-    async def test_x_and_y_where_no_named_text_is_are_refused_with_where_they_are(self, work_dir: Path):
+    async def test_x_and_y_where_no_named_text_is_are_refused_with_where_they_are(
+        self, work_dir: Path
+    ):
         sheet = _write_sheet(work_dir / "where.asc", *_TEXTS)
         message = await self._refused(sheet, ".tran 1m", ".tran 2m", x=16, y=48)
         assert message == (
@@ -2660,7 +2680,9 @@ class TestReplaceDirective:
         assert "names 12: " in message
         assert "'note' at (16, 304); and 2 more. Give the x and y" in message
 
-    async def test_a_name_for_no_text_is_refused_as_remove_directive_refuses_it(self, work_dir: Path):
+    async def test_a_name_for_no_text_is_refused_as_remove_directive_refuses_it(
+        self, work_dir: Path
+    ):
         sheet = _write_sheet(work_dir / "none.asc", *_TEXTS)
         message = await self._refused(sheet, ".ac", ".ac dec 10 1 1meg")
         assert message.startswith("No directive or comment matched '.ac'")
@@ -2983,7 +3005,9 @@ class TestTJunctionGroundTruth:
         asc = _copy_t_junction_sheet(stem, work_dir)
         (((x, y), name),) = [flag for flag in _flag_records(asc) if flag[1] != "0"]
         await apply_one(asc_state, asc, {"op": "remove_net_label", "x": x, "y": y})
-        placed = await batch_view(asc_state, asc, [{"op": "add_net_label", "net": name, "x": x, "y": y}])
+        placed = await batch_view(
+            asc_state, asc, [{"op": "add_net_label", "net": name, "x": x, "y": y}]
+        )
         assert "warnings" not in placed["results"][0]
         assert "dangling_label" not in [
             row["kind"] for row in placed.get("validation_warnings", [])
@@ -3997,7 +4021,9 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "mv_nodrag_label.asc", *_PAIR, "FLAG 288 292 0")
-        result = await apply_one(asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]})
+        result = await apply_one(
+            asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]}
+        )
         assert result["moved"]["labels"] == 0
         assert "FLAG 288 292 0" in _records(asc)
 
@@ -4046,7 +4072,9 @@ class TestMoveOp:
     ):
         asc = _write_sheet(work_dir / "mv_text.asc", *_PAIR, "TEXT 16 48 Left 2 ;a note")
         await apply_one(asc_state, asc, {"op": "move", "dx": 0, "dy": 400, "texts": [".op"]})
-        await apply_one(asc_state, asc, {"op": "move", "dx": 32, "dy": 0, "texts": ["regex:note$"]})
+        await apply_one(
+            asc_state, asc, {"op": "move", "dx": 32, "dy": 0, "texts": ["regex:note$"]}
+        )
         records = _records(asc)
         assert "TEXT 16 416 Left 2 !.op" in records
         assert "TEXT 48 48 Left 2 ;a note" in records
@@ -4166,7 +4194,9 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
-        assert result["removed_wires"] == [{"from": {"x": 96, "y": 292}, "to": {"x": 96, "y": 340}}]
+        assert result["removed_wires"] == [
+            {"from": {"x": 96, "y": 292}, "to": {"x": 96, "y": 340}}
+        ]
         assert [kept["joins"] for kept in result["kept_wires"]] == [
             ["R2.1", "R3.1"],
             ["R2.1", "R3.1"],
@@ -4184,9 +4214,14 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
-        assert result["removed_wires"] == [{"from": {"x": 96, "y": 196}, "to": {"x": 96, "y": 148}}]
+        assert result["removed_wires"] == [
+            {"from": {"x": 96, "y": 196}, "to": {"x": 96, "y": 148}}
+        ]
         assert result["kept_wires"] == [
-            {"wire": {"from": {"x": 96, "y": 292}, "to": {"x": 288, "y": 292}}, "joins": ["R4.1", "R5.1"]}
+            {
+                "wire": {"from": {"x": 96, "y": 292}, "to": {"x": 288, "y": 292}},
+                "joins": ["R4.1", "R5.1"],
+            }
         ]
         assert "WIRE 96 292 288 292" in _records(asc)
         assert await _net_pins(asc_state, asc, "R4.1") == {"R4.1", "R5.1"}
@@ -4314,7 +4349,10 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         )
         assert "removed_wires" not in result
         assert result["kept_wires"] == [
-            {"wire": {"from": {"x": 96, "y": 196}, "to": {"x": 288, "y": 196}}, "joins": ["R2.1", "label '0'"]}
+            {
+                "wire": {"from": {"x": 96, "y": 196}, "to": {"x": 288, "y": 196}},
+                "joins": ["R2.1", "label '0'"],
+            }
         ]
         assert "WIRE 96 196 288 196" in _records(asc)
 
