@@ -18,7 +18,7 @@ Guide section 'fundamentals' applies to ngspice, with these differences:
   soft-start; a supply ramp needs an `XSPICE_EXP` build. Ramp a source by hand
   with a PWL/PULSE rise instead.)
 - No native `.step`. Run parametric sweeps as `run_experiments` `variations`
-  (one netlist per value). ngspice-42 and ngspice-47 stop on a `.step` line
+  (one netlist per value). ngspice-42, ngspice-45 and ngspice-47 stop on a `.step` line
   ("unimplemented dot command '.step'"), so the run of a deck that contains
   one fails with no results; other builds are not checked. The lint warns
   (`step-ngspice`).

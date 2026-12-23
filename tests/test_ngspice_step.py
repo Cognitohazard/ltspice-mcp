@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 #: The builds measured, and the line of the log each one stops on.
 MEASURED = {
     "ngspice-42": "unimplemented dot command '.step'",
+    "ngspice-45": "unimplemented dot command '.step'",
     "ngspice-47": "unimplemented dot command '.step'",
 }
 

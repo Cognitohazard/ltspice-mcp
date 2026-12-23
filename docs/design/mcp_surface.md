@@ -3659,7 +3659,7 @@ does not change them.
 | `include-relative` | warning | an include or library reference with a relative path, which depends on where the deck is placed |
 | `include-not-read` | warning | an include or library card whose file the server did not read (a live include whose file it did not find), so the model check did not cover what it holds; `model-missing` then says nothing for the deck, and a wrong model name is reported by the simulator when it runs |
 | `suffix-mega-milli` | warning | a number followed by an upper-case `M` that does not start `Meg` or `Mil`, which SPICE reads as milli |
-| `step-ngspice` | warning | ngspice: a `.step`, on which ngspice-42 and ngspice-47 stop ("unimplemented dot command '.step'"), so the run fails; other builds are not checked |
+| `step-ngspice` | warning | ngspice: a `.step`, on which ngspice-42, ngspice-45 and ngspice-47 stop ("unimplemented dot command '.step'"), so the run fails; other builds are not checked |
 | `node-non-ascii-ngspice` | warning | ngspice: a node name holding a character beyond ASCII, each byte of which ngspice-42 replaces with `_`, so two names that differ only there are one node, shorted with no word in its output |
 | `temp-as-param` | blocking | a deck that sweeps temperature as a parameter (§3.1) |
 | `duplicate-param` | warning | an instance, `.model` or `.subckt` card giving one parameter more than once, in any case; which copy the simulator reads is not known, and `verify_circuit` reports the same as `duplicate_parameter` |

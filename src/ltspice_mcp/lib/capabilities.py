@@ -527,7 +527,7 @@ ENTRIES: tuple[Entry, ...] = (
         "native_sweeps",
         "gap",
         reason=(
-            "ngspice has no .step: ngspice-42 and ngspice-47 stop on the card and the run "
+            "ngspice has no .step: ngspice-42, ngspice-45 and ngspice-47 stop on the card and the run "
             "fails, and other builds are not checked (lint step-ngspice); sweep with "
             "run_experiments variations, one case per point."
         ),

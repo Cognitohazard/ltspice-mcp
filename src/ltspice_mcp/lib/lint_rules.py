@@ -1888,7 +1888,7 @@ RULES: tuple[LintRule, ...] = (
         _step_ngspice,
         family="ngspice",
         remedy=(
-            "ngspice has no .step: ngspice-42 and ngspice-47 stop on the card "
+            "ngspice has no .step: ngspice-42, ngspice-45 and ngspice-47 stop on the card "
             "(\"unimplemented dot command '.step'\"), so the run fails and "
             "holds no results; other builds are not checked. Take the card out "
             "and run the sweep as run_experiments variations (one deck per "
