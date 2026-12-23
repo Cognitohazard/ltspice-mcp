@@ -1,0 +1,1 @@
+When a run's results hold no node inside its subcircuits and LTspice refused the deck's `.save` ("Invalid .save command. Just saving everything..."), the reply says so. It blamed the `.save` cards for leaving the nodes out, although LTspice XVII had saved as if there were none.

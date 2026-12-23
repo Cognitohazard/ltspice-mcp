@@ -941,7 +941,8 @@ def subcircuit_nodes_not_saved(
     traces: Sequence[tuple[str, str | None]],
     naming: Naming,
     *,
-    saves: bool,
+    saves: int,
+    save_refused: bool | None,
     circuit: str,
 ) -> Observation | None:
     """Say that a run's raw holds no node inside the deck's subcircuits, or
@@ -956,11 +957,15 @@ def subcircuit_nodes_not_saved(
     (``raw/op_subckt``) is never said to miss one.
 
     The causes are the recorded ones: what the deck's ``.save`` cards name
-    (``saves``), and, on LTspice, the "Save subcircuit node voltages"
-    setting, off by default (``raw/subckt_names_tran`` and its ``_saved``
-    recording, on LTspice 26 and XVII). Whether a deck can turn the setting
-    on, or a ``.save`` with a wildcard saves one instance's nodes, is not
-    recorded, and the detail claims neither."""
+    (``saves``, how many it has), or that LTspice refused one
+    (``save_refused``, from the run's own log, None where that was not read)
+    and saved as if the deck had none (``raw/save_subckt_names`` on XVII), and,
+    on LTspice, the "Save subcircuit node voltages" setting, off by default
+    (``raw/subckt_names_tran`` and its ``_saved`` recording, on LTspice 26 and
+    XVII). A ``.save`` with
+    a wildcard, ``V(x1:*)``, saves that instance's nodes on LTspice 26, and
+    XVII refuses the card (``raw/save_subckt_wildcard``). Whether a deck can
+    turn the setting on is not recorded, and the detail does not claim it."""
     inner: list[tuple[DevicePath, str]] = []
     holding: set[str] = set()
     for call in flat.calls:
@@ -987,7 +992,19 @@ def subcircuit_nodes_not_saved(
     scope, net = inner[0]
     example = f"V({spelled_name(scope, net, naming)})"
     causes = []
-    if saves:
+    refusal = '("Invalid .save command. Just saving everything...")'
+    if saves and save_refused is None and naming.family == "ltspice":
+        causes.append("the deck's .save cards, if LTspice took them: the run's log was not read")
+    elif saves == 1 and save_refused:
+        causes.append(
+            f"LTspice refused the deck's .save {refusal} and saved as if the deck had none"
+        )
+    elif saves and save_refused:
+        causes.append(
+            f"LTspice refused a .save of the deck {refusal}, and what it does with the others "
+            "is not recorded"
+        )
+    elif saves:
         causes.append("the deck's .save cards, which leave out every such node")
     if naming.family == "ltspice":
         causes.append(
@@ -1011,7 +1028,7 @@ def subcircuit_nodes_not_saved(
             "example": example,
             "instances": len(holding),
             "inner_nets": len(inner),
-            "saves": saves,
+            "saves": saves > 0,
         },
     )
 

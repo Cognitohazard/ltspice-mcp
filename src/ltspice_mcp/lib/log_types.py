@@ -224,6 +224,10 @@ class LogDiagnostics(TypedDict):
     #: build a log read by its path is answered for (``run_end.logged_run_end``),
     #: which no reader opens the log again to find.
     printed_by: NotRequired[str]
+    #: True where the log says LTspice refused a ``.save`` of the deck
+    #: (``log_conditions.save_refused``), else absent. The conditions keep the
+    #: first line of each code, so another refusal can stand in its place there.
+    save_refused: NotRequired[bool]
 
 
 class UnreadableValue(TypedDict):

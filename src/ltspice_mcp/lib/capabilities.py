@@ -585,9 +585,10 @@ ENTRIES: tuple[Entry, ...] = (
             "A copy of the run's files beside the circuit file, under its name. Established: "
             "LTspice keeps a run's results and log there, a netlist's batch run and a "
             "sheet's run in the window, on LTspice 26 and XVII. LTspice's window opening "
-            "them from a sheet is recorded on LTspice 26 and not on XVII. What the window "
-            "does with results beside a netlist is not recorded, and a reply that put "
-            "results there says so."
+            "them from a sheet is recorded on LTspice 26 and not on XVII. LTspice "
+            "26's window opens them from a netlist that had results beside it when it was "
+            "opened, and not from one that had none then; a reply that put results beside a "
+            "netlist says so."
         ),
     ),
 )

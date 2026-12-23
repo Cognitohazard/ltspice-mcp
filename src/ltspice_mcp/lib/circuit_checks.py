@@ -41,6 +41,8 @@ from ltspice_mcp.lib.spice_lex import SpiceCard, lex_deck
 from ltspice_mcp.lib.spice_lex_views import read_instance
 from ltspice_mcp.lib.spice_validator import (
     IncludeSnapshot,
+    NotRead,
+    NotReadCause,
     floating_nets,  # noqa: TID251 - this module is the one reader of the deck checks
     validate_netlist_bias_topology,  # noqa: TID251 - this module is the one reader of the deck checks
     validate_netlist_dangling_nodes,  # noqa: TID251 - this module is the one reader of the deck checks
@@ -343,8 +345,9 @@ class DeckCheck:
     ground, so it finds nothing through it)."""
 
     issues: list[DeckIssue]
-    #: Each subcircuit not read, with the line of the first card calling it.
-    not_read: dict[str, int]
+    #: Each subcircuit not read, with the line of the first card calling it
+    #: and the cause.
+    not_read: dict[str, NotRead]
 
 
 def deck_findings(
@@ -358,7 +361,7 @@ def deck_findings(
     snapshots a run reads; ``verify_circuit`` reads one file and passes
     none)."""
     issues: list[DeckIssue] = []
-    not_read: dict[str, int] = {}
+    not_read: dict[str, NotRead] = {}
     for rule_id in rules:
         severity, validate = NETLIST_RULES[rule_id]
         if rule_id == "floating_net":
@@ -389,22 +392,44 @@ def netlist_findings(
     return [*rows, *not_read_findings(check.not_read, path)]
 
 
+def _not_read_said(names: Sequence[str], cause: NotReadCause) -> str:
+    """Why the deck checks did not read the body of each subcircuit of
+    ``names``, which share ``cause``, and what follows: the one writer of the
+    sentence, for ``verify_circuit`` and for a run. It speaks of the files this
+    check read: a run can read others, such as an include read live."""
+    listed = ", ".join(names)
+    one = len(names) == 1
+    if cause == "no_definition":
+        why = f"The definition{'' if one else 's'} of {listed} {'is' if one else 'are'} in no file this check read"
+    elif cause == "several_definitions":
+        why = (
+            f"{listed} {'is' if one else 'are each'} defined more than once and this check "
+            "read none of the definitions"
+        )
+    else:
+        why = f"A card in the definition of {'' if one else 'each of '}{listed} could not be read"
+    said = (
+        f"{why}, so no floating net is reported through {'it: it' if one else 'them: each'} "
+        "may tie any of its ports to ground."
+    )
+    if cause == "several_definitions":
+        said += f" Rename or delete all but one{'' if one else ' of each'}."
+    return said
+
+
 def not_read_findings(
-    not_read: Mapping[str, int], path: Path, callers: Mapping[int, str] | None = None
+    not_read: Mapping[str, NotRead], path: Path, callers: Mapping[int, str] | None = None
 ) -> list[dict[str, Any]]:
     """``verify_circuit``'s statement of each subcircuit whose body the deck
-    checks did not read, at the first card that calls it: it reads the one
+    checks did not read, with why, at the first card that calls it: it reads the one
     file it is given, where a run reads the deck's staged includes too. For
     a sheet's export, ``callers`` gives the reference of the card on each
     line of the export: the finding is then on the sheet ``path`` and names
     that reference, with the export's line."""
     rows = []
-    for name, line in not_read.items():
+    for name, (line, cause) in not_read.items():
         evidence: dict[str, Any] = {
-            "detail": (
-                f"The definition of {name} is in no file this check read, so no floating "
-                "net is reported through it: it may tie any of its ports to ground."
-            ),
+            "detail": _not_read_said([name], cause),
             "subcircuit": name,
         }
         at: dict[str, Any] = {"file": str(path), "line": line}
@@ -632,7 +657,7 @@ class DeckReading:
 
     def rows(
         self, text: str, includes: Sequence[IncludeSnapshot]
-    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    ) -> tuple[list[dict[str, Any]], dict[str, NotRead]]:
         """The deck checks' findings of ``text``, placed and suppressed, and
         the subcircuits whose body they did not read."""
         check = deck_findings(lex_deck(text).cards, self.reader, DECK_RULES, includes)
@@ -656,32 +681,39 @@ class CircuitChecks:
     circuit, which the job's source record names. ``deck`` is how a case's
     own deck is read (:meth:`add_case`), ``base`` what the circuit's deck
     gave (the very rows of ``findings``), and ``not_read`` the subcircuits
-    whose body the deck checks did not read; None and empty when there was
-    no deck."""
+    whose body the deck checks did not read, by the cause (:meth:`leave_unread`);
+    None and empty when there was no deck."""
 
     findings: list[dict[str, Any]] = field(default_factory=list)
     not_checked: list[dict[str, Any]] = field(default_factory=list)
     deck: DeckReading | None = None
     base: list[dict[str, Any]] = field(default_factory=list)
-    not_read: dict[str, int] = field(default_factory=dict)
+    not_read: dict[NotReadCause, list[str]] = field(default_factory=dict)
     #: The cases checked on their own that lack each finding of ``base``, by
     #: its index there.
     lacking: dict[int, list[str]] = field(default_factory=dict)
 
+    def leave_unread(self, not_read: Mapping[str, NotRead]) -> None:
+        """Add the subcircuits one deck of the circuit left unread. A name two
+        cases leave unread for two causes is under both."""
+        for name, (_line, cause) in not_read.items():
+            names = self.not_read.setdefault(cause, [])
+            if name not in names:
+                names.append(name)
+
     def record(self) -> dict[str, Any]:
-        """What the job's source record stores."""
+        """What the job's source record stores: one ``subcircuit_not_read``
+        row for each cause."""
         not_checked = copy.deepcopy(self.not_checked)
-        if self.not_read:
-            not_checked.append(
-                _not_checked(
-                    "deck_checks",
-                    "subcircuit_not_read",
-                    f"The definition of {', '.join(self.not_read)} is in no file the run "
-                    "reads, so no floating net is reported through it: it may tie any of "
-                    "its ports to ground.",
-                    subcircuits=list(self.not_read),
-                )
+        not_checked.extend(
+            _not_checked(
+                "deck_checks",
+                "subcircuit_not_read",
+                _not_read_said(names, cause),
+                subcircuits=list(names),
             )
+            for cause, names in self.not_read.items()
+        )
         return {
             "version": RECORD_VERSION,
             "findings": copy.deepcopy(self.findings),
@@ -698,8 +730,7 @@ class CircuitChecks:
         if self.deck is None:
             return
         rows, not_read = self.deck.rows(text, includes)
-        for name, line in not_read.items():
-            self.not_read.setdefault(name, line)
+        self.leave_unread(not_read)
         facts = {_fact(one) for one in rows}
         base = {_fact(held) for held in self.base}
         for index, held in enumerate(self.base):
@@ -827,7 +858,8 @@ def run_checks(
     assert reader is not None
     places = SheetPlaces.of(source, deck, view, found) if sheet is not None else None
     checks.deck = DeckReading(source, reader, places, suppressed)
-    checks.base, checks.not_read = checks.deck.rows(deck, includes)
+    checks.base, not_read = checks.deck.rows(deck, includes)
+    checks.leave_unread(not_read)
     checks.findings.extend(checks.base)
     if reader.stands_in:
         checks.not_checked.append(

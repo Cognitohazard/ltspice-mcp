@@ -30,6 +30,7 @@ from ltspice_mcp.lib.log_conditions import (
     classify_channels,
     log_lines,
     rules_for,
+    save_refused,
     severity_word,
 )
 from ltspice_mcp.lib.log_types import LogDiagnostics as LogDiagnostics
@@ -940,6 +941,7 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     # one a line came from.
     conditions, run_end_line = classify_channels(content, exe_content)
     banner = log_banner_build(content)
+    refused_a_save = save_refused(content)
     if exe_content.strip():
         # Fold in only lines not already in the -o log (some builds mirror a
         # diagnostic to both streams; avoid double-reporting), separated by a
@@ -985,6 +987,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     }
     if banner is not None:
         found["printed_by"] = banner
+    if refused_a_save:
+        found["save_refused"] = True
     return found
 
 
@@ -1972,18 +1976,43 @@ def _printed_real(text: str) -> float:
 #: The line LTspice 26 prints at the end of an unstepped frequency response
 #: analysis's log, one per analyzer (the recorded raw/fra):
 #: ``FRA Instance @1: F(0dB) = 15.900 kHz, Phase Margin = 90.6 degrees, ...``.
+#: The gain margin that follows is not read: no recording shows a finite one.
+#: A line cut before the comma after ``degrees`` is not in this form.
 _RE_FRA_RESULT = re.compile(
-    r"^FRA Instance (?P<analyzer>@\S+): F\(0dB\) = (?P<crossover>\d+(?:\.\d*)?) "
-    r"(?P<prefix>[kMG]?)Hz, Phase Margin = (?P<margin>-?\d+(?:\.\d*)?) degrees"
+    r"^FRA Instance (?P<analyzer>@[^\s:]+): F\(0dB\) = (?P<crossover>\d+(?:\.\d*)?) "
+    r"(?P<unit>\w+), Phase Margin = (?P<margin>-?\d+(?:\.\d*)?) degrees,"
 )
+#: The same line where LTspice found no crossover (the recorded raw/fra_reversed).
+_RE_FRA_NOT_FINITE = re.compile(
+    r"^FRA Instance (?P<analyzer>@[^\s:]+): F\(0dB\) = inf Megahertz, "
+    r"Phase Margin = inf degrees,"
+)
+#: The unit words the line is recorded with (raw/fra_crossover_hz, raw/fra,
+#: raw/fra_crossover_mhz). A line with another is not read, never guessed at.
+_FRA_UNIT_HZ = {"Hz": 1.0, "kHz": 1e3, "Megahertz": 1e6}
+#: The analyzer a line in another form names, if it names one.
+_RE_FRA_ANALYZER = re.compile(r"@[^\s:]+")
 #: A stepped run prints a table per analyzer instead (the recorded
 #: raw/fra_step): ``Measurement: PhaseMargin_1``, a ``step PhaseMargin at``
-#: heading, then one row a step, ``     1<TAB>90.6295°<TAB>15900.4``.
+#: heading, then one row a step, ``     1<TAB>90.6295°<TAB>15900.4``. Every
+#: recorded row ends with a line end, so one that ends the log without it may
+#: be cut inside a number.
 _RE_FRA_TABLE = re.compile(r"^Measurement: PhaseMargin_(?P<analyzer>\S+)$")
+_FRA_COLUMNS = "  step\tPhaseMargin\tat"
 _RE_FRA_ROW = re.compile(
-    r"^(?P<step>[1-9]\d*)\t(?P<margin>-?\d+(?:\.\d*)?)°\t(?P<crossover>\d+(?:\.\d*)?)$"
+    r"^ *(?P<step>[1-9]\d*)\t(?P<margin>-?\d+(?:\.\d*)?)°\t(?P<crossover>\d+(?:\.\d*)?)$"
 )
-_SI_PREFIX = {"": 1.0, "k": 1e3, "M": 1e6, "G": 1e9}
+#: A row of a step with no crossover (the recorded raw/layout_grid_fra_temp).
+_RE_FRA_ROW_NOT_FINITE = re.compile(r"^ *(?P<step>[1-9]\d*)\tinf°\tinf$")
+#: A line that starts with a step's number, in any spacing.
+_RE_FRA_ROW_STEP = re.compile(r"^\s*(?P<step>[1-9]\d*)(?=\s)")
+#: A stepped measurement of the deck's own, whose name LTspice prints in lower
+#: case (the recorded log/meas_grid_* and raw/step_* decks): its heading, then
+#: its columns, the text it measures and, for some kinds, where.
+_RE_OWN_TABLE = re.compile(r"^Measurement: (?P<name>\S+)$")
+_RE_OWN_COLUMNS = re.compile(r"^  step\t(?P<measured>[^\t]+)(?:\tat|\tFROM\tTO)?$")
+#: A table's analyzer where its heading is in another form.
+_RE_FRA_TABLE_ANALYZER = re.compile(r"margin\s*_\s*(\S+)", re.IGNORECASE)
 
 
 def _last_digit(printed: str) -> float:
@@ -1992,15 +2021,123 @@ def _last_digit(printed: str) -> float:
     return 10.0 ** -len(fraction) if dot else 1.0
 
 
-def _fra_margin(analyzer: str, step: int, crossover: str, scale: float, margin: str) -> dict:
-    return {
-        "analyzer": analyzer,
-        "step": step,
-        "crossover_hz": float(crossover) * scale,
-        "crossover_digit_hz": _last_digit(crossover) * scale,
-        "phase_margin_deg": float(margin),
-        "phase_margin_digit_deg": _last_digit(margin),
-    }
+def _fra_entry(analyzer: str | None, step: int | None, **said: Any) -> dict[str, Any]:
+    numbers = ("crossover_hz", "crossover_digit_hz", "phase_margin_deg", "phase_margin_digit_deg")
+    return {"analyzer": analyzer, "step": step, **dict.fromkeys(numbers), **said}
+
+
+def _fra_margin(
+    analyzer: str, step: int, crossover: str, scale: float, margin: str
+) -> dict[str, Any]:
+    return _fra_entry(
+        analyzer,
+        step,
+        crossover_hz=float(crossover) * scale,
+        crossover_digit_hz=_last_digit(crossover) * scale,
+        phase_margin_deg=float(margin),
+        phase_margin_digit_deg=_last_digit(margin),
+    )
+
+
+def _fra_line(line: str) -> dict[str, Any]:
+    """The entry of an unstepped run's line."""
+    if (match := _RE_FRA_RESULT.match(line)) is not None and match["unit"] in _FRA_UNIT_HZ:
+        scale = _FRA_UNIT_HZ[match["unit"]]
+        return _fra_margin(match["analyzer"], 0, match["crossover"], scale, match["margin"])
+    if (match := _RE_FRA_NOT_FINITE.match(line)) is not None:
+        return _fra_entry(match["analyzer"], 0, not_finite=True)
+    named = _RE_FRA_ANALYZER.search(line)
+    return _fra_entry(named[0] if named else None, None, unread=line.strip())
+
+
+class _FraTable:
+    """The table of one analyzer's phase margins, read line by line. Its rows
+    are read only while every line of it so far is in the recorded form. One in
+    the form of the deck's own measurement, which can have LTspice's name in
+    lower case, holds no margin and has no entries."""
+
+    def __init__(self, heading: str) -> None:
+        match = _RE_FRA_TABLE.match(heading)
+        named = match["analyzer"] if match else None
+        if match is None and (loose := _RE_FRA_TABLE_ANALYZER.search(heading)) is not None:
+            named = loose[1]
+        self.analyzer = f"@{named}" if named else None
+        self.recorded = match is not None
+        own = _RE_OWN_TABLE.match(heading)
+        self.own_heading = own is not None and own["name"] == own["name"].lower()
+        self.own = False
+        self.columns = False
+        self.blank = False
+        self.entries: list[dict[str, Any]] = []
+        self.heading = heading.strip()
+
+    def _unread(self, step: int | None, line: str) -> None:
+        self.entries.append(_fra_entry(self.analyzer, step, unread=line.strip()))
+
+    def take(self, line: str, ended: bool) -> bool:
+        """Read ``line``, which ``ended`` says has its line end; False when it
+        is past the table."""
+        if not line.strip():
+            self.blank = True
+            return not self.own
+        if self.own:
+            return True
+        columns = line.split(None, 1)[0].lower() == "step"
+        numbered = _RE_FRA_ROW_STEP.match(line)
+        if self.blank:
+            # LTspice's tables end at a blank line and hold none: rows below
+            # one can still be this table's, in a form that is not recorded.
+            if not columns and numbered is None:
+                return False
+            self.recorded = False
+        elif self.own_heading and columns and not self.entries:
+            named = _RE_OWN_COLUMNS.match(line)
+            self.own = named is not None and named["measured"].lower() != "phasemargin"
+            if self.own:
+                return True
+        if columns:
+            if line == _FRA_COLUMNS and not self.columns:
+                self.columns = True
+            else:
+                self.recorded = False
+                self._unread(None, line)
+            return True
+        if self.recorded and self.columns and ended and self.analyzer is not None:
+            if (match := _RE_FRA_ROW.match(line)) is not None:
+                step = int(match["step"]) - 1
+                self.entries.append(
+                    _fra_margin(self.analyzer, step, match["crossover"], 1.0, match["margin"])
+                )
+                return True
+            if (match := _RE_FRA_ROW_NOT_FINITE.match(line)) is not None:
+                step = int(match["step"]) - 1
+                self.entries.append(_fra_entry(self.analyzer, step, not_finite=True))
+                return True
+        self._unread(int(numbered["step"]) - 1 if numbered else None, line)
+        return True
+
+    def close(self) -> list[dict[str, Any]]:
+        """Its entries; a table with none, cut before its first row, has its
+        heading as the text not read."""
+        if not self.entries and not self.own:
+            self._unread(None, self.heading)
+        return self.entries
+
+
+def _starts_fra_line(squashed: str) -> bool:
+    """Whether a line, in lower case with its blanks taken out, is an analyzer's
+    line, or one cut inside the words that start it."""
+    words = "frainstance"
+    return squashed.startswith(words) or (len(squashed) >= 3 and words.startswith(squashed))
+
+
+def _starts_fra_table(squashed: str, ended: bool) -> bool:
+    """The same of a phase margin table's heading. A heading is taken as cut
+    only at the end of the log: ``Measurement: phase`` is a name of the
+    deck's own."""
+    words = "measurement:phasemargin"
+    cut = not ended and len(squashed) > len("measurement:") and words.startswith(squashed)
+    return cut or squashed.startswith(words)
 
 
 def printed_fra_margins(text: str) -> list[dict[str, Any]]:
@@ -2012,38 +2149,34 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
 
     An unstepped run prints one line per analyzer (step 0); a stepped one a
     ``PhaseMargin_<analyzer>`` table with a row a step, its ``at`` column the
-    crossover. A step whose margin is printed in another form (not a finite
-    number of degrees) has no entry, and neither has a line in another form
-    than the recorded one, so a comparison with it says it was not made.
+    crossover. A margin and crossover both printed as inf, in the two recorded
+    forms, have null numbers and ``not_finite`` true. A line or a row that is
+    recognisably one of these, in any letter case and spacing, but not in a
+    form a recording shows (another unit word, an exponent, one of the two inf,
+    a cut line) is not read: its entry has null numbers and ``unread``, the
+    text printed, with a null analyzer or step where the text does not name
+    one. A table of the deck's own measurement has no entry, whatever its name.
     """
-    found = []
-    table: str | None = None
+    found: list[dict[str, Any]] = []
+    table: _FraTable | None = None
     for raw_line in io.StringIO(text):
-        line = raw_line.strip()
-        if (match := _RE_FRA_RESULT.match(line)) is not None:
-            found.append(
-                _fra_margin(
-                    match["analyzer"],
-                    0,
-                    match["crossover"],
-                    _SI_PREFIX[match["prefix"]],
-                    match["margin"],
-                )
-            )
-            continue
-        if (match := _RE_FRA_TABLE.match(line)) is not None:
-            table = "@" + match["analyzer"]
-            continue
-        if table is None or not line or line.startswith("step\t"):
-            if not line:
+        ended = raw_line.endswith("\n")
+        line = raw_line.rstrip("\r\n")
+        # Only a line that starts with one of these letters can start either.
+        squashed = "".join(line.split()).lower() if line.lstrip()[:1] in "FfMm" else ""
+        if squashed.startswith("measurement:") or _starts_fra_line(squashed):
+            if table is not None:
+                found += table.close()
                 table = None
-            continue
-        if (match := _RE_FRA_ROW.match(line)) is not None:
-            found.append(
-                _fra_margin(
-                    table, int(match["step"]) - 1, match["crossover"], 1.0, match["margin"]
-                )
-            )
+            if _starts_fra_line(squashed):
+                found.append(_fra_line(line))
+            elif _starts_fra_table(squashed, ended):
+                table = _FraTable(line)
+        elif table is not None and not table.take(line, ended):
+            found += table.close()
+            table = None
+    if table is not None:
+        found += table.close()
     return found
 
 

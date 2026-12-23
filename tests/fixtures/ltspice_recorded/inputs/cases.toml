@@ -1124,7 +1124,7 @@ inputs = ["log/subckt_names.cir", "log/subckt_names_off.cir", "raw/subckt_names_
 
 [behaviour.save-subckt-names]
 summary = "Which spelling of a device current and a node inside nested subcircuit instances each build's .save accepts, with and without the instances' X, and what the raw then holds."
-model = ["lib/hierarchy.py", "lib/device_names.py", "lib/result_observations.py", "lib/experiment_runner.py", "lib/trace_names.py", "lib/device_names.py:trace_keys", "lib/trace_names.py:find_trace"]
+model = ["lib/hierarchy.py", "lib/device_names.py", "lib/result_observations.py", "lib/experiment_runner.py", "lib/trace_names.py", "lib/log_conditions.py", "lib/log_parser.py", "lib/device_names.py:trace_keys", "lib/trace_names.py:find_trace"]
 inputs = ["raw/save_subckt_names.cir", "raw/save_subckt_names_no_x.cir"]
 
 [behaviour.log-device-op-precision]
@@ -1174,7 +1174,7 @@ model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
 inputs = ["bench/capacitor_leak.cir", "bench/capacitor_leak_gfarad0.cir", "bench/capacitor_leak_ac.cir"]
 
 [behaviour.inductor-damping]
-summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. A transient is not recorded."
+summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. The transient is reactive-leak-transient."
 model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
 inputs = ["bench/inductor_damping.cir", "bench/inductor_damping_off.cir"]
 
@@ -1259,12 +1259,12 @@ model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26: conversation.json, the facts noted after 'a results file that is not there', made by asking the frame of a window on a desktop of its own; manifest.json, sheet_commands. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-beside-a-netlist-in-window]
-summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist still says that these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED)."
+summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist says when the command opens them, that a click plots nothing, and that the other commands and LTspice XVII are not recorded, nor results replaced under an open netlist (sheet_results.NETLIST_WINDOW)."
 model = ["lib/sheet_results.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted from 'Visible Traces is enabled for a netlist with no results' to 'that plot plots what a click on the netlist lands on', made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-of-another-run-beside-a-circuit]
-summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and still says that this is not recorded (sheet_results.place_case, left_in_place)."
+summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and says both (sheet_results.place_case, left_in_place). What the window does with another run's log is not recorded either."
 model = ["lib/sheet_results.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts that name another run's .op.raw or .fra_1.raw, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
@@ -1990,7 +1990,7 @@ extra = ["deck/part.inc", "deck/other/outer.lib", "deck/other/part.inc"]
 
 [behaviour.save-subckt-wildcard]
 summary = "What a build stores for .save V(x1:*), beside a second instance of the same subcircuit."
-model = ["lib/trace_names.py"]
+model = ["lib/trace_names.py", "lib/log_conditions.py", "lib/log_parser.py", "lib/result_observations.py"]
 inputs = ["raw/save_subckt_wildcard.cir"]
 
 [behaviour.save-several-one-dotted]
@@ -2053,8 +2053,8 @@ inputs = [
 ]
 
 [behaviour.fra-other-forms]
-summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range."
-model = ["lib/log_decode.py", "lib/ac_analysis.py"]
+summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range. What a stepped .fra prints when the deck has a .meas named as LTspice names its own margin, phasemargin_1."
+model = ["lib/log_decode.py", "lib/ac_analysis.py", "lib/log_parser.py", "lib/log_parser.py:printed_fra_margins"]
 inputs = ["raw/fra_flist.cir", "raw/fra_crossover_mhz.cir", "raw/fra_crossover_hz.cir"]
 
 [behaviour.micro-utf8-sheet-run]
@@ -2631,6 +2631,38 @@ behaviour = "raw-fra"
 source = "raw/fra_numdgt7.cir"
 keep = ["log", "raw", "fra_1.raw"]
 builds = ["current"]
+
+# The results files of the two loops whose log line raw/fra_crossover_mhz and
+# raw/fra_crossover_hz keep, which were recorded without them. The tests that
+# need the results of the megahertz one derive them from raw/fra's
+# (tests/test_loop_gain_recipes.py). Only the current build runs the analyzer.
+[[case]]
+id = "raw/fra_crossover_mhz_results"
+behaviour = "fra-other-forms"
+source = "raw/fra_crossover_mhz.cir"
+keep = ["log", "raw", "fra_1.raw"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26, which keeps the results file named in keep."
+
+[[case]]
+id = "raw/fra_crossover_hz_results"
+behaviour = "fra-other-forms"
+source = "raw/fra_crossover_hz.cir"
+keep = ["log", "raw", "fra_1.raw"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26, which keeps the results file named in keep."
+
+# raw/fra_step with a .meas named phasemargin_1: whether the log holds its table
+# beside LTspice's own PhaseMargin_1. The tests of such a log use edited copies
+# of raw/fra_step's (tests/test_loop_gain_recipes.py). Only the current build
+# runs the analyzer.
+[[case]]
+id = "raw/fra_step_meas_named_margin"
+behaviour = "fra-other-forms"
+source = "raw/fra_step_meas_named_margin.cir"
+keep = ["log"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26."
 
 # The Solver setting, which every other case leaves out. The transient is
 # deck/solver_default, so its samples say which solver ran. solver_setting_alt

@@ -1,0 +1,1 @@
+The guide says what LTspice adds to a capacitor and to an inductor in a transient, and a reply that puts a run's results beside a netlist, or leaves another run's files there, says what LTspice 26's Visible Traces command does with them. Each called these not recorded or not checked.

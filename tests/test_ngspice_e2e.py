@@ -530,7 +530,7 @@ def _raw_formats(reason: str) -> list[Any]:
     """The raw format ngspice writes as installed, and its ASCII format, with an
     ASCII file an expected failure for ``reason``. The official Windows
     build's spinit makes raw files ASCII, so there the installed one is too."""
-    ascii_fails = pytest.mark.xfail(strict=True, reason=reason)
+    ascii_fails = pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
     return [
         pytest.param("installed", marks=ascii_fails if sys.platform == "win32" else ()),
         pytest.param("ascii", marks=ascii_fails),

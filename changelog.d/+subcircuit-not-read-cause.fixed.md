@@ -1,0 +1,1 @@
+`subcircuit_not_read`, from `verify_circuit` and in a run's `circuit_checks`, says why the floating net check did not read a subcircuit's body: it is defined in no file read, it is defined more than once, or one of its cards cannot be read. It gave the first reason in every case. A run gives one row for each reason.

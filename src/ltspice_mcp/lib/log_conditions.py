@@ -200,6 +200,8 @@ _ONLY_NG = frozenset({_NG})
 
 #: LTspice 26's ``<deck>(<line>): <message>`` diagnostic.
 _FILE_LINE = r"^.+\(\d+\):\s+"
+#: What LTspice XVII prints for a ``.save`` it cannot read, which it then runs without.
+_SAVE_REFUSED = r"Invalid \.save command\."
 #: LTspice XVII's ``Error on line <n> : <card>``, which the next line explains.
 _LINE_ERROR = _re(r"^Error on line \d+ : ")
 
@@ -475,14 +477,14 @@ _RULES: tuple[_Rule, ...] = (
         _ONLY_26,
     ),
     _Rule("deck_error", _LINE_ERROR, _ONLY_17),
-    # A card XVII ignores or completes: a .save it cannot read, a .ends that
-    # closes no subcircuit, and a source with no value, which it runs at 0 V
-    # as LTspice 26 does under the rule above (recorded: deck/card_grid_ends_orphan,
+    # A card XVII ignores or completes: a .save it cannot read (save_refused), a
+    # .ends that closes no subcircuit, and a source with no value, which it runs
+    # at 0 V as LTspice 26 does under the rule above (recorded: deck/card_grid_ends_orphan,
     # deck/card_grid_end_in_subckt, deck/element_grid_nothing_v).
     _Rule(
         "deck_error",
         _re(
-            r'^(?:Invalid \.save command\.|Stray "\.ends" card: )'
+            rf'^(?:{_SAVE_REFUSED}|Stray "\.ends" card: )'
             r"|^\S+: Missing value, assumed 0V @ DC$"
         ),
         _ONLY_17,
@@ -945,6 +947,13 @@ _LTSPICE_26 = re.compile(r"^LTspice 26\.")
 #: first. Of the recorded XVII logs beside a results file, only that of a
 #: refused rerun (``raw/rerun_refused``) holds one.
 _XVII_REFUSED_DECK = re.compile(r"^Fatal Error:(?!\s*Analysis:)(?!\s+--- Internal Error)")
+
+
+def save_refused(text: str) -> bool:
+    """Whether a log says that LTspice refused a ``.save`` of the deck and
+    saved as if it were not there: ``Invalid .save command.  Just saving
+    everything...`` (the recorded raw/save_subckt_wildcard on XVII)."""
+    return any(re.match(_SAVE_REFUSED, line.strip()) for line in log_lines(text))
 
 
 def run_wrote_no_results(text: str) -> bool:

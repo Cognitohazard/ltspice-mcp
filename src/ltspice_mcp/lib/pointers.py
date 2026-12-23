@@ -1348,9 +1348,7 @@ _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
 _CIRCUIT_CHECKS: Final[Mapping[str, tuple[Way, str]]] = {
     "dangling_node": _own("wire the node to a second terminal"),
     "floating_net": _own("add a resistive or voltage path from the node to ground"),
-    "subcircuit_not_read": _ends(
-        "Says which subcircuit bodies the check did not read; a run reads them."
-    ),
+    "subcircuit_not_read": _ends("Says which subcircuit bodies the check did not read, and why."),
     "undefined_reference": _own("correct the name, or label the net"),
 }
 

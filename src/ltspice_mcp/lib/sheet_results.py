@@ -5,8 +5,8 @@ LTspice writes a circuit's results beside it under its name (``<name>.raw``,
 wrote one), a sheet's and a netlist's alike: the batch runs recorded under
 ``raw/`` on both builds leave each netlist's there. LTspice's window opens a
 sheet's from there, so a click on a net in the sheet plots it (recorded on
-LTspice 26); what the window does with results beside a netlist is not
-recorded. The server's runs write theirs to the job folder instead. This
+LTspice 26), and opens a netlist's when it had them beside it as it was
+opened, its plot not tied to the netlist's text (``NETLIST_WINDOW``). The server's runs write theirs to the job folder instead. This
 module copies one run's beside its circuit on request, from
 ``jobs(action="place_beside_sheet")``, from ``plot_waveform`` with
 ``in_ltspice`` before it opens the run from its sheet, or, when a job asked
@@ -49,13 +49,15 @@ from ltspice_mcp.lib.store import Store, file_key
 #: The capability the request check and the case check ask the table about.
 CAPABILITY = "results_beside_sheet"
 
-#: What has not been recorded of LTspice's window and a netlist, said in every
-#: reply that put results beside a netlist (``tests/fixtures/ltspice_recorded/
-#: inputs/cases.toml``, behaviour ``netlist-results-in-window``).
-NETLIST_WINDOW_UNCHECKED = (
-    "What LTspice's window does with results put beside a netlist has not been "
-    "checked: which of its commands open them, and whether a plot opened from the "
-    "netlist is tied to it."
+#: What LTspice 26's window does with results put beside a netlist, and what
+#: is not recorded of it, said in every reply that put results there
+#: (``tests/fixtures/ltspice_recorded/inputs/cases.toml``, behaviour
+#: ``results-beside-a-netlist-in-window``).
+NETLIST_WINDOW = (
+    "LTspice 26's Visible Traces opens these results in a netlist opened after they were "
+    "put there, not in one that was already open with no results beside it; a click on the "
+    "netlist then plots nothing. What it opens when they replaced the results of a netlist "
+    "already open, the netlist's other commands, and LTspice XVII's window, are not recorded."
 )
 
 
@@ -391,7 +393,7 @@ def check_placement(job: ExperimentJob, case: ExperimentCase, circuit: Path) -> 
             f"not compared with the ones the run read: only {circuit.name} itself was."
         )
     if not is_asc(circuit):
-        not_checked.append(NETLIST_WINDOW_UNCHECKED)
+        not_checked.append(NETLIST_WINDOW)
         if "." in circuit.stem:
             not_checked.append(
                 f"Where LTspice writes the results of a netlist with more than one dot in its "
@@ -423,16 +425,27 @@ def place_case(job: ExperimentJob, case: ExperimentCase, circuit: Path) -> Place
 def _left_said(circuit: Path, left: Sequence[Path]) -> str:
     """What a reply says of the circuit's files a placement left where they were.
 
-    What LTspice's window does with such a file beside a newer run's results
-    is not recorded (``tests/fixtures/ltspice_recorded/inputs/cases.toml``,
-    behaviour ``results-of-another-run-beside-a-circuit``).
+    LTspice 26's Visible Traces opens nothing of another run's ``.op.raw`` or
+    ``.fra_1.raw``; what else the window does with one, and what it does with
+    another run's log, is not recorded (``tests/fixtures/ltspice_recorded/
+    inputs/cases.toml``, behaviour ``results-of-another-run-beside-a-circuit``).
     """
     one = len(left) == 1
+    log = files_beside(circuit).log
+    raws = sum(path != log for path in left)
+    window = []
+    if raws:
+        window.append(
+            f"LTspice 26's Visible Traces does not open {'it' if raws == 1 else 'them'}. "
+            f"Whether LTspice's window reads {'it' if raws == 1 else 'them'} for anything "
+            "else, and what LTspice XVII does, is not recorded."
+        )
+    if log in left:
+        window.append("What LTspice's window does with another run's log is not recorded.")
     return (
         f"{_names([Path(path.name) for path in left])} beside {circuit.name} "
         f"{'is' if one else 'are'} from another run and {'was' if one else 'were'} left "
-        f"in place: this run wrote no such file. What LTspice's window does with "
-        f"{'it' if one else 'them'} beside this run's results has not been recorded."
+        f"in place: this run wrote no such file. {' '.join(window)}"
     )
 
 
@@ -518,7 +531,7 @@ def where_placed(circuit: Path) -> str:
     """Why the files beside ``circuit`` are where a run's results belong: for a
     sheet, LTspice's window opens them there (recorded on LTspice 26); for a
     netlist, LTspice writes them there (the batch runs recorded on both
-    builds), and the window has not been checked (``NETLIST_WINDOW_UNCHECKED``,
+    builds), and the window opens them only in some cases (``NETLIST_WINDOW``,
     which a reply carries in ``not_checked``)."""
     if is_asc(circuit):
         return "where LTspice's window opens them"

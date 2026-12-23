@@ -81,6 +81,7 @@ from ltspice_mcp.lib.format import (
     same_value,
 )
 from ltspice_mcp.lib.log_conditions import decoded_run_diagnostics, reply_fields
+from ltspice_mcp.lib.log_pairing import shown_name
 from ltspice_mcp.lib.log_parser import (
     DEVICE_OP_TABLE_DIGITS,
     device_key,
@@ -2576,7 +2577,9 @@ async def printed_fra_margin(
     of each (``log_parser.printed_fra_margins``), or None and why there is
     none. ``analyzer`` None takes the run's one analyzer, if it has only one.
     A margin LTspice prints as inf (an analyzer facing away from the loop's
-    driving output) is not read, so it counts as none.
+    driving output) counts as none, and one printed in a form no recording
+    shows is not read: the reason then quotes it, cut as a run's name is
+    (``log_pairing.shown_name``).
     """
     try:
         logs = await services.load_logs(source, state)
@@ -2585,19 +2588,44 @@ async def printed_fra_margin(
         return None, f"its log could not be read: {e}"
     if "log" in logs.captured.absent:
         return None, "there is no log beside the results"
-    analyzers = {entry["analyzer"].lower() for entry in printed}
+    analyzers = {entry["analyzer"].lower() for entry in printed if entry["analyzer"]}
     if analyzer is None:
         if len(analyzers) != 1:
             return None, "the signal names no analyzer's gain_N"
         (wanted,) = analyzers
     else:
         wanted = analyzer.lower()
-    for entry in printed:
-        if entry["analyzer"].lower() == wanted and entry["step"] == step:
-            return entry, ""
-    if wanted in analyzers:
-        return None, f"its log holds no finite margin printed for step {step}"
-    return None, f"its log holds no finite margin printed for analyzer {analyzer or wanted}"
+    # A text that was not read may not name its analyzer or its step: it can
+    # then be the margin of any, unless this one's own was read.
+    of_this = [
+        entry
+        for entry in printed
+        if (entry["analyzer"] or wanted).lower() == wanted and entry["step"] in (step, None)
+    ]
+    named = f"analyzer {shown_name(analyzer or wanted)}"
+    stepped = any(entry["step"] for entry in printed)
+    at = f" at step {step}" if stepped and wanted in analyzers else ""
+    if not of_this:
+        return None, f"its log prints no margin for {named}{at}"
+    # What LTspice printed in a recorded form comes first, a number or inf; then
+    # the text that says most of whose it is.
+    entry = min(
+        of_this,
+        key=lambda one: (
+            one["crossover_hz"] is None,
+            "unread" in one,
+            one["step"] is None,
+            one["analyzer"] is None,
+        ),
+    )
+    if entry["crossover_hz"] is not None:
+        return entry, ""
+    if "unread" in entry:
+        return None, (
+            f'its log prints "{shown_name(entry["unread"])}" for {named}, a form no '
+            "recording shows, so it was not read"
+        )
+    return None, f"its log holds no finite margin printed for {named}{at}"
 
 
 def _agrees(stability: Mapping[str, Any], printed: Mapping[str, Any]) -> tuple[Any, Any, bool]:

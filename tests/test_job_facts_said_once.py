@@ -231,8 +231,8 @@ async def test_a_second_job_in_the_session_sends_its_own_facts_in_full(
 # ---------------------------------------------------------------------------
 
 
-def _two_deck_rows(state: SessionState) -> str:
-    """A finished job whose one circuit carries two rows of one check."""
+def _two_deck_rows(state: SessionState, *more: dict[str, Any]) -> str:
+    """A finished job whose one circuit carries two rows of one check, and ``more``."""
     job = make_experiment_job(state, job_id="exp_two_rows", count=2)
     job.sources[0].checks = {
         "version": RECORD_VERSION,
@@ -246,25 +246,42 @@ def _two_deck_rows(state: SessionState) -> str:
             {
                 "check": "deck_checks",
                 "reason": "subcircuit_not_read",
-                "detail": "The definition of X1 is in no file the run reads.",
+                "detail": "The definition of X1 is in no file this check read.",
                 "subcircuits": ["X1"],
             },
+            *more,
         ],
     }
     return job.job_id
 
 
+_DOUBLED = {
+    "check": "deck_checks",
+    "reason": "subcircuit_not_read",
+    "detail": "X2 is defined more than once and this check read none of the definitions.",
+    "subcircuits": ["X2"],
+}
+
+
+@pytest.mark.parametrize("more", [(), (_DOUBLED,)], ids=["two_reasons", "one_reason_twice"])
 async def test_two_rows_of_one_check_stay_distinguishable_when_both_are_repeated(
+    more: tuple[dict[str, Any], ...],
     state_no_sim: SessionState,
 ):
-    job_id = _two_deck_rows(state_no_sim)
+    """By their reasons; two rows of one reason, which their short forms could
+    not tell apart, are sent whole on every reply."""
+    job_id = _two_deck_rows(state_no_sim, *more)
     first = await dispatched(state_no_sim, "jobs", action="wait", job_id=job_id, wait_s=0)
     assert all("detail" in row for row in first["circuit_checks"]["not_checked"])
     second = await dispatched(state_no_sim, "jobs", action="wait", job_id=job_id, wait_s=0)
-    assert second["circuit_checks"]["not_checked"] == [
+    short = [
         {"circuit": "dut", "check": "deck_checks", "reason": reason, "said_before": 1}
         for reason in ("read_as_ltspice", "subcircuit_not_read")
     ]
+    if more:
+        short[1:] = first["circuit_checks"]["not_checked"][1:]
+        assert [row["subcircuits"] for row in short[1:]] == [["X1"], ["X2"]]
+    assert second["circuit_checks"]["not_checked"] == short
     status = await dispatched(state_no_sim, "jobs", action="status", job_id=job_id)
     assert status["circuit_checks"]["not_checked"] == first["circuit_checks"]["not_checked"]
 

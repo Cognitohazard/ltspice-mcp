@@ -14,7 +14,14 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Generic, Literal, TypeVar, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.log_pairing import NO_RAW, LogPairing, NotCheckedReason, OtherRunReason
@@ -80,12 +87,45 @@ class _Fourier(_Record):
 
 
 class _FraMargin(_Record):
-    analyzer: str
-    step: int = Field(ge=0)
-    crossover_hz: float
-    crossover_digit_hz: float
-    phase_margin_deg: float
-    phase_margin_digit_deg: float
+    """One entry of ``log_parser.printed_fra_margins``: a margin read, with
+    all its fields, one printed as inf (``not_finite``), or the text of one
+    that was not read (``unread``)."""
+
+    analyzer: str | None
+    step: int | None = Field(ge=0)
+    crossover_hz: float | None
+    crossover_digit_hz: float | None
+    phase_margin_deg: float | None
+    phase_margin_digit_deg: float | None
+    not_finite: Literal[True] | None = None
+    unread: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _read_or_quoted(self) -> _FraMargin:
+        numbers = (
+            self.crossover_hz,
+            self.crossover_digit_hz,
+            self.phase_margin_deg,
+            self.phase_margin_digit_deg,
+        )
+        if self.unread is None and None in (self.analyzer, self.step):
+            raise ValueError("A printed FRA margin names its analyzer and its step")
+        if self.unread is None and self.not_finite is None:
+            if None in numbers:
+                raise ValueError("A printed FRA margin has every field, or the text not read")
+        elif any(number is not None for number in numbers):
+            raise ValueError("An FRA margin that is not finite or was not read has no numbers")
+        elif self.unread is not None and self.not_finite is not None:
+            raise ValueError("An FRA margin that was not read is not known to be infinite")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _without_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        fields = handler(self)
+        for name in ("not_finite", "unread"):
+            if fields[name] is None:
+                del fields[name]
+        return fields
 
 
 class _Pairing(_Record):

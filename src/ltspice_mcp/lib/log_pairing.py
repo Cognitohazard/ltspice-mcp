@@ -159,7 +159,7 @@ NO_RAW = LogPairing("no_raw")
 
 
 def shown_name(name: str) -> str:
-    """``name`` as a reply shows it: its first :data:`SHOWN_NAME_CHARS`
+    """``name``, or another text a log printed, as a reply shows it: its first :data:`SHOWN_NAME_CHARS`
     characters and a cut mark when it is longer."""
     if len(name) <= SHOWN_NAME_CHARS:
         return name
