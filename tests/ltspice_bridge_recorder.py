@@ -69,6 +69,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import psutil
+
 from ltspice_mcp.lib import plot_settings
 from ltspice_mcp.lib.encoding import decode_spice_bytes
 from ltspice_mcp.lib.guide import split_front_matter
@@ -88,7 +90,7 @@ from ltspice_mcp.lib.ltspice_frame import (
     SaveQuestion,
     menu_command,
 )
-from ltspice_mcp.lib.ltspice_window import file_difference
+from ltspice_mcp.lib.ltspice_window import file_difference, possible_windows
 from ltspice_mcp.lib.symbol_library import SymbolLibrary
 from tests import ltspice_recorder
 from tests.ltspice_recorder import (
@@ -1261,7 +1263,421 @@ def _two_windows_facts(
                 held(pid) == copies[pid],
             ],
         )
+    _forget(second.pid)
     recording.call(session, "attach to the first window again", "attach", pid=pid)
+
+
+#: How often a thing about a leaving bridge is looked at, and how many pairs of
+#: bridges are then let go one after the other with no pause.
+_LEAVES = 10
+_PAIRS_IN_A_ROW = 30
+#: A cap on one leave while it is timed, well above what the server allows a
+#: bridge, so that a longer one is seen and not cut short.
+_LEAVE_S = 30.0
+#: How often an attempt is made again whose first bridge had gone too soon.
+_ATTEMPTS = 5
+
+#: A program that stands in for the server: it talks to a window, closes the
+#: bridge's input and says which processes the two are, then ends or waits.
+_STAND_IN_SERVER = """
+import os, sys
+import psutil
+from ltspice_mcp.lib.ltspice_bridge import BridgeSession
+then, window, sheet, *command = sys.argv[1:]
+session = BridgeSession(command, timeout=60)
+session.attach(int(window))
+session.design_text(sheet)
+bridge = psutil.Process(session._process.pid)
+started = bridge.create_time()
+session._let_go()
+print(os.getpid(), bridge.pid, started, flush=True)
+if then == "waits":
+    sys.stdin.read()
+"""
+
+
+def _running(session: BridgeSession) -> bool:
+    """Whether the bridge of ``session`` has not exited."""
+    try:
+        session._process.wait(timeout=0)
+    except subprocess.TimeoutExpired:
+        return True
+    return False
+
+
+def _forget(pid: int) -> None:
+    """Remove the file an LTspice this recording ended leaves behind, whose
+    port every bridge started later would try."""
+    (_servers_directory() / f"{pid}.json").unlink(missing_ok=True)
+
+
+def _only_window(command: Sequence[str], pid: int | None) -> None:
+    """Stop where the bridge finds a window this recording did not start: it
+    binds to one before anything is attached to."""
+    with BridgeSession(command, timeout=_STARTED_S) as session:
+        windows = {each.pid for each in session.instances() if each.mode == "gui"}
+    if windows != ({pid} if pid is not None else set()):
+        raise RecorderError("the bridge finds an LTspice window this recording did not start")
+
+
+def _timed(what: str, seconds: Sequence[float]) -> None:
+    """Print how long something took. Times vary, so none is recorded: they
+    are written down in ``cases.toml``."""
+    in_order = sorted(1000 * each for each in seconds)
+    middle = in_order[len(in_order) // 2]
+    print(f"  {what}: {in_order[0]:.0f} to {in_order[-1]:.0f} ms, median {middle:.0f} ms")
+
+
+def _leaving_facts(
+    recording: _Recording,
+    command: Sequence[str],
+    desktop: HiddenDesktop,
+    build: Build,
+    ini: Path,
+    work: Path,
+    results: Path,
+) -> None:
+    """What a bridge does once its input is closed, and what another bridge on
+    the same window finds while it does it.
+
+    The window is one of its own, so that no other bridge of the recording is
+    attached to it. ``results`` is a run's results file.
+    """
+    _only_window(command, None)
+    _leave_facts(recording, command, "with no LTspice running", lambda _session: None)
+    sheet = work / "leaving.asc"
+    shutil.copyfile(INPUTS / f"{EDITED}.asc", sheet)
+    window = desktop.start([str(build.exe), str(sheet), "-ini", str(ini)])
+    try:
+        wait_for_window(command, window.pid, sheet)
+        leaving = _BesideALeavingBridge(recording, command, window.pid, sheet)
+        leaving.record_how_each_exits()
+        leaving.record_the_next_bridge()
+        leaving.record_an_unsaved_change()
+        leaving.record_many_in_a_row()
+        leaving.record_forced_ends(lambda: window.poll() is None)
+        leaving.record_the_server_ending()
+        leaving.record_the_menu_command(LtspiceFrame(desktop.windows), work, results)
+    finally:
+        window.kill()
+        window.wait(timeout=30)
+        window.close()
+        _forget(window.pid)
+
+
+def _leave_facts(
+    recording: _Recording,
+    command: Sequence[str],
+    when: str,
+    after: Callable[[BridgeSession], object],
+) -> None:
+    """How a bridge exits once its input is closed, having done ``after``."""
+    seconds: list[float] = []
+    codes: set[int] = set()
+    files = _servers_directory()
+    before = set(files.glob("*"))
+    same_files = True
+    for _ in range(_LEAVES):
+        session = BridgeSession(command, timeout=_STARTED_S)
+        after(session)
+        began = time.perf_counter()
+        session._let_go()
+        same_files &= set(files.glob("*")) == before
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            codes.add(session._process.wait(timeout=_LEAVE_S))
+        seconds.append(time.perf_counter() - began)
+        session._see_out()
+        same_files &= set(files.glob("*")) == before
+    _timed(f"exit of a bridge let go {when}", seconds)
+    recording.fact(
+        f"let go {when}, a bridge exits by itself within the 2 s the server allows it, "
+        "with these exit codes, and neither adds nor removes a file that tells a bridge "
+        "where an LTspice is",
+        [max(seconds) < 2.0, sorted(codes), same_files],
+    )
+
+
+class _BesideALeavingBridge:
+    """The facts about ``sheet``, open in the one window ``pid``, that need a
+    bridge on its way out."""
+
+    def __init__(
+        self, recording: _Recording, command: Sequence[str], pid: int, sheet: Path
+    ) -> None:
+        self._recording = recording
+        self._command = command
+        self._pid = pid
+        self._sheet = str(sheet)
+        with self._bridge() as session:
+            self._held = session.design_text(self._sheet)
+
+    def _bridge(self) -> BridgeSession:
+        """A bridge attached to the window."""
+        session = BridgeSession(self._command, timeout=_STARTED_S)
+        try:
+            session.attach(self._pid)
+        except BaseException:
+            session.close()
+            raise
+        return session
+
+    def _with(self, value: str) -> str:
+        """The sheet with its resistor given ``value``."""
+        changed = self._held.replace("SYMATTR Value 1k", f"SYMATTR Value {value}")
+        assert changed != self._held
+        return changed
+
+    def _afresh(self) -> None:
+        """The window holding the sheet as it was opened, and no other window there."""
+        _only_window(self._command, self._pid)
+        with self._bridge() as session:
+            session.replace_design_text(self._sheet, self._held)
+
+    def _overlapping(self, note: str, attempt: Callable[[], tuple[bool, list[bool]]]) -> None:
+        """Record what ``attempt`` found, made again until it says that the
+        first bridge was still running at the last answer of the next: an
+        attempt it had already left shows nothing."""
+        for _ in range(_ATTEMPTS):
+            self._afresh()
+            overlapped, found = attempt()
+            if overlapped:
+                self._recording.fact(note, found)
+                return
+        raise RecorderError(f"the first bridge was gone too soon, each time: {note}")
+
+    def record_how_each_exits(self) -> None:
+        def attached(session: BridgeSession) -> None:
+            session.attach(self._pid)
+
+        def read(session: BridgeSession) -> None:
+            attached(session)
+            session.design_text(self._sheet)
+
+        values = iter(range(2, 2 + _LEAVES))
+
+        def edited(session: BridgeSession) -> None:
+            read(session)
+            session.replace_design_text(self._sheet, self._with(f"{next(values)}k"))
+
+        self._afresh()
+        for when, after in (
+            ("with a window open and not attached to it", lambda _session: None),
+            ("after an attach", attached),
+            ("after an attach and a read", read),
+            ("after an attach, a read and an edit", edited),
+        ):
+            _leave_facts(self._recording, self._command, when, after)
+
+    def record_the_next_bridge(self) -> None:
+        def after_a_read() -> tuple[bool, list[bool]]:
+            first = self._bridge()
+            read = first.design_text(self._sheet)
+            first._let_go()
+            following = self._bridge()
+            found = [following.design_text(self._sheet) == read]
+            following.replace_design_text(self._sheet, self._with("2.2k"))
+            found.append(following.design_text(self._sheet) == self._with("2.2k"))
+            overlapped = _running(first)
+            first._see_out()
+            found.append(following.design_text(self._sheet) == self._with("2.2k"))
+            following.close()
+            return overlapped, found
+
+        def after_an_edit() -> tuple[bool, list[bool]]:
+            first = self._bridge()
+            first.replace_design_text(self._sheet, self._with("3.3k"))
+            first._let_go()
+            following = self._bridge()
+            found = [following.design_text(self._sheet) == self._with("3.3k")]
+            overlapped = _running(first)
+            first._see_out()
+            found.append(following.design_text(self._sheet) == self._with("3.3k"))
+            following.close()
+            return overlapped, found
+
+        self._overlapping(
+            "while a bridge that read the sheet is leaving, the next one attaches and reads "
+            "the same, its edit is taken, and once the first has gone it still answers and "
+            "the window still holds the edit",
+            after_a_read,
+        )
+        self._overlapping(
+            "while a bridge that edited the sheet is leaving, the next one reads that edit, "
+            "and the window still holds it once the first has gone",
+            after_an_edit,
+        )
+
+    def record_an_unsaved_change(self) -> None:
+        def changed_meanwhile() -> tuple[bool, list[bool]]:
+            first = self._bridge()
+            first.design_text(self._sheet)
+            first._let_go()
+            other = self._bridge()
+            other.replace_design_text(self._sheet, self._with("5.6k"))
+            following = self._bridge()
+            found = [following.design_text(self._sheet) == self._with("5.6k")]
+            overlapped = _running(first)
+            for each in (first, other, following):
+                each.close()
+            return overlapped, found
+
+        self._overlapping(
+            "a change made in the window while a bridge is leaving is what the next one reads",
+            changed_meanwhile,
+        )
+
+    def record_many_in_a_row(self) -> None:
+        for pairs in (_LEAVES, _PAIRS_IN_A_ROW):
+            self._afresh()
+            sessions: list[BridgeSession] = []
+            took: list[float] = []
+            in_order = True
+            most = 0
+            holds = self._held
+            for n in range(pairs):
+                for hands_over in (False, True):
+                    began = time.perf_counter()
+                    session = self._bridge()
+                    in_order &= session.design_text(self._sheet) == holds
+                    if hands_over:
+                        holds = self._with(f"{n + 2}k")
+                        session.replace_design_text(self._sheet, holds)
+                    took.append(time.perf_counter() - began)
+                    session._let_go()
+                    sessions.append(session)
+                    most = max(most, sum(map(_running, sessions)))
+            for session in sessions:
+                session._see_out()
+            with self._bridge() as session:
+                in_order &= session.design_text(self._sheet) == holds
+            _timed(f"start to last answer, {pairs} pairs, up to {most} bridges at once", took)
+            self._recording.fact(
+                f"of {pairs} pairs of bridges let go with no pause between them, each reads "
+                "what the one before it left in the window",
+                in_order,
+            )
+
+    def record_forced_ends(self, ltspice_runs: Callable[[], bool]) -> None:
+        self._afresh()
+        files = _servers_directory()
+        before = set(files.glob("*"))
+        reads: list[bool] = []
+        holds = self._held
+        for n in range(_LEAVES):
+            for last in ("attach", "read", "edit"):
+                session = self._bridge()
+                if last != "attach":
+                    reads.append(session.design_text(self._sheet) == holds)
+                if last == "edit":
+                    holds = self._with(f"{n + 2}k")
+                    session.replace_design_text(self._sheet, holds)
+                session._end()
+                session.close()
+            with self._bridge() as session:
+                reads.append(session.design_text(self._sheet) == holds)
+                holds = self._with(f"{n + 2}.5k")
+                session.replace_design_text(self._sheet, holds)
+        with self._bridge() as session:
+            reads.append(session.design_text(self._sheet) == holds)
+        self._recording.fact(
+            "after bridges ended by force right after an attach, a read and an edit, the next "
+            "one attaches and reads what the window was last handed, LTspice still runs, and "
+            "no file that tells a bridge where an LTspice is came or went",
+            [all(reads), ltspice_runs(), set(files.glob("*")) == before],
+        )
+
+    def record_the_server_ending(self) -> None:
+        for then, how in (("ends", "exits"), ("waits", "is ended by force")):
+            self._afresh()
+            before = possible_windows()
+            began, gone_after = 0.0, _LEAVE_S
+            server = subprocess.Popen(
+                [
+                    *(sys.executable, "-c", _STAND_IN_SERVER, then),
+                    *(str(self._pid), self._sheet, *self._command),
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            with server:
+                assert server.stdout is not None
+                said = server.stdout.readline().split()
+                if len(said) != 3:
+                    raise RecorderError("the program standing in for the server said nothing")
+                itself, bridge, started = int(said[0]), int(said[1]), float(said[2])
+                began = time.perf_counter()
+                if then == "waits":
+                    # By its own id: a virtual environment's python.exe starts another.
+                    psutil.Process(itself).kill()
+                gone = False
+                while not gone and time.perf_counter() - began < _LEAVE_S:
+                    try:
+                        gone = psutil.Process(bridge).create_time() != started
+                    except psutil.NoSuchProcess:
+                        gone = True
+                gone_after = time.perf_counter() - began
+            _timed(f"the bridge gone after its server {how}", [gone_after])
+            with self._bridge() as session:
+                answers = session.design_text(self._sheet) == self._held
+            self._recording.fact(
+                f"when a server {how} with its bridge leaving, the bridge ends too, no other "
+                "LTspice is left, and the window takes the next attach",
+                [gone, possible_windows() == before, answers],
+            )
+
+    def record_the_menu_command(self, frame: LtspiceFrame, work: Path, results: Path) -> None:
+        sheet = work / "leaving_with_results.asc"
+        plot = sheet.with_suffix(".raw")
+
+        def at_once(session: BridgeSession) -> tuple[bool, list[bool]]:
+            """Visible Traces for the sheet in front as the bridge is let go."""
+            session.bring_to_front(str(sheet))
+            session._let_go()
+            enabled = frame.command_enabled(self._pid, VISIBLE_TRACES)
+            frame.send(self._pid, VISIBLE_TRACES)
+            overlapped = _running(session)
+            deadline = time.monotonic() + _LEAVE_S
+            while not (opened := bool(frame.panes_titled(self._pid, plot.name))):
+                if time.monotonic() > deadline:
+                    break
+                time.sleep(0.02)  # timing: between two looks; what is waited for is the pane
+            session._see_out()
+            _close_all(frame, self._pid, plot.name)
+            return overlapped, [enabled is True, opened]
+
+        def knows_its_results() -> tuple[bool, list[bool]]:
+            shutil.copyfile(INPUTS / f"{EDITED}.asc", sheet)
+            shutil.copyfile(results, plot)
+            session = self._bridge()
+            session.open_design(str(sheet))
+            found = at_once(session)
+            _close_all(frame, self._pid, sheet.name)
+            return found
+
+        def opened_again() -> tuple[bool, list[bool]]:
+            shutil.copyfile(INPUTS / f"{EDITED}.asc", sheet)
+            plot.unlink(missing_ok=True)
+            session = self._bridge()
+            session.open_design(str(sheet))
+            shutil.copyfile(results, plot)
+            session.bring_to_front(str(sheet))
+            _told_to_close(frame, self._pid, sheet)
+            session.open_design(str(sheet))
+            found = at_once(session)
+            _close_all(frame, self._pid, sheet.name)
+            return found
+
+        self._overlapping(
+            "as the bridge that put a sheet in front is leaving, the sheet's Visible Traces "
+            "is enabled and opens the results beside it",
+            knows_its_results,
+        )
+        self._overlapping(
+            "as the bridge that opened a closed sheet again is leaving, the sheet's Visible "
+            "Traces is enabled and opens the results put beside it meanwhile",
+            opened_again,
+        )
 
 
 def reader_subjects() -> dict[str, list[str]]:
@@ -1386,6 +1802,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: boo
         first = work / f"{names[0]}.asc"
         refuse_unread_settings(first, names[0])
 
+        _only_window(command, None)
         with BridgeSession(command) as session:
             recording.call(session, "no LTspice is running", "status")
             recording.call(
@@ -1572,6 +1989,8 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: boo
                 )
         finally:
             window.close()
+            _forget(window.pid)
+        _leaving_facts(recording, command, desktop, build, ini, work, results)
 
     conversation = (
         json.dumps(recording.steps, indent=1, ensure_ascii=False).encode("utf-8") + b"\n"
