@@ -517,28 +517,41 @@ async def test_the_call_a_text_file_refusal_names_says_the_run_did_not_end(
     await _follow_the_refusal(state_no_sim, _text_file(work_dir))
 
 
-def _ngspice_text(work_dir: Path, deck: str) -> Path:
-    """The text results file ngspice writes for ``deck``, outside any job."""
+def _text_run(work_dir: Path, deck: str) -> tuple[list[str], Path]:
+    """The ngspice command that writes a text results file for ``deck``,
+    outside any job, and that file."""
     program = shutil.which("ngspice")
     if program is None:
         pytest.skip("ngspice is not on PATH")
     circuit, raw = work_dir / "text.cir", work_dir / "text.raw"
     circuit.write_text(deck, encoding="utf-8")
-    subprocess.run(
-        [program, "-n", "-D", "filetype=ascii", "-b", "-r", str(raw), str(circuit)],
-        cwd=work_dir,
-        capture_output=True,
-        timeout=LIVENESS_S,
-        check=False,
-    )
-    assert b"Values:" in raw.read_bytes()
-    return raw
+    command = [program, "-n", "-D", "filetype=ascii", "-b", "-r", str(raw), str(circuit)]
+    return command, raw
 
 
-async def test_the_text_file_of_a_run_ngspice_stopped_is_said_not_to_have_ended(
+async def test_the_text_file_of_a_killed_ngspice_run_is_said_not_to_have_ended(
     state_no_sim: SessionState, work_dir: Path
 ):
-    raw = await asyncio.to_thread(_ngspice_text, work_dir, _FAILS_PART_WAY)
+    """Killed, not stopped on a failure: ngspice 47 writes the count of a plot
+    it ends on a failure, and 42 does not."""
+    command, raw = _text_run(work_dir, _RUNS_ON)
+
+    def holds_points() -> bool:
+        if not raw.exists():
+            return False
+        with raw.open("rb") as handle:
+            return len(handle.read(4096).partition(b"Values:")[2].split()) > 3
+
+    run = await asyncio.create_subprocess_exec(
+        *command, cwd=work_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    try:
+        await await_until(holds_points, what="ngspice to write a point as text")
+        assert run.returncode is None, "the run ended before it was killed"
+    finally:
+        if run.returncode is None:
+            run.kill()
+        await run.wait()
     await _follow_the_refusal(state_no_sim, raw)
 
 
@@ -548,7 +561,16 @@ async def test_the_text_file_of_a_run_ngspice_finished_declares_its_points(
 ):
     """What the answer above rests on: a plot that ended has its count."""
     deck = f"* whole\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nC1 out 0 1n\n{card}\n.end\n"
-    raw = await asyncio.to_thread(_ngspice_text, work_dir, deck)
+    command, raw = _text_run(work_dir, deck)
+    await asyncio.to_thread(
+        subprocess.run,
+        command,
+        cwd=work_dir,
+        capture_output=True,
+        timeout=LIVENESS_S,
+        check=False,
+    )
+    assert b"Values:" in raw.read_bytes()
     source = {"path": str(raw), "dialect": "ngspice"}
     for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
         (row,) = reply["results"]["s"]["values"]
