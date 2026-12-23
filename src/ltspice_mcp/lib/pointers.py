@@ -234,7 +234,7 @@ def _run_end_call(path: str | Unfilled) -> str:
 
 def _count_not_written(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     return (
-        "analyze_results with this path says whether its log shows the run ended: "
+        "analyze_results with this path says whether its files show the run ended: "
         f"{_run_end_call(path)}."
     )
 

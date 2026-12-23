@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -32,12 +34,14 @@ from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests.conftest import (
     FIXTURES_DIR,
+    LIVENESS_S,
     SyncApi,
     await_until,
     dispatched,
     ngspice_binary_raw,
     terminal_experiment,
 )
+from tests.test_killed_result_files import _read
 from tests.test_run_end import _files_of, _stopped_job
 
 _SUMMARY = {"key": "s", "metric": "summary"}
@@ -216,22 +220,23 @@ def _failed_job(
     raw: bytes,
     *,
     log: Path | None = _STEP_FAILURE,
+    cases: int = 1,
 ) -> str:
-    """A job whose one case failed with ``failure``, left ``raw`` at its
+    """A job whose ``cases`` cases each failed with ``failure``, left ``raw`` at its
     results path and kept a copy of ``log``, classified as its runner does."""
-    job = _stopped_job(state.working_dir, "exp_failed", simulator, ["failed"])
-    (case,) = job.cases
-    left, case.log_file = _files_of(job, case, _STEP_FAILURE, log or _STEP_FAILURE)
-    left.write_bytes(raw)
-    case.log_diagnostics = dict(
-        run_diagnostics(
-            extract_log_diagnostics(case.log_file)["conditions"], run_producer(job, case)
+    job = _stopped_job(state.working_dir, "exp_failed", simulator, ["failed"] * cases)
+    for case in job.cases:
+        left, case.log_file = _files_of(job, case, _STEP_FAILURE, log or _STEP_FAILURE)
+        left.write_bytes(raw)
+        case.log_diagnostics = dict(
+            run_diagnostics(
+                extract_log_diagnostics(case.log_file)["conditions"], run_producer(job, case)
+            )
         )
-    )
-    if log is None:
-        case.log_file = None
-    case.failure_code = failure
-    case.error = "the run failed"
+        if log is None:
+            case.log_file = None
+        case.failure_code = failure
+        case.error = "the run failed"
     job.status = "completed_with_failures"
     experiment_store.save_job(job)
     return job.job_id
@@ -251,6 +256,26 @@ async def test_a_failed_run_whose_results_file_holds_no_point_is_summarised(
     for reply in await _through_both_doors(state_no_sim, {"job_id": job_id}, [_SUMMARY]):
         (row,) = reply["results"]["s"]["values"]
         assert row["value"]["results_hold_no_point"] is True, reply
+
+
+async def test_a_run_that_produced_its_log_alone_is_summarised_from_it(
+    state_no_sim: SessionState,
+):
+    """Its record names no results file, so none is read or spoken of."""
+    job_id = _failed_job(state_no_sim, "LTspice", "", b"")
+    job = experiment_store.load_job(job_id, state_no_sim.working_dir)
+    assert job is not None
+    (case,) = job.cases
+    case.status, case.failure_code, case.error = "produced", None, None
+    raw = experiment_store.case_raw_path(job, case)
+    assert raw is not None
+    raw.unlink()
+    job.status = "completed"
+    experiment_store.save_job(job)
+    for reply in await _through_both_doors(state_no_sim, {"job_id": job_id}, [_SUMMARY]):
+        assert reply["outcome"] == "complete", reply
+        (row,) = reply["results"]["s"]["values"]
+        assert "results_hold_no_point" not in row["value"], reply
 
 
 async def test_a_stopped_run_whose_results_file_holds_no_point_is_missing(
@@ -446,6 +471,153 @@ async def test_a_text_file_whose_plot_is_empty_holds_no_point(
         assert "results_not_read" not in row["value"], reply
 
 
+def _text_file(work_dir: Path) -> Path:
+    raw = work_dir / "part.raw"
+    raw.write_bytes(_text_header() + _TEXT_POINTS)
+    return raw
+
+
+def _said_of_the_end(reply: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (o["code"], o["evidence"]["reason"])
+        for o in reply["observations"]
+        if o["code"] in _RUN_ENDS
+    ]
+
+
+async def _follow_the_refusal(state: SessionState, raw: Path) -> None:
+    """The call the refusal of ``raw`` names, sent exactly as written, says
+    that the run did not end; so does the call with the dialect."""
+    api = SyncApi(state)
+    source = {"path": str(raw), "dialect": "ngspice"}
+    for refused in await _through_both_doors(state, source, [_STATS]):
+        (failure,) = refused["failures"]
+        named = re.search(r"analyze_results\((sources=.*), (recipes=.*)\)\.", failure["message"])
+        assert named is not None, failure
+        sources, recipes = (json.loads(part.partition("=")[2]) for part in named.groups())
+        assert "dialect" not in sources[0], sources
+        for asked in (sources, [source]):
+            replies = [
+                await dispatched(state, "analyze_results", sources=asked, recipes=recipes),
+                await asyncio.to_thread(
+                    lambda asked=asked, recipes=recipes: api.analyze_results(
+                        sources=asked, recipes=recipes
+                    )
+                ),
+            ]
+            for reply in replies:
+                assert _said_of_the_end(reply) == [("run_not_ended", "raw_declares_no_point")], (
+                    reply
+                )
+
+
+async def test_the_call_a_text_file_refusal_names_says_the_run_did_not_end(
+    state_no_sim: SessionState, work_dir: Path
+):
+    await _follow_the_refusal(state_no_sim, _text_file(work_dir))
+
+
+def _ngspice_text(work_dir: Path, deck: str) -> Path:
+    """The text results file ngspice writes for ``deck``, outside any job."""
+    program = shutil.which("ngspice")
+    if program is None:
+        pytest.skip("ngspice is not on PATH")
+    circuit, raw = work_dir / "text.cir", work_dir / "text.raw"
+    circuit.write_text(deck, encoding="utf-8")
+    subprocess.run(
+        [program, "-n", "-D", "filetype=ascii", "-b", "-r", str(raw), str(circuit)],
+        cwd=work_dir,
+        capture_output=True,
+        timeout=LIVENESS_S,
+        check=False,
+    )
+    assert b"Values:" in raw.read_bytes()
+    return raw
+
+
+async def test_the_text_file_of_a_run_ngspice_stopped_is_said_not_to_have_ended(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = await asyncio.to_thread(_ngspice_text, work_dir, _FAILS_PART_WAY)
+    await _follow_the_refusal(state_no_sim, raw)
+
+
+@pytest.mark.parametrize("card", [".tran 1u 1m", ".op", ".ac dec 5 1 1k", ".dc V1 0 1 0.1"])
+async def test_the_text_file_of_a_run_ngspice_finished_declares_its_points(
+    card: str, state_no_sim: SessionState, work_dir: Path
+):
+    """What the answer above rests on: a plot that ended has its count."""
+    deck = f"* whole\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nC1 out 0 1n\n{card}\n.end\n"
+    raw = await asyncio.to_thread(_ngspice_text, work_dir, deck)
+    source = {"path": str(raw), "dialect": "ngspice"}
+    for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["point_count"] >= 1, reply
+        assert not _said_of_the_end(
+            {"observations": [o for o in reply["observations"] if o["code"] in _RUN_ENDS]}
+        ), reply
+
+
+@pytest.mark.parametrize("dialect", [None, "ngspice"])
+async def test_every_reader_of_a_text_file_with_points_undeclared_refuses_it_alike(
+    dialect: str | None, state_no_sim: SessionState, work_dir: Path
+):
+    raw = _text_file(work_dir)
+    found = await _read(state_no_sim, raw, "V(in)", dialect=dialect)
+    for route in ("inspect", "plot_waveform", "load_raw"):
+        refusal = found[route]
+        assert isinstance(refusal, str), (route, refusal)
+        assert "raw_count_not_written" in refusal, (route, refusal)
+        assert f"holds {len(_TEXT_POINTS)} bytes of text after its header" in refusal, route
+
+
+# --------------------------------------------------------------------------
+# Several runs left out
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("simulator", "failure", "code"),
+    [
+        ("LTspice", "execution_failed", "run_stopped_on_failure"),
+        ("LTspice", "run_timeout", "run_not_ended"),
+        ("NGspiceSimulator", "execution_failed", "case_not_produced"),
+    ],
+)
+async def test_an_entry_for_several_runs_left_out_promises_no_fact_of_their_files(
+    simulator: str, failure: str, code: str, state_no_sim: SessionState
+):
+    """No file was read, so what each holds is neither given nor promised."""
+    if simulator == "LTspice":
+        raw = rec.recorded("ltspice17", "raw/tran_killed.raw").read_bytes()
+    else:
+        raw = ngspice_binary_raw([(0.0, 1.0)], ["time", "V(in)"], declared=1)
+    job_id = _failed_job(state_no_sim, simulator, failure, raw, cases=2)
+    for reply in await _through_both_doors(state_no_sim, {"job_id": job_id}, [_SUMMARY]):
+        (entry,) = [o for o in reply["observations"] if o["code"] in _RUN_ENDS]
+        assert entry["code"] == code, entry
+        assert len(entry["evidence"]["held"]) == 2, entry
+        for held in entry["evidence"]["held"]:
+            assert held["case_id"], held
+            assert not {"points", "axis", "last_axis_value", "steps"} & set(held), held
+        assert "file holds" not in entry["detail"], entry
+
+
+async def test_an_entry_for_several_runs_read_names_what_their_files_hold(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Guards the sentence where the files were read."""
+    sources = []
+    for name in ("a", "b"):
+        raw = work_dir / f"{name}.raw"
+        shutil.copyfile(FIXTURES_DIR / "ngspice_runs" / "tran_killed.raw", raw)
+        sources.append({"path": str(raw), "dialect": "ngspice", "label": name})
+    reply = await dispatched(state_no_sim, "analyze_results", sources=sources, recipes=[_SUMMARY])
+    (entry,) = [o for o in reply["observations"] if o["code"] in _RUN_ENDS]
+    assert all(held["points"] > 0 for held in entry["evidence"]["held"]), entry
+    assert "What each run's file holds is in evidence.held." in entry["detail"], entry
+
+
 # --------------------------------------------------------------------------
 # A log read alone
 # --------------------------------------------------------------------------
@@ -468,3 +640,34 @@ async def test_the_summary_of_a_log_read_alone_says_nothing_of_a_results_file(
         # What the log says is still given: LTspice's default temperature.
         assert row["value"]["temp_c"] == 27.0, reply
         assert "results_hold_no_point" not in json.dumps(reply), reply
+
+
+@pytest.mark.parametrize("fields", [None, ["value"], ["value.temp_c"]])
+@pytest.mark.parametrize(
+    "case_id", ["tran_killed", "ac_killed", "tran_step_killed", "tran_meas_killed"]
+)
+async def test_the_summary_of_a_log_that_says_nothing_has_no_empty_value(
+    case_id: str, fields: list[str] | None, state_no_sim: SessionState, work_dir: Path
+):
+    """XVII's log of a killed run, its results file beside it: the row names
+    the run and leaves its value out, and the reply says how the run ended."""
+    for suffix in (".log", ".raw"):
+        shutil.copyfile(
+            rec.recorded("ltspice17", f"raw/{case_id}{suffix}"), work_dir / f"k{suffix}"
+        )
+    source = {"path": str(work_dir / "k.log")}
+    include: dict[str, Any] = {"include": {"fields": fields}} if fields else {}
+    api = SyncApi(state_no_sim)
+    for reply in [
+        await dispatched(
+            state_no_sim, "analyze_results", sources=[source], recipes=[_SUMMARY], **include
+        ),
+        await asyncio.to_thread(
+            lambda: api.analyze_results(sources=[source], recipes=[_SUMMARY], **include)
+        ),
+    ]:
+        (row,) = reply["results"]["s"]["values"]
+        assert row["source"] == "k", row
+        assert not [key for key, item in row.items() if item in ([], {})], row
+        assert "value" not in row, row
+        assert _said_of_the_end(reply) == [("run_not_ended", "log_has_no_end")], reply

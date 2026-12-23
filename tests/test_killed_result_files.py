@@ -364,7 +364,7 @@ async def test_a_killed_ltspice_ac_sweep_is_refused_naming_the_bytes_it_holds_an
         assert f"holds {held} bytes after its header" in refusal, route
         assert "analyze_results with this path" in refusal, route
         assert "job_id" not in refusal, route
-        assert refusal.count("says whether its log shows the run ended") == 1, route
+        assert refusal.count("says whether its files show the run ended") == 1, route
         assert "'raw_count_not_written'" in refusal or '"raw_count_not_written"' in refusal, route
     assert _ended_as(found["analyze_results"]) == ("run_not_ended", "log_has_no_end")
 

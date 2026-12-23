@@ -36,6 +36,7 @@ from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
     LTSpiceMCPError,
     PathSecurityError,
+    ResultCountNotWrittenError,
     ResultError,
     ResultHoldsNoPointError,
     python_route_text,
@@ -941,9 +942,16 @@ def _row_renderer(
 
     def render(row: dict[str, Any]) -> dict[str, Any]:
         if plan is None:
-            return _lean_row(row, lean_value)
-        projected = project_row(row, plan)
-        return _with_facts(projected, row)
+            rendered = _lean_row(row, lean_value)
+        else:
+            rendered = _with_facts(project_row(row, plan), row)
+        if row.get("value") == {}:
+            # A summary of a log that says nothing has no value to give: the
+            # row leaves it out, as a reply leaves out any empty field, and
+            # still says whose it is where the projection named nothing else.
+            rendered.pop("value", None)
+            return rendered or {"source": row["source"]}
+        return rendered
 
     return render
 
@@ -1362,7 +1370,15 @@ async def _run_end_observations(
                 source = await _captured_source(run.source, state, captures, require_raw=True)
                 assert source.captured is not None
                 raw = services.select_raw(source.captured, source.plot_index)
-            except ResultError:
+            except ResultError as exc:
+                if isinstance(exc, ResultCountNotWrittenError) and read.status in (
+                    "unknown",
+                    "not_produced",
+                ):
+                    # What the refusal found says it, as a raw it reads does.
+                    read = await services.result_run_end(
+                        run.source, logs, state, count_not_written=True
+                    )
                 if read.reason == "raw_not_read":
                     continue
             else:
@@ -1413,7 +1429,9 @@ def _run_end_group(
     shared = replace(
         read, log=None, case_id=None, line=read.line if len(lines) == 1 else None
     )
-    found = shared.observation(None, runs=len(members))
+    found = shared.observation(
+        None, runs=len(members), files_read=any(item for _, _, item in members)
+    )
     assert found is not None
     each = [
         {

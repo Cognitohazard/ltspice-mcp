@@ -1582,6 +1582,7 @@ def run_end_observation(
     run_end: str | None = None,
     file_reason: str | None = None,
     runs: int = 1,
+    files_read: bool = True,
 ) -> Observation | None:
     """What a read of a results file says of whether the run that wrote it
     ended (``services.result_run_end``): nothing for a run that ended, else
@@ -1598,15 +1599,16 @@ def run_end_observation(
     which it says the same, and each run's own facts (its log, its line, its
     case and what its file holds) are in ``evidence.held``, which its caller
     adds: ``held``, ``log`` and ``case_id`` are then None, and ``line`` is
-    given only where every run's line is the same. The one wording of every
-    route."""
+    given only where every run's line is the same. ``files_read`` False: the
+    read of none of them read its results file, so ``evidence.held`` does not
+    say what any holds. The one wording of every route."""
     # Imported here: run_end imports the raw parser, which imports this module.
     from ltspice_mcp.lib.run_end import RUN_END_UNKNOWN
 
     one = runs == 1
     facts = {key: value for key, value in (held or {}).items() if value is not None}
     holds = _file_holds(held)
-    each_holds = "" if one else " What each run's file holds is in evidence.held."
+    each_holds = "" if one or not files_read else " What each run's file holds is in evidence.held."
     job = (
         {
             "job_id": job_id,
@@ -1620,7 +1622,7 @@ def run_end_observation(
     status_call = f" {say('job_case_status', job_id=job_id)}" if job_id is not None else ""
     if status == "not_ended" and job_id is not None and file_reason is not None:
         # What its files say, as of a copy of them, then the job's facts.
-        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs)
+        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs, files_read=files_read)
         assert own is not None
         said = own.get("evidence") or {}
         files = {key: value for key, value in said.items() if key != "reason"}
@@ -1661,7 +1663,8 @@ def run_end_observation(
     if status == "not_ended":
         the_log = f"The log {log}" if log else "The run's log"
         has = f"{the_log} has no line" if one else "No run's log has the line"
-        named = "" if one else " Each run's log, and what its file holds, is in evidence.held."
+        its_file = ", and what its file holds," if files_read else ""
+        named = "" if one else f" Each run's log{its_file} is in evidence.held."
         return {
             "code": "run_not_ended",
             "kind": "coverage",
@@ -1682,6 +1685,8 @@ def run_end_observation(
             said = (
                 "the line each run's log says it with, and what its file holds, are "
                 "in evidence.held."
+                if files_read
+                else "the line each run's log says it with is in evidence.held."
             )
         subject = "this run" if one else "each of these runs"
         of_job = f" {_of_job(job_id, case_id, reason, run_end)}" if job_id is not None else ""

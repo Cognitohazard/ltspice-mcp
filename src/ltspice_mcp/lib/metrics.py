@@ -1070,7 +1070,7 @@ async def summary(
             facts["results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
-        return {**facts, **said}
+        return {key: item for key, item in {**facts, **said}.items() if item not in ([], {})}
     ac_metrics = None
     ac_signal_used: str | None = None
     if is_ac_analysis(raw):
