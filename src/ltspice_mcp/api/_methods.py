@@ -62,6 +62,10 @@ from ltspice_mcp.lib.model_fields import (
 from ltspice_mcp.lib.raw_parser import OTHER_RAW_KINDS, OtherRawKind
 from ltspice_mcp.state import SessionState
 
+#: The simulators a caller can name as the writer of a file, as the tools'
+#: ``dialect`` does.
+Dialect = Literal["ltspice", "ngspice", "qspice", "xyce"]
+
 if TYPE_CHECKING:
     from mcp import types
 
@@ -1406,7 +1410,7 @@ class ApiMethodsMixin(ABC):
         run_index: int = 0,
         case_id: str | None = None,
         plot_index: int = 0,
-        dialect: Literal["ltspice", "ngspice", "qspice", "xyce"] | None = None,
+        dialect: Dialect | None = None,
         other_raw: OtherRawKind | None = None,
         raw_path: str | os.PathLike[str] | None = None,
         signals: Sequence[str] | None = None,
@@ -1438,8 +1442,7 @@ class ApiMethodsMixin(ABC):
         _one_source(path, job_id, run_index, case_id, other_raw=other_raw)
         if type(plot_index) is not int or plot_index < 0:
             raise ApiValidationError("plot_index must be a nonnegative integer")
-        if dialect is not None and dialect not in ("ltspice", "ngspice", "qspice", "xyce"):
-            raise ApiValidationError("dialect must be ltspice, ngspice, qspice, xyce or None")
+        _known_dialect(dialect)
         if other_raw is not None and other_raw not in OTHER_RAW_KINDS:
             raise ApiValidationError(f"other_raw must be one of {list(OTHER_RAW_KINDS)} or None")
         chosen = _chosen_signals(signals)
@@ -1469,14 +1472,20 @@ class ApiMethodsMixin(ABC):
         job_id: str | None = None,
         run_index: int = 0,
         case_id: str | None = None,
+        dialect: Dialect | None = None,
         log_path: str | Path | None = None,
     ) -> LogResult[Any]:
-        """Return detached ``.meas`` facts from a log or one experiment case,
-        with what the read says of them in ``.observations``. ``log_path`` is
-        the older spelling of ``path``, still accepted."""
+        """Return detached ``.meas`` facts from a log, a results file (read
+        with the log of its run), or one experiment case, with what the read
+        says of them in ``.observations``. A ``path`` that ends in ``.log`` or
+        ``.fail`` is a log; any other is a results file. ``dialect`` names the
+        simulator that wrote the files where they do not, as in
+        :meth:`load_raw`, so a log beside a results file can be checked to be
+        its run's. ``log_path`` is the older spelling of ``path``, still
+        accepted."""
         path = _older_spelling(path, "log_path", log_path)
         return measurements_of(
-            *self._log_section("measurements", path, job_id, run_index, case_id)
+            *self._log_section("measurements", path, job_id, run_index, case_id, dialect)
         )
 
     def device_op_points(
@@ -1486,11 +1495,13 @@ class ApiMethodsMixin(ABC):
         job_id: str | None = None,
         run_index: int = 0,
         case_id: str | None = None,
+        dialect: Dialect | None = None,
         log_path: str | Path | None = None,
     ) -> DeviceOpPoints:
-        """Return the semiconductor operating points of a log or one experiment
-        case, by device and parameter: ``ops["m1"]["gm"]``, with what the read
-        says of them in ``ops.observations``.
+        """Return the semiconductor operating points of a log, a results file
+        (read with the log of its run), or one experiment case, by device and
+        parameter: ``ops["m1"]["gm"]``, with what the read says of them in
+        ``ops.observations``.
 
         LTspice prints them in the log of an ``.op`` run, to three significant
         digits whatever ``.options numdgt`` says: LTspice 26 under ``.options
@@ -1500,11 +1511,13 @@ class ApiMethodsMixin(ABC):
         (``u1:d1`` on LTspice 26, ``d:u1:1`` on XVII, for ``ops["xu1.d1"]``).
         Empty when the log has no such table, as an ngspice log never
         does: ngspice's are traces of its raw, read with
-        ``load_raw(...).value("@m1[gm]")``. ``log_path`` is the older
-        spelling of ``path``, still accepted.
+        ``load_raw(...).value("@m1[gm]")``. ``dialect`` is as in
+        :meth:`measurements`. ``log_path`` is the older spelling of ``path``,
+        still accepted.
         """
         path = _older_spelling(path, "log_path", log_path)
         self._check_process_and_thread()
+        _known_dialect(dialect)
         _one_source(path, job_id, run_index, case_id)
         return self._marshal(
             load_device_op_points(
@@ -1513,6 +1526,7 @@ class ApiMethodsMixin(ABC):
                 job_id=job_id,
                 run_index=run_index,
                 case_id=case_id,
+                dialect=dialect,
             ),
             cancelable=True,
             cancel_on_interrupt=True,
@@ -1526,8 +1540,10 @@ class ApiMethodsMixin(ABC):
         job_id: str | None,
         run_index: int,
         case_id: str | None,
+        dialect: Dialect | None,
     ) -> tuple[Any, tuple[dict[str, Any], ...]]:
         self._check_process_and_thread()
+        _known_dialect(dialect)
         _one_source(path, job_id, run_index, case_id)
         return self._marshal(
             load_log_section(
@@ -1537,6 +1553,7 @@ class ApiMethodsMixin(ABC):
                 job_id=job_id,
                 run_index=run_index,
                 case_id=case_id,
+                dialect=dialect,
             ),
             cancelable=True,
             cancel_on_interrupt=True,
@@ -1618,6 +1635,12 @@ def _window_bound(bound: float | str | None, name: str) -> float | None:
     if not math.isfinite(value):
         raise ApiValidationError(f"window {name} must be finite, got {bound!r}")
     return value
+
+
+def _known_dialect(dialect: str | None) -> None:
+    """Refuse a ``dialect`` that names no simulator the server reads."""
+    if dialect is not None and dialect not in get_args(Dialect):
+        raise ApiValidationError("dialect must be ltspice, ngspice, qspice, xyce or None")
 
 
 def _one_source(

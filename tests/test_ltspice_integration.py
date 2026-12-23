@@ -799,7 +799,7 @@ class TestSheetOpenInAWindow:
                     window = started.enter_context(
                         desktop.start([exe, str(sheet), "-ini", str(ini)])
                     )
-                    wait_for_window(command, window.pid, sheet)
+                    wait_for_window(command, desktop, window.pid, sheet)
                     pids.append(window.pid)
                 yield sheet, pids
 

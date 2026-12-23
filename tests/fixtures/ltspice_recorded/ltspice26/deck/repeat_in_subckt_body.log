@@ -1,0 +1,6 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\repeat_in_subckt_body.cir
+Start Time: Thu Jan 15 00:00:00 2026
+C:\recording\repeat_in_subckt_body.cir(6): Instance with that name already defined.
+R1 1 0 2k
+^^

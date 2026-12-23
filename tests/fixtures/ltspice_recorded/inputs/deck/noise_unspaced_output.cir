@@ -1,0 +1,7 @@
+* the same .noise with no space after the comma
+V1 in 0 0 AC 1
+R1 in a 1k
+R2 a b 1k
+R3 b 0 1k
+.noise V(a,b) V1 dec 2 1k 10k
+.end

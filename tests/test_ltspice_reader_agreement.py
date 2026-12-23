@@ -32,8 +32,12 @@ here with what LTspice's reader says:
   reader, and refused by the server's decoder when the header and the samples
   disagree.
 
-One kind of file both refuse: the ``.op.raw`` of a stepped run as LTspice 26
-writes it, one point with nothing that says which step's it is.
+Four kinds of file both refuse: the ``.op.raw`` of a stepped run where it is
+one point with nothing that says which step's it is, as LTspice 26 writes it
+and XVII does for a stepped source; a file that declares no variable; the
+file of an AC sweep stopped before LTspice wrote how many points it holds; and
+the file XVII left of a stepped DC sweep of one value, whose header it
+overwrote as it failed.
 """
 
 from __future__ import annotations
@@ -46,6 +50,11 @@ import numpy as np
 import pytest
 
 from ltspice_mcp.errors import NoAxisError, ResultError
+from ltspice_mcp.lib.raw_header import (
+    RawCountNotWrittenError,
+    RawHeaderRefused,
+    RawHoldsNoSignalError,
+)
 from ltspice_mcp.lib.raw_parser import cut_partial_raw
 from tests import _ltspice_recorded as rec
 from tests import ltspice_recorder
@@ -71,9 +80,18 @@ SUBJECTS: list[Subject] = [
 READ = [subject for subject in SUBJECTS if "read" in reader_reply(*subject)]
 REFUSED = [subject for subject in SUBJECTS if "refused" in reader_reply(*subject)]
 #: Files of one point: no axis to read along, or an axis of one point (a
-#: noise analysis at one frequency). A stepped run's ``.op.raw`` is one such:
+#: noise analysis at one frequency, a DC sweep of one value). A stepped run's ``.op.raw`` is one such:
 #: it holds one point, however many steps the run took.
 ONE_POINT = {
+    "layout_grid_dc_one",
+    "layout_grid_fastaccess_op",
+    "layout_grid_fastaccess_tf",
+    "layout_grid_step_temp_op_raw.op",
+    "layout_grid_text_op_no",
+    "layout_grid_text_tf_no",
+    "layout_grid_tf_numdgt7",
+    "layout_grid_tran_model.op",
+    "layout_grid_tran_source.op",
     "mos_multiplier",
     "noise_list_one_freq",
     "noise_one_freq",
@@ -81,23 +99,70 @@ ONE_POINT = {
     "op_one_subckt",
     "op_save_device",
     "op_subckt",
+    "save_one_missing",
+    "save_only_missing",
+    "save_subckt_wildcard",
     "step_ac_op_raw.op",
     "step_tran_op_raw.op",
     "subckt_multiplier",
     "tf",
+    "trace_grid_op",
     "tran_op_raw.op",
 }
 #: Files of one point on an axis, which the server keeps.
-ONE_POINT_ON_AN_AXIS = {"noise_list_one_freq", "noise_one_freq"}
+ONE_POINT_ON_AN_AXIS = {
+    "layout_grid_dc_one",
+    "noise_list_one_freq",
+    "noise_one_freq",
+}
 #: A stepped run's ``.op.raw`` as LTspice 26 writes it: one point, and no
-#: variable that says which step it is (XVII's opens with the step's ``param``).
-#: Both readers refuse it.
-STEP_UNSAID = {("ltspice26", "step_tran_op_raw.op"), ("ltspice26", "step_ac_op_raw.op")}
+#: variable that says which step it is (XVII's opens with the step's ``param``,
+#: or with a stepped source's own voltage, which no mark sets apart from the
+#: circuit's). Both readers refuse it.
+STEP_UNSAID = {
+    ("ltspice26", "step_tran_op_raw.op"),
+    ("ltspice26", "step_ac_op_raw.op"),
+    ("ltspice26", "layout_grid_step_temp_op_raw.op"),
+    ("ltspice26", "layout_grid_tran_model.op"),
+    ("ltspice17", "layout_grid_tran_source.op"),
+}
+#: Files that declare one point of no variable: LTspice 26 stored none a
+#: ``.save`` named.
+NO_VARIABLE = {("ltspice26", "save_only_missing")}
 #: Files of the axis alone: LTspice 26 stored nothing a ``.save`` named.
 AXIS_ONLY = {("ltspice26", "save_subckt_names_no_x")}
+#: Files whose header declares no point, though samples follow it: an AC sweep
+#: stopped before LTspice wrote the count.
+NO_POINT = {("ltspice17", "ac_killed"), ("ltspice26", "ac_killed")}
+#: Files a build left of a deck it refused, their header overwritten.
+OVERWRITTEN = {
+    (written_by, name)
+    for _reader, written_by, name in SUBJECTS
+    if f"raw/{name}" in rec.refused_raws(written_by)
+}
 #: Stepped runs stored a point a step, the stepped parameter first, and the
 #: analysis LTspice's reader names each.
 PARAMETERS_FIRST = {
+    "layout_grid_ac_one_model": "AC Analysis",
+    "layout_grid_ac_one_source": "AC Analysis",
+    "layout_grid_ac_one_temp": "AC Analysis",
+    "layout_grid_noise_one_model": "Noise Spectral Density - (V/Hz½ or A/Hz½)",
+    "layout_grid_noise_one_source": "Noise Spectral Density - (V/Hz½ or A/Hz½)",
+    "layout_grid_noise_one_temp": "Noise Spectral Density - (V/Hz½ or A/Hz½)",
+    "layout_grid_op_model": "Operating Point",
+    "layout_grid_op_source": "Operating Point",
+    "layout_grid_text_op_model": "Operating Point",
+    "layout_grid_text_op_param": "Operating Point",
+    "layout_grid_text_op_source": "Operating Point",
+    "layout_grid_text_op_temp": "Operating Point",
+    "layout_grid_text_tf_model": "Transfer Function",
+    "layout_grid_text_tf_param": "Transfer Function",
+    "layout_grid_text_tf_source": "Transfer Function",
+    "layout_grid_text_tf_temp": "Transfer Function",
+    "layout_grid_tf_model": "Transfer Function",
+    "layout_grid_tf_source": "Transfer Function",
+    "layout_grid_tf_temp": "Transfer Function",
+    "step_grid_values_op": "Operating Point",
     "step_op": "Operating Point",
     "step_temp_op": "Operating Point",
     "step_ac_one_freq": "AC Analysis",
@@ -158,259 +223,12 @@ def test_a_reader_is_recorded():
 
 
 #: The results files the main recordings hold that LTspice's reader has not
-#: been asked about yet, by the build whose reader it is: (the build that wrote
-#: the file, the file), grouped by the input group in ``inputs/cases.toml``
-#: that recorded them. The reader's replies are recorded only on Windows with
-#: LTspice 26.1 or later (``scripts/record_ltspice_bridge.py``), and these files
-#: were recorded after its last run, so no reply of it holds them. The
-#: server's reading of them is checked by the main recordings' own tests; what
-#: is missing is only the comparison with LTspice's reader. The pin only falls:
-#: a file named here that gets a reply fails the test until its line goes.
-NO_READER_REPLY_YET: dict[str, frozenset[tuple[str, str]]] = {
-    "ltspice26": frozenset(
-        {
-            # results-layout-grid: 140
-            ("ltspice17", "layout_grid_ac_model"),
-            ("ltspice17", "layout_grid_ac_one_model"),
-            ("ltspice17", "layout_grid_ac_one_source"),
-            ("ltspice17", "layout_grid_ac_one_temp"),
-            ("ltspice17", "layout_grid_ac_source"),
-            ("ltspice17", "layout_grid_ac_temp"),
-            ("ltspice17", "layout_grid_dc_model"),
-            ("ltspice17", "layout_grid_dc_numdgt7"),
-            ("ltspice17", "layout_grid_dc_one"),
-            ("ltspice17", "layout_grid_dc_one_model"),
-            ("ltspice17", "layout_grid_dc_one_param"),
-            ("ltspice17", "layout_grid_dc_one_source"),
-            ("ltspice17", "layout_grid_dc_one_temp"),
-            ("ltspice17", "layout_grid_dc_source"),
-            ("ltspice17", "layout_grid_dc_temp"),
-            ("ltspice17", "layout_grid_fastaccess_ac"),
-            ("ltspice17", "layout_grid_fastaccess_dc"),
-            ("ltspice17", "layout_grid_fastaccess_noise"),
-            ("ltspice17", "layout_grid_fastaccess_op"),
-            ("ltspice17", "layout_grid_fastaccess_tf"),
-            ("ltspice17", "layout_grid_noise_model"),
-            ("ltspice17", "layout_grid_noise_numdgt7"),
-            ("ltspice17", "layout_grid_noise_one_model"),
-            ("ltspice17", "layout_grid_noise_one_source"),
-            ("ltspice17", "layout_grid_noise_one_temp"),
-            ("ltspice17", "layout_grid_noise_source"),
-            ("ltspice17", "layout_grid_noise_temp"),
-            ("ltspice17", "layout_grid_op_model"),
-            ("ltspice17", "layout_grid_op_source"),
-            ("ltspice17", "layout_grid_step_temp_op_raw.op"),
-            ("ltspice17", "layout_grid_text_ac_model"),
-            ("ltspice17", "layout_grid_text_ac_param"),
-            ("ltspice17", "layout_grid_text_ac_source"),
-            ("ltspice17", "layout_grid_text_ac_temp"),
-            ("ltspice17", "layout_grid_text_dc_model"),
-            ("ltspice17", "layout_grid_text_dc_no"),
-            ("ltspice17", "layout_grid_text_dc_param"),
-            ("ltspice17", "layout_grid_text_dc_source"),
-            ("ltspice17", "layout_grid_text_dc_temp"),
-            ("ltspice17", "layout_grid_text_noise_model"),
-            ("ltspice17", "layout_grid_text_noise_no"),
-            ("ltspice17", "layout_grid_text_noise_param"),
-            ("ltspice17", "layout_grid_text_noise_source"),
-            ("ltspice17", "layout_grid_text_noise_temp"),
-            ("ltspice17", "layout_grid_text_op_model"),
-            ("ltspice17", "layout_grid_text_op_no"),
-            ("ltspice17", "layout_grid_text_op_param"),
-            ("ltspice17", "layout_grid_text_op_source"),
-            ("ltspice17", "layout_grid_text_op_temp"),
-            ("ltspice17", "layout_grid_text_tf_model"),
-            ("ltspice17", "layout_grid_text_tf_no"),
-            ("ltspice17", "layout_grid_text_tf_param"),
-            ("ltspice17", "layout_grid_text_tf_source"),
-            ("ltspice17", "layout_grid_text_tf_temp"),
-            ("ltspice17", "layout_grid_text_tran_model"),
-            ("ltspice17", "layout_grid_text_tran_param"),
-            ("ltspice17", "layout_grid_text_tran_source"),
-            ("ltspice17", "layout_grid_text_tran_temp"),
-            ("ltspice17", "layout_grid_tf_model"),
-            ("ltspice17", "layout_grid_tf_numdgt7"),
-            ("ltspice17", "layout_grid_tf_source"),
-            ("ltspice17", "layout_grid_tf_temp"),
-            ("ltspice17", "layout_grid_tran_model"),
-            ("ltspice17", "layout_grid_tran_model.op"),
-            ("ltspice17", "layout_grid_tran_source"),
-            ("ltspice17", "layout_grid_tran_source.op"),
-            ("ltspice26", "layout_grid_ac_model"),
-            ("ltspice26", "layout_grid_ac_one_model"),
-            ("ltspice26", "layout_grid_ac_one_source"),
-            ("ltspice26", "layout_grid_ac_one_temp"),
-            ("ltspice26", "layout_grid_ac_source"),
-            ("ltspice26", "layout_grid_ac_temp"),
-            ("ltspice26", "layout_grid_dc_model"),
-            ("ltspice26", "layout_grid_dc_numdgt7"),
-            ("ltspice26", "layout_grid_dc_source"),
-            ("ltspice26", "layout_grid_dc_temp"),
-            ("ltspice26", "layout_grid_fastaccess_ac"),
-            ("ltspice26", "layout_grid_fastaccess_dc"),
-            ("ltspice26", "layout_grid_fastaccess_noise"),
-            ("ltspice26", "layout_grid_fastaccess_op"),
-            ("ltspice26", "layout_grid_fastaccess_tf"),
-            ("ltspice26", "layout_grid_fra_model"),
-            ("ltspice26", "layout_grid_fra_model.fra_1"),
-            ("ltspice26", "layout_grid_fra_source"),
-            ("ltspice26", "layout_grid_fra_source.fra_1"),
-            ("ltspice26", "layout_grid_fra_temp"),
-            ("ltspice26", "layout_grid_fra_temp.fra_1"),
-            ("ltspice26", "layout_grid_noise_model"),
-            ("ltspice26", "layout_grid_noise_numdgt7"),
-            ("ltspice26", "layout_grid_noise_one_model"),
-            ("ltspice26", "layout_grid_noise_one_source"),
-            ("ltspice26", "layout_grid_noise_one_temp"),
-            ("ltspice26", "layout_grid_noise_source"),
-            ("ltspice26", "layout_grid_noise_temp"),
-            ("ltspice26", "layout_grid_op_model"),
-            ("ltspice26", "layout_grid_op_source"),
-            ("ltspice26", "layout_grid_step_temp_op_raw.op"),
-            ("ltspice26", "layout_grid_text_ac_model"),
-            ("ltspice26", "layout_grid_text_ac_param"),
-            ("ltspice26", "layout_grid_text_ac_source"),
-            ("ltspice26", "layout_grid_text_ac_temp"),
-            ("ltspice26", "layout_grid_text_dc_model"),
-            ("ltspice26", "layout_grid_text_dc_no"),
-            ("ltspice26", "layout_grid_text_dc_param"),
-            ("ltspice26", "layout_grid_text_dc_source"),
-            ("ltspice26", "layout_grid_text_dc_temp"),
-            ("ltspice26", "layout_grid_text_fra_model"),
-            ("ltspice26", "layout_grid_text_fra_model.fra_1"),
-            ("ltspice26", "layout_grid_text_fra_no"),
-            ("ltspice26", "layout_grid_text_fra_no.fra_1"),
-            ("ltspice26", "layout_grid_text_fra_param"),
-            ("ltspice26", "layout_grid_text_fra_param.fra_1"),
-            ("ltspice26", "layout_grid_text_fra_source"),
-            ("ltspice26", "layout_grid_text_fra_source.fra_1"),
-            ("ltspice26", "layout_grid_text_fra_temp"),
-            ("ltspice26", "layout_grid_text_fra_temp.fra_1"),
-            ("ltspice26", "layout_grid_text_noise_model"),
-            ("ltspice26", "layout_grid_text_noise_no"),
-            ("ltspice26", "layout_grid_text_noise_param"),
-            ("ltspice26", "layout_grid_text_noise_source"),
-            ("ltspice26", "layout_grid_text_noise_temp"),
-            ("ltspice26", "layout_grid_text_op_model"),
-            ("ltspice26", "layout_grid_text_op_no"),
-            ("ltspice26", "layout_grid_text_op_param"),
-            ("ltspice26", "layout_grid_text_op_source"),
-            ("ltspice26", "layout_grid_text_op_temp"),
-            ("ltspice26", "layout_grid_text_tf_model"),
-            ("ltspice26", "layout_grid_text_tf_no"),
-            ("ltspice26", "layout_grid_text_tf_param"),
-            ("ltspice26", "layout_grid_text_tf_source"),
-            ("ltspice26", "layout_grid_text_tf_temp"),
-            ("ltspice26", "layout_grid_text_tran_model"),
-            ("ltspice26", "layout_grid_text_tran_param"),
-            ("ltspice26", "layout_grid_text_tran_temp"),
-            ("ltspice26", "layout_grid_tf_model"),
-            ("ltspice26", "layout_grid_tf_numdgt7"),
-            ("ltspice26", "layout_grid_tf_source"),
-            ("ltspice26", "layout_grid_tf_temp"),
-            ("ltspice26", "layout_grid_tran_model"),
-            ("ltspice26", "layout_grid_tran_model.op"),
-            # step-value-grid: 58
-            ("ltspice17", "step_grid_decade_model"),
-            ("ltspice17", "step_grid_decade_param"),
-            ("ltspice17", "step_grid_decade_source"),
-            ("ltspice17", "step_grid_decade_temp"),
-            ("ltspice17", "step_grid_linear_model"),
-            ("ltspice17", "step_grid_linear_source"),
-            ("ltspice17", "step_grid_linear_temp"),
-            ("ltspice17", "step_grid_list_model"),
-            ("ltspice17", "step_grid_list_source"),
-            ("ltspice17", "step_grid_nested2_model_list_temp_linear"),
-            ("ltspice17", "step_grid_nested2_source_decade_param_octave"),
-            ("ltspice17", "step_grid_nested2_source_linear_param_decade"),
-            ("ltspice17", "step_grid_nested2_source_list_model_linear"),
-            ("ltspice17", "step_grid_nested2_source_octave_param_list"),
-            ("ltspice17", "step_grid_nested2_temp_decade_model_decade"),
-            ("ltspice17", "step_grid_nested2_temp_list_param_linear"),
-            ("ltspice17", "step_grid_nested2_temp_octave_model_octave"),
-            ("ltspice17", "step_grid_nested3_decade_temp_model_source"),
-            ("ltspice17", "step_grid_nested3_linear_model_source_decade_param"),
-            ("ltspice17", "step_grid_nested3_list_param_temp_model"),
-            ("ltspice17", "step_grid_nested3_list_source_linear_param_temp"),
-            ("ltspice17", "step_grid_nested3_octave_param_temp_model"),
-            ("ltspice17", "step_grid_nested3_octave_source_list_param_decade_param"),
-            ("ltspice17", "step_grid_octave_model"),
-            ("ltspice17", "step_grid_octave_param"),
-            ("ltspice17", "step_grid_octave_source"),
-            ("ltspice17", "step_grid_octave_temp"),
-            ("ltspice17", "step_grid_values_op"),
-            ("ltspice17", "step_grid_values_tran"),
-            ("ltspice26", "step_grid_decade_model"),
-            ("ltspice26", "step_grid_decade_param"),
-            ("ltspice26", "step_grid_decade_source"),
-            ("ltspice26", "step_grid_decade_temp"),
-            ("ltspice26", "step_grid_linear_model"),
-            ("ltspice26", "step_grid_linear_source"),
-            ("ltspice26", "step_grid_linear_temp"),
-            ("ltspice26", "step_grid_list_model"),
-            ("ltspice26", "step_grid_list_source"),
-            ("ltspice26", "step_grid_nested2_model_list_temp_linear"),
-            ("ltspice26", "step_grid_nested2_source_decade_param_octave"),
-            ("ltspice26", "step_grid_nested2_source_linear_param_decade"),
-            ("ltspice26", "step_grid_nested2_source_list_model_linear"),
-            ("ltspice26", "step_grid_nested2_source_octave_param_list"),
-            ("ltspice26", "step_grid_nested2_temp_decade_model_decade"),
-            ("ltspice26", "step_grid_nested2_temp_list_param_linear"),
-            ("ltspice26", "step_grid_nested2_temp_octave_model_octave"),
-            ("ltspice26", "step_grid_nested3_decade_temp_model_source"),
-            ("ltspice26", "step_grid_nested3_linear_model_source_decade_param"),
-            ("ltspice26", "step_grid_nested3_list_param_temp_model"),
-            ("ltspice26", "step_grid_nested3_list_source_linear_param_temp"),
-            ("ltspice26", "step_grid_nested3_octave_param_temp_model"),
-            ("ltspice26", "step_grid_nested3_octave_source_list_param_decade_param"),
-            ("ltspice26", "step_grid_octave_model"),
-            ("ltspice26", "step_grid_octave_param"),
-            ("ltspice26", "step_grid_octave_source"),
-            ("ltspice26", "step_grid_octave_temp"),
-            ("ltspice26", "step_grid_values_op"),
-            ("ltspice26", "step_grid_values_tran"),
-            # trace-name-grid: 16
-            ("ltspice17", "trace_grid_ac"),
-            ("ltspice17", "trace_grid_dc"),
-            ("ltspice17", "trace_grid_noise"),
-            ("ltspice17", "trace_grid_op"),
-            ("ltspice17", "trace_grid_section_ac"),
-            ("ltspice17", "trace_grid_section_dc"),
-            ("ltspice17", "trace_grid_section_noise"),
-            ("ltspice17", "trace_grid_tran"),
-            ("ltspice26", "trace_grid_ac"),
-            ("ltspice26", "trace_grid_dc"),
-            ("ltspice26", "trace_grid_noise"),
-            ("ltspice26", "trace_grid_op"),
-            ("ltspice26", "trace_grid_section_ac"),
-            ("ltspice26", "trace_grid_section_dc"),
-            ("ltspice26", "trace_grid_section_noise"),
-            ("ltspice26", "trace_grid_tran"),
-            # raw-compression-small-step: 4
-            ("ltspice17", "compress_small_step"),
-            ("ltspice17", "compress_small_step_off"),
-            ("ltspice26", "compress_small_step"),
-            ("ltspice26", "compress_small_step_off"),
-            # m-card-subckt-model-traces: 4
-            ("ltspice17", "save_one_missing"),
-            ("ltspice17", "save_only_missing"),
-            ("ltspice26", "save_one_missing"),
-            ("ltspice26", "save_only_missing"),
-            # raw-fra-orientation: 2
-            ("ltspice26", "fra_reversed"),
-            ("ltspice26", "fra_reversed.fra_1"),
-            # raw-partial and run-end-rerun-refused: 8
-            ("ltspice17", "ac_killed"),
-            ("ltspice17", "rerun_refused"),
-            ("ltspice17", "tran_meas_killed"),
-            ("ltspice17", "tran_step_killed"),
-            ("ltspice26", "ac_killed"),
-            ("ltspice26", "rerun_refused"),
-            ("ltspice26", "tran_meas_killed"),
-            ("ltspice26", "tran_step_killed"),
-        }
-    ),
-}
+#: been asked about, by the build whose reader it is: (the build that wrote the
+#: file, the file). The reader's replies are recorded only on Windows with
+#: LTspice 26.1 or later (``scripts/record_ltspice_bridge.py``), so a results
+#: file recorded where that cannot run is named here until it has. A file
+#: named here that gets a reply fails the test until its line goes.
+NO_READER_REPLY_YET: dict[str, frozenset[tuple[str, str]]] = {}
 
 
 @pytest.mark.parametrize("reader", recorded_builds())
@@ -521,10 +339,13 @@ def test_only_xvii_marks_time_points_by_their_sign_and_ltspices_reader_leaves_th
         ("ltspice17", "compress_1mv_maxstep"),
         ("ltspice17", "compress_1mv_wide_maxstep"),
         ("ltspice17", "compress_1v"),
+        ("ltspice17", "compress_small_step"),
+        ("ltspice17", "rerun_refused"),
         ("ltspice17", "tran"),
         ("ltspice17", "tran_double"),
         ("ltspice17", "tran_fastaccess"),
         ("ltspice17", "tran_killed"),
+        ("ltspice17", "tran_meas_killed"),
         ("ltspice17", "tran_window"),
     }
 
@@ -547,7 +368,11 @@ def test_a_transient_saved_from_a_later_start_begins_at_zero_for_ltspices_reader
 
 @pytest.mark.parametrize(
     ("reader", "written_by", "name"),
-    [s for s in REFUSED if (s[1], s[2]) not in AXIS_ONLY | STEP_UNSAID],
+    [
+        s
+        for s in REFUSED
+        if (s[1], s[2]) not in AXIS_ONLY | STEP_UNSAID | NO_VARIABLE | NO_POINT | OVERWRITTEN
+    ],
 )
 def test_ltspices_reader_refuses_a_file_of_one_point_which_the_server_reads(
     reader: str, written_by: str, name: str, tmp_path: Path
@@ -584,13 +409,48 @@ def test_a_stepped_runs_op_raw_that_does_not_say_its_step_is_refused_by_both(
         assert "run .op under the same .step" in str(refused.value)
 
 
+@pytest.mark.parametrize(
+    ("reader", "written_by", "name"), [s for s in REFUSED if (s[1], s[2]) in NO_VARIABLE]
+)
+def test_a_file_that_declares_no_variable_is_refused_by_both(
+    reader: str, written_by: str, name: str, tmp_path: Path
+):
+    assert reader_reply(reader, written_by, name) == {"refused": "failed to open raw file"}
+    assert header_fields(written_by, f"raw/{name}")["No. Variables"][0].strip() == "0"
+    with pytest.raises(RawHoldsNoSignalError):
+        rec.decode(written_by, f"raw/{name}", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("reader", "written_by", "name"), [s for s in REFUSED if (s[1], s[2]) in NO_POINT]
+)
+def test_a_file_whose_point_count_was_never_written_is_refused_by_both(
+    reader: str, written_by: str, name: str, tmp_path: Path
+):
+    assert reader_reply(reader, written_by, name) == {"refused": "failed to open raw file"}
+    assert declared_points(written_by, f"raw/{name}") == 0
+    with pytest.raises(RawCountNotWrittenError):
+        rec.decode(written_by, f"raw/{name}", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("reader", "written_by", "name"), [s for s in REFUSED if (s[1], s[2]) in OVERWRITTEN]
+)
+def test_a_file_whose_header_was_overwritten_is_refused_by_both(
+    reader: str, written_by: str, name: str, tmp_path: Path
+):
+    assert reader_reply(reader, written_by, name) == {"refused": "failed to open raw file"}
+    with pytest.raises(RawHeaderRefused, match="missing Title"):
+        rec.decode(written_by, f"raw/{name}", tmp_path)
+
+
 def test_every_file_of_one_point_or_of_the_axis_alone_is_refused_and_no_other():
     assert {(written_by, name) for _reader, written_by, name in REFUSED} == {
         (written_by, name)
         for written_by, names in reader_subjects().items()
         for name in names
         if name in ONE_POINT
-    } | AXIS_ONLY
+    } | AXIS_ONLY | NO_VARIABLE | NO_POINT | OVERWRITTEN
 
 
 @pytest.mark.parametrize(
@@ -609,8 +469,26 @@ def test_ltspices_reader_refuses_a_file_of_the_axis_alone_which_the_server_reads
     assert len(raw.get_axis(0)) > 1
 
 
+#: LTspice stores a stepped source first, as a voltage or a current and not as
+#: a parameter, and its reader gives the plot as a sweep along the source.
+_NO_SOURCE_STEPS = pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason=(
+        "LTspice stores the values of a stepped source as the plot's first variable, a "
+        "voltage or a current, one point a step, and its reader returns them; the server "
+        "takes only a param or a temperature for a stepped variable and finds no steps"
+    ),
+)
+
+
 @pytest.mark.parametrize(
-    ("reader", "written_by", "name"), [s for s in READ if s[2] in PARAMETERS_FIRST]
+    ("reader", "written_by", "name"),
+    [
+        pytest.param(*subject, marks=_NO_SOURCE_STEPS if subject[2].endswith("_source") else ())
+        for subject in READ
+        if subject[2] in PARAMETERS_FIRST
+    ],
 )
 def test_a_run_stored_a_point_a_step_is_one_sweep_to_ltspices_reader_and_steps_here(
     reader: str, written_by: str, name: str, tmp_path: Path
@@ -630,7 +508,7 @@ def test_a_run_stored_a_point_a_step_is_one_sweep_to_ltspices_reader_and_steps_h
     traces = raw.get_trace_names()
     assert (info["x_name"], info["signals"]) == (stepped_parameter, traces)
     steps = raw.get_steps()
-    assert len(steps) == int(read["n_points"]) == 3
+    assert len(steps) == int(read["n_points"]) == len(read["data"]["x"]) > 1
 
     def a_point_a_step(trace: str) -> np.ndarray:
         return np.asarray([np.asarray(raw.get_wave(trace, step))[0] for step in steps])

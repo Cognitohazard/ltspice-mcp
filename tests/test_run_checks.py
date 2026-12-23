@@ -9,9 +9,9 @@ checks (``dangling_node``, ``floating_net``) on the deck that runs
 The sheets are ``inputs/run_checks/ldo.asc`` and ``ldo_open.asc``: an LDO
 regulator, and the same with one wire end a grid step short of the ESR
 resistor's pin. Every expected value of a deck finding on them reads
-LTspice's own export of the sheet; until that recording exists, those
-assertions skip, and the tests here use :data:`_LDO_OPEN_STAND_IN` only so
-that the run goes on, asserting nothing that depends on its text.
+LTspice's own export of the sheet (``run-checks-ldo``); the other tests use
+:data:`_LDO_OPEN_STAND_IN` only so that the run goes on, asserting nothing
+that depends on its text.
 """
 
 from __future__ import annotations
@@ -59,8 +59,24 @@ _BLOCKS = _RECORDED / "inputs" / "blocks"
 
 _LDO_OPEN_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo_open.net"
 _LDO_RECORDING = _RECORDED / "ltspice26" / "run_checks" / "ldo.net"
-_NEEDS_RECORDING = "needs the recorded export of ldo_open.asc (inputs/cases.toml, run-checks-ldo)"
-_NEEDS_CLEAN_RECORDING = "needs the recorded export of ldo.asc (inputs/cases.toml, run-checks-ldo)"
+
+#: Where a recorded export names the build's own library: the recorder writes
+#: a neutral home folder in place of the recording user's.
+_RECORDED_LIBRARY = "C:\\Users\\user\\AppData\\Local\\LTspice\\lib\\cmp"
+
+
+def _recorded_export(recording: Path, folder: Path) -> str:
+    """LTspice's recorded export, with its ``.lib`` of the build's own
+    ``standard.mos`` naming a copy in ``folder``: the neutral folder the
+    recording names is on no machine, and a run stages each file a deck
+    names. Every card and line number is LTspice's."""
+    library = folder / "ltspice-library" / "cmp"
+    library.mkdir(parents=True, exist_ok=True)
+    (library / "standard.mos").write_text("* stands in for the build's standard.mos\n")
+    text = recording.read_bytes().decode("utf-8")
+    assert _RECORDED_LIBRARY in text
+    return text.replace(_RECORDED_LIBRARY, str(library))
+
 
 # A stand-in for LTspice's export of ldo_open.asc, so that a run of the
 # sheet goes on. No expected value reads it.
@@ -214,13 +230,12 @@ async def test_a_run_reports_the_open_pin_and_the_loose_wire_end_of_its_sheet(ld
     assert data["outcome"] == "complete"
 
 
-@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_run_reports_the_floating_net_of_the_open_pin_s_resistor(ldo_open):
     """On LTspice's own export, the sheet's two findings and the floating net
     of the node between Resr and Cout, placed on Resr's pin 2; no dangling
     node for the open pin's node, which the floating pin already names."""
     state, sheet = ldo_open
-    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
+    install_fixed_exporter(state, _recorded_export(_LDO_OPEN_RECORDING, sheet.parent))
     data = await _run(state, sheet)
     (floating,) = data["circuit_checks"]["findings"][2:]
     assert data["circuit_checks"]["findings"][:2] == _open_pin_and_wire_end(sheet)
@@ -235,21 +250,23 @@ async def test_a_run_reports_the_floating_net_of_the_open_pin_s_resistor(ldo_ope
     assert data["runs"]["items"][0]["status"] == "produced"
 
 
-@pytest.mark.skipif(not _LDO_RECORDING.exists(), reason=_NEEDS_CLEAN_RECORDING)
 async def test_a_clean_sheet_s_run_has_no_circuit_checks(
     config: ServerConfig, project_dir: Path, monkeypatch: pytest.MonkeyPatch
 ):
     fake_simulator(monkeypatch)
     state = _state(config)
-    install_fixed_exporter(state, _LDO_RECORDING.read_bytes().decode("utf-8"))
     sheet = _sheet(project_dir, "ldo")
+    install_fixed_exporter(state, _recorded_export(_LDO_RECORDING, sheet.parent))
     data = await _run(state, sheet)
     assert "circuit_checks" not in data
+    # The receipt: the checks are made when the circuit is submitted, and a
+    # wait for the run would block on a loop that SyncApi throws away.
     api = await asyncio.to_thread(
         lambda: SyncApi(state).run_experiments(
-            circuits=[{"path": str(sheet), "id": "ldo"}], request_id="clean-api"
+            circuits=[{"path": str(sheet), "id": "ldo"}], request_id="clean-api", wait=False
         )
     )
+    assert api["job_id"]
     assert "circuit_checks" not in api
 
 
@@ -855,10 +872,9 @@ async def test_suppress_leaves_a_circuit_check_out(ldo_open):
     assert [row["rule_id"] for row in _sheet_rows(data)] == ["dangling_wire_end"]
 
 
-@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_suppressing_the_open_pin_does_not_bring_back_its_node_s_dangling_node(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
+    install_fixed_exporter(state, _recorded_export(_LDO_OPEN_RECORDING, sheet.parent))
     data = await _run(state, sheet, suppress=["floating_pin"])
     assert [row["rule_id"] for row in data["circuit_checks"]["findings"]] == [
         "dangling_wire_end",
@@ -1267,10 +1283,9 @@ async def test_verify_circuit_finds_what_the_run_finds_on_the_sheet(ldo_open):
     assert theirs == ours
 
 
-@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_verify_circuit_finds_the_run_s_deck_findings_on_the_sheet(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
+    install_fixed_exporter(state, _recorded_export(_LDO_OPEN_RECORDING, sheet.parent))
     data = await _run(state, sheet)
     verified = await dispatched(
         state, "verify_circuit", path=str(sheet), checks=["layout", "quality", "export"]
@@ -1318,13 +1333,12 @@ async def test_verify_circuit_places_a_subcircuit_not_read_on_the_sheet_by_its_c
     assert row["evidence"]["refs"] == ["XU9"]
 
 
-@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_export(ldo_open):
     """With Resr's symbol not found, the open pin's node is a dangling node
     placed by the export's line, and the floating net is placed at the first
     pin that maps, Cout.1."""
     state, sheet = ldo_open
-    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
+    install_fixed_exporter(state, _recorded_export(_LDO_OPEN_RECORDING, sheet.parent))
     text = sheet.read_text(encoding="latin-1")
     sheet.write_text(
         text.replace("SYMBOL res 672 224 R0", "SYMBOL myres 672 224 R0"), encoding="latin-1"
@@ -1337,10 +1351,9 @@ async def test_a_part_whose_symbol_is_not_found_has_its_nodes_placed_by_the_expo
     assert deck[1]["at"] == {"file": str(sheet), "x": 672, "y": 320}
 
 
-@pytest.mark.skipif(not _LDO_OPEN_RECORDING.exists(), reason=_NEEDS_RECORDING)
 async def test_a_value_sweep_reports_the_floating_net_once(ldo_open):
     state, sheet = ldo_open
-    install_fixed_exporter(state, _LDO_OPEN_RECORDING.read_bytes().decode("utf-8"))
+    install_fixed_exporter(state, _recorded_export(_LDO_OPEN_RECORDING, sheet.parent))
     data = await _run(
         state, sheet, variations=[{"kind": "assign", "assign": {"Resr": [0.5, 1, 2]}}]
     )

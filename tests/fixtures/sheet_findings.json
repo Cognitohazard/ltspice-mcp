@@ -21853,6 +21853,477 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/export/block_and_card_x1.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.1 at (192,-32)",
+     "pin": "R2.1",
+     "ref": "R2",
+     "x": 192,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.2 at (192,64)",
+     "pin": "R2.2",
+     "ref": "R2",
+     "x": 192,
+     "y": 64
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "b",
+     "message": "Dangling label 'b' at (208,32)",
+     "x": 208,
+     "y": 32
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,112)",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "symbol_overlap",
+     "message": "X1 and R2: bounding boxes share a 32x64 region at (176,-16)",
+     "points": [
+      {
+       "x": 176,
+       "y": -16
+      },
+      {
+       "x": 208,
+       "y": 48
+      }
+     ],
+     "ref": "X1",
+     "refs": [
+      "X1",
+      "R2"
+     ],
+     "x": 176,
+     "y": -16
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'b' at (208,16) is drawn across the text 'b' at (208,32)",
+     "other_text": "b",
+     "points": [
+      {
+       "x": 208,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 32
+      }
+     ],
+     "text": "b",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 112,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 208,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 32
+      }
+     ],
+     "x": 208,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 2,
+    "pins_total": 6,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 192,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: R2.1 at (192,-32)",
+     "pin": "R2.1",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 192,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       64
+      ]
+     ],
+     "detail": "Floating pin: R2.2 at (192,64)",
+     "pin": "R2.2",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 208,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "Dangling label 'b' at (208,32)",
+     "label": "b",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,32)"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,112)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 176,
+     "y": -16
+    },
+    "evidence": {
+     "coords": [
+      [
+       176,
+       -16
+      ],
+      [
+       208,
+       48
+      ]
+     ],
+     "detail": "X1 and R2: bounding boxes share a 32x64 region at (176,-16)",
+     "refs": [
+      "X1",
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "symbol_overlap",
+    "severity": "observation",
+    "subject": "X1 & R2"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ],
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "The text 'b' at (208,16) is drawn across the text 'b' at (208,32)",
+     "other_text": "b",
+     "refs": [],
+     "text": "b"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       112,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   },
+   {
+    "at": {
+     "file": "block_and_card_x1.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ],
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/block_symbol.asc": {
   "dropped_wire": [],
   "edit": {
@@ -22560,6 +23031,458 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/export/diode_named_rx.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": 192,
+     "y": 48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: Rx.A at (192,64)",
+     "pin": "Rx.A",
+     "ref": "Rx",
+     "x": 192,
+     "y": 64
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: Rx.K at (192,160)",
+     "pin": "Rx.K",
+     "ref": "Rx",
+     "x": 192,
+     "y": 160
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,176)",
+     "x": 208,
+     "y": 176
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 6,
+    "pins_wired": 0,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 192,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 192,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       64
+      ]
+     ],
+     "detail": "Floating pin: Rx.A at (192,64)",
+     "pin": "Rx.A",
+     "refs": [
+      "Rx"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "Rx"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 192,
+     "y": 160
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       160
+      ]
+     ],
+     "detail": "Floating pin: Rx.K at (192,160)",
+     "pin": "Rx.K",
+     "refs": [
+      "Rx"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "Rx"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,176)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,176)"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "diode_named_rx.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/directives.asc": {
   "dropped_wire": [],
   "edit": {
@@ -23097,6 +24020,441 @@
     "rule_id": "floating_pin",
     "severity": "observation",
     "subject": "W1"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/flag_e0_byte_8d.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "ref": "R2",
+     "x": 192,
+     "y": 144
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "\u00e0",
+     "message": "Dangling label '\u00e0' at (208,96)",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "\u00e0",
+     "message": "Dangling label '\u00e0' at (208,112)",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,192)",
+     "x": 208,
+     "y": 192
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net '\u00e0' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "\u00e0",
+     "points": [
+      {
+       "x": 208,
+       "y": 96
+      },
+      {
+       "x": 208,
+       "y": 112
+      }
+     ],
+     "x": 208,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 6,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 192,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       144
+      ]
+     ],
+     "detail": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Dangling label '\u00e0' at (208,96)",
+     "label": "\u00e0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Dangling label '\u00e0' at (208,112)",
+     "label": "\u00e0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 208,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       192
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,192)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,192)"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   },
+   {
+    "at": {
+     "file": "flag_e0_byte_8d.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ],
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Net '\u00e0' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "\u00e0",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "\u00e0"
    }
   ]
  },
@@ -24618,6 +25976,614 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/export/hier_gnd_port.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (-16,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": -16,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (-16,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": -16,
+     "y": 48
+    },
+    {
+     "kind": "dangling_label",
+     "label": "IN",
+     "message": "Dangling label 'IN' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (0,96)",
+     "x": 0,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 2,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "hier_gnd_port.asc",
+     "x": -16,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       -16,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (-16,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port.asc",
+     "x": -16,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       -16,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (-16,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'IN' at (0,16)",
+     "label": "IN",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (0,96)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/hier_gnd_port_top.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.1 at (192,-32)",
+     "pin": "R2.1",
+     "ref": "R2",
+     "x": 192,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.2 at (192,64)",
+     "pin": "R2.2",
+     "ref": "R2",
+     "x": 192,
+     "y": 64
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "b",
+     "message": "Dangling label 'b' at (208,32)",
+     "x": 208,
+     "y": 32
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,112)",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "symbol_overlap",
+     "message": "X1 and R2: bounding boxes share a 32x64 region at (176,-16)",
+     "points": [
+      {
+       "x": 176,
+       "y": -16
+      },
+      {
+       "x": 208,
+       "y": 48
+      }
+     ],
+     "ref": "X1",
+     "refs": [
+      "X1",
+      "R2"
+     ],
+     "x": 176,
+     "y": -16
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'b' at (208,16) is drawn across the text 'b' at (208,32)",
+     "other_text": "b",
+     "points": [
+      {
+       "x": 208,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 32
+      }
+     ],
+     "text": "b",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 112,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 208,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 32
+      }
+     ],
+     "x": 208,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 2,
+    "pins_total": 6,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 192,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: R2.1 at (192,-32)",
+     "pin": "R2.1",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 192,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       64
+      ]
+     ],
+     "detail": "Floating pin: R2.2 at (192,64)",
+     "pin": "R2.2",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 208,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "Dangling label 'b' at (208,32)",
+     "label": "b",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,32)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,112)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 176,
+     "y": -16
+    },
+    "evidence": {
+     "coords": [
+      [
+       176,
+       -16
+      ],
+      [
+       208,
+       48
+      ]
+     ],
+     "detail": "X1 and R2: bounding boxes share a 32x64 region at (176,-16)",
+     "refs": [
+      "X1",
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "symbol_overlap",
+    "severity": "observation",
+    "subject": "X1 & R2"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ],
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "The text 'b' at (208,16) is drawn across the text 'b' at (208,32)",
+     "other_text": "b",
+     "refs": [],
+     "text": "b"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       112,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   },
+   {
+    "at": {
+     "file": "hier_gnd_port_top.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ],
+      [
+       208,
+       32
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/hier_plain.asc": {
   "dropped_wire": [],
   "edit": {
@@ -25421,6 +27387,143 @@
     "rule_id": "wire_through_symbol",
     "severity": "observation",
     "subject": "V1"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/hier_x1_block.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (-16,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": -16,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (-16,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": -16,
+     "y": 48
+    },
+    {
+     "kind": "dangling_label",
+     "label": "IN",
+     "message": "Dangling label 'IN' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "OUT",
+     "message": "Dangling label 'OUT' at (0,96)",
+     "x": 0,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 2,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "hier_x1_block.asc",
+     "x": -16,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       -16,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (-16,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "hier_x1_block.asc",
+     "x": -16,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       -16,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (-16,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "hier_x1_block.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'IN' at (0,16)",
+     "label": "IN",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "hier_x1_block.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'OUT' at (0,96)",
+     "label": "OUT",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
    }
   ]
  },
@@ -27577,6 +29680,340 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/export/micro_utf8_run.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": 192,
+     "y": 48
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,96)",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 192,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "micro_utf8_run.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/export/micro_utf8_v41.asc": {
   "dropped_wire": [],
   "edit": {
@@ -27635,6 +30072,966 @@
       [
        96,
        96
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/net_numbering_after.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R3.1 at (400,-48)",
+     "pin": "R3.1",
+     "ref": "R3",
+     "x": 400,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R4.2 at (400,144)",
+     "pin": "R4.2",
+     "ref": "R4",
+     "x": 400,
+     "y": 144
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "ref": "R2",
+     "x": 192,
+     "y": 144
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (416,96) meets no pin, net label, or other wire",
+     "x": 416,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (416,112) meets no pin, net label, or other wire",
+     "x": 416,
+     "y": 112
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (416,16)",
+     "x": 416,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (416,192)",
+     "x": 416,
+     "y": 192
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,192)",
+     "x": 208,
+     "y": 192
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 3 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 416,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 10,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 400,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       400,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R3.1 at (400,-48)",
+     "pin": "R3.1",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 400,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       400,
+       144
+      ]
+     ],
+     "detail": "Floating pin: R4.2 at (400,144)",
+     "pin": "R4.2",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 192,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       144
+      ]
+     ],
+     "detail": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 416,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       96
+      ]
+     ],
+     "detail": "Wire end at (416,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(416,96)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 416,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       112
+      ]
+     ],
+     "detail": "Wire end at (416,112) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(416,112)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 416,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (416,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(416,16)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 416,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       192
+      ]
+     ],
+     "detail": "Dangling label '0' at (416,192)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(416,192)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 208,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       192
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,192)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,192)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_after.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       416,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 3 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 3
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/net_numbering_before.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "ref": "R2",
+     "x": 192,
+     "y": 144
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "x": 208,
+     "y": 112
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,192)",
+     "x": 208,
+     "y": 192
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 6,
+    "pins_wired": 0,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 192,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       144
+      ]
+     ],
+     "detail": "Floating pin: R2.2 at (192,144)",
+     "pin": "R2.2",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Wire end at (208,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 208,
+     "y": 112
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       112
+      ]
+     ],
+     "detail": "Wire end at (208,112) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(208,112)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 208,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       192
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,192)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,192)"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "net_numbering_before.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
       ]
      ],
      "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
@@ -109249,6 +112646,674 @@
     "rule_id": "label_over_component",
     "severity": "observation",
     "subject": "V1"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/symbol_case_mixed.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": 192,
+     "y": 48
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,96)",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 192,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_mixed.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/export/symbol_case_upper.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "ref": "V1",
+     "x": 0,
+     "y": -32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "ref": "V1",
+     "x": 0,
+     "y": 32
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "ref": "R1",
+     "x": 192,
+     "y": -48
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "ref": "R1",
+     "x": 192,
+     "y": 48
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (0,16)",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (0,96)",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "a",
+     "message": "Dangling label 'a' at (208,16)",
+     "x": 208,
+     "y": 16
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (208,96)",
+     "x": 208,
+     "y": 96
+    },
+    {
+     "kind": "label_over_component",
+     "label": "a",
+     "message": "Label 'a' at (0,16) is inside V1's bounding box",
+     "ref": "V1",
+     "x": 0,
+     "y": 16
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 0,
+       "y": 16
+      },
+      {
+       "x": 208,
+       "y": 16
+      }
+     ],
+     "x": 0,
+     "y": 16
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": -32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       -32
+      ]
+     ],
+     "detail": "Floating pin: V1.+ at (0,-32)",
+     "pin": "V1.+",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": 32
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       32
+      ]
+     ],
+     "detail": "Floating pin: V1.- at (0,32)",
+     "pin": "V1.-",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 192,
+     "y": -48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       -48
+      ]
+     ],
+     "detail": "Floating pin: R1.1 at (192,-48)",
+     "pin": "R1.1",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 192,
+     "y": 48
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       48
+      ]
+     ],
+     "detail": "Floating pin: R1.2 at (192,48)",
+     "pin": "R1.2",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (0,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,16)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (0,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 208,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Dangling label 'a' at (208,16)",
+     "label": "a",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,16)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 208,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (208,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(208,96)"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ]
+     ],
+     "detail": "Label 'a' at (0,16) is inside V1's bounding box",
+     "label": "a",
+     "refs": [
+      "V1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "label_over_component",
+    "severity": "observation",
+    "subject": "V1"
+   },
+   {
+    "at": {
+     "file": "symbol_case_upper.asc",
+     "x": 0,
+     "y": 16
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       16
+      ],
+      [
+       208,
+       16
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
    }
   ]
  },

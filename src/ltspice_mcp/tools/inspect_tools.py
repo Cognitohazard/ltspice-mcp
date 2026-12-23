@@ -906,7 +906,10 @@ class ResultsQuery(OptionalRawSelectionFields, OtherRawFields, NotedModel):
     path: str | None = Field(
         default=None,
         min_length=1,
-        description="RAW path for plots/signals/table, log path for measurements/native_tables; pass this or job_id.",
+        description=(
+            "A .raw, read with its .log, or (measurements/native_tables) a "
+            ".log/.fail alone. This or job_id."
+        ),
     )
     job_id: str | None = Field(default=None, min_length=1)
     run_index: int = Field(default=0, strict=True, ge=0)
@@ -2756,7 +2759,7 @@ async def _log_results_page(
         # Refused with the run row's reason where the measurements were not
         # read (a QSPICE or Xyce run, a log not captured).
         services.require_measurements_read(source, logs)
-    facts = logs.value(section_name)
+    facts = services.read_log_section(source, logs, section_name)
     if query.view == "measurements" and facts is not None:
         # Each measurement names the field holding its result.
         facts = await services.answer_measurements(source, facts)
@@ -2772,11 +2775,7 @@ async def _log_results_page(
         data.update({key: value for key, value in facts.items() if key != "measurements"})
     return _with_observations(
         {"data": data, "_source": _read_from(query, source)},
-        [
-            *source.observations,
-            *services.pairing_observations(source, logs, reads_log=True),
-            *await services.run_end_observations(source, logs, state),
-        ],
+        await services.log_read_observations(source, logs, state),
     )
 
 
@@ -2837,12 +2836,15 @@ def _with_observations(
 
 async def _results_page(query: ResultsQuery, state: SessionState) -> dict[str, Any]:
     log_view = query.view in ("measurements", "native_tables")
-    if query.path is not None:
+    if query.path is not None and log_view:
+        source = await asyncio.to_thread(
+            services.source_for_path, state, query.path, dialect=query.dialect
+        )
+    elif query.path is not None:
         source = await asyncio.to_thread(
             services.resolve_analysis_source,
             state,
-            raw_file=None if log_view else query.path,
-            log_file=query.path if log_view else None,
+            raw_file=query.path,
             plot_index=query.plot_index or 0,
             dialect=query.dialect,
         )

@@ -137,7 +137,9 @@ def run_log_path(results: Path) -> Path:
     LTspice writes for some runs, is kept by no recording, and its log is
     not established."""
     own = results.with_suffix(".log")
-    if os.path.isfile(own):
+    # A link counts by its name, unfollowed: this runs before the allowed paths
+    # are checked, so what it answers must not tell whether a target is there.
+    if os.path.islink(own) or os.path.isfile(own):
         return own
     name = results.name
     for kind in OTHER_RAW_KINDS:
@@ -151,12 +153,18 @@ def run_raw_path(log: Path) -> Path | None:
     """The results file beside ``log`` whose run's log it is
     (:func:`run_log_path`), or None where there is none: ``<case>.raw``,
     else the first other raw of the run (``<case>.<kind>.raw``) that is
-    there. Blocking: it probes the folder by name."""
+    there. A link is not one: nothing has checked its target against the
+    allowed paths. Blocking: it probes the folder by name."""
     if log.suffix.lower() != ".log":
         return None
     raws = (log.with_suffix(".raw"), *(log.with_suffix(f".{kind}.raw") for kind in OTHER_RAW_KINDS))
     return next(
-        (raw for raw in raws if os.path.isfile(raw) and run_log_path(raw) == log), None
+        (
+            raw
+            for raw in raws
+            if not os.path.islink(raw) and os.path.isfile(raw) and run_log_path(raw) == log
+        ),
+        None,
     )
 
 

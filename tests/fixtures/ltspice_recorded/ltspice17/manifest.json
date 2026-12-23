@@ -97,6 +97,72 @@
         ".raw"
       ]
     },
+    "bench/capacitor_leak_tran": {
+      "behaviour": "reactive-leak-transient",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_tran.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_tran.cir": "3157f3e4d1d3f5f0840386f8901618896c480a5107020aecdeeb409a90243659"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_tran.log": {
+          "bytes": 461,
+          "sha256": "87d5f18ddefb8935870124159b8e896df41b1c9d36cb88559891c8badfe48984"
+        },
+        "bench/capacitor_leak_tran.raw": {
+          "bytes": 1550,
+          "sha256": "b42ca266add7ca6c0d51b052a89037bddab90c38d43812ae7fabd34a44cc282e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/capacitor_leak_tran_gfarad0": {
+      "behaviour": "reactive-leak-transient",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/capacitor_leak_tran_gfarad0.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/capacitor_leak_tran_gfarad0.cir": "6aa34ddd389cf503b01d5fbea4194655e08f9da7f760b6bb00f8c3210727e941"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/capacitor_leak_tran_gfarad0.log": {
+          "bytes": 410,
+          "sha256": "014726eeb94611c33e0f6a73df74f700899838454041b9875751098a452e52a0"
+        },
+        "bench/capacitor_leak_tran_gfarad0.raw": {
+          "bytes": 1336,
+          "sha256": "854a5298d3059b0f2f272436ca24e5656e5313362cb331d1ef3cc90808f3e4b9"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "bench/inductor_damping": {
       "behaviour": "inductor-damping",
       "command": [
@@ -152,6 +218,136 @@
         "bench/inductor_damping_off.raw": {
           "bytes": 1980,
           "sha256": "bc0df9bc4c7970bdc33a167640ebf459d3f441d09461bba1410cf1772deb79df"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/inductor_damping_tran": {
+      "behaviour": "reactive-leak-transient",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping_tran.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping_tran.cir": "56164cf455c4ebc4eec4ce2d0b490a8e793abc708cfbf29dd7a16f1032718900"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping_tran.log": {
+          "bytes": 410,
+          "sha256": "c8dddf810a1d4781cc2bbff65385c888ae78760af540147e79ba1d7ab96b5d8a"
+        },
+        "bench/inductor_damping_tran.raw": {
+          "bytes": 15264,
+          "sha256": "da156ac1cfec9006177331ba742870408bc9a4208fba3dfcf0655d9d8b7410ea"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/inductor_damping_tran_off": {
+      "behaviour": "reactive-leak-transient",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/inductor_damping_tran_off.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/inductor_damping_tran_off.cir": "b700fd2212e7e4c59f5d7a6b9ddc3c2bcc20b5a5b9ad3122661d4f8b1aeaf4b1"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/inductor_damping_tran_off.log": {
+          "bytes": 401,
+          "sha256": "65d99d034a710f23722f0ad51324a5ca3c6d5570e8094eee8203cb78e917a32f"
+        },
+        "bench/inductor_damping_tran_off.raw": {
+          "bytes": 15246,
+          "sha256": "c0e1e77c3feb87f30a7b8534fb9b53d5c08493b60c67158131a6c432fa04b495"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "bench/loop_break_lfb_cfb": {
+      "behaviour": "loop-break-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/loop_break_lfb_cfb.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/loop_break_lfb_cfb.cir": "ed5cfdcb42f6e579affb512d0b995111d6250c155095d166d5a880d38ead2ca7"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/loop_break_lfb_cfb.log": {
+          "bytes": 313,
+          "sha256": "6f0b31c68c95e0b55c281e40fb13610a6de0ed52f6609071284d73584bf42d50"
+        },
+        "bench/loop_break_lfb_cfb.raw": {
+          "bytes": 3186,
+          "sha256": "31f17585ec6c8945834c3629069f812dbf87bd6a59b3141876b1b106ce5110df"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "bench/loop_break_lfb_cfb_gfarad0": {
+      "behaviour": "loop-break-bench",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/loop_break_lfb_cfb_gfarad0.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "bench/loop_break_lfb_cfb_gfarad0.cir": "6d6547e5225e52ef7f2df470ca1a45a2adc81f43d67478b4b5fd740246809ab7"
+      },
+      "kind": "run",
+      "outputs": {
+        "bench/loop_break_lfb_cfb_gfarad0.log": {
+          "bytes": 262,
+          "sha256": "13c06d75fe92dd83a5bd35d03f686fb283fbeeec7c0a7fea8fb82806050458d7"
+        },
+        "bench/loop_break_lfb_cfb_gfarad0.raw": {
+          "bytes": 3084,
+          "sha256": "183ea36f3b04cf250a51663fff12f6c337c5ca7930e42be16391cf25bea67568"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -2823,6 +3019,35 @@
         ".net"
       ]
     },
+    "connectivity/zero_length_wire": {
+      "behaviour": "sheet-grid-cells",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/zero_length_wire.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "connectivity/zero_length_wire.asc": "22a7670ac542053c08d9425c63878f6ea3ba2abbe1c48f088840b90d04c48d50",
+        "export/block4.asc": "405f4eeaa1f6c93d62f3fbeebc2850cb5e558937f1b5bd9236b751595d290ea8",
+        "export/block4.asy": "db9d49fb78525d4607014a1ac51f80699aab60f6ce710037f7f6ef652ac2de0f"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/zero_length_wire.net": {
+          "bytes": 97,
+          "sha256": "f15d8bbb59c2bcf96f26d1e94b822e62af81de0826352879e23eaf8c349ebc5b"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "deck/absolute_pwl_file": {
       "behaviour": "data-file-absolute-path",
       "command": [
@@ -2998,6 +3223,198 @@
         ".log"
       ]
     },
+    "deck/adevice_buf_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_buf_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/adevice_buf_input_on_ground.cir": "524a40b5c81ce8f0b61f9b367b3b8214853b43b0e1da46979e6d5b0cbc8126f7"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_buf_input_on_ground.log": {
+          "bytes": 443,
+          "sha256": "e38bb3078a492ee321e22924de9d2fc87bdc05f0bf4e85bb5a6c6dadb765f700"
+        },
+        "deck/adevice_buf_input_on_ground.raw": {
+          "bytes": 1222,
+          "sha256": "9a7959722c97b649cbe08099741a06f30fcf20521c7606e05e42cf7d161a5832"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/adevice_dflop_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_dflop_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/adevice_dflop_input_on_ground.cir": "4ea087a583210e9f0002ee00a938a930255af365215ca2d54f7dce55f3c62f8b"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_dflop_input_on_ground.log": {
+          "bytes": 445,
+          "sha256": "6f157efd0ebc43a75fa8ccce5ce1d6f7d8a5f4183ba586007543ed5a84e4da41"
+        },
+        "deck/adevice_dflop_input_on_ground.raw": {
+          "bytes": 1226,
+          "sha256": "38f8552d4ca25f1b63fdb9ba67de888d7dd89dc719fe14e68f23f53800fc2367"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/adevice_inv_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_inv_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/adevice_inv_input_on_ground.cir": "8c04ffd7f8f8e2c3af8c88c94074caf34960a34db53831e8d6c92734c60d0336"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_inv_input_on_ground.log": {
+          "bytes": 276,
+          "sha256": "5d8f0b6804164de561397fccc235291ce68085e52b357703c5ac870768dfc528"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/adevice_or_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_or_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/adevice_or_input_on_ground.cir": "8870a53123204594fa424e8490235802a6300f43fa9ad979f65436ac9a2cfa5a"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_or_input_on_ground.log": {
+          "bytes": 442,
+          "sha256": "4a821beb0c1ac32020042b8616b97cd9c5f3aa80a9f632ae0935fabd5704138a"
+        },
+        "deck/adevice_or_input_on_ground.raw": {
+          "bytes": 1220,
+          "sha256": "01b5c1791d6b031bc04aaeb158ba1bffe7ca996cb6fed526e38c1e2b56e8eddd"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/adevice_srflop_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_srflop_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/adevice_srflop_input_on_ground.cir": "435a449977edddd68454c92199f85b6f598b8d56af8ea93bb75304af6691ad11"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_srflop_input_on_ground.log": {
+          "bytes": 446,
+          "sha256": "8e0835042dd8c6acb2eded47ef7fc0107970c5264563964750acbe700c5edd92"
+        },
+        "deck/adevice_srflop_input_on_ground.raw": {
+          "bytes": 1316,
+          "sha256": "319655c1dd1a811935856a8d6ef640809a8b7a969be253aa6d5734094eb248e8"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/adevice_xor_input_on_ground": {
+      "behaviour": "a-device-kinds-input-on-ground",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/adevice_xor_input_on_ground.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/adevice_xor_input_on_ground.cir": "de6ab06f0ddf581d42ec3dcab32bdaaee326ea2898aa65cd68ac78ff4f2819a4"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/adevice_xor_input_on_ground.log": {
+          "bytes": 443,
+          "sha256": "9e701a340443b6bbcd8f65671bc8024219507c892aa99327e86d51dd84fa9c58"
+        },
+        "deck/adevice_xor_input_on_ground.raw": {
+          "bytes": 1222,
+          "sha256": "06f8454d0397ed26f8504daa8a3b3bf3165a27b7524e436f8aa04fd172145c76"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "deck/after_end": {
       "behaviour": "deck-structure",
       "command": [
@@ -3159,6 +3576,33 @@
         ".raw"
       ]
     },
+    "deck/bsource_v_and_i": {
+      "behaviour": "bsource-v-and-i",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/bsource_v_and_i.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/bsource_v_and_i.cir": "aa8034172f13f6238e571032fa532849e7e5bad6b887939bf3e84b551c346b89"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/bsource_v_and_i.log": {
+          "bytes": 266,
+          "sha256": "71f3d3d870ea49c7b53995c659c7e3a722a0b667d0f04e3f1d553e8593818e4b"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
     "deck/byte_85_in_comment": {
       "behaviour": "deck-encoding",
       "command": [
@@ -3246,6 +3690,38 @@
         "deck/bytes_outside_cp1252.raw": {
           "bytes": 724,
           "sha256": "64338ae689576d0f31cbd388eed37d8daa9a63f3e509d7eac1d7765cd9385e60"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/card_c_value_and_keyed": {
+      "behaviour": "card-value-and-keyed",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/card_c_value_and_keyed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/card_c_value_and_keyed.cir": "22b2a66f68df769dc7c33737aeb1b56222e683a617628bd4eb1d9269cad2db95"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/card_c_value_and_keyed.log": {
+          "bytes": 336,
+          "sha256": "b64e8f1763fa408d42c12d5630ceb904552c7a3fad6a1cb141278de32f6dce95"
+        },
+        "deck/card_c_value_and_keyed.raw": {
+          "bytes": 828,
+          "sha256": "adef3458490dc7e69acba58c5f9f80373303f7f82efb9fcd43f601c8b0c3932b"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -4082,6 +4558,70 @@
         ".log"
       ]
     },
+    "deck/card_l_value_and_keyed": {
+      "behaviour": "card-value-and-keyed",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/card_l_value_and_keyed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/card_l_value_and_keyed.cir": "22e9b40bf194c03b7df7644208924c47ddb8ec6835f7a3d6a7731e3480658e65"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/card_l_value_and_keyed.log": {
+          "bytes": 343,
+          "sha256": "99bfb517bf5edf8f4818d70f94350e66f9426e91268a4c88f09bd9e0a4e26050"
+        },
+        "deck/card_l_value_and_keyed.raw": {
+          "bytes": 828,
+          "sha256": "9482bc56698dcbf6bff26a4e43e61c10b19453b33b34abea6b46785df09947d2"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/card_r_value_and_keyed": {
+      "behaviour": "card-value-and-keyed",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/card_r_value_and_keyed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/card_r_value_and_keyed.cir": "7fc9a75640c4cd4245bd05d79cb534f6f36e7a91271dbd2382ce195053d304dd"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/card_r_value_and_keyed.log": {
+          "bytes": 457,
+          "sha256": "fa5871910994d48407e741d8a13b9ee72f9d7833ac71b29775b19262f5465a72"
+        },
+        "deck/card_r_value_and_keyed.raw": {
+          "bytes": 704,
+          "sha256": "b47cafa2368fe5d85c2d2335265211dd7a0861c81cb67458a8b40c9c1337ed72"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/caret_power": {
       "behaviour": "deck-semantics",
       "command": [
@@ -4516,6 +5056,38 @@
         "deck/device_area.raw": {
           "bytes": 1430,
           "sha256": "92d01d94dba5b398f6dba4867a2de52c5aea44b28d854ada43057a8c24b21122"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/diode_off_after_model": {
+      "behaviour": "value-area-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/diode_off_after_model.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/diode_off_after_model.cir": "28ca7d8e0cf0756257ff40140d9834467c26bc03d0343cd0f2c066818e5aba8c"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/diode_off_after_model.log": {
+          "bytes": 557,
+          "sha256": "5223c4c846e1326a8415a51e4edc5b2acfc6f81f3c54bb2b3e8bf30ef2f6d22b"
+        },
+        "deck/diode_off_after_model.raw": {
+          "bytes": 744,
+          "sha256": "9087adc3eb98015058c8ff965d21f688aec4d8095cc8d313c1efb0320de34e9f"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -6100,6 +6672,41 @@
         ".raw"
       ]
     },
+    "deck/include_relative_in_other_folder": {
+      "behaviour": "include-relative-in-other-folder",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/include_relative_in_other_folder.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/include_relative_in_other_folder.cir": "59a6d41609e1e4d6b8560e908bf4355200e5287ab661fcc9e4cf00e5bf38aa1c",
+        "deck/other/outer.lib": "1688e3dd15c2ce25b44c60a03a26dcc159a4df703a5178c1aa87f2cea3da97fa",
+        "deck/other/part.inc": "f34385e14b5f718ef77c6a1573fb5e6319c3baaf8c147538c93d5761222712a8",
+        "deck/part.inc": "9fd371e816c882c402885c81d93e8364a7c360ae1130a3caffc5797af0ac76bf"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/include_relative_in_other_folder.log": {
+          "bytes": 395,
+          "sha256": "232053271a6447ced2ed653a027fb86ebf2b291fce7d8ad9092bdb31eece91a1"
+        },
+        "deck/include_relative_in_other_folder.raw": {
+          "bytes": 700,
+          "sha256": "9f8931ddc21951b7f373f51e8aff8edda5d67696a5ab826eab932a1be73c64dc"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/included_relative_pwl_file": {
       "behaviour": "data-file-relative-path-in-include",
       "command": [
@@ -6133,6 +6740,134 @@
       "written": [
         ".log",
         ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/jfet_area": {
+      "behaviour": "value-area-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/jfet_area.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/jfet_area.cir": "b5c763ae38d86c6984a80d7cc0c83cd26b63e1470b22b9dc91b79772ffa735f0"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/jfet_area.log": {
+          "bytes": 638,
+          "sha256": "b4b10041ea9e554b2fda2f7def2463023e574546cfaea000bc0edcc23f3fedb4"
+        },
+        "deck/jfet_area.raw": {
+          "bytes": 888,
+          "sha256": "bc6e8d776b3e8a49081c7dfe376ef081135202ec615d978b12d426a9a490a04b"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/jfet_area_braced": {
+      "behaviour": "value-area-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/jfet_area_braced.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/jfet_area_braced.cir": "d7f065fb68a5a4e830442b6ab53b77a1f71a6ac6d1780cb7cc7f4e3c31d30442"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/jfet_area_braced.log": {
+          "bytes": 616,
+          "sha256": "709dafbdef2a08f0bf5e85973d8ae62d09fbae92a9d0a9b217e0c7be4e626b64"
+        },
+        "deck/jfet_area_braced.raw": {
+          "bytes": 844,
+          "sha256": "e24a061e40d05c92e792da890f815479107e606998bebe26c730540422e01049"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/jfet_area_then_key": {
+      "behaviour": "value-area-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/jfet_area_then_key.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/jfet_area_then_key.cir": "1aba1b8a9b8aacf2b8f5543b63ff42b71a550b455994e5eabd4b7188762502c7"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/jfet_area_then_key.log": {
+          "bytes": 627,
+          "sha256": "037e5dd65f6dca7e17652cbe0920ccfe93ad1d5f728a6b2678e72093dff4b9cb"
+        },
+        "deck/jfet_area_then_key.raw": {
+          "bytes": 866,
+          "sha256": "6ae47860b6cb77617527df9dd96f1a4a0e1f9abf6c8c606ef6f04ccbf956fff8"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/jfet_no_area": {
+      "behaviour": "value-area-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/jfet_no_area.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/jfet_no_area.cir": "820f5f7a858af14f71e4259d3987f689d4fb8e2d3c191587d5eb8c56bab6cb6c"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/jfet_no_area.log": {
+          "bytes": 640,
+          "sha256": "9f9dd64105e745eefd474287ae37a0245d3610329ba0a697f4611fd36b94389a"
+        },
+        "deck/jfet_no_area.raw": {
+          "bytes": 892,
+          "sha256": "dc0293438741409db4a61a0f96a32506c4c3f337bcba17f3ebf8b751f943264b"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
         ".raw"
       ]
     },
@@ -6496,6 +7231,39 @@
         ".raw"
       ]
     },
+    "deck/libname/beside/beside_sub_include": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/beside_sub_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/beside/UniversalOpAmp2.lib": "1dcd090cb9ec3d1525ec21fd6767a69c45292bd6a6b15d4b13dcef2795a6fe1c",
+        "deck/libname/beside/beside_sub_include.cir": "e34057f318d91dad8604633a1a1be6866061cc2c0225a4c03705f4bcdb279b9f"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/beside/beside_sub_include.log": {
+          "bytes": 1072,
+          "sha256": "fee962dd54f28e89eef0cf57c8c687df0498cc885cfa58d36e9cbb24bba0bcde"
+        },
+        "deck/libname/beside/beside_sub_include.raw": {
+          "bytes": 1200,
+          "sha256": "0ff8a0c70e628a2e39277c248ce259bf9f652b7924a01e73dab96876b26f22e1"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/libname/case_cmp": {
       "behaviour": "deck-library-names",
       "command": [
@@ -6760,6 +7528,142 @@
         "deck/libname/nested/nested_lib_inc.raw": {
           "bytes": 1004,
           "sha256": "3febd7e3f149ca2a87563709650b06d94d9f2586881bfe6566e6db84506737de"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested_sub/nested_sub_lib": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_sub_lib.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested_sub/inc/outer.inc": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "deck/libname/nested_sub/nested_sub_lib.cir": "08367032b7b39f99a332002ab5becc7e7771ec662bac58a78b9f5fafe2d54071"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested_sub/nested_sub_lib.log": {
+          "bytes": 1057,
+          "sha256": "daf3859cc4e166d517ebd2c5e9410f1b6f947970c01b097a4ed2c85cfc93fd18"
+        },
+        "deck/libname/nested_sub/nested_sub_lib.raw": {
+          "bytes": 1170,
+          "sha256": "c551f35198c049f00e0d629e86a62d8ca1cc1a490729f6b822d2c3bebcc9f9ce"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested_sub/nested_sub_lib_both": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_sub_lib_both.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested_sub/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "deck/libname/nested_sub/inc/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
+        "deck/libname/nested_sub/inc/outer.inc": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "deck/libname/nested_sub/nested_sub_lib.cir": "08367032b7b39f99a332002ab5becc7e7771ec662bac58a78b9f5fafe2d54071"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested_sub/nested_sub_lib_both.log": {
+          "bytes": 772,
+          "sha256": "783228260bd0509de81a5f53bd9a48e0d160d4086f0f00502533b6548db1133d"
+        },
+        "deck/libname/nested_sub/nested_sub_lib_both.raw": {
+          "bytes": 940,
+          "sha256": "bb049ad0e75b93364ea3f6b2ae65113526520d87beb758eea735ee0b3d559004"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested_sub/nested_sub_lib_deck": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_sub_lib_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested_sub/UniversalOpAmp2.lib": "2b93546493ca49b59c4273e36eb48ffac506237b1fcf180b0f3a43c2546910b0",
+        "deck/libname/nested_sub/inc/outer.inc": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "deck/libname/nested_sub/nested_sub_lib.cir": "08367032b7b39f99a332002ab5becc7e7771ec662bac58a78b9f5fafe2d54071"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested_sub/nested_sub_lib_deck.log": {
+          "bytes": 1057,
+          "sha256": "daf3859cc4e166d517ebd2c5e9410f1b6f947970c01b097a4ed2c85cfc93fd18"
+        },
+        "deck/libname/nested_sub/nested_sub_lib_deck.raw": {
+          "bytes": 1170,
+          "sha256": "c551f35198c049f00e0d629e86a62d8ca1cc1a490729f6b822d2c3bebcc9f9ce"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/libname/nested_sub/nested_sub_lib_inc": {
+      "behaviour": "deck-library-names",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/nested_sub_lib_inc.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/libname/nested_sub/inc/UniversalOpAmp2.lib": "8e5892ee2de78e53c7418b52efba0928fe6ccdbc7bed8f3a3d87ac27730b2116",
+        "deck/libname/nested_sub/inc/outer.inc": "cc50069043a1e1aa32ebcbc70aa9862d6c80d95d2a467994652c05cd0cb82d15",
+        "deck/libname/nested_sub/nested_sub_lib.cir": "08367032b7b39f99a332002ab5becc7e7771ec662bac58a78b9f5fafe2d54071"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/libname/nested_sub/nested_sub_lib_inc.log": {
+          "bytes": 772,
+          "sha256": "783228260bd0509de81a5f53bd9a48e0d160d4086f0f00502533b6548db1133d"
+        },
+        "deck/libname/nested_sub/nested_sub_lib_inc.raw": {
+          "bytes": 940,
+          "sha256": "bb049ad0e75b93364ea3f6b2ae65113526520d87beb758eea735ee0b3d559004"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -8337,6 +9241,70 @@
         ".raw"
       ]
     },
+    "deck/noise_spaced_output": {
+      "behaviour": "noise-output-spaced",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/noise_spaced_output.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/noise_spaced_output.cir": "dc44883b5815fa675f43f00f8e0f9f58cc95d8241d745cf468bd47ec8614d839"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/noise_spaced_output.log": {
+          "bytes": 290,
+          "sha256": "dea45ac58eb5e5521054b2758664e34e5ea8177d21707c3b6c1975f72eb90531"
+        },
+        "deck/noise_spaced_output.raw": {
+          "bytes": 1074,
+          "sha256": "f97f3ced559f5a84cc3ec572c9308412cc980a955355dc952a3d97e053722f80"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/noise_unspaced_output": {
+      "behaviour": "noise-output-spaced",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/noise_unspaced_output.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/noise_unspaced_output.cir": "bf9961204ce25a6b47010dc70e5902590923b89fbe27d4df0be0fb4b943a1718"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/noise_unspaced_output.log": {
+          "bytes": 269,
+          "sha256": "b1151238327e90cafa8fa4de336b959bcc3d8bf60091cf06430d149df8478ac2"
+        },
+        "deck/noise_unspaced_output.raw": {
+          "bytes": 1032,
+          "sha256": "c6027eee843cce0ce47a6eeb41486535e166292d7194371541992cf3f82f9a38"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/number_grid_braces": {
       "behaviour": "number-grid",
       "command": [
@@ -9458,6 +10426,62 @@
         ".raw"
       ]
     },
+    "deck/option_singular": {
+      "behaviour": "option-singular",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/option_singular.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/option_singular.cir": "b81dd6ed4c4343ea96298851d44f642d4a64475c40054bcf258e8df8300b29cd"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/option_singular.log": {
+          "bytes": 337,
+          "sha256": "f85f60360bf75312c49462213483c257c34eff9545e2caea257bc3ea095d2a80"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/options_plural_meascplxfmt": {
+      "behaviour": "option-singular",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/options_plural_meascplxfmt.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/options_plural_meascplxfmt.cir": "823afa9e6cee572c3d30757917b96e0369b6c29a571b370badd0fa561246a236"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/options_plural_meascplxfmt.log": {
+          "bytes": 299,
+          "sha256": "6a276520da9f3264d767ac68e2f2623f51d566f77451f225da3778ec51f00ecb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/options_temp": {
       "behaviour": "deck-semantics",
       "command": [
@@ -9714,6 +10738,72 @@
         ".raw"
       ]
     },
+    "deck/pwl_file_parenthesised": {
+      "behaviour": "pwl-file-parenthesised",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pwl_file_parenthesised.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/pwl_file_parenthesised.cir": "209df22c40809cd550c1097af83fa99ab197e280dc3d728580d57ca77e58007d",
+        "deck/pwl_paren.txt": "5f8d5184ae48d06a102083b5083577b76d5a8ef12f30d2c4fa9e68e0ead720a4"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/pwl_file_parenthesised.log": {
+          "bytes": 418,
+          "sha256": "05e5c9bfe84b2e7a101c0333a3fabde36afd4c37e44fe98e47018cb2ab4d0dff"
+        },
+        "deck/pwl_file_parenthesised.raw": {
+          "bytes": 808,
+          "sha256": "945eed61e0566b71ae086138ab21e8d2527530fe4ca5f951b7769a7f751280ba"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "deck/pwl_number_before_paren": {
+      "behaviour": "pwl-number-before-paren",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pwl_number_before_paren.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/pwl_number_before_paren.cir": "1799aa8f592194deb4a4665a5bdd250bf0e7d71279823224d7ae805e235f1515"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/pwl_number_before_paren.log": {
+          "bytes": 426,
+          "sha256": "818443288e57a7527e3f02cb4b77869794002f616b28368759e4a4f68f2594e7"
+        },
+        "deck/pwl_number_before_paren.raw": {
+          "bytes": 756,
+          "sha256": "3dbd5739a7fe6cf316c4cc6b2090a97e98534269f63c8b28ab12676b57e26f41"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/relative_pwl_file": {
       "behaviour": "data-file-relative-path",
       "command": [
@@ -9836,6 +10926,60 @@
         "deck/relative_wavefile_cwd_only.log": {
           "bytes": 248,
           "sha256": "102b6ffe38ea7593a182eb8264981c0413e64cfd89bcfde1cea1f2948d74c077"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/repeat_differs_in_case": {
+      "behaviour": "repeated-reference-more",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/repeat_differs_in_case.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/repeat_differs_in_case.cir": "f9a0bf1ec47844cd6197959e27618895af60393d95a1ade62ff6b35ef92a83bc"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/repeat_differs_in_case.log": {
+          "bytes": 182,
+          "sha256": "583f8b96893506d2460d69959eb4ebe789c2933a4c2fb4a32e19eca21f136ed9"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "deck/repeat_in_subckt_body": {
+      "behaviour": "repeated-reference-more",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/repeat_in_subckt_body.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "deck/repeat_in_subckt_body.cir": "e100610ddc9569ab9bf52f09877407657c3b926f70acd19a5fdda0ee893140e6"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/repeat_in_subckt_body.log": {
+          "bytes": 186,
+          "sha256": "ed1bc65bf731964fa11e20502adc11db84aac32705512337c45463fe5cddb71e"
         }
       },
       "reported_build": null,
@@ -10970,6 +12114,222 @@
         ".raw"
       ]
     },
+    "deck/subckt_three_times": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_three_times.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_three_times.cir": "54abe0b60adbbca0c454f18b4ccc8048a0fc9cda8a45d784f94f165025049b00",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_three_times.log": {
+          "bytes": 392,
+          "sha256": "d68165008f94807bbf758ed76cbb0724542a2ea3d0cbe8add6aaa4de647859bf"
+        },
+        "deck/subckt_three_times.raw": {
+          "bytes": 694,
+          "sha256": "399b372071ea28e052a4f39d94a301d4c15fde8242523b7a5ac73acadbecb674"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/subckt_twice_deck_then_include": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_twice_deck_then_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_twice_deck_then_include.cir": "158421a3cb78b845e09e2be5fa7c4debbfae36f9da89ee9492f991aababb23df",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_twice_deck_then_include.log": {
+          "bytes": 410,
+          "sha256": "c13fa4622d07673b2e02026c4dc487bb2c7a5c463b9decdca084e41e759fe530"
+        },
+        "deck/subckt_twice_deck_then_include.raw": {
+          "bytes": 730,
+          "sha256": "e6632d284455accb26fc6d4c0125cc590a49bf42e4a064174d1533de41df8b9f"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/subckt_twice_in_library": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_twice_in_library.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_twice_in_library.cir": "3cb35034b66b603137f030aba6b772b88b79c691ef14fe26c6bc955d03b0931d",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_twice_in_library.log": {
+          "bytes": 386,
+          "sha256": "bc089130dfa9518c68cf67a34e5d85989bea131e75c905eb858d19f521143c28"
+        },
+        "deck/subckt_twice_in_library.raw": {
+          "bytes": 682,
+          "sha256": "e3b8bc7183de1c98e8a0e2da6083572e9fb776f8d75b43cb17af274e0e410a77"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/subckt_twice_include_then_deck": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_twice_include_then_deck.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_twice_include_then_deck.cir": "c218294b9a6808cfa571b0d83d33397fd777ee1c9a98a287883df181e4b4a2d3",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_twice_include_then_deck.log": {
+          "bytes": 410,
+          "sha256": "ad40c7faba8406ef93e8419492e5a2a482462944c436b8329e40960eff1bcd36"
+        },
+        "deck/subckt_twice_include_then_deck.raw": {
+          "bytes": 730,
+          "sha256": "fcdd7df197586d58abe28d6f8b15ac62e4d8b3e848b758b27acecad63f163861"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/subckt_twice_inside_body": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_twice_inside_body.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_twice_inside_body.cir": "d3057480aa83013f643bda2d0b904dc98ecd6499713aba36ce49368dd86e035b",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_twice_inside_body.log": {
+          "bytes": 464,
+          "sha256": "a3c07e2fda7cd60e1a88e278f7a8ffd49ff746fc29bc5019f6e7b04a666cd3fa"
+        },
+        "deck/subckt_twice_inside_body.raw": {
+          "bytes": 638,
+          "sha256": "ce9b8f03f008a0a6578da3a713c91158a2003cdbf325410a9cc146690855435d"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "deck/subckt_twice_nested_include": {
+      "behaviour": "subckt-defined-twice-layouts",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/subckt_twice_nested_include.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/subckt_twice_nested_include.cir": "3c5392c8da3c710c51078fc721133933d00f55ca9c656d71f545b33b6b0e2baf",
+        "deck/twice_both.lib": "43439a7d2837f3b7b9bf9eb95fd2d51c2bc77c27e09532ff421de6ec70aced67",
+        "deck/twice_first.lib": "20e294742d51c181596b705780992945cc654aa136e04767d86877d77cdbc1fa",
+        "deck/twice_outer.lib": "6f85aafd5060b89d3e74c84b7d73fd3257cca1fea0e537dea8d57bd42bc96505",
+        "deck/twice_second.lib": "9cc993e181b181596cd3a217d9834ea746ffbf740f92330c92363b8d847ae5bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/subckt_twice_nested_include.log": {
+          "bytes": 426,
+          "sha256": "aaf36d5c6d8aa52668a61e160f78668e2483fe8eaf74f7d6739637340e301407"
+        },
+        "deck/subckt_twice_nested_include.raw": {
+          "bytes": 762,
+          "sha256": "7bb41091ac87edc1e06f9dcb59e01424af6ecf034970934d5aaccd8a87ace606"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/suffix_percent": {
       "behaviour": "value-suffixes",
       "command": [
@@ -11356,6 +12716,38 @@
         ".log"
       ]
     },
+    "deck/value_two_closers": {
+      "behaviour": "value-two-closers",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/value_two_closers.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "deck/value_two_closers.cir": "c04922225a9d3b7e744c4bf68678ddd0f54970eac9be5d1b8c536a4aaf28c420"
+      },
+      "kind": "run",
+      "outputs": {
+        "deck/value_two_closers.log": {
+          "bytes": 389,
+          "sha256": "a1e123c12d094b6bfa00347eb022c920a4466b89ebcc027b5f101c4dbfc6d145"
+        },
+        "deck/value_two_closers.raw": {
+          "bytes": 682,
+          "sha256": "828032dfaff600a4d91846ea7110ab48530614277592480f14088847484f7287"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "deck/vdmos_bulk_elsewhere": {
       "behaviour": "three-node-transistors",
       "command": [
@@ -11654,6 +13046,32 @@
         ".emf"
       ]
     },
+    "draw/label_junctions": {
+      "behaviour": "sheet-drawing",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/label_junctions.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "draw/label_junctions.asc": "452f25c2bd2a2e041f420ef5ba7aca9bfb5877578324765e19681e94389b4104"
+      },
+      "kind": "draw",
+      "outputs": {
+        "draw/label_junctions.drawn": {
+          "bytes": 5283,
+          "sha256": "dcd0847a9ef98940124baf8f6dda80c28a40ce373548ccc207e1aaf29a97b302"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".drawn",
+        ".emf"
+      ]
+    },
     "draw/label_mid_span_and_corner": {
       "behaviour": "sheet-drawing",
       "command": [
@@ -11737,6 +13155,60 @@
         ".emf"
       ]
     },
+    "draw/pin_inside_box": {
+      "behaviour": "sheet-drawing",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/pin_inside_box.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "draw/pin_inside.asy": "0ac352cc6752ff8a3c4764e5d6117dcb8a9813b1029080bfff868dffe3cbea85",
+        "draw/pin_inside_box.asc": "a1f24b7e73123341c71dbd411e316063d254241d2f49d612b7a311123f8787e1"
+      },
+      "kind": "draw",
+      "outputs": {
+        "draw/pin_inside_box.drawn": {
+          "bytes": 926,
+          "sha256": "89ea36f67aac2057b7bff43775243a82227a21ba319f083536124bb91fa3b120"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".drawn",
+        ".emf"
+      ]
+    },
+    "draw/port_on_pin": {
+      "behaviour": "sheet-drawing",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/port_on_pin.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "draw/port_on_pin.asc": "d92f04fc5de4ede0d15b8a2bbdaef9442b5011d2c764e059c4679cbc815c6496",
+        "export/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "draw",
+      "outputs": {
+        "draw/port_on_pin.drawn": {
+          "bytes": 2543,
+          "sha256": "cd7056872b7f59da7b78dc4380f44a0dac54022e8ae938c345b9badaaac5082a"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".drawn",
+        ".emf"
+      ]
+    },
     "draw/port_outlines": {
       "behaviour": "sheet-drawing",
       "command": [
@@ -11754,6 +13226,33 @@
         "draw/port_outlines.drawn": {
           "bytes": 1631,
           "sha256": "3a10977c8149a2434578b02ea649c30dd2fd919956c2d41462105ec036ab24da"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".drawn",
+        ".emf"
+      ]
+    },
+    "draw/single_line_symbol": {
+      "behaviour": "sheet-drawing",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/single_line_symbol.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "draw/single_line.asy": "9d53ce1d7ed32fc798d84229744929b3e909caabb2bf24ca2a480ec78015a4d0",
+        "draw/single_line_symbol.asc": "9c10d5bfb64a09912d013866bc6b1c4b1aed1850e03450333f4dc1c99989577b"
+      },
+      "kind": "draw",
+      "outputs": {
+        "draw/single_line_symbol.drawn": {
+          "bytes": 864,
+          "sha256": "7a461ff2a3305b9ef15db3f76e34df3a393aac7d64d24889736dc4db618298ef"
         }
       },
       "reported_build": null,
@@ -12531,6 +14030,45 @@
         ".net"
       ]
     },
+    "export/block_and_card_x1": {
+      "behaviour": "block-and-card-x1",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/block_and_card_x1.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/block_and_card_x1.asc": "962e7186c9c92397198d53e5a1e23042fc8332ff6a357a9d1ea8d2d45d3031f9",
+        "export/hier_x1_block.asc": "d377736a1c26c93ba888eebbd57bc7a80eb8f922990d608c5e566cf3a5c883e4",
+        "export/hier_x1_block.asy": "884e97a598505994488c6b8f1fb9dde4f42c10e631ba2f91e0b05a711b65e0e2"
+      },
+      "kind": "run",
+      "outputs": {
+        "export/block_and_card_x1.log": {
+          "bytes": 380,
+          "sha256": "c77c3c964d41c20ec2c08ff850435d34f870c7022bef1955676958e910da94eb"
+        },
+        "export/block_and_card_x1.net": {
+          "bytes": 248,
+          "sha256": "6dda1ee4b4ea3d00d66d291b57f8081c916e506e613b2b6f755694c297ad9388"
+        },
+        "export/block_and_card_x1.raw": {
+          "bytes": 1120,
+          "sha256": "73a50f8193c74a360f600649f7eb74961e96f846210447a932932ffda9a9240a"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".net",
+        ".raw"
+      ]
+    },
     "export/block_symbol": {
       "behaviour": "export-instance-names",
       "command": [
@@ -12613,6 +14151,33 @@
         ".net"
       ]
     },
+    "export/crlf_divider": {
+      "behaviour": "sheet-grid-cells",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/crlf_divider.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "save/crlf.asc": "d328391673dcfe766aacba4e29587a66511a8e4c864834c234a4e7726cb60b19"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/crlf_divider.net": {
+          "bytes": 98,
+          "sha256": "4b4433b5552cf3ef5a086d98df7bce43b43eaa6d2ea66bb675b2bc179e06391a"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "export/data_flags": {
       "behaviour": "sheet-records",
       "command": [
@@ -12638,6 +14203,43 @@
       "stopped": false,
       "written": [
         ".net"
+      ]
+    },
+    "export/diode_named_rx": {
+      "behaviour": "diode-named-rx",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/diode_named_rx.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/diode_named_rx.asc": "a34cfaa452ec01eb774f23c5738a422f914430ded294c6d28d352ab209f1bf6c"
+      },
+      "kind": "run",
+      "outputs": {
+        "export/diode_named_rx.log": {
+          "bytes": 558,
+          "sha256": "e541177b4a2259793bc8d85e0c676ff1b9cb36879a215f4ac341c46f8f24065b"
+        },
+        "export/diode_named_rx.net": {
+          "bytes": 162,
+          "sha256": "86cf06c99ac194f237ae7c51f3d7fe54ba4897aedaf23b2c2270d1521162f48a"
+        },
+        "export/diode_named_rx.raw": {
+          "bytes": 752,
+          "sha256": "515fcda4f9ae9afb3a80327dfebb9e916ee868089bd2f8aa232031d9db73b1c9"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".net",
+        ".raw"
       ]
     },
     "export/directives": {
@@ -12690,6 +14292,32 @@
         "export/elements.net": {
           "bytes": 202,
           "sha256": "41b5c8d4bcb7770da888486df12ba7e8f6d9f57384bcb9132a89c5c0013dc1f2"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "export/flag_e0_byte_8d": {
+      "behaviour": "sheet-8bit-flag-e0",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/flag_e0_byte_8d.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/flag_e0_byte_8d.asc": "02d037d6f166ab6f42b1ad1196a887aa34b01b02c6ce85f4900f3474542bba73"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/flag_e0_byte_8d.net": {
+          "bytes": 125,
+          "sha256": "461c63df124a0a471238b14dbcc117a2033643256b7b08ff3b8dc95ddb601ea8"
         }
       },
       "reported_build": null,
@@ -12824,6 +14452,45 @@
       "stopped": false,
       "written": [
         ".net"
+      ]
+    },
+    "export/hier_gnd_port_top": {
+      "behaviour": "block-gnd-port",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/hier_gnd_port_top.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/hier_gnd_port.asc": "04befadfcb0ac4567ea4d6dba111bfe58f1b8fac315b91fd672e6526b293bcd0",
+        "export/hier_gnd_port.asy": "7d83a8017886af03382f5a1f7e29d479c0f5e35e780a3dabf6218467a3d16e0a",
+        "export/hier_gnd_port_top.asc": "c812dab538676d24ee4e131fc29fbf77707a2333ab2cf5a8b37366f1510c90bb"
+      },
+      "kind": "run",
+      "outputs": {
+        "export/hier_gnd_port_top.log": {
+          "bytes": 380,
+          "sha256": "1a378c6b1c27165ac4ac03841fdbae2d5161b554074eebac3eb929ff3d1028b1"
+        },
+        "export/hier_gnd_port_top.net": {
+          "bytes": 188,
+          "sha256": "5f6998b123be3ec66c8db36f1d5253666bdf27a7f3970ac1a97b9a74fa56f612"
+        },
+        "export/hier_gnd_port_top.raw": {
+          "bytes": 874,
+          "sha256": "9d90afe1706089297933331c03b744618a0449fe230d4a8cf382b07f21cbb8ba"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".net",
+        ".raw"
       ]
     },
     "export/hier_plain_top": {
@@ -13320,6 +14987,43 @@
       "stopped": true,
       "written": []
     },
+    "export/micro_utf8_run": {
+      "behaviour": "micro-utf8-sheet-run",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/micro_utf8_run.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/micro_utf8_run.asc": "5cf7695bb449336aab6d7c33b601bb7521b18ee3024f14802cc044ad5460a719"
+      },
+      "kind": "run",
+      "outputs": {
+        "export/micro_utf8_run.log": {
+          "bytes": 377,
+          "sha256": "7887799a1caed0f374ac4ae4646a8380ec27a773009f89a1ae89596602586454"
+        },
+        "export/micro_utf8_run.net": {
+          "bytes": 73,
+          "sha256": "41a9ce15ec1fb0e776ca9b48181f2a997349d144cd4a51f52f04305079f4709a"
+        },
+        "export/micro_utf8_run.raw": {
+          "bytes": 658,
+          "sha256": "3b07c1e25c89fca5d3e5cbb0b377f83332aab46705e9ead8111c349b1af84c97"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".net",
+        ".raw"
+      ]
+    },
     "export/micro_utf8_v41": {
       "behaviour": "export-encoding",
       "command": [
@@ -13376,6 +15080,58 @@
         ".net"
       ]
     },
+    "export/net_numbering_after": {
+      "behaviour": "net-numbering-anew",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/net_numbering_after.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/net_numbering_after.asc": "aea8c1f465bfe3d8ae6526861aeb4124c2b8147ed1f68456a1edbb2c0442adf7"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/net_numbering_after.net": {
+          "bytes": 128,
+          "sha256": "7348f3bff8ad7a0b30835630c694a38e8889cb3fa33656026ef1fbba8ab41a69"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "export/net_numbering_before": {
+      "behaviour": "net-numbering-anew",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/net_numbering_before.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/net_numbering_before.asc": "c32b362ab492aad0290e002437471290fe3071a58b1207b8367c35b17008ef4e"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/net_numbering_before.net": {
+          "bytes": 101,
+          "sha256": "ef9f3802ebce5844cfbb5c82b289b519a65bfb6684b1c11c69c6227dbe764467"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "export/open_pin_controlled": {
       "behaviour": "a-device-open-pin-forms",
       "command": [
@@ -13420,6 +15176,35 @@
         "export/open_pin_letters.net": {
           "bytes": 633,
           "sha256": "af8bbaea38c50d0d184723674983c15e5a33f1ae585339749fd0c2f80d0f3271"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "export/orientation_block4": {
+      "behaviour": "sheet-grid-cells",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/orientation_block4.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "export/block4.asc": "405f4eeaa1f6c93d62f3fbeebc2850cb5e558937f1b5bd9236b751595d290ea8",
+        "export/block4.asy": "db9d49fb78525d4607014a1ac51f80699aab60f6ce710037f7f6ef652ac2de0f",
+        "export/orientation_block4.asc": "8a8109a37018a7a4bccd1341ea284cb747e6595cfd17f6f0663ee149a9a18a0e"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/orientation_block4.net": {
+          "bytes": 474,
+          "sha256": "b89c66e686617bb2902a4634bd623e11a6637082b3cf80313ab4d43d944052d4"
         }
       },
       "reported_build": null,
@@ -13573,6 +15358,58 @@
         ".log",
         ".net",
         ".raw"
+      ]
+    },
+    "export/symbol_case_mixed": {
+      "behaviour": "symbol-name-case",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/symbol_case_mixed.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/symbol_case_mixed.asc": "93678d0367a3a347ce16d148a5b01770b5697958fc780996c66b3270eff9d4c4"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/symbol_case_mixed.net": {
+          "bytes": 81,
+          "sha256": "29996bb24ee50952c87e9dbc51da5f32b26618b752d3030b90aca1bec0f4d0e8"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "export/symbol_case_upper": {
+      "behaviour": "symbol-name-case",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/symbol_case_upper.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "export/symbol_case_upper.asc": "4ff7817be9b517c01549b8ab7b92b1ce97570a363c6602f63eef8bfe40ad1364"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "export/symbol_case_upper.net": {
+          "bytes": 81,
+          "sha256": "863eda3d6add1aa9124c38d5600a98e92421b2aa06757f2841d7ddef732cf2bd"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
       ]
     },
     "export/text_backslash": {
@@ -13845,6 +15682,116 @@
         "log/cond_grid_dc_fallback_later.raw": {
           "bytes": 1132,
           "sha256": "884c20e58a39e88733e84b9eaa27fb9f7c6a1e4a2128d7cf71f7442bd0bf682a"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/cond_grid_line_error_expression": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_expression.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/cond_grid_line_error_expression.cir": "8bf294b2ad2f1a2ff2d4c1d26915c8e8ca686205c89d0f9e511b6481398ced43"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_expression.log": {
+          "bytes": 254,
+          "sha256": "b6b9f2177307da4e6284415281e69a21ad1316132780a5dfb771bac7168d6808"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/cond_grid_line_error_ic_no_node": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_ic_no_node.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/cond_grid_line_error_ic_no_node.cir": "1244787eefcd25e85547d8ed9d83020374eebb0cb3a1ea0756835927b04a612c"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_ic_no_node.log": {
+          "bytes": 452,
+          "sha256": "aae5f78e7bcf7ee4cbda27b26127f03233f36d20afe49e8ae3c3497b1a662c76"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/cond_grid_line_error_ic_no_value": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_ic_no_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/cond_grid_line_error_ic_no_value.cir": "bccad0822307aa195f43a7b16871b04f36054bf2ab98e876124ccfee80dd6794"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_ic_no_value.log": {
+          "bytes": 264,
+          "sha256": "6f28d935f32e782fcd54022c9c23e1ab1b0177e67356193e40016762f721d016"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/cond_grid_line_error_model_type": {
+      "behaviour": "log-line-error",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/cond_grid_line_error_model_type.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/cond_grid_line_error_model_type.cir": "3b6a0b6fea718322a455a456087fb91350ad7f26143fdc9c95bef9c3f6165f7d"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/cond_grid_line_error_model_type.log": {
+          "bytes": 426,
+          "sha256": "159a6b6816f6ac92a4e2805d4aded8cce63ab913e955b70f3de335ce1f535f6b"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -14311,6 +16258,33 @@
       "written": [
         ".log",
         ".raw"
+      ]
+    },
+    "log/dc_logopinfo": {
+      "behaviour": "dc-logopinfo",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/dc_logopinfo.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/dc_logopinfo.cir": "d32fa1b9b1d2fbf92cdc0c633680f274b28c68610fb6c9f87c8c292c6712bf18"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/dc_logopinfo.log": {
+          "bytes": 256,
+          "sha256": "b182742980882e0aedc17ee0f184c349973f92065dcd4e499f32f35e46e448c2"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
       ]
     },
     "log/dc_sweep_fails_part_way": {
@@ -15617,6 +17591,34 @@
         ".raw"
       ]
     },
+    "log/meas_grid_dc_step_find_value": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_dc_step_find_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_dc_step_find_value.cir": "2353ef8503120df6ea766edfd28c37b1761ce621dce547ee33af370d09f3ccc2"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_dc_step_find_value.log": {
+          "bytes": 392,
+          "sha256": "f1ae0a2b1694fbb6da9bd129e5e89850f0648ad9d2d9d3200ee25b31a93c0ecb"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
     "log/meas_grid_dc_step_step_outcomes": {
       "behaviour": "log-meas-grid",
       "command": [
@@ -15636,6 +17638,35 @@
         "log/meas_grid_dc_step_step_outcomes.log": {
           "bytes": 1978,
           "sha256": "9dc515dd5ee0ca767542fbc48f2130e118dd30b72d3dae5ab38b334b58b1656f"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".log.raw",
+        ".raw"
+      ]
+    },
+    "log/meas_grid_dc_step_trig_targ": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_dc_step_trig_targ.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_dc_step_trig_targ.cir": "106fed92724ca7c1ea1e641a29b2e6fd5488a48a655f29cbdff8939c47315831"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_dc_step_trig_targ.log": {
+          "bytes": 522,
+          "sha256": "731ab71bc319bb54ed88472f3bb108af242fd7e02cbdf34fcf52d94665796310"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -17992,6 +20023,35 @@
         ".raw"
       ]
     },
+    "log/meas_grid_tran_step_find_value": {
+      "behaviour": "log-meas-grid-stepped-values",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_grid_tran_step_find_value.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_grid_tran_step_find_value.cir": "e834a8f3083ffddf97fc077717f5651ba67e83a9426cc9dfb07406f9bc8e68e8"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_grid_tran_step_find_value.log": {
+          "bytes": 457,
+          "sha256": "dfdec0b661b41fdd4bbe776f437593cd07def98ebd6801c5c17915b05e37fcb3"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "log/meas_grid_tran_step_step_outcomes": {
       "behaviour": "log-meas-grid",
       "command": [
@@ -18245,6 +20305,64 @@
         "log/meas_name_q.log": {
           "bytes": 508,
           "sha256": "de342b6d42092ad95626c9f93a8dccfd64a49f2fcada9745ac47615b733a9164"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "log/meas_one_fails_among_others": {
+      "behaviour": "meas-batch-one-fails",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_one_fails_among_others.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_one_fails_among_others.cir": "3ddc94cb398cb42404b9ab583bdd7e906106c0b9a749b2460efd7767cb784a2f"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_one_fails_among_others.log": {
+          "bytes": 499,
+          "sha256": "41b0efd708817e7d6638360d788ed3e75e88ecc11fa6788fa7765394c8e235cc"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
+    "log/meas_one_fails_first": {
+      "behaviour": "meas-batch-one-fails",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/meas_one_fails_first.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/meas_one_fails_first.cir": "882722647b77808eb43da1a2d563a9b169cf1f3f524d7b81d14fd2446d118fd5"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/meas_one_fails_first.log": {
+          "bytes": 498,
+          "sha256": "ffbd7e33251c51451b52bb1ca9baa67017c147d19bdd34e53e07c895ae3ce9bc"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -18613,6 +20731,65 @@
         ".raw"
       ]
     },
+    "log/models_named_nmos_pmos": {
+      "behaviour": "models-named-for-their-type",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/models_named_nmos_pmos.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/models_named_nmos_pmos.cir": "5cadc566d6cbb06dd1be876a520166c4baef8e8d10be5e8e7b594084e40cb481"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/models_named_nmos_pmos.log": {
+          "bytes": 1409,
+          "sha256": "2cb026a6114a045d44b5932f7eb2109c5a15ba867671aaba9a0bafc1d38e9041"
+        },
+        "log/models_named_nmos_pmos.raw": {
+          "bytes": 1182,
+          "sha256": "eec2974cbb8cbbbb420eeeebe962c898a0e149414928d082ceb3abec2fa23357"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/models_named_nmos_pmos_allowed": {
+      "behaviour": "models-named-for-their-type",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/models_named_nmos_pmos_allowed.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/models_named_nmos_pmos_allowed.cir": "8287ff639a6fde4f7ec2fe860e74727c840c4bdf5da2206761a9cf0197986815"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/models_named_nmos_pmos_allowed.log": {
+          "bytes": 290,
+          "sha256": "d2494bff9518bc64a3a8e4e930071a12f7a230d88ff461db89c45d6c74f2c261"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
     "log/mos_charges_ac": {
       "behaviour": "mos-charge-capacitances",
       "command": [
@@ -18728,6 +20905,156 @@
         "log/op_stepping.raw": {
           "bytes": 1740,
           "sha256": "40588452e091dff8e15f23e24b18934dde9e99e0d2a9da744a447a80b2bf6be5"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp": {
+      "behaviour": "long-title-and-path",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.cir": "f113c0b64deeccf59031be32a14eb7094881909a07d782c149a32e8a87110557"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.log": {
+          "bytes": 386,
+          "sha256": "438ebc5ace4fd761d71eefd3dd3731e1b54d30919dd54720545938cb0890ec49"
+        },
+        "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.raw": {
+          "bytes": 676,
+          "sha256": "74300aeb0534fba97a4d9bea8b7c445dd6f554b25c013a0feaf08966ad58f91e"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/pmos_op_bsim3": {
+      "behaviour": "pmos-op-signs",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pmos_op_bsim3.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/pmos_op_bsim3.cir": "ed11e22d54f7372a7e514b3aff2c7cbce083e83b93afdf06cce3a5539ed1eba7"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/pmos_op_bsim3.log": {
+          "bytes": 278,
+          "sha256": "aa0ab1a9212498aac2b355077e810866a2da949274d03ea7b095d022fad69db9"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/pmos_op_bsim3_plain": {
+      "behaviour": "pmos-op-signs",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pmos_op_bsim3_plain.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/pmos_op_bsim3_plain.cir": "57584c8d2896b874cb7ec035fae35d15412db72a41a8d0a67119aa55c6e8d700"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/pmos_op_bsim3_plain.log": {
+          "bytes": 1030,
+          "sha256": "752b2bcab953f37519a8055fab69c7ea07ab6dbcf65ed0bc685041b2bd247776"
+        },
+        "log/pmos_op_bsim3_plain.raw": {
+          "bytes": 1018,
+          "sha256": "2a46a3368182538361885ac119b315943aff3dfdff00ff35fce5fff100061065"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".raw"
+      ]
+    },
+    "log/pmos_op_level1": {
+      "behaviour": "pmos-op-signs",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pmos_op_level1.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "log/pmos_op_level1.cir": "6d63714b48a484f4d0166e153c4755b2a27a8895eff366703b3b90757334f296"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/pmos_op_level1.log": {
+          "bytes": 282,
+          "sha256": "a1161d70ef41b1cccefe81fc0f465a9ee1d83a2472b843a466709b1655a65873"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "log/pmos_op_level1_plain": {
+      "behaviour": "pmos-op-signs",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/pmos_op_level1_plain.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/pmos_op_level1_plain.cir": "31cd1ae18872e0afe60d74b4da15cea6a4821464e1f00fde213f559b6e2b99f1"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/pmos_op_level1_plain.log": {
+          "bytes": 978,
+          "sha256": "b9e0b56d6c8e09ac8918764470bfe6b1079e128d0c764409ca7030852ced125f"
+        },
+        "log/pmos_op_level1_plain.raw": {
+          "bytes": 1058,
+          "sha256": "3109a5ebbf073d90b49d73fbb7a6f191bb80d992a716b0581e1befa6d38bc010"
         }
       },
       "reported_build": "Linear Technology Corporation LTspice XVII",
@@ -19011,6 +21338,38 @@
       "written": [
         ".log",
         ".op.raw",
+        ".raw"
+      ]
+    },
+    "log/title_over_120": {
+      "behaviour": "long-title-and-path",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/title_over_120.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "log/title_over_120.cir": "28f6f9b863b63e2b591c56da05ee00a21ca5eb79107c7a30853311d3c1f54360"
+      },
+      "kind": "run",
+      "outputs": {
+        "log/title_over_120.log": {
+          "bytes": 512,
+          "sha256": "750d4c8fa7916d077b76e3019c013bc52ca20a59a2b43917d4891a93439982bb"
+        },
+        "log/title_over_120.raw": {
+          "bytes": 928,
+          "sha256": "9c77bd4831f3423f53188ac5a6cb39a1680d2cbf406faece6ebeb9d95390c57d"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
         ".raw"
       ]
     },
@@ -20205,6 +22564,87 @@
         "raw/fra.log": {
           "bytes": 288,
           "sha256": "38e85b6fcd301d707199d8378bb993fbb05765ba4327faee1ec7a8f832939734"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "raw/fra_crossover_hz": {
+      "behaviour": "fra-other-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/fra_crossover_hz.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/fra_crossover_hz.cir": "ef9c7d2dee6ed78f1d7171f7035bf0f2b16735966fa23412e7f822682593bca8"
+      },
+      "kind": "run",
+      "outputs": {
+        "raw/fra_crossover_hz.log": {
+          "bytes": 276,
+          "sha256": "c6901659bd2bd71d2a6580e51230cdce4c2b523f4c6738c4e504f020bfa39927"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "raw/fra_crossover_mhz": {
+      "behaviour": "fra-other-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/fra_crossover_mhz.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/fra_crossover_mhz.cir": "e7853a1219bc66ab3bf7f04eb80038ae1163dc0b1a656cc00e5e3ceadb9fbf5c"
+      },
+      "kind": "run",
+      "outputs": {
+        "raw/fra_crossover_mhz.log": {
+          "bytes": 290,
+          "sha256": "aa760a07ff77cb0baa0905a659f515632f5d926c57d9f8892f15fc6f31079466"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".log"
+      ]
+    },
+    "raw/fra_flist": {
+      "behaviour": "fra-other-forms",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/fra_flist.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 1,
+      "inputs": {
+        "raw/fra_flist.cir": "1d763b530fc3bd0b41e43bfc2c53045bfc63ba3aebb93e91c4a0763045aae867"
+      },
+      "kind": "run",
+      "outputs": {
+        "raw/fra_flist.log": {
+          "bytes": 286,
+          "sha256": "34a54e09e1beaff06f6d9890659fc135bea547c45272c021b06034d61f3531d5"
         }
       },
       "reported_build": null,
@@ -23010,6 +25450,39 @@
         ".raw"
       ]
     },
+    "raw/save_several_one_dotted": {
+      "behaviour": "save-several-one-dotted",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/save_several_one_dotted.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "raw/save_several_one_dotted.cir": "1a50f205b40d74b03b051c61976567f36240c404d0fecdbf66496069b2139e42"
+      },
+      "kind": "run",
+      "outputs": {
+        "raw/save_several_one_dotted.log": {
+          "bytes": 442,
+          "sha256": "afeb339dc49d4c8c0d4dc1e9954e6fce63270fb8b4c28195890e72f8cff706f2"
+        },
+        "raw/save_several_one_dotted.raw": {
+          "bytes": 776,
+          "sha256": "bb2f5ce674407663b3efec32e08d13c4610d16d0d25bd15115aab57e88378eed"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
+        ".op.raw",
+        ".raw"
+      ]
+    },
     "raw/save_subckt_names": {
       "behaviour": "save-subckt-names",
       "command": [
@@ -23073,6 +25546,38 @@
       "written": [
         ".log",
         ".op.raw",
+        ".raw"
+      ]
+    },
+    "raw/save_subckt_wildcard": {
+      "behaviour": "save-subckt-wildcard",
+      "command": [
+        "XVIIx64.exe",
+        "-Run",
+        "-b",
+        "<dir>/save_subckt_wildcard.cir",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "raw/save_subckt_wildcard.cir": "f7af659915259b582a4de88815fb602113ba5cb83d0c08b06b7c06335a0d87bd"
+      },
+      "kind": "run",
+      "outputs": {
+        "raw/save_subckt_wildcard.log": {
+          "bytes": 470,
+          "sha256": "275eabe7077923aa64017c34e5c3d15f3a59d11e1aae8cdc96ac3676f4762ce4"
+        },
+        "raw/save_subckt_wildcard.raw": {
+          "bytes": 806,
+          "sha256": "ea706aafea9d8d4a34891465dc9fe62be14659e4635bce92ce2657e0b26bac41"
+        }
+      },
+      "reported_build": "Linear Technology Corporation LTspice XVII",
+      "stopped": false,
+      "written": [
+        ".log",
         ".raw"
       ]
     },
@@ -25318,6 +27823,68 @@
         ".log",
         ".op.raw",
         ".raw"
+      ]
+    },
+    "run_checks/ldo": {
+      "behaviour": "run-checks-ldo",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/ldo.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "run_checks/cap.asy": "2348597c264a72825968f439f93584ab15495dad1e7cf6def28555a758962f68",
+        "run_checks/e.asy": "0a0ad08a9ed79940218bfafea1374386e6051e65d449daea118ca82d89622ee8",
+        "run_checks/ldo.asc": "7a1d5a0ff101de1f956d88842f7113d25c952180188233be4961b51d1e5f27f7",
+        "run_checks/pmos4.asy": "024453c74931109a848475e440bed334b390428a136685da3a121814291961be",
+        "run_checks/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "run_checks/voltage.asy": "a137d222313315d3537974197ce5d29de0cd389424c202486914ec99943309c4"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "run_checks/ldo.net": {
+          "bytes": 446,
+          "sha256": "b75433b9d7c4207ac0a3e9265a462a2a3b0233dce0f262d5c0710459663bbc36"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "run_checks/ldo_open": {
+      "behaviour": "run-checks-ldo",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/ldo_open.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "run_checks/cap.asy": "2348597c264a72825968f439f93584ab15495dad1e7cf6def28555a758962f68",
+        "run_checks/e.asy": "0a0ad08a9ed79940218bfafea1374386e6051e65d449daea118ca82d89622ee8",
+        "run_checks/ldo_open.asc": "19ec2ad30c76d904a80b435043d120c9e04f8805ffb3fe314e966ccd1ce8529c",
+        "run_checks/pmos4.asy": "024453c74931109a848475e440bed334b390428a136685da3a121814291961be",
+        "run_checks/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "run_checks/voltage.asy": "a137d222313315d3537974197ce5d29de0cd389424c202486914ec99943309c4"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "run_checks/ldo_open.net": {
+          "bytes": 453,
+          "sha256": "7f76a926551f76734ce6d6f3d19d0accf28d2f3bea58ad6c64d39463f51a88af"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
       ]
     },
     "save/built": {

@@ -402,10 +402,26 @@ LINES_NO_RULE_READS: dict[str, dict[str, tuple[int, str, str]]] = {
     "ltspice26": {
         "bench/capacitor_leak.log": (2, _LARGE_CAPACITOR_ADVICE_TEXT, _LARGE_CAPACITOR_ADVICE),
         "bench/capacitor_leak_ac.log": (2, _LARGE_CAPACITOR_ADVICE_TEXT, _LARGE_CAPACITOR_ADVICE),
+        "bench/capacitor_leak_tran.log": (
+            2,
+            _LARGE_CAPACITOR_ADVICE_TEXT,
+            _LARGE_CAPACITOR_ADVICE,
+        ),
+        "bench/loop_break_lfb_cfb.log": (
+            1,
+            _LARGE_CAPACITOR_ADVICE_TEXT,
+            _LARGE_CAPACITOR_ADVICE,
+        ),
         "bench/servo_ac_old_values.log": (
             1,
             _LARGE_CAPACITOR_ADVICE_TEXT,
             _LARGE_CAPACITOR_ADVICE,
+        ),
+        "raw/fra_flist.log": (
+            1,
+            'Instance @1: Missing parameter "fstart".',
+            "LTspice 26 names the analyzer and the parameter it needs with no word for "
+            "how severe, and stops; no rule reads the line.",
         ),
         "raw/msub_stored.log": (
             6,
@@ -416,6 +432,32 @@ LINES_NO_RULE_READS: dict[str, dict[str, tuple[int, str, str]]] = {
         ),
     },
     "ltspice17": {
+        "deck/libname/nested_sub/nested_sub_lib_both.log": (
+            4,
+            "Ignoring empty pin current: Ix(1:1)",
+            _EMPTY_PIN_CURRENT,
+        ),
+        "deck/libname/nested_sub/nested_sub_lib_inc.log": (
+            4,
+            "Ignoring empty pin current: Ix(1:1)",
+            _EMPTY_PIN_CURRENT,
+        ),
+        "deck/subckt_twice_inside_body.log": (
+            2,
+            "Ignoring empty pin current: Ix(2:1)",
+            _EMPTY_PIN_CURRENT,
+        ),
+        "log/cond_grid_line_error_expression.log": (
+            1,
+            "v(a)+*2",
+            "XVII quotes the expression it cannot read on a line of its own; no rule "
+            "follows the error to it.",
+        ),
+        "log/cond_grid_line_error_model_type.log": (
+            1,
+            'Unknown model type "frobnitz" -- ignored',
+            "XVII writes no word for how severe; no rule names a model type it ignores.",
+        ),
         "bench/servo_op_regulator.log": (
             3,
             "Ignoring empty pin current: Ix(a:inp)",

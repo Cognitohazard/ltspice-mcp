@@ -787,6 +787,162 @@
   ]
  },
  {
+  "note": "Visible Traces is enabled for a netlist with no results, one with results put beside it after it was opened, and one with results beside it when it was opened",
+  "observed": [
+   false,
+   false,
+   true
+  ]
+ },
+ {
+  "note": "the title of each pane the command opens for each of those three, and of each box",
+  "observed": [
+   [
+    [],
+    []
+   ],
+   [
+    [],
+    []
+   ],
+   [
+    [
+     "beside_known.net"
+    ],
+    []
+   ]
+  ]
+ },
+ {
+  "note": "the plot opened from the netlist draws the traces the plot settings beside the results name",
+  "observed": [
+   [
+    "I(R1)"
+   ]
+  ]
+ },
+ {
+  "note": "with it open, the title of each pane the same command opens, and of each box",
+  "observed": [
+   [],
+   [
+    "Select Visible Waveforms"
+   ]
+  ]
+ },
+ {
+  "note": "the plot opened from the netlist plots what a click on the netlist lands on",
+  "observed": false
+ },
+ {
+  "note": "that plot told to close is closed, nothing is asked, and the netlist stays open",
+  "observed": [
+   true,
+   true,
+   true
+  ]
+ },
+ {
+  "note": "a plot of results opened by their own path, beside a netlist, draws the traces the plot settings beside them name",
+  "observed": [
+   [
+    "I(R1)"
+   ]
+  ]
+ },
+ {
+  "note": "that plot plots what a click on the netlist lands on",
+  "observed": false
+ },
+ {
+  "note": "Visible Traces is enabled for a sheet opened with only another run's .op.raw beside it, and for one with a .raw beside that",
+  "observed": [
+   false,
+   true
+  ]
+ },
+ {
+  "note": "the title of each pane the command opens for each, with another run's .op.raw beside a sheet, and of each box",
+  "observed": [
+   [
+    [],
+    []
+   ],
+   [
+    [
+     "beside_op_both.raw"
+    ],
+    []
+   ]
+  ]
+ },
+ {
+  "note": "Visible Traces is enabled for a sheet opened with only another run's .fra_1.raw beside it, and for one with a .raw beside that",
+  "observed": [
+   false,
+   true
+  ]
+ },
+ {
+  "note": "the title of each pane the command opens for each, with another run's .fra_1.raw beside a sheet, and of each box",
+  "observed": [
+   [
+    [],
+    []
+   ],
+   [
+    [
+     "beside_fra_1_both.raw"
+    ],
+    []
+   ]
+  ]
+ },
+ {
+  "note": "Visible Traces is enabled for a netlist opened with only another run's .op.raw beside it, and for one with a .raw beside that",
+  "observed": [
+   false,
+   true
+  ]
+ },
+ {
+  "note": "the title of each pane the command opens for each, with another run's .op.raw beside a netlist, and of each box",
+  "observed": [
+   [
+    [],
+    []
+   ],
+   [
+    [
+     "beside_op_both.net"
+    ],
+    []
+   ]
+  ]
+ },
+ {
+  "note": "Visible Traces is enabled for a netlist opened with only another run's .fra_1.raw beside it, and for one with a .raw beside that",
+  "observed": [
+   false,
+   true
+  ]
+ },
+ {
+  "note": "the title of each pane the command opens for each, with another run's .fra_1.raw beside a netlist, and of each box",
+  "observed": [
+   [
+    [],
+    []
+   ],
+   [
+    [
+     "beside_fra_1_both.net"
+    ],
+    []
+   ]
+  ]
+ },
+ {
   "note": "open a sheet to save",
   "call": "open_design",
   "arguments": {

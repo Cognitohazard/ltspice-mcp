@@ -25,7 +25,7 @@ from ltspice_mcp import engine
 from ltspice_mcp.api import Api, ApiCallError
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.errors import PathSecurityError
-from ltspice_mcp.lib.services import resolve_analysis_source
+from ltspice_mcp.lib.services import resolve_analysis_source, source_for_path
 from ltspice_mcp.resources import handle_read_resource
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import safe_path
@@ -137,7 +137,8 @@ def _raw_source(state: SessionState, deck: Path) -> None:
 
 def _log_source(state: SessionState, deck: Path) -> None:
     log = deck.with_suffix(".log")
-    assert resolve_analysis_source(state, log_file=str(log)).log == log.resolve()
+    log.write_text("recorded log\n", encoding="ascii")
+    assert source_for_path(state, str(log)).log == log.resolve()
 
 
 def _netlist_resource(state: SessionState, deck: Path) -> None:

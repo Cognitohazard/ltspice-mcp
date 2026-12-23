@@ -1,0 +1,5 @@
+* a PWL whose list is a time and a value in parentheses, run as an operating point
+V1 n 0 PWL(0 2.5e3)
+R1 n 0 1k
+.op
+.end

@@ -1,0 +1,13 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\bsource_v_and_i.cir
+Start Time: Thu Jan 15 00:00:00 2026
+solver = Normal
+Maximum thread count: 1
+tnom = 27
+temp = 27
+method = trap
+Total elapsed time: 0.000 seconds.
+Total iterations: 0
+C:\recording\bsource_v_and_i.cir(4): Only one of 'V' or 'I' can be defined for a behavioral source.
+B1 b 0 V=0.5 I=1m
+^^^^^^^^^^^^^^^^^

@@ -206,6 +206,68 @@ class TestRecording:
             ],
             "that plot does, for a sheet that knows of none and for one that knows of its "
             "results": [False, False],
+            # A netlist's results: the command opens them as a sheet's, the plot
+            # titled as the netlist and not tied to it; and results of another
+            # run under another ending are never opened by it.
+            "Visible Traces is enabled for a netlist with no results, one with results put beside it after it was opened, and one with results beside it when it was opened": [
+                False,
+                False,
+                True,
+            ],
+            "the title of each pane the command opens for each of those three, and of each box": [
+                [[], []],
+                [[], []],
+                [["beside_known.net"], []],
+            ],
+            "the plot opened from the netlist draws the traces the plot settings beside the results name": [
+                ["I(R1)"]
+            ],
+            "with it open, the title of each pane the same command opens, and of each box": [
+                [],
+                ["Select Visible Waveforms"],
+            ],
+            "the plot opened from the netlist plots what a click on the netlist lands on": False,
+            "that plot told to close is closed, nothing is asked, and the netlist stays open": [
+                True,
+                True,
+                True,
+            ],
+            "a plot of results opened by their own path, beside a netlist, draws the traces the plot settings beside them name": [
+                ["I(R1)"]
+            ],
+            "that plot plots what a click on the netlist lands on": False,
+            "Visible Traces is enabled for a sheet opened with only another run's .op.raw beside it, and for one with a .raw beside that": [
+                False,
+                True,
+            ],
+            "the title of each pane the command opens for each, with another run's .op.raw beside a sheet, and of each box": [
+                [[], []],
+                [["beside_op_both.raw"], []],
+            ],
+            "Visible Traces is enabled for a sheet opened with only another run's .fra_1.raw beside it, and for one with a .raw beside that": [
+                False,
+                True,
+            ],
+            "the title of each pane the command opens for each, with another run's .fra_1.raw beside a sheet, and of each box": [
+                [[], []],
+                [["beside_fra_1_both.raw"], []],
+            ],
+            "Visible Traces is enabled for a netlist opened with only another run's .op.raw beside it, and for one with a .raw beside that": [
+                False,
+                True,
+            ],
+            "the title of each pane the command opens for each, with another run's .op.raw beside a netlist, and of each box": [
+                [[], []],
+                [["beside_op_both.net"], []],
+            ],
+            "Visible Traces is enabled for a netlist opened with only another run's .fra_1.raw beside it, and for one with a .raw beside that": [
+                False,
+                True,
+            ],
+            "the title of each pane the command opens for each, with another run's .fra_1.raw beside a netlist, and of each box": [
+                [[], []],
+                [["beside_fra_1_both.net"], []],
+            ],
             # What open_window 'save' relies on: LTspice's own Save, sent from
             # outside, writes the window's copy and leaves nothing to ask.
             "Save writes the window's copy to the file, the first line as LTspice 26 writes it": [

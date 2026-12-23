@@ -116,9 +116,7 @@ async def test_elapsed_initial_capture_has_no_set_and_fresh_retry_succeeds(
 
     state_no_sim.config.analysis_budget_s = 1.0
     existing = set(state_no_sim.store.results_dir.glob("*.json"))
-    log_source = services.resolve_analysis_source(
-        state_no_sim, log_file=str(raw.with_suffix(".log"))
-    )
+    log_source = services.source_for_path(state_no_sim, str(raw.with_suffix(".log")))
     await services.load_artifacts(log_source, state_no_sim, require_raw=False)
     parser_requests: list[str] = []
     run_parser = parser_service.run_parser_sync

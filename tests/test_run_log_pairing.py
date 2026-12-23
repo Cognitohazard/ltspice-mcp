@@ -215,7 +215,7 @@ _LOG_NAMERS = {
     ("lib/log_parser.py", "normalized_log"): "a temporary copy of a log",
     ("lib/store.py", "Store.detached_log"): "a detached owner's console output",
     ("lib/parser_capture.py", "<module>"): "the name the parser worker gives its captured log",
-    ("tools/analyze.py", "_names_a_log"): "whether a caller's path is a log read alone",
+    ("lib/services.py", "names_a_log"): "whether a caller's path is a log read alone",
 }
 
 
@@ -247,12 +247,12 @@ def test_only_run_log_path_names_the_log_of_a_results_file():
 
 def test_no_coroutine_resolves_a_results_path_on_the_event_loop():
     """``source_for_raw_path`` looks for a log on disk (``run_log_path``), so a
-    coroutine hands it, and ``resolve_analysis_source`` which calls it, to a
-    thread: a direct call in an ``async def`` would stat files on the loop
+    coroutine hands it, and ``source_for_path`` and
+    ``resolve_analysis_source`` which call it, to a thread: a direct call in an ``async def`` would stat files on the loop
     every request shares."""
     from tests._source_scan import modules
 
-    resolvers = {"source_for_raw_path", "resolve_analysis_source"}
+    resolvers = {"source_for_raw_path", "source_for_path", "resolve_analysis_source"}
     found: list[str] = []
     for path, tree in modules().items():
         for function in ast.walk(tree):

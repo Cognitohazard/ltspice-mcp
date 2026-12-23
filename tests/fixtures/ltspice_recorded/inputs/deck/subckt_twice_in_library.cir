@@ -1,0 +1,6 @@
+* both definitions in one included library
+I1 0 in 1
+X1 in twice
+.include twice_both.lib
+.op
+.end

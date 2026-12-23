@@ -1,0 +1,7 @@
+* the build's INV with its first input at 1 V and every other input on node 0
+V1 in 0 1
+A1 in 0 0 0 0 yb y 0 INV
+R1 y 0 1k
+R2 yb 0 1k
+.tran 1u
+.end

@@ -156,19 +156,20 @@ def test_a_case_selection_beside_a_path_needs_a_job(state_no_sim, work_dir, sele
 
 @pytest.mark.parametrize(
     ("path", "is_log"),
-    [("run.raw", False), ("run.qraw", False), ("run.log", True), ("RUN.LOG", True)],
+    [("run.raw", False), ("run.qraw", False), ("run.log", True), ("RUN.LOG", True), ("run.fail", True)],
 )
 def test_a_source_path_is_read_by_its_suffix(path, is_log):
-    """A .log, in any case, is read alone; any other file as a RAW with the
-    .log of its name."""
+    """A .log or .fail, in any case, is read alone; any other file as a RAW
+    with the .log of its name."""
     source = analyze.AnalyzeSourceInput.model_validate({"path": path})
     assert source.is_log is is_log
     assert source.label == Path(path).stem
 
 
-def test_a_log_source_selects_no_plot():
-    with pytest.raises(ValidationError, match=r"a \.log path does not select a RAW plot"):
-        analyze.AnalyzeSourceInput.model_validate({"path": "run.log", "plot_index": 0})
+@pytest.mark.parametrize("suffix", [".log", ".fail"])
+def test_a_log_source_selects_no_plot(suffix):
+    with pytest.raises(ValidationError, match=rf"a \{suffix} path does not select a RAW plot"):
+        analyze.AnalyzeSourceInput.model_validate({"path": f"run{suffix}", "plot_index": 0})
 
 
 def test_api_validates_selection_before_loading(state_no_sim):

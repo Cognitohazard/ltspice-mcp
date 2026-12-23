@@ -320,7 +320,7 @@ Codes by kind of failure:
 | `simulation_failed` | the simulator could not be started, or the run failed |
 | `result_unreadable` | a `.raw` or `.log` could not be read |
 | `run_not_finished` | a read named a case of a job whose run has not finished (queued, running, or its end-of-run checks not yet made); the message names the case, what its simulator has written so far and the wait. The job's finished cases are read meanwhile |
-| `result_file_not_found` | no file is at a `.raw` or `.log` path the caller named; the `hint` says to check the path, or to read a run of this server's by its `job_id` |
+| `result_file_not_found` | no file is at a `.raw`, `.log` or `.fail` path the caller named; the `hint` says to check the path, or to read a run of this server's by its `job_id` |
 | `analysis_deadline` | a result read ran past its wall-clock bound and was abandoned |
 | `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(queries=[{"kind": "results", "job_id": <job_id>}])` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
 | `no_axis` | the selected plot is a table (an operating point, `.tf` or `.pz` result), so it has no sweep axis to query at |
@@ -1490,7 +1490,7 @@ job's `run_end` where it holds one, and points at
 `jobs(action="status", job_id=<job_id>)`. `run_not_ended` from the files
 first says what they say, as a copy of them does, with their reason as
 `file_reason` (`reason` is the case's failure). The log read for it is the case's
-own: an LTspice run that exited with a failure leaves it as `.fail`. The file
+own: a run that exited with a failure leaves it as `.fail`. The file
 of a case of an attempt that resumed a job, written in the first job's
 folder, is that attempt's case. A file copied out of the job's folder says the
 same of the run's end without the job's facts.
@@ -1651,7 +1651,9 @@ its log; `LogPairing.other_run_facts` and `other_run_way_on` are the one
 wording of both reasons, in every text that says why. A pair that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
-the reply takes something from that log, except for a job's own files.
+the reply takes something from that log, a `measurements` recipe that found no
+value in it included. Of a job's own files it is said only when the check is
+turned off.
 
 A `.raw` is read up to the points its header declares
 (`raw_header.readable_points`, the one rule, called by the preflight and by the
@@ -2048,8 +2050,8 @@ sources    list[{job_id? | path?, runs?: "all"|[int]|{case_ids}, label?,
                  plot_index?: int|null, dialect?: str|null,
                  other_raw?: "fra_1"|"op"}]
                           path names a file the server did not run: a .log
-                          (in any case) is read alone, any other file as a
-                          RAW with the .log of the same name
+                          or .fail (in any case) is read alone, any other
+                          file as a RAW with the .log of the same name
                           other_raw (job sources only) reads each case's raw
                           of that kind, as its row's other_raws lists it,
                           instead of its raw; a case that wrote none is a
@@ -2080,7 +2082,7 @@ budget     int | null
 
 `plot_index` is null or a strict nonnegative integer; when it is omitted, the
 first plot is selected only if a RAW recipe reads one. A source whose `path`
-is a `.log` refuses plot selection. `dialect` is null or one of `ltspice`, `ngspice`,
+is a `.log` or `.fail` refuses plot selection. `dialect` is null or one of `ltspice`, `ngspice`,
 `qspice`, `xyce`; an explicit dialect must agree with the raw file's header
 and with the simulator the job recorded. `plot_waveform` (with `runs`
 beside a `job_id`) and the attached `run_experiments.analyze` block accept the
@@ -2109,7 +2111,7 @@ the deck's `.step temp` names it, and `step` and `group_by` also take
 `temperature` for it.
 
 The `measurements` recipe reads the `.meas` results in each source's log once,
-including a `.log` `path` source and a finished job case with no RAW. Its rows
+including a `.log` or `.fail` `path` source and a finished job case with no RAW. Its rows
 have no `plot_index`. With neither `step` nor `all_steps`, and no `group_by`
 naming a `.step` axis, a row holds each
 measurement's statistics over every step and no step fields. With `all_steps`, or such a `group_by`, the recipe returns one row per step, and with
@@ -3294,8 +3296,12 @@ answers"):
     (100, the most) is the most of its rows one MCP reply sends; a view of
     more than 100,000 rows fails as `view_too_large` before any row is
     built, naming the count, the bound and `prefix`. For
-    measurements and native_tables, path is a log path, the RAW is
-    optional, and plot_index must be omitted. measurements lists the
+    measurements and native_tables, path is a results file, read with its
+    run's log, or a log read alone, by the rule of analyze_results' path: a
+    path that ends in .log or .fail, in any case, is a log. A results file
+    with no log is refused, naming the log looked for, and one whose log is another
+    run's is refused, naming both runs. plot_index must be omitted.
+    measurements lists the
     recorded values, range and AT points by value_index (not by step), and
     marks a value LTspice printed as failed `failed: true` (a FAIL'ed
     `.meas`, or `failed` in that row of its stepped table); the page's

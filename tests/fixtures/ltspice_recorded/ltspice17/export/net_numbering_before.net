@@ -1,0 +1,7 @@
+* C:\recording\net_numbering_before.asc
+V1 a 0 1
+R1 a N001 1k
+R2 N001 0 1k
+.op
+.backanno
+.end

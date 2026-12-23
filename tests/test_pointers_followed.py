@@ -1046,3 +1046,40 @@ async def test_the_way_on_from_a_killed_ngspice_raw_with_no_writer_named_reads_i
     assert read["ok"], read
     (ended,) = [o for o in read["data"]["observations"] if o["code"] == "run_not_ended"]
     assert ended["evidence"]["points"] == 1280
+
+
+@pytest.mark.parametrize("chosen", [False, True], ids=["no-plot-chosen", "plot-chosen"])
+@pytest.mark.parametrize("code", ["results_log_missing", "log_read_anyway"])
+async def test_the_ways_on_from_a_results_file_whose_log_gives_nothing_answer_as_sent(
+    state_no_sim: SessionState, work_dir: Path, code: str, chosen: bool
+):
+    """Two pointers that write no call: a results file with no log beside it,
+    and one beside another run's log. The recipe's refusal ends with the
+    pointer in the form of the request, with or without ``plot_index``, and
+    each way it names is sent: a copy of the log at the name looked for, the
+    log by its own path, without the plot where one was chosen."""
+    raw, log = work_dir / "x.raw", work_dir / "x.log"
+    recipes = [{"key": "m", "metric": "measurements"}]
+    plot = {"plot_index": 0} if chosen else {}
+    own = rec.recorded("ltspice26", "raw/tran.log")
+    shutil.copyfile(rec.recorded("ltspice26", "raw/tran.raw"), raw)
+    if code == "log_read_anyway":
+        shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), log)
+    # This module turns the pairing check off; here it is on.
+    config = dataclasses.replace(state_no_sim.config, check_log_pairing=True)
+    paired = SessionState.create(config, available={})
+
+    async def ask(state: SessionState, path: Path, **extra: Any) -> dict[str, Any]:
+        sources = [{"path": str(path), "label": "run", **extra}]
+        return await dispatched(state, "analyze_results", sources=sources, recipes=recipes)
+
+    (failure,) = (await ask(paired, raw, **plot))["failures"]
+    assert failure["message"].endswith(say(code, plot_chosen=chosen)), failure
+    if code == "results_log_missing":
+        shutil.copyfile(own, log)
+        answered = [await ask(paired, raw, **plot), await ask(paired, log)]
+    else:
+        answered = [await ask(state_no_sim, raw, **plot), await ask(paired, log)]
+    for reply in answered:
+        assert "failures" not in reply, reply
+        assert reply["results"]["m"]["values"], reply

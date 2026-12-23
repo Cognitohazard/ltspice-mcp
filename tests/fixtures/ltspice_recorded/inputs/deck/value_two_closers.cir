@@ -1,0 +1,5 @@
+* a value followed by two closing parentheses
+V1 a 0 1
+R1 a 0 1e3))
+.op
+.end

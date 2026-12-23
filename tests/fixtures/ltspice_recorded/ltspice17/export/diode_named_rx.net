@@ -1,0 +1,9 @@
+* C:\recording\diode_named_rx.asc
+V1 a 0 1
+R1 a N001 1k
+D§Rx N001 0 D
+.model D D
+.lib C:\Users\user\Documents\LTspiceXVII\lib\cmp\standard.dio
+.op
+.backanno
+.end
