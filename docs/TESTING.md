@@ -223,6 +223,12 @@ The `static` job runs ruff, then pyright three times, once for each platform
 `os.fork` or `signal.SIGKILL` exist on some platforms only. Each run fails the
 job on any error.
 
+The `audit` job fails on any known vulnerability in the locked runtime
+dependencies, except an advisory that `checks.yml` ignores by its id. An
+advisory is ignored only with a dated comment there that says why the project
+is not exposed and when the line goes. One is ignored now: the crash in the
+integer division of pillow's ImageMath, which no pillow release fixes yet.
+
 A landing is held to Linux and Windows; macOS is checked at release. The
 exception is a pull request that changes `lib/parser_bootstrap.py`,
 `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`:
