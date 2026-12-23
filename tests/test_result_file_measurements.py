@@ -361,6 +361,27 @@ async def test_with_the_pairing_check_off_a_jobs_case_read_from_another_runs_log
     assert _rows(by_job["measurements"]) == _rows(by_path["measurements"]) != []
 
 
+async def test_with_the_pairing_check_off_an_analysis_of_many_runs_says_so_once(
+    unpaired_state_no_sim: SessionState, work_dir: Path
+):
+    """Every run's log has a name of its own; the statement is about them all."""
+    first = _stage(work_dir, LT26, "raw/tran")
+    second = first.with_name("y.raw")
+    for suffix in (".raw", ".log"):
+        shutil.copyfile(first.with_suffix(suffix), second.with_suffix(suffix))
+    for job_id, raw in (("exp_one", first), ("exp_two", second)):
+        make_experiment_job(unpaired_state_no_sim, job_id=job_id, raw=raw)
+    reply = await dispatched(
+        unpaired_state_no_sim,
+        "analyze_results",
+        sources=[{"job_id": "exp_one"}, {"job_id": "exp_two"}],
+        recipes=[{"key": "m", "metric": "measurements"}],
+    )
+    assert len(reply["results"]["m"]["values"]) == 2
+    codes = [entry["code"] for entry in reply["observations"]]
+    assert codes.count("log_pairing_not_checked") == 1, reply["observations"]
+
+
 # --------------------------------------------------------------------------
 # A results file that does not name its simulator
 # --------------------------------------------------------------------------
