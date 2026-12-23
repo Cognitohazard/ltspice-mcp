@@ -555,13 +555,12 @@ async def _log_source(
     *,
     require_log: bool = True,
 ) -> services.AnalysisSource:
-    """The source whose log a section is read from: the log at ``log_path``,
-    or one experiment case's. Without ``require_log`` a case with no log is
-    returned, for a reader that says why itself (``services.read_measurements``)."""
+    """The source whose log a section is read from: the log or results file at
+    ``log_path`` (``services.source_for_path``), or one experiment case's.
+    Without ``require_log`` a case with no log is returned, for a reader that
+    says why itself (``services.read_measurements``)."""
     if log_path is not None:
-        return await asyncio.to_thread(
-            services.resolve_analysis_source, state, log_file=str(log_path)
-        )
+        return await asyncio.to_thread(services.source_for_path, state, str(log_path))
     assert job_id is not None
     source = await _case_source(state, job_id, run_index, case_id, require_raw=False)
     if source.log is None and require_log:
@@ -614,10 +613,10 @@ async def load_log_section(
     case_id: str | None,
     log_path: str | Path | None,
 ) -> tuple[Any, tuple[dict[str, Any], ...]]:
-    """One section of a log, read through the shared log capture: of the log at
-    ``log_path``, or of one experiment case's, and what the read says of it
-    (``AnalysisSource.observations``). The section is None when the log has no
-    such section."""
+    """One section of a log, read through the shared log capture: of the log or
+    results file at ``log_path``, or of one experiment case's, and what the
+    read says of it (``services.log_read_observations``). The section is None
+    when the log has no such section."""
     source = await _log_source(
         state, job_id, run_index, case_id, log_path, require_log=name != "measurements"
     )
@@ -629,8 +628,8 @@ async def load_log_section(
             source, services.read_measurements(source, logs)
         )
     else:
-        section = logs.value(name)
-    return section, (*source.observations, *await services.run_end_observations(source, logs, state))
+        section = services.read_log_section(source, logs, name)
+    return section, await services.log_read_observations(source, logs, state)
 
 
 async def load_device_op_points(
@@ -647,7 +646,7 @@ async def load_device_op_points(
     the log's first line names (``simulator_build.log_head_build``)."""
     source = await _log_source(state, job_id, run_index, case_id, log_path)
     logs = await services.load_logs(source, state)
-    section = logs.value("device_op")
+    section = services.read_log_section(source, logs, "device_op")
     # A log has no raw to name its writer, as the operating-point recipe
     # reads one (metrics): the job's record, else the log's own first line.
     writer = services.source_producer(source)
@@ -659,7 +658,7 @@ async def load_device_op_points(
         else None
     )
     naming = table_naming(writer, printed_by)
-    observations = (*source.observations, *await services.run_end_observations(source, logs, state))
+    observations = await services.log_read_observations(source, logs, state)
     # An empty table says why where that is not "no such device"
     # (services.device_table_unread), as every reader of the table does.
     if not section and (

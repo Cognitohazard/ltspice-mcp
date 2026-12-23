@@ -12,11 +12,12 @@ import asyncio
 import contextlib
 import contextvars
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 import numpy as np
@@ -27,6 +28,7 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     OtherRawNotWritten,
     ResultError,
+    ResultFileNotFoundError,
     RunNotFinishedError,
 )
 from ltspice_mcp.lib import recent, stored_values
@@ -58,12 +60,13 @@ from ltspice_mcp.lib.log_parser import (
     answered_measurements,  # noqa: TID251 - answer_measurements is the readers' door to it
     measurement_cards,
 )
-from ltspice_mcp.lib.log_types import MEASUREMENTS_UNREAD
+from ltspice_mcp.lib.log_types import MEASUREMENTS_UNREAD, LogSectionName
 from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
 from ltspice_mcp.lib.parser_service import ParserCleanupError, select_raw
 from ltspice_mcp.lib.parser_service import load_artifacts_sync as _parse_artifacts_sync
 from ltspice_mcp.lib.parser_service import load_logs_sync as _parse_logs_sync
 from ltspice_mcp.lib.parser_service import load_raw_sync as _parse_raw_sync
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.raw_parser import (
     OtherRawKind,
     first_plot_traces,
@@ -284,6 +287,45 @@ def source_for_raw_path(
     )
 
 
+def names_a_log(path: str | PurePath) -> bool:
+    """Whether a path a caller gave names a log, read alone: one that ends
+    ``.log``, in any letter case. Any other path names a results file, read
+    with the log of its run. The one answer for every reader that takes either
+    (:func:`source_for_path`)."""
+    return PurePath(path).suffix.casefold() == ".log"
+
+
+def source_for_path(
+    state: SessionState, path: str, *, plot_index: int = 0, dialect: str | None = None
+) -> AnalysisSource:
+    """The source a reader of measurements or other log facts takes for a
+    ``path`` its caller gave: which log holds them.
+
+    A log (:func:`names_a_log`) is read alone; any other file is a results
+    file, read with the log of its run (:func:`source_for_raw_path`), which
+    the parser worker pairs with it (``log_pairing.pair_log``). The path is
+    untrusted and goes through ``safe_path``. The file it names must be there,
+    even when only the log beside it would be read. Blocking: it looks for the
+    files, so a coroutine calls it in a thread.
+    """
+    named = state.resolve_path(path)
+    if not os.path.isfile(named):
+        raise ResultFileNotFoundError(f"No result file at {named}")
+    if not names_a_log(named):
+        return source_for_raw_path(named, state, plot_index=plot_index, dialect=dialect)
+    return AnalysisSource(
+        raw=None,
+        log=named,
+        netlist=None,
+        dialect=None,
+        identity=None,
+        trusted_job_artifact=False,
+        explicit_dialect=dialect,
+        plot_index=plot_index,
+        console=named.with_suffix(".exe.log"),
+    )
+
+
 def source_for_run(
     run: RunContext, *, plot_index: int = 0, dialect: str | None = None
 ) -> AnalysisSource:
@@ -354,17 +396,43 @@ def source_measurements_unread(
     return measurements_unread(logs, family)
 
 
-def _unread_detail(source: AnalysisSource, logs: DecodedLog, unread: str) -> str:
-    """What made a log's measurements unread, for the refusal that names why:
-    the case with no log, or the decoder's own error."""
-    if unread == "log_of_another_run":
-        pairing = logs.pairing
-        return f" ({pairing.other_run_facts()}); {pairing.other_run_way_on()}"
-    if unread != "log_unread":
-        return ""
+def _log_absent(source: AnalysisSource, logs: DecodedLog) -> bool:
+    """Whether ``source`` has no log, or names one that is not there."""
+    return source.log is None or "log" in logs.captured.absent
+
+
+def _plot_chosen(source: AnalysisSource) -> bool:
+    """Whether the request chose a plot of the results file, which a request
+    that names a log instead is refused with."""
+    return (source.identity or {}).get("requested_plot_index") is not None
+
+
+def _absent_log_detail(source: AnalysisSource) -> str:
+    """Which log a read of ``source`` did not find, as sentences that follow
+    the refusal's first; for a path, with what its caller can send instead."""
     if source.log is None:
         case_id = (source.identity or {}).get("case_id")
-        return f". Experiment case {case_id!r} has no log file" if case_id else ""
+        return f" Experiment case {case_id!r} has no log file." if case_id else ""
+    detail = f" No log is at {source.log}."
+    if source.trusted_job_artifact:
+        return detail
+    return f"{detail} {say('results_log_missing', plot_chosen=_plot_chosen(source))}"
+
+
+def _unread_detail(source: AnalysisSource, logs: DecodedLog, unread: str) -> str:
+    """What made a log's measurements unread, for the refusal that names why:
+    the log that is another run's, the log that is not there, or the
+    decoder's own error."""
+    if unread == "log_of_another_run":
+        pairing = logs.pairing
+        return (
+            f" ({pairing.other_run_facts()}); {pairing.other_run_way_on()}. "
+            f"{say('log_read_anyway', plot_chosen=_plot_chosen(source))}"
+        )
+    if unread != "log_unread":
+        return ""
+    if _log_absent(source, logs):
+        return f".{_absent_log_detail(source)}"
     error = logs.section("measurements").get("error")
     return f". {error['message']}" if isinstance(error, Mapping) else ""
 
@@ -375,13 +443,34 @@ def require_measurements_read(
     """Refuse a read of ``source``'s measurements with why they say nothing
     that can be trusted (:func:`measurements_unread`), the run row's reason;
     for a reader that shows the section whole, such as ``inspect``'s results
-    page, as :func:`read_measurements` does for one that reads its values."""
+    page, as :func:`read_measurements` does for one that reads its values.
+    The family's hint names a job, so a file read by its path goes without."""
     unread = source_measurements_unread(source, logs, producer)
     if unread is not None:
         raise ResultError(
             f"The run's measurements were not read ({unread}): "
-            f"{MEASUREMENTS_UNREAD[unread]}{_unread_detail(source, logs, unread)}"
+            f"{MEASUREMENTS_UNREAD[unread]}{_unread_detail(source, logs, unread)}",
+            show_hint=source.trusted_job_artifact,
         )
+
+
+def read_log_section(source: AnalysisSource, logs: DecodedLog, name: LogSectionName) -> Any:
+    """Section ``name`` of ``source``'s log, None where the log has none.
+
+    Refused where there is no log to read, so an empty section always means
+    that the log holds none, and, as ``DecodedLog.value`` refuses it, where
+    the log is another run's or the section did not decode. The measurements
+    have a refusal of their own (:func:`require_measurements_read`)."""
+    if _log_absent(source, logs):
+        raise ResultError(
+            f"The log's {name} section was not read: the run's log was not captured."
+            f"{_absent_log_detail(source)}",
+            show_hint=source.trusted_job_artifact,
+        )
+    try:
+        return logs.value(name)
+    except ResultError as exc:
+        raise ResultError(str(exc), show_hint=source.trusted_job_artifact) from exc
 
 
 def read_measurements(source: AnalysisSource, logs: DecodedLog) -> MeasurementsOutput:
@@ -914,11 +1003,35 @@ async def run_end_observations(
     return [] if found is None else [found]
 
 
+async def log_read_observations(
+    source: AnalysisSource, logs: DecodedLog, state: SessionState
+) -> tuple[dict[str, Any], ...]:
+    """What a read of ``source``'s log alone says of it: the source's own (a
+    stopped case's ``partial_raw``), whether the log is its raw's run's, and
+    whether that run ended. The one list for every reader of a log, tool or
+    Python call, as :func:`read_observations` is for a reader of the raw.
+
+    Such a reader decodes no raw, so where the log is missing and the raw's
+    header names no build, the run's end is not known because the simulator
+    is not (``simulator_not_known``), where a reader of the raw, which knows
+    the simulator from it, says ``no_log``. Every reader refuses a missing log
+    before it asks this (:func:`read_log_section`,
+    :func:`require_measurements_read`)."""
+    return (
+        *source.observations,
+        *pairing_observations(source, logs, reads_log=True),
+        *await run_end_observations(source, logs, state),
+    )
+
+
 async def read_observations(
     source: AnalysisSource, raw: DecodedRaw, state: SessionState, *, reads_log: bool = False
 ) -> tuple[dict[str, Any], ...]:
     """:func:`_read_observations`, then whether the run that wrote ``raw``
-    ended (:func:`run_end_observations`)."""
+    ended (:func:`run_end_observations`). The decoded raw tells the simulator,
+    so a missing log is said as ``no_log`` here, where
+    :func:`log_read_observations`, which decodes no raw, can only say
+    ``simulator_not_known``."""
     observations = list(await asyncio.to_thread(_read_observations, source, raw, reads_log))
     observations.extend(await run_end_observations(source, raw.logs, state, raw=raw))
     return tuple(observations)
@@ -1496,40 +1609,21 @@ async def read_selected_case(
 def resolve_analysis_source(
     state: SessionState,
     *,
-    raw_file: str | None = None,
-    log_file: str | None = None,
+    raw_file: str,
     plot_index: int = 0,
     dialect: str | None = None,
 ) -> AnalysisSource:
-    """Resolve the source a direct ``raw_file``/``log_file`` call reads.
+    """The source a reader of a raw's own points takes for a ``raw_file`` its
+    caller gave.
 
-    The caller-path route: every path here is untrusted input and goes through
+    The caller-path route: the path is untrusted input and goes through
     ``safe_path``. A caller that already resolved a run uses ``source_for_run``
-    instead — this one deliberately cannot reach a job's artifacts. There is no
-    job-addressed form: every job is an experiment and an experiment's runs are
-    case-addressed, so a caller naming a job resolves the case first.
+    instead — this one deliberately cannot reach a job's artifacts. A reader
+    that can answer from a log alone asks :func:`source_for_path`.
     """
-    if raw_file:
-        return source_for_raw_path(
-            state.resolve_path(str(raw_file)),
-            state,
-            plot_index=plot_index,
-            dialect=dialect,
-        )
-    if log_file:
-        log = state.resolve_path(str(log_file))
-        return AnalysisSource(
-            raw=None,
-            log=log,
-            netlist=None,
-            dialect=None,
-            identity=None,
-            trusted_job_artifact=False,
-            explicit_dialect=dialect,
-            plot_index=plot_index,
-            console=log.with_suffix(".exe.log"),
-        )
-    raise ResultError("Provide one analysis source: a path or a job_id")
+    return source_for_raw_path(
+        state.resolve_path(raw_file), state, plot_index=plot_index, dialect=dialect
+    )
 
 
 def dialect_for_job(job: ExperimentJob, state: SessionState) -> str | None:

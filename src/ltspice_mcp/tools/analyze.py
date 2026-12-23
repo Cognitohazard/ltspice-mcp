@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields, replace
-from pathlib import Path, PurePath
+from pathlib import Path
 from stat import S_ISREG
 from typing import Annotated, Any, Final, NamedTuple
 from weakref import WeakValueDictionary
@@ -37,7 +37,6 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     ResultError,
-    ResultFileNotFoundError,
     ResultHoldsNoPointError,
     python_route_text,
     recovery_hint,
@@ -189,11 +188,6 @@ def _no_rows_warning(failures: Sequence[Failure]) -> str:
     return _NO_ROWS_WARNING.format(places=shown + more)
 
 
-def _names_a_log(path: str) -> bool:
-    """A source path ending ``.log``, in any case, is a log read alone."""
-    return PurePath(path).suffix.casefold() == ".log"
-
-
 class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel):
     job_id: str | None = Field(
         default=None,
@@ -234,7 +228,7 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
     def is_log(self) -> bool:
         """``path`` names a log, read alone; any other path names a RAW, read
         with the ``.log`` of its name."""
-        return self.path is not None and _names_a_log(self.path)
+        return self.path is not None and services.names_a_log(self.path)
 
     @model_validator(mode="after")
     def _one_source(self) -> AnalyzeSourceInput:
@@ -1063,12 +1057,12 @@ def _unresolved_source(
 
 def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> services.AnalysisSource:
     """The files a ``path`` source names and is read with: the one
-    resolution that both the evaluation reads and the answer's pages stamp."""
+    resolution that both the evaluation reads and the answer's pages stamp.
+    A path that names no file is refused (``services.source_for_path``)."""
     assert source.path is not None
-    return services.resolve_analysis_source(
+    return services.source_for_path(
         state,
-        raw_file=None if source.is_log else source.path,
-        log_file=source.path if source.is_log else None,
+        source.path,
         plot_index=source.plot_index or 0,
         dialect=source.dialect,
     )
@@ -1101,19 +1095,6 @@ async def _resolve_sources(
                 resolved = await asyncio.to_thread(_resolve_imported, source_input, state)
             except (LTSpiceMCPError, OSError) as exc:
                 missing.append(_unresolved_source(source_input.label, 0, exc, state))
-                continue
-            # The file the source names, not only one read with it: a .raw path
-            # whose .log is there still names nothing to read signals from.
-            named = resolved.raw if resolved.raw is not None else resolved.log
-            if named is not None and not await asyncio.to_thread(os.path.isfile, named):
-                missing.append(
-                    _unresolved_source(
-                        source_input.label,
-                        0,
-                        ResultFileNotFoundError(f"No result file at {named}"),
-                        state,
-                    )
-                )
                 continue
             source = replace(
                 resolved,

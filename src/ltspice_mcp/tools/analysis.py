@@ -195,6 +195,7 @@ def _direct_source(
         )
     # Only ``path`` is forwarded: an experiment's runs are case-addressed,
     # so ``_experiment_case`` has already answered every call that named a job.
+    assert path is not None
     return services.resolve_analysis_source(
         state, raw_file=path, plot_index=plot_index, dialect=dialect
     )

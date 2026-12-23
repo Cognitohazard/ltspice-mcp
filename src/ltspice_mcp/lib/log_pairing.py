@@ -130,6 +130,17 @@ class LogPairing:
             return "how the run that wrote the raw ended is not known"
         return "put this run's log beside the raw, under the raw's name"
 
+    @staticmethod
+    def read_anyway(*, plot_chosen: bool = False) -> str:
+        """How a reader refused because the log is another run's can still have
+        what the log holds, as a sentence. ``plot_chosen``: the request sent
+        ``plot_index``, which a log read alone does not take."""
+        alone = "by its path and without plot_index" if plot_chosen else "by its path"
+        return (
+            f"Read the log that is there on its own, {alone}, or set [analysis] "
+            "check_log_pairing = false to turn this check off."
+        )
+
     def step_way_on(self) -> str:
         """What a reader can do to name a step of a raw whose steps carry no
         values because its log is another run's: read every step, or, where

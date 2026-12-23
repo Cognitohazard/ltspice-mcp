@@ -1471,9 +1471,11 @@ class ApiMethodsMixin(ABC):
         case_id: str | None = None,
         log_path: str | Path | None = None,
     ) -> LogResult[Any]:
-        """Return detached ``.meas`` facts from a log or one experiment case,
-        with what the read says of them in ``.observations``. ``log_path`` is
-        the older spelling of ``path``, still accepted."""
+        """Return detached ``.meas`` facts from a log, a results file (read
+        with the log of its run), or one experiment case, with what the read
+        says of them in ``.observations``. A ``path`` that ends in ``.log`` is
+        a log; any other is a results file. ``log_path`` is the older spelling
+        of ``path``, still accepted."""
         path = _older_spelling(path, "log_path", log_path)
         return measurements_of(
             *self._log_section("measurements", path, job_id, run_index, case_id)
@@ -1488,9 +1490,10 @@ class ApiMethodsMixin(ABC):
         case_id: str | None = None,
         log_path: str | Path | None = None,
     ) -> DeviceOpPoints:
-        """Return the semiconductor operating points of a log or one experiment
-        case, by device and parameter: ``ops["m1"]["gm"]``, with what the read
-        says of them in ``ops.observations``.
+        """Return the semiconductor operating points of a log, a results file
+        (read with the log of its run), or one experiment case, by device and
+        parameter: ``ops["m1"]["gm"]``, with what the read says of them in
+        ``ops.observations``.
 
         LTspice prints them in the log of an ``.op`` run, to three significant
         digits whatever ``.options numdgt`` says: LTspice 26 under ``.options

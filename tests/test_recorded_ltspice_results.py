@@ -1780,7 +1780,7 @@ class TestMeasurements:
         log = work_dir / "meas_step.log"
         log.write_bytes(rec.recorded(build, "log/meas_step.log").read_bytes())
         result = await metrics.measurements(
-            services.resolve_analysis_source(state_no_sim, log_file=str(log)),
+            services.source_for_path(state_no_sim, str(log)),
             MeasurementsRecipe(key="meas", metric="measurements"),
             None,
             state_no_sim,
@@ -1809,7 +1809,7 @@ class TestMeasurements:
         if rec.generation(build) != "xvii":
             pytest.skip("only XVII prints 0 for a failed step")
         log = rec.stage_run(build, "log/meas_step", work_dir).with_suffix(".log")
-        source = services.resolve_analysis_source(state_no_sim, log_file=str(log))
+        source = services.source_for_path(state_no_sim, str(log))
         recipe = MeasurementsRecipe(key="meas", metric="measurements")
         recorded = replace(source, simulator_version=rec.manifest(build)["reported_build"])
         whole, first, last = await metrics.measurement_rows(

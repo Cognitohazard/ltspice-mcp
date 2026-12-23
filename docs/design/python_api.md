@@ -601,7 +601,8 @@ raw.compare(other, signals=None, step=0, other_step=None)  # per-signal differen
 raw.analysis_type; raw.dialect; raw.source          # provenance
 raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read
 api.measurements(job_id=..., run_index=0, case_id=None)
-api.measurements("result.log")  # XOR: path | job_id; RAW is optional
+api.measurements("result.raw")  # with its run's .log; XOR: path | job_id
+api.measurements("result.log")  # that log alone; the RAW is optional
 api.device_op_points(job_id=..., case_id=None)  # {"m1": {"gm": ...}}; same sources
 ops.observations               # a log reader's dict (LogResult) says the same of its log
 ```
@@ -663,7 +664,10 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   `measurements` and `device_op_points` return a
   `LogResult`, a plain `dict` that has the same `observations` for the log it
   read; `measurements` refuses a run whose measurements were not read, with
-  the reason its run row gives (`simulator_unsupported`, `log_unread`).
+  the reason its run row gives (`simulator_unsupported`, `log_unread`,
+  `log_of_another_run`), and `device_op_points` one whose log is missing or
+  another run's. Their `path` is a log when it ends in `.log`, in any case,
+  and otherwise a results file, read with its run's log.
 - `step_count` counts a plot's steps as the tools count them, 1 for a run that
   is not stepped, and `steps` holds one parameter dict a step. A plot whose
   steps cannot be told apart is loaded, so its `signals`, `descriptor` (with

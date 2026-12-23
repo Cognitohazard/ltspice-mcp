@@ -3294,8 +3294,12 @@ answers"):
     (100, the most) is the most of its rows one MCP reply sends; a view of
     more than 100,000 rows fails as `view_too_large` before any row is
     built, naming the count, the bound and `prefix`. For
-    measurements and native_tables, path is a log path, the RAW is
-    optional, and plot_index must be omitted. measurements lists the
+    measurements and native_tables, path is a results file, read with its
+    run's log, or a log read alone, by the rule of analyze_results' path: a
+    path that ends in .log, in any case, is a log. A results file with no
+    log is refused, naming the log looked for, and one whose log is another
+    run's is refused, naming both runs. plot_index must be omitted.
+    measurements lists the
     recorded values, range and AT points by value_index (not by step), and
     marks a value LTspice printed as failed `failed: true` (a FAIL'ed
     `.meas`, or `failed` in that row of its stepped table); the page's

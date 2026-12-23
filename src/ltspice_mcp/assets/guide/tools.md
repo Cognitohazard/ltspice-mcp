@@ -364,10 +364,12 @@ with that step's `step_values`. Row n of a stepped `.meas` table belongs to
 the step on the log's n-th `.step` line, and a log whose `.step` lines do not
 number its rows (LTspice writes none for a stepped `.op`) is refused. In a
 request that also has RAW recipes, a missing or malformed RAW fails only those
-recipes, and the `measurements` recipe still returns its values. A source's
-`path` names the file it reads: a `.log` is read alone, without looking for a
-RAW beside it, and any other file is read as a RAW with the `.log` of the same
-name, so name the RAW to read both from imported files.
+recipes, and the `measurements` recipe still returns its values. A `path` names
+the file it reads, here, in `inspect`'s log views and in `api.measurements`: a
+`.log` is read alone, without looking for a RAW beside it, and any other file is
+read as a RAW with the `.log` of its run, so name the RAW to read both from
+imported files. A log kept under another suffix needs a copy that ends in
+`.log`.
 
 For pages of log values as printed, use
 `inspect(queries=[{"kind": "results", "path": "result.log", "view": "measurements"}])`
