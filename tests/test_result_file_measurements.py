@@ -1,9 +1,9 @@
 """Which log holds the measurements of a file named by its path.
 
-A path that ends in ``.log`` is a log, read alone; any other path is a results
-file, read with the log of its run (``services.source_for_path``). Every route
-that answers from a log takes a path by that rule: ``inspect``'s views
-``measurements`` and ``native_tables``, ``api.measurements``,
+A path that ends in ``.log`` or ``.fail`` is a log, read alone; any other path
+is a results file, read with the log of its run (``services.source_for_path``).
+Every route that answers from a log takes a path by that rule: ``inspect``'s
+views ``measurements`` and ``native_tables``, ``api.measurements``,
 ``api.device_op_points`` and ``analyze_results``' ``measurements`` recipe. Each
 case here is staged from a recording and read through all of them, so one file
 has one answer.
@@ -183,6 +183,33 @@ async def test_device_points_of_a_results_file_are_those_of_its_runs_log(
     assert ("device_table_request_unknown" in by_raw.said()) is (build == LT26)
 
 
+@pytest.mark.parametrize("suffix", [".fail", ".FAIL"])
+@pytest.mark.parametrize("build", BUILDS)
+async def test_the_log_a_failed_run_leaves_as_fail_is_read_alone_on_every_route(
+    state_no_sim: SessionState, work_dir: Path, build: str, suffix: str
+):
+    """A job's case names a ``.fail`` as its log. Read by that path it says
+    what the same log says as ``.log``, that its run was stopped included, and
+    no results file beside it is read or looked for."""
+    log = _alone(work_dir / "alone", "x.log", rec.recorded(build, "log/timestep_collapse_mid.log"))
+    fail = shutil.copyfile(log, log.with_name(f"y{suffix}"))
+    by_log = await _each(state_no_sim, path=str(log))
+    by_fail = await _each(state_no_sim, path=str(fail))
+    for route in _LOG_READERS:
+        assert by_fail[route].refusal is None, (route, by_fail[route].refusal)
+        assert by_fail[route].said() == by_log[route].said(), route
+        if build == LT26:
+            assert "run_stopped_on_failure" in by_fail[route].said(), route
+    # This log holds no measurement, so the recipe has nothing to give.
+    assert (by_fail["recipe"].refusal or "").startswith("No .MEAS results in log:")
+    assert by_fail["recipe"].said() == by_log["recipe"].said()
+    # A log that does: every value, on every route.
+    whole = shutil.copyfile(rec.recorded(build, "raw/tran.log"), fail.with_stem("z"))
+    given = await _each(state_no_sim, path=str(whole))
+    assert all(answer.refusal is None for answer in given.values()), given
+    assert dict(_rows(given["measurements"])) == _TRAN[build]
+
+
 # --------------------------------------------------------------------------
 # The log beside the results file is another run's
 # --------------------------------------------------------------------------
@@ -340,12 +367,13 @@ async def test_a_results_file_with_no_log_is_refused_and_each_way_on_answers(
         assert ("(log_unread)" in answer.refusal) is (route in _MEASURING), route
         assert answer.hint is None, (route, answer.hint)
         assert "job" not in answer.refusal, route
-    # "give the log by a path that ends in .log"
-    elsewhere = named.with_name("kept.log")
-    shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), elsewhere)
-    given = await _each(state_no_sim, path=str(elsewhere))
-    assert dict(_rows(given["measurements"])) == _TRAN[LT26]
-    assert all(answer.refusal is None for answer in given.values()), given
+    # "give the log by a path that ends in .log or .fail"
+    for suffix in (".log", ".fail"):
+        elsewhere = named.with_name(f"kept{suffix}")
+        shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), elsewhere)
+        given = await _each(state_no_sim, path=str(elsewhere))
+        assert dict(_rows(given["measurements"])) == _TRAN[LT26], suffix
+        assert all(answer.refusal is None for answer in given.values()), given
 
 
 @pytest.mark.parametrize(
@@ -371,7 +399,7 @@ async def test_a_copy_of_the_log_at_the_name_looked_for_answers_the_same_request
 async def test_a_request_that_chose_a_plot_is_told_to_leave_it_out_beside_a_log(
     state_no_sim: SessionState, work_dir: Path
 ):
-    """``analyze_results`` refuses ``plot_index`` beside a ``.log``, so a
+    """``analyze_results`` refuses ``plot_index`` beside a log, so a
     refusal of a request that sent one says to leave it out, for a missing log
     and for another run's; sent so, the log answers."""
     raw = _alone(work_dir / "alone", "x.raw", rec.recorded(LT26, "raw/tran.raw"))
@@ -379,7 +407,7 @@ async def test_a_request_that_chose_a_plot_is_told_to_leave_it_out_beside_a_log(
     missing = await _read(state_no_sim, "recipe", path=str(raw), plot_index=0)
     other = await _read(state_no_sim, "recipe", path=str(rerun), plot_index=0)
     assert missing.refusal is not None and other.refusal is not None
-    assert missing.refusal.endswith("ends in .log, without plot_index.")
+    assert missing.refusal.endswith("ends in .log or .fail, without plot_index.")
     assert "Read the log that is there on its own, by its path and without plot_index, or" in other.refusal
     shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), raw.with_name("kept.log"))
     answer = await _read(state_no_sim, "recipe", path=str(raw.with_name("kept.log")))

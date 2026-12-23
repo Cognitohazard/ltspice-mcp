@@ -288,11 +288,15 @@ def source_for_raw_path(
 
 
 def names_a_log(path: str | PurePath) -> bool:
-    """Whether a path a caller gave names a log, read alone: one that ends
-    ``.log``, in any letter case. Any other path names a results file, read
-    with the log of its run. The one answer for every reader that takes either
-    (:func:`source_for_path`)."""
-    return PurePath(path).suffix.casefold() == ".log"
+    """Whether a path a caller gave names a log, read alone: one that ends in
+    ``.log`` or ``.fail``, in any letter case. Any other path names a results
+    file, read with the log of its run. The one answer for every reader that
+    takes either (:func:`source_for_path`).
+
+    ``.fail`` is the log of an LTspice run that exited with a failure: spicelib
+    1.5.1 renames it (``sim/run_task.py:156``, in ``RunTask.run``), and the
+    job's case names that file as its log."""
+    return PurePath(path).suffix.casefold() in {".log", ".fail"}
 
 
 def source_for_path(

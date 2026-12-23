@@ -216,7 +216,6 @@ _LOG_NAMERS = {
     ("lib/store.py", "Store.detached_log"): "a detached owner's console output",
     ("lib/parser_capture.py", "<module>"): "the name the parser worker gives its captured log",
     ("lib/services.py", "names_a_log"): "whether a caller's path is a log read alone",
-    ("lib/pointers.py", "_results_log_missing"): "a refusal's sentence, which says the suffix rule",
 }
 
 

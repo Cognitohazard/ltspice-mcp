@@ -217,9 +217,9 @@ def _results_log_missing(plot_chosen: bool = False, **_facts: Any) -> str:
     under. A copy, not a move: the path the caller named may be the log."""
     alone = ", without plot_index" if plot_chosen else ""
     return (
-        "A path that does not end in .log is read as a results file, with the log of "
-        "its run: put a copy of the run's log at that name, or give the log by a path "
-        f"that ends in .log{alone}."
+        "A path that does not end in .log or .fail is read as a results file, with "
+        "the log of its run: put a copy of the run's log at that name, or give the log "
+        f"by a path that ends in .log or .fail{alone}."
     )
 
 

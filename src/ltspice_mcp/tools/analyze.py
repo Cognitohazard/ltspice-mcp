@@ -202,8 +202,8 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
         default=None,
         min_length=1,
         description=(
-            "Analyze a file this server did not run: a .raw, read with the .log "
-            "of its name, or a .log alone for its .meas results. Its rows carry "
+            "Analyze a file this server did not run: a .raw, read with its .log, "
+            "or a .log/.fail alone for its .meas results. Its rows carry "
             "deck_sha256: null. Exactly one of job_id or path."
         ),
     )
@@ -235,7 +235,7 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
         if (self.job_id is None) == (self.path is None):
             raise ValueError("provide exactly one of job_id or path")
         if self.is_log and self.plot_index is not None:
-            raise ValueError("a .log path does not select a RAW plot")
+            raise ValueError(f"a {Path(str(self.path)).suffix} path does not select a RAW plot")
         check_runs(self)
         # Beside a path, other_raw and a case selection are refused as every
         # reader of a path refuses them. A list of runs is not: a run the file

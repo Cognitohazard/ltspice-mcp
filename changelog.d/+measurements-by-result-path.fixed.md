@@ -6,3 +6,6 @@ file with no log is refused with the name of the log looked for, and one whose
 log is another run's with why it is; `native_tables` no longer answers either
 with an empty table. These refusals of a file read by its path no longer point
 to a job.
+`analyze_results` now reads a `.fail`, the log of an LTspice run that exited
+with a failure, by its `path`; it took that file for a results file before and
+refused it.

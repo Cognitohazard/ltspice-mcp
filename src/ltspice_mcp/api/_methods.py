@@ -1473,9 +1473,9 @@ class ApiMethodsMixin(ABC):
     ) -> LogResult[Any]:
         """Return detached ``.meas`` facts from a log, a results file (read
         with the log of its run), or one experiment case, with what the read
-        says of them in ``.observations``. A ``path`` that ends in ``.log`` is
-        a log; any other is a results file. ``log_path`` is the older spelling
-        of ``path``, still accepted."""
+        says of them in ``.observations``. A ``path`` that ends in ``.log`` or
+        ``.fail`` is a log; any other is a results file. ``log_path`` is the
+        older spelling of ``path``, still accepted."""
         path = _older_spelling(path, "log_path", log_path)
         return measurements_of(
             *self._log_section("measurements", path, job_id, run_index, case_id)
