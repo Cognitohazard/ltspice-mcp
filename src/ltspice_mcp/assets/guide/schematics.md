@@ -48,9 +48,10 @@ appears in both, once with each value. They hold 25 entries a side; past that,
 `difference_omitted` counts the rest, and the same query with that `path` and
 `pid` pages through every entry. Use them to tell the user what is unsaved,
 and do not treat them as the circuit to work on.
-A wire under `not_in_window` is in the file only: LTspice left it out when it
-opened the sheet, or the user deleted it in the window. If they deleted it,
-remove it from the file too.
+`not_in_window` lists `.asc` lines of the file that the window lacks, all or
+part of each: LTspice left them out when it opened the sheet, or the user
+deleted them in the window. If the user deleted one, delete it from the file too, as
+the reply's `hint` or `note` says.
 
 ### Showing a sheet in the user's LTspice
 
@@ -373,7 +374,9 @@ pins left unconnected (`unpaired_pins`).
 
 Only `remove_component` cleans up after itself, and only with
 `cleanup_wires: true`; `remove_wire` and `remove_net_label` take exactly what
-they name. The cleanup starts at the part's pins that no other part's pin is
+they name. `remove_wire` takes whole wires, with one exception: given the ends of a
+`dropped_wire` finding, it cuts that stretch out of a longer wire and lists
+what is left under `cut_wires`. The cleanup starts at the part's pins that no other part's pin is
 on and follows the wiring out from there: it takes a wire with an end on such
 a point unless taking it would split a net between pins and labels, then
 carries on from the wire's far end when nothing else is there. A label or

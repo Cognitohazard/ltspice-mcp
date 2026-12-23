@@ -141,7 +141,7 @@ from ltspice_mcp.lib.lint_rules import (
     value_suffix_evidence,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
-from ltspice_mcp.lib.ltspice_window import compare_with_file
+from ltspice_mcp.lib.ltspice_window import LackedWire, compare_with_file
 from ltspice_mcp.lib.netlist_diff import (
     CONNECTIONS_NOT_COMPARED,
     Deck,
@@ -245,6 +245,7 @@ from ltspice_mcp.tools._base import (
     format_response,
     image_content,
     make_include_resolver,
+    not_in_window_note,
     not_sent,
     open_window_call,
     outcome_of,
@@ -2851,8 +2852,11 @@ def _outcome(data: Mapping[str, Any], asked: Collection[str]) -> CallOutcome:
     )
 
 
-def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
-    """Open ``path`` in an LTspice window, in front, and say what happened. Blocking.
+def _open_in_ltspice(
+    state: SessionState, path: Path
+) -> tuple[dict[str, Any], tuple[LackedWire, ...]]:
+    """Open ``path`` in an LTspice window, in front, and say what happened, with
+    the wires the reply's ``not_in_window`` lists, for the hint. Blocking.
 
     Nothing here fails the checks: they are made, and what happened in LTspice
     is a fact beside them. A sheet the window already had open is shown as the
@@ -2860,20 +2864,18 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
     when the person is looking at something else than was checked.
     """
     report: dict[str, Any] = {"shown": False, "path": str(path)}
+    symbols = state.symbols.for_sheet(path) if is_asc(path) else None
     try:
-        shown = state.open_windows.open_sheet(path)
+        shown = state.open_windows.open_sheet(path, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
-        return report
+        return report, ()
     report.update(shown_in_window(shown), already_open=shown.held is not None)
-    if shown.held is not None and is_asc(path):
-        symbols = state.symbols.for_sheet(path)
-        report.update(
-            window_difference(
-                compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
-            )
-        )
-    return report
+    if shown.held is None or symbols is None:
+        return report, ()
+    compared = compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
+    report.update(window_difference(compared))
+    return report, compared.undecided
 
 
 #: The call that settles the window's copy of the checked sheet, once the
@@ -2882,8 +2884,11 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
 _SETTLE_THIS_PATH = open_window_call("this path", sha256_from_open_in_ltspice("this path"), None)
 
 
-def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
-    """What the caller should know about the LTspice window, if it was asked for."""
+def _ltspice_hint(
+    shown: Mapping[str, Any] | None, lacked: Sequence[LackedWire] = ()
+) -> str | None:
+    """What the caller should know about the LTspice window, if it was asked for.
+    ``lacked`` are the wires ``shown`` lists under ``not_in_window``."""
     if shown is None:
         return None
     if not shown["shown"]:
@@ -2898,23 +2903,33 @@ def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
         )
     if shown.get("started"):
         return "LTspice was started, with it in front."
+    if lacked:
+        return f"In front in LTspice. {not_in_window_note(lacked, listed=True)}"
     return "In front in LTspice."
 
 
-def _hint(data: dict[str, Any], asked: Collection[str], *, coverage: str | None = None) -> str:
+def _hint(
+    data: dict[str, Any],
+    asked: Collection[str],
+    *,
+    coverage: str | None = None,
+    lacked: Sequence[LackedWire] = (),
+) -> str:
     """The headline (:func:`_headline`), then the remedy of each rule the
     findings name (:func:`pointers.remedies`), then what the preflight read
     the deck as (``coverage``, the ``preflight_coverage`` pointer) when it
     answered."""
-    parts = [_headline(data, asked), *remedies(data["findings"])]
+    parts = [_headline(data, asked, lacked), *remedies(data["findings"])]
     if coverage:
         parts.append(coverage)
     return " ".join(parts)
 
 
-def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
+def _headline(
+    data: dict[str, Any], asked: Collection[str], lacked: Sequence[LackedWire] = ()
+) -> str:
     """One concrete thing the caller most needs to know, about every finding
-    the checks found."""
+    the checks found. ``lacked`` is as ``_ltspice_hint`` takes it."""
     # A check the caller asked for that did not run is why the outcome is not
     # complete, so the headline names it beside a failure or the findings.
     not_run = set(_asked_for_not_run(data, asked))
@@ -2975,7 +2990,7 @@ def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
     headline = "; ".join(parts) + "." if parts else "No finding in the checks that ran."
     if delivery_note:
         headline = f"{headline.rstrip('.')}. {delivery_note}"
-    in_ltspice = _ltspice_hint(data.get("ltspice"))
+    in_ltspice = _ltspice_hint(data.get("ltspice"), lacked)
     if in_ltspice:
         headline = f"{headline.rstrip('.')}. {in_ltspice}"
     return headline
@@ -3437,8 +3452,9 @@ async def evaluate_verify_circuit(
         observations.extend(render_obs)
 
     # --- shown in LTspice ---------------------------------------------------
+    lacked: tuple[LackedWire, ...] = ()
     if args.in_ltspice:
-        data["ltspice"] = await asyncio.to_thread(_open_in_ltspice, state, path)
+        data["ltspice"], lacked = await asyncio.to_thread(_open_in_ltspice, state, path)
 
     data.update(
         {
@@ -3452,7 +3468,7 @@ async def evaluate_verify_circuit(
         }
     )
     data["outcome"] = _outcome(data, asked)
-    data["hint"] = _hint(data, asked, coverage=coverage)
+    data["hint"] = _hint(data, asked, coverage=coverage, lacked=lacked)
     return VerifyCircuitEvaluation(
         data=data,
         inline_image=inline_image,

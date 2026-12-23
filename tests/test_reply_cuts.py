@@ -358,6 +358,9 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         )
         for key in ("removed_wires", "removed_labels", "kept_wires")
     },
+    ("schematic_edit.handle_edit_schematic", "results[].cut_wires"): (
+        "the wires that draw one stretch between two pins of one part"
+    ),
     **{
         ("schematic_edit.handle_edit_schematic", f"views.{view}.items[].pins"): (
             "the pins of one part's symbol"

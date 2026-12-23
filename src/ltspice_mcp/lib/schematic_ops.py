@@ -114,7 +114,16 @@ from ltspice_mcp.lib.encoding import (
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.models import StrictModel
-from ltspice_mcp.lib.nets import LabelAt, Member, Nets, PinAt, Segment, net_change
+from ltspice_mcp.lib.nets import (
+    LabelAt,
+    Member,
+    Nets,
+    PinAt,
+    Segment,
+    net_change,
+    parts_outside,
+    share_a_length,
+)
 from ltspice_mcp.lib.pin_legend import pin_ties
 from ltspice_mcp.lib.plot_settings import (
     SECTION_NAMES,
@@ -2902,7 +2911,9 @@ class OpRemoveNetLabel(StrictModel):
 
 class OpRemoveWire(StrictModel):
     """Delete wires, addressed either as one exact segment or as every segment
-    incident on a point. Prefer the segment form to undo one wire_pins call."""
+    incident on a point. Prefer the segment form to undo one wire_pins call. It
+    also cuts a stretch straight between two pins of one part, which LTspice
+    leaves out of the netlist, out of a longer wire."""
 
     op: Literal["remove_wire"]
     x1: int | None = Field(
@@ -2910,7 +2921,8 @@ class OpRemoveWire(StrictModel):
         description=(
             "Segment form: with y1/x2/y2, removes only this segment, in either "
             "direction; byte-identical duplicates all go at once and 'removed' "
-            "counts them."
+            "counts them. With the ends of a dropped_wire finding, cuts that stretch "
+            "out of each wire through it."
         ),
     )
     y1: int | None = None
@@ -3121,7 +3133,8 @@ KEEPS_WIRING = frozenset(
 # the segments a route found already drawn, the junctions it made, how much a
 # removal took and, for a removal whose target an earlier op of the batch took,
 # which op that was. ``remove_component`` names each wire and label its cleanup
-# took, and each wire the cleanup reached and kept with why. A value or
+# took, and each wire the cleanup reached and kept with why. ``remove_wire``
+# names each wire it cut a stretch out of, with what is left of it. A value or
 # attribute change reports what it changed, and a ``find`` edit of a text the
 # op that puts its words back. The rest of a result restates the op or carries geometry a surface reports through
 # views of its own. A route's ``wire_count`` is not one: ``already_present``
@@ -3133,7 +3146,7 @@ OP_RESULT_FACTS: dict[str, tuple[str, ...]] = {
     "set_component_value": ("changed",),
     "set_component_attribute": ("changed",),
     "wire_pins": ("already_present", "junctions"),
-    "remove_wire": ("removed", "already_removed_by"),
+    "remove_wire": ("removed", "cut_wires", "already_removed_by"),
     "remove_net_label": ("removed", "already_removed_by"),
     "remove_directive": ("removed_texts",),
     "replace_directive": ("text", "undo", "undo_refused"),
@@ -3606,6 +3619,12 @@ def apply_op_inplace(
                 if ((int(w.V1.X), int(w.V1.Y)), (int(w.V2.X), int(w.V2.Y))) not in (seg, rev)
             ]
             copies = len(editor.wires) - len(kept)
+            if any(share_a_length((_xy(w.V1), _xy(w.V2)), seg) for w in kept) and (
+                cut := _cut_dropped_run(editor, seg)
+            ):
+                if removals is not None:
+                    removals.cut = _segment_key(*seg)
+                return {"op": "remove_wire", "cut_wires": cut}
             if copies > 1:
                 # A duplicated segment is one connection drawn twice, so "remove
                 # the duplicate" and "remove the connection" are the same
@@ -3724,6 +3743,35 @@ def apply_op_inplace(
     raise NetlistError(f"Unknown op type: {type(op).__name__}")
 
 
+def _cut_dropped_run(editor: AscEditor, run: Segment) -> list[dict[str, Any]]:
+    """Cut ``run`` out of each wire that draws any of it, where it is a run
+    LTspice leaves out (``Nets.dropped``), and report each such wire with what
+    is ``left`` of it. No wire where it is no such run, and the sheet stays as
+    it is.
+
+    A wire that goes on past two pins of one part draws such a run and is one
+    record, so removing whole wires cannot take the run alone. It joins nothing,
+    so cutting it out changes no net.
+    """
+    dropped = {_segment_key(*each.segment) for each in sheet_nets(editor).nets.dropped}
+    if _segment_key(*run) not in dropped:
+        return []
+    wires, cut = [], []
+    for wire in editor.wires:
+        ends = _xy(wire.V1), _xy(wire.V2)
+        if share_a_length(ends, run):
+            parts = parts_outside(ends, run)
+            wires += [Line(Point(*a), Point(*b)) for a, b in parts]
+            entry: dict[str, Any] = {"wire": segment_json((*ends[0], *ends[1]))}
+            if parts:
+                entry["left"] = [segment_json((*a, *b)) for a, b in parts]
+            cut.append(entry)
+        else:
+            wires.append(wire)
+    editor.wires = wires
+    return cut
+
+
 _WireKey = tuple[tuple[int, int], tuple[int, int]]
 _LabelKey = tuple[int, int, str]
 
@@ -3744,6 +3792,8 @@ class BatchRemovals:
 
     wires_by: dict[_WireKey, int] = field(default_factory=dict)
     labels_by: dict[_LabelKey, int] = field(default_factory=dict)
+    #: The run the op being noted cut out of the wires through it.
+    cut: _WireKey | None = None
 
     @contextmanager
     def taken_by(self, index: int, editor: AscEditor, removal: bool) -> Iterator[None]:
@@ -3752,9 +3802,17 @@ class BatchRemovals:
             yield
             return
         wires, labels = _wire_keys(editor), _label_keys(editor)
+        self.cut = None
         yield
-        for key in wires - _wire_keys(editor):
-            self.wires_by[key] = index
+        if self.cut is not None:
+            self.wires_by[self.cut] = index
+        left = _wire_keys(editor)
+        # A wire a run was cut out of (``_cut_dropped_run``) is not gone: the
+        # rest of it is new on the sheet.
+        rest = left - wires
+        for key in wires - left:
+            if not any(share_a_length(key, part) for part in rest):
+                self.wires_by[key] = index
         for key in labels - _label_keys(editor):
             self.labels_by[key] = index
 

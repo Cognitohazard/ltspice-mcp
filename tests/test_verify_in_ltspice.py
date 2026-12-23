@@ -30,6 +30,7 @@ from tests._ltspice_window import (
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
+    left_out_of,
     put_windows,
     read_world,
     recorded_open,
@@ -109,13 +110,15 @@ async def test_a_sheet_ltspice_wrote_its_own_way_is_the_sheet_that_was_checked(
     sheet, held = recorded_open("wires_and_pins", work_dir)
     one_window(asc_state, tmp_path / "world.json", {str(sheet): held})
 
-    shown = (await check(asc_state, sheet, in_ltspice=True))["ltspice"]
+    data = await check(asc_state, sheet, in_ltspice=True)
+    shown = data["ltspice"]
 
     assert (shown["shown"], shown["already_open"]) == (True, True)
     assert "differs_from_file" not in shown, shown
-    assert shown["not_in_window"].startswith(
-        "In the file and not in the LTspice window: WIRE 160 576 96 512; "
-    )
+    # The file's own lines, in the file's own words, and what they are beside them.
+    assert shown["not_in_window"] == left_out_of("wires_and_pins")
+    assert "In front in LTspice. not_in_window lists what the file has" in data["hint"]
+    assert "x1=608, y1=96, x2=608, y2=192 for WIRE 608 0 608 288" in data["hint"]
 
 
 async def test_a_window_showing_another_sheet_than_the_file_is_said_to(

@@ -156,6 +156,7 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     image_content,
+    not_in_window_note,
     open_window_call,
     registry,
     safe_path,
@@ -2085,6 +2086,9 @@ def _show_from_sheet(
             # The window holds the file now: only what it may have lost is left to say.
             compared = compared._replace(difference=None)
         report.update(window_difference(compared))
+        if compared.undecided:
+            said = not_in_window_note(compared.undecided, listed=True)
+            report["note"] = f"{report['note']} {said}" if report.get("note") else said
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")

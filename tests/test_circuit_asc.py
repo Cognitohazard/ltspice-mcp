@@ -3098,6 +3098,11 @@ def _write_sheet(path: Path, *lines: str) -> Path:
     return path
 
 
+def _flat(segment: dict[str, dict[str, int]]) -> list[int]:
+    """A reply's segment as ``x1, y1, x2, y2``."""
+    return [segment[end][axis] for end in ("from", "to") for axis in ("x", "y")]
+
+
 def _res(ref: str, x: int, y: int) -> str:
     """A fixture resistor at (x, y): pin 1 at (x, y-48), pin 2 at (x, y+48)."""
     return f"SYMBOL res {x} {y} R0\nSYMATTR InstName {ref}\nSYMATTR Value 1k"
@@ -4428,6 +4433,104 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         )
         assert result["removed"] == 2
         assert await _net_pins(asc_state, asc, "R1.1") == {"R1.1", "R2.1"}
+
+    @pytest.mark.parametrize("direction", ["down", "up"])
+    @pytest.mark.parametrize(
+        ("lines", "cut", "left"),
+        [
+            pytest.param(
+                ["WIRE 96 100 96 400"],
+                [((96, 100, 96, 400), [(96, 100, 96, 196), (96, 292, 96, 400)])],
+                ["WIRE 96 100 96 196", "WIRE 96 292 96 400"],
+                id="a line past both pins",
+            ),
+            pytest.param(
+                ["WIRE 96 400 96 196"],
+                [((96, 400, 96, 196), [(96, 400, 96, 292)])],
+                ["WIRE 96 400 96 292"],
+                id="a line past one pin",
+            ),
+            pytest.param(
+                ["WIRE 96 196 96 292", "WIRE 96 100 96 292"],
+                [((96, 196, 96, 292), []), ((96, 100, 96, 292), [(96, 100, 96, 196)])],
+                ["WIRE 96 100 96 196"],
+                id="its own line and a longer one over it",
+            ),
+        ],
+    )
+    async def test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it(
+        self,
+        asc_state: SessionState,
+        work_dir: Path,
+        lines: list[str],
+        cut: list[tuple[tuple[int, ...], list[tuple[int, ...]]]],
+        left: list[str],
+        direction: str,
+    ):
+        """LTspice nets no wire there, and a line that goes on past the pins is
+        one record, so no other op could take the stretch and leave the rest.
+        The nets stay as they were."""
+        asc = _write_sheet(
+            work_dir / "past.asc",
+            _res("R1", 96, 244),
+            *lines,
+            "WIRE 288 100 288 400",
+            "FLAG 96 100 a",
+            "FLAG 96 400 b",
+        )
+        nets = [await _net_pins(asc_state, asc, f"R1.{pin}") for pin in (1, 2)]
+        ends = {"x1": 96, "y1": 196, "x2": 96, "y2": 292}
+        if direction == "up":
+            ends["y1"], ends["y2"] = ends["y2"], ends["y1"]
+        op = {"op": "remove_wire", **ends}
+
+        data = await batch_view(asc_state, asc, [op, op], stop_on_error=True)  # type: ignore[list-item]
+
+        first, again = data["results"]
+        assert [
+            (tuple(_flat(each["wire"])), [tuple(_flat(part)) for part in each.get("left", [])])
+            for each in first["cut_wires"]
+        ] == cut
+        assert "removed" not in first
+        assert again["already_removed_by"] == 0
+        on_disk = [line for line in asc.read_text().splitlines() if line.startswith("WIRE")]
+        assert sorted(on_disk) == sorted([*left, "WIRE 288 100 288 400"])
+        assert [await _net_pins(asc_state, asc, f"R1.{pin}") for pin in (1, 2)] == nets
+
+    @pytest.mark.parametrize(
+        ("lines", "ends"),
+        [
+            pytest.param(["WIRE 288 100 288 400"], (288, 196, 288, 292), id="a wire at no pin"),
+            pytest.param(["WIRE 96 100 96 400"], (96, 100, 96, 292), id="more than the stretch"),
+            pytest.param(["WIRE 96 100 96 400"], (96, 196, 96, 244), id="part of the stretch"),
+            # A label in the middle joins the wire, so LTspice nets both halves.
+            pytest.param(
+                ["WIRE 96 100 96 400", "FLAG 96 244 mid"], (96, 196, 96, 292), id="a joined wire"
+            ),
+        ],
+    )
+    async def test_no_other_part_of_a_wire_is_cut_out(
+        self, asc_state: SessionState, work_dir: Path, lines: list[str], ends: tuple[int, ...]
+    ):
+        """guard: a wire that joins something goes whole or not at all."""
+        asc = _write_sheet(work_dir / "whole.asc", _res("R1", 96, 244), *lines)
+        before = asc.read_bytes()
+        op = {"op": "remove_wire", **dict(zip(("x1", "y1", "x2", "y2"), ends, strict=True))}
+        with pytest.raises(NetlistError, match="No wire to remove"):
+            await apply_one(asc_state, asc, op)
+        assert asc.read_bytes() == before
+
+    async def test_a_line_a_stretch_was_cut_out_of_is_not_said_to_be_removed(
+        self, asc_state: SessionState, work_dir: Path
+    ):
+        """Named whole after the cut, the line is no longer there, but most of
+        it is: that is refused, not taken for done."""
+        asc = _write_sheet(work_dir / "then.asc", _res("R1", 96, 244), "WIRE 96 100 96 400")
+        cut = {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 292}
+        whole = {"op": "remove_wire", "x1": 96, "y1": 100, "x2": 96, "y2": 400}
+        data = await batch_view(asc_state, asc, [cut, whole], stop_on_error=True)  # type: ignore[list-item]
+        assert data["saved"] is False
+        assert "No wire to remove" in data["results"][1]["error"]
 
     async def test_a_move_without_drag_may_leave_its_wiring(
         self, asc_state: SessionState, work_dir: Path

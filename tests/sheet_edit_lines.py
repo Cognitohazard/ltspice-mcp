@@ -173,6 +173,50 @@ def _shifted(record: Record, dx: int, dy: int) -> list[Record]:
     return []
 
 
+def _in_region(record: Record, op: Any) -> bool:
+    """Whether the ``region`` of a ``move`` holds a wire, flag or text."""
+    if isinstance(record, Wire):
+        points = [*_ends(record)]
+    elif isinstance(record, (Flag, Text)):
+        points = [(record.x, record.y)]
+    else:
+        return False
+    return op.region is not None and all(map(op.region.holds, points))
+
+
+def _landing(
+    record: Record,
+    op: Any,
+    new: Sequence[int],
+    before: AscDocument,
+    after: AscDocument,
+    alone: bool,
+) -> int | None:
+    """Which of the records ``new`` of ``after`` the ``move`` op made of ``record``.
+
+    A record can land where an equal of itself stood that the move took further:
+    that value is then on both sides, and the record that is new is where the
+    last of them went. This is followed only where the op's region holds the
+    equal, so that it did move, and the op is ``alone`` in its call, since what
+    another op draws there would hide the loss of ``record``."""
+    at, seen = [record], [record]
+    while at:
+        moved = [each for one in at for each in _shifted(one, op.dx, op.dy)]
+        match = next((j for j in new if after.records[j] in moved), None)
+        if match is not None or not alone:
+            return match
+        at = [
+            each
+            for each in moved
+            if each in before.records
+            and each in after.records
+            and _in_region(each, op)
+            and each not in seen
+        ]
+        seen += at
+    return None
+
+
 def _chains(wires: Sequence[tuple[int, Wire]]) -> list[list[int]]:
     """The indexes of ``wires`` grouped into runs joined end to end."""
     groups: list[tuple[set[tuple[int, int]], list[int]]] = []
@@ -208,6 +252,7 @@ def reported(
       ``remove_component``'s ``removed_wires`` and ``removed_labels``; a wire
       ``remove_wire`` took, by the segment it names or, for a point or pin, as
       many wires (its ``removed``) as end at the point it names or at one point;
+      a wire in its ``cut_wires`` and each part ``left`` of it;
       a flag ``remove_net_label`` took likewise, and the flag of the name
       ``add_net_label`` gives, at the point it gives; a wire of
       ``replace_component``'s ``wires``; a run of new wires joined end to end,
@@ -216,7 +261,8 @@ def reported(
       in ``remove_directive``'s ``removed_texts`` (texts compared as they read,
       as the ops give them); and a record ``move`` shifted, paired with the
       record it became by the move's ``dx``, ``dy`` (a wire by one end, when
-      dragged).
+      dragged), also where it took the place of an equal that moved on
+      (:func:`_landing`).
 
     Each such record answers for one record of the other side, so a record an
     op only rewrote, reordered or respelled, or one besides those it reports,
@@ -283,6 +329,11 @@ def reported(
                 take(partial(_wire_is, _segment(w)), 1)
             for label in result.get("removed_labels", ()):
                 take(partial(_flag_is, (label["x"], label["y"], label["text"])), 1)
+        elif op.op == "remove_wire" and "cut_wires" in result:
+            for cut in result["cut_wires"]:
+                take(partial(_wire_is, _segment(cut["wire"])), 1)
+                for part in cut.get("left", ()):
+                    make(partial(_wire_is, _segment(part)), 1)
         elif op.op == "remove_wire" and "removed" in result:
             count = result["removed"]
             if op.x1 is not None:
@@ -312,9 +363,7 @@ def reported(
                 take(partial(_text_reads, text["text"].strip(), point), 1)
         elif op.op == "move":
             for i in list(gone):
-                record = before.records[i]
-                moved = _shifted(record, op.dx, op.dy)
-                match = next((j for j in new if after.records[j] in moved), None)
+                match = _landing(before.records[i], op, new, before, after, len(ops) == 1)
                 if match is not None:
                     gone.remove(i)
                     new.remove(match)

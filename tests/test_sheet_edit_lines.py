@@ -167,6 +167,8 @@ def _ops(*ops: dict[str, Any]) -> list[Any]:
 
 
 _FAR_WIRE = "WIRE 400 400 500 400\n"
+_NEAR = {"x1": -8, "y1": -8, "x2": 72, "y2": 72}
+_AT_0 = {"x1": 0, "y1": 0, "x2": 0, "y2": 64}
 
 
 @pytest.mark.parametrize(
@@ -198,6 +200,36 @@ _FAR_WIRE = "WIRE 400 400 500 400\n"
             "FLAG 16 0 a\nFLAG 400 400 out\n",
             ["content lost: FLAG 400 400 in", "unexplained: record added: 'FLAG 400 400 out'"],
             id="move-and-a-flag-renamed",
+        ),
+        pytest.param(
+            _ops({"op": "move", "region": _NEAR, "dx": 16, "dy": 0}),
+            [{"index": 0, "op": "move", "moved": {"wires": 2}}],
+            "WIRE 0 0 0 64\nWIRE 16 0 16 64\n" + _FAR_WIRE,
+            "WIRE 16 0 16 64\nWIRE 32 0 32 64\nWIRE 420 400 520 400\n",
+            [
+                "content lost: WIRE 400 400 500 400",
+                "unexplained: record added: 'WIRE 420 400 520 400'",
+            ],
+            id="move-onto-the-place-of-one-that-moved-on-and-another-wire",
+        ),
+        pytest.param(
+            _ops({"op": "move", "wires": [_AT_0], "dx": 16, "dy": 0}),
+            [{"index": 0, "op": "move", "moved": {"wires": 1}}],
+            "WIRE 0 0 0 64\nWIRE 16 0 16 64\n",
+            "WIRE 16 0 16 64\nWIRE 32 0 32 64\n",
+            ["content lost: WIRE 0 0 0 64", "unexplained: record added: 'WIRE 32 0 32 64'"],
+            id="move-of-one-wire-that-took-the-one-in-its-way",
+        ),
+        pytest.param(
+            _ops(
+                {"op": "move", "region": {**_NEAR, "x1": 8}, "dx": 16, "dy": 0},
+                {"op": "wire_pins", "from_pin": "R1.1", "to_pin": "R1.2"},
+            ),
+            [{"index": 0, "op": "move", "moved": {"wires": 1}}],
+            "WIRE 0 0 0 64\nWIRE 16 0 16 64\n",
+            "WIRE 16 0 16 64\nWIRE 32 0 32 64\n",
+            ["content lost: WIRE 0 0 0 64"],
+            id="move-and-a-wire-drawn-in-the-old-place-and-another-wire",
         ),
         pytest.param(
             _ops({"op": "remove_net_label", "x": 0, "y": 0}),

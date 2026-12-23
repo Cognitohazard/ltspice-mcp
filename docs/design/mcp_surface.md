@@ -2747,22 +2747,51 @@ a window's copy and does not check. For one that replaces the sheet:
   run of wire is divided into records, attributes that say what the symbol
   says, the micro sign and off-grid text, among others
   (`lib/ltspice_window.py` lists them all), and none of those differences
-  counts as a change. The rules for the runs of wire are the netlister's
+  counts as a change. All of this was recorded from LTspice 26.1.1. The rules
+  for the runs of wire are the netlister's
   (`lib/connectivity.py`), so a wire that joins, leaves or crosses another in a
   different way is a difference. What LTspice loses of a sheet on opening
   it is a difference too: all but the last of the different labels on one
   point, and a part whose symbol it does not find.
 
-  LTspice also leaves out two kinds of wire when it opens a file: one straight
-  between two pins of one part, and one of no length. A window that is handed a
-  sheet keeps them. Where only the window has such a wire, that is a difference.
-  Where only the file has it, it is a difference if the server saw the wire in
-  that window since the sheet was last opened there, because the user then
-  deleted it. If the server did not see it there, it cannot tell whether
-  LTspice left the wire out or the user deleted it. The edit is then made, and
-  `observations` names each such wire as in the file and not in the window. The
-  `hint` of a `"save"` or `"discard"` that finds nothing to settle names them
-  too.
+  LTspice 26.1.1 also leaves out two kinds of wire when it opens a file: one
+  straight between two pins of one part, and one of no length. A window that is
+  handed a sheet keeps them. Where only the window has such a wire, that is a
+  difference. Where only the file has it, it is a difference if the server
+  remembers the wire from an earlier look at that window, because the user then
+  deleted it. At each look the server notes which of these wires the window
+  holds. It forgets them when the sheet is closed there, and when another sheet
+  of the same file name is opened or closed in the same LTspice between two
+  looks, because LTspice then shows two sheets under one title. If the server
+  does not remember the wire, it cannot tell whether LTspice left it out or the
+  user deleted it, and nothing is refused.
+
+  The edit is then made, and `observations` says that the window did not have
+  the wire before the edit and has it now, since it shows the committed sheet.
+  A dry run, and the `hint` of a `"save"` or `"discard"` that finds nothing to
+  settle, name the wire as in the file and not in the window; so does a commit
+  after which the window does not have it, because it was closed and opened
+  again or did not take the sheet. Each gives the window's process and the
+  file's own `WIRE` lines, which can draw the wire in several pieces or go on
+  past it. An edit's reply names every one; the points of wires that take
+  points of their own are given for ten, with the rule for the others.
+
+  Each also gives the `remove_wire` arguments that delete the wire, except where
+  the window was left as it was, because the next edit is refused until that is
+  settled, and in these cases, where the text names the wire as it was before the
+  edit and says that it may be drawn elsewhere or by other lines now:
+
+  - The edit has a `move` op. A line in the old place can be another wire that
+    was moved there.
+  - The edit changed some of the lines that draw the wire.
+  - The edit made the wire one LTspice nets, by a label on it or by moving its
+    part away, and `remove_wire` does not take it alone: a line goes on past it,
+    lies over another or is drawn twice.
+
+  A wire that the edit itself removed is not named, unless the edit also has a
+  `move` op. A window that did not take the sheet, but lacks nothing else of it,
+  keeps its copy, and the text names what that copy lacks of the committed
+  sheet.
 - **After the commit**, the committed sheet replaces the window's copy;
   LTspice records this as one step in that window's undo history.
   `open_in_ltspice` has one entry per window, `{pid, version, shown,
@@ -2955,7 +2984,8 @@ compared with the file, and `differs_from_file` is set when the user is
 looking at something other than what was checked; `difference` then names a
 few entries, and the `hint` names `inspect(queries=[{"kind": "open_in_ltspice"}])` with this
 path and the block's `pid` as the call that reads every entry. `not_in_window`
-is as in `inspect(queries=[{"kind": "open_in_ltspice"}])`. With no window open,
+is as in `inspect(queries=[{"kind": "open_in_ltspice"}])`, and the `hint` says how
+to delete one of its wires. With no window open,
 LTspice is started in view (`started: true`); with `[schematic]
 start_ltspice` off, the block reports that no window is open and the check
 results are still returned. `in_ltspice` never fails the call.
@@ -3469,9 +3499,11 @@ answers"):
     where more than one has, as {path, pid, version, sha256,
     differs_from_file}, and when they differ `difference`, `only_in_window`
     and `only_in_file` with every entry. In both forms, when the copies do
-    not differ, `not_in_window` names each wire that the file has and the
-    window does not, if the server cannot tell whether LTspice left it out
-    on opening the sheet or the user deleted it (§3.4).
+    not differ, `not_in_window` lists what the file has and the window lacks
+    all or part of, if the server cannot tell whether LTspice left it out on
+    opening the sheet or the user deleted it (§3.4). Its entries are the file's
+    own `.asc` lines, and the `hint` beside it, in a listing the row's own, says
+    why they can be missing and how to delete them.
     A path no window has open fails as `sheet_not_open`,
     and more than one window without a `pid` as `window_not_chosen`, naming
     the processes; `pid` without a `path`, or a path that is not a `.asc`,
@@ -4115,7 +4147,13 @@ symbol back; the wires it drew stay, for `remove_wire`.
 
 `remove_wire` removes an exact segment; a segment drawn more than once goes
 whole, and is refused when that would cut its net in two, since asking to
-remove a duplicate is not asking to cut a connection. `remove_component` takes
+remove a duplicate is not asking to cut a connection. A stretch straight
+between two pins of one part, which LTspice leaves out of the netlist (the
+`dropped_wire` finding), can also be named by its two ends where a longer wire
+draws it. The op then cuts the stretch out of every wire through it and keeps
+the rest, which changes no net. The result's `cut_wires` gives each of those
+wires with what is `left` of it, in place of `removed`. Any other part of a
+wire is refused. `remove_component` takes
 `cleanup_wires` to also delete what its removal leaves dangling, and it is the
 only op that cleans up. The freed points are the part's pin points that no
 other part's pin is on. From them, until nothing changes: a wire with an end
