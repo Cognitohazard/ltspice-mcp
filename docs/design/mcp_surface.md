@@ -1448,6 +1448,23 @@ header, because ngspice leaves that header at 0 until a plot ends and on
 LTspice it lags the data. `last_axis_value` is in deck coordinates. `run_timeout`, `job_deadline` and
 `kill_unconfirmed` rows include a recovery `hint`.
 
+**What a failed run left.** A simulator that ends an analysis on a failure
+exits with an error after it wrote the points it reached, and the case fails.
+What the run left is read once, when it ends (`run_end.left_by_run`), and the
+failure's `message` opens with it: no results file (`Simulation failed (no
+output generated)`), a results file that holds no point, one whose points a
+read by its path takes, one whose points no read takes because the simulator
+did not write their count, or one whose points could not be counted (an
+uncounted plot with another after it). Where there is something to read, it
+names the call: `inspect(queries=[{"kind": "results", "path": <raw>, "dialect":
+<dialect>}])`, with `plot_index` when the points are in a later plot, for
+points a read takes, else a `summary` of the run's log. The `evidence` names
+the file as `raw_left` and, where its points were counted, has
+`raw_left_holds: {points, axis, last_axis_value}`, as a read by its path
+gives them. No read of the job takes a failed case's results. A case its job
+stopped keeps no raw but in a recoverable job, whose failure names it as
+`evidence.raw_left`, or with the flag below.
+
 **Keeping a stopped case's raw.** `execution.keep_partial_raw: true` keeps the
 raw of a stopped case instead of deleting it, cut to the points a full read
 reaches. A clean shutdown stops a running case the same way. A run killed
@@ -1477,10 +1494,10 @@ shown not to have ended, and is still read (`services.result_run_end`):
 
 |code|kind|when|
 |-|-|-|
-|`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point; or a raw of a writer that is not known, refused with `raw_count_not_written`|
-|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line, and for a job's case its job did not count as produced it names the case and its failure|
-|`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed)|
-|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that has no recordings (Xyce, QSPICE), one that is not known (but a raw of such a writer refused with `raw_count_not_written` says `run_not_ended`), or an ngspice raw not read|
+|`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point and whose log names no failure; or a raw of a writer that is not known, refused with `raw_count_not_written`|
+|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice or ngspice ended an analysis (a time step too small, an iteration limit; ngspice's opens with `doAnalyses:`); it quotes the first such line, and for a job's case its job did not count as produced it names the case and its failure|
+|`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed, a deck its simulator refused, which left no results file, as the entry then says)|
+|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that has no recordings (Xyce, QSPICE), one that is not known (but a raw of such a writer refused with `raw_count_not_written` says `run_not_ended`), an ngspice raw not read, or an ngspice transient whose header has a `Command:` line, with no log of its run|
 
 For a file at the path of a job's case that its job did not count as
 produced, the first that applies is said, in the order `run_not_ended` (the
@@ -1502,10 +1519,16 @@ of the raw it pairs with names (the raw whose run's log it is). The entries
 other than `run_end_unknown` say what the file holds (its points and last
 axis value, and the steps a stepped file holds) where the raw was read, and
 never what the deck asked for. A file a later step of the same run finished
-is still said not to have ended when its log has no end line. An ngspice raw
+is still said not to have ended when its log has no end line. An ngspice run was stopped on a failure when its log has a line that opens
+with `doAnalyses:`, alone or beside its raw. Without one, an ngspice raw
 has ended when its header counts a point, because ngspice writes the count
-only when a plot ends; its log is not read for this, and an ngspice log read
-alone says `run_end_unknown`. A finished run says nothing. In a call
+only when a plot ends. From version 44, whose headers have a `Command:` line,
+it writes that count for a transient it ended on a failure too, so such a
+transient with no log of its run says `run_end_unknown`, a finished one
+included (`tests/fixtures/ngspice_runs/47`). An ngspice log read alone that
+has no such line says `run_end_unknown`. A results file whose run failed has
+its log beside it as `.fail`, which a read by path takes where there is no
+`.log`. A finished run says nothing. In a call
 of summaries alone, a job's case left out as `raw_not_produced` that kept a log
 gives the same entry from its record and log, naming the job and the case but
 not what its result file holds, which was not read, and the failed solves its
@@ -1898,7 +1921,7 @@ handle, both in `analyze_results` and in a `run_experiments` receipt. A
 carries, and so is a `plot` value's scalar leaves.
 
 Receipt failure rows with the same `code` and message (numbers in the message
-ignored) are merged into one row; a `server_restarted` row merges only with
+and the case's own results and log names ignored) are merged into one row; a `server_restarted` row merges only with
 rows whose `evidence` is equal too, so a row that names a `raw_left` stays the
 row of its one case, and the cases that never launched merge into one row
 with no evidence. That row is the merged failure whose
@@ -3911,7 +3934,7 @@ it, and reported when the caller names it.
 
 | discriminant | run type | own required fields | notes |
 |-|-|-|-|
-| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. By job this holds for a run that left such a file and whose log shows that LTspice ended it (its end line, or a line on which it ended an analysis); any other run that ended without results (it failed part way, its simulator was killed, or its job stopped it) is a `raw_not_produced` row, as for every recipe. A log read by its own path is summarised with nothing said of a results file, and its row has no `value` when the log says nothing. An LTspice results file whose plot declares no point and holds records (`raw/ac_killed`), or a text file of any writer whose plot declares none and has content, is summarised from its log the same way, with `results_not_read: {code: "raw_count_not_written", bytes_after_header}` in place of `results_hold_no_point`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
+| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. By job this holds for a run that left such a file and whose log shows that its simulator ended it (its end line, or a line on which it ended an analysis); any other run that ended without results (it failed part way, its simulator was killed, or its job stopped it) is a `raw_not_produced` row, as for every recipe. A log read by its own path is summarised with nothing said of a results file, and its row has no `value` when the log says nothing. An LTspice results file whose plot declares no point and holds records (`raw/ac_killed`), or a text file of any writer whose plot declares none and has content, is summarised from its log the same way, with `results_not_read: {code: "raw_count_not_written", bytes_after_header}` in place of `results_hold_no_point`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
 | `measurements` | any | — | `names?`, `histogram_bins?` (0 = none); per run, `stats` for each `.meas` name, keyed lower-cased as the log reader holds it. A name in `names` or `field` is matched in any case, and one the log does not hold fails the run with the names it holds. A run with one value per name also has `measured` {name: value} and `at`, and a null there is named under `failed_measurements` (LTspice printed it failed) or `unreadable`, and a value printed once for a stepped run carries `printed_once`; its default row shows only those (§3.3) |
 | `value` | any | `expr` — one trace or node pair, not arithmetic | `at`, required when the axis has more than one sample; reads the nearest sample, no interpolation; a bias-point run is read by name; step-aware |
 | `signal_stats` | tran, dc, ac, noise | `signal` | `window?`, on tran and dc only; `quantiles?`, tran only — levels in [0, 1], weighted by time, not by sample; each adds `q<percent>` (0.99 is `q99`, 0.999 is `q99_9`) and two or more add `quantile_peak_to_peak`, all reducible. `min`/`max`/`peak_to_peak` stay the sample extremes. An AC or FRA run gives the magnitude in dB and the phase; a noise run has no `mean`. `metrics.signal_stats_defined` decides which runs it reads, over a window or whole |

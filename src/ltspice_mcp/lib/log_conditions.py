@@ -272,6 +272,9 @@ def _native_print_rest(_lines: Sequence[str], _index: int) -> int:
     return 4
 
 
+#: ngspice's line for the error that ended an analysis.
+_NGSPICE_ANALYSIS_ENDED = _re(r"^doAnalyses: ")
+
 # The order matters: the first rule whose head matches a line takes it, so a
 # condition comes before the generic rule its wording would also match, and
 # every condition comes before routine output.
@@ -434,6 +437,22 @@ _RULES: tuple[_Rule, ...] = (
             r"|Fatal Error: Analysis:\s+Time step too small"
             r"|Simulation Failed: Iteration limit reached$)"
         ),
+    ),
+    # The line with which ngspice ends an analysis, after which it wrote no
+    # later point of it: ``doAnalyses: TRAN:  Timestep too small; ...``, in the
+    # same words from 42 and 47 for .tran, .dc and .op
+    # (tests/fixtures/ngspice_runs).
+    _Rule(
+        "convergence_failed",
+        _re(r"^doAnalyses: .*(?i:timestep too small|iteration limit reached)"),
+        _ONLY_NG,
+        ends_analysis=_NGSPICE_ANALYSIS_ENDED,
+    ),
+    _Rule(
+        "simulator_error",
+        _NGSPICE_ANALYSIS_ENDED,
+        _ONLY_NG,
+        ends_analysis=_NGSPICE_ANALYSIS_ENDED,
     ),
     _Rule(
         "device_size_warning",

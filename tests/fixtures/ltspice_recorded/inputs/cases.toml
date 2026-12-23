@@ -984,7 +984,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation", "lib/run_end.py:left_by_run"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1769,7 +1769,7 @@ inputs = ["log/timestep_collapse_mid.cir"]
 
 [behaviour.run-end-stepped-stop]
 summary = "What a stepped transient leaves when its second step collapses part way and its first ran whole: whether the build goes on to the third step, the steps and points its raw holds, and which lines its log holds after the collapse."
-model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end", "lib/raw_parser.py", "lib/raw_parser.py:run_log_path"]
 inputs = ["log/tran_step_collapse_second.cir"]
 
 [behaviour.run-end-sweep-failure]

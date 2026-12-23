@@ -1,3 +1,18 @@
 # ngspice runs
 
 `tran_killed.{cir,raw,log}`: ngspice 42 on Linux ran the deck of the LTspice case `raw/tran_killed` (`inputs/cases.toml`), with `.tran 1u 100 0 1u` since ngspice refuses a zero step, as `ngspice -n -D ngbehavior=kiltpsa -b -o tran_killed.log -r tran_killed.raw tran_killed.cir`, and was killed (SIGKILL) once the raw held 20 kB: the raw's header says `No. Points: 0` over the records it holds, and the log stops after the initial transient solution.
+
+## Runs that fail part way
+
+`42/` holds what ngspice 42 on Linux (the Ubuntu package) wrote, and `47/` what ngspice 47 did, built from the official source archive on Linux (`./configure --disable-debug --without-x --with-readline=no`). Each file is `<deck>.<form>.raw` or `.log`, of the deck beside this README, run as `ngspice -n -D ngbehavior=kiltpsa -b -o <deck>.<form>.log -r <deck>.<form>.raw <deck>.cir`; `ascii` was run with `SPICE_ASCIIRAWFILE=1`. Every deck but `whole` exits with status 1.
+
+| Deck | What it does | What the two versions left |
+|-|-|-|
+| `tranfail.cir` | a transient whose time step collapses at 1 ms of 2 ms | 1037 points; 42 declares 0, 47 declares 1037 |
+| `dcfail.cir` | a DC sweep with no operating point at 0.6, its 7th value | 6 points; both declare 0 |
+| `optran.cir` | an operating point, then the transient of `tranfail` | a plot of 1 point, then 1037; 42 declares 1 and 0, 47 declares 1 and 1037 |
+| `tranopfail.cir` | a transient with no operating point | a header that declares 0, and nothing after it |
+| `dcthentran.cir` | the sweep of `dcfail`, then a transient with no operating point | the sweep's plot, which declares 0 and holds 6 points, then an empty transient plot |
+| `whole.cir` | a transient that finishes | 2008 points, declared |
+
+A `Command:` line in the header names the version from 44 on; 42 writes none.

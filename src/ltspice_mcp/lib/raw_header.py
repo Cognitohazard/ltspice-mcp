@@ -377,7 +377,7 @@ def plot_opening_at(handle: BinaryIO, offset: int, size: int) -> tuple[int, str]
     return None
 
 
-def _plot_opens_in(handle: BinaryIO, start: int, end: int) -> bool:
+def plot_opens_in(handle: BinaryIO, start: int, end: int) -> bool:
     """Whether a plot header's ``Title:``, in any encoding a plot is read in,
     lies in the bytes from ``start`` to ``end``; the handle is left where it
     was."""
@@ -454,7 +454,8 @@ def readable_points(
     (``test_the_cut_of_a_file_of_another_writer_no_recording_shows_is_not_made``,
     ``test_the_cut_of_an_ngspice_count_above_0_no_recording_shows_keeps_every_whole_record``).
 
-    Only the preflight and the job's cut call it."""
+    Only the preflight, the job's cut and what a failed run left
+    (``run_end.left_by_run``, which asks what the preflight answers) call it."""
     held = size - data_start
     if held < 0 or declared < 0 or record_bytes < 0:
         return None
@@ -466,7 +467,7 @@ def readable_points(
         return None
     if following == size and record_bytes > 0:
         return ReadablePoints(declared, 0)
-    if not cut and _plot_opens_in(handle, min(following, size), size):
+    if not cut and plot_opens_in(handle, min(following, size), size):
         return None
     if not cut and dialect == "ltspice" and not header_names_writer:
         return None

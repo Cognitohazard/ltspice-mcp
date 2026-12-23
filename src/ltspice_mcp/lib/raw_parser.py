@@ -56,7 +56,8 @@ from ltspice_mcp.lib.raw_header import (
     ReadablePoints,
     command_writer,
     plot_opening_at,
-    readable_points,  # noqa: TID251 - the job's cut is its second caller
+    plot_opens_in,
+    readable_points,  # noqa: TID251 - the job's cut, and what a failed run left
 )
 from ltspice_mcp.lib.result_kinds import (
     AC_SHAPED,
@@ -135,18 +136,33 @@ def run_log_path(results: Path) -> Path:
     Whether the log named is there is the reader's to find out: one that is
     not is reported by the read, under this name. ``<case>.log.raw``, which
     LTspice writes for some runs, is kept by no recording, and its log is
-    not established."""
+    not established.
+
+    A run that exited with a failure has its log renamed ``<case>.fail``
+    (``services.names_a_log``), so that name is taken where no ``.log`` is
+    there. Whether either is the log of the run that wrote the raw is what
+    ``log_pairing.pair_log`` answers."""
     own = results.with_suffix(".log")
-    # A link counts by its name, unfollowed: this runs before the allowed paths
-    # are checked, so what it answers must not tell whether a target is there.
-    if os.path.islink(own) or os.path.isfile(own):
+    if _named_there(own):
         return own
+    log = own
     name = results.name
     for kind in OTHER_RAW_KINDS:
         suffix = f".{kind}.raw"
         if len(name) > len(suffix) and name.lower().endswith(suffix):
-            return results.with_name(f"{name[: -len(suffix)]}.log")
-    return own
+            log = results.with_name(f"{name[: -len(suffix)]}.log")
+            break
+    for candidate in (own.with_suffix(".fail"), log, log.with_suffix(".fail")):
+        if _named_there(candidate):
+            return candidate
+    return log
+
+
+def _named_there(path: Path) -> bool:
+    """Whether a file or a link of this name is there. A link counts by its
+    name, unfollowed: this runs before the allowed paths are checked, so what
+    it answers must not tell whether a target is there."""
+    return os.path.islink(path) or os.path.isfile(path)
 
 
 def run_raw_path(log: Path) -> Path | None:
@@ -155,7 +171,7 @@ def run_raw_path(log: Path) -> Path | None:
     else the first other raw of the run (``<case>.<kind>.raw``) that is
     there. A link is not one: nothing has checked its target against the
     allowed paths. Blocking: it probes the folder by name."""
-    if log.suffix.lower() != ".log":
+    if log.suffix.lower() not in (".log", ".fail"):
         return None
     raws = (log.with_suffix(".raw"), *(log.with_suffix(f".{kind}.raw") for kind in OTHER_RAW_KINDS))
     return next(
@@ -1357,6 +1373,12 @@ class PartialRawProgress:
     #: plot's data is text or is stored axis first (``fastaccess``), another
     #: simulator wrote it, or it holds no point to keep.
     cut: _Cut | None = field(default=None, repr=False, compare=False)
+    #: The position in the file of the plot it ends in, as a read's
+    #: ``plot_index`` names it.
+    plot_index: int = 0
+    #: Whether a read of the file takes the points counted here; None where
+    #: it was not asked (``as_read``).
+    read_takes: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -1388,7 +1410,9 @@ class _PlotHeader:
         return self.types[0] if self.types else ""
 
 
-def read_partial_raw_progress(path: Path, dialect: str | None = None) -> PartialRawProgress | None:
+def read_partial_raw_progress(
+    path: Path, dialect: str | None = None, *, as_read: bool = False
+) -> PartialRawProgress | None:
     """Count what a raw file holds without trusting its declared point count.
 
     A simulator writes the header first, points as it solves them, and the
@@ -1409,6 +1433,16 @@ def read_partial_raw_progress(path: Path, dialect: str | None = None) -> Partial
     ``dialect`` names the simulator when the header does not: ngspice before
     version 44 writes no ``Command:`` line. A UTF-16 header is LTspice's.
 
+    ``as_read`` asks it of a run that has ended, as a read of the file by its
+    path would find it: ``points`` are the points such a read takes, with
+    ``read_takes`` True, or, with it False, those the file holds and the read
+    refuses because their count was not written (``readable_points``, and the
+    preflight's refusal of a later plot that declares none). ``points`` is
+    None where the bytes of a plot whose count is 0 hold another plot, and
+    where the read refuses the file for a plot before the one it ends in, or
+    for that one while an earlier plot holds points. This searches every byte
+    after a plot whose count is 0, so a job that still runs is read without it.
+
     Raises FileNotFoundError when there is no file; returns None when the file
     is unreadable or not a raw.
     """
@@ -1427,20 +1461,44 @@ def read_partial_raw_progress(path: Path, dialect: str | None = None) -> Partial
             else:
                 return None
             offset = 0
+            #: The count each plot stepped over declares.
+            before: list[int] = []
             while True:
                 header = _read_plot_header(handle, offset, width)
-                following = _progress_of_plot(handle, header, offset, size, width, dialect)
+                following = _progress_of_plot(
+                    handle, header, offset, size, width, dialect, as_read=as_read
+                )
                 if isinstance(following, int):
                     opened = _plot_opened(handle, following, size)
                     if opened is None:
                         return None
+                    before.append(_int_field(header.fields, "no. points"))
                     offset, width = opened
                     continue
-                return following
+                if following is None:
+                    return None
+                found = replace(following, plot_index=len(before))
+                return _as_the_file_is_read(found, header, before) if as_read else found
     except FileNotFoundError:
         raise
     except OSError:
         return None
+
+
+def _as_the_file_is_read(
+    found: PartialRawProgress, header: _PlotHeader, before: list[int]
+) -> PartialRawProgress:
+    """``found``, the progress of the plot a file ends in, with what the
+    plots ``before`` it (the count each declares) make of a read of the whole
+    file: the preflight refuses a file with a plot that declares no point, but
+    for a first plot whose records it counts."""
+    refused_before = bool(found.points) and 0 in before
+    empty_after_points = found.points == 0 and any(before)
+    if refused_before or empty_after_points:
+        return replace(found, points=None, last_axis_value=None, read_takes=False)
+    if before and _int_field(header.fields, "no. points") == 0:
+        return replace(found, read_takes=False)
+    return found
 
 
 def result_digest(
@@ -1768,6 +1826,16 @@ def _read_plot_header(
     return _PlotHeader(fields, variables, types, None, None)
 
 
+def _header_runs_into_another(handle: Any, offset: int, data_start: int, width: int) -> bool:
+    """Whether the header read from ``offset`` to ``data_start`` holds the
+    title of another plot after its ``Variables:`` line. ngspice stops the
+    header of a plot with no point there, naming no variable, and writes the
+    plot of its next analysis right after it (``ngspice_runs/tranopfail``)."""
+    handle.seek(offset)
+    text = handle.read(data_start - offset).decode(_RAW_CODECS[width], errors="surrogatepass")
+    return "\nTitle:" in text.partition("\nVariables:")[2]
+
+
 def _header_text(text: str, width: int) -> str:
     """A plot header held as ``_RAW_CODECS[width]`` reads it, as the full
     reader reads it (``raw_header.header_text_codec``): an 8-bit header as a
@@ -1812,6 +1880,14 @@ def _int_field(fields: dict[str, str], key: str) -> int:
         return int(fields.get(key, "").strip() or 0)
     except ValueError:
         return 0
+
+
+def _command_names_writer(fields: dict[str, str]) -> bool:
+    """Whether a plot header's own ``Command:`` names the simulator that wrote it."""
+    try:
+        return command_writer(fields.get("command", "")) is not None
+    except RawDialectError:
+        return False
 
 
 def _raw_writer(fields: dict[str, str], width: int, dialect: str | None) -> str:
@@ -1862,9 +1938,12 @@ def _progress_of_plot(
     size: int,
     width: int,
     dialect: str | None,
+    *,
+    as_read: bool = False,
 ) -> PartialRawProgress | int | None:
     """This plot's progress, or the offset of the plot that follows it.
-    ``offset`` is where this plot's header starts."""
+    ``offset`` is where this plot's header starts. ``as_read``:
+    :func:`read_partial_raw_progress`."""
     fields = header.fields
     plot = fields.get("plotname") or None
     flags = fields.get("flags", "").lower().split()
@@ -1875,7 +1954,11 @@ def _progress_of_plot(
     axis = header.variables[0] if has_axis else None
 
     def progress(
-        points: int | None, last: float | None, cut: _Cut | None = None
+        points: int | None,
+        last: float | None,
+        cut: _Cut | None = None,
+        *,
+        taken: bool = False,
     ) -> PartialRawProgress:
         return PartialRawProgress(
             raw_bytes=size,
@@ -1886,10 +1969,13 @@ def _progress_of_plot(
             last_axis_value=_deck_axis_value(last, header) if axis else None,
             stepped="stepped" in flags,
             cut=cut,
+            read_takes=taken if as_read else None,
         )
 
     if header.data_start is None:
         return progress(0, None)
+    if as_read and _header_runs_into_another(handle, offset, header.data_start, width):
+        return progress(None, None)
     n_vars = _int_field(fields, "no. variables") or len(header.variables)
     if n_vars < 1:
         return None
@@ -1897,14 +1983,19 @@ def _progress_of_plot(
 
     if header.data_kind == "values":
         if declared > 0 and width == 1:
-            end = _ascii_plot_end(handle, header.data_start, size)
+            end = _ascii_plot_end(
+                handle, header.data_start, size, cap=size if as_read else _ASCII_SKIP_CAP
+            )
             if end is None:
                 # The plot this file ends in is out of reach; its lines would
                 # be read with this plot's variable count.
                 return progress(None, None)
             if end < size:
                 return end
-        return progress(*_ascii_last_point(handle, header.data_start, size, width, n_vars))
+        elif as_read and plot_opens_in(handle, header.data_start, size):
+            return progress(None, None)
+        held, last = _ascii_last_point(handle, header.data_start, size, width, n_vars)
+        return progress(held, last, taken=declared > 0 and held == declared)
 
     writer = _raw_writer(fields, width, dialect)
     record, axis_size, _complex = _binary_layout(header, width, dialect)
@@ -1924,6 +2015,31 @@ def _progress_of_plot(
     )
     if isinstance(readable, ReadablePoints) and readable.next_plot is not None:
         return readable.next_plot
+    if as_read:
+        read = readable_points(
+            handle,
+            data_start=header.data_start,
+            size=size,
+            dialect=writer,
+            storage="binary",
+            order="trace" if "fastaccess" in flags else "point",
+            declared=declared,
+            record_bytes=record,
+            header_names_writer=_command_names_writer(fields),
+        )
+        if read is None:
+            return progress(0, None) if size == header.data_start else progress(None, None)
+        points = read.points if isinstance(read, ReadablePoints) else on_disk
+        if points == 0:
+            return progress(0, None)
+        step = axis_size if "fastaccess" in flags else record
+        handle.seek(header.data_start + (points - 1) * step)
+        stored = handle.read(axis_size)
+        if len(stored) < axis_size:
+            return progress(None, None)
+        return progress(
+            points, _stored_axis_value(stored), taken=isinstance(read, ReadablePoints)
+        )
     # Every complete record counts, even past a nonzero declared count: LTspice
     # rewrites that count only now and then while it runs, so a killed run's
     # header lags the records behind it.
@@ -2049,18 +2165,20 @@ def _plot_opened(handle: Any, offset: int, size: int) -> tuple[int, int] | None:
     return offset + bom, 2 if encoding == "utf-16-le" else 1
 
 
-def _ascii_plot_end(handle: Any, data_start: int, size: int) -> int | None:
+def _ascii_plot_end(
+    handle: Any, data_start: int, size: int, *, cap: int = _ASCII_SKIP_CAP
+) -> int | None:
     """Where a finished ASCII plot's data ends: the next plot's offset, or ``size``.
 
-    None when the search cap comes first. Searched a block at a time for the
+    None when ``cap`` bytes were searched first. Searched a block at a time for the
     next ``Title:`` line, so the scan runs in C rather than line by line.
     """
     marker = b"\n" + _RAW_HEADER_ASCII
     handle.seek(data_start)
     position = data_start
     carry = b""
-    while position - data_start < _ASCII_SKIP_CAP:
-        block = handle.read(min(_ASCII_SKIP_BLOCK, _ASCII_SKIP_CAP - (position - data_start)))
+    while position - data_start < cap:
+        block = handle.read(min(_ASCII_SKIP_BLOCK, cap - (position - data_start)))
         if not block:
             return size
         found = (carry + block).find(marker)

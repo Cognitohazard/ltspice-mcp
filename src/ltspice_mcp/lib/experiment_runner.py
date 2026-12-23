@@ -89,6 +89,9 @@ from ltspice_mcp.lib.result_observations import (
     subcircuit_nodes_not_saved,
 )
 from ltspice_mcp.lib.run_end import (
+    RAW_LEFT_HOLDS_KEY,
+    RAW_LEFT_KEY,
+    raw_left_evidence,
     write_run_end,  # noqa: TID251 - the coordinator records a run it read as produced
 )
 from ltspice_mcp.lib.runner_base import (
@@ -1928,7 +1931,11 @@ class ExperimentRunner(RunnerBase):
                 if reason == OWNER_STOPPED
                 else f"Case stopped because {cause}"
             ),
-            evidence=_with_partial_raw(_stopped_run_evidence(limits, outcome), kept),
+            evidence=await _with_raw_left(
+                execution.job,
+                case,
+                _with_partial_raw(_stopped_run_evidence(limits, outcome), kept),
+            ),
         )
         self._release_slot(execution, case.case_id)
 
@@ -2034,7 +2041,9 @@ class ExperimentRunner(RunnerBase):
                 execution, case, outcome, kept=_keeps_stopped_artifacts(execution.job)
             )
             kept = await self._record_progress_then_remove(execution, case)
-            case.failure_evidence = _with_partial_raw(case.failure_evidence, kept)
+            case.failure_evidence = await _with_raw_left(
+                execution.job, case, _with_partial_raw(case.failure_evidence, kept)
+            )
         finally:
             await self._persist_job(execution)
 
@@ -2650,6 +2659,18 @@ def _with_partial_raw(
     return {**(evidence or {}), PARTIAL_RAW_KEY: held}
 
 
+async def _with_raw_left(
+    job: ExperimentJob, case: ExperimentCase, evidence: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """A stopped case's evidence, with the raw its run left where the job
+    keeps one: only a recoverable job does, so no other names a file that was
+    removed."""
+    if not _keeps_stopped_artifacts(job):
+        return evidence
+    named = await asyncio.to_thread(raw_left_evidence, experiment_store.case_raw_path(job, case))
+    return {**(evidence or {}), **named} or None
+
+
 def _stop_bound(execution: _Execution, reason: StopReason) -> tuple[str, dict[str, Any]]:
     """Why the coordinator stopped a case, and the bound behind it as evidence."""
     if reason == "run_timeout":
@@ -2676,9 +2697,16 @@ def _stopped_run_evidence(limits: dict[str, Any], outcome: RunOutcome) -> dict[s
     omitted when the collector fell back to ``execution_failed`` because the
     log named nothing), that cause's own evidence, and the log excerpt. The
     collector's ``error`` text is not kept: it describes a run that ended on
-    its own ("no output generated"), which a killed run did not.
+    its own, which a killed run did not. Nor is what it says the run left
+    (``run_end.RunLeft``): ``partial_progress`` says how far a stopped run got
+    and whether its raw is kept.
     """
-    evidence: dict[str, Any] = {**limits, **(outcome.failure_evidence or {})}
+    read = {
+        key: value
+        for key, value in (outcome.failure_evidence or {}).items()
+        if key not in (RAW_LEFT_KEY, RAW_LEFT_HOLDS_KEY)
+    }
+    evidence: dict[str, Any] = {**limits, **read}
     if outcome.failure_code and outcome.failure_code != "execution_failed":
         evidence["log_failure_code"] = outcome.failure_code
     if outcome.log_excerpt:

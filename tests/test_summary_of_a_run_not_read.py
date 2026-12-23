@@ -156,7 +156,7 @@ async def test_a_run_that_failed_part_way_is_missing_from_its_summary(
     )
     assert _points_left(ngspice_state, receipt["job_id"]), "the run left no point"
     await _says_the_case_is_missing(
-        ngspice_state, receipt["job_id"], "execution_failed", run_end="case_not_produced"
+        ngspice_state, receipt["job_id"], "execution_failed", run_end="run_stopped_on_failure"
     )
 
 

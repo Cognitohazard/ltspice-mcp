@@ -1341,7 +1341,7 @@ class TestCancelledExperimentReads:
         job.cases[0].status = "cancelled"
         job.completeness.cancelled = 1
         state_no_sim.all_jobs[job.job_id] = job
-        with pytest.raises(ResultError, match="did not produce a raw"):
+        with pytest.raises(ResultError, match="did not count as produced, so no read of the job"):
             await services.resolve_experiment_run(job.job_id, state_no_sim)
 
     async def test_failed_experiment_case_with_partial_raw_is_not_analysis_source(
@@ -1358,7 +1358,7 @@ class TestCancelledExperimentReads:
         job.cases[0].raw_file = raw
         job.completeness.failed = 1
         state_no_sim.all_jobs[job.job_id] = job
-        with pytest.raises(ResultError, match="did not produce a raw"):
+        with pytest.raises(ResultError, match="did not count as produced, so no read of the job"):
             await services.resolve_experiment_run(job.job_id, state_no_sim)
 
 
