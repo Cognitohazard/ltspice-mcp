@@ -643,6 +643,8 @@ def test_a_phase_search_keeps_its_direction_and_separation():
 # The chart
 # ---------------------------------------------------------------------------
 
+_MARK = {"key": "pm", "metric": "stability", "signal": "V(loop)"}
+
 
 @pytest.mark.parametrize("name", ["flat_ten", "above_unity"])
 async def test_a_mark_says_the_gain_has_no_crossing_to_draw(
@@ -652,12 +654,83 @@ async def test_a_mark_says_the_gain_has_no_crossing_to_draw(
     margin; what leaves the crossover out is still that there is none."""
     raw = work_dir / "flat.raw"
     _write_ac(raw, {"V(loop)": LOOPS[name].h})
-    mark = {"key": "pm", "metric": "stability", "signal": "V(loop)"}
-    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[mark])
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
     assert data["marks_not_drawn"] == [
         {"key": "pm", "mark": "crossover", "reason": "no_unity_crossing"}
     ]
     assert data["marks"][0]["value"]["stability"] == LOOPS[name].word
+
+
+@pytest.mark.parametrize(
+    ("name", "turn"),
+    [
+        pytest.param("both_positive", 0, id="one positive"),
+        pytest.param("two_dips_1e5", 0, id="two negative below the crossover"),
+        # Its phase starts at -270 degrees and is drawn from +90.
+        pytest.param("three_integrators", 1, id="a phase drawn one turn up"),
+    ],
+)
+async def test_each_gain_margin_is_drawn_from_0_db_to_the_gain_curve(
+    name: str, turn: int, state_no_sim: SessionState, work_dir: Path
+):
+    """``LOOPS`` holds each loop's margins as worked out by hand."""
+    loop = LOOPS[name]
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": loop.h})
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
+    spec = _blob(data)
+    magnitude, phase = spec["panels"]
+    expected = [(f, -margin) for f, margin, _ in loop.gain_margins]
+
+    bars = [m for m in magnitude["marks"] if m["type"] == "bar"]
+    assert {m["y0"] for m in bars} == {0.0}
+    dots = [m for m in magnitude["marks"] if m["type"] == "dot" and m["field"] == "gain_margins"]
+    for ends in ([(m["x"], m["y1"]) for m in bars], [(m["x"], m["y"]) for m in dots]):
+        assert [x for x, _ in ends] == pytest.approx([f for f, _ in expected], rel=2e-3)
+        assert [y for _, y in ends] == pytest.approx([y for _, y in expected], abs=0.02)
+
+    crossings = [m for m in phase["marks"] if m.get("field") == "gain_margins"]
+    assert {m["type"] for m in crossings} == {"dot"}
+    assert [m["x"] for m in crossings] == [m["x"] for m in dots]
+    level = -180.0 + 360.0 * turn
+    assert {m["y"] for m in crossings} == {level}
+    assert [m["y"] for m in phase["marks"] if m["type"] == "ref"] == [level]
+
+    # Each dot lies on the curve its panel draws.
+    for panel, marks, within in ((magnitude, dots, 0.1), (phase, crossings, 0.5)):
+        ((x, y),) = panel["tables"]
+        for mark in marks:
+            drawn = np.interp(math.log10(mark["x"]), np.log10(x), y)
+            assert mark["y"] == pytest.approx(drawn, abs=within)
+
+
+async def test_the_table_lists_each_gain_margin_with_its_sign_and_frequency(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": LOOPS["two_dips_1e3"].h})
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
+    (row,) = _blob(data)["legend"]["rows"]
+    assert row["cells"][2] == "−38.7 dB, 8.9 dB"
+    first, second = row["cells"][3].split(", ")
+    assert (first.split()[1], second.split()[1]) == ("kHz", "kHz")
+    assert float(first.split()[0]) == pytest.approx(0.2039, abs=0.001)
+    assert float(second.split()[0]) == pytest.approx(1.673, abs=0.004)
+
+
+async def test_a_gain_margin_outside_the_range_drawn_is_named_and_the_others_drawn(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": LOOPS["two_dips_1e5"].h})
+    data = await _plot(
+        state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_start="1k"
+    )
+    assert data["marks_not_drawn"] == [
+        {"key": "pm", "mark": "gain_margins", "reason": "outside_window"}
+    ]
+    bars = [m for m in _blob(data)["panels"][0]["marks"] if m["type"] == "bar"]
+    assert [m["x"] for m in bars] == pytest.approx([1673], rel=2e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -803,7 +876,7 @@ async def test_a_simulated_loop_has_one_answer_on_every_route(
         if dot.get("data-panel-kind") == "magnitude"
     ]
     assert [float(dot.get("data-x", "nan")) for dot in dots] == pytest.approx(
-        [margin[0] for margin in loop.phase_margins], rel=2e-3
+        [margin[0] for margin in (*loop.phase_margins, *loop.gain_margins)], rel=2e-3
     )
 
 

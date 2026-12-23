@@ -322,7 +322,7 @@ def mark_columns(
     metric: str, value: Mapping[str, Any], asked: Mapping[str, Any], unit: str | None
 ) -> list[str]:
     if metric == "stability":
-        return ["Phase margin", "Crossover"]
+        return ["Phase margin", "Crossover", "Gain margin", "Phase crossing"]
     band = band_text(value, asked, unit).replace(" of final", "")
     if _step_mode(asked):
         return ["Peak", "Overshoot", f"Settling ({band})"]
@@ -428,27 +428,25 @@ def _key_cells(
     filled: dict[tuple[str, Hashable], list[str]] = {}
     not_drawn: list[dict[str, Any]] = []
     if of_key[0].metric == "stability":
-        freqs = [
-            float(pm["frequency_hz"])
-            for r in of_key
-            if r.value
-            for pm in r.value.get("phase_margins") or ()
-            if pm.get("frequency_hz") is not None
-        ]
-        hz = cs.column_format(freqs, "Hz")
-        for r in of_key:
-            margins = [
-                pm
-                for pm in ((r.value or {}).get("phase_margins") or ())
-                if pm.get("frequency_hz") is not None and pm.get("margin_deg") is not None
-            ]
-            if margins:
-                filled[(r.signal, r.point)] = [
-                    ", ".join(cs.signed(f"{pm['margin_deg']:.1f}") + "°" for pm in margins),
-                    ", ".join(hz(float(pm["frequency_hz"])) for pm in margins),
+        columns: list[list[str]] = []
+        for name, field_, unit_text in (
+            ("phase_margins", "margin_deg", "°"),
+            ("gain_margins", "margin_db", " dB"),
+        ):
+            listed = [_margins(r.value, name, field_) for r in of_key]
+            hz = cs.column_format([f for margins in listed for f, _ in margins], "Hz")
+            columns.append(
+                [
+                    ", ".join(cs.signed(f"{m:.1f}") + unit_text for _, m in margins) or cs.NO_VALUE
+                    for margins in listed
                 ]
-            else:
-                filled[(r.signal, r.point)] = [cs.NO_VALUE, cs.NO_VALUE]
+            )
+            columns.append(
+                [", ".join(hz(f) for f, _ in margins) or cs.NO_VALUE for margins in listed]
+            )
+        for r, texts in zip(of_key, zip(*columns, strict=True), strict=True):
+            filled[(r.signal, r.point)] = list(texts)
+            if not _margins(r.value, "phase_margins", "margin_deg"):
                 not_drawn.append(_not_drawn(r, key, "crossover", ()))
         return filled, not_drawn
     levels: list[float] = []
@@ -493,6 +491,16 @@ def _key_cells(
     return filled, not_drawn
 
 
+def _margins(value: Mapping[str, Any] | None, name: str, margin: str) -> list[tuple[float, float]]:
+    """The frequency and the margin of each entry of ``value``'s list ``name``
+    (``phase_margins`` or ``gain_margins``) that gives both."""
+    return [
+        (float(entry["frequency_hz"]), float(entry[margin]))
+        for entry in (value or {}).get(name) or ()
+        if entry.get("frequency_hz") is not None and entry.get(margin) is not None
+    ]
+
+
 def _second_cell(value: Mapping[str, Any], extreme: str, dev_fmt: Any) -> str:
     """A step response's overshoot in percent, or a disturbance's signed
     deviation."""
@@ -507,6 +515,7 @@ def _second_cell(value: Mapping[str, Any], extreme: str, dev_fmt: Any) -> str:
 #: as ``marks_not_drawn`` names it.
 ELEMENT_OF_FIELD = {
     "phase_margins": "crossover",
+    "gain_margins": "gain_margins",
     "min_value": "extreme",
     "max_value": "extreme",
     "peak_value": "extreme",
@@ -545,49 +554,54 @@ def stability_marks(
 ) -> list[dict[str, Any]]:
     """The marks of ``stability`` readings (each with its series' role) on the
     magnitude (``row="magnitude"``) or the phase panel of their signal: the
-    reference line, and for each entry of ``phase_margins`` a dot at the
-    crossover, and on the phase panel the bar of its margin.
+    reference line, and for each entry of ``phase_margins`` and
+    ``gain_margins`` a dot on the drawn curve and, on the panel of the
+    margin's own quantity, its bar from the reference line to the dot. A gain
+    margin's bar ends at the gain at its crossing, the margin's negative, so a
+    negative margin's bar stands above the 0 dB line.
 
     The phase drawn is unwrapped, so it may sit a whole number of turns from
     the recipe's -180° reference (a loop gain whose phase starts near +180°,
     as a stored FRA gain does). ``phases`` holds each series' drawn phase by
-    ``(signal, point)``; where a reading's series is there, its bar runs from
-    ``-180 + 360k`` and its dot sits at ``margin - 180 + 360k``, ``k`` the
-    turn that puts the dot on the curve drawn at the crossover
-    (:func:`_drawn_turn`). One reference line is drawn per turn used."""
+    ``(signal, point)``; where a reading's series is there, its marks are
+    drawn ``k`` turns from that reference, ``k`` the turn that puts the dot on
+    the curve drawn at its frequency (:func:`_drawn_turn`). One reference line
+    is drawn per turn used."""
     if not readings:
         return []
+    marks: list[dict[str, Any]] = []
     if row == "magnitude":
-        marks: list[dict[str, Any]] = [{"type": "ref", "axis": "y", "y": 0.0, "label": "0 dB"}]
-    else:
-        marks = []
+        marks.append({"type": "ref", "axis": "y", "y": 0.0, "label": "0 dB"})
     turns: list[int] = []
     for reading, role in readings:
-        for pm in (reading.value or {}).get("phase_margins") or ():
-            f = pm.get("frequency_hz")
-            margin = pm.get("margin_deg")
-            if f is None or margin is None:
-                continue
+        curve = (phases or {}).get((reading.signal, reading.point))
+        # The gain and the phase (from the recipe's reference) at each margin.
+        spots = [
+            ("phase_margins", f, 0.0, margin - 180.0)
+            for f, margin in _margins(reading.value, "phase_margins", "margin_deg")
+        ] + [
+            ("gain_margins", f, -margin, -180.0)
+            for f, margin in _margins(reading.value, "gain_margins", "margin_db")
+        ]
+        for name, f, gain, phase in spots:
             common = {
                 "role": role,
-                "field": "phase_margins",
+                "field": name,
                 "point": reading.point,
                 "signal": reading.signal,
                 "key": reading.key,
             }
             if row == "magnitude":
-                marks.append({"type": "dot", "x": float(f), "y": 0.0, **common})
-                continue
-            end = float(margin) - 180.0
-            curve = (phases or {}).get((reading.signal, reading.point))
-            k = 0 if curve is None else _drawn_turn(curve, float(f), end)
-            if k not in turns:
-                turns.append(k)
-            base = -180.0 + 360.0 * k
-            marks.append(
-                {"type": "bar", "x": float(f), "y0": base, "y1": end + 360.0 * k, **common}
-            )
-            marks.append({"type": "dot", "x": float(f), "y": end + 360.0 * k, **common})
+                base, y, barred = 0.0, gain, name == "gain_margins"
+            else:
+                k = 0 if curve is None else _drawn_turn(curve, f, phase)
+                if k not in turns:
+                    turns.append(k)
+                base, y = -180.0 + 360.0 * k, phase + 360.0 * k
+                barred = name == "phase_margins"
+            if barred:
+                marks.append({"type": "bar", "x": f, "y0": base, "y1": y, **common})
+            marks.append({"type": "dot", "x": f, "y": y, **common})
     if row != "magnitude":
         refs = [
             {
@@ -607,8 +621,8 @@ def _degrees(value: int) -> str:
 
 
 def _drawn_turn(curve: tuple[np.ndarray, np.ndarray], f: float, end: float) -> int:
-    """The whole turns between the phase ``end`` (``margin - 180``) and the
-    phase drawn at frequency ``f``, read off the drawn curve by linear
+    """The whole turns between the phase ``end``, from the recipe's
+    reference, and the phase drawn at frequency ``f``, read off the drawn curve by linear
     interpolation in log frequency; 0 where the curve holds no finite phase."""
     xs, ys = (np.asarray(part, dtype=float) for part in curve)
     kept = (xs > 0) & np.isfinite(xs) & np.isfinite(ys)

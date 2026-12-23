@@ -169,8 +169,12 @@ class TestTwoJobs:
         assert spec["legend"]["columns"] == [
             "before: Phase margin",
             "before: Crossover",
+            "before: Gain margin",
+            "before: Phase crossing",
             "after: Phase margin",
             "after: Crossover",
+            "after: Gain margin",
+            "after: Phase crossing",
         ]
         assert all(cs.NO_VALUE not in row["cells"] for row in rows)
         assert "two jobs: before, after" in " · ".join(spec["subtitle"])
@@ -193,8 +197,8 @@ class TestTwoJobs:
         alone = rows["iload 100m"]
         assert _sources_of(spec, alone) == [1]
         # The first job's cells of the row are empty of value; the second's hold one.
-        assert alone["cells"][:2] == [cs.NO_VALUE, cs.NO_VALUE]
-        assert cs.NO_VALUE not in alone["cells"][2:]
+        assert alone["cells"][:4] == [cs.NO_VALUE] * 4
+        assert len(alone["cells"]) == 8 and cs.NO_VALUE not in alone["cells"][4:]
         assert data["points_unpaired"] == [
             {"source": "after", "case_id": "case-0004", "run_index": 4}
         ]

@@ -28,6 +28,7 @@ import numpy as np
 import pytest
 
 from ltspice_mcp.errors import ResultError
+from ltspice_mcp.lib import chart_style as cs
 from ltspice_mcp.lib.recipes import RECIPE_MODELS
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analysis import PlotWaveformInput, handle_plot_waveform
@@ -154,7 +155,10 @@ async def test_a_chart_of_the_negated_fra_gain_marks_the_margins_ltspice_printed
         assert dot == pytest.approx(curve, abs=1.0)
     assert spec["title"] == "-gain_1 · Frequency response"
     cells = [row["cells"] for row in spec["legend"]["rows"]]
-    assert cells == [["90.6°", "15.90 kHz"], ["90.2°", "8.01 kHz"]]
+    assert cells == [
+        ["90.6°", "15.90 kHz", cs.NO_VALUE, cs.NO_VALUE],
+        ["90.2°", "8.01 kHz", cs.NO_VALUE, cs.NO_VALUE],
+    ]
 
 
 async def test_a_stability_dot_lies_on_the_phase_curve_of_a_stored_trace(
