@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import itertools
 import os
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -188,7 +187,7 @@ class IncludeReference:
     an LTspice path of more than one word, its first word when that alone
     names a file: what a reader that splits off a section would have read,
     and ``first_word_file`` the file it names. ``source`` is the file that
-    holds the card.
+    holds the card, and ``nested`` says that it is not the deck itself.
     """
 
     card: SpiceCard
@@ -196,6 +195,7 @@ class IncludeReference:
     raw_path: str
     section: str | None
     source: Path
+    nested: bool
     head: str = ".include"
     first_word: str | None = None
     first_word_file: Path | None = None
@@ -1250,6 +1250,7 @@ def scan_include_references(
                 raw_path=raw_path,
                 section=section,
                 source=source,
+                nested=depth > 0,
                 head=head,
                 first_word=first_word,
                 first_word_file=first_word_file,
@@ -1725,33 +1726,29 @@ def _sections_named(sections: Sequence[str | None]) -> list[str]:
     return sorted({owner for owner in sections if owner is not None}, key=str.casefold)
 
 
-def _spaced(parts: Sequence[str]) -> bool:
-    return any(char.isspace() for part in parts for char in part)
-
-
 def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) -> str:
     """The card that reads the first section of ``named`` from the file of
     ``reference``, ready to write in the deck, with every section it could
-    name, and what else has to change for it: the mode when ngspice in
-    ``mode`` reads no section, and a path with a space, quoted or not, which
-    ngspice-42 reads up to the space on a card that names a section."""
+    name, and what else has to change for it to be read: the mode when ngspice
+    in ``mode`` reads no section, and what ngspice-42 does not read on a card
+    that names a section, a path with a space, quoted or not, and a path
+    relative to an included file (``tests/test_finding_places.py``)."""
     path, needs = _path_on_card(reference), []
+    # As ngspice gets it: a staged card names the staged copy.
+    full = os.path.normpath(reference.source.parent / reference.raw_path)
     if drops_lib_sections(mode):
         needs.append('in a mode that reads sections ([simulator] ngbehavior = "hsa")')
-    parts = Path(reference.raw_path).parts
-    # A staged card names its library by a full path, whose first parts are
-    # the folder the deck is staged in, not a name the user's card holds.
-    folder = reference.source.parent.parts
-    pairs = zip(parts, folder, strict=False)
-    shared = sum(1 for _ in itertools.takewhile(lambda pair: pair[0] == pair[1], pairs))
-    if _spaced(parts[shared:]):
-        path = "_".join(Path(reference.raw_path).name.split())
-        needs.append(f"with the library copied to {path} beside the file that holds the card")
-    if _spaced(parts[:shared]):
-        needs.append("with the deck and the server's working folder at paths with no space")
-    if _spaced(parts):
+    if reference.nested:
+        path = f'"{full}"'
         needs.append(
-            "since ngspice-42 stops on a path with a space in a .lib card that names a section"
+            "written in the deck in place of this card, since ngspice-42 looks for a library "
+            "with a section from the deck's folder, not from the included file's"
+        )
+    if any(char.isspace() for char in full):
+        needs.append(
+            "once no folder or file on the full path of the library, the deck or the server's "
+            "working folder has a space in its name, since ngspice-42 stops on one in a .lib "
+            "card that names a section"
         )
     return ", ".join([f".lib {path} {named[0]} (sections: {', '.join(named)})", *needs])
 

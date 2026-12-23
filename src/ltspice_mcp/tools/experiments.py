@@ -626,8 +626,8 @@ class RunExperimentsInput(ToolInput):
     suppress: list[str] = Field(
         default_factory=list,
         description=(
-            "Lint or circuit-check rule_ids to drop, each as any reply spells it; "
-            "an id that names no rule is refused. Narrower than lint:'warn': every other "
+            "Lint or circuit-check rule_ids to drop, as any reply spells them; "
+            "an unknown id is refused. Narrower than lint:'warn': every other "
             "blocking lint finding still blocks; a circuit check never blocks."
         ),
     )

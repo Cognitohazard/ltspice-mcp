@@ -144,7 +144,7 @@ async def _findings(state: SessionState, deck: Path, rule: str) -> list[dict[str
             '.include "my models/corner set.lib"',
             "lib-sections-dropped-ngspice",
             "my models/corner set.lib",
-            "Read one section with .lib corner_set.lib ff (sections: ff, tt)",
+            'Read one section with .lib "my models/corner set.lib" ff (sections: ff, tt)',
         ),
         (
             "ngspice",
@@ -152,9 +152,8 @@ async def _findings(state: SessionState, deck: Path, rule: str) -> list[dict[str
             '.lib "my models/corner set.lib"',
             "lib-without-section-ngspice",
             "my models/corner set.lib",
-            "Name the section to read: .lib corner_set.lib ff (sections: ff, tt), with the "
-            "library copied to corner_set.lib beside the file that holds the card, since "
-            "ngspice-42 stops on a path with a space in a .lib card that names a section",
+            'Name the section to read: .lib "my models/corner set.lib" ff (sections: ff, tt), '
+            "once no folder or file on the full path",
         ),
         (
             "ltspice",
@@ -196,23 +195,8 @@ async def test_a_library_finding_names_the_path_the_deck_spells(
         assert _said(finding) == _said(findings[0])
 
 
-@needs_ngspice
-@pytest.mark.parametrize(
-    ("mode", "card"),
-    [
-        ("kiltpsa", ".lib corners.lib"),
-        ("kiltpsa", '.include "my models/corner set.lib"'),
-        ("hsa", '.lib "my models/corner set.lib"'),
-    ],
-)
-async def test_the_card_the_advice_gives_runs_as_written(
-    mode: str, card: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """The advised card, copied from the finding into the deck, with the mode
-    and the copy of the library the advice names, reads the section: 3 V
-    across its 3 kOhm."""
-    state = _session(config, monkeypatch, "ngspice", mode)
-    deck = _deck(work_dir, card)
+async def _advice(state: SessionState, deck: Path) -> tuple[str, str]:
+    """The card the finding of a library gives, and the whole text it is in."""
     data = await dispatched(state, "verify_circuit", path=str(deck), checks=["preflight"])
     (reason,) = (
         finding["evidence"]["reason"]
@@ -221,52 +205,98 @@ async def test_the_card_the_advice_gives_runs_as_written(
     )
     advised = re.search(r"(?::|with) (\.lib [^()]+ ff) \(sections: ff, tt\)", reason)
     assert advised is not None, reason
-    assert ('ngbehavior = "hsa"' in reason) == (mode == "kiltpsa"), reason
+    return advised[1], reason
 
-    copied = re.search(r"with the library copied to (\S+) beside", reason)
-    assert (copied is not None) == ("my models" in card), reason
-    if copied is not None:
-        shutil.copy(work_dir / "my models" / "corner set.lib", work_dir / copied[1])
 
-    fixed = _session(config, monkeypatch, "ngspice", "hsa")
-    deck.write_text(deck.read_text(encoding="utf-8").replace(card, advised[1]), encoding="utf-8")
-    receipt = await terminal_experiment(fixed, _request(deck))
-
+async def _current(state: SessionState, deck: Path) -> float:
+    """The current through the 3 V source, from a run of ``deck``."""
+    receipt = await terminal_experiment(state, _request(deck))
     assert receipt["status"] == "completed", receipt
     assert "lint" not in receipt
     read = await dispatched(
-        fixed,
+        state,
         "analyze_results",
-        job_id=receipt["job_id"],
+        sources=[{"job_id": receipt["job_id"]}],
         recipes=[{"key": "i", "metric": "value", "expr": "I(V1)"}],
     )
-    print(read)
-
-
-async def test_a_deck_in_a_folder_with_a_space_is_told_to_move_not_to_rename_its_library(
-    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """The staged copies are in a folder of the same name, so the library's
-    own name, which holds no space, is not what has to change."""
-    state = _session(config, monkeypatch, "ngspice", "hsa")
-    deck = _deck(work_dir / "my work", ".lib corners.lib")
-
-    data = await dispatched(state, "verify_circuit", path=str(deck), checks=["preflight"])
-
-    (finding,) = data["findings"]
-    assert finding["evidence"]["reason"].endswith(
-        "Name the section to read: .lib corners.lib ff (sections: ff, tt), with the deck and "
-        "the server's working folder at paths with no space, since ngspice-42 stops on a path "
-        "with a space in a .lib card that names a section"
-    )
+    (value,) = read["results"]["i"]["values"]
+    return abs(value["value"]["value"])
 
 
 @needs_ngspice
-def test_ngspice_42_stops_on_a_path_with_a_space_in_a_card_that_names_a_section(
+@pytest.mark.parametrize(
+    ("mode", "card"),
+    [
+        ("kiltpsa", ".lib corners.lib"),
+        ("hsa", ".include corners.lib"),
+        ("hsa", '.lib "my models/corner set.lib"'),
+    ],
+)
+async def test_the_card_the_advice_gives_runs(
+    mode: str, card: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The advised card, copied from the finding into the deck, in the mode
+    the advice names, reads the section: 3 V across its 3 kOhm. Where the
+    advice says that no name may hold a space, they are renamed first."""
+    deck = _deck(work_dir, card)
+    advised, reason = await _advice(_session(config, monkeypatch, "ngspice", mode), deck)
+    assert ('ngbehavior = "hsa"' in reason) == (mode == "kiltpsa"), reason
+    spaced = "my models" in card
+    assert ("has a space in its name" in reason) == spaced, reason
+    if spaced:
+        (work_dir / "my_models").mkdir()
+        (work_dir / "my models" / "corner set.lib").rename(
+            work_dir / "my_models" / "corner_set.lib"
+        )
+        advised = advised.replace("my models/corner set", "my_models/corner_set")
+
+    deck.write_text(deck.read_text(encoding="utf-8").replace(card, advised), encoding="utf-8")
+
+    fixed = _session(config, monkeypatch, "ngspice", "hsa")
+    assert await _current(fixed, deck) == pytest.approx(1e-3)
+
+
+@needs_ngspice
+@pytest.mark.parametrize("card", [".lib corners.lib", ".include ../corners.lib"])
+async def test_the_card_advised_for_an_included_file_runs_in_the_deck(
+    card: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """ngspice looks for the library from the deck's folder, so the advised
+    card is for the deck, and takes the place of the one in the included file."""
+    deck = _deck(work_dir, ".include parts/setup.inc")
+    if "../" not in card:
+        (work_dir / "corners.lib").replace(_write(work_dir / "parts" / "corners.lib", ""))
+    included = _write(work_dir / "parts" / "setup.inc", f"* setup\n{card}\n")
+    state = _session(config, monkeypatch, "ngspice", "hsa")
+    advised, reason = await _advice(state, deck)
+    assert "written in the deck in place of this card" in reason
+
+    included.write_text("* setup\n", encoding="utf-8")
+    text = deck.read_text(encoding="utf-8")
+    deck.write_text(text.replace("V1 a", f"{advised}\nV1 a"), encoding="utf-8")
+
+    assert await _current(state, deck) == pytest.approx(1e-3)
+
+
+async def test_a_deck_in_a_folder_with_a_space_is_told_that_the_folder_must_change(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The library's own name holds no space; the folder its copy is in does."""
+    state = _session(config, monkeypatch, "ngspice", "hsa")
+    deck = _deck(work_dir / "my work", ".lib corners.lib")
+
+    advised, reason = await _advice(state, deck)
+
+    assert advised == ".lib corners.lib ff"
+    assert "the deck or the server's working folder has a space in its name" in reason
+
+
+@needs_ngspice
+def test_what_ngspice_42_reads_on_a_card_that_names_a_section(
     work_dir: Path,
 ):
-    """What the advice about such a path rests on, measured on the build it
-    names; the same card with no space in its path is read."""
+    """What the advice rests on, measured on the build it names: a path with
+    a space is not read, nor one relative to an included file."""
     build = subprocess.run(
         ["ngspice", "-v"], capture_output=True, text=True, timeout=60, check=False
     ).stdout
@@ -274,9 +304,15 @@ def test_ngspice_42_stops_on_a_path_with_a_space_in_a_card_that_names_a_section(
         pytest.skip("the advice speaks for ngspice-42")
     deck = _deck(work_dir, "CARD")
     text = deck.read_text(encoding="utf-8")
+    _write(work_dir / "parts" / "own.lib", SECTIONS)
+    _write(work_dir / "parts" / "setup.inc", "* setup\n.lib own.lib ff\n")
     answers = []
-    for path in ("corners.lib", "my models/corner set.lib"):
-        deck.write_text(text.replace("CARD", f'.lib "{path}" ff'), encoding="utf-8")
+    for card in (
+        ".lib corners.lib ff",
+        '.lib "my models/corner set.lib" ff',
+        ".include parts/setup.inc",
+    ):
+        deck.write_text(text.replace("CARD", card), encoding="utf-8")
         run = subprocess.run(
             ["ngspice", "-n", "-D", "ngbehavior=hsa", "-b", deck.name],
             cwd=work_dir,
@@ -285,8 +321,8 @@ def test_ngspice_42_stops_on_a_path_with_a_space_in_a_card_that_names_a_section(
             timeout=60,
             check=False,
         )
-        answers.append("Could not find library file my" in run.stdout + run.stderr)
-    assert answers == [False, True]
+        answers.append(re.findall(r"Could not find library file (\S+)", run.stdout + run.stderr))
+    assert answers == [[], ["my"], ["own.lib"]]
 
 
 async def test_a_card_of_an_included_file_is_said_as_that_file_spells_it(
@@ -304,7 +340,11 @@ async def test_a_card_of_an_included_file_is_said_as_that_file_spells_it(
         assert finding["at"] == {"file": str(included), "line": 3}
         assert finding["subject"] == f"{work_dir.as_posix()}/corners.lib"
         assert finding["evidence"]["directive"] == card
-        assert f"Name the section: {card} ff (sections: ff, tt)" in finding["evidence"]["reason"]
+        library = work_dir / "corners.lib"
+        assert (
+            f'Name the section: .lib "{library}" ff (sections: ff, tt)'
+            in finding["evidence"]["reason"]
+        )
         assert STORE not in json.dumps(finding), finding
 
 

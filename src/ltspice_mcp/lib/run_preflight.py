@@ -319,9 +319,12 @@ def _replaced(text: str, spellings: Mapping[str, str], after: str = _AFTER_A_PAT
 
 
 def _with_escapes(spellings: Mapping[str, str]) -> dict[str, str]:
-    """``spellings``, and each path as ``repr`` quotes it, which doubles the
-    backslashes of a Windows path."""
-    return {**spellings, **{repr(path): repr(written) for path, written in spellings.items()}}
+    """``spellings``, and each path as a text quoted with ``repr`` holds it,
+    which doubles the backslashes of a Windows path."""
+    return {
+        **{repr(path)[1:-1]: repr(written)[1:-1] for path, written in spellings.items()},
+        **spellings,
+    }
 
 
 def _spellings(path: Path) -> tuple[str, str]:

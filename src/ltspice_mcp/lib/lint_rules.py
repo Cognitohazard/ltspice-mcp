@@ -1985,7 +1985,9 @@ REPORTED_ELSEWHERE_AS: dict[str, str] = {
 
 
 def lint_rule_of(code: str) -> str | None:
-    """The lint rule a code names, in the rule's own spelling or in the one
+    """The one lint rule whose remedy a finding of ``code`` gets
+    (``pointers.remedies``), which is not every rule ``code`` drops
+    (``rule_ids.rules_named``). The lint rule a code names, in the rule's own spelling or in the one
     ``verify_circuit`` writes (:func:`finding_rule_id`); None for a code that
     names no lint rule."""
     if code in RULES_BY_ID:

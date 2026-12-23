@@ -230,9 +230,8 @@ in one `analyze_results` call with the same `sources`.
   is now a different build; submit under a new id to run again. For changed
   arguments, the refusal names the job created under that id, which `jobs`
   reads by its `job_id`. A `skipped` case means lint blocked its deck. Fix the
-  deck, or drop that one rule with `suppress` (the `rule_id` from the finding,
-  as any reply spells it) rather than setting `lint: "warn"`; an id that names
-  no rule is refused.
+  deck, or drop that one rule with `suppress` (the `rule_id` of any reply's
+  finding; an unknown id is refused) rather than setting `lint: "warn"`.
   `circuit_checks` lists the run's own checks; they never block, and
   `suppress` drops them too.
 - `jobs`: `{"action": "status", "request_id": "ldo-load-1"}` finds a job whose
