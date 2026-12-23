@@ -31,7 +31,7 @@ from typing import Any, ClassVar
 import pytest
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib.encoding import read_spice_text_with_encoding
+from ltspice_mcp.lib.encoding import decode_windows_1252, read_spice_text_with_encoding
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, fold_micro_sign, parse_spice_value
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.services import session_ltspice_builds
@@ -105,7 +105,9 @@ XVII, L26 = "LTspice XVII", "LTspice 26"
 
 #: The sessions: their detected and named simulators, and the builds each
 #: may run with the note a statement about it carries.
-SESSIONS: dict[str, tuple[Callable[[], dict[str, type]], Callable[[], dict[str, type]], dict[str, str | None]]] = {
+SESSIONS: dict[
+    str, tuple[Callable[[], dict[str, type]], Callable[[], dict[str, type]], dict[str, str | None]]
+] = {
     "xvii": (lambda: {"ltspice": _xvii()}, dict, {XVII: None}),
     "26": (lambda: {"ltspice": _26()}, dict, {L26: None}),
     "both": (lambda: {"ltspice": _xvii()}, lambda: {"ltspice:26": _26()}, {XVII: None, L26: None}),
@@ -340,8 +342,7 @@ def _shape(stated: list[dict[str, Any]]) -> str:
             {
                 **{k: v for k, v in s.items() if k not in (*totals, "by_file")},
                 "by_file": [
-                    {k: v for k, v in f.items() if k not in per_file}
-                    for f in s.get("by_file", ())
+                    {k: v for k, v in f.items() if k not in per_file} for f in s.get("by_file", ())
                 ],
             }
             for s in stated
@@ -432,7 +433,7 @@ def test_a_sheet_is_stated_as_each_build_reads_its_own_bytes(exporter: str, name
         if not rec.has(build, f"export/{name}.net"):
             continue
         raw = rec.recorded(build, f"export/{name}.net").read_bytes()
-        text = raw.decode("utf-8") if build == "ltspice26" else raw.decode("cp1252")
+        text = raw.decode("utf-8") if build == "ltspice26" else decode_windows_1252(raw)
         read_by[BUILD_NAMES[build]] = _token_as_read(text.replace("\r\n", "\n"))
     sheet_text, _ = read_spice_text_with_encoding(sheet)
     expected = {
@@ -524,9 +525,10 @@ async def test_every_route_that_reads_a_sheet_as_its_export_states_the_sheet(
             )
         )
         assert failure is None and comparison is not None
-        assert "values_read_otherwise_not_checked" not in comparison or not comparison[
-            "values_read_otherwise_not_checked"
-        ]
+        assert (
+            "values_read_otherwise_not_checked" not in comparison
+            or not comparison["values_read_otherwise_not_checked"]
+        )
         answers[label] = comparison.get("values_read_otherwise", [])
 
     for label, stated in answers.items():
@@ -657,7 +659,6 @@ def test_a_comparison_states_only_the_sections_of_a_library_the_deck_reads(work_
 
     compared = {(r.value, r.build) for r in graph.readings}
     assert compared == {(r.value, r.build) for r in hierarchy.readings} == {("2µ", "LTspice XVII")}
-
 
 
 # A run states every file -----------------------------------------------------------

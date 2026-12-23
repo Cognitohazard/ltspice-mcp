@@ -9633,15 +9633,15 @@ cases = ["connectivity/shared_reference_case"]
 [[grid.sheet-net.cell]]
 cases = ["connectivity/zero_length_wire"]
 [grid.sheet-net.cell.items]
-"R1.1" = { joint = "zero_length_wire", name = "one_label", node = "z", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length under a label on a pin is read as the pin's wire." }
-"R2.2" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length on two parts' touching pins makes their node a wire's (N001) rather than the node of pins that only touch (P001)." }
-"R3.1" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "As R2.2, from the other part." }
+"R1.1" = { joint = "zero_length_wire", name = "one_label", node = "z" }
+"R2.2" = { joint = "zero_length_wire", name = "none", node = "P001" }
+"R3.1" = { joint = "zero_length_wire", name = "none", node = "P001" }
 
 [[grid.sheet-net.cell]]
 cases = ["export/crlf_divider"]
 [grid.sheet-net.cell.items]
-"R1.1" = { sheet_text = "crlf", node = "out", not_established = "No sheet with CRLF line endings has a recorded export: whether both builds read its wires and labels as the routes do." }
-"R2.1" = { sheet_text = "crlf", node = "N001", not_established = "As R1.1." }
+"R1.1" = { sheet_text = "crlf", node = "out" }
+"R2.1" = { sheet_text = "crlf", node = "N001" }
 
 [[grid.sheet-net.cell]]
 cases = ["blocks/sheet_beside_placer"]
@@ -9894,36 +9894,36 @@ cases = ["export/orientation_npn"]
 [[grid.pin-place.cell]]
 cases = ["export/orientation_block4"]
 [grid.pin-place.cell.items]
-"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352] }
+"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304] }
+"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384] }
+"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272] }
+"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336] }
+"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368] }
+"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288] }
+"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256] }
+"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288] }
+"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336] }
+"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256] }
+"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368] }
+"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304] }
+"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272] }
+"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352] }
+"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384] }
+"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752] }
+"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704] }
+"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784] }
+"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672] }
+"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736] }
+"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768] }
+"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688] }
+"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656] }
+"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688] }
+"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736] }
+"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656] }
+"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768] }
+"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704] }
+"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672] }
+"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752] }
+"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784] }
 

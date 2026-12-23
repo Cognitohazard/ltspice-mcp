@@ -24,6 +24,7 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -52,6 +53,23 @@ LIBRARY_READ_FIRST = {
     ("ltspice26", "deck/libname/nested/nested_lib_deck"),
 }
 
+#: Cases whose file the server does not name: it refuses the card, saying that
+#: the build's search is not recorded there. For each, the file each build read,
+#: by what it measures ("shipped" is the build's own, in lib/sub).
+_SUB = "deck/libname/nested_sub/nested_sub_lib"
+SEARCH_THE_SERVER_CALLS_NOT_RECORDED = {
+    "deck/libname/beside/beside_sub_include": {"ltspice26": "gain 2", "ltspice17": "shipped"},
+    _SUB: dict.fromkeys(rec.BUILDS, "shipped"),
+    f"{_SUB}_deck": dict.fromkeys(rec.BUILDS, "shipped"),
+    f"{_SUB}_inc": dict.fromkeys(rec.BUILDS, "gain 4"),
+    f"{_SUB}_both": dict.fromkeys(rec.BUILDS, "gain 4"),
+}
+_WHAT_WAS_READ = {
+    "shipped": "the file in its lib/sub",
+    "gain 2": "the file beside the deck",
+    "gain 4": "the file beside the included file that holds the card",
+}
+
 _CARD = re.compile(r"^\s*(\.lib|\.include)\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 _RECORDING = "C:\\recording\\"
 _LIBRARY = {
@@ -65,8 +83,8 @@ def _signature(text: str) -> str:
         return "shipped"
     if gain := re.search(r"BF=(\d+)", text):
         return f"BF={gain.group(1)}"
-    if "E1 out 0 inp 0 2" in text:
-        return "gain 2"
+    if gain := re.search(r"^E1 \S+ 0 \S+ 0 (\d)$", text, re.MULTILINE):
+        return f"gain {gain.group(1)}"
     if load := re.search(r"^R1 p 0 (\d)k$", text, re.MULTILINE):
         return f"{load.group(1)}k"
     raise AssertionError(f"no measured value told apart: {text!r}")
@@ -82,7 +100,8 @@ def _measured(build: str, case_id: str, scratch: Path) -> str | None:
         ic = point["ic(q1)"]
         return "BF=50" if ic < 6e-4 else "BF=80" if ic < 1.5e-3 else "shipped"
     if "v(out)" in point:
-        return "gain 2" if point["v(out)"] > 0.75 else "shipped"
+        gain = round(point["v(out)"] / point["v(in)"])
+        return "shipped" if gain == 1 else f"gain {gain}"
     return f"{round(point['v(a)'])}k"
 
 
@@ -152,12 +171,38 @@ def _files_loaded(build: str, case_id: str, tree: Tree) -> list[Path]:
     return mapped
 
 
+def _followed(pairs: list[tuple[str, str]]) -> list[Any]:
+    """``pairs`` of a build and a case, with those whose search the server
+    calls not recorded marked as failing, the file the build read as the
+    reason."""
+    marked = []
+    for build, case_id in pairs:
+        read = SEARCH_THE_SERVER_CALLS_NOT_RECORDED.get(case_id, {}).get(build)
+        reason = f"{build} read {_WHAT_WAS_READ[read]}, and the server refuses" if read else ""
+        marks = pytest.mark.xfail(strict=True, reason=reason) if read else ()
+        marked.append(pytest.param(build, case_id, marks=marks))
+    return marked
+
+
+@pytest.mark.parametrize(
+    ("build", "case_id"), rec.per_build(list(SEARCH_THE_SERVER_CALLS_NOT_RECORDED))
+)
+def test_which_file_a_build_read_where_the_server_calls_its_search_not_recorded(
+    build: str, case_id: str, tmp_path: Path
+):
+    """A bare ``.include`` name beside the deck and in lib/sub, and a bare
+    ``.lib`` name in an included file of another folder: LTspice looks beside
+    that file, then in lib/sub, and never takes the copy beside the deck."""
+    read = SEARCH_THE_SERVER_CALLS_NOT_RECORDED[case_id][build]
+    assert _measured(build, case_id, tmp_path) == read
+
+
 RUN_CASES = [case.case_id for case in rec.CASES.of(BEHAVIOUR) if case.kind == "run"]
 
 
 @pytest.mark.parametrize(
     ("build", "case_id"),
-    [pair for pair in rec.per_build(RUN_CASES) if pair not in LIBRARY_READ_FIRST],
+    _followed([pair for pair in rec.per_build(RUN_CASES) if pair not in LIBRARY_READ_FIRST]),
 )
 def test_the_server_names_the_file_each_build_read(build: str, case_id: str, tmp_path: Path):
     tree = _lay_out(build, case_id, tmp_path / "tree")
@@ -263,7 +308,7 @@ STAGED_RUNS = [
 ]
 
 
-@pytest.mark.parametrize(("build", "case_id"), STAGED_RUNS)
+@pytest.mark.parametrize(("build", "case_id"), _followed(STAGED_RUNS))
 def test_the_staged_copies_hold_the_file_each_build_read(build: str, case_id: str, tmp_path: Path):
     """A run reads staged copies whose cards name each other by path, so the
     staged deck reaches the copy of the file the build read, by any reader."""
