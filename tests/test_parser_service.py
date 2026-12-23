@@ -516,6 +516,7 @@ def test_absent_log_sections_preserved_but_no_inputs_refuses(state_no_sim, work_
         "errors": [],
         "meas_errors": [],
         "conditions": {},
+        "run_end_line": False,
     }
     assert logs.section("measurements")["status"] == "absent"
     assert logs.section("measurements")["value"] is None

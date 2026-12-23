@@ -84,7 +84,7 @@ def _api_replies(state: SessionState, job_id: str) -> dict[str, dict[str, Any]]:
     api = SyncApi(state)
     return {
         "api.status": api.jobs(action="status", job_id=job_id),
-        "api.wait": api.wait(job_id, timeout_s=30),
+        "api.wait": api.wait(job_id, wait_s=30),
         "api.runs": api.jobs(action="runs", job_id=job_id),
     }
 
@@ -97,7 +97,7 @@ async def _every_route(
     replies = {
         "receipt": receipt,
         "status": await _jobs(state, action="status", job_id=job_id),
-        "wait": await _jobs(state, action="wait", job_id=job_id, timeout_s=30),
+        "wait": await _jobs(state, action="wait", job_id=job_id, wait_s=30),
         "runs": await _jobs(state, action="runs", job_id=job_id),
         **(await asyncio.to_thread(_api_replies, state, job_id)),
     }
@@ -295,7 +295,7 @@ async def test_a_raw_that_cannot_be_read_when_its_run_ends_records_no_steps(
     """A failed read says nothing of how the results are stepped: the record
     keeps none and the row says not_recorded, never a reason built from the
     parser's error."""
-    raw, log = _recorded("ltspice17", "tran_killed")
+    raw, log = _recorded("ltspice17", "ac_killed")
     receipt = await _ran(state_with_sim, monkeypatch, work_dir, raw, log, "killed")
     job = state_with_sim.all_jobs[receipt["job_id"]]
     (case,) = job.cases
@@ -366,7 +366,7 @@ async def test_a_cancel_ends_the_steps_read_at_once(
     )
     assert cancelled.get("outcome") != "error", cancelled
     job = state_with_sim.all_jobs[receipt["job_id"]]
-    await _jobs(state_with_sim, action="wait", job_id=job.job_id, timeout_s=LIVENESS_S)
+    await _jobs(state_with_sim, action="wait", job_id=job.job_id, wait_s=LIVENESS_S)
     assert uncancellable == []
     assert cancelled_parse.is_set()
     (case,) = job.cases

@@ -14,7 +14,9 @@ calls it, once for each capture that holds a raw and a log
 (``parser_worker.parse_request``). The names cannot tell apart two LTspice
 XVII decks with the same first line, titles that differ only in characters
 outside printable ASCII, or the same deck run again with other step values:
-each such pair agrees.
+each such pair agrees. A deck run again and refused leaves its log beside the
+raw of the run before it under the same name; the log says so itself
+(``log_conditions.run_wrote_no_results``), and is another run's.
 """
 
 from __future__ import annotations
@@ -23,7 +25,13 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from ltspice_mcp.lib.log_conditions import run_wrote_no_results
+
 PairingStatus = Literal["agrees", "other_run", "not_checked", "no_raw"]
+#: Why a log is another run's: the two runs' names differ, or they agree and
+#: the log shows its run wrote no results file, so the raw beside it is a
+#: run's before it (``log_conditions.run_wrote_no_results``).
+OtherRunReason = Literal["names_differ", "log_run_wrote_no_results"]
 NotCheckedReason = Literal[
     "check_off",
     "simulator_not_covered",
@@ -72,10 +80,11 @@ class LogPairing:
     """The answer for one raw and the log read beside it.
 
     ``raw_names`` is the run the raw names (None when it names none),
-    ``log_names`` the run the log names, given only when it is another's."""
+    ``log_names`` the run the log names, given only when it is another's.
+    ``reason`` says why it was not checked, or why the log is another run's."""
 
     status: PairingStatus
-    reason: NotCheckedReason | None = None
+    reason: NotCheckedReason | OtherRunReason | None = None
     raw_names: str | None = None
     log_names: str | None = None
 
@@ -96,6 +105,43 @@ class LogPairing:
         if self.log_names is not None:
             record["log_names"] = self.log_names
         return record
+
+    def other_run_facts(self) -> str:
+        """Why the log is another run's, as a clause that does not restate
+        that it is: the one source of every text that says why
+        (:meth:`other_run_said`, and the readers that already said the log
+        is another run's). A log of a run that wrote no results file names
+        the same run as the raw, and replaced, under the same name, the log
+        of the run that wrote the raw."""
+        raw_names, log_names = self.other_run or ("", "")
+        if self.reason == "log_run_wrote_no_results":
+            return (
+                "it is the log of a later run that LTspice refused before it solved "
+                "anything, which writes no results file, and it replaced the log of the "
+                f"run that wrote the raw, though both name {raw_names!r}"
+            )
+        return f"the raw names {raw_names!r}, the log {log_names!r}"
+
+    def other_run_way_on(self) -> str:
+        """What a reader can do about a log that is another run's: put the
+        raw's own log beside it, or, where a later run's log replaced it,
+        nothing, since no log of that run is left."""
+        if self.reason == "log_run_wrote_no_results":
+            return "how the run that wrote the raw ended is not known"
+        return "put this run's log beside the raw, under the raw's name"
+
+    def step_way_on(self) -> str:
+        """What a reader can do to name a step of a raw whose steps carry no
+        values because its log is another run's: read every step, or, where
+        the raw's own log can still be put beside it, that too."""
+        if self.reason == "log_run_wrote_no_results":
+            return "read every step (all_steps)"
+        return f"{self.other_run_way_on()}, or read every step (all_steps)"
+
+    def other_run_said(self, log: str) -> tuple[str, str]:
+        """That ``log`` is another run's and why, as a sentence, and what a
+        reader can do about it: the wording of a reply that says so first."""
+        return f"{log} is another run's log: {self.other_run_facts()}.", self.other_run_way_on()
 
 
 NO_RAW = LogPairing("no_raw")
@@ -140,7 +186,10 @@ def pair_log(
     It agrees when the raw's title equals a name the log gives after
     ``Circuit:``, or one is a whole prefix of the other at least
     :data:`PREFIX_AGREES_FROM` characters long, compared as :func:`_normal`
-    spells them. A raw or log that names no run, a simulator outside
+    spells them, unless the log is an LTspice log that shows its run wrote no
+    results file (``log_conditions.run_wrote_no_results``): then the raw is
+    a run's before it, and the log is another run's though the names agree.
+    A raw or log that names no run, a simulator outside
     :data:`COVERED_DIALECTS` and a check turned off are not checked."""
     if not enabled:
         return LogPairing("not_checked", "check_off")
@@ -151,18 +200,21 @@ def pair_log(
     raw = None if raw_title is None else _normal(raw_title)
     if raw is None:
         return LogPairing("not_checked", "raw_names_no_run")
-    named = log_circuit_names(log_text)
-    logged = [text for text in (_normal(name) for name in named) if text is not None]
+    logged = [
+        (text, name)
+        for name in log_circuit_names(log_text)
+        if (text := _normal(name)) is not None
+    ]
     if not logged:
         return LogPairing("not_checked", "log_names_no_run", raw_names=raw_title)
-    for text in logged:
-        if text == raw:
-            return LogPairing("agrees", raw_names=raw_title)
+    for text, name in logged:
         shorter, longer = sorted((text, raw), key=len)
-        if len(shorter) >= PREFIX_AGREES_FROM and longer.startswith(shorter):
+        if text == raw or (len(shorter) >= PREFIX_AGREES_FROM and longer.startswith(shorter)):
+            if raw_dialect == "ltspice" and run_wrote_no_results(log_text):
+                # The same deck run again in the same folder and refused: its
+                # log stands beside the raw of a run before it.
+                return LogPairing(
+                    "other_run", "log_run_wrote_no_results", raw_names=raw_title, log_names=name
+                )
             return LogPairing("agrees", raw_names=raw_title)
-    return LogPairing(
-        "other_run",
-        raw_names=raw_title,
-        log_names=next(name for name in named if _normal(name) is not None),
-    )
+    return LogPairing("other_run", "names_differ", raw_names=raw_title, log_names=logged[0][1])

@@ -13,15 +13,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import jsonschema
 import pytest
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib import simulator_docs
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools import inspect_tools
-from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
-from tests.conftest import installed_simulator
+from tests.conftest import dispatched, installed_simulator, read_page_entry
 from tests.ltspice_bridge_recorder import FIXTURES, load_manifest, recorded_builds
 
 MEAS = """---
@@ -84,11 +81,7 @@ async def ask(state: SessionState, budget: int | None = None, **query: Any) -> d
     arguments: dict[str, Any] = {"queries": [{"kind": "simulator_docs", **query}]}
     if budget is not None:
         arguments["budget"] = budget
-    result = await handle_inspect(InspectInput.model_validate(arguments), state)
-    data = result.structured_content
-    assert data is not None
-    jsonschema.Draft202012Validator(inspect_tools._OUTPUT_SCHEMA).validate(data)
-    (item,) = data["results"]
+    (item,) = (await dispatched(state, "inspect", **arguments))["results"]
     return item
 
 
@@ -153,9 +146,7 @@ async def test_a_document_with_windows_line_ends_and_no_front_matter_reads_the_s
 _SMALL = 500
 
 #: A document of 40 sections, longer than one reply holds under ``_SMALL``.
-LONG = "# Long\n\n" + "".join(
-    f"## Part {n}\n\n{'Text of this part. ' * 8}\n\n" for n in range(40)
-)
+LONG = "# Long\n\n" + "".join(f"## Part {n}\n\n{'Text of this part. ' * 8}\n\n" for n in range(40))
 
 
 @pytest.fixture
@@ -170,25 +161,18 @@ async def test_a_long_document_is_cut_at_a_heading(long_state: SessionState):
     whole = (await ask(long_state, name="LONG.md"))["data"]["sections"]
     assert len(whole) == 41
 
-    pages = [await ask(long_state, budget=_SMALL, name="LONG.md")]
-    assert pages[0]["data"]["total"] == 41
-    while "next_cursor" in pages[-1]:
+    first = await ask(long_state, budget=_SMALL, name="LONG.md")
+    assert first["data"]["total"] == 41
+    pointer = "/data/sections"
+    pages = [first]
+    cursor = first["cut"][pointer].get("next")
+    while cursor is not None:
         assert len(pages) < 41, "the cursor never ran out"
-        pages.append(
-            await ask(long_state, budget=_SMALL, name="LONG.md", cursor=pages[-1]["next_cursor"])
-        )
+        pages.append(await read_page_entry(long_state, cursor, budget=_SMALL))
+        cursor = pages[-1]["cut"][pointer].get("next")
 
     assert len(pages) > 1
     assert [section for page in pages for section in page["data"]["sections"]] == whole
-
-
-async def test_a_cursor_into_one_document_does_not_open_another(long_state: SessionState):
-    first = await ask(long_state, budget=_SMALL, name="LONG.md")
-
-    item = await ask(long_state, budget=_SMALL, name="keys.md", cursor=first["next_cursor"])
-
-    assert item["ok"] is False
-    assert item["error"]["code"] == "invalid_cursor"
 
 
 async def test_a_name_that_is_not_a_document_is_refused_with_the_names_that_are(

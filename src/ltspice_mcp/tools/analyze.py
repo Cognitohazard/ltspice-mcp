@@ -4,8 +4,8 @@ One evaluation (:func:`evaluate_analysis`) runs every recipe of a request and
 gives its complete answer (:func:`_assemble`); nothing in it knows a page, a
 cursor or a reply size. The Python API returns that answer
 (:func:`complete_analysis`); an MCP reply is presented from it by the reply
-layer (``lib/presenter.py``), which stores a cut answer and reads its pages
-back without evaluating again (:func:`_read_on`).
+layer (``lib/presenter.py``), which stores a cut answer; the page call
+(``inspect`` kind ``page``) reads its pages back without evaluating again.
 """
 
 from __future__ import annotations
@@ -34,13 +34,13 @@ from pydantic import BeforeValidator, Field, PrivateAttr, SkipValidation, model_
 
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
-    InvalidCursorError,
     LTSpiceMCPError,
     PathSecurityError,
     ResultError,
     ResultFileNotFoundError,
     ResultHoldsNoPointError,
     python_route_text,
+    recovery_hint,
 )
 from ltspice_mcp.lib import (
     O_BINARY,
@@ -54,11 +54,15 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
-from ltspice_mcp.lib.log_parser import diagnostic_collapse_key, printed_once_refusal
+from ltspice_mcp.lib.log_parser import (
+    diagnostic_collapse_key,
+    printed_once_refusal,
+    repeated_line,
+)
 from ltspice_mcp.lib.log_types import (
     NO_NUMBER_REASONS,
     given_no_value,
@@ -66,18 +70,20 @@ from ltspice_mcp.lib.log_types import (
     run_measurement_facts,
 )
 from ltspice_mcp.lib.parsed_artifacts import ParsedArtifacts
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.points import RowIdentity, point_identity
 from ltspice_mcp.lib.presenter import (
     Annotate,
     Answer,
     ListCut,
-    PageOf,
     Series,
     SourceStamp,
     StoredAnswer,
     join_pointer,
     not_sent,
     resolve_pointer,
+    say_where_the_rest_is,
+    size_sent_whole,
     split_pointer,
     stamp_sources,
     stored_cursor,
@@ -109,7 +115,7 @@ from ltspice_mcp.lib.recipes import (
     WaveformRecipe,
     validate_recipe,  # noqa: TID251 - recipe_of_request, its owner, is in this module
 )
-from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows, series
+from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, ITEMS_FIRST, NEVER, rows, series
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_kinds import AC_SHAPED
 from ltspice_mcp.lib.result_observations import (
@@ -119,6 +125,7 @@ from ltspice_mcp.lib.result_observations import (
     eight_bit_names_observation,
     log_pairing_observation,
     measurements_failed_in_every_run,
+    results_tail_not_read_observation,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
 from ltspice_mcp.lib.simulator_build import Producer
@@ -150,15 +157,14 @@ from ltspice_mcp.tools._base import (
     check_runs,
     format_response,
     outcome_of,
-    page_answer,
     page_schema,
-    present_pages,
     presented,
-    read_page,
-    recovery_hint,
     register_page_reader,
     registry,
+    reply_payload,
+    replying_as,
     resolve_response_budget,
+    safe_path,
     sanitize_payload,
     say_over_target,
 )
@@ -253,6 +259,24 @@ class AnalyzeSourceInput(OptionalRawSelectionFields, OtherRawFields, NotedModel)
             derived = self.job_id or Path(str(self.path)).stem
             object.__setattr__(self, "label", derived)
         return self
+
+
+def unique_source_labels(sources: Sequence[AnalyzeSourceInput]) -> None:
+    """Refuse two sources the caller gave one label, and make a label left
+    out unique: it is its source's job or file, which two sources can share
+    (one job read twice, for different runs), so a -2, -3 suffix tells them
+    apart, after every label the caller wrote. Every tool that takes
+    ``sources`` names them so."""
+    given = [source.label for source in sources if "label" in source.model_fields_set]
+    if len(set(given)) != len(given):
+        raise ValueError("source labels must be unique")
+    taken = set(given)
+    for source in sources:
+        if "label" in source.model_fields_set:
+            continue
+        label = unique_name(source.label, taken)
+        taken.add(label)
+        object.__setattr__(source, "label", label)
 
 
 @dataclass
@@ -471,6 +495,53 @@ class SourceFault:
 
 
 @dataclass
+class _HeldDimensions:
+    """The ``group_by`` dimensions of the runs one recipe read, by source
+    label, and the step counts of the sources it read every step of because
+    ``group_by`` names one of their step axes (``StepSelection.for_source``)."""
+
+    runs: dict[str, list[Dimensions]] = field(default_factory=dict)
+    every_step: dict[str, set[int]] = field(default_factory=dict)
+    #: The step counts of the stepped sources a recipe of one row per run
+    #: (a plot, a csv waveform) read at its first step only.
+    first_step: dict[str, int] = field(default_factory=dict)
+    #: The names ``group_by`` gives that some run does not hold.
+    unknown: dict[str, None] = field(default_factory=dict)
+
+    def note(
+        self,
+        label: str,
+        held: Dimensions,
+        group_by: Sequence[str],
+        steps: StepSelection,
+        count: int,
+        *,
+        per_step: bool = True,
+    ) -> None:
+        """Record one run of source ``label`` that holds ``held`` and steps
+        ``count`` times, read under ``steps`` with a row per step read, or
+        one row for the run when not ``per_step``."""
+        self.runs.setdefault(label, []).append(held)
+        self.unknown.update((name, None) for name in group_by if held.kind(name) is None)
+        if not per_step:
+            return
+        if steps.step is None and any(held.kind(name) == STEP_AXIS for name in group_by):
+            self.every_step.setdefault(label, set()).add(count)
+
+    def source(self, label: str) -> Dimensions:
+        """Every dimension a run of source ``label`` holds."""
+        return functools.reduce(Dimensions.merged, self.runs[label])
+
+    def listed(self, label: str) -> str:
+        """The dimensions of source ``label``, as a refusal lists them, each
+        that only some of its runs hold said so."""
+        runs = self.runs[label]
+        return self.source(label).listed(
+            [name for name in self.source(label).names() if any(not r.kind(name) for r in runs)]
+        )
+
+
+@dataclass
 class WorkUnit:
     """One recipe's evaluated result, plus where it sat in the work list."""
 
@@ -483,6 +554,8 @@ class WorkUnit:
     #: Index of this unit in the result set's work list.
     position: int
     observations: list[Observation]
+    #: What the recipe's sources hold and which of them it read every step of.
+    held: _HeldDimensions = field(default_factory=_HeldDimensions)
 
 
 # Reduced/spec rows omit circuit/deck provenance while retaining plot selection.
@@ -541,13 +614,8 @@ class CappedPerRunLimit(StrictModel):
 
 
 class PerRunInclude(CappedPerRunLimit):
-    cursor: str | None = Field(
-        default=None,
-        description=(
-            "Read on from per_run.next_cursor, with the request that gave it, "
-            "include.fields included; another request is refused."
-        ),
-    )
+    # No docstring: a model's docstring is published as its schema's description.
+    pass
 
 
 class AnalyzeInclude(NotedModel):
@@ -659,19 +727,6 @@ def coerce_include_flags(value: Any) -> Any:
     return AnalyzeInclude() if value is None else _include_flags(value)
 
 
-class ContinueInput(StrictModel):
-    result_set_id: str = Field(
-        description="The result_set_id of the cut reply being read on.",
-    )
-    cursor: str = Field(
-        description=(
-            "A cut entry's next, a page's next_cursor or a rows_not_shown row's "
-            "cursor, from that reply. A page is read from the stored answer; "
-            "nothing is evaluated again."
-        ),
-    )
-
-
 class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
     sources: list[AnalyzeSourceInput] | None = Field(
         default=None,
@@ -679,7 +734,7 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
         description=(
             "What to read — up to 64 jobs, RAW or log files, each under a "
             "unique label. Every recipe runs against every source unless it "
-            "names a subset. Required unless 'continue' is given."
+            "names a subset. Required."
         ),
     )
     # SkipValidation preserves the strict A.2 union in JSON Schema while
@@ -696,9 +751,9 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
     group_by: list[str] = Field(
         default_factory=list,
         description=(
-            "Split each recipe's reductions along these dimensions: 'circuit', or "
-            "the name of a parameter varied by a variation or within a run. Empty "
-            "gives one reduction over every row."
+            "Split each recipe's reductions by: 'circuit', an assigned parameter, or "
+            "a .step axis, whose every step is read unless step is set. Empty gives "
+            "one reduction over every row."
         ),
     )
     include: Annotated[
@@ -721,40 +776,12 @@ class AnalyzeResultsInput(StepSelectionFields, ToolInput, NotedModel):
         ge=response_budget.BUDGET_MIN_TOKENS,
         description=response_budget.BUDGET_DESCRIPTION,
     )
-    continuation: ContinueInput | None = Field(
-        default=None,
-        alias="continue",
-        description=(
-            "Read on in a cut reply: a page of the stored answer, evaluated once. "
-            "Request fields sent with it must be the whole request that gave it."
-        ),
-    )
 
     @model_validator(mode="after")
-    def _new_or_continue(self) -> AnalyzeResultsInput:
-        # A continuation reads a page of a stored answer. Fields sent with it
-        # are normalized like a new request's here and, when sent, compared
-        # with the request the stored answer answers (_read_on): an echo of the
-        # original call is accepted, and a change is refused rather than
-        # dropped, because raising include.per_run.limit on a page is the
-        # obvious thing to try and ignoring it hands back a page the caller
-        # did not ask for.
-        if self.continuation is None and (not self.sources or not self.recipes):
+    def _a_whole_request(self) -> AnalyzeResultsInput:
+        if not self.sources or not self.recipes:
             raise ValueError("a new analysis requires non-empty sources and recipes")
-        sources = self.sources or []
-        given = [source.label for source in sources if "label" in source.model_fields_set]
-        if len(set(given)) != len(given):
-            raise ValueError("source labels must be unique")
-        # A label the caller left out is its source's job or file, which two
-        # sources can share (one job read twice, for different runs); a -2, -3
-        # suffix tells them apart, after every label the caller wrote.
-        taken = set(given)
-        for source in sources:
-            if "label" in source.model_fields_set:
-                continue
-            label = unique_name(source.label, taken)
-            taken.add(label)
-            object.__setattr__(source, "label", label)
+        unique_source_labels(self.sources or [])
         keys = [
             str(item.get("key", "")) if isinstance(item, dict) else str(getattr(item, "key", ""))
             for item in self.recipes or []
@@ -820,10 +847,10 @@ class _ResolvedRun:
 
 
 def _whole_page(items: list[Any]) -> dict[str, Any]:
-    """``items`` whole, in the page shape a reply's ``per_run``,
-    ``coverage.missing_cases`` and ``spec.fail_cases`` keep until the next
-    breaking release; what a reply holds of it is said there when it is cut."""
-    return {"items": items, "total": len(items), "returned": len(items), "truncated": False}
+    """``items`` whole, in the page shape of a reply's ``per_run``,
+    ``coverage.missing_cases`` and ``spec.fail_cases``; what a reply holds of
+    it is said there when it is cut."""
+    return {"items": items, "total": len(items), "returned": len(items)}
 
 
 def _pick(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
@@ -841,9 +868,15 @@ _ROW_FACT_KINDS: tuple[str, ...] = (
 )
 
 #: Every field of a row's value that states a fact: the kinds above, and the
-#: log's diagnostics and what of it was not read. A lean row and a projected
+#: log's diagnostics and what of it was not read, and the results file's
+#: points left unread (``results_not_read``). A lean row and a projected
 #: row keep each one the value carries (:func:`_row_renderer`).
-_FACT_FIELDS: tuple[str, ...] = (*_ROW_FACT_KINDS, "diagnostics", "diagnostics_coverage")
+_FACT_FIELDS: tuple[str, ...] = (
+    *_ROW_FACT_KINDS,
+    "diagnostics",
+    "diagnostics_coverage",
+    "results_not_read",
+)
 
 
 #: Nested value blocks the lean row keeps anyway. The rule is narrow on
@@ -1022,15 +1055,13 @@ def _unresolved_source(
         "code": error.code,
         "detail": str(exc),
     }
-    hint = recovery_hint(error, state)
+    hint = recovery_hint(error, state.sandbox_guidance)
     if hint is not None:
         row["hint"] = hint
     return row
 
 
-def _resolve_imported(
-    source: AnalyzeSourceInput, state: SessionState
-) -> services.AnalysisSource:
+def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> services.AnalysisSource:
     """The files a ``path`` source names and is read with: the one
     resolution that both the evaluation reads and the answer's pages stamp."""
     assert source.path is not None
@@ -1225,8 +1256,9 @@ def _raw_observations(
 ) -> list[Observation]:
     """The transient runs a unit read that waveform compression left coarse,
     the LTspice XVII ones it saved compressed that are not coarse
-    (``services.compression_drops_points``), and the runs whose names were
-    read as 8-bit text (``eight_bit_names_observation``).
+    (``services.compression_drops_points``), the runs whose names were
+    read as 8-bit text (``eight_bit_names_observation``), and the files that
+    hold bytes after the points read (``results_tail_not_read_observation``).
 
     Every value read from a coarse run is interpolated across its gaps. Only a
     run whose samples were read has them to look at; the evidence is the first
@@ -1236,6 +1268,7 @@ def _raw_observations(
     coarse: list[tuple[str, dict[str, float]]] = []
     dropped: list[str] = []
     eight_bit: list[tuple[str, RawPlotHeader]] = []
+    tails: list[tuple[str, RawPlotHeader]] = []
     observations = []
     for run in runs:
         artifacts = captures.get(_capture_key(run.source))
@@ -1244,6 +1277,7 @@ def _raw_observations(
         with contextlib.suppress(ResultError):
             raw = services.select_raw(artifacts, run.source.plot_index)
             eight_bit.append((run.label, raw.header))
+            tails.append(services.last_plot(run.source, raw))
             if (found := services.coarse_waveform(run.source, raw)) is not None:
                 coarse.append((run.label, found))
             elif samples and services.compression_drops_points(run.source, raw):
@@ -1251,6 +1285,9 @@ def _raw_observations(
     names = eight_bit_names_observation(eight_bit, run_cap=_SOLVE_FAILURE_RUN_CAP)
     if names is not None:
         observations.append(Observation.of(names))
+    tail = results_tail_not_read_observation(tails, run_cap=_SOLVE_FAILURE_RUN_CAP)
+    if tail is not None:
+        observations.append(Observation.of(tail))
     if coarse:
         observations.append(
             Observation.of(coarse_waveform_observation(coarse, run_cap=_SOLVE_FAILURE_RUN_CAP))
@@ -1270,7 +1307,7 @@ def _measurements_failed_everywhere(
     set of runs whose decks request the same names. A run whose log's
     measurements were not read (``services.measurements_unread``) is not
     counted; ``_relay_solve_failures`` already says a log was not read."""
-    groups: dict[tuple[str, ...] | None, tuple[list[list[str]], set[str]]] = {}
+    groups: dict[tuple[str, ...] | None, tuple[list[list[str]], set[str], list[bool]]] = {}
     for run in runs:
         logs = captured_logs.get(run.manifest_id)
         if logs is None or services.source_measurements_unread(run.source, logs) is not None:
@@ -1283,20 +1320,129 @@ def _measurements_failed_everywhere(
         )
         key = tuple(requested["meas"]) if requested is not None else None
         facts = run_measurement_facts(section["value"] or {}, key)
-        read, circuits = groups.setdefault(key, ([], set()))
+        read, circuits, printed = groups.setdefault(key, ([], set(), []))
         read.append(given_no_value(facts))
+        printed.append(facts["printed"])
         circuits.add(str((run.source.identity or {}).get("circuit") or run.label))
     observations: list[Observation] = []
-    for key, (read, circuits) in groups.items():
+    for key, (read, circuits, printed) in groups.items():
         circuit = ", ".join(sorted(circuits)) if len(groups) > 1 else None
-        found = measurements_failed_in_every_run(read, key, circuit=circuit)
+        found = measurements_failed_in_every_run(
+            read, key, printed=any(printed), circuit=circuit
+        )
         if found is not None:
             observations.append(Observation.of(found))
     return observations
 
 
+async def _run_end_observations(
+    runs: list[_ResolvedRun],
+    captured_logs: Mapping[str, DecodedLog],
+    captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> tuple[list[Observation], dict[str, str]]:
+    """Whether the run that wrote each run's results ended
+    (``services.result_run_end``), one observation for the runs of which it
+    says the same, with those runs; and, by
+    manifest, the log line each run's stop quotes, which
+    :func:`_relay_solve_failures` does not relay again.
+
+    A run whose answer is not that it ended has its raw read, for what it
+    holds, and for who wrote it where its answer was not known without it; a raw
+    that does not read leaves an ngspice run's answer unsaid, as the read of
+    its results says why, and any other statement without what the raw
+    holds. A case's own observation (``partial_raw``) is said as its job
+    says it."""
+    grouped: dict[tuple[Any, ...], list[tuple[services.RunEndRead, str, dict[str, Any] | None]]] = {}
+    quoted: dict[str, str] = {}
+    observations: list[Observation] = []
+    for run in runs:
+        logs = captured_logs.get(run.manifest_id)
+        if logs is None:
+            continue
+        read = await services.result_run_end(run.source, logs, state)
+        held = None
+        if run.source.raw is not None and read.status != "ended":
+            try:
+                source = await _captured_source(run.source, state, captures, require_raw=True)
+                assert source.captured is not None
+                raw = services.select_raw(source.captured, source.plot_index)
+            except ResultError:
+                if read.reason == "raw_not_read":
+                    continue
+            else:
+                if read.status in ("unknown", "not_produced"):
+                    # ngspice says it in the raw's point count.
+                    read = await services.result_run_end(run.source, logs, state, raw=raw)
+                held = await asyncio.to_thread(services.results_held, run.source, raw)
+        if read.said is not None:
+            said = Observation.of(read.said)
+            if said not in observations:
+                observations.append(said)
+            continue
+        if read.status == "ended":
+            continue
+        if read.line is not None:
+            quoted[run.manifest_id] = read.line
+        key = (
+            read.status,
+            read.reason,
+            read.file_reason,
+            read.run_end,
+            read.job_id,
+            diagnostic_collapse_key(read.line or ""),
+        )
+        grouped.setdefault(key, []).append((read, run.label, held))
+    for members in grouped.values():
+        observations.append(Observation.of(_run_end_group(members)))
+    return observations, quoted
+
+
+def _run_end_group(
+    members: list[tuple[services.RunEndRead, str, dict[str, Any] | None]],
+) -> dict[str, Any]:
+    """One run-end observation for runs of which it says the same, by cause,
+    as the solve_failure relay groups a sweep's runs: the runs (a sample,
+    ``run_count`` the total). One run's facts are in its detail and evidence.
+    Several runs' are each in ``held`` (a sample of the same runs): its log,
+    the line it quotes, its case and what its file holds, where each was
+    read; a line stands at the top only where every run's is the same."""
+    read, _, held = members[0]
+    labels = [label for _, label, _ in members]
+    if len(members) == 1:
+        found = read.observation(held)
+        assert found is not None
+        evidence = {**(found.get("evidence") or {}), "runs": labels, "run_count": 1}
+        return {**found, "evidence": evidence}
+    lines = {member.line for member, _, _ in members}
+    shared = replace(
+        read, log=None, case_id=None, line=read.line if len(lines) == 1 else None
+    )
+    found = shared.observation(None, runs=len(members))
+    assert found is not None
+    each = [
+        {
+            "run": label,
+            **({"log_file": member.log} if member.log else {}),
+            **({"log": member.line} if member.line is not None else {}),
+            **({"case_id": member.case_id} if member.case_id is not None else {}),
+            **{k: v for k, v in (item or {}).items() if v is not None},
+        }
+        for member, label, item in members[:_SOLVE_FAILURE_RUN_CAP]
+    ]
+    evidence = {
+        **(found.get("evidence") or {}),
+        "runs": labels[:_SOLVE_FAILURE_RUN_CAP],
+        "run_count": len(labels),
+        "held": each,
+    }
+    return {**found, "evidence": evidence}
+
+
 def _relay_solve_failures(
-    runs: list[_ResolvedRun], captured_logs: Mapping[str, DecodedLog]
+    runs: list[_ResolvedRun],
+    captured_logs: Mapping[str, DecodedLog],
+    quoted: Mapping[str, str] | None = None,
 ) -> list[Observation]:
     """Relay solve failures from the capture that established each manifest.
 
@@ -1314,6 +1460,8 @@ def _relay_solve_failures(
     of a sweep abort at the same instant; the relayed line is the first run's,
     verbatim. Log facts the contained parser could not read are reported as
     such — an unread log is a gap in coverage, not an absence of failures.
+    A line a run's ``run_stopped_on_failure`` quotes (``quoted``, by
+    manifest) is said there and not relayed again; every other line is.
     """
     grouped: dict[str, tuple[str, list[str]]] = {}
     unread: list[str] = []
@@ -1329,7 +1477,10 @@ def _relay_solve_failures(
         except ResultError:
             unread.append(run.label)
             continue
+        stop = (quoted or {}).get(run.manifest_id)
         for line in lines:
+            if stop is not None and repeated_line(line).strip() == stop.strip():
+                continue
             grouped.setdefault(diagnostic_collapse_key(line), (line, []))[1].append(run.label)
 
     relayed: list[Observation] = [
@@ -1432,8 +1583,9 @@ def _request_inputs(args: AnalyzeResultsInput) -> dict[str, Any]:
     """The request as a result set records it, and what a request's
     identity is read from (:func:`_request_digest`).
 
-    ``work`` is the recipes as work items, and the per_run cursor is cleared,
-    since it is a position in the result rather than part of the request.
+    ``work`` is the recipes as work items. ``include.per_run`` keeps the
+    ``cursor`` key it had while the argument was taken, always null, so a
+    request's digest, and with it its result set's id, is the one it had then.
     """
     include = args.include.model_dump(mode="json")
     if isinstance(include.get("per_run"), dict):
@@ -1445,6 +1597,15 @@ def _request_inputs(args: AnalyzeResultsInput) -> dict[str, Any]:
         **StepSelection.of(args).as_inputs(),
         "include": include,
     }
+
+
+def _include_of(inputs: Mapping[str, Any]) -> AnalyzeInclude:
+    """The ``include`` a result set recorded (:func:`_request_inputs`),
+    without the ``per_run.cursor`` key its bytes keep."""
+    include = copy.deepcopy(dict(inputs.get("include") or {}))
+    if isinstance(include.get("per_run"), dict):
+        include["per_run"].pop("cursor", None)
+    return AnalyzeInclude.model_validate(include)
 
 
 async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, deadline: float):
@@ -1521,7 +1682,9 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                     "digest_error": str(exc),
                 }
             )
-    observations.extend(_relay_solve_failures(runs, captured_logs))
+    run_ends, quoted = await _run_end_observations(runs, captured_logs, captures, state)
+    observations.extend(run_ends)
+    observations.extend(_relay_solve_failures(runs, captured_logs, quoted))
     observations.extend(
         await asyncio.to_thread(_measurements_failed_everywhere, runs, captured_logs)
     )
@@ -1678,6 +1841,27 @@ def _window_fields(window: Any) -> tuple[str | None, str | None]:
     return _spice(window.start), _spice(window.end)
 
 
+class GroupByUnknownError(ResultError):
+    """A ``group_by`` dimension that a source the recipe read does not hold."""
+
+    code = "group_by_unknown"
+    # The message names the dimensions each source holds and the way on.
+    takes_family_hint = False
+
+    @classmethod
+    def of(cls, held: _HeldDimensions) -> GroupByUnknownError:
+        names = list(held.unknown)
+        quoted = ", ".join(repr(name) for name in names)
+        sources = "; ".join(f"{label}: {held.listed(label)}" for label in held.runs)
+        return cls(
+            f"group_by {quoted} "
+            f"{'is not a dimension' if len(names) == 1 else 'are not dimensions'} of these "
+            f"sources. {sources}. Name one of them, or give the recipe the sources that "
+            "hold it (recipe `sources`).",
+            show_hint=False,
+        )
+
+
 class StepSelection(NamedTuple):
     """The step choice a request declared, as the evaluator reads it.
 
@@ -1708,6 +1892,18 @@ class StepSelection(NamedTuple):
             "all_steps": self.all_steps,
         }
 
+    def for_source(self, group_by: Sequence[str], step_names: Collection[str]) -> StepSelection:
+        """The steps this request reads of one source whose steps are named
+        ``step_names``: every step when ``group_by`` names one of them and no
+        step was chosen, since a group per value of the axis needs them all;
+        else this choice as it is. A chosen ``step`` wins."""
+        if self.step is not None or self.all_steps:
+            return self
+        held = dimensions_of({}, step_names)
+        if any(held.kind(name) == STEP_AXIS for name in group_by):
+            return StepSelection(all_steps=True)
+        return self
+
     def plan(
         self, count: int, step_values: Sequence[Mapping[str, Any]], *, unvalued: str | None = None
     ) -> StepPlan:
@@ -1728,6 +1924,83 @@ class StepSelection(NamedTuple):
 #: A resolved step plan: ``(step index, that step's axis values)`` per step.
 StepPlan = list[tuple[int, dict[str, Any]]]
 
+#: The kinds of dimension a source holds, as a refusal names them.
+CIRCUIT, ASSIGNED, STEP_AXIS = "circuit", "assigned", ".step axis"
+
+
+@dataclass(frozen=True)
+class Dimensions:
+    """The dimensions one source holds, which ``group_by`` can name: its
+    circuit, the parameters its case assigns and the axes its ``.step``
+    lines step, as its results file or log holds them."""
+
+    assigned: tuple[str, ...]
+    step_axes: tuple[str, ...]
+
+    def kind(self, name: str) -> str | None:
+        """What ``name`` reads of this source, or None when it holds no such
+        dimension. A step axis is found as SPICE compares names
+        (``step_axis_key``). A name that is assigned and also a step axis
+        reads the step's value: the results file holds that value, and which
+        of the two the simulator used is not recorded."""
+        if name == CIRCUIT:
+            return CIRCUIT
+        if step_axis_key(name, self.step_axes) in self.step_axes:
+            return STEP_AXIS
+        return ASSIGNED if name in self.assigned else None
+
+    def also_assigned(self, name: str) -> bool:
+        """Whether ``name`` reads a step axis that the case also assigns."""
+        return self.kind(name) == STEP_AXIS and any(
+            assigned.casefold() == name.casefold() for assigned in self.assigned
+        )
+
+    def value(self, name: str, identity: RowIdentity) -> Any:
+        """The value of dimension ``name`` in one row of this source."""
+        kind = self.kind(name)
+        if kind == CIRCUIT:
+            return identity.circuit
+        if kind == STEP_AXIS:
+            return identity.step_values.get(step_axis_key(name, identity.step_values))
+        return identity.assignments.get(name)
+
+    def names(self) -> list[str]:
+        """Every dimension held, by name."""
+        return [CIRCUIT, *self.assigned, *self.step_axes]
+
+    def listed(self, partial: Collection[str] = ()) -> str:
+        """Every dimension held, as a refusal lists them; one in ``partial``
+        is said to be held by some runs only."""
+
+        def kind(name: str, kind: str) -> str:
+            return f"{name} ({kind}, some runs)" if name in partial else f"{name} ({kind})"
+
+        named = [CIRCUIT]
+        named.extend(kind(name, ASSIGNED) for name in self.assigned)
+        named.extend(kind(axis, STEP_AXIS) for axis in self.step_axes)
+        return ", ".join(named)
+
+    def merged(self, other: Dimensions) -> Dimensions:
+        """The dimensions of two runs of one source, each named once."""
+        return Dimensions(
+            tuple(dict.fromkeys((*self.assigned, *other.assigned))),
+            tuple(dict.fromkeys((*self.step_axes, *other.step_axes))),
+        )
+
+
+def dimensions_of(assignments: Collection[str], step_axes: Collection[str]) -> Dimensions:
+    """The dimensions a source holds: its circuit, ``assignments`` (the names
+    its case assigns) and ``step_axes`` (the axes of the steps of its results
+    file, or of its log when the recipe reads the log). Every reader of a
+    ``group_by`` dimension asks here: the grouping, its refusal of a name no
+    source holds, and the step plan that reads every step of an axis."""
+    return Dimensions(tuple(assignments), tuple(step_axes))
+
+
+def step_axes(step_values: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The axes a run's steps are stepped over, each named once."""
+    return list(dict.fromkeys(name for values in step_values for name in values))
+
 
 @dataclass(frozen=True)
 class _RawStepPlan:
@@ -1735,10 +2008,16 @@ class _RawStepPlan:
     descriptor: PlotDescriptor
     #: How many steps the results file holds.
     count: int
+    #: The axes the results file's steps are stepped over.
+    axes: tuple[str, ...] = ()
+    #: The steps the request names, before ``group_by`` asks for every step
+    #: (``StepSelection.for_source``): what a recipe of one row per run reads.
+    asked: StepPlan = field(default_factory=list)
 
 
 async def _step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
     plan_cache: dict[tuple[_CaptureKey, int], _RawStepPlan],
@@ -1754,41 +2033,56 @@ async def _step_plan(
     cached = plan_cache.get(key)
     if cached is not None:
         return cached
-    plan_cache[key] = plan = await _build_step_plan(steps, source, state)
+    plan_cache[key] = plan = await _build_step_plan(steps, group_by, source, state)
     return plan
 
 
 async def _build_step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
 ) -> _RawStepPlan:
     raw = await services.load_raw(source, state)
     step_values = [dict(step.parameters) for step in raw.descriptor.steps]
     count = get_step_count(raw)
+    axes = step_axes(step_values)
+    unvalued = services.steps_unvalued(raw)
+    asked = steps.plan(count, step_values, unvalued=unvalued)
+    chosen = steps.for_source(group_by, axes)
     return _RawStepPlan(
-        steps.plan(count, step_values, unvalued=services.steps_unvalued(raw)),
+        asked if chosen == steps else chosen.plan(count, step_values, unvalued=unvalued),
         raw.descriptor,
         count,
+        tuple(axes),
+        asked,
     )
 
 
 async def _measurement_step_plan(
     steps: StepSelection,
+    group_by: Sequence[str],
     source: services.AnalysisSource,
     state: SessionState,
-) -> list[tuple[int | None, dict[str, Any]]]:
-    """The steps the measurements recipe reads of one source's log: with no
-    step chosen, every step at once, as statistics over them; else the chosen
-    rows, each with the stepped values of its ``.step`` line
-    (``metrics.measurement_step_values``)."""
-    if steps.step is None and not steps.all_steps:
-        return [(None, {})]
+) -> tuple[list[tuple[int | None, dict[str, Any]]], list[dict[str, Any]]]:
+    """The steps the measurements recipe reads of one source's log, and the
+    steps the log holds, each with the stepped values of its ``.step`` line
+    (``metrics.measurement_step_values``): with no step chosen, every step at
+    once, as statistics over them; else the chosen rows, one per step. A
+    ``group_by`` naming a step axis chooses every step
+    (``StepSelection.for_source``). The steps held are empty when the log
+    was not read or holds no step a row can name."""
+    if steps.step is None and not steps.all_steps and not group_by:
+        return [(None, {})], []
     logs = await services.load_logs(source, state)
     parsed = services.read_measurements(source, logs)
     if not parsed or not parsed["measurements"]:
         # The metric reads the log again and says why it holds no results.
-        return [(0, {})]
+        return [(0 if steps.step is not None or steps.all_steps else None, {})], []
+    step_values = metrics.measurement_step_values(parsed, logs.value("steps") or [])
+    steps = steps.for_source(group_by, step_axes(step_values))
+    if steps.step is None and not steps.all_steps:
+        return [(None, {})], step_values
     if "op_solves" in parsed:
         # One value printed for a run of several steps
         # (log_parser.answered_measurements). A step chosen by its values has
@@ -1806,9 +2100,9 @@ async def _measurement_step_plan(
             "step" not in entry.get("printed_once", {"step": 0})
             for entry in answered["measurements"].values()
         ):
-            return [(None, {})]
-    step_values = metrics.measurement_step_values(parsed, logs.value("steps") or [])
-    return list(steps.plan(len(step_values), step_values))
+            # Its one row names no step, so it holds no step axis to group by.
+            return [(None, {})], []
+    return list(steps.plan(len(step_values), step_values)), step_values
 
 
 async def _adapter_value(
@@ -1890,25 +2184,58 @@ _Group = tuple[str, str, str, str]
 
 def _value_observations(key: str, records: list[Record]) -> list[Observation]:
     """The observations a recipe's metric made of its rows' values that limit
-    or qualify the number beside them (``_LIFTED_KINDS``). Each is given once,
-    naming the recipe and every row it was made of, and is taken out of the
-    rows' values, so no observation appears twice in one reply whichever
-    fields it shows. At most ``_LIFTED_PER_CODE`` of one code are lifted; the
-    others stay in the values they were made of, and the reply says how many.
+    or qualify the number beside them, lifted to the reply by
+    :func:`lift_value_observations`, each naming the recipe and the rows it
+    was made of. A lean row leaves the lists of its value out, so this is
+    where they reach the reply.
+    """
+    rows: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for position, record in enumerate(records):
+        if not isinstance(record.value, dict):
+            continue
+        # The row's position in its recipe's rows, which a cut reply
+        # turns into the cursor that starts at it (say_what_was_cut).
+        where: dict[str, Any] = {"source": record.source, "index": position}
+        for name in ("case_id", "step_index"):
+            if (value := getattr(record.identity, name)) is not None:
+                where[name] = value
+        rows.append((record.value, where))
+    return lift_value_observations(
+        {"recipe": key},
+        rows,
+        left_where=(
+            "of this recipe are in its rows' values; read them with include.fields=['value']"
+        ),
+    )
 
-    A lean row leaves the lists of its value out, so this is where they reach
-    the reply. A value's other observations (``_KEPT_KINDS``: a fit's
-    description, a relayed log line) stay in the value. The values are each
-    evaluation's own, built fresh by its metric, so taking an observation out
-    of one changes no other reply.
+
+def lift_value_observations(
+    owner: Mapping[str, Any],
+    rows: Sequence[tuple[dict[str, Any], dict[str, Any]]],
+    *,
+    left_where: str,
+) -> list[Observation]:
+    """The observations a metric made of the ``rows``' values (each a value
+    and where its row is) that limit or qualify the number beside them
+    (``_LIFTED_KINDS``): the one rule of what a reply relays of a recipe's
+    value beside the value, for ``analyze_results`` and a chart's marks.
+
+    Each is given once, its evidence naming ``owner`` (the recipe or mark)
+    and every row it was made of, and is taken out of the values, so no
+    observation appears twice in one reply whichever fields it shows. At
+    most ``_LIFTED_PER_CODE`` of one code are lifted; the others stay in the
+    values they were made of, and the last lifted one says how many and
+    where they are (``left_where``). A value's other observations
+    (``_KEPT_KINDS``: a fit's description, a relayed log line) stay in it.
+    The values are each evaluation's own, built fresh by its metric, so
+    taking an observation out of one changes no other reply.
     """
     grouped: dict[_Group, tuple[dict[str, Any], list[dict[str, Any]]]] = {}
-    sites: list[tuple[Record, _Group | None, Any]] = []
-    for position, record in enumerate(records):
-        found = record.value.get("observations") if isinstance(record.value, dict) else None
-        for item in found or []:
+    sites: list[tuple[int, _Group | None, Any]] = []
+    for at, (value, where) in enumerate(rows):
+        for item in value.get("observations") or []:
             if not isinstance(item, Mapping) or item.get("kind") not in _LIFTED_KINDS:
-                sites.append((record, None, item))
+                sites.append((at, None, item))
                 continue
             evidence = dict(item.get("evidence") or {})
             group = (
@@ -1917,14 +2244,8 @@ def _value_observations(key: str, records: list[Record]) -> list[Observation]:
                 str(item.get("detail", "")),
                 json.dumps(evidence, sort_keys=True, default=str),
             )
-            # The row's position in its recipe's rows, which a cut reply
-            # turns into the cursor that starts at it (say_what_was_cut).
-            where: dict[str, Any] = {"source": record.source, "index": position}
-            for name in ("case_id", "step_index"):
-                if (value := getattr(record.identity, name)) is not None:
-                    where[name] = value
-            grouped.setdefault(group, (evidence, []))[1].append(where)
-            sites.append((record, group, item))
+            grouped.setdefault(group, (evidence, []))[1].append(dict(where))
+            sites.append((at, group, item))
     lifted: list[_Group] = []
     left: dict[str, int] = {}
     for group in grouped:
@@ -1933,32 +2254,30 @@ def _value_observations(key: str, records: list[Record]) -> list[Observation]:
         else:
             left[group[0]] = left.get(group[0], 0) + 1
     chosen = set(lifted)
-    for record in {id(record): record for record, _, _ in sites}.values():
+    for at in dict.fromkeys(at for at, _, _ in sites):
+        value = rows[at][0]
         kept = [
             item
-            for owner, group, item in sites
-            if owner is record and (group is None or group not in chosen)
+            for owner_at, group, item in sites
+            if owner_at == at and (group is None or group not in chosen)
         ]
         if kept:
-            record.value["observations"] = kept
+            value["observations"] = kept
         else:
-            record.value.pop("observations", None)
+            value.pop("observations", None)
     observations = []
     for index, group in enumerate(lifted):
         code, kind, detail, _ = group
-        evidence, rows = grouped[group]
+        evidence, made_of = grouped[group]
         last = all(other[0] != code for other in lifted[index + 1 :])
         if last and left.get(code):
-            detail = (
-                f"{detail} ({left[code]} more {code} observation(s) of this recipe are in "
-                "its rows' values; read them with include.fields=['value'].)"
-            )
+            detail = f"{detail} ({left[code]} more {code} observation(s) {left_where}.)"
         observations.append(
             Observation(
                 code=code,
                 kind=kind,
                 detail=detail,
-                evidence={**evidence, "recipe": key, "rows": rows},
+                evidence={**evidence, **owner, "rows": made_of},
             )
         )
     return observations
@@ -2216,7 +2535,17 @@ async def _plot(
             "This plot has no sampled axis; use inspect results table or CSV export."
         )
     axis_name = raw.descriptor.axis.name
-    cols = [services.resolve_signal(raw, signal) for signal in recipe.signals]
+    identity = run.source.identity or {}
+    asked = an.source_asked(
+        path=str(run.source.raw) if run.job_id is None else None,
+        job_id=run.job_id,
+        case_id=identity.get("case_id"),
+        run_index=identity.get("run_index"),
+        plot_index=run.source.plot_index,
+        other_raw=identity.get("other_raw"),
+        dialect=run.source.explicit_dialect,
+    )
+    cols = [an.chart_signal(raw, signal, source=asked) for signal in recipe.signals]
     if axis_name in (col.name for col in cols):
         raise ResultError("The sweep axis cannot be plotted as a signal")
     analysis_type = raw.descriptor.analysis
@@ -2245,13 +2574,13 @@ async def _plot(
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
     facts = await asyncio.to_thread(
-        an.build_plot_file,
+        functools.partial(
+            an.build_plot_file, title=recipe.title, palette=recipe.palette
+        ),
         raw,
-        run.source.raw,
         plan,
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
         pending,
-        recipe.title or f"{run.source.raw.stem} — {analysis_type}",
     )
     return (
         {
@@ -2262,6 +2591,7 @@ async def _plot(
                 "bytes": None,
             },
             "series_count": facts["series_count"],
+            "palette": facts["palette"],
             **point_identity(
                 run.source,
                 steps[0][0] if len(steps) == 1 else None,
@@ -2639,23 +2969,16 @@ def _spec(
 def _group_values(
     recipe: Recipe, records: list[Record], dimensions: list[str]
 ) -> list[dict[str, Any]]:
-    """Every group, reduced, in first-appearance order."""
+    """Every group, reduced, in first-appearance order. A row's value of a
+    dimension is read as ``dimensions_of`` says its source holds it."""
     if not dimensions:
         return []
     grouped: dict[tuple[tuple[str, Any], ...], list[Record]] = {}
     for record in records:
         identity = record.identity
-        values: list[tuple[str, Any]] = []
-        for dimension in dimensions:
-            if dimension == "circuit":
-                value = identity.circuit
-            else:
-                stepped = identity.step_values
-                value = identity.assignments.get(
-                    dimension, stepped.get(step_axis_key(dimension, stepped))
-                )
-            values.append((dimension, value))
-        grouped.setdefault(tuple(values), []).append(record)
+        held = dimensions_of(identity.assignments, identity.step_values)
+        values = tuple((dimension, held.value(dimension, identity)) for dimension in dimensions)
+        grouped.setdefault(values, []).append(record)
     return [
         {
             "by": dict(group),
@@ -2691,7 +3014,11 @@ async def _evaluate_item(
     step_plans: dict[tuple[_CaptureKey, int], _RawStepPlan],
     steps: StepSelection,
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    group_by: Sequence[str],
+    held: _HeldDimensions,
 ) -> tuple[list[Record], list[Failure], list[_PendingArtifact]]:
+    """Every row of ``recipe`` over ``runs``. What each run's source holds
+    for ``group_by`` is noted in ``held`` as the run is read."""
     selected = set(recipe.sources or [run.label for run in runs])
     selected_runs = [run for run in runs if run.label in selected]
     records: list[Record] = []
@@ -2699,6 +3026,7 @@ async def _evaluate_item(
     pending: list[_PendingArtifact] = []
     for run in selected_runs:
         manifest = manifests[run.manifest_id]
+        assigned = list((run.source.identity or {}).get("assignments") or {})
         if manifest.get("digest_error"):
             failures.append(
                 Failure(
@@ -2730,9 +3058,16 @@ async def _evaluate_item(
                             "dialect": run.source.dialect,
                         },
                     )
-                    plan = await _measurement_step_plan(steps, run.source, state)
+                    plan, logged = await _measurement_step_plan(steps, group_by, run.source, state)
                     values = await metrics.measurement_rows(
                         run.source, recipe, [step for step, _ in plan], state
+                    )
+                    held.note(
+                        run.label,
+                        dimensions_of(assigned, step_axes(logged)),
+                        group_by,
+                        steps,
+                        len(logged),
                     )
                     for (step, step_values), value in zip(plan, values, strict=True):
                         records.append(
@@ -2760,6 +3095,7 @@ async def _evaluate_item(
                     # No point to step through, in a results file or in a job's
                     # case that kept none: the summary is what the run's log
                     # says, once for the run (``metrics.summary``).
+                    held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(
                         Record(
                             manifest_id=run.manifest_id,
@@ -2773,8 +3109,23 @@ async def _evaluate_item(
                     )
                     continue
                 run = replace(run, source=captured)
-                planned = await _step_plan(steps, run.source, state, step_plans)
-                step_plan = planned.steps
+                planned = await _step_plan(steps, group_by, run.source, state, step_plans)
+                # A plot or a csv waveform is one row of a run, which no step
+                # axis divides: it reads the steps the request names.
+                one_row = isinstance(recipe, PlotRecipe) or (
+                    isinstance(recipe, WaveformRecipe) and recipe.format == "csv"
+                )
+                step_plan = planned.asked if one_row else planned.steps
+                held.note(
+                    run.label,
+                    dimensions_of(assigned, planned.axes),
+                    group_by,
+                    steps,
+                    planned.count,
+                    per_step=not one_row,
+                )
+                if one_row and planned.count > 1 and step_plan != planned.steps:
+                    held.first_step[run.label] = planned.count
                 run = replace(
                     run,
                     source=replace(
@@ -3039,58 +3390,55 @@ _RUN_PROVENANCE_KEYS = (
     "raw_bytes",
     "log_bytes",
     "console_bytes",
-    "console_path",
+    "console",
     "console_sha256",
     "job_id",
-    "raw_path",
+    "raw",
     "raw_sha256",
-    "log_path",
+    "log",
     "log_sha256",
     "composite_sha256",
     "selection_sha256",
 )
 
 
+#: The manifest key a reply row's key is read from, where the two differ: the
+#: stored manifest keeps ``<role>_path``, and a reply names a run's file by its
+#: role, as the run row does.
+_STORED_AS = {role: f"{role}_path" for role in ("raw", "log", "console")}
+
+
 def _source_hashes(
     item: result_store.ResultSet, *, provenance: bool = False
 ) -> list[dict[str, Any]]:
     keys = _RUN_IDENTITY_KEYS + (_RUN_PROVENANCE_KEYS if provenance else ())
-    return [{key: manifest.get(key) for key in keys} for manifest in item.source_manifests]
+    return [
+        {key: manifest.get(_STORED_AS.get(key, key)) for key in keys}
+        for manifest in item.source_manifests
+    ]
 
 
 def _page_of(item_schema: dict[str, Any], cut: Any) -> dict[str, Any]:
     """The shared offset page, with its rows narrowed to ``item_schema`` and
     cut as ``cut`` declares (``lib/reply_cuts.py``).
 
-    Closed to extra keys: a page this tool renders carries the five page keys
-    and nothing else, so anything else on it is a schema failure rather than a
-    silent pass. A fresh dict per call — the surfaces that share this shape
-    each declare their own row type.
+    Closed to extra keys: a page this tool renders carries its rows, their
+    counts and a hint, and nothing else, so anything else on it is a schema
+    failure rather than a silent pass. A fresh dict per call — the surfaces
+    that share this shape each declare their own row type.
     """
-    page = page_schema({"type": "array", "items": item_schema, CUT: cut})
+    page = page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
     return {
         **page,
-        # Beside truncated when the page has no cursor to give: the answer
-        # was not kept (stored_answer.not_kept).
+        # Where the rest is when the reply's cut cannot say it: the answer
+        # was not kept (stored_answer.not_kept), or a list has no cut entry
+        # of its own to read on from.
         "properties": {**page["properties"], "hint": HINT_SCHEMA},
         "additionalProperties": False,
     }
 
 
 _PAGE_SCHEMA: dict[str, Any] = _page_of({"type": "object"}, ITEMS)
-
-#: spec.fail_cases: a page with no next_cursor of its own. Cut short, its hint
-#: names the call that reads the rest from the stored answer.
-_FAIL_CASES_SCHEMA: dict[str, Any] = {
-    **_PAGE_SCHEMA,
-    "properties": {
-        **{
-            key: value for key, value in _PAGE_SCHEMA["properties"].items() if key != "next_cursor"
-        },
-        "hint": HINT_SCHEMA,
-    },
-    "required": [key for key in _PAGE_SCHEMA["required"] if key != "next_cursor"],
-}
 
 
 # One per_run/values row. No ``required`` list: include.fields projects a row
@@ -3276,7 +3624,7 @@ _SPEC_SCHEMA: dict[str, Any] = {
                 "an earlier build stored with a job."
             ),
         },
-        "fail_cases": _FAIL_CASES_SCHEMA,
+        "fail_cases": _PAGE_SCHEMA,
         "verdict": {
             "type": "string",
             "enum": ["pass", "fail", "indeterminate"],
@@ -3322,7 +3670,7 @@ ROWS_NOT_SHOWN_SCHEMA: dict[str, Any] = {
         "recipe key, counts per kind ('failed_measurements', 'unreadable', "
         "'diagnostics.<code>', ...) over the rows after those sent, and rows naming "
         "a few by source, case, run and step, each with a cursor that starts at it "
-        "(pass it as continue.cursor). A kind every row carries is given by its "
+        "(read it with inspect kind 'page'). A kind every row carries is given by its "
         "count. '*' sums the recipes the part's bound left out "
         "(analyze.ROWS_NOT_SHOWN_BOUND_TOKENS). Never cut."
     ),
@@ -3379,15 +3727,43 @@ OUTPUT_SCHEMA: dict[str, Any] = {
             "type": "array",
             CUT: NEVER,
             "items": {
-                "type": "object",
-                "properties": {
-                    "code": {"type": "string"},
-                    "kind": {"type": "string"},
-                    "detail": {"type": "string"},
-                    "evidence": {"type": "object"},
-                },
-                "required": ["code", "kind", "detail"],
-                "additionalProperties": True,
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            "detail": {"type": "string"},
+                            "evidence": {"type": "object"},
+                        },
+                        "required": ["code", "kind", "detail"],
+                        "not": {"required": ["in_receipt"]},
+                        "additionalProperties": True,
+                    },
+                    # In an analysis attached to a run receipt: the receipt's
+                    # observations carry this one.
+                    {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "kind": {"type": "string"},
+                            # Only ever true. An enum, not a const: the
+                            # whole branch carries no discriminator, so the
+                            # field marks this form as said_before does.
+                            "in_receipt": {
+                                "type": "boolean",
+                                "enum": [True],
+                                "description": (
+                                    "The run receipt's observations carry this "
+                                    "observation: whole, or by its code once this "
+                                    "session was sent it."
+                                ),
+                            },
+                        },
+                        "required": ["code", "kind", "in_receipt"],
+                        "additionalProperties": False,
+                    },
+                ]
             },
         },
         "failures": {
@@ -3424,9 +3800,11 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                 "required": ["manifest_id", "signals"],
             },
         },
+        # What the answer was computed from, one entry per source read: a cut
+        # reply gives up these before a row of the answer.
         "source_hashes": {
             "type": "array",
-            CUT: ITEMS,
+            CUT: ITEMS_FIRST,
             "items": {
                 "type": "object",
                 "properties": {
@@ -3437,16 +3815,16 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                     "snapshot_id": {"type": ["string", "null"]},
                     "explicit_dialect": {"type": ["string", "null"]},
                     "producing_dialect": {"type": ["string", "null"]},
-                    "raw_path": {"type": ["string", "null"]},
+                    "raw": {"type": ["string", "null"]},
                     "raw_sha256": {"type": ["string", "null"]},
-                    "log_path": {"type": ["string", "null"]},
+                    "log": {"type": ["string", "null"]},
                     "raw_present": {"type": ["boolean", "null"]},
                     "log_present": {"type": ["boolean", "null"]},
                     "console_present": {"type": ["boolean", "null"]},
                     "raw_bytes": {"type": ["integer", "null"]},
                     "log_bytes": {"type": ["integer", "null"]},
                     "console_bytes": {"type": ["integer", "null"]},
-                    "console_path": {"type": ["string", "null"]},
+                    "console": {"type": ["string", "null"]},
                     "console_sha256": {"type": ["string", "null"]},
                     "log_sha256": {"type": ["string", "null"]},
                     "composite_sha256": {"type": ["string", "null"]},
@@ -3468,16 +3846,6 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "page_of": PAGE_OF_SCHEMA,
         "source_changed": SOURCE_CHANGED_SCHEMA,
         "source_not_checked": SOURCE_NOT_CHECKED_SCHEMA,
-        "cursor": {"type": ["string", "null"]},
-        "next": {
-            "type": ["object", "null"],
-            "properties": {
-                "result_set_id": {"type": "string"},
-                "cursor": {"type": "string"},
-            },
-            "required": ["result_set_id", "cursor"],
-            "additionalProperties": False,
-        },
         "hint": {"type": "string"},
     },
     # coverage and results are given by every first reply; a page (page_of)
@@ -3488,8 +3856,6 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "failures",
         "source_hashes",
         "result_set_id",
-        "cursor",
-        "next",
     ],
     "additionalProperties": False,
 }
@@ -3520,8 +3886,7 @@ class AnalysisEvaluation:
     #: What this call's arguments asked for that was read differently (a
     #: repeat read once, a page size held to its cap), each said in the hint.
     argument_notes: tuple[str, ...] = ()
-    #: The request's identity: a page read with ``include.per_run.cursor``
-    #: must name the same request.
+    #: The request's identity, as its stored answer records it.
     request: str = ""
     #: The steps of the call no recipe owns (the signal listing) that did
     #: not finish, each named with what it left undone.
@@ -3643,8 +4008,6 @@ def _assemble(a: AnalysisEvaluation) -> dict[str, Any]:
         "failures": [_stored_failure(failure) for failure in failures],
         "source_hashes": _source_hashes(item, provenance=a.include.provenance),
         "result_set_id": item.result_set_id,
-        "cursor": None,
-        "next": None,
     }
     if a.signals is not None:
         data["signals_available"] = [
@@ -3883,20 +4246,14 @@ _PAGED = ("/per_run/items", "/missing_cases/items", "/fail_cases/items")
 
 _THINNED_WARNING = (
     "Inline series thinned to {shown} of {total} points per signal, keeping each "
-    "bucket's minimum and maximum, to fit the reply. analyze_results with "
-    "budget {whole} sends every point, and format 'csv' writes every sample to a file."
+    "bucket's minimum and maximum, to fit the reply."
 )
 
 
-def _say_how_to_read_fail_cases(entry: ListCut) -> str | None:
-    """What a cut ``spec.fail_cases``, which has no next_cursor of its own,
-    says beside its flag: the call that reads the rest, or why none does."""
-    if not entry.left_out:
-        return None
-    if entry.next is None:
-        # Cut with no cursor: the answer was not kept.
-        return not_sent({"failing cases": entry.after}, kept=False)
-    return f"{entry.after} more failing case(s); read them with {PAGE_CALL}."
+def _thinned_rest(whole: int) -> str:
+    """Where every point of a thinned series is: the ``rest`` of its cut entry."""
+    again = call_again_with("analyze_results", {"budget": whole})
+    return f"{again} sends every point; format 'csv' writes every sample to a file"
 
 
 def answer_caps(
@@ -3938,6 +4295,10 @@ def _row_facts(whole: Mapping[str, Any]) -> dict[str, not_shown.Facts]:
     }
 
 
+#: What the hint of a cut reply says first: the call that reads the rest.
+READ_ON_SENTENCE: Final = f"This reply is cut: read the rest with {PAGE_CALL}."
+
+
 def say_what_was_cut(
     whole: Mapping[str, Any],
 ) -> tuple[Annotate, dict[str, int]]:
@@ -3945,8 +4306,8 @@ def say_what_was_cut(
     and the bound ``rows_not_shown`` reserves of the target.
 
     Each page object (a recipe's ``per_run``, ``coverage.missing_cases``,
-    ``spec.fail_cases``) says what the cut holds of it; the reply's ``next``
-    and ``cursor`` name the first cut list's cursor; ``rows_not_shown``
+    ``spec.fail_cases``) says what the cut holds of it; the hint names the
+    page call; ``rows_not_shown``
     names, by recipe, the rows left out that carry a fact, each with a
     cursor that starts at it (``lib/not_shown.py``); a thinned series says
     so on its recipe's warnings."""
@@ -3954,8 +4315,12 @@ def say_what_was_cut(
 
     @functools.cache
     def whole_size() -> int:
-        # The target at which the presenter sends this answer whole.
-        return estimate_tokens(dict(whole))
+        # The target at which the presenter sends this answer whole as a
+        # reply of this tool, whichever door asked (a receipt's attached
+        # analysis, a page read through inspect), in any session: with the
+        # note the door may close it with counted.
+        with replying_as(TOOL):
+            return size_sent_whole(reply_payload(dict(whole)))
 
     def part(cut: Mapping[str, ListCut], stored: StoredAnswer | None) -> dict[str, Any]:
         groups: dict[str, not_shown.LeftOut] = {}
@@ -3980,9 +4345,8 @@ def say_what_was_cut(
         stored: StoredAnswer | None,
         paged: str | None,
     ) -> None:
-        # The reply's next: on a page, the cursor that reads on in the list it
-        # reads, absent on its last page, so following it ends; on a first
-        # reply, the first cut list's.
+        # Whether the reply reads on: on a page, in the list it reads, not on
+        # its last page; on a first reply, in any list cut.
         read_on: str | None = None
         if paged is not None:
             entry = cut.get(paged)
@@ -3997,23 +4361,25 @@ def say_what_was_cut(
                 if isinstance(page, dict):
                     page = _owned(reply, holder)
                     page["returned"] = entry.returned
-                    page["truncated"] = entry.left_out
-                    if "next_cursor" in page or pointer.endswith(_PAGED[:2]):
-                        page["next_cursor"] = entry.next
-                    if pointer.endswith("/fail_cases/items"):
-                        said = _say_how_to_read_fail_cases(entry)
-                        if said:
-                            page["hint"] = said
-                        else:
-                            page.pop("hint", None)
-                    elif entry.left_out and entry.next is None:
-                        page["hint"] = not_sent({"entries": entry.after}, kept=False)
+                    fail_cases = pointer.endswith("/fail_cases/items")
+                    if fail_cases:
+                        page.pop("hint", None)
+                    if entry.left_out and entry.next is None:
+                        # Cut with no cursor: the answer was not kept.
+                        name = "failing cases" if fail_cases else "entries"
+                        rest = not_sent({name: entry.after}, kept=False)
+                        say_where_the_rest_is(reply, pointer, entry, rest)
+                    elif fail_cases and entry.left_out:
+                        page["hint"] = (
+                            f"{entry.after} more failing case(s); read them with {PAGE_CALL}."
+                        )
             elif keys[-2:-1] == ["value"] and keys[-1] in _SERIES_KEYS:
-                # A series thinned: said once on its recipe.
+                # A series thinned: what was done said once on its recipe, and
+                # where every point is on its cut entry.
+                if entry.next is None:
+                    say_where_the_rest_is(reply, pointer, entry, _thinned_rest(whole_size()))
                 recipe = _owned(reply, join_pointer(keys[:2]))
-                said = _THINNED_WARNING.format(
-                    shown=entry.returned, total=entry.total, whole=whole_size()
-                )
+                said = _THINNED_WARNING.format(shown=entry.returned, total=entry.total)
                 warnings = list(recipe.get("warnings", []))
                 if not any(text.startswith("Inline series thinned") for text in warnings):
                     recipe["warnings"] = [*warnings, said]
@@ -4023,11 +4389,8 @@ def say_what_was_cut(
         if stored is not None:
             _point_evidence_at_rows(reply, cut, stored)
         if read_on is not None:
-            reply["cursor"] = read_on
-            reply["next"] = {"result_set_id": reply["result_set_id"], "cursor": read_on}
-            sentence = f"This reply is cut: read the rest with {PAGE_CALL}."
             hint = reply.get("hint")
-            reply["hint"] = f"{sentence} {hint}" if hint else sentence
+            reply["hint"] = f"{READ_ON_SENTENCE} {hint}" if hint else READ_ON_SENTENCE
 
     reserve = 0
     first = part({p: ListCut(len(rows), 1) for p, rows in _row_lists(whole).items()}, None)
@@ -4219,6 +4582,7 @@ async def _evaluate_unit(
     step_plans: dict[tuple[_CaptureKey, int], _RawStepPlan],
     steps: StepSelection,
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
+    group_by: Sequence[str],
     *,
     position: int,
 ) -> WorkUnit:
@@ -4265,6 +4629,7 @@ async def _evaluate_unit(
 
     if isinstance(recipe, MeasurementsRecipe):
         await _capture_ltspice_raws(eligible_runs, state, captures, item_deadline)
+    held = _HeldDimensions()
     records, item_failures, pending = await _evaluate_item(
         recipe,
         eligible_runs,
@@ -4275,8 +4640,19 @@ async def _evaluate_unit(
         step_plans,
         steps,
         captures,
+        group_by,
+        held,
     )
     failures.extend(item_failures)
+    if held.unknown:
+        # A group of a dimension some source does not hold would have no
+        # value there: the recipe gives no row and no group, and says why.
+        refused = GroupByUnknownError.of(held)
+        failures.append(
+            Failure(code=refused.code, stage="analyze", where=key, message=str(refused))
+        )
+        await asyncio.to_thread(_remove_pending, pending)
+        records, pending = [], []
     observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
@@ -4300,6 +4676,7 @@ async def _evaluate_unit(
         eligible_ids={run.manifest_id for run in eligible_runs},
         position=position,
         observations=observations,
+        held=held,
     )
 
 
@@ -4419,7 +4796,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     captures: WeakValueDictionary[_CaptureKey, ParsedArtifacts] = WeakValueDictionary()
 
     item = await _create_result_set(args, state, call_deadline)
-    include = AnalyzeInclude.model_validate(item.inputs.get("include", {}))
+    include = _include_of(item.inputs)
     runs = _deserialize_runs(item, state)
     manifests = {str(manifest["manifest_id"]): manifest for manifest in item.source_manifests}
     missing = list(item.inputs.get("missing", []))
@@ -4506,6 +4883,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
             step_plans,
             steps,
             captures,
+            group_by,
             position=position,
         )
         evaluated_ids.update(unit.eligible_ids)
@@ -4535,9 +4913,18 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     if not_rechecked:
         observations.append(_not_rechecked(runs, not_rechecked))
     if steps.step is None and not steps.all_steps:
-        first_only = _first_step_read(runs, step_plans)
+        first_only = _first_step_read(
+            runs,
+            step_plans,
+            steps,
+            group_by,
+            {label for unit in processed for label in unit.held.first_step},
+        )
         if first_only is not None:
             observations.append(first_only)
+    every_step = _steps_read_for_group_by(processed, group_by, steps)
+    if every_step is not None:
+        observations.append(every_step)
     if postcheck:
         failed_ids = set(postcheck)
         await asyncio.to_thread(
@@ -4631,28 +5018,103 @@ def _not_rechecked(runs: Sequence[_ResolvedRun], manifest_ids: Sequence[str]) ->
 def _first_step_read(
     runs: Sequence[_ResolvedRun],
     step_plans: Mapping[tuple[_CaptureKey, int], _RawStepPlan],
+    steps: StepSelection,
+    group_by: Sequence[str],
+    read_first: AbstractSet[str] = frozenset(),
 ) -> Observation | None:
     """The observation that a call naming no step read only the first step
     of each stepped results file, with how many steps each holds; ``None``
     when no recipe read a file of more than one step. A row's
-    ``step_index`` says which step it is; only this says there are others."""
+    ``step_index`` says which step it is; only this says there are others.
+    A file whose every step ``group_by`` read (``StepSelection.for_source``)
+    is not one of them, unless a recipe of one row per run read it (the
+    sources ``read_first``)."""
     counts: dict[str, int] = {}
+    grouped: dict[str, None] = {}
     for run in runs:
         plan = step_plans.get((_capture_key(run.source), run.source.plot_index))
-        if plan is not None and plan.count > 1:
-            counts.setdefault(run.label, plan.count)
+        if plan is None or plan.count <= 1:
+            continue
+        if steps.for_source(group_by, plan.axes).all_steps:
+            if run.label not in read_first:
+                continue
+            grouped[run.label] = None
+        counts.setdefault(run.label, plan.count)
     if not counts:
         return None
     named = ", ".join(f"{label} {count}" for label, count in counts.items())
+    detail = (
+        f"The request named no step, so each recipe that read a waveform read only "
+        f"step 0 of a stepped run (steps per source: {named}); measurements read "
+        "every step. " + say("first_step_read_route")
+    )
+    if grouped:
+        detail += (
+            f" Of {', '.join(grouped)}, only a plot or a csv waveform read step 0 alone: "
+            "group_by read every step for the recipes of a row per step."
+        )
     return Observation(
         code="first_step_read",
         kind="coverage",
-        detail=(
-            f"The request named no step, so each recipe that read a waveform read only "
-            f"step 0 of a stepped run (steps per source: {named}); measurements read "
-            "every step. Name one with step, or set all_steps, to read the others."
-        ),
+        detail=detail,
         evidence={"step_index": 0, "step_counts": counts},
+    )
+
+
+#: How many sources the sentence of ``steps_read_for_group_by`` names; its
+#: evidence holds every one.
+_GROUP_BY_SOURCES_NAMED = 3
+
+
+def _steps_read_for_group_by(
+    processed: Sequence[WorkUnit], group_by: Sequence[str], steps: StepSelection
+) -> Observation | None:
+    """The observation that ``group_by`` named a ``.step`` axis, so every step
+    of each source holding it was read, with how many steps each holds;
+    ``None`` when no recipe read a source so. When ``all_steps`` asked for
+    every step it is said only for a name that the cases also assign, whose
+    value is then the step's, as the results file holds it."""
+    counts: dict[str, set[int]] = {}
+    axes: dict[str, None] = {}
+    also: dict[str, None] = {}
+    for unit in processed:
+        if unit.held.unknown:
+            continue
+        for label, read in unit.held.every_step.items():
+            counts.setdefault(label, set()).update(read)
+            held = unit.held.source(label)
+            axes.update((name, None) for name in group_by if held.kind(name) == STEP_AXIS)
+            also.update((name, None) for name in group_by if held.also_assigned(name))
+    if not counts or (steps.all_steps and not also):
+        return None
+    step_counts: dict[str, int | list[int]] = {
+        label: next(iter(read)) if len(read) == 1 else sorted(read)
+        for label, read in counts.items()
+    }
+    named = ", ".join(
+        f"{label} {' or '.join(str(count) for count in sorted(read))}"
+        for label, read in list(counts.items())[:_GROUP_BY_SOURCES_NAMED]
+    )
+    if len(counts) > _GROUP_BY_SOURCES_NAMED:
+        named += "; " + cap_note(
+            _GROUP_BY_SOURCES_NAMED, len(counts), "sources", "evidence.step_counts counts each"
+        )
+    dimensions = list(axes)
+    detail = (
+        f"group_by {', '.join(dimensions)} "
+        f"{'names a .step axis' if len(dimensions) == 1 else 'name .step axes'}, so every "
+        f"step of each source holding it was read (steps per source: {named})."
+    )
+    evidence: dict[str, Any] = {"dimensions": dimensions, "step_counts": step_counts}
+    if also:
+        names = list(also)
+        detail += (
+            f" {', '.join(names)} {'is' if len(names) == 1 else 'are'} also assigned by the "
+            "cases; the step value of the result was used."
+        )
+        evidence["also_assigned"] = names
+    return Observation(
+        code="steps_read_for_group_by", kind="coverage", detail=detail, evidence=evidence
     )
 
 
@@ -4802,55 +5264,16 @@ def attached_analysis_record(
 
 
 #: What a cursor whose stored answer is gone adds: how to get the answer again.
-_GONE = "Send the request again without the cursor to evaluate it again."
+_GONE = "Send the request again to evaluate it again."
 
 
-async def _read_on(args: AnalyzeResultsInput, state: SessionState) -> types.CallToolResult:
-    """A page of a stored answer: the list a cursor names, from its entry on,
-    sliced from the stored answer. Nothing is evaluated, so a page is never
-    refused or emptied because a source moved: it carries the snapshot of the
-    sources its answer was computed from and says whether they changed since."""
-    if args.continuation is not None:
-        cursor = args.continuation.cursor
-    else:
-        assert args.include.per_run is not None and args.include.per_run.cursor is not None
-        cursor = args.include.per_run.cursor
-    target = resolve_response_budget(args.budget, state).tokens
-    page = page_answer(await read_page(cursor, state, target=target), cursor, tool=TOOL)
-    assert isinstance(page.page, PageOf)
-    _refuse_another_request(args, page.page.stored)
-    return format_response(
-        await present_pages([page], target=target, over=say_over_target, series=SERIES)
-    )
-
-
-def _refuse_another_request(args: AnalyzeResultsInput, stored: StoredAnswer) -> None:
-    """Refuse a cursor that reads the answer to another request than ``args``:
-    a ``continue`` call's ``result_set_id`` or the request it echoes, or the
-    whole request a ``per_run`` cursor is sent with, against the stored one."""
-    by_page = args.continuation is None
-    if args.continuation is not None and (
-        args.continuation.result_set_id != stored.answer.get("result_set_id")
-    ):
-        raise InvalidCursorError(
-            "This cursor belongs to another analysis than result_set_id "
-            f"{args.continuation.result_set_id!r}; pass the result_set_id of the reply "
-            "that gave the cursor."
-        )
-    request = stored.snapshot.get("request")
-    if by_page or _REQUEST_ECHO & args.model_fields_set:
-        if not (args.sources and args.recipes):
-            raise ResultError(
-                "'continue' reads a page of the stored answer: send the whole request "
-                "with it (sources and recipes), or none of it."
-            )
-        if request != _request_digest(args.model_copy(update={"continuation": None})):
-            raise InvalidCursorError(
-                "The cursor reads the answer to another request: these sources, "
-                "recipes, grouping, step selection or include options (fields "
-                "included) differ from it. Send the request that gave the cursor, "
-                "or send this one without a cursor to evaluate it."
-            )
+def _admits(stored: StoredAnswer, state: SessionState) -> None:
+    """Refuse a page of ``stored`` when the sandbox now refuses a file its
+    ``path`` sources were read from, as the request sent now would be refused
+    for them: those files are the ones stamped (:func:`_source_stamps`). A
+    job's results are the server's own and are not checked."""
+    for path in dict.fromkeys(stamp[0] for stamp in stored.stamps or ()):
+        safe_path(path, state)
 
 
 register_page_reader(
@@ -4858,19 +5281,14 @@ register_page_reader(
     schema=OUTPUT_SCHEMA,
     gone=_GONE,
     again=lambda stored: (
-        "The request that gave this cursor, sent again without its cursor, gives the "
-        "current answer."
+        "The request that gave this cursor, sent again, gives the current answer."
     ),
     # Read over the whole stored answer, off the loop (``read_page``).
     annotate=lambda stored: say_what_was_cut(stored.answer),
     caps=lambda stored, target: answer_caps(stored.answer, stored.snapshot, target=target),
     series=SERIES,
+    admits=_admits,
 )
-
-
-#: The request fields a ``continue`` call may echo: the request that gave
-#: the cursor, sent again whole.
-_REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", "all_steps"})
 
 
 @registry.tool(
@@ -4882,7 +5300,7 @@ _REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", 
         "verdicts attributed to case, run and .step. One call spans many sources "
         "and many metrics, so batch them instead of calling per metric. Every "
         "recipe is evaluated in the call; a reply too long for its target is cut, "
-        "and 'continue' with a cut entry's next reads the rest. On a wide sweep "
+        "and inspect kind 'page' with a cut entry's next reads the rest. On a wide sweep "
         "set include.fields to return only the numbers you need. "
         # The recipe roster, with the plain words a caller searches for. A host
         # matching a request against tool descriptions sees only this text, so a
@@ -4916,10 +5334,6 @@ _REQUEST_ECHO = frozenset({"sources", "recipes", "include", "group_by", "step", 
 async def handle_analyze_results(
     args: AnalyzeResultsInput, state: SessionState
 ) -> types.CallToolResult:
-    if args.continuation is not None or (
-        args.include.per_run is not None and args.include.per_run.cursor is not None
-    ):
-        return await _read_on(args, state)
     # Taken before the sources are read, so a change made while the answer is
     # computed is seen by its pages.
     stamps = await asyncio.to_thread(_source_stamps, args, state)
@@ -4952,6 +5366,7 @@ async def handle_analyze_results(
         apart=apart,
         series=SERIES,
         stamps=stamps,
+        delivery="analysis",
     )
     return format_response(reply)
 

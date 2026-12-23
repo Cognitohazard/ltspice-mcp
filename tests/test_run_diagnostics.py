@@ -236,7 +236,7 @@ async def test_the_recorded_unknown_model_parameter_on_every_path(
         JobsInput.model_validate({"action": "runs", "job_id": reply["job_id"]}), state
     )
     assert runs.structured_content is not None
-    (jobs_row,) = runs.structured_content["items"]
+    (jobs_row,) = runs.structured_content["runs"]["items"]
     assert _row_diagnostics(jobs_row) == expected
 
     summary = await _summary(state, reply["job_id"])
@@ -248,7 +248,7 @@ async def test_the_recorded_unknown_model_parameter_on_every_path(
 
     api = SyncApi(state)
     api_runs = await asyncio.to_thread(api.jobs, action="runs", job_id=reply["job_id"])
-    (api_row,) = api_runs["items"]
+    (api_row,) = api_runs["runs"]["items"]
     assert _row_diagnostics(api_row) == expected
     api_summary = await asyncio.to_thread(
         api.analyze_results,
@@ -283,7 +283,7 @@ async def _failed_run_on_every_path(build: str, work_dir: Path) -> dict[str, Any
     (row,) = reply["runs"]["items"]
     runs = await handle_jobs(JobsInput.model_validate({"action": "runs", "job_id": job_id}), state)
     assert runs.structured_content is not None
-    (jobs_row,) = runs.structured_content["items"]
+    (jobs_row,) = runs.structured_content["runs"]["items"]
     inspected = await handle_inspect(
         InspectInput.model_validate(
             {"queries": [{"kind": "results", "view": "signals", "job_id": job_id}]}
@@ -294,7 +294,7 @@ async def _failed_run_on_every_path(build: str, work_dir: Path) -> dict[str, Any
     (inspect_result,) = inspected.structured_content["results"]
     api = SyncApi(state)
     api_runs = await asyncio.to_thread(api.jobs, action="runs", job_id=job_id)
-    (api_row,) = api_runs["items"]
+    (api_row,) = api_runs["runs"]["items"]
     diagnostics = extract_log_diagnostics(recorded_log)
     return {
         "reader": log_conditions.run_diagnostics(diagnostics["conditions"], producer),
@@ -625,13 +625,29 @@ def test_the_classifier_reads_a_measurement_line_as_the_measurement_reader_does(
         assert not prints_measurement(period)
 
 
+#: The ngspice fixture lines no rule reads, by log, as in
+#: :data:`LINES_NO_RULE_READS`.
+NGSPICE_LINES_NO_RULE_READS: dict[str, tuple[int, str, str]] = {
+    "tran_killed.log": (
+        46,
+        "Initial Transient Solution",
+        "ngspice prints the operating point a transient starts from, a title, a "
+        "header and one line per node and branch; no rule reads that table, so each "
+        "of its lines is counted.",
+    ),
+}
+
+
 def test_every_ngspice_fixture_line_is_a_known_condition_or_routine():
     leftover = {
-        path.name: found
+        path.name: [(entry["count"], entry["first_text"]) for entry in found]
         for path in _NGSPICE_FIXTURES
         if (found := _unclassified(path, "ngspice", path.with_suffix(".exe.log")))
     }
-    assert leftover == {}
+    assert leftover == {
+        log: [(count, first_text)]
+        for log, (count, first_text, _) in NGSPICE_LINES_NO_RULE_READS.items()
+    }
 
 
 @pytest.mark.parametrize("build", ["ltspice26", "ltspice17"])

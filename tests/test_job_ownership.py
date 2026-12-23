@@ -97,7 +97,7 @@ async def test_a_record_s_owner_answers_load_wait_and_cancel_alike(
 
     status = _assert_jobs_schema(await handle_jobs(_args("status", job_id=job_id), state_no_sim))
     waited = _assert_jobs_schema(
-        await handle_jobs(_args("wait", job_id=job_id, timeout_s=0), state_no_sim)
+        await handle_jobs(_args("wait", job_id=job_id, wait_s=0), state_no_sim)
     )
     cancel = _assert_jobs_schema(await handle_jobs(_args("cancel", job_id=job_id), state_no_sim))
     await state_no_sim.job_registry.drain_pending()

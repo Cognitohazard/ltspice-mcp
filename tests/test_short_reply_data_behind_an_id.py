@@ -61,7 +61,7 @@ async def test_a_job_reloads_by_id_in_a_new_session_without_simulating_again(
     later = _session(config)
     assert receipt["job_id"] not in later.all_jobs
     status = await dispatched(later, "jobs", action="status", job_id=receipt["job_id"])
-    rows = (await dispatched(later, "jobs", action="runs", job_id=receipt["job_id"]))["items"]
+    rows = (await dispatched(later, "jobs", action="runs", job_id=receipt["job_id"]))["runs"]["items"]
     read = await dispatched(
         later, "analyze_results", sources=[{"job_id": receipt["job_id"]}], recipes=[_RECIPE]
     )

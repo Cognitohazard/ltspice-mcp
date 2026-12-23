@@ -1,0 +1,2 @@
+* a probe in lib/sub naming another by a bare name
+.lib ltmcp_probe_g.lib

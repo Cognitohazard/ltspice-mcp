@@ -439,7 +439,7 @@ def request_names(request: BaseModel) -> tuple[list[str], list[str]]:
     or sent at its default, is not set. The fields of an item tagged as one
     member of a discriminated union are named under its declared discriminator
     (``recipes[metric=value].spec.allow_incomplete``,
-    ``queries[kind=hierarchy].cursor``). A choice is ``path=word`` for a value
+    ``queries[kind=hierarchy].instance``). A choice is ``path=word`` for a value
     a ``Literal`` or enum of the field's own type names
     (``queries.kind=simulator_docs``, ``recipes.metric=plot``,
     ``ops.op=add_component``, ``action=wait``); no other part of a value is

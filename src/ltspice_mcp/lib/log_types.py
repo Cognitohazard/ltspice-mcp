@@ -188,6 +188,11 @@ class LogCondition(TypedDict):
     #: (``log_conditions.run_diagnostics``).
     written: NotRequired[list[WrittenLine]]
     written_left_out: NotRequired[int]
+    #: Each distinct occurrence after which the simulator wrote no later
+    #: point of its analysis, whole as written (not cut as ``first_text``
+    #: is), in order, at most ``log_conditions.WRITTEN_KEPT``
+    #: (``log_conditions.analysis_end_lines``). Never on a run row.
+    ends_analysis: NotRequired[list[str]]
 
 
 class WrittenLine(TypedDict):
@@ -210,6 +215,15 @@ class LogDiagnostics(TypedDict):
     #: What the log and console say under each set of rules that found
     #: anything, by the set's name (``log_conditions.classify_channels``).
     conditions: dict[str, list[LogCondition]]
+    #: Whether the log holds LTspice's line that ends a run (``Total elapsed
+    #: time: … seconds.``), which every recorded build writes once a run is
+    #: over and a killed run's log lacks (``run_end.logged_run_end``).
+    run_end_line: bool
+    #: The LTspice build the log's first line names
+    #: (``simulator_build.log_banner_build``), absent where it names none: the
+    #: build a log read by its path is answered for (``run_end.logged_run_end``),
+    #: which no reader opens the log again to find.
+    printed_by: NotRequired[str]
 
 
 class UnreadableValue(TypedDict):
@@ -506,14 +520,27 @@ MEASUREMENTS_UNREAD: dict[str, str] = {
         "the run's log was not captured, or its measurements section could not be decoded"
     ),
     "log_of_another_run": (
-        "the log beside the results file is the log of another run (the raw and the "
-        "log name different circuits), so nothing is read from it"
+        # Why it is another run's is said beside this, by the one wording
+        # (``LogPairing.other_run_facts``): the names can differ or agree.
+        "the log beside the results file is another run's, so nothing is read from it"
     ),
 }
 
 #: The error type of every section of a log that is another run's
 #: (``log_pairing.pair_log``): nothing in it is the raw's.
 LOG_OF_ANOTHER_RUN = "LogOfAnotherRun"
+
+
+def measurements_printed(table: Mapping[str, Any]) -> bool:
+    """Whether a log's answered measurement ``table`` holds at least one
+    measurement: the one answer to "does the ``measurements`` recipe read
+    this run's log". The recipe refuses a log whose table holds none
+    (``metrics.aggregate_log_measurements``), and a reply names the route to
+    the recipe only where it answers (``receipts._recovery_routes``,
+    ``result_observations.measurements_failed_in_every_run``). LTspice 26
+    prints no measurement on ``deck/save_omits_meas``, where XVII prints the
+    failed one (recorded)."""
+    return bool(table.get("measurements"))
 
 
 def run_measurement_facts(
@@ -537,8 +564,10 @@ def run_measurement_facts(
     is kept whenever the deck's own text requests a ``.meas``: for
     :func:`given_no_value`'s callers to say whether a failure is every one
     the deck requests, and for a receipt to say the deck has ``.meas`` cards
-    without reading it again."""
-    facts: dict[str, Any] = {}
+    without reading it again. ``printed`` is :func:`measurements_printed`,
+    always kept, so a record written before it was kept says that is not
+    known."""
+    facts: dict[str, Any] = {"printed": measurements_printed(table)}
     failed = list(table.get("failed_measurements") or ())
     entries = table.get("measurements") or {}
     if failed:

@@ -432,11 +432,11 @@ class TestOwnerPidLiveness:
                 if reader == "jobs_status":
                     read = api.jobs(action="status", job_id=job.job_id)["status"]
                 elif reader == "jobs_wait":
-                    read = api.jobs(action="wait", job_id=job.job_id, timeout_s=LIVENESS_S)[
+                    read = api.jobs(action="wait", job_id=job.job_id, wait_s=LIVENESS_S)[
                         "status"
                     ]
                 else:
-                    read = api.wait(job.job_id, timeout_s=LIVENESS_S)["status"]
+                    read = api.wait(job.job_id, wait_s=LIVENESS_S)["status"]
         assert read == "interrupted"
 
     @pytest.mark.asyncio

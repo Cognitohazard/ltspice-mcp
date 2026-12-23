@@ -172,10 +172,13 @@ async def _as_read(reader: SessionState, job_id: str) -> dict[str, Any]:
         "outcome": data["outcome"],
         "completeness": data["completeness"],
         "runs": sorted(row["status"] for row in data["runs"]["items"]),
-        # Code and message: what the kill read off a killed run (its exit code,
-        # its log) is evidence a crash cannot leave, and not compared.
+        # Code and message of each failed case: what the kill read off a killed
+        # run (its exit code, its log) is evidence a crash cannot leave, and
+        # not compared, and rows that name it fold only with equal evidence.
         "failures": sorted(
-            (row["code"], row["message"], row.get("count", 1)) for row in data.get("failures", [])
+            (row["code"], row["message"])
+            for row in data.get("failures", [])
+            for _ in range(row.get("count", 1))
         ),
         "analysis": (analysis.get("status"), analysis.get("error")),
         "stopped": [
@@ -226,14 +229,14 @@ async def test_a_job_whose_process_stopped_reads_alike_however_the_process_stopp
     assert verdict["analysis"][0] == "failed"
     assert len(verdict["stopped"]) == len(verdict["analysis_stopped"]) == 1
     if stage_name == "running":
-        assert [code for code, _message, _count in verdict["failures"]] == [_OWNER_STOPPED]
+        assert [code for code, _message in verdict["failures"]] == [_OWNER_STOPPED] * 2
         assert verdict["runs"] == ["failed", "failed"]
     else:
         assert verdict["failures"] == []
         assert verdict["runs"] == ["produced", "produced"]
     # Every one of these words is true of a closed Api as of a server.
     words = [
-        *(message for _code, message, _count in verdict["failures"]),
+        *(message for _code, message in verdict["failures"]),
         verdict["analysis"][1],
         *verdict["stopped"],
     ]
@@ -350,7 +353,7 @@ async def test_a_shutdown_whose_bound_ends_in_the_final_checkpoint_settles_the_j
     read = await _as_read(reader, job_id)
     assert read["status"] == "interrupted"
     assert len(read["stopped"]) == len(read["analysis_stopped"]) == 1, read
-    assert [code for code, _message, _count in read["failures"]] == [_OWNER_STOPPED]
+    assert {code for code, _message in read["failures"]} == {_OWNER_STOPPED}
 
 
 def test_a_live_job_is_settled_with_the_runs_as_the_stop_first_found_them(

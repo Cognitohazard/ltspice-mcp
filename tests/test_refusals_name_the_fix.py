@@ -202,3 +202,89 @@ async def test_a_field_sent_with_an_action_that_does_not_take_it_names_what_it_t
         f"{tool} {arguments}: the refusal does not name {missing}, which the action takes: "
         f"{message}"
     )
+
+
+#: What a call that sends a removed continuation argument is told: the page
+#: call, and that a client's copy of the arguments is out of date.
+_READ_A_LATER_PAGE = (
+    "was removed: read a later page with "
+    'inspect(queries=[{"kind": "page", "cursor": <the cut entry\'s next>}])'
+)
+_STALE_COPY = "it is out of date: reload the tool's definition or reconnect this server."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "field"),
+    [
+        pytest.param(
+            "verify_circuit",
+            {"path": "a.cir", "findings_cursor": "x"},
+            "findings_cursor",
+            id="verify_circuit-findings_cursor",
+        ),
+        pytest.param(
+            "analyze_results",
+            {"continue": {"result_set_id": "rs_1", "cursor": "x"}},
+            "continue",
+            id="analyze_results-continue",
+        ),
+        pytest.param(
+            "analyze_results",
+            {
+                "sources": [{"job_id": "exp_a", "label": "a"}],
+                "recipes": [{"key": "v", "metric": "value", "expr": "V(out)", "at": "1m"}],
+                "include": {"per_run": {"cursor": "x"}},
+            },
+            "cursor",
+            id="analyze_results-include.per_run.cursor",
+        ),
+        pytest.param("jobs", {"action": "list", "cursor": "x"}, "cursor", id="jobs-list-cursor"),
+        pytest.param(
+            "jobs",
+            {"action": "runs", "job_id": "exp_a", "cursor": "x"},
+            "cursor",
+            id="jobs-runs-cursor",
+        ),
+        pytest.param(
+            "run_experiments",
+            {
+                "circuits": [{"path": "a.cir"}],
+                "analyze": {
+                    "recipes": [{"key": "v", "metric": "value", "expr": "V(out)", "at": "1m"}],
+                    "include": {"per_run": {"cursor": "x"}},
+                },
+            },
+            "cursor",
+            id="run_experiments-analyze.include.per_run.cursor",
+        ),
+    ],
+)
+async def test_a_removed_continuation_argument_is_refused_with_the_page_call_named(
+    state_no_sim: SessionState, tool: str, arguments: dict[str, Any], field: str
+):
+    message = await _refusal(state_no_sim, tool, arguments)
+
+    assert f"{field!r} {_READ_A_LATER_PAGE}" in message, message
+    assert _STALE_COPY in message, message
+
+
+@pytest.mark.asyncio
+async def test_an_inspect_query_with_a_cursor_fails_alone_with_the_page_call_named(
+    state_no_sim: SessionState,
+):
+    deck = state_no_sim.working_dir / "a.cir"
+    deck.write_text("* a\nR1 a 0 1k\n.end\n")
+    result = await dispatch(
+        state_no_sim,
+        "inspect",
+        {"queries": [{"kind": "components", "path": str(deck), "cursor": "x"}, {"kind": "guide"}]},
+    )
+    data = result.structured_content
+    assert data is not None
+    failed, answered = data["results"]
+    assert failed["ok"] is False
+    assert failed["error"]["code"] == "invalid_query"
+    assert f"'cursor' {_READ_A_LATER_PAGE}" in failed["error"]["message"]
+    assert _STALE_COPY in failed["error"]["message"]
+    assert answered["ok"] is True

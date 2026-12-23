@@ -22,8 +22,7 @@ from typing import Any, get_args
 import numpy as np
 import pytest
 
-from ltspice_mcp.errors import ResultError
-from ltspice_mcp.lib import metrics
+from ltspice_mcp.lib import trace_names
 from ltspice_mcp.lib.recipes import RECIPE_MODELS
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.analyze import AnalyzeResultsInput, handle_analyze_results
@@ -355,19 +354,32 @@ async def test_every_recipe_that_reads_an_ac_signal_reads_every_form(
 
 
 def test_the_reader_reads_each_form_and_refuses_the_rest():
-    def parts(signal: str) -> tuple[str | None, str | None, bool]:
-        expression = metrics.signal_expression(signal)
+    def parts(signal: str) -> tuple[str | None, str | None, bool] | None:
+        expression = trace_names.parse_expression(signal)
+        if expression is None:
+            return None
         return expression.numerator, expression.denominator, expression.negated
 
-    assert parts("V(out)") == ("V(out)", None, False)
+    assert parts("V(out)") is None
     assert parts(" - V(out) ") == ("V(out)", None, True)
     assert parts("V(out)/V(in,0)") == ("V(out)", "V(in,0)", False)
     assert parts("-V(out) / V(in)") == ("V(out)", "V(in)", True)
     assert parts("1/V(out)") == (None, "V(out)", False)
     assert parts("-1/gain_1") == (None, "gain_1", True)
-    for bad in ("-", "--V(out)", "V(a)/V(b)/V(c)", "V(out)/", "/V(out)", "V(a)/-V(b)", "1/1"):
-        with pytest.raises(ResultError, match=r"Signal|ratio"):
-            metrics.signal_expression(bad)
+    # A '/' inside parentheses belongs to a name, not to a ratio.
+    assert parts("V(a/b)") is None
+    assert parts("V(a/b)/V(c)") == ("V(a/b)", "V(c)", False)
+    for bad, said in (
+        ("-", "names nothing"),
+        ("--V(out)", "more than one leading '-'"),
+        ("V(a)/V(b)/V(c)", "two operands and one '/'"),
+        ("V(out)/", "two operands and one '/'"),
+        ("/V(out)", "two operands and one '/'"),
+        ("V(a)/-V(b)", "write '-V(a)/V(b)'"),
+        ("1/1", "divides by 1"),
+    ):
+        with pytest.raises(trace_names.MalformedExpression, match=re.escape(said)):
+            trace_names.parse_expression(bad)
 
 
 #: Code that reads a leading ``-`` or a ``/`` in a string, whatever it names.
@@ -381,7 +393,8 @@ _OPERATOR_TESTS = re.compile(
 #: The scopes that read such an operator in something that is not a signal,
 #: each with what it reads.
 _NOT_A_SIGNAL = {
-    "lib/metrics.py:signal_expression": "the one reader of a signal's operators",
+    "lib/trace_names.py:parse_expression": "the one reader of a signal's operators",
+    "lib/chart_style.py:signed": "a formatted number's sign",
     "lib/export_nets.py:named_by_export": "a hierarchical net name's path",
     "lib/log_parser.py:_printed_real": "a number as the log prints it",
     "lib/netlist_graph.py:_anchor_nets.inside": "the instance path of a net inside one",
@@ -408,14 +421,14 @@ def _operator_readers() -> dict[str, list[str]]:
 
 
 def test_only_the_reader_looks_for_an_operator_in_a_signal():
-    """No code but ``signal_expression`` tests a string for a leading ``-``
+    """No code but ``trace_names.parse_expression`` tests a string for a leading ``-``
     or splits one at ``/``, except where the string is not a signal: a second
     reader would let one recipe read a form another refuses, or read it
     differently. A scope that reads these in something else is listed with
     what it reads."""
     found = _operator_readers()
     assert sorted(set(found) - set(_NOT_A_SIGNAL)) == []
-    assert "lib/metrics.py:signal_expression" in found, "the scan no longer sees the reader"
+    assert "lib/trace_names.py:parse_expression" in found, "the scan no longer sees the reader"
 
 
 # ---------------------------------------------------------------------------

@@ -12,7 +12,6 @@ request, and a refresh of a job another process runs.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import contextlib
 import dataclasses
@@ -33,7 +32,7 @@ from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
 from ltspice_mcp.tools.jobs import handle_jobs
-from tests._source_scan import modules
+from tests._source_scan import string_literals
 from tests.conftest import (
     FakeSim,
     SyncApi,
@@ -145,7 +144,7 @@ async def test_a_job_whose_record_is_held_open_is_not_reported_not_found(
     job = _stored_job(work_dir, status="completed", case_status="produced")
     values: dict[str, Any] = {"job_id": job.job_id}
     if action == "wait":
-        values["timeout_s"] = 0
+        values["wait_s"] = 0
 
     with held_open(job.store_path) as refused:
         error = _error(await handle_jobs(_args(action, **values), state_no_sim))
@@ -256,7 +255,7 @@ async def test_a_replay_of_a_request_whose_record_is_held_open_does_not_run_it_a
 
 async def _list_group(state: SessionState, circuit: Path) -> dict[str, Any]:
     data = _assert_jobs_schema(await handle_jobs(_args("list", circuit=str(circuit)), state))
-    (group,) = data["items"]
+    (group,) = data["circuits"]["items"]
     return group
 
 
@@ -281,7 +280,7 @@ async def test_a_list_names_the_job_it_could_not_read_and_lists_the_other(
     (unreadable,) = group["unreadable_jobs"]
     assert unreadable["job_id"] == held.job_id
     assert _HELD in unreadable["reason"]
-    assert listed["items"][0]["unreadable_jobs"] == group["unreadable_jobs"]
+    assert listed["circuits"]["items"][0]["unreadable_jobs"] == group["unreadable_jobs"]
 
 
 async def test_a_list_names_a_record_cut_short(
@@ -617,7 +616,7 @@ async def test_a_refusal_that_rests_on_the_last_read_status_says_it_is_the_last_
         refused = await dispatch(
             state_no_sim, "plot_waveform", {"job_id": job.job_id, "run_index": 1}
         )
-        with pytest.raises(RunNotFinishedError, match="the last ones read") as raised:
+        with pytest.raises(ApiCallError, match="the last ones read") as raised:
             await asyncio.to_thread(lambda: api.load_raw(job_id=job.job_id, run_index=1))
         note = await _jobs_status_note(state_no_sim, job.job_id)
 
@@ -626,7 +625,10 @@ async def test_a_refusal_that_rests_on_the_last_read_status_says_it_is_the_last_
     assert error is not None
     assert error["code"] == "run_not_finished"
     assert error["error"].endswith(note["detail"])
-    assert raised.value.__notes__ == [note["detail"]]
+    assert raised.value.code == "run_not_finished"
+    assert isinstance(raised.value.__cause__, RunNotFinishedError)
+    assert str(raised.value).endswith(note["detail"])
+    assert str(raised.value) == error["error"]
 
 
 async def test_a_record_refused_at_one_call_and_read_at_the_next_answers_the_fresh_status(
@@ -745,12 +747,7 @@ def test_one_place_words_the_statement():
     """The statement's code is written in the error that refuses a record
     and in the one function that words the statement, nowhere else, so no
     reader words a second one."""
-    written = {
-        path
-        for path, tree in modules().items()
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and node.value == "job_record_unreadable"
-    }
+    written = {path for path, node in string_literals() if node.value == "job_record_unreadable"}
     assert written == {"errors.py", "lib/job_registry.py"}
 
 
@@ -767,7 +764,7 @@ async def test_a_wait_whose_later_read_succeeds_does_not_state_the_earlier_refus
 
     with held_for_first_refresh(monkeypatch, job.store_path) as refused:
         data = _assert_jobs_schema(
-            await handle_jobs(_args("wait", job_id=job.job_id, timeout_s=30), state_no_sim)
+            await handle_jobs(_args("wait", job_id=job.job_id, wait_s=30), state_no_sim)
         )
 
     assert refused

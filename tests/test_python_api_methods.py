@@ -50,6 +50,7 @@ def _result(payload: Mapping[str, Any], *, is_error: bool = False) -> types.Call
     )
 
 
+@pytest.mark.reply_stand_in("each handler, with a payload that marks what it was handed")
 def test_raw_page_returns_each_handler_payload_verbatim(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -105,24 +106,8 @@ def test_raw_page_returns_each_handler_payload_verbatim(
 @pytest.mark.parametrize(
     ("method_name", "arguments", "field"),
     [
-        ("jobs", {"action": "list", "cursor": "o:1"}, "cursor"),
-        (
-            "analyze_results",
-            {"continue": {"result_set_id": "set", "cursor": "token"}},
-            "continue",
-        ),
-        (
-            "analyze_results",
-            {"include": {"per_run": {"cursor": "token"}}},
-            "include.per_run.cursor",
-        ),
-        (
-            "inspect",
-            {"queries": [{"kind": "symbols", "cursor": "token"}]},
-            "queries.cursor",
-        ),
+        ("inspect", {"queries": [{"kind": "page", "cursor": "token"}]}, "queries.cursor"),
         ("edit_schematic", {"view_cursors": {}}, "view_cursors"),
-        ("verify_circuit", {"path": "deck.cir", "findings_cursor": "token"}, "findings_cursor"),
     ],
 )
 def test_automatic_door_rejects_every_wire_control_before_dispatch(
@@ -133,8 +118,34 @@ def test_automatic_door_rejects_every_wire_control_before_dispatch(
 ) -> None:
     api = SyncApi(state_no_sim)
     method = getattr(api, method_name)
-    with pytest.raises(ValueError, match=field.replace(".", r"\.")):
+    with pytest.raises(ApiValidationError, match=field.replace(".", r"\.") + ": pagination"):
         method(**arguments)
+
+
+@pytest.mark.parametrize(
+    ("method_name", "arguments", "field"),
+    [
+        ("jobs", {"action": "list", "cursor": "o:1"}, "cursor"),
+        ("analyze_results", {"continue": {"result_set_id": "set", "cursor": "t"}}, "continue"),
+        ("analyze_results", {"include": {"per_run": {"cursor": "token"}}}, "cursor"),
+        ("verify_circuit", {"path": "deck.cir", "findings_cursor": "token"}, "findings_cursor"),
+    ],
+)
+def test_automatic_mode_refuses_a_removed_continuation_naming_the_page_call(
+    state_no_sim: SessionState,
+    method_name: str,
+    arguments: dict[str, Any],
+    field: str,
+) -> None:
+    """A continuation argument a tool no longer takes is no paging control:
+    the automatic mode refuses it as the tool does, naming the page call,
+    and does not send the caller to ``raw_page=True``, which refuses it too."""
+    method = getattr(SyncApi(state_no_sim), method_name)
+    with pytest.raises(ApiValidationError) as refused:
+        method(**arguments)
+    message = str(refused.value)
+    assert f"'{field}' was removed: read a later page with inspect(" in message
+    assert "remove them, or pass raw_page" not in message
 
 
 def test_validation_uses_the_server_renderer_and_field_owners(
@@ -166,7 +177,7 @@ def test_call_error_keeps_payload_handles_and_missing_structured_is_internal() -
         },
     }
     with pytest.raises(ApiCallError) as raised:
-        _unwrap(_result(payload, is_error=True))
+        _unwrap(_result(payload, is_error=True), "run_experiments")
     assert raised.value.payload == payload
     assert raised.value.code == "submission_failed"
     assert raised.value.commit_state == "committed"
@@ -177,7 +188,7 @@ def test_call_error_keeps_payload_handles_and_missing_structured_is_internal() -
         content=[types.TextContent(type="text", text="no structured data")]
     )
     with pytest.raises(ApiInternalError, match="structuredContent"):
-        _unwrap(missing)
+        _unwrap(missing, "run_experiments")
 
 
 def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
@@ -200,12 +211,13 @@ def test_jobs_list_returns_every_circuit_group_the_wire_would_page(
 
     # The wire pages at the limit it was given; the Python API renders the
     # same evaluation complete.
-    assert paged["returned"] == 2
-    assert paged["truncated"] is True
-    assert sorted(str(group["path"]) for group in collected["items"]) == sorted(expected)
-    assert collected["returned"] == collected["total"] == 7
-    assert "truncated" not in collected
-    assert "next_cursor" not in collected
+    assert paged["circuits"]["returned"] == 2
+    assert paged["cut"]["/circuits/items"]["returned"] == 2
+    assert sorted(str(group["path"]) for group in collected["circuits"]["items"]) == sorted(
+        expected
+    )
+    assert collected["circuits"]["returned"] == collected["circuits"]["total"] == 7
+    assert "cut" not in collected
 
 
 @pytest.mark.parametrize("action", ["status", "wait", "runs"])
@@ -233,7 +245,7 @@ def test_jobs_receipt_is_rendered_from_a_single_read_of_the_job(
     monkeypatch.setattr(services, "resolve_job_async", counting_resolve)
     arguments: dict[str, Any] = {"action": action, "job_id": job.job_id}
     if action == "wait":
-        arguments["timeout_s"] = 0
+        arguments["wait_s"] = 0
     data = api.jobs(**arguments)
 
     assert reads == [job.job_id]
@@ -254,14 +266,20 @@ def test_jobs_error_from_the_in_process_door_carries_the_wire_envelope(
 def test_a_verify_refusal_raises_with_the_hint_that_says_what_to_change(
     state_no_sim: SessionState, work_dir: Path
 ) -> None:
-    """A failed verify_circuit reply has no error block: its refusal is its
-    hint, so the API raises with that hint, which names where a path may be."""
+    """A refused verify_circuit raises with the reply's message and code, and
+    its hint is the recovery step alone, which names where a path may be."""
     api = SyncApi(state_no_sim)
+    outside = str(work_dir.parent / "outside.cir")
     with pytest.raises(ApiCallError) as raised:
-        api.verify_circuit(path=str(work_dir.parent / "outside.cir"))
-    assert "error" not in raised.value.payload
-    assert str(raised.value) == raised.value.payload["hint"]
-    assert str(work_dir) in str(raised.value)
+        api.verify_circuit(path=outside)
+    error = raised.value.payload["error"]
+    assert raised.value.code == error["code"] == "path_denied"
+    assert str(raised.value) == error["message"]
+    assert outside in str(raised.value)
+    assert raised.value.hint == raised.value.payload["hint"]
+    assert raised.value.hint is not None
+    assert f"Allowed paths: {work_dir}" in raised.value.hint
+    assert str(raised.value) not in raised.value.hint
 
 
 def test_run_receipt_assembles_more_than_fifty_runs_with_original_projection(
@@ -311,9 +329,9 @@ def test_run_receipt_assembles_more_than_fifty_runs_with_original_projection(
     assert set(projected["runs"]["items"][0]) == {"case_id", "raw"}
     direct_runs = api.jobs(action="runs", job_id=job.job_id)
     status = api.jobs(action="status", job_id=job.job_id)
-    assert direct_runs["returned"] == direct_runs["total"] == 61
+    assert direct_runs["runs"]["returned"] == direct_runs["runs"]["total"] == 61
     assert status["runs"]["returned"] == status["runs"]["total"] == 61
-    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["items"][0]
+    assert lean["runs"]["items"][0] == status["runs"]["items"][0] == direct_runs["runs"]["items"][0]
     assert captured[0].execution.wait_s == captured[1].execution.wait_s == 0
     assert captured[0].analyze is not None
     assert captured[0].analyze.include is not None
@@ -365,34 +383,6 @@ def test_interrupt_after_submission_keeps_receipt_and_does_not_cancel_job(
     assert state_no_sim.all_jobs[job.job_id].status == "queued"
 
 
-def test_collector_failure_after_submission_keeps_original_recovery_handles(
-    state_no_sim: SessionState,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    api = SyncApi(state_no_sim)
-    receipt = {
-        "job_id": "exp-collector-failed",
-        "request_id": "request-collector-failed",
-        "control_token": "collector-token",
-        "status": "queued",
-        "outcome": "in_progress",
-    }
-
-    async def handler(_args: experiments.RunExperimentsInput, _state: SessionState):
-        return _result(receipt)
-
-    async def fail_collection(*_args: object, **_kwargs: object):
-        raise RuntimeError("snapshot failed")
-
-    monkeypatch.setattr(experiments, "handle_run_experiments", handler)
-    monkeypatch.setattr(methods_module, "_complete_run_receipt", fail_collection)
-    with pytest.raises(ApiCallError) as raised:
-        api.run_experiments(wait=False, circuits=[{"path": "dut.cir"}])
-    assert raised.value.payload == receipt
-    assert raised.value.job_id == receipt["job_id"]
-    assert raised.value.control_token == receipt["control_token"]
-
-
 def test_wait_timeout_returns_snapshot_and_leaves_job_running(
     state_no_sim: SessionState,
 ) -> None:
@@ -403,21 +393,10 @@ def test_wait_timeout_returns_snapshot_and_leaves_job_running(
         count=2,
         status="queued",
     )
-    waited = api.wait(job.job_id, timeout=0)
+    waited = api.wait(job.job_id, wait_s=0)
     assert waited["timed_out"] is True
     assert waited["status"] == "queued"
     assert state_no_sim.all_jobs[job.job_id].status == "queued"
-
-
-def test_wait_takes_the_timeout_the_jobs_tool_takes(state_no_sim: SessionState) -> None:
-    """``jobs(action="wait")`` spells it ``timeout_s``; passing that name to
-    ``api.wait`` raised a TypeError. Both spellings work, and not both at once."""
-    api = SyncApi(state_no_sim)
-    job = make_experiment_job(state_no_sim, job_id="exp-waiting", count=1, status="queued")
-
-    assert api.wait(job.job_id, timeout_s=0)["timed_out"] is True
-    with pytest.raises(ApiValidationError, match="not both"):
-        api.wait(job.job_id, timeout_s=0, timeout=0)
 
 
 _CIRCUITS = [{"path": "d.cir"}]
@@ -431,9 +410,9 @@ _CIRCUITS = [{"path": "d.cir"}]
 _MISUSED_ARGUMENTS: dict[str, typing.Callable[[SyncApi], object]] = {
     "jobs-unknown-action": lambda api: api.jobs(action="nope"),
     "wait-empty-job_id": lambda api: api.wait(""),
-    "wait-timeout_s-and-timeout": lambda api: api.wait("exp", timeout_s=0, timeout=0),
-    "wait-negative-timeout_s": lambda api: api.wait("exp", timeout_s=-1),
-    "wait-timeout_s-not-a-number": lambda api: api.wait("exp", timeout_s=cast(float, "1")),
+    "wait-old-timeout": lambda api: api.wait("exp", timeout=0),
+    "wait-negative-wait_s": lambda api: api.wait("exp", wait_s=-1),
+    "wait-wait_s-not-a-number": lambda api: api.wait("exp", wait_s=cast(float, "1")),
     "run_experiments-wait-not-a-bool": (
         lambda api: api.run_experiments(
             wait=cast(bool, "yes"), request_id="never", circuits=_CIRCUITS
@@ -534,7 +513,8 @@ def test_no_api_call_refuses_an_argument_with_a_builtin_error() -> None:
     so a refusal written with ``TypeError`` or ``ValueError`` is a second
     answer. The catalogue lookups are the exception, for the reason
     ``test_a_catalogue_lookup_refuses_with_pythons_errors_not_api_validation_error``
-    gives."""
+    gives, and so is ``ApiCallError`` built without a code, which is a fault
+    of the code that builds it, never of a caller's argument."""
     raised = {
         f"{module}:{function.name}:{node.exc.func.id}"
         for module, tree in modules().items()
@@ -548,6 +528,7 @@ def test_no_api_call_refuses_an_argument_with_a_builtin_error() -> None:
         and node.exc.func.id in ("TypeError", "ValueError")
     }
     assert raised == {
+        "api/_exceptions.py:__init__:TypeError",
         "api/_reference.py:reference:TypeError",
         "api/_reference.py:_find:ValueError",
     }
@@ -562,7 +543,7 @@ def test_a_wait_ends_at_the_deadline_it_was_given(state_no_sim: SessionState) ->
     # timing: the deadline under test; the job never ends
     with api._waits_ending_at(time.monotonic() + 0.2):
         # A wait the caller bounded more tightly still ends as the caller asked.
-        assert api.wait(job.job_id, timeout_s=0)["timed_out"] is True
+        assert api.wait(job.job_id, wait_s=0)["timed_out"] is True
         with pytest.raises(ApiInterrupted, match="stopped just before") as stopped:
             api.wait(job.job_id)
     assert stopped.value.job_id == job.job_id
@@ -570,6 +551,19 @@ def test_a_wait_ends_at_the_deadline_it_was_given(state_no_sim: SessionState) ->
     assert api._waits_end_at is None
 
 
+def test_a_wait_of_zero_past_the_deadline_is_a_snapshot_not_an_interrupt(
+    state_no_sim: SessionState,
+) -> None:
+    """A wait that asks to block for nothing is not cut by a deadline already
+    passed: it returns the snapshot, timed out, as outside a snippet."""
+    api = SyncApi(state_no_sim)
+    job = make_experiment_job(state_no_sim, job_id="exp-zero", count=1, status="queued")
+    with api._waits_ending_at(time.monotonic() - 1):
+        assert api.jobs(action="wait", job_id=job.job_id, wait_s=0)["timed_out"] is True
+        assert api.wait(job.job_id, wait_s=0)["timed_out"] is True
+
+
+@pytest.mark.reply_stand_in("the complete analysis, with a payload that counts its evaluations")
 def test_analyze_evaluates_once_without_flipping_request_fields(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -722,6 +716,9 @@ def test_analyze_collects_projected_per_run_rows_and_missing_cases_together(
     assert "next" not in data
 
 
+@pytest.mark.reply_stand_in(
+    "the verify and edit evaluations, with findings and pin rows that are not real"
+)
 def test_verify_and_edit_return_uncapped_neutral_data(
     state_no_sim: SessionState,
     monkeypatch: pytest.MonkeyPatch,
@@ -882,7 +879,7 @@ def _door_rejection(arguments: dict[str, Any], model: type[BaseModel]) -> str | 
     refusal, or the warning it attaches when it drops a presentation control —
     or None if it lets them through unremarked."""
     try:
-        dropped = methods_module._enforce_auto_door(arguments, model)
+        dropped = methods_module._enforce_auto_door(arguments, model, "inspect")
     except ValueError as exc:
         return str(exc)
     return "; ".join(dropped) or None
@@ -929,7 +926,7 @@ class TestPresentationControlsAreDropped:
 
     def test_budget_is_dropped_and_named(self):
         arguments: dict[str, Any] = {"budget": 4000, "queries": []}
-        warnings = methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput)
+        warnings = methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput, "inspect")
         assert arguments == {"queries": []}
         assert len(warnings) == 1 and warnings[0].startswith("budget")
         assert "complete results" in warnings[0]
@@ -937,7 +934,9 @@ class TestPresentationControlsAreDropped:
 
     def test_wait_s_is_dropped_and_named(self):
         arguments: dict[str, Any] = {"execution": {"wait_s": 30, "simulator": "ngspice"}}
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(
+            arguments, experiments.RunExperimentsInput, "run_experiments"
+        )
         assert arguments == {"execution": {"simulator": "ngspice"}}
         assert warnings[0].startswith("execution.wait_s")
         assert "api.wait" in warnings[0]
@@ -950,14 +949,18 @@ class TestPresentationControlsAreDropped:
 
     def test_a_paging_control_still_gets_the_raw_page_remedy(self):
         with pytest.raises(ApiValidationError) as caught:
-            methods_module._enforce_auto_door({"cursor": "o:5"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput, "inspect"
+            )
         assert "raw_page=True" in str(caught.value)
 
     def test_the_refusal_is_catchable_as_the_documented_api_error(self):
         """``ApiValidationError`` subclasses ValueError, not the reverse — a bare
         ValueError here slips past every documented ``except ApiValidationError``."""
         with pytest.raises(ApiValidationError):
-            methods_module._enforce_auto_door({"cursor": "o:1"}, jobs_mod.JobsInput)
+            methods_module._enforce_auto_door(
+                {"queries": [{"kind": "page", "cursor": "c"}]}, inspect_tools.InspectInput, "inspect"
+            )
 
 
 def test_fire_and_forget_receipt_says_the_job_dies_with_this_process(
@@ -1179,7 +1182,7 @@ async def test_a_wait_on_a_job_nothing_here_can_change_answers_at_once(
 
     result = await jobs_mod.handle_jobs(
         jobs_mod.JobsInput.model_validate(
-            {"action": "wait", "job_id": job.job_id, "timeout_s": LIVENESS_S}
+            {"action": "wait", "job_id": job.job_id, "wait_s": LIVENESS_S}
         ),
         state,
     )

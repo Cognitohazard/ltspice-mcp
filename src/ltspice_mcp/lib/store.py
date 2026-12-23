@@ -128,6 +128,8 @@ KIND_STORED_ANSWER = "stored-answer"
 KIND_ANALYSIS_SNAPSHOT = "attached-analysis"
 KIND_RECENT = "recent-circuits"
 KIND_RECOVERY_JOURNAL = "recovery-journal"
+#: The server's record that a run ended by itself with results (``run_end``).
+KIND_RUN_END = "run-end"
 # The two sides of the detached-owner hand-off. Transient rather than durable —
 # both are consumed by the call that created them — but they live in the store
 # tree and carry the same envelope, so a file that is not one of ours is
@@ -746,7 +748,7 @@ class Store:
         over UNC — so its whole ``runs/`` tree, staged decks included, moves to
         a Windows-native temp directory. Everything else stays in the store.
         """
-        from spicelib.simulators.ltspice_simulator import LTspice
+        from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to tell an LTspice run under WSL
 
         from ltspice_mcp.lib import wsl
 
@@ -884,6 +886,12 @@ class Store:
         """One ``verify_circuit`` export."""
         return self.root / "verify" / _validate_name(name, "verify artifact name")
 
+    def preflight_staging(self, name: str) -> Path:
+        """Where ``verify_circuit`` stages a deck to answer whether a run
+        starts it (``run_preflight.preflight_deck``): a folder of one call,
+        named by the caller uniquely, and removed after the check."""
+        return self.root / "verify" / "preflight" / _validate_name(name, "preflight staging name")
+
     def edit_export(self, build_id: str) -> Path:
         """One ``edit_schematic`` export directory."""
         return self.root / "edit-exports" / _validate_name(build_id, "build id")
@@ -930,6 +938,14 @@ class Store:
     def parser_file(self, parse_id: str, name: str) -> Path:
         """One bounded parser input, output or control file."""
         return parser_file_in(self.parser_dir(parse_id), name)
+
+    @staticmethod
+    def run_end_mark(run_dir: Path, run_token: str) -> Path:
+        """The end mark of the run ``run_token``, beside its files in its job's
+        run folder (``run_end.write_run_end``); on WSL that folder is the
+        Windows-side one (:meth:`artifact_base`), as for the raw. Static: a
+        reader of a record names it from the record's own run folder."""
+        return run_dir / f"{_validate_name(run_token, 'run token')}.end.json"
 
     # -- per-user ----------------------------------------------------------
     #

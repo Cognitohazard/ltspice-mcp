@@ -63,8 +63,9 @@ from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.cache import FileCache
 from ltspice_mcp.lib.deck_staging import (
     DEFAULT_INCLUDE_DEPTH,
+    UNDECIDED_READER,
+    locate_reference,
     resolve_existing,
-    resolve_reference,
     scan_include_references,
 )
 from ltspice_mcp.lib.device_names import (
@@ -85,6 +86,7 @@ from ltspice_mcp.lib.log_types import (
 )
 from ltspice_mcp.lib.netlist_graph import inner_net_prefix
 from ltspice_mcp.lib.ngspice_driver import interp_option, read_option_cards
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.spice_lex import (
     EditCards,
     SpiceLexError,
@@ -416,7 +418,12 @@ def deck_ngspice_interp(netlist: Path) -> tuple[bool | None, str | None]:
         if any(card.kind == "control" for card in lexed.read):
             unread = unread or "a .control block can set it as a command, and is not read here"
         for reference in references:
-            target = resolve_existing(resolve_reference(path.parent, reference.raw_path))
+            # ngspice, as every family but LTspice, finds a name beside the
+            # file holding the card only (``locate_reference``).
+            located = locate_reference(
+                path, reference.raw_path, UNDECIDED_READER, head=reference.head
+            ).path
+            target = resolve_existing(located) if located is not None else None
             if target is None:
                 unread = unread or f"the file {reference.raw_path} the deck reads was not found"
             elif depth + 1 > DEFAULT_INCLUDE_DEPTH:
@@ -572,6 +579,49 @@ def eight_bit_names_observation(
             "run_count": len(labels),
         },
     )
+
+
+def _counted(count: int, noun: str) -> str:
+    """``count`` and ``noun``, the noun plural unless the count is 1."""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def results_tail_not_read_observation(
+    plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
+) -> Observation | None:
+    """The observation for the results files, each by its file name with the
+    header of a plot a read took from it, whose last plot holds bytes that
+    were not read (``raw_header.readable_points``): what the first such file
+    holds after the points read, and up to ``run_cap`` file names. None when
+    no file holds any. A read of part of the axis or of some signals says it
+    too: the bytes are a fact of the file, not of the points a read keeps."""
+    found = [(name, header) for name, header in plots if header.bytes_not_read > 0]
+    if not found:
+        return None
+    name, header = found[0]
+    declared = header.declared_points if header.declared_points is not None else 0
+    unread = header.bytes_not_read
+    evidence: dict[str, Any] = {"declared_points": declared, "bytes_not_read": unread}
+    if declared == 0:
+        evidence["points_read"] = header.point_count
+        read = header.point_count
+        detail = (
+            f"{name}'s plot declares no point; {_counted(read, 'whole point')} after its "
+            f"header {'was' if read == 1 else 'were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if read == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
+        )
+    else:
+        detail = (
+            f"{name}'s plot declares {_counted(declared, 'point')}; "
+            f"{'it was' if declared == 1 else 'they were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if declared == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
+        )
+    if len(found) > 1:
+        evidence["files"] = [file for file, _ in found[:run_cap]]
+        evidence["file_count"] = len(found)
+    return Observation(code="results_tail_not_read", kind="coverage", detail=detail, evidence=evidence)
 
 
 def compressed_xvii_observation(labels: Sequence[str], *, run_cap: int) -> Observation:
@@ -764,6 +814,7 @@ NOT_READ_BY_JOB: Mapping[str, str] = {
     "value_read_otherwise": "how another build reads the source, not what its run wrote",
     "live_include": "which input the run read live, not what its run wrote",
     "live_data_file": "which input the run read live, not what its run wrote",
+    "library_file_read": "which library file staging read for a card, not what its run wrote",
     "source_unavailable_after_staging": "the source after staging; the staged copy ran",
     "source_modified_after_staging": "the source after staging; the staged copy ran",
 }
@@ -969,6 +1020,7 @@ def measurements_failed_in_every_run(
     failed_by_run: Sequence[Collection[str]],
     requested: Collection[str] | None,
     *,
+    printed: bool,
     circuit: str | None = None,
 ) -> Observation | None:
     """The ``.meas`` that gave no value in any run read, or None for none.
@@ -982,7 +1034,10 @@ def measurements_failed_in_every_run(
     measurements did no run give": the analysis and the job receipt both ask
     it, each over the runs it read. When the names cover every requested
     ``.meas``, the detail says so, and that a ``.meas`` in an included file
-    is not counted among them."""
+    is not counted among them. ``printed`` says whether the log of any of
+    the runs printed a measurement (``log_types.measurements_printed``): the
+    detail then names the recipe that reads the values, and otherwise the
+    runs' diagnostics, which give the simulator's message."""
     runs = [list(names) for names in failed_by_run]
     if not runs:
         return None
@@ -1012,7 +1067,8 @@ def measurements_failed_in_every_run(
             if every
             else "."
         )
-        + " The measurements recipe reads each run's values."
+        + " "
+        + say("measurements_recipe_reads" if printed else "measurements_diagnostics")
     )
     evidence: dict[str, Any] = {"measurements": names, "runs": len(runs)}
     if asked is not None:
@@ -1418,16 +1474,21 @@ def log_pairing_observation(
     name = log.name if log is not None else "the log"
     if pairing.other_run is not None:
         raw_names, log_names = pairing.other_run
+        reason = pairing.reason or "names_differ"
+        why, way_on = pairing.other_run_said(name)
         return {
             "code": "log_of_another_run",
             "kind": "provenance",
             "detail": (
-                f"{name} is another run's log: the raw names {raw_names!r}, the log "
-                f"{log_names!r}. Nothing was read from it, so no measurement, step "
-                "value, condition, error or build is given from it: put this run's "
-                "log beside the raw, under the raw's name."
+                f"{why} Nothing was read from it, so no measurement, step value, "
+                f"condition, error or build is given from it: {way_on}."
             ),
-            "evidence": {"log": name, "raw_names": raw_names, "log_names": log_names},
+            "evidence": {
+                "log": name,
+                "reason": reason,
+                "raw_names": raw_names,
+                "log_names": log_names,
+            },
         }
     if pairing.status != "not_checked" or not reads_log or trusted:
         return None
@@ -1441,3 +1502,188 @@ def log_pairing_observation(
         ),
         "evidence": {"log": name, "reason": reason},
     }
+
+
+def _file_holds(held: Mapping[str, Any] | None) -> str:
+    """What a results file holds, as a sentence of a run-end observation:
+    its points and the last axis value, or for a stepped file its steps and
+    where the last one ends. Empty when the results were not read."""
+    # Imported here: the raw parser imports this module.
+    from ltspice_mcp.lib.raw_parser import points_reached
+
+    if not held:
+        return ""
+    axis, last = held.get("axis"), held.get("last_axis_value")
+    steps = held.get("steps")
+    if steps is not None:
+        ends = f"; the last ends at {axis} = {last:g}" if axis and last is not None else ""
+        return f" The results file holds {steps} step{'' if steps == 1 else 's'}{ends}."
+    reached = points_reached(held.get("points"), axis, last)
+    return f" The results file holds {reached}."
+
+
+def _of_job(job_id: str, case_id: str | None, reason: str | None, run_end: str | None) -> str:
+    """Whose results a file at a job's case's path holds: the case, or, where
+    one observation stands for several runs (``case_id`` None), the job's
+    cases, each run's in ``evidence.held``."""
+    why = reason if run_end is None else f"{reason}, run_end {run_end}"
+    if case_id is None:
+        return (
+            f"These results are cases of job {job_id}, which did not count them as "
+            f"produced ({why}); each run's case is in evidence.held."
+        )
+    return (
+        f"These results are case {case_id} of job {job_id}, which did not count them "
+        f"as produced ({why})."
+    )
+
+
+def run_end_observation(
+    status: str,
+    *,
+    held: Mapping[str, Any] | None = None,
+    reason: str | None = None,
+    line: str | None = None,
+    log: str | None = None,
+    job_id: str | None = None,
+    case_id: str | None = None,
+    run_end: str | None = None,
+    file_reason: str | None = None,
+    runs: int = 1,
+) -> Observation | None:
+    """What a read of a results file says of whether the run that wrote it
+    ended (``services.result_run_end``): nothing for a run that ended, else
+    one observation. ``held`` is what the file holds (``points``, ``axis``,
+    ``last_axis_value``, and ``steps`` for a stepped file), None when the read
+    did not read the results. ``log`` is the name of the run's log, and
+    ``line`` the line of it that ended an analysis. ``job_id``, ``case_id``,
+    ``reason`` and ``run_end`` name a job's case its job did not count as
+    produced, and ``file_reason`` (``log_has_no_end``,
+    ``raw_declares_no_point``) why its files show its run did not end, where
+    the record does not.
+
+    With ``runs`` above one, the observation stands for that many runs of
+    which it says the same, and each run's own facts (its log, its line, its
+    case and what its file holds) are in ``evidence.held``, which its caller
+    adds: ``held``, ``log`` and ``case_id`` are then None, and ``line`` is
+    given only where every run's line is the same. The one wording of every
+    route."""
+    # Imported here: run_end imports the raw parser, which imports this module.
+    from ltspice_mcp.lib.run_end import RUN_END_UNKNOWN
+
+    one = runs == 1
+    facts = {key: value for key, value in (held or {}).items() if value is not None}
+    holds = _file_holds(held)
+    each_holds = "" if one else " What each run's file holds is in evidence.held."
+    job = (
+        {
+            "job_id": job_id,
+            **({"case_id": case_id} if case_id is not None else {}),
+            "reason": reason,
+            **({"run_end": run_end} if run_end is not None else {}),
+        }
+        if job_id is not None
+        else {}
+    )
+    status_call = f" {say('job_case_status', job_id=job_id)}" if job_id is not None else ""
+    if status == "not_ended" and job_id is not None and file_reason is not None:
+        # What its files say, as of a copy of them, then the job's facts.
+        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs)
+        assert own is not None
+        said = own.get("evidence") or {}
+        files = {key: value for key, value in said.items() if key != "reason"}
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{own.get('detail', '')} {_of_job(job_id, case_id, reason, run_end)}"
+                f"{status_call}"
+            ),
+            "evidence": {**job, "file_reason": file_reason, **files},
+        }
+    if status == "not_ended" and job_id is not None:
+        ran = "Its run stopped, failed or is still running" if one else (
+            "Their runs stopped, failed or are still running"
+        )
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{_of_job(job_id, case_id, reason, run_end)} {ran}.{holds}{each_holds}"
+                f"{status_call}"
+            ),
+            "evidence": {**job, **facts},
+        }
+    if status == "not_ended" and reason == "raw_declares_no_point":
+        plot = "The results plot declares" if one else "Each run's results plot declares"
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{plot} no point, a count ngspice writes once a plot is over: the run "
+                f"that wrote {'it' if one else 'each'} stopped, failed or is still "
+                f"running.{holds}{each_holds}"
+            ),
+            "evidence": {"reason": reason, **facts},
+        }
+    if status == "not_ended":
+        the_log = f"The log {log}" if log else "The run's log"
+        has = f"{the_log} has no line" if one else "No run's log has the line"
+        named = "" if one else " Each run's log, and what its file holds, is in evidence.held."
+        return {
+            "code": "run_not_ended",
+            "kind": "coverage",
+            "detail": (
+                f"{has} 'Total elapsed time'. Every recorded LTspice run that "
+                "ran its analyses to their end writes it; a run LTspice refused, or "
+                f"that was killed or stopped, has none.{holds}{named}"
+            ),
+            "evidence": {**({"log_file": log} if log else {}), "reason": reason, **facts},
+        }
+    if status == "stopped_on_failure":
+        if one:
+            the_log = f"the log {log}" if log else "the run's log"
+            said = f"{the_log} says: '{line}'.{holds}"
+        elif line is not None:
+            said = f"each run's log says: '{line}'.{each_holds}"
+        else:
+            said = (
+                "the line each run's log says it with, and what its file holds, are "
+                "in evidence.held."
+            )
+        subject = "this run" if one else "each of these runs"
+        of_job = f" {_of_job(job_id, case_id, reason, run_end)}" if job_id is not None else ""
+        return {
+            "code": "run_stopped_on_failure",
+            "kind": "relay",
+            "detail": (
+                f"LTspice ended an analysis of {subject} on a failure, and wrote no later "
+                f"point of that analysis; {said}{of_job}{status_call}"
+            ),
+            "evidence": {**({"log": line} if line is not None else {}), **job, **facts},
+        }
+    if status == "not_produced":
+        assert job_id is not None
+        return {
+            "code": "case_not_produced",
+            "kind": "coverage",
+            "detail": (
+                f"{_of_job(job_id, case_id, reason, run_end)}{holds}{each_holds}{status_call}"
+            ),
+            "evidence": {**job, **facts},
+        }
+    if status == "unknown":
+        assert reason is not None
+        wrote = (
+            "the run that wrote this file ended is"
+            if one
+            else "the runs that wrote these files ended is"
+        )
+        each = "" if one else " Each run is in evidence.held."
+        return {
+            "code": "run_end_unknown",
+            "kind": "coverage",
+            "detail": f"Whether {wrote} not known: {RUN_END_UNKNOWN[reason]}.{each}",
+            "evidence": {"reason": reason},
+        }
+    return None

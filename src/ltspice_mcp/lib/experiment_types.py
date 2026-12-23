@@ -176,8 +176,8 @@ class ExperimentCase:
     #: classified logs.
     log_diagnostics: dict[str, Any] | None = None
     #: What the run's log says its measurements did not give, read when the
-    #: run ended (``log_types.run_measurement_facts``): ``{}`` for nothing to
-    #: report, ``{"coverage": "log_unread"}`` for a log whose measurements
+    #: run ended (``log_types.run_measurement_facts``): ``{"printed": ...}``
+    #: alone for nothing to report, ``{"coverage": "log_unread"}`` for a log whose measurements
     #: could not be read; beside a ``failed`` list, ``requested`` holds the
     #: ``.meas`` names the deck asks for, where it was read. None for a run
     #: that has not ended, and for one recorded before the server kept them.
@@ -421,6 +421,14 @@ class ExperimentJob:
     #: held to. None for a deck read by no LTspice, and on a record written
     #: before it was recorded.
     deck_names_xvii: bool | None = None
+    #: Whether the record this job was read from had no ``deck_names_xvii``
+    #: key (one written before the field): that record is written back
+    #: without it, as read, because a recovery journal refuses a candidate
+    #: that does not re-serialize to its own keys. True for a record read
+    #: without the key, and for a resumed attempt made from such a record,
+    #: which inherits it; False for a job submitted by this release and for
+    #: a record that held the key, null included.
+    deck_names_xvii_unrecorded: bool = field(default=False, repr=False, compare=False)
     failures: list[dict[str, Any]] = field(default_factory=list)
     observations: list[dict[str, Any]] = field(default_factory=list)
     artifacts: list[dict[str, Any]] = field(default_factory=list)

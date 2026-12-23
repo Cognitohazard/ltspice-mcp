@@ -203,7 +203,7 @@ class TestRecentAndJobsListAgree:
         result = await handle_jobs(JobsInput.model_validate({"action": "list"}), state)
         data = result.structured_content
         assert data is not None
-        return data["items"]
+        return data["circuits"]["items"]
 
     async def test_the_same_records_produce_the_same_counters(
         self,

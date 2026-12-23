@@ -1,0 +1,1 @@
+Chart tick labels no longer repeat or round to the same text (`2.5` printed as `3`): ticks step by 1, 2, 2.5 or 5, print the fewest decimals that keep each exact, and an axis with a unit carries its SI prefix in the axis title (`Time (µs)`).

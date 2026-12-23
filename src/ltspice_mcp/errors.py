@@ -1,12 +1,13 @@
 """Error hierarchy for ltspice-mcp server."""
 
-import difflib
-from collections.abc import Collection, Mapping, Sequence
+import re
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
-from ltspice_mcp.lib.continuation import Unfilled, call_to_continue, inspect_call
+from ltspice_mcp.lib.closest_name import did_you_mean
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, inspect_call, mcp_call
 from ltspice_mcp.lib.spice_lex import SpiceCard, SpiceLexError
 
 _MAX_VALIDATION_ERRORS = 6
@@ -19,7 +20,7 @@ def compact_validation_error(
     nested: Mapping[str, Sequence[str]] | None = None,
     renamed: Mapping[str, str] | None = None,
     removed: Mapping[str, str] | None = None,
-    accepted: Mapping[str, Sequence[str]] | None = None,
+    accepted: Mapping[str, Mapping[str, str]] | None = None,
     branches: Mapping[str, Mapping[str, Sequence[str]]] | None = None,
 ) -> str:
     """Render validation failures without input echoes or documentation URLs.
@@ -86,6 +87,8 @@ def compact_validation_error(
         ctx = error.get("ctx") or {}
         if error_type == "union_tag_invalid":
             loc, message = _tag_mismatch(loc, ctx, message)
+        elif error_type == "literal_error" and isinstance(error.get("input"), str):
+            message += _value_offer(str(error["input"]), ctx)
         elif error_type == "union_tag_not_found" and _discriminator(ctx):
             discriminator = _discriminator(ctx)
             fields = branches.get(discriminator, {})
@@ -120,7 +123,9 @@ def compact_validation_error(
         elif len(loc) == 1 and (field in nested or field in field_owners):
             sentence = referral(field)
         else:
-            sentence = _accepted_here(field, loc[:-1], accepted, taken_at.get(loc, ()))
+            sentence = _accepted_here(
+                field, loc[:-1], accepted, taken_at.get(loc) or _branch_fields(loc, branches)
+            )
         if sentence and sentence not in referrals:
             referrals.append(sentence)
 
@@ -157,7 +162,7 @@ def _place(loc: Sequence[object], tags: Collection[str] = ()) -> str:
 def _accepted_here(
     field: str,
     loc: Sequence[object],
-    accepted: Mapping[str, Sequence[str]],
+    accepted: Mapping[str, Mapping[str, str]],
     taken: Sequence[str] = (),
 ) -> str:
     """The names the place of an unknown ``field`` takes, the closest first.
@@ -166,13 +171,38 @@ def _accepted_here(
     the branches of an untagged item take, offered as the closest only.
     """
     place = _place(loc)
-    names = list(accepted.get(place, ()))
-    close = difflib.get_close_matches(field, names or list(taken), n=1)
-    guess = f" Did you mean {close[0]!r} for {field!r}?" if close else ""
+    meanings = accepted.get(place, {})
+    names = list(meanings)
+    guess = did_you_mean(field, names or taken, meanings=meanings, written=True)
     if not names:
         return guess
     where = "This tool takes" if not place else f"{place} takes"
     return f"{guess} {where} {', '.join(names)}."
+
+
+def _branch_fields(
+    loc: Sequence[object], branches: Mapping[str, Mapping[str, Sequence[str]]]
+) -> tuple[str, ...]:
+    """The fields of the branch an unknown field at ``loc`` sits in: the
+    branch a union chose, which the location carries just before the field
+    (``("signal_stats", "sigal")``, ``("ops", 0, "move", "dxx")``); empty
+    where the field sits in no branch."""
+    if len(loc) < 2 or not isinstance(loc[-2], str):
+        return ()
+    if len(loc) > 2 and not isinstance(loc[-3], int):
+        return ()
+    return tuple(
+        dict.fromkeys(
+            name for chosen in branches.values() for name in chosen.get(str(loc[-2]), ())
+        )
+    )
+
+
+def _value_offer(given: str, ctx: Mapping[str, Any]) -> str:
+    """The values of a fixed list ``given`` is close to, after the refusal's
+    sentence that lists them all."""
+    guess = did_you_mean(given, _EXPECTED_TAG.findall(str(ctx.get("expected", ""))))
+    return f".{guess}" if guess else ""
 
 
 def _discriminator(ctx: Mapping[str, Any]) -> str:
@@ -197,6 +227,9 @@ def _tag_missing(
 #: How much of a rejected branch name the rewritten message quotes.
 _TAG_QUOTE_CHARS = 60
 
+#: One branch name of pydantic's ``expected_tags``, which quotes each.
+_EXPECTED_TAG = re.compile(r"'([^']*)'")
+
 
 def _tag_mismatch(
     loc: tuple[object, ...], ctx: Mapping[str, Any], message: str
@@ -205,16 +238,19 @@ def _tag_mismatch(
 
     pydantic says it as "Input tag '…' found using 'action' does not match any
     of the expected tags: …", located at the union rather than at the field,
-    and quoting whatever the field held, an object included.
+    and quoting whatever the field held, an object included. The closest
+    branch name follows where one is close.
     """
     discriminator = _discriminator(ctx)
     expected = ctx.get("expected_tags")
     if not discriminator or not expected:
         return loc, message
-    given = str(ctx.get("tag", ""))
-    if len(given) > _TAG_QUOTE_CHARS:
-        given = given[:_TAG_QUOTE_CHARS] + "…"
-    return (*loc, discriminator), f"must be one of {expected}, not {given}"
+    tag = str(ctx.get("tag", ""))
+    given = tag if len(tag) <= _TAG_QUOTE_CHARS else tag[:_TAG_QUOTE_CHARS] + "…"
+    guess = did_you_mean(tag, _EXPECTED_TAG.findall(str(expected)))
+    if guess:
+        guess = "." + guess
+    return (*loc, discriminator), f"must be one of {expected}, not {given}{guess}"
 
 
 class LTSpiceMCPError(Exception):
@@ -268,15 +304,15 @@ class LTSpiceMCPError(Exception):
         self.python_route: bool = python_route
         #: How the call that failed read an 8-bit circuit file, or a job's
         #: status as last read, when it did (:func:`state_reading_on`); the
-        #: message is followed by it.
+        #: message its caller reads is followed by it (:func:`caller_message`).
         self.reading: str | None = None
 
 
 def state_reading_on(exc: BaseException, statement: str | None) -> None:
     """Make ``exc``, a failure of a call that read a circuit file as 8-bit
-    text or a job's status as last read, say so: an MCP caller reads
-    ``statement`` after the message (:func:`caller_message`), a Python caller
-    in the exception's notes. Once, and not when the message already says it."""
+    text or a job's status as last read, say so: its caller, at the tool call
+    or in the Python API, reads ``statement`` after the message
+    (:func:`caller_message`). Once, and not when the message already says it."""
     if (
         statement is None
         or not isinstance(exc, LTSpiceMCPError)
@@ -285,7 +321,6 @@ def state_reading_on(exc: BaseException, statement: str | None) -> None:
     ):
         return
     exc.reading = statement
-    exc.add_note(statement)
 
 
 class PathSecurityError(LTSpiceMCPError):
@@ -299,6 +334,17 @@ class NetlistError(LTSpiceMCPError):
     """Invalid netlist or component reference."""
 
     code = "netlist_invalid"
+
+
+class CircuitNotFoundError(NetlistError):
+    """A circuit file a call names to read is not there.
+
+    Raised by ``lib/circuit_file.existing_circuit``, the one answer to whether
+    a named circuit file is there, for every argument that names one. The
+    message names the argument to correct, so the netlist family's hint does not follow it."""
+
+    code = "circuit_not_found"
+    takes_family_hint = False
 
 
 class UnreadableCardError(NetlistError, SpiceLexError):
@@ -468,6 +514,23 @@ class ResultHoldsNoSignalError(ResultHoldsNoPointError):
     code = "raw_holds_no_signal"
 
 
+class ResultCountNotWrittenError(ResultHoldsNoPointError):
+    """An LTspice results file whose first plot declares no point but holds
+    records after its header: the count LTspice writes when such a plot ends
+    was never written, as a run stopped before then leaves it. A kind of
+    holding no point, so a reader that answers from the run's log alone does
+    so for this file too, and says that the points were not read and how many
+    bytes the file holds after its header (``held_bytes``)."""
+
+    code = "raw_count_not_written"
+
+    def __init__(
+        self, *args: object, held_bytes: int | None, show_hint: bool = True
+    ) -> None:
+        super().__init__(*args, show_hint=show_hint)
+        self.held_bytes = held_bytes
+
+
 class PlotNotFoundError(ResultError):
     """A read named a plot (``plot_index``) its results file does not hold:
     the file can be read, and the request is what does not fit it."""
@@ -548,44 +611,44 @@ class InvalidCursorError(LTSpiceMCPError):
 # PathSecurityError is handled separately: its hint is the session's sandbox
 # guidance, which reads the sandbox as it stands at the call.
 ERROR_HINTS: dict[type[LTSpiceMCPError], str] = {
-    SimulationError: ("Use inspect with a capabilities query to verify simulator availability."),
+    SimulationError: f"Verify simulator availability with {inspect_call('capabilities')}.",
     NetlistError: (
         "Use verify_circuit to lint the file, or inspect its components — "
         "or read the netlist directly."
     ),
     JobNotFoundError: (
-        'Use jobs with action:"list" to see known jobs — the id may be '
+        f"{mcp_call('jobs', {'action': 'list'})} lists the known jobs — the id may be "
         "mistyped, evicted, or from a previous server session."
     ),
     ResultError: (
-        'Verify the run reached a terminal state with jobs (action:"status", job_id:...), '
+        "Verify the run reached a terminal state with "
+        f"{mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('job_id')})}, "
         "and read signals with analyze_results."
     ),
     JobRecordUnreadableError: (
         "The job exists. A record another process held open reads again in a "
-        'moment: send the same call again, or jobs with action:"status" and this '
-        "job_id. A damaged or refused record stays unreadable until repaired."
+        "moment: send the same call again, or "
+        f"{mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('this job_id')})}. "
+        "A damaged or refused record stays unreadable until repaired."
     ),
     ResultFileNotFoundError: (
         "Check the file's name and folder against the path the message gives, "
-        "or read a run this server made by its job_id instead (jobs with "
-        'action:"list" lists them).'
+        "or read a run this server made by its job_id instead "
+        f"({mcp_call('jobs', {'action': 'list'})} lists them)."
     ),
     LibraryError: (
-        'Use inspect with a model query (mode:"search") to find the part in the '
-        "simulator's own libraries, or add .lib/.include directives to the netlist."
+        "Find the part in the simulator's own libraries with "
+        f"{inspect_call('model', mode='search', query=Unfilled('part'))}, "
+        "or add .lib/.include directives to the netlist."
     ),
     RecipeInvalidError: (
         "Correct the recipe and send the call again; "
         f"{inspect_call('reference', query=Unfilled('metric'))} lists each recipe's fields."
     ),
     InvalidCursorError: (
-        "Send back, unchanged, the cursor this tool's own previous page returned "
-        "(next_cursor), or leave it out to start from the first page. An "
-        "analyze_results cursor goes in continue with its result_set_id, as the "
-        "reply's next holds them: "
-        + call_to_continue("analyze_results", {"continue": Unfilled("next")})
-        + "."
+        f"Pass a cut entry's next unchanged to {PAGE_CALL}; an edit_schematic "
+        "view cursor goes back unchanged in its view_cursors. Or send the call "
+        "that gave the cursor again for a fresh answer."
     ),
 }
 
@@ -646,17 +709,148 @@ def python_route_text(served: Collection[str]) -> str:
     )
 
 
-def caller_message(exc: BaseException, served: Collection[str]) -> str:
-    """``exc``'s message as an MCP caller reads it: followed by the 8-bit
-    reading of the call that failed (:func:`state_reading_on`), and by
-    :func:`python_route_text` when it carries an ``api`` snippet."""
+def caller_message(exc: BaseException, served: Collection[str] | None) -> str:
+    """``exc``'s message as its caller reads it: followed by the 8-bit reading
+    of the call that failed (:func:`state_reading_on`), and, at the tool call
+    (``served`` is the session's tool set), by :func:`python_route_text` when
+    it carries an ``api`` snippet. ``served`` None is a caller already in
+    Python, who reads the snippet where it is."""
     message = str(exc)
     reading = getattr(exc, "reading", None)
     if reading:
         message = f"{message} {reading}"
-    if getattr(exc, "python_route", False):
+    if served is not None and getattr(exc, "python_route", False):
         return f"{message} {python_route_text(served)}"
     return message
+
+
+def recovery_hint(exc: BaseException, sandbox_guidance: Callable[[], str] | None) -> str | None:
+    """The recovery step every surface gives a failure of ``exc``'s kind.
+
+    A refused path's is the session's sandbox guidance (``sandbox_guidance``
+    reads the sandbox as it stands; None without a session to read); any
+    other's is its type's entry in :data:`ERROR_HINTS` (:func:`error_hint`),
+    or, for a code whose way on is a pointer of ``lib/pointers.WAY_ON``, that
+    pointer. None for a failure with no step, or one whose message says its
+    own.
+    """
+    if isinstance(exc, PathSecurityError):
+        return sandbox_guidance() if sandbox_guidance is not None else None
+    hint = error_hint(exc)
+    if hint is None and isinstance(exc, LTSpiceMCPError):
+        # Imported here: the table's modules import this one.
+        from ltspice_mcp.lib.pointers import refusal_pointer
+
+        # A refusal that read a job renders its pointer for that job's simulator.
+        job = getattr(exc, "job", None)
+        simulator = getattr(job, "simulator", None)
+        hint = refusal_pointer(exc.code, **({"simulator": simulator} if simulator else {}))
+    return hint
+
+
+def failure_text(
+    exc: BaseException,
+    sandbox_guidance: Callable[[], str] | None,
+    message: str | None = None,
+) -> str:
+    """A failure as one text: its message (``message``, else the exception's),
+    then its recovery step (:func:`recovery_hint`) when it has one.
+
+    For a surface with one text to carry both, which a failed resource read
+    is: a JSON-RPC error has a message and no field of its own for the step.
+    A reply with a ``hint`` carries the step there alone (:func:`refusal`).
+    """
+    said = str(exc) if message is None else message
+    hint = recovery_hint(exc, sandbox_guidance)
+    return f"{said}\n\n{hint}" if hint else said
+
+
+#: The recovery for an argument error: the tool's own argument table.
+ARGUMENT_HINT = (
+    'Correct the call and send it again; inspect(queries=[{{"kind": "reference", '
+    '"query": "{tool}"}}]) lists every argument {tool} takes.'
+)
+
+
+def argument_hint(tool: str | None) -> str | None:
+    """The recovery step of an argument refusal of ``tool``: its reference
+    lookup, or none for a call that no tool answers (``tool`` None)."""
+    return None if tool is None else ARGUMENT_HINT.format(tool=tool)
+
+
+def invalid_arguments(operation: str, detail: str) -> dict[str, Any]:
+    """The refusal of the arguments of the tool ``operation``, ``detail``
+    saying which and why: ``{error, code, hint}``, the hint the tool's
+    reference lookup."""
+    return {
+        "error": f"Invalid arguments for {operation}: {detail}",
+        "code": "invalid_arguments",
+        "hint": ARGUMENT_HINT.format(tool=operation),
+    }
+
+
+#: The operations that share the response envelope. A reply of one of them is
+#: a refusal exactly when it carries a call-level error code
+#: (``errors.reply_error_code``): ``isError`` at the tool call, a raised
+#: ``ApiCallError`` in the Python API (``api._methods._CataloguedMethod``).
+#: ``run_code`` and ``plot_waveform`` are not in the rule: a snippet's failure
+#: is ``run_code``'s answer, and ``plot_waveform`` raises its refusals.
+ENVELOPED_OPERATIONS: frozenset[str] = frozenset(
+    {"run_experiments", "jobs", "analyze_results", "inspect", "edit_schematic", "verify_circuit"}
+)
+
+
+def decided_reply(operation: str, reply: Any, *, marked_error: bool) -> tuple[Any, bool]:
+    """The reply a call of ``operation`` answers, and whether it is a refusal.
+
+    The one decision for both entries: the tool call (``tools._base.
+    refused_by_its_code``) and the Python API (``api._methods._unwrap``). For
+    an operation of :data:`ENVELOPED_OPERATIONS`, a reply is a refusal exactly
+    when it carries a call-level error code (:func:`reply_error_code`), and an
+    error flag is never cleared: a reply marked an error that carries no code
+    is a fault of the handler, refused as ``internal_error``. Any other
+    operation's reply and flag are kept as they are.
+    """
+    if operation not in ENVELOPED_OPERATIONS:
+        return reply, marked_error
+    if reply_error_code(reply) is not None:
+        return reply, True
+    if marked_error:
+        fault = RuntimeError("the handler marked its reply an error and gave no error code")
+        return refusal(fault, operation=operation, sandbox_guidance=None, served=None), True
+    return reply, False
+
+
+def refusal(
+    exc: BaseException,
+    *,
+    operation: str,
+    sandbox_guidance: Callable[[], str] | None,
+    served: Collection[str] | None,
+) -> dict[str, Any]:
+    """What a call of ``operation`` that raised ``exc`` answers: ``{error,
+    code, hint?, suggestions?}``.
+
+    The one answer for both entries: the tool call (``server._invoke``,
+    ``served`` the session's tool set) and the Python API (``served`` None, so
+    no sentence says where a Python snippet runs). A server error is said by
+    its message (:func:`caller_message`), its code and its kind's recovery
+    step (:func:`recovery_hint`), which never repeats the message; anything
+    else is a fault of the server, ``internal_error``, named by its type and
+    message. A field with nothing to say is left out.
+    """
+    if not isinstance(exc, LTSpiceMCPError):
+        return {
+            "error": f"Internal error in {operation}: {type(exc).__name__}: {exc}",
+            "code": "internal_error",
+        }
+    reply: dict[str, Any] = {"error": caller_message(exc, served), "code": exc.code}
+    if exc.suggestions:
+        reply["suggestions"] = exc.suggestions
+    hint = recovery_hint(exc, sandbox_guidance)
+    if hint:
+        reply["hint"] = hint
+    return reply
 
 
 def reply_error_code(reply: Mapping[str, Any] | None) -> str | None:

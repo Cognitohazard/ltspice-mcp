@@ -1,0 +1,97 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "experiment",
+  "job_id": "exp_gone_1797110710_0fd2c1d0",
+  "request_id": "recorded-missing-circuit",
+  "fingerprint": "e1912aa2caa4ef5c122e59ebdce8a41fbf77fd46a7829b2887a2642fca4b0e6b",
+  "canonicalizer_version": 6,
+  "control_token": "p_U-R5qixIiKr7nsL36obhVxxkHEPC4iKpOMi-4N0SY",
+  "pid": 29675,
+  "owner_start": {
+    "pid": 29675,
+    "start_marker": "linux:3edf2411-5bc7-4b2a-b430-cd0a36aa6936:52936"
+  },
+  "simulator": "FakeSim",
+  "simulator_selector": "fake",
+  "status": "completed_with_failures",
+  "started_at": "2026-12-12T16:25:10.978595-05:00",
+  "completed_at": "2026-12-12T16:25:10.982083-05:00",
+  "error": null,
+  "output_folder": "/tmp/pytest-of-root/pytest-25/test_generate0/.ltspice-mcp/runs/exp_gone_1797110710_0fd2c1d0",
+  "simulator_executable": {
+    "path": "/fake/path/sim.exe",
+    "sha256": null,
+    "bytes": null,
+    "modified": null
+  },
+  "deck_names_xvii": null,
+  "completeness": {
+    "declared": 1,
+    "expanded": 1,
+    "submitted": 0,
+    "produced": 0,
+    "failed": 1,
+    "cancelled": 0,
+    "skipped": 0,
+    "reused": 0
+  },
+  "cases": [
+    {
+      "case_id": "gone-case-0000",
+      "run_index": 0,
+      "circuit": "gone",
+      "circuit_path": "/tmp/pytest-of-root/pytest-25/test_generate0/nothere.cir",
+      "staged_deck": "/tmp/pytest-of-root/pytest-25/test_generate0/nothere.cir",
+      "deck_sha256": "",
+      "assignments": {},
+      "status": "failed",
+      "raw_file": null,
+      "log_file": null,
+      "other_raws": [],
+      "error": "Circuit file not found: /tmp/pytest-of-root/pytest-25/test_generate0/nothere.cir, the relative path 'nothere.cir' taken from /tmp/pytest-of-root/pytest-25/test_generate0. Correct `circuits[].path`: run_experiments(circuits=[{\"path\": <an existing circuit file>}]).",
+      "failure_code": "source_not_found",
+      "failure_evidence": null,
+      "observations": [],
+      "submitted_at": null,
+      "completed_at": null,
+      "run_token": "exp_gone_1797110710_0fd2c1d0_case_0",
+      "native_statistics": null,
+      "simulator_version": null,
+      "recovery": null
+    }
+  ],
+  "sources": [],
+  "failures": [
+    {
+      "case_id": "gone-case-0000",
+      "code": "source_not_found",
+      "message": "Circuit file not found: /tmp/pytest-of-root/pytest-25/test_generate0/nothere.cir, the relative path 'nothere.cir' taken from /tmp/pytest-of-root/pytest-25/test_generate0. Correct `circuits[].path`: run_experiments(circuits=[{\"path\": <an existing circuit file>}])."
+    }
+  ],
+  "observations": [],
+  "artifacts": [],
+  "analysis": {
+    "status": "not_requested",
+    "request": null,
+    "result": null,
+    "error": null,
+    "started_at": null,
+    "completed_at": null,
+    "observations": []
+  },
+  "recovery": null,
+  "unstaged_checks": {
+    "gone": {
+      "version": 1,
+      "findings": [],
+      "not_checked": [
+        {
+          "check": "deck_checks",
+          "reason": "staging_failed",
+          "detail": "No deck was staged, so the deck checks did not run."
+        }
+      ]
+    }
+  }
+}

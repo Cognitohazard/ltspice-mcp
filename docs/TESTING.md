@@ -130,11 +130,14 @@ paths have no spaces, so a run on a user's machine still covers what this job
 cannot.
 
 The release gate in `publish.yml`, and a pull request that changes the
-parser's containment (*CI tiers* below), also run the suite on native macOS
-runners, on Apple silicon and on Intel (`check-macos (arm64)` and
-`check-macos (intel)`, in `.github/workflows/checks.yml`): Python 3.12, ngspice
-and Cairo from Homebrew, one xdist worker per logical core, and no coverage
-gate. On a host whose parser refuses (another platform, or macOS as root),
+parser's containment (*CI tiers* below), also run the suite on a native macOS
+runner on Apple silicon (`check-macos (arm64)`, in
+`.github/workflows/checks.yml`): Python 3.12, ngspice and Cairo from Homebrew,
+one xdist worker per logical core, and no coverage gate. No job tests macOS on
+Intel since December 2026: Homebrew no longer builds bottles for macOS on
+Intel, so installing ngspice and Cairo on that runner built 21 formulae from
+source, and the job reached its 60-minute limit in that step, before a test
+ran. On a host whose parser refuses (another platform, or macOS as root),
 `tests/parser_refusal.py` reports a test that fails because of that refusal as
 skipped, with the refusal as its reason. It records each refusal the
 supervisor's check raises while a test runs, and reports a test that fails
@@ -200,7 +203,7 @@ its jobs run:
 
 | trigger | tier | jobs that run |
 |-|-|-|
-| the release gate in `publish.yml`; a run of `ci.yml` started by hand | release | `static`, `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows`, `check-macos (arm64)`, `check-macos (intel)` |
+| the release gate in `publish.yml`; a run of `ci.yml` started by hand | release | `static`, `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows`, `check-macos (arm64)` |
 | push to `master`; a pull request whose title starts with `Rollup` or that carries the `full-ci` label | full | `static`, `changelog` (pull requests only), `audit`, `check (3.11)`, `check (3.12)`, `check (3.13)`, `check-windows` |
 | a pull request that changes only documentation | docs | `static`, `changelog`, `check (3.12)` |
 | any other pull request | pr | `static`, `changelog`, `audit`, `check (3.12)`, `check-windows` |
@@ -223,7 +226,7 @@ job on any error.
 A landing is held to Linux and Windows; macOS is checked at release. The
 exception is a pull request that changes `lib/parser_bootstrap.py`,
 `parser_process.py`, `parser_worker.py`, `parser_service.py` or `proc_kill.py`:
-`ci.yml` then passes `macos` to `checks.yml`, which runs both macOS jobs at
+`ci.yml` then passes `macos` to `checks.yml`, which runs the macOS job at
 whatever tier the pull request gets. Otherwise a macOS regression first shows
 when a release is cut, and holds the release until it is fixed. To run the
 release tier on a branch before then, start CI by hand on it: the Actions
@@ -234,8 +237,7 @@ A job a tier leaves out is skipped by its own condition, so it reports as
 skipped under the same name it has in a release run, and a required check of
 that name still passes. That is why the Linux suite is three jobs with fixed
 names, `check (3.11)`, `check (3.12)` and `check (3.13)`, which share one list
-of steps, instead of a matrix, and macOS is two, `check-macos (arm64)` and
-`check-macos (intel)`: a matrix job skipped by its condition reports
+of steps, instead of a matrix: a matrix job skipped by its condition reports
 once, under a name that is not any leg's.
 
 A pull request therefore proves Windows and Linux on 3.12 only. A failure
@@ -280,15 +282,38 @@ longer needed.
 
 These design principles in `docs/DESIGN.md`, "Principles", are each held by a
 test that fails when a tool breaks it, except run speed, which a benchmark
-script measures. Separately, the output-schema conformance
-hook in `tests/conftest.py` checks every reply the suite produces against its
-schema, and `tests/test_conformance_hook_armed.py` checks that the hook is live.
+script measures.
+
+Separately, one reply check (`tests/reply_check.py`, a plugin `tests/conftest.py`
+registers) holds every reply the suite produces to the same rules: its shape
+against the tool's output schema (a failure the server raised and turned into a
+result against `server.TOOL_ERROR_SCHEMA`), no field that says nothing, a place
+for each finding, a way on for each list cut short, pages held to their tool's
+schema, and every call a text names one its tool takes
+(`tests/call_check.calls_refused`). The product has no switch for it; the
+plugin wraps the code each reply leaves through, at five points:
+
+|point|what it reads|armed test|
+|-|-|-|
+|a tool's reply as a handler builds it (`format_response`)|every handler's payload, held to the nearest declared contract|`tests/test_conformance_hook_armed.py`|
+|the server's answer to a tool call (`server._answer_tool_call`)|the result an MCP client gets, its text block included, which must be its structured data serialized|`tests/test_reply_check_armed.py::test_every_tool_reaches_the_mcp_exit` and the tests after it|
+|the Python API (`_CataloguedMethod._run`, `Api.wait`)|each result and each `ApiCallError` payload; the message of any other error is read for calls|`tests/test_reply_check_armed.py::test_every_operation_of_the_python_api_reaches_its_exit`|
+|the end-to-end client (`tests/test_e2e.py`, `_connect`)|each tool result as it arrived over stdio|`tests/test_e2e.py::test_a_tool_result_whose_text_is_not_its_data_on_the_wire_is_refused`|
+|the recovery hints (`errors.ERROR_HINTS`, the argument hint, the guide reminder)|each hint, read once whether or not a test raises its failure|`tests/test_documented_calls.py::test_each_recovery_hint_names_calls_the_tools_take`|
+
+A reply that breaks a rule raises where it is built, and the raise is also kept
+for the test, so a test whose reply broke a rule fails at teardown even when
+product code caught the raise (`tests/test_reply_check_armed.py`, the pytester
+test). A test that hands the Python API a stand-in payload, not a reply a tool
+built, carries `@pytest.mark.reply_stand_in("what it stands in for")`, which
+turns off the server and Python API points for that test;
+`tests/test_test_hygiene.py` holds the marked tests to a closed list.
 
 |principle|test|
 |-|-|
 |Refusals say how to fix the request|`tests/test_validation_errors.py` pins what each argument refusal names; `tests/test_refusals_name_the_fix.py` generates a misspelled, missing and misplaced argument for every tool|
-|A finding gives its place|`tests/conftest.py` (`unplaced_findings`) refuses any reply in the suite whose finding gives no line, coordinates or part reference|
-|Every check reports what's not covered|`tests/test_check_scope_is_stated.py`; `tests/test_capped_lists_say_how_to_continue.py` and `tests/conftest.py` hold a list cut short to saying how to read the rest; `tests/test_analyze_results_signal_listing.py`|
+|A finding gives its place|`tests/reply_check.py` (`unplaced_findings`) refuses any reply in the suite whose finding gives no line, coordinates or part reference|
+|Every check reports what's not covered|`tests/test_check_scope_is_stated.py`; `tests/test_capped_lists_say_how_to_continue.py` and `tests/reply_check.py` hold a list cut short to saying how to read the rest; `tests/test_analyze_results_signal_listing.py`|
 |One call for one intent|`tests/test_one_call_per_task.py` counts the calls each task takes|
 |Jobs and results are stored on disk and requests are repeatable|`tests/test_short_reply_data_behind_an_id.py`, and the presenter tests (`tests/test_presenter.py`, `tests/test_reply_cuts.py`); `tests/test_argument_names_are_kept.py` holds renamed arguments to one release and to a refusal that names the new name|
 |Simulator and file-format quirks are recorded from real LTspice builds and covered by tests|`tests/test_files_ltspice_reads_are_recorded.py` ties each file the server writes for LTspice to a recording of LTspice reading it|
@@ -319,7 +344,7 @@ rely on. They are grouped by the outcome each confirms. A test not named with it
 |A refused `move` region names the fields it takes (`x1, y1, x2, y2`)|`test_a_refused_move_region_names_its_fields_x1_y1_x2_y2`|
 |Text drawn across a wire comes back with the text's anchor and the wire's ends|`test_a_parts_name_drawn_across_a_wire_gives_the_names_anchor_and_the_wires_ends`; a value's text: `test_verify_circuit.py::test_layout_reports_attribute_text_drawn_across_a_wire`, `test_edit_schematic.py::test_a_value_that_makes_an_overlap_is_the_batchs`|
 |The ngspice `remediation` block in `capabilities` says what is missing and where to set it|`test_capabilities_says_what_ngspice_is_missing_and_where_to_set_it`|
-|Failures, warnings and observations are structured data|`test_failures_warnings_and_observations_come_back_as_structured_records`, `test_a_failed_edit_names_the_op_by_index_and_writes_nothing`; every finding in the suite is held to a place by `tests/conftest.py`|
+|Failures, warnings and observations are structured data|`test_failures_warnings_and_observations_come_back_as_structured_records`, `test_a_failed_edit_names_the_op_by_index_and_writes_nothing`; every finding in the suite is held to a place by `tests/reply_check.py`|
 |**Checks run where the work happens**||
 |The equivalence check runs on the commit, and a mismatch is reported without undoing the edit|`test_one_call_per_task.py::test_an_edit_is_compared_with_its_reference_in_the_same_call`, `test_one_call_per_task.py::test_a_mismatch_is_reported_in_the_same_call_without_undoing_the_edit`|
 |After a rewire, the export diff shows no component change|`test_a_rewired_sheets_export_diff_shows_no_component_change`, on both builds' exports of each benchmark circuit drawn with wires and with labels|
@@ -350,16 +375,17 @@ All files are under `tests/fixtures/ltspice_recorded/`.
   sheet there and saves it (*Saved sheets* below), and a `draw` case opens one
   there and has it write an image (*Drawn sheets* below). A `[[case]]` with
   `cwd` starts the build in that folder under the case's own, so a case can
-  ask what a relative path is relative to. A `[[case]]` with `library` writes
-  files of made-up names into the build's own library folders for the time
-  of the case and removes them when it ends, so a case can ask where a build
-  looks for a library named with no folder; it refuses to run if a file of
-  that name is already there. A behaviour with no
+  ask what a relative path is relative to. A `kill` case is stopped once its
+  raw reaches `kill_after_bytes` or `kill_after_s` has passed, and a `rerun`
+  case runs its deck, writes the input `then` over it and runs the build
+  again in the same folder, so it records what the second run leaves beside
+  the first run's files. A behaviour with no
   input of its own names in an `evidence` key where it is recorded instead (a
   manifest field, the files of other cases, or the bridge recordings), or
   gives in an `unrecordable` key the reason it cannot be recorded. A behaviour
   whose inputs were written where no LTspice runs carries a `pending` key
-  saying how to record them. One that only a window shows, with no input here,
+  saying how to record them, and so does a `[[case]]` written so for a
+  behaviour that is otherwise recorded. One that only a window shows, with no input here,
   carries a `pending` key naming the recorder that asks a window
   (`tests/ltspice_bridge_recorder.py`) and what it has yet to ask. The tree checks excuse it from having a
   recording and fail once it has one, so the key comes out with the
@@ -398,6 +424,8 @@ These tests run on any machine, without LTspice:
 |`test_deck_card_grid.py`|which lines of each recorded deck are cards and which directive each is (a title, a `+` line, a comment, a `.end` and a `.ends`, a line break, each directive the server acts on in each spelling and case), through the lexer and a deck read for an edit, the lexer's reading of an included file, the netlist reading of `services`, the netlist graph, the hierarchy, the dangling-node check, a run's source amplitudes, a variation's targets, `inspect` and the Python API; every directive the lexer knows is an axis value; and the server's reading for ngspice against ngspice live, in each mode|
 |`test_element_nodes_grid.py`|which words of each recorded element card are its nodes and which its model, for each letter by what follows its nodes, a node count that varies, a switch's state and a call's `params:`, through the same routes; every letter the views and the dangling-node check know is an axis value; and the same live on ngspice|
 |`test_declaration_grid.py`|what each recorded `.param`, `.model` and `.subckt` card declares (each form of an assignment, a model's parameters and level, a subcircuit's defaults), through `ParamCard`, `assigned_params`, `ModelCard`, `SubcktCard`, a variation's targets, a run's source amplitudes and the hierarchy's value of the element each sets; every form the card readers tell apart is an axis value or listed outside the grid; and the same live on ngspice|
+|`test_sheet_net_grid.py`|which pins of each recorded sheet LTspice puts on one node, and that node's name, for every pin of every sheet, through the sheet's own model, the view the findings read, spicelib's editor, the signature, the net trace of `inspect`, the pin legend of `edit_schematic` and the layout check of `verify_circuit`; and that every pin of a part whose card the export holds has an exported node or a cell that says why not|
+|`test_pin_place_grid.py`|where each recorded sheet's pins are, through the sheet's own model, the drawing, spicelib's editor, the components and symbol listings and the net trace of `inspect` and the pin legend of `edit_schematic`: at the point LTspice labelled on each orientation sheet, and at one point on every route elsewhere|
 |`test_recorded_ltspice_grids.py`|the grids' index: every cell names a case and an item of it with the coordinates its deck has, every coordinate has a cell, the functions a grid names exist and a behaviour names them, and the count of coordinates not yet recorded only falls|
 |`test_ltspice_recorder.py`|the recorder, and the tree: every listed file is present with its recorded digest, every input matches the one that was run, and every behaviour is recorded on every build or has a reason|
 
@@ -471,8 +499,13 @@ deck-card grid (which lines of a deck are cards, and which directive a card
 is), `test_deck_card_grid.py`; for the element-node grid (how many nodes an
 element takes, and what follows them), `test_element_nodes_grid.py`; for the
 declaration grid (what a `.param`, `.model` or `.subckt` card declares),
-`test_declaration_grid.py`. The three deck grids read a deck through every
-route with `tests/_deck_readings.py`.
+`test_declaration_grid.py`; for the sheet-net grid (which pins of a sheet are
+one node, and its name), `test_sheet_net_grid.py`; for the pin-place grid
+(where a placed part's pin is), `test_pin_place_grid.py`. The three deck grids
+read a deck through every route with `tests/_deck_readings.py`, and the two
+sheet grids read a sheet with `tests/_sheet_readings.py`. A sheet grid indexes
+the pins that carry a form, and its sweep reads every pin of every recorded
+sheet: a difference a route shows on any pin is declared on that pin's cell.
 A cell where the server answers differently from the recording is pinned there
 under a name that states the difference, until a fix lands.
 
@@ -548,6 +581,20 @@ The recorder keeps a recording reproducible and free of personal data:
   window case answers the box No, never Yes, so that a build does not update
   itself or its library under the recordings, and the recorder prints each
   case it answered one in. The manifest does not record it.
+
+- **No file left in the person's library.** A case that needs a file in the
+  build's own model library names it with a `library` key, destination to
+  input (`library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/a.lib" }`).
+  A destination must be named `ltmcp_probe_*` and lie in `lib`, `lib/sub` or
+  `lib/cmp`, or the case is refused when the cases are loaded. Such cases run
+  only after the person at the machine agrees to every file they would write,
+  listed by full path at a prompt or with `--write-library` on the command
+  line; without that they are left out. Before any of them runs, a
+  `ltmcp_probe_*` file already in the library stops the recording and is named
+  for the person to remove. Nothing is written over an existing file. Each
+  file is removed when its case ends, however it ends, and only while it still
+  holds the bytes written; a file that changed is left and reported. The
+  manifest entry of the case lists the files written and removed.
 
 Command-line details:
 
@@ -948,9 +995,11 @@ LTSPICE_MCP_RECORD_SHEET_FINDINGS=1 uv run pytest tests/test_sheet_findings_snap
 |`LTSPICE_MCP_RECORD_ROUTE_PLANNER`|`tests/test_route_planner_record.py`|`tests/fixtures/route_planner_record.json`: the `wire_pins` route planner's results for a fixed set of proposals on every sheet|
 |`LTSPICE_MCP_RECORD_LABELS_AND_MOVES`|`tests/test_label_and_move_record.py`|`tests/fixtures/label_and_move_record.json`: the `add_net_label` and `move_component` results for a fixed set of proposals on every sheet|
 |`LTSPICE_MCP_RECORD_INSPECT_SHEETS`|`tests/test_inspect_sheet_record.py`|`tests/fixtures/inspect_sheet_record.json`: the `inspect(kind="net")` and `inspect(kind="components")` replies for every sheet|
-|`LTSPICE_MCP_RECORD_PAGE_READERS`|`tests/test_page_readers_unchanged.py`|`tests/fixtures/page_readers_record.json`: the first reply and every page read from it of `verify_circuit` (`findings_cursor`), `analyze_results` (`continue` and `include.per_run.cursor`), `jobs(action="list")` and `jobs(action="runs")`, and a `run_experiments` receipt cut over its run rows|
+|`LTSPICE_MCP_RECORD_PAGE_READERS`|`tests/test_page_readers_unchanged.py`|`tests/fixtures/page_readers_record.json`: the first reply and every page read from it with the page call of `verify_circuit`, `analyze_results`, `jobs(action="list")` and `jobs(action="runs")`, and a `run_experiments` receipt cut over its run rows|
+|`LTSPICE_MCP_RECORD_FITTING_REPLIES`|`tests/test_replies_that_fit_are_unchanged.py`|`tests/fixtures/fitting_replies_record.json`: the replies that fit their target of `verify_circuit`, `analyze_results`, `jobs`, `run_experiments` and `inspect`|
 |`LTSPICE_MCP_RECORD_BUILD_BENCHMARK`|`tests/test_build_benchmark.py`|`tests/fixtures/build_benchmark_record.json` and the built sheets (below)|
 |`LTSPICE_MCP_RECORD_TOOL_ARGUMENTS`|`tests/test_argument_names_are_kept.py`|`tests/fixtures/tool_arguments.json`: every place a caller writes an argument name in each tool (`circuits[].path`, `ops[].dx`), and each place a tool retired a name with the one that replaced it. A place that stops taking its name, even one the tool still takes elsewhere, must be in the tool's `RENAMED_ARGUMENTS` entry, which refers a call sending the old name there, and named in the changelog; recording refuses one that is not|
+|`LTSPICE_MCP_RECORD_OUTPUT_SCHEMAS`|`tests/test_output_schemas_are_kept.py`|`tests/fixtures/output_schemas.json`: every declared output schema (`@registry.tool` and `@declare_output_schema`), by handler, with only its `description` and `title` keywords left out, so a loosened schema shows as a diff|
 
 `tests/fixtures/sheet_edit_record.json` holds, for every `edit_schematic` call
 the suite makes, the committed sheet (read as records), the reply, and the
@@ -977,7 +1026,41 @@ calls are then compared only with a recording made on the same platform
 platform and those of no platform, and keeps another platform's entries byte
 for byte, removing one only when none of the tests it names is collected any
 more. A marked call with no entry for this platform fails nothing; the run's
-summary names its test, so a recording on that platform can add it.
+summary names its test, so a recording on that platform can add it. Mark a
+test whose edits on one sheet race with `@pytest.mark.edit_reply_race`: each
+of its calls is keyed by the sheet as it was at the test's first call on it,
+and its entry lists every answer the recording saw, any one of which matches,
+so marked tests that make the same edits in a fixed order give the recording
+each outcome of the race.
+
+Beside the record, every committed call (not a dry run, a refusal, a blank
+build or a new sheet) is checked by its lines (`tests/sheet_edit_lines.py`):
+the sheet's text before and after, each decoded with its own codec, may differ
+only in the records the call reports (`reported`, whose docstring states which
+records an op and its `results` entry name), and the codec, line ending and
+byte order mark must stay the sheet's. A change outside them is named by one of
+a closed list of kinds (`KINDS`), each saying what the editor does to the bytes.
+`tests/fixtures/sheet_edit_lines.json` holds, under the record's key, each call
+that shows such a change, with its kinds. A call with no entry must change only
+its records, and a call may show fewer kinds than its entry but no other. A run
+of the whole suite fails on an entry that holds a kind its call no longer
+shows, judged as a stale record entry is; a kind no entry and no recorded sheet
+holds fails `tests/test_sheet_edit_lines.py` until it leaves `KINDS`; and a
+change no kind names fails the call's test, with the line that shows it, and is
+never pinned. A line of a
+record the reply does not report that the commit loses is content lost, which
+no kind may cover: `CONTENT_LOST` in `tests/sheet_edit_lines.py` lists each call
+of the suite that loses content today, with its test, the lines lost and what
+should happen, and may only shrink. A loss it does not list fails the call's
+test, and an entry whose call no longer loses exactly its lines fails until it
+is removed; the run's summary lists these calls under their own heading. The
+same `LTSPICE_MCP_RECORD_SHEET_EDITS=1` recording rewrites the file, keeping
+another platform's entries and leaving out a change no kind names.
+`tests/test_sheet_edit_lines.py` also writes each recorded sheet under
+`tests/fixtures/ltspice_recorded/` back through `edit_schematic` with the
+smallest edit that names one of its records, and pins for each whether it comes back
+byte for byte, changed (with its kinds) or refused (with the code); the
+changed and refused counts may only fall.
 
 ### The schematic build benchmark
 

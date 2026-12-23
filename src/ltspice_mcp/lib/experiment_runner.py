@@ -6,6 +6,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import functools
 import hashlib
 import json
@@ -29,6 +30,7 @@ from ltspice_mcp.lib.controlled_ngspice import (
 )
 from ltspice_mcp.lib.deck_staging import sha256_file, verify_staged_manifest
 from ltspice_mcp.lib.device_names import naming_disagreement
+from ltspice_mcp.lib.encoding import job_reading_observations
 from ltspice_mcp.lib.experiment_inputs import (
     capture_produced_artifacts,
     verify_case_inputs,
@@ -85,6 +87,9 @@ from ltspice_mcp.lib.result_observations import (
     Observation,
     deck_observation_inputs,
     subcircuit_nodes_not_saved,
+)
+from ltspice_mcp.lib.run_end import (
+    write_run_end,  # noqa: TID251 - the coordinator records a run it read as produced
 )
 from ltspice_mcp.lib.runner_base import (
     DEFAULT_MAX_PARALLEL,
@@ -558,6 +563,10 @@ class ExperimentRunRequest:
     #: (``sheet_results.place_job_beside_sheets``). Never set on a recoverable
     #: request, whose resumed runs would finish without it.
     results_beside_sheet: bool = False
+    #: Job-level observations the submission found before the request gate
+    #: (``job_simulator.build_change``), which a new job starts with. A replay
+    #: returns the recorded job and drops them.
+    observations: tuple[dict[str, Any], ...] = ()
 
 
 def effective_run_timeout(
@@ -798,6 +807,10 @@ class ExperimentRunner(RunnerBase):
             # reconstructs them from here.
             output_folder=run_dir_in(self.output_folder, job_id),
             failures=failures,
+            observations=[
+                *(copy.deepcopy(note) for note in request.observations),
+                *job_reading_observations(),
+            ],
             analysis=analysis,
         )
 
@@ -1726,6 +1739,8 @@ class ExperimentRunner(RunnerBase):
             if stop_reason is not None:
                 await self._stop_active_case(execution, case, future, stop_reason)
             elif outcome is not None:
+                if outcome.error is None and execution.job.recovery is None:
+                    await self._record_run_end(execution, case, outcome)
                 # The simulator has exited: its permit goes to the next case
                 # before the log is read, which waits on the one parser.
                 self._release_slot(execution, case.case_id)
@@ -1807,6 +1822,28 @@ class ExperimentRunner(RunnerBase):
             )
             if acquired and case.case_id not in execution.retained_slots:
                 self._release_slot(execution, case.case_id)
+
+    @staticmethod
+    async def _record_run_end(
+        execution: _Execution, case: ExperimentCase, outcome: RunOutcome
+    ) -> None:
+        """Record that ``case``'s run ended by itself with the files ``outcome``
+        names, before any other end-of-run work, so a process that stops from
+        here on still counts the case as produced (``run_end``). A recoverable
+        job keeps its own checkpoint instead. A write that fails leaves the
+        end unproven; the case still produces."""
+        run_dir = execution.job.output_folder
+        if run_dir is None:
+            return
+        try:
+            await asyncio.to_thread(write_run_end, run_dir, case.run_token, outcome)
+        except Exception:
+            logger.warning(
+                "Experiment job %s: the end of case %s was not recorded",
+                execution.job.job_id,
+                case.case_id,
+                exc_info=True,
+            )
 
     async def _await_case(
         self,

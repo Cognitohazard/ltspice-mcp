@@ -46,7 +46,6 @@ import numpy as np
 import pytest
 
 from ltspice_mcp.errors import NoAxisError, ResultError
-from ltspice_mcp.lib.raw_header import RawHeaderError
 from ltspice_mcp.lib.raw_parser import cut_partial_raw
 from tests import _ltspice_recorded as rec
 from tests import ltspice_recorder
@@ -400,6 +399,15 @@ NO_READER_REPLY_YET: dict[str, frozenset[tuple[str, str]]] = {
             # raw-fra-orientation: 2
             ("ltspice26", "fra_reversed"),
             ("ltspice26", "fra_reversed.fra_1"),
+            # raw-partial and run-end-rerun-refused: 8
+            ("ltspice17", "ac_killed"),
+            ("ltspice17", "rerun_refused"),
+            ("ltspice17", "tran_meas_killed"),
+            ("ltspice17", "tran_step_killed"),
+            ("ltspice26", "ac_killed"),
+            ("ltspice26", "rerun_refused"),
+            ("ltspice26", "tran_meas_killed"),
+            ("ltspice26", "tran_step_killed"),
         }
     ),
 }
@@ -647,13 +655,19 @@ def test_a_run_stopped_part_way_is_read_as_far_as_its_header_says_by_ltspices_re
     reader: str, written_by: str, name: str, tmp_path: Path
 ):
     """The header's point count is whatever LTspice last wrote there, and the
-    file may hold more. LTspice's reader goes by the count; the server's
-    decoder refuses a file whose header and samples disagree, and says how far
-    the run got another way (``read_partial_raw_progress``)."""
+    file may hold more. LTspice's reader goes by the count, and so does the
+    server's decoder: it reads the declared points, the samples LTspice's
+    reader gives, and leaves the bytes after them unread."""
     read = reader_reply(reader, written_by, name)["read"]
-    assert int(read["n_points"]) == declared_points(written_by, f"raw/{name}")
-    with pytest.raises(RawHeaderError):
-        rec.decode(written_by, f"raw/{name}", tmp_path)
+    declared = declared_points(written_by, f"raw/{name}")
+    assert int(read["n_points"]) == declared
+    decoded = rec.decode(written_by, f"raw/{name}", tmp_path).raw
+    assert decoded.header.point_count == declared
+    assert decoded.plots[-1].header.bytes_not_read > 0
+    np.testing.assert_array_equal(
+        np.abs(np.real(np.asarray(decoded.get_axis(0)))),
+        np.abs(np.asarray(read["data"]["x"], dtype=np.float64)),
+    )
 
 
 @pytest.mark.parametrize(

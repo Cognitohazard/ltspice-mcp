@@ -55,3 +55,39 @@ def scopes(tree: ast.AST, prefix: str = "") -> list[tuple[str, list[ast.AST]]]:
         else:
             found.extend(scopes(node, prefix))
     return found
+
+
+def _table_keys(tree: ast.Module) -> set[int]:
+    """The ids of the key nodes of the families ``FAMILIES`` names in
+    ``lib/pointers.py``: the table of ways on, which names every code a reply
+    can carry to classify it."""
+    assigned: dict[str, ast.expr] = {}
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value:
+            assigned[node.target.id] = node.value
+    families = assigned.get("FAMILIES")
+    assert isinstance(families, ast.Dict), "lib/pointers.py has no FAMILIES table"
+    keys: set[int] = set()
+    for family in families.values:
+        table = assigned.get(family.id) if isinstance(family, ast.Name) else None
+        assert isinstance(table, ast.Dict), f"FAMILIES names no dict: {ast.dump(family)}"
+        keys.update(id(key) for key in table.keys if key is not None)
+    return keys
+
+
+def string_literals() -> list[tuple[str, ast.Constant]]:
+    """Every string literal of the package, by module path, except the keys of
+    the table of ways on (``lib/pointers.py``): it names each code to classify
+    it and builds none, so a test that finds the one place a code is written
+    reads past it."""
+    found: list[tuple[str, ast.Constant]] = []
+    for path, tree in modules().items():
+        skip = _table_keys(tree) if path == "lib/pointers.py" else set()
+        found.extend(
+            (path, node)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in skip
+        )
+    return found

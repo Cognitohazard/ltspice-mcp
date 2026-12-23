@@ -11,12 +11,10 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import jsonschema
 import pytest
 
 from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools import inspect_tools
 from ltspice_mcp.tools._base import difference_in_full
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from tests._ltspice_window import (
@@ -31,7 +29,7 @@ from tests._ltspice_window import (
     stand_in,
     write_world,
 )
-from tests.conftest import SyncApi
+from tests.conftest import SyncApi, dispatched, read_page_entry
 
 
 def a_second_sheet(asc_file: Path) -> Path:
@@ -63,15 +61,10 @@ R1 = (
 
 
 async def ask(state: SessionState, budget: int | None = None, **query: Any) -> dict[str, Any]:
-    queries = [{"kind": "open_in_ltspice", **query}]
-    result = await handle_inspect(
-        InspectInput(queries=queries, budget=budget),  # type: ignore[arg-type]
-        state,
-    )
-    data = result.structured_content
-    assert data is not None
-    jsonschema.Draft202012Validator(inspect_tools._OUTPUT_SCHEMA).validate(data)
-    (item,) = data["results"]
+    arguments: dict[str, Any] = {"queries": [{"kind": "open_in_ltspice", **query}]}
+    if budget is not None:
+        arguments["budget"] = budget
+    (item,) = (await dispatched(state, "inspect", **arguments))["results"]
     return item
 
 
@@ -408,9 +401,11 @@ async def test_every_open_document_is_read_by_following_the_cursor(
     put_windows(asc_state, tmp_path / "world.json", [a_window(designs)])
 
     pages = [await ask(asc_state, budget=_SMALL)]
-    while "next_cursor" in pages[-1]:
+    cursor = pages[-1].get("cut", {}).get("/data/designs", {}).get("next")
+    while cursor is not None:
         assert len(pages) < count, "the cursor never ran out"
-        pages.append(await ask(asc_state, budget=_SMALL, cursor=pages[-1]["next_cursor"]))
+        pages.append(await read_page_entry(asc_state, cursor, budget=_SMALL))
+        cursor = pages[-1]["cut"]["/data/designs"].get("next")
 
     assert all(page["ok"] for page in pages), pages
     assert (len(pages) > 1) == (count > 3)
@@ -432,10 +427,12 @@ async def test_a_page_of_the_list_asked_after_a_document_opened_says_the_list_ch
     designs[str(asc_file.with_name("late.net"))] = "* late\n"
     write_world(world, [a_window(designs)])
 
-    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
-    forged = await ask(asc_state, cursor="x")
+    later = await read_page_entry(asc_state, first["cut"]["/data/designs"]["next"], budget=_SMALL)
+    (forged,) = (
+        await dispatched(asc_state, "inspect", queries=[{"kind": "page", "cursor": "x"}])
+    )["results"]
 
-    assert later["ok"] is True, later
+    assert forged["ok"] is False
     assert later["source_changed"]["changed"] == ["the documents open in LTspice"]
     assert later["data"]["designs"][0]["path"] == list(designs)[len(first["data"]["designs"])]
     assert forged["error"]["code"] == "invalid_cursor"
@@ -451,13 +448,12 @@ async def test_a_page_of_the_list_asked_after_a_listed_sheet_changed_names_it(
     designs[str(asc_file)] = as_ltspice_reads(asc_file)
     put_windows(asc_state, world, [a_window(designs)])
     first = await ask(asc_state, budget=_SMALL)
-    assert "next_cursor" in first
+    cursor = first["cut"]["/data/designs"]["next"]
 
     with asc_file.open("ab") as file:
         file.write(lines(wires(2000, 1)).encode("ascii"))
-    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
+    later = await read_page_entry(asc_state, cursor, budget=_SMALL)
 
-    assert later["ok"] is True, later
     assert later["source_changed"]["changed"] == [str(asc_file)]
 
 
@@ -493,11 +489,10 @@ async def test_a_page_of_the_list_asked_after_a_window_copy_was_edited_says_the_
     designs[str(asc_file)] = as_ltspice_reads(asc_file)
     put_windows(asc_state, world, [a_window(designs)])
     first = await ask(asc_state, budget=_SMALL)
-    assert "next_cursor" in first
+    cursor = first["cut"]["/data/designs"]["next"]
     designs[str(asc_file)] += lines(wires(2000, 1))
     write_world(world, [a_window(designs)])
 
-    later = await ask(asc_state, budget=_SMALL, cursor=first["next_cursor"])
+    later = await read_page_entry(asc_state, cursor, budget=_SMALL)
 
-    assert later["ok"] is True, later
     assert later["source_changed"]["changed"] == ["the documents open in LTspice"]

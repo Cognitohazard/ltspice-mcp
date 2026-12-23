@@ -1,0 +1,1 @@
+A cut `analyze_results` reply, and a cut analysis attached to a run receipt, give up `source_hashes` entries before any other list: such a reply holds fewer source entries and more value rows than before.

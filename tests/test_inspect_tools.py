@@ -3,7 +3,7 @@
 Covers the seven query kinds' happy paths (capabilities / symbols / symbol /
 net over both a .asc and a netlist / components / model search+enumerate /
 reference search and its table of contents),
-cursor paging with resumption and tampered/stale/cross-query cursor rejection,
+cursor paging with resumption and tampered cursor rejection,
 mixed-batch partial failure (a denied path and an unknown kind returning
 alongside good items), the model search/enumerate requirement matrix, the
 symbol resolution-order precedence including a schematic-local path and a
@@ -34,7 +34,13 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools as insp
 from ltspice_mcp.tools._base import as_sent
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
-from tests.conftest import installed_simulator, needs_raster, symlink_or_skip
+from tests.conftest import (
+    dispatch,
+    installed_simulator,
+    needs_raster,
+    read_page_entry,
+    symlink_or_skip,
+)
 
 
 class FakeLT:
@@ -66,15 +72,12 @@ def _schema(result) -> dict:
     return sc
 
 
-async def _run(
-    state: SessionState, queries: list[dict], budget: int | None = None
-) -> list[dict]:
+async def _run(state: SessionState, queries: list[dict], budget: int | None = None) -> list[dict]:
     """Call inspect, validate the envelope against its schema, return results."""
     arguments: dict = {"queries": queries}
     if budget is not None:
         arguments["budget"] = budget
-    args = InspectInput.model_validate(arguments)
-    result = await handle_inspect(args, state)
+    result = await dispatch(state, "inspect", arguments)
     data = _schema(result)
     assert data["count"] == len(queries)
     # Call-level outcome invariant (design section 2): complete iff every query
@@ -645,7 +648,7 @@ async def test_net_asc_coordinates_advance_across_pages(
 ):
     """Wire-vertex coordinates page forward instead of re-serving the first page.
 
-    The item's cursor advances pins AND coordinates, so every vertex is
+    The cut entry's cursor advances the coordinates, so every vertex is
     reachable exactly once. Announcing more coordinates while handing back the
     same ones on every page is worse than plain truncation: it advertises data
     the caller has no lever to reach.
@@ -653,64 +656,56 @@ async def test_net_asc_coordinates_advance_across_pages(
     query: dict = {"kind": "net", "path": str(wide_net_asc), "at": "net:bignet"}
     (first,) = await _run(asc_state, [query], budget=_SMALL)
     assert first["ok"] is True
-    assert first["data"]["coordinates_truncated"] is True
-    cursor = first.get("next_cursor")
-    assert cursor is not None, "coordinates reported truncated with no cursor to reach the rest"
+    cursor = first["cut"]["/data/coordinates"]["next"]
     total = first["data"]["total_coordinates"]
     page1 = first["data"]["coordinates"]
     assert total > len(page1), "fixture net must exceed one coordinate page"
 
-    (second,) = await _run(asc_state, [{**query, "cursor": cursor}], budget=_SMALL)
-    assert second["ok"] is True
+    second = await read_page_entry(asc_state, cursor, budget=_SMALL)
     page2 = second["data"]["coordinates"]
     assert page2, "page 2 returned no coordinates"
     assert not [c for c in page2 if c in page1], "page 2 repeated page 1's coordinates"
 
     # Walk to exhaustion: every vertex appears exactly once across the pages.
     seen = list(page1) + list(page2)
-    cursor = second.get("next_cursor")
+    cursor = second["cut"]["/data/coordinates"].get("next")
     pages = 2
     while cursor is not None:
-        (nxt,) = await _run(asc_state, [{**query, "cursor": cursor}], budget=_SMALL)
+        nxt = await read_page_entry(asc_state, cursor, budget=_SMALL)
         seen.extend(nxt["data"]["coordinates"])
-        cursor = nxt.get("next_cursor")
+        cursor = nxt["cut"]["/data/coordinates"].get("next")
         pages += 1
         assert pages < 601, "cursor failed to terminate"
     assert len(seen) == total
     assert len({(c["x"], c["y"]) for c in seen}) == total
 
 
-async def test_page_counters_cover_every_collection_the_item_pages(
+async def test_the_cut_counts_every_coordinate_the_net_holds(
     wide_net_asc: Path, asc_state: SessionState
 ):
-    """``page.returned == page.total`` must never read "done" while rows remain.
+    """What a cut entry says it sent never reads "done" while coordinates remain.
 
-    A .asc net pages pins and wire vertices under one cursor. Counters that
-    described the pins alone reported "3 of 3 returned" on a net with hundreds of
-    unfetched coordinates, so a caller stopping on ``returned == total`` dropped
-    them silently while ``truncated`` said otherwise.
+    A .asc net's pins and wire vertices are cut under one cursor. A count of
+    the pins alone read "0 of 0" on a net with hundreds of unfetched
+    coordinates, so a caller stopping on it dropped them silently.
     """
     query: dict = {"kind": "net", "path": str(wide_net_asc), "at": "net:bignet"}
     (first,) = await _run(asc_state, [query], budget=_SMALL)
-    page = first["page"]
-    assert page["truncated"] is True
-    assert page["returned"] < page["total"], "counters read complete while the item is truncated"
-    assert set(page["collections"]) == {"pins", "coordinates"}
-    coordinates = page["collections"]["coordinates"]
-    assert coordinates["total"] == first["data"]["total_coordinates"]
-    assert coordinates["returned"] == len(first["data"]["coordinates"])
-    assert coordinates["truncated"] is True
+    held = first["cut"]["/data/coordinates"]
+    assert held["total"] == first["data"]["total_coordinates"]
+    assert held["returned"] == len(first["data"]["coordinates"]) < held["total"]
 
-    # Walking to exhaustion accounts for exactly the rows the first page promised.
-    seen = page["returned"]
-    cursor = first.get("next_cursor")
+    # Walking to exhaustion accounts for exactly the rows the first reply promised.
+    seen = held["returned"]
+    cursor = held.get("next")
     while cursor is not None:
-        (nxt,) = await _run(asc_state, [{**query, "cursor": cursor}], budget=_SMALL)
-        assert nxt["page"]["total"] == page["total"]
-        assert not nxt["page"].get("truncated") or nxt["page"]["returned"] < nxt["page"]["total"]
-        seen += nxt["page"]["returned"]
-        cursor = nxt.get("next_cursor")
-    assert seen == page["total"]
+        nxt = await read_page_entry(asc_state, cursor, budget=_SMALL)
+        page = nxt["cut"]["/data/coordinates"]
+        assert page["total"] == held["total"]
+        assert page["returned"] == len(nxt["data"]["coordinates"])
+        seen += page["returned"]
+        cursor = page.get("next")
+    assert seen == held["total"]
 
 
 async def test_net_netlist_coordinates_rejected(netlist: Path, state_no_sim: SessionState):
@@ -1121,13 +1116,11 @@ async def test_model_search_without_libs_says_a_library_changed_under_a_page(
     query = {"kind": "model", "mode": "search", "query": "2N3"}
     (first,) = await _run(library_state, [query], budget=_SMALL)
     assert first["ok"] is True, first
-    cursor = first.get("next_cursor")
-    assert cursor is not None
+    cursor = first["cut"]["/data/results"]["next"]
 
     await asyncio.to_thread(shipped.write_text, _many_models("2N3", _MANY + 1))
 
-    (res,) = await _run(library_state, [{**query, "cursor": cursor}], budget=_SMALL)
-    assert res["ok"] is True, res
+    res = await read_page_entry(library_state, cursor, budget=_SMALL)
     assert res["source_changed"]["changed"] == [str(shipped)]
 
 
@@ -1141,15 +1134,13 @@ async def test_model_search_without_libs_says_a_library_without_a_match_changed(
     await asyncio.to_thread(shipped.write_text, _many_models("2N3"))
     query = {"kind": "model", "mode": "search", "query": "2N3"}
     (first,) = await _run(library_state, [query], budget=_SMALL)
-    cursor = first.get("next_cursor")
-    assert cursor is not None
+    cursor = first["cut"]["/data/results"]["next"]
     other = simulator_library / "sub" / "LT1001.sub"
     assert str(other) not in {row["source_path"] for row in first["data"]["results"]}
 
     await asyncio.to_thread(other.write_text, ".model 2N3999 NPN(BF=1)\n")
 
-    (res,) = await _run(library_state, [{**query, "cursor": cursor}], budget=_SMALL)
-    assert res["ok"] is True, res
+    res = await read_page_entry(library_state, cursor, budget=_SMALL)
     assert res["source_changed"]["changed"] == [str(other)]
 
 
@@ -1293,26 +1284,22 @@ async def test_outcome_enum_advertises_only_reachable_values(state_no_sim: Sessi
 
 async def test_cursor_paging_and_resumption(long_netlist: Path, state_no_sim: SessionState):
     path = str(long_netlist)
-    seen: list[str] = []
-    cursor: str | None = None
-    pages = 0
-    while True:
-        query: dict = {"kind": "components", "path": path}
-        if cursor is not None:
-            query["cursor"] = cursor
-        (res,) = await _run(state_no_sim, [query], budget=_SMALL)
-        assert res["ok"] is True
+    pointer = "/data/components"
+    (res,) = await _run(state_no_sim, [{"kind": "components", "path": path}], budget=_SMALL)
+    assert res["ok"] is True
+    # The cut names the one list it cut, which is what the page call reads on.
+    assert list(res["cut"]) == [pointer]
+    seen = [c["reference"] for c in res["data"]["components"]]
+    pages = 1
+    cursor = res["cut"][pointer].get("next")
+    while cursor is not None:
+        assert pages < _MANY, "cursor failed to terminate"
+        res = await read_page_entry(state_no_sim, cursor, budget=_SMALL)
         seen.extend(c["reference"] for c in res["data"]["components"])
         pages += 1
-        cursor = res.get("next_cursor")
-        if cursor is None:
-            break
-        assert pages < _MANY, "cursor failed to terminate"
+        cursor = res["cut"][pointer].get("next")
     assert pages > 1
     assert sorted(seen) == sorted(f"R{n}" for n in range(_MANY))  # every part, none twice
-    # A single-collection kind names it too: 'collections' is what says which data
-    # key the cursor pages, and what the Python API joins pages by.
-    assert list(res["page"]["collections"]) == ["components"]
 
 
 async def test_a_page_read_after_an_edit_comes_from_the_stored_answer_and_says_so(
@@ -1323,19 +1310,15 @@ async def test_a_page_read_after_an_edit_comes_from_the_stored_answer_and_says_s
     that changed."""
     path = str(long_netlist)
     (first,) = await _run(state_no_sim, [{"kind": "components", "path": path}], budget=_SMALL)
-    cursor = first.get("next_cursor")
-    assert cursor is not None
+    cursor = first["cut"]["/data/components"]["next"]
 
     await asyncio.to_thread(long_netlist.write_text, "* amp\nR1 in mid 1k\n.end\n")
 
-    (res,) = await _run(
-        state_no_sim, [{"kind": "components", "path": path, "cursor": cursor}], budget=_SMALL
-    )
-    assert res["ok"] is True, res
+    res = await read_page_entry(state_no_sim, cursor, budget=_SMALL)
     assert res["source_changed"]["changed"] == [path]
     # Rows are in name order: the page starts at the row after the first reply's.
     names = sorted(f"R{n}" for n in range(_MANY))
-    assert res["data"]["components"][0]["reference"] == names[first["data"]["returned"]]
+    assert res["data"]["components"][0]["reference"] == names[len(first["data"]["components"])]
 
 
 @pytest.mark.parametrize(
@@ -1358,38 +1341,20 @@ async def test_a_model_page_read_after_a_library_edit_says_the_library_changed(
 
     (first,) = await _run(state_no_sim, [query], budget=_SMALL)
     assert first["ok"] is True
-    cursor = first.get("next_cursor")
-    assert cursor is not None
+    cursor = first["cut"]["/data/results"]["next"]
 
     await asyncio.to_thread(lib.write_text, ".model AMP0 NPN(BF=90)\n" + _many_models("AMP"))
 
-    (res,) = await _run(state_no_sim, [{**query, "cursor": cursor}], budget=_SMALL)
-    assert res["ok"] is True, res
+    res = await read_page_entry(state_no_sim, cursor, budget=_SMALL)
     assert res["source_changed"]["changed"] == [str(lib)]
 
 
 async def test_tampered_cursor_isolated(long_netlist: Path, state_no_sim: SessionState):
     path = str(long_netlist)
     (first,) = await _run(state_no_sim, [{"kind": "components", "path": path}], budget=_SMALL)
-    good_cursor = first.get("next_cursor")
-    assert good_cursor is not None
+    good_cursor = first["cut"]["/data/components"]["next"]
     tampered = ("A" if good_cursor[0] != "A" else "B") + good_cursor[1:]
-    (res,) = await _run(state_no_sim, [{"kind": "components", "path": path, "cursor": tampered}])
-    assert res["ok"] is False
-    assert res["error"]["code"] == "invalid_cursor"
-
-
-async def test_cross_query_cursor_rejected(long_netlist: Path, state_no_sim: SessionState):
-    """A cursor minted for one query must not resume a different one."""
-    path = str(long_netlist)
-    # Cursor from an unfiltered components listing...
-    (first,) = await _run(state_no_sim, [{"kind": "components", "path": path}], budget=_SMALL)
-    cursor = first.get("next_cursor")
-    assert cursor is not None
-    # ...replayed against a prefix-filtered listing (different identity signature).
-    (res,) = await _run(
-        state_no_sim, [{"kind": "components", "path": path, "prefix": "R", "cursor": cursor}]
-    )
+    (res,) = await _run(state_no_sim, [{"kind": "page", "cursor": tampered}])
     assert res["ok"] is False
     assert res["error"]["code"] == "invalid_cursor"
 
@@ -1481,23 +1446,6 @@ async def test_a_cut_reference_contents_listing_names_no_lever_it_lacks(cap_stat
     assert "narrower query" not in res["data"]["hint"]
 
 
-async def test_a_reference_cursor_is_refused_by_a_lookup_with_another_limit(
-    cap_state: SessionState,
-):
-    """A lookup's limit is how many matches its answer holds: a cursor into
-    the answer of one limit reads no page of another."""
-    query = {"kind": "reference", "query": "signal name", "limit": 30}
-    (first,) = await _run(cap_state, [query], budget=_SMALL)
-    cursor = first.get("next_cursor")
-    assert cursor is not None
-
-    (other,) = await _run(cap_state, [{**query, "limit": 3, "cursor": cursor}], budget=_SMALL)
-
-    assert other["ok"] is False
-    assert other["error"]["code"] == "invalid_cursor"
-    assert "limit 30" in other["error"]["message"]
-
-
 async def test_reference_lists_run_code_only_on_a_session_that_serves_it(
     cap_state: SessionState, work_dir
 ):
@@ -1566,13 +1514,16 @@ async def test_reference_limit_is_not_capped(cap_state: SessionState):
     assert data["total_matches"] > 30, "this query no longer has enough matches"
     assert "warnings" not in data
     # The reply's target holds fewer than 30 full tables: what was sent is
-    # counted as sent, and the rest is a cursor away.
-    assert data["returned"] == len(data["matches"]) < 30
+    # counted as sent in the cut, and the rest is a cursor away.
+    pointer = "/data/matches"
+    assert res["cut"][pointer]["returned"] == len(data["matches"]) < 30
     matches = list(data["matches"])
-    while "next_cursor" in res:
-        (res,) = await _run(cap_state, [{**query, "cursor": res["next_cursor"]}])
-        assert res["data"]["returned"] == len(res["data"]["matches"])
-        matches.extend(res["data"]["matches"])
+    cursor = res["cut"][pointer].get("next")
+    while cursor is not None:
+        page = await read_page_entry(cap_state, cursor)
+        assert page["cut"][pointer]["returned"] == len(page["data"]["matches"])
+        matches.extend(page["data"]["matches"])
+        cursor = page["cut"][pointer].get("next")
     assert len(matches) == 30
 
 

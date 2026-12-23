@@ -26,6 +26,7 @@ from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     submit_experiment,
 )
@@ -78,8 +79,8 @@ def _named(data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 
 
 async def _row_by_cursor(state: SessionState, job_id: str, cursor: str) -> dict[str, Any]:
-    page = await _jobs(state, action="runs", job_id=job_id, cursor=cursor)
-    return page["items"][0]
+    page = await read_page_entry(state, cursor)
+    return page["runs"]["items"][0]
 
 
 @pytest.mark.asyncio
@@ -90,10 +91,10 @@ async def test_a_diagnostic_on_a_run_left_out_is_named_under_the_default(
     # A runs page carries no observations, so its rows alone must be over.
     count, at = (150, 141) if delivery == "runs" else (45, 41)
     job_id = _job_with_one_diagnosed_run(state_no_sim, count=count, at=at)
-    extra = {"timeout_s": 0} if delivery == "wait" else {}
+    extra = {"wait_s": 0} if delivery == "wait" else {}
     data = await _jobs(state_no_sim, action=delivery, job_id=job_id, **extra)
 
-    rows = data["runs"]["items"] if delivery != "runs" else data["items"]
+    rows = data["runs"]["items"]
     assert len(rows) < at, "the premise: the default target cuts the rows"
     name = f"case-{at:04d}"
     assert all(row["case_id"] != name for row in rows)
@@ -115,7 +116,7 @@ async def test_a_small_budget_names_the_one_run_with_a_failed_measurement(
     job.cases[17].measurement_facts = {"failed": ["vmax"]}
 
     for delivery in ("status", "wait"):
-        extra = {"timeout_s": 0} if delivery == "wait" else {}
+        extra = {"wait_s": 0} if delivery == "wait" else {}
         data = await _jobs(state_no_sim, action=delivery, job_id=job.job_id, budget=800, **extra)
         assert len(data["runs"]["items"]) < 18, delivery
         for kind in ("failed_measurements", "diagnostics.timestep_too_small"):
@@ -200,15 +201,14 @@ async def test_a_run_receipt_names_the_runs_it_left_out(
 async def test_no_target_keeps_a_cap_of_50_rows(state_no_sim: SessionState, delivery: str):
     state_no_sim.config.default_budget = 0
     job = make_experiment_job(state_no_sim, job_id="exp_uncapped", count=120)
-    extra = {"timeout_s": 0} if delivery == "wait" else {}
+    extra = {"wait_s": 0} if delivery == "wait" else {}
     data = await _jobs(state_no_sim, action=delivery, job_id=job.job_id, **extra)
 
-    pointer = "/items" if delivery == "runs" else "/runs/items"
-    cut = data["cut"][pointer]
+    cut = data["cut"]["/runs/items"]
     assert (cut["total"], cut["returned"]) == (120, 50)
-    page = await _jobs(state_no_sim, action="runs", job_id=job.job_id, cursor=cut["next"])
-    assert page["cut"]["/items"]["offset"] == 50
-    assert page["cut"]["/items"]["returned"] == 50
+    page = await read_page_entry(state_no_sim, cut["next"])
+    assert page["cut"]["/runs/items"]["offset"] == 50
+    assert page["cut"]["/runs/items"]["returned"] == 50
 
     whole = await asyncio.to_thread(
         lambda: SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)
@@ -244,7 +244,7 @@ async def test_a_replay_sends_every_note_in_full(state_with_sim: SessionState, g
     assert "path" in replay["source"][0], "a replay recovers a lost reply: in full"
 
     # What it sent in full counts as sent: the next wait sends it by code.
-    waited = await _jobs(state_with_sim, action="wait", job_id=first["job_id"], timeout_s=0)
+    waited = await _jobs(state_with_sim, action="wait", job_id=first["job_id"], wait_s=0)
     assert waited["source"][0]["said_before"] == 2
 
 
@@ -259,7 +259,7 @@ async def test_a_routing_failure_receipt_is_presented_like_every_receipt(
 ):
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise experiments_module.DeckStagingError(
-            "artifact_route_unavailable", "No Windows-native temp directory is available."
+            "windows_native_storage_unavailable", "No Windows-native temp directory is available."
         )
 
     monkeypatch.setattr(experiments_module, "resolve_experiment_paths", refuse)
@@ -274,10 +274,12 @@ async def test_a_routing_failure_receipt_is_presented_like_every_receipt(
     assert data["completeness"]["expanded"] == 120
     cut = data["cut"]["/runs/items"]
     assert (cut["total"], cut["returned"]) == (120, 50)
-    assert data["stored_answer"]["path"] in data["hint"]
-    # No tool reads a stored receipt by cursor: the reply offers none.
+    # No tool reads a stored receipt by cursor: the reply offers none, and
+    # the cut entry says where the rows are, once.
     assert "next" not in cut
-    assert "next_cursor" not in data["runs"]
+    assert data["stored_answer"]["path"] in cut["rest"]
+    assert cut["rest"] not in data.get("hint", "")
+    assert cut["rest"] not in data["runs"].get("hint", "")
 
 
 @pytest.mark.asyncio
@@ -286,7 +288,7 @@ async def test_a_routing_failure_leaves_the_failed_runs_to_its_failures(
 ):
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise experiments_module.DeckStagingError(
-            "artifact_route_unavailable", "No Windows-native temp directory is available."
+            "windows_native_storage_unavailable", "No Windows-native temp directory is available."
         )
 
     monkeypatch.setattr(experiments_module, "resolve_experiment_paths", refuse)
@@ -304,20 +306,9 @@ async def test_a_routing_failure_leaves_the_failed_runs_to_its_failures(
     # carries a fact they do not already name.
     assert len(data["failures"]) == 120
     assert "runs_not_shown" not in data
-    assert "cursor" not in data["hint"].split("complete receipt")[0]
+    assert "complete receipt" in data["cut"]["/runs/items"]["rest"]
+    assert "cursor" not in data.get("hint", "")
     assert experiment_runner is not None
-
-
-@pytest.mark.asyncio
-async def test_an_offset_cursor_of_an_earlier_release_says_how_to_start_again(
-    state_no_sim: SessionState,
-):
-    job = make_experiment_job(state_no_sim, job_id="exp_old_cursor", count=3)
-    for action in ("runs", "list"):
-        extra = {"job_id": job.job_id} if action == "runs" else {}
-        data = await _jobs(state_no_sim, action=action, cursor="o:50", **extra)
-        assert data["error"]["code"] == "invalid_cursor"
-        assert "no cursor starts again" in data["error"]["message"], action
 
 
 @pytest.mark.asyncio
@@ -329,5 +320,5 @@ async def test_the_python_apis_own_wait_remembers_no_note(
     job = make_experiment_job(state_no_sim, job_id="exp_api_poll", count=2)
     await asyncio.to_thread(lambda: SyncApi(state_no_sim).wait(job.job_id))
     assert len(state_no_sim.notes_sent) == 0
-    data = await _jobs(state_no_sim, action="wait", job_id=job.job_id, timeout_s=0)
+    data = await _jobs(state_no_sim, action="wait", job_id=job.job_id, wait_s=0)
     assert "path" in data["source"][0]

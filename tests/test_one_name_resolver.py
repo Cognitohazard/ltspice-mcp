@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.device_names import (
     device_address,
@@ -90,11 +91,15 @@ def test_a_name_that_misses_by_its_element_letter_is_refused_naming_the_trace(
     raw = rec.stage_run(build, "export/load_name_op", work_dir)
     api = SyncApi(state_no_sim)
     texts = []
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw).trace("I(RLoad)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     texts.append(str(refused.value))
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw, signals=["I(RLoad)"])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     texts.append(str(refused.value))
     analyzed = api.analyze_results(
         sources=[{"path": str(raw), "label": "run"}],

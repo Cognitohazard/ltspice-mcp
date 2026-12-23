@@ -1,0 +1,1 @@
+A plot descriptor (`inspect` results, `plot_waveform`, the Python API's `RawResult.descriptor` and `plots`) carries `completeness` only when a stepped plot's step metadata is missing; a plot whose metadata is whole leaves it out.

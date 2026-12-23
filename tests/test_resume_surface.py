@@ -15,6 +15,7 @@ from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 from ltspice_mcp.api import Api, ApiCallError, ApiValidationError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -178,7 +179,7 @@ async def test_terminal_root_token_noop_replay_and_read_only_views(
     assert "replayed" not in noop and replay["replayed"] is True
     assert noop["job_id"] == noop["head_job_id"] == root["job_id"]
     assert "control_token" not in noop and "control_token" not in replay
-    assert "analyze_results" in noop["hint"]
+    assert noop["hint"].startswith(say("resume_nothing_to_run"))
     await state.job_registry.drain_pending()
 
 
@@ -324,7 +325,7 @@ def test_detached_resume_delegates_owning_parent_and_keeps_terminal_child_token(
         jsonschema.Draft202012Validator(JOBS_OUTPUT_SCHEMA).validate(child)
         assert child["resumed"] and child["control_token"] != root["control_token"]
         assert any(item["code"] == "detached_owner" for item in child["observations"])
-        final = api.wait(child["job_id"], timeout=30)
+        final = api.wait(child["job_id"], wait_s=30)
         assert final["status"] == "completed"
         assert final["completeness"]["reused"] == final["completeness"]["submitted"] == 1
         assert "control_token" not in final

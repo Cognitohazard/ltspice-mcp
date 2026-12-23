@@ -26,7 +26,7 @@ from ltspice_mcp.tools.reference_index import (
     search_branches,
     shared_view,
 )
-from tests.conftest import SyncApi, dispatch, dispatched
+from tests.conftest import SyncApi, dispatch, dispatched, read_page_entry
 
 #: The reply the server sent before this change for "phase margin", limit 5,
 #: in characters of its text block, measured on a fresh session's first call:
@@ -103,9 +103,7 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
     ]  # fmt: skip
     stability = _entry("stability")
     assert shared == {
-        "analyze_results": {
-            name: _field(_entry("tone"), name) for name in _PHASE_MARGIN_SHARED
-        }
+        "analyze_results": {name: _field(_entry("tone"), name) for name in _PHASE_MARGIN_SHARED}
     }
     assert {name: shared["analyze_results"][name] for name in ("key", "sources", "signal")} == {
         name: _field(stability, name) for name in ("key", "sources", "signal")
@@ -123,12 +121,14 @@ async def test_phase_margin_states_its_shared_fields_once_and_resolves_to_the_wh
 
 
 async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
-    """Fails if a field the four recipes and ``jobs:wait`` both take were
+    """Fails if a field the four recipes and ``run_experiments`` both take were
     shared across the two tools, or if a field one recipe alone carries were
     made a stub."""
-    (entry,) = (await dispatched(state_no_sim, "inspect", queries=[_reference("rise time")]))[
-        "results"
-    ]
+    # run_experiments is among the matches by the word "timeout" of its
+    # execution.run_timeout_s: a query word matches whole words only.
+    (entry,) = (
+        await dispatched(state_no_sim, "inspect", queries=[_reference("rise time timeout")])
+    )["results"]
     data = entry["data"]
     matches, shared = data["matches"], data["shared_fields"]
 
@@ -137,11 +137,11 @@ async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
         ("analyze_results", "time_steps"),
         ("analyze_results", "transient_response"),
         ("analyze_results", "waveform"),
-        ("jobs", "wait"),
+        ("run_experiments", "run_experiments"),
     ]
     assert list(shared) == ["analyze_results"]
-    (wait,) = (m for m in matches if m["tool"] == "jobs")
-    assert _stubs(wait) == []
+    (run,) = (m for m in matches if m["tool"] == "run_experiments")
+    assert _stubs(run) == []
     # signal: edges and transient_response; window: all four. levels and
     # edge: edges alone, so each stays in full in its one match.
     assert set(shared["analyze_results"]) == {
@@ -150,7 +150,7 @@ async def test_rise_time_shares_only_within_a_tool(state_no_sim: SessionState):
     }  # fmt: skip
     (edges,) = (m for m in matches if m["name"] == "edges")
     assert {"levels", "edge"}.isdisjoint(_stubs(edges))
-    whole, _ = search_branches("rise time", limit=5)
+    whole, _ = search_branches("rise time timeout", limit=5)
     assert _resolved(matches, shared) == [branch.as_dict() for branch in whole]
 
 
@@ -216,9 +216,7 @@ async def test_a_page_of_matches_names_where_its_shared_entries_are(state_no_sim
     cursor = first["cut"]["/data/matches"].get("next")
     stub_pages = 0
     while cursor is not None:
-        (page,) = (await dispatched(state_no_sim, "inspect", queries=[{**query, "cursor": cursor}]))[
-            "results"
-        ]
+        page = await read_page_entry(state_no_sim, cursor)
         assert "shared_fields" not in page["data"]
         held = page["data"]["matches"]
         if any(_stubs(m) for m in held):

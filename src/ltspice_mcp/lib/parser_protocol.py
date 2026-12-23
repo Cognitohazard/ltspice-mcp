@@ -286,7 +286,7 @@ def _materialize_raw(
         pairing is not None and pairing.status == "other_run"
     ):
         raise ValueError("The step log and the decoded log disagree on whose log it is")
-    other_run = pairing.other_run if pairing is not None else None
+    other_run = pairing if pairing is not None and pairing.other_run is not None else None
     header = _HEADER.validate_json(json.dumps(reply.header), strict=True, extra="forbid")
     if not 0 < len(header.plots) <= limits.plots or len(reply.plots) != len(header.plots):
         raise ValueError("Parser plot inventory exceeds its bound or disagrees")

@@ -349,7 +349,9 @@ def executable_path(simulator_class: type | None) -> str | None:
     simulator: ``["wine", ".../LTspice.exe"]`` under Wine, a single element
     everywhere else (``Simulator.create_from`` requires the executable last). A
     bare command name, which is how spicelib records an ngspice it found on
-    ``PATH``, is resolved through ``PATH`` the way the launch resolves it.
+    ``PATH``, is resolved through ``PATH`` the way the launch resolves it;
+    ``detect_simulators`` binds the class a session runs to the file this
+    names, so the launch and this answer name one file.
     """
     command = getattr(simulator_class, "spice_exe", None) or []
     if not command:
@@ -449,10 +451,16 @@ def reported_build(log_file: Path | None, raw_file: Path | None = None) -> str |
 
             command = raw_writer_command(raw_file)
             if command:
-                return _clean(command)
+                return command_build(command)
     except (OSError, ValueError) as exc:
         logger.debug("Could not read the reported build for %s: %s", log_file or raw_file, exc)
     return None
+
+
+def command_build(command: str) -> str | None:
+    """The build a raw's ``Command:`` value names, as :func:`reported_build`
+    reports it; None for an empty one."""
+    return _clean(command) if command else None
 
 
 def _head_text(path: Path) -> str:

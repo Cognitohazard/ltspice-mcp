@@ -22,7 +22,7 @@ from urllib.parse import quote
 import pytest
 
 from ltspice_mcp import engine
-from ltspice_mcp.api import Api
+from ltspice_mcp.api import Api, ApiCallError
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib.services import resolve_analysis_source
@@ -483,10 +483,16 @@ def test_an_explicit_api_sandbox_outranks_a_config_file_written_later(tmp_path: 
         api.close()
 
 
-def _refusal_note(api: Api, raw: Path) -> str:
-    with pytest.raises(PathSecurityError) as refused:
+def _refusal_hint(api: Api, raw: Path) -> str:
+    """The hint of the API's refusal of ``raw``, which its traceback shows as a note."""
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw)
-    return "\n".join(getattr(refused.value, "__notes__", []))
+    assert refused.value.code == "path_denied"
+    assert isinstance(refused.value.__cause__, PathSecurityError)
+    hint = refused.value.hint
+    assert hint is not None
+    assert hint in getattr(refused.value, "__notes__", [])
+    return hint
 
 
 def test_an_api_refusal_carries_the_guidance(tmp_path: Path, monkeypatch):
@@ -496,7 +502,7 @@ def test_an_api_refusal_carries_the_guidance(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(engine, "detect_simulators", lambda config, diagnostics: {})
     api = Api(working_dir=box.work, persist_jobs=False, preload_recent_count=0)
     try:
-        note = _refusal_note(api, box.deck.with_suffix(".raw"))
+        note = _refusal_hint(api, box.deck.with_suffix(".raw"))
     finally:
         api.close()
 
@@ -515,7 +521,7 @@ def test_an_explicit_api_sandbox_refusal_names_the_argument(tmp_path: Path, monk
         preload_recent_count=0,
     )
     try:
-        note = _refusal_note(api, box.deck.with_suffix(".raw"))
+        note = _refusal_hint(api, box.deck.with_suffix(".raw"))
     finally:
         api.close()
 

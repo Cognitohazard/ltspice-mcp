@@ -12,14 +12,14 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import MultiplierRewriteStop
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
-from ltspice_mcp.lib.simulator import NGSPICE_NO_USER_INIT
+from ltspice_mcp.lib.simulator import NGSPICE_NO_USER_INIT, detect_simulators
 from tests.conftest import LIVENESS_S
 
 pytestmark = pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not on PATH")
@@ -162,11 +162,12 @@ def _ngspice(path: Path, mode: str, names: list[str]) -> str:
     home = path.parent / "home"
     home.mkdir(exist_ok=True)
     run = subprocess.run(
-        # -n keeps a user's .spiceinit, which can set another mode, out of
-        # the run, as the server's runs do; the installation's spinit, which
-        # loads the code models, is still read.
+        # The program the server starts (detect_simulators), by its full
+        # path, from which ngspice on Windows finds its spinit, which loads
+        # the code models. -n keeps a user's .spiceinit, which can set another
+        # mode, out of the run, as the server's runs do.
         [
-            "ngspice",
+            *_server_ngspice(),
             NGSPICE_NO_USER_INIT,
             *(["-D", f"ngbehavior={mode}"] if mode else []),
             "-b",
@@ -181,6 +182,12 @@ def _ngspice(path: Path, mode: str, names: list[str]) -> str:
     return run.stdout + run.stderr
 
 
+def _server_ngspice() -> list[str]:
+    """The command the server starts ngspice by."""
+    config = ServerConfig(enabled_simulators=["ngspice"])
+    return [str(part) for part in detect_simulators(config, [])["ngspice"].spice_exe]
+
+
 def _ngspice_name(instance: tuple[str, ...]) -> str:
     """ngspice's name for a card: its letter, then the X path, then itself."""
     reference = instance[-1].lower()
@@ -189,33 +196,8 @@ def _ngspice_name(instance: tuple[str, ...]) -> str:
     return ".".join((reference[0], *(part.lower() for part in instance[:-1]), reference))
 
 
-#: The deck with an XSPICE code model, which only the installation's spinit
-#: loads.
-_CODE_MODEL_DECK = "every element kind"
-
-
-def _deck_params() -> list[object]:
-    return [
-        pytest.param(
-            name,
-            marks=pytest.mark.xfail(
-                sys.platform == "win32",
-                strict=True,
-                reason=(
-                    "ngspice-47 started by this test on Windows reports that it cannot find "
-                    "its spinit, so the gain code model is unknown and the deck is not read; "
-                    "the server's own runs and the CI install probe read the same spinit"
-                ),
-            ),
-        )
-        if name == _CODE_MODEL_DECK
-        else name
-        for name in DECKS
-    ]
-
-
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("name", _deck_params())
+@pytest.mark.parametrize("name", list(DECKS))
 def test_each_card_builds_the_copies_ngspice_builds(tmp_path: Path, name: str, mode: str):
     if ".lib" in DECKS[name][0] and ("lt" in mode or "ps" in mode):
         pytest.skip(

@@ -488,16 +488,6 @@ class TestAcBandwidthMetricsSurfaceFaults:
         assert metrics["bandwidth_3db"] is not None
 
 
-@pytest.mark.parametrize("bom", [b"", b"\xff\xfe"])
-def test_recovery_accepts_a_utf16_header_with_or_without_its_byte_order_mark(
-    tmp_path: Path, bom: bytes
-) -> None:
-    path = tmp_path / "recorded.raw"
-    path.write_bytes(bom + (FIXTURES_DIR / "ltspice_tran_rc.raw").read_bytes())
-
-    assert raw_parser.has_valid_raw_header(path)
-
-
 def _ltspice_transfer_function_raw(directory: Path) -> Path:
     """An LTspice ``.tf`` result, with the types LTspice actually declares.
 

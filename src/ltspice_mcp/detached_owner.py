@@ -73,11 +73,26 @@ class _Handshake:
         # this is only the fallback for a receipt naming no job.
         self._write(ok=True, supervisor_pid=os.getpid(), receipt=receipt)
 
-    def failure(self, code: str, message: str, *, payload: dict[str, Any] | None = None) -> int:
+    def failure(
+        self,
+        code: str,
+        message: str,
+        *,
+        payload: dict[str, Any] | None = None,
+        hint: str | None = None,
+        commit_state: str | None = None,
+    ) -> int:
         logger.error("%s: %s", code, message)
         error: dict[str, Any] = {"code": code, "message": message}
         if payload is not None:
             error["payload"] = payload
+        # The refusal's own step and whether the job was recorded: a failure
+        # after the submission carries the receipt as its payload, which says
+        # neither.
+        if hint is not None:
+            error["hint"] = hint
+        if commit_state is not None:
+            error["commit_state"] = commit_state
         self._write(ok=False, error=error)
         return 1
 
@@ -125,7 +140,11 @@ def run(request: dict[str, Any], handshake: _Handshake) -> int:
         except Exception as exc:
             if isinstance(exc, ApiCallError):
                 return handshake.failure(
-                    str(exc.code or "detached_submission_failed"), str(exc), payload=exc.payload
+                    exc.code,
+                    str(exc),
+                    payload=exc.payload,
+                    hint=exc.hint,
+                    commit_state=exc.commit_state,
                 )
             return handshake.failure("detached_submission_failed", str(exc))
 

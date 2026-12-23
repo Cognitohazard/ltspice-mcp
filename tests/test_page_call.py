@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from tests.conftest import (
     stage_recorded_fixture,
     submit_experiment,
 )
+from tests.reply_check import refused_reply
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "ltspice_mcp"
 
@@ -195,6 +197,39 @@ async def test_a_per_run_page_holds_the_request_s_limit_through_the_page_call(
     assert [row["case_id"] for row in rows] == [f"case-{index:04d}" for index in range(400)]
 
 
+@pytest.mark.asyncio
+async def test_a_per_run_page_keeps_the_measured_false_its_tool_keeps(
+    state_no_sim: SessionState,
+):
+    """A value recipe at a time between samples reports ``exact_match: false``
+    (900 us is not a sample of the recorded transient). The first reply keeps
+    it, as analyze_results keeps every measured value; a page read with the
+    page call, through the server or the Python API, keeps it too."""
+    state_no_sim.config.default_budget = 0
+    raw = stage_recorded_fixture(state_no_sim.working_dir, "ltspice_tran_rc")
+    job = make_experiment_job(state_no_sim, job_id="exp_rows", count=80, raw=raw)
+    first = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"job_id": job.job_id, "label": "dut"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": "900u"}],
+        include={"per_run": True},
+    )
+    pointer = "/results/v/per_run/items"
+    assert {row["value"]["exact_match"] for row in _at(first, pointer)} == {False}
+    cursor = first["cut"][pointer]["next"]
+    page = (await _page(state_no_sim, cursor))["reply"]
+    assert [row["value"].get("exact_match") for row in _at(page, pointer)] == [False] * len(
+        _at(page, pointer)
+    )
+    api = SyncApi(state_no_sim)
+    read = await asyncio.to_thread(
+        lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}], raw_page=True)
+    )
+    (entry,) = read["results"]
+    assert {row["value"].get("exact_match") for row in _at(entry["reply"], pointer)} == {False}
+
+
 # ---------------------------------------------------------------------------
 # jobs: list and run rows
 # ---------------------------------------------------------------------------
@@ -213,8 +248,8 @@ async def test_a_jobs_list_reads_on_through_the_page_call(
         await asyncio.to_thread(recent.touch, circuit)
     first = await dispatched(state_no_sim, "jobs", action="list", limit=1)
     assert first["hint"].count(_said()) == 1
-    pages = await _read_on(state_no_sim, first["cut"], "/items", tool="jobs")
-    paths = [row["path"] for row in (*first["items"], *(r for p in pages for r in p["items"]))]
+    pages = await _read_on(state_no_sim, first["cut"], "/circuits/items", tool="jobs")
+    paths = [row["path"] for row in (*first["circuits"]["items"], *(r for p in pages for r in p["circuits"]["items"]))]
     assert len(paths) == len(set(paths)) == 3
 
 
@@ -228,11 +263,11 @@ async def test_run_rows_read_by_the_page_call_keep_the_run_fields_of_the_first_c
         state_no_sim, "jobs", action="runs", job_id=job.job_id, run_fields=["case_id", "status"]
     )
     assert first["hint"].count(_said()) == 1
-    pages = await _read_on(state_no_sim, first["cut"], "/items", tool="jobs")
+    pages = await _read_on(state_no_sim, first["cut"], "/runs/items", tool="jobs")
     assert len(pages) == 2
     for page in [first, *pages]:
-        assert {tuple(sorted(row)) for row in page["items"]} == {("case_id", "status")}
-    rows = [*first["items"], *(row for page in pages for row in page["items"])]
+        assert {tuple(sorted(row)) for row in page["runs"]["items"]} == {("case_id", "status")}
+    rows = [*first["runs"]["items"], *(row for page in pages for row in page["runs"]["items"])]
     assert [row["case_id"] for row in rows] == [f"case-{index:04d}" for index in range(120)]
 
 
@@ -247,35 +282,15 @@ async def test_a_run_rows_cursor_of_the_old_form_reads_every_field_and_says_so(
     page = await _page(state_no_sim, old)
     assert page["ok"], page
     reply = page["reply"]
-    assert reply["cut"]["/items"]["offset"] == 50
-    assert "raw" in reply["items"][0]
+    assert reply["cut"]["/runs/items"]["offset"] == 50
+    assert "raw" in reply["runs"]["items"][0]
     assert (
         "This cursor is from before run_fields travelled with it; every field is shown."
         in reply["hint"]
     )
     fresh = await dispatched(state_no_sim, "jobs", action="runs", job_id=job.job_id)
-    again = await _page(state_no_sim, fresh["cut"]["/items"]["next"])
+    again = await _page(state_no_sim, fresh["cut"]["/runs/items"]["next"])
     assert "before run_fields" not in again["reply"]["hint"]
-
-
-@pytest.mark.asyncio
-async def test_the_runs_cursor_argument_and_the_page_call_give_the_same_rows(
-    state_no_sim: SessionState,
-):
-    """The old cursor argument and the page call read a run-rows cursor
-    through one function: the same cursor gives the same page."""
-    state_no_sim.config.default_budget = 0
-    job = make_experiment_job(state_no_sim, job_id="exp_runs", count=120)
-    fields = ["case_id", "status", "raw"]
-    first = await dispatched(
-        state_no_sim, "jobs", action="runs", job_id=job.job_id, run_fields=fields
-    )
-    cursor = first["cut"]["/items"]["next"]
-    old = await dispatched(
-        state_no_sim, "jobs", action="runs", job_id=job.job_id, cursor=cursor, run_fields=fields
-    )
-    new = (await _page(state_no_sim, cursor))["reply"]
-    assert old == new
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +313,11 @@ async def test_a_receipt_cut_over_its_run_rows_reads_on_from_the_job_s_record(
         "variations": [
             {
                 "kind": "assign",
-                "assign": {"R1": [f"{i}k" for i in range(1, 17)], "C1": ["1u", "2u"], "V1": ["1", "2"]},
+                "assign": {
+                    "R1": [f"{i}k" for i in range(1, 17)],
+                    "C1": ["1u", "2u"],
+                    "V1": ["1", "2"],
+                },
             }
         ],
     }
@@ -318,8 +337,8 @@ async def test_a_receipt_cut_over_its_run_rows_reads_on_from_the_job_s_record(
     assert reply["action"] == "runs"
     assert reply["status"] == "completed"
     assert reply["progress"]
-    assert len(reply["items"]) == 14
-    assert reply["items"][0]["run_index"] == receipt["runs"]["items"][-1]["run_index"] + 1
+    assert len(reply["runs"]["items"]) == 14
+    assert reply["runs"]["items"][0]["run_index"] == receipt["runs"]["items"][-1]["run_index"] + 1
 
 
 # ---------------------------------------------------------------------------
@@ -395,7 +414,7 @@ async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
     cursors = [
         findings["cut"]["/findings"]["next"],
         analysis["cut"]["/results/v/per_run/items"]["next"],
-        runs["cut"]["/items"]["next"],
+        runs["cut"]["/runs/items"]["next"],
     ]
     budget = 3000
     reply = await dispatched(
@@ -419,7 +438,7 @@ async def test_pages_of_three_tools_and_a_fresh_query_share_one_target(
     held = [
         entries[0]["reply"]["cut"]["/findings"],
         entries[1]["reply"]["cut"]["/results/v/per_run/items"],
-        entries[2]["reply"]["cut"]["/items"],
+        entries[2]["reply"]["cut"]["/runs/items"],
         entries[3]["cut"]["/data/components"],
     ]
     # Every list is cut and keeps at least one entry: none is emptied for
@@ -443,8 +462,7 @@ async def test_a_view_cursor_given_to_the_page_call_is_refused_naming_view_curso
     assert page["error"]["code"] == "invalid_cursor"
     assert (
         "is an edit_schematic view cursor, not a page cursor; pass it to edit_schematic "
-        "as view_cursors"
-        in page["error"]["message"]
+        "as view_cursors" in page["error"]["message"]
     )
 
 
@@ -519,11 +537,55 @@ async def test_the_python_api_reads_a_page_with_raw_page_only(state_no_sim: Sess
     )
     (entry,) = read["results"]
     assert entry["tool"] == "verify_circuit"
-    assert entry["reply"]["findings"][0] == (await _page(state_no_sim, cursor))["reply"][
-        "findings"
-    ][0]
+    assert (
+        entry["reply"]["findings"][0]
+        == (await _page(state_no_sim, cursor))["reply"]["findings"][0]
+    )
     with pytest.raises(ApiValidationError, match=r"raw_page=True"):
         await asyncio.to_thread(lambda: api.inspect(queries=[{"kind": "page", "cursor": cursor}]))
+
+
+@pytest.mark.asyncio
+async def test_the_python_api_refuses_a_removed_continuation_argument_naming_the_page_call(
+    state_no_sim: SessionState,
+):
+    deck = _ohms_deck(state_no_sim, 3)
+    api = SyncApi(state_no_sim)
+    with pytest.raises(
+        ApiValidationError,
+        match=re.escape(
+            "'findings_cursor' was removed: read a later page with "
+            'inspect(queries=[{"kind": "page", "cursor": <the cut entry\'s next>}])'
+        ),
+    ):
+        await asyncio.to_thread(lambda: api.verify_circuit(path=str(deck), findings_cursor="x"))
+
+
+@pytest.mark.asyncio
+async def test_the_python_api_refuses_a_query_cursor_as_removed_not_as_a_paging_control(
+    state_no_sim: SessionState,
+):
+    """A ``cursor`` in a query of another kind than ``page`` is no paging
+    control the automatic mode could hand to ``raw_page=True``: it is a
+    removed argument, and both modes fail that query alone, as the MCP call
+    does, naming the page call."""
+    deck = _ohms_deck(state_no_sim, 3)
+    api = SyncApi(state_no_sim)
+    query = {"kind": "components", "path": str(deck), "cursor": "x"}
+    removed = (
+        "'cursor' was removed: read a later page with "
+        'inspect(queries=[{"kind": "page", "cursor": <the cut entry\'s next>}])'
+    )
+    wire = await dispatched(state_no_sim, "inspect", queries=[query])
+    for raw_page in (False, True):
+        read = await asyncio.to_thread(
+            lambda raw_page=raw_page: api.inspect(queries=[query], raw_page=raw_page)
+        )
+        (entry,) = read["results"]
+        assert entry["ok"] is False
+        assert entry["error"]["code"] == "invalid_query"
+        assert removed in entry["error"]["message"]
+        assert entry == wire["results"][0]
 
 
 # ---------------------------------------------------------------------------
@@ -569,7 +631,7 @@ async def test_the_hook_checks_a_page_against_its_owning_tool_s_schema(
         cursor = stored.reply["cut"]["/items"]["next"]
         # Called below the server, which would turn the hook's failure into an
         # error reply.
-        with pytest.raises(AssertionError, match="test_strict_tool"):
+        with refused_reply("test_strict_tool"):
             await inspect_tools.handle_inspect(
                 inspect_tools.InspectInput.model_validate(
                     {"queries": [{"kind": "page", "cursor": cursor}]}
@@ -598,6 +660,9 @@ async def test_a_job_s_circuit_findings_cut_read_on_from_its_record(
     data = await _run(state, sheet, budget=500, request_id="many-findings-paged")
     pointer = receipts.CHECK_ROWS
     cut = data["cut"][pointer]
+    # The run rows are whole: the findings' sentence names the page call on
+    # its own, with no run-rows sentence beside it.
+    assert "/runs/items" not in data["cut"]
     assert cut["total"] == 306
     assert "next" in cut
     assert data["hint"].count(_said()) == 1
@@ -609,7 +674,6 @@ async def test_a_job_s_circuit_findings_cut_read_on_from_its_record(
     assert [(row["rule_id"], row["at"]) for row in rows] == [
         (row["rule_id"], row["at"]) for row in source["checks"]["findings"]
     ]
-
 
 
 @pytest.mark.asyncio
@@ -633,6 +697,7 @@ async def test_a_receipt_with_its_rows_and_findings_cut_names_the_page_call_once
     assert data["hint"].count(_said()) == 1
     # Each list reads on from its own cut entry.
     assert f"cut['{receipts.CHECK_ROWS}'].next" in data["hint"]
+
 
 # ---------------------------------------------------------------------------
 # capabilities' inspect_page_size
@@ -762,3 +827,17 @@ def test_no_page_call_is_written_by_hand():
     assert not written, written
 
 
+#: The flags that said an ``inspect`` list was cut before ``cut`` said it: no
+#: reply holds one now, so no module writes one. (``edit_schematic`` views
+#: keep their own flags.)
+_RETIRED_CUT_FLAGS = ("coordinates_truncated",)
+
+
+def test_no_module_writes_a_retired_cut_flag():
+    written = [
+        f"{name}:{node.lineno}"
+        for name, tree in modules().items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and node.value in _RETIRED_CUT_FLAGS
+    ]
+    assert not written, written

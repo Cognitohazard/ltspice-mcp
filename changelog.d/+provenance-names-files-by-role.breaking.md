@@ -1,0 +1,1 @@
+A `source_hashes` row of `analyze_results` with `include.provenance` names each file of a run by its role, `raw`, `log` and `console`, in place of `raw_path`, `log_path` and `console_path`, as a run row does; the facts about each file keep their names (`raw_sha256`, `log_present`, `console_bytes`). A result set stored by an earlier release is read as before.

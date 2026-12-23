@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import PathSecurityError, ResultError
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.store import Store
@@ -175,8 +176,10 @@ def test_explicit_log_ignores_even_malformed_raw_sibling(state_no_sim, work_dir)
     data = reply["results"][0]["data"]
     assert data["capture_facts"]["absent"] == ["raw", "console"]
     assert data["measurements"][0]["value"] == LTSPICE_TRAN_RC_VFINAL
-    with pytest.raises(ResultError):
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(log.with_suffix(".raw"))
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_already_produced_record_can_read_measurements_without_raw(state_no_sim, work_dir):
@@ -193,30 +196,31 @@ def test_already_produced_record_can_read_measurements_without_raw(state_no_sim,
     )
     assert reply["coverage"]["runs_analyzed"] == 1
     assert reply["results"]["m"]["per_run"]["items"][0].get("plot_index") is None
-    with pytest.raises(ResultError):
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(job_id=job.job_id)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
-def test_log_paging_binds_view_and_prefix_and_reads_the_stored_answer(state_no_sim, work_dir):
+def test_log_paging_reads_the_stored_answer(state_no_sim, work_dir):
     log = work_dir / "tf_table.log"
     shutil.copyfile(Path(__file__).parent / "fixtures" / "native_log_tables" / log.name, log)
     api = SyncApi(state_no_sim)
     query = {"kind": "results", "view": "native_tables", "path": str(log), "limit": 1}
     first = api.inspect(raw_page=True, queries=[query])["results"][0]
-    assert first["ok"] and first["next_cursor"] is not None
-    next_query = {**query, "cursor": first["next_cursor"]}
-    second = api.inspect(raw_page=True, queries=[next_query])["results"][0]
+    assert first["ok"]
+    cursor = first["cut"]["/data/native_tables"]["next"]
+    page_query = {"kind": "page", "cursor": cursor}
+    second = api.inspect(raw_page=True, queries=[page_query])["results"][0]
+    assert second["ok"], second
+    second = second["reply"]
     assert second["data"]["native_tables"][0]["entry"]["label"] == "output_impedance_at_v(out)"
-    for change in [{"view": "measurements"}, {"prefix": "transfer"}]:
-        assert not api.inspect(raw_page=True, queries=[{**next_query, **change}])["results"][0][
-            "ok"
-        ]
     # A page reads the answer stored with its cursor: a console log written
     # since changes none of its rows, and a fresh query reads it.
     log.with_suffix(".exe.log").write_bytes(b"")
-    later = api.inspect(raw_page=True, queries=[next_query])["results"][0]
+    later = api.inspect(raw_page=True, queries=[page_query])["results"][0]
     assert later["ok"], later
-    assert later["data"]["native_tables"] == second["data"]["native_tables"]
+    assert later["reply"]["data"]["native_tables"] == second["data"]["native_tables"]
     fresh = api.inspect(raw_page=True, queries=[query])["results"][0]
     console = next(
         file for file in fresh["data"]["capture_facts"]["files"] if file["role"] == "console"
@@ -275,8 +279,10 @@ def test_log_console_companion_is_authorized_before_capture(state_no_sim, work_d
     except OSError:
         pytest.skip("Creating file symlinks requires platform privileges")
     forbid_parent_reads(monkeypatch, log.with_suffix(".raw"))
-    with pytest.raises(PathSecurityError):
+    with pytest.raises(ApiCallError) as refused:
         SyncApi(state_no_sim).measurements(log)
+    assert refused.value.code == "path_denied"
+    assert isinstance(refused.value.__cause__, PathSecurityError)
 
 
 def test_raw_analysis_retains_decoded_dialect_without_import_hint(state_no_sim, work_dir):

@@ -380,20 +380,24 @@ def _classifier_returns(tree: ast.AST) -> set[ast.Return]:
     return out
 
 
-def _codes_in_sources() -> dict[str, set[str]]:
+def _codes_in_sources(extra: Mapping[str, str] | None = None) -> dict[str, set[str]]:
     """Read the emitted codes out of the whole package rather than listing them.
 
     Every module, not a hand-kept list of directories: a code's membership in
     the frozen vocabulary has to follow where it is EMITTED, not which file it
     happened to be typed in. Scanning only ``tools/`` let seven client-visible
     codes land in ``api/`` and ``lib/`` with no gate at all.
+
+    ``extra`` adds modules by name and source text, read as if they were in
+    the package.
     """
     found: dict[str, set[str]] = {}
     package_dir = Path(ltspice_mcp.__file__).parent
     trees = {
-        path: ast.parse(path.read_text(encoding="utf-8"))
+        str(path.relative_to(package_dir)): ast.parse(path.read_text(encoding="utf-8"))
         for path in sorted(package_dir.rglob("*.py"))
     }
+    trees.update({name: ast.parse(text) for name, text in (extra or {}).items()})
     constants = _string_constants(list(trees.values()))
     for path, tree in trees.items():
         classifier_returns = _classifier_returns(tree)
@@ -429,7 +433,7 @@ def _codes_in_sources() -> dict[str, set[str]]:
             ):
                 values |= _string_literals(node.value.elts[0], constants)
             for value in values:
-                found.setdefault(value, set()).add(str(path.relative_to(package_dir)))
+                found.setdefault(value, set()).add(path)
     return found
 
 
@@ -474,6 +478,7 @@ FROZEN_ERROR_CODES = (
     "attached_analysis_not_rendered",
     "batch_job_error",
     "budget_not_met",
+    "build_differs_from_last_job",
     "cancel_failed",
     "cancel_not_authorized",
     "cancel_unavailable",
@@ -485,6 +490,7 @@ FROZEN_ERROR_CODES = (
     "case_not_found",
     "case_not_produced",
     "circuit_id_derived",
+    "circuit_not_found",
     "circuits_empty",
     "coarse_compressed_waveform",
     "commit_failed",
@@ -504,6 +510,7 @@ FROZEN_ERROR_CODES = (
     "device_op_log_precision",
     "device_op_points_absent",
     "device_table_request_unknown",
+    "dialect_not_named",
     "downsampled",
     "duplicate_assignment_target",
     "duplicate_circuit_id",
@@ -520,6 +527,7 @@ FROZEN_ERROR_CODES = (
     "first_step_read",
     "fra_margin_differs",
     "fra_margin_not_checked",
+    "group_by_unknown",
     "hierarchy_write_conflict",
     "idempotency_conflict",
     "identical_samples",
@@ -548,6 +556,7 @@ FROZEN_ERROR_CODES = (
     "late_simulator_exit",
     "lf_integrator",
     "library_error",
+    "library_file_read",
     "lint_blocked",
     "live_data_file",
     "live_include",
@@ -557,6 +566,7 @@ FROZEN_ERROR_CODES = (
     "log_pairing_not_checked",
     "log_unread",
     "logopinfo_withheld",
+    "mark_recipe_warning",
     "max_points_not_applied",
     "meas_batch_abort",
     "meas_failed_in_every_run",
@@ -615,6 +625,7 @@ FROZEN_ERROR_CODES = (
     "random_nominal_unavailable",
     "raster_unavailable",
     "rational_fit",
+    "raw_count_not_written",
     "raw_holds_no_point",
     "raw_holds_no_signal",
     "raw_names_disagree",
@@ -624,6 +635,7 @@ FROZEN_ERROR_CODES = (
     "receipt_failed",
     "recipe_failed",
     "recipe_invalid",
+    "recovered_runs_withdrawn",
     "recovery_artifact_invalid",
     "recovery_artifact_missing",
     "recovery_attempt_invalid",
@@ -676,12 +688,16 @@ FROZEN_ERROR_CODES = (
     "results_not_beside_sheet",
     "results_not_placed",
     "results_placed_beside_sheet",
+    "results_tail_not_read",
     "resume_not_authorized",
     "review_against_plot",
     "revision_conflict",
+    "run_end_unknown",
+    "run_not_ended",
     "run_not_finished",
     "run_not_found",
     "run_progress",
+    "run_stopped_on_failure",
     "samples_not_compared",
     "saves_not_stored",
     "search_error",
@@ -704,7 +720,6 @@ FROZEN_ERROR_CODES = (
     "solve_failure",
     "source_drift",
     "source_modified_after_staging",
-    "source_not_found",
     "source_unavailable",
     "source_unavailable_after_staging",
     "sources_not_rechecked",
@@ -714,6 +729,7 @@ FROZEN_ERROR_CODES = (
     "step_not_found",
     "step_value_unavailable",
     "steps_not_as_recorded",
+    "steps_read_for_group_by",
     "stored_answer_not_kept",
     "subcircuit_nodes_not_saved",
     "submission_committed",

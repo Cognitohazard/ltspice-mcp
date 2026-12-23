@@ -116,6 +116,13 @@ def _reply(fd: int, value: dict[str, Any]) -> None:
         os.write(fd, line)
 
 
+#: The numbers a worker's error may report beside its message, by name (an
+#: error class's ``parser_facts``): the one list the worker writes from and
+#: the server reads by (``parser_process._call_result``), so a fact named on
+#: one side only cannot turn a true refusal into an invalid result.
+ERROR_FACTS: frozenset[str] = frozenset({"held_bytes"})
+
+
 def _error(
     directory: Path | None, error: BaseException, limit: int, *, code: str = "worker_error"
 ) -> None:
@@ -128,8 +135,18 @@ def _error(
     # An error the caller is told about as it is (a read too large, a signal
     # not in the result) names its own code, and its message is its own words.
     named = getattr(type(error), "parser_code", None)
+    # The numbers such a refusal reports beside its words (the bytes a file
+    # holds), sent as fields so the caller never reads them out of the text.
+    facts: dict[str, int] = {}
     if isinstance(named, str):
         code, message = named, str(error)[:limit]
+        given = getattr(error, "parser_facts", None)
+        if isinstance(given, dict):
+            facts = {
+                key: value
+                for key, value in given.items()
+                if key in ERROR_FACTS and type(value) is int and value >= 0
+            }
     elif isinstance(error, TimeoutError):
         code = "deadline"
     elif isinstance(error, EOFError):
@@ -137,7 +154,10 @@ def _error(
     elif isinstance(error, MemoryError):
         code = "memory_limit"
     while True:
-        encoded = json.dumps({"code": code, "message": message}, ensure_ascii=True).encode("ascii")
+        reported: dict[str, object] = {"code": code, "message": message}
+        if facts:
+            reported["facts"] = facts
+        encoded = json.dumps(reported, ensure_ascii=True).encode("ascii")
         if len(encoded) <= limit:
             _path(directory, "error.json").write_bytes(encoded)
             return

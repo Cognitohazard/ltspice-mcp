@@ -23,6 +23,10 @@ spellings name a quantity that the simulator did not write as a trace:
   reciprocal of one, and a leading `-` negates the whole expression (`-A/B`,
   `-1/A`). For example, `V(out)/V(inp,inn)` is an open-loop gain. No other
   operator is read, so write any other combination in Python.
+- `plot_waveform` and the `plot` recipe draw the same forms on an AC or FRA
+  result, and `-A` on any other result with an axis except `.noise`, so a
+  chart and a recipe read one expression the same way. A name the raw stores
+  whole (`v(a/b)`, `-x`) reads that trace, not a form.
 
 `value` reads the sample nearest `at` on the run's axis, without
 interpolation, and needs `at` whenever that axis has more than one sample. A
@@ -183,7 +187,9 @@ get them back. A pair the server could not check gives
 `log_pairing_not_checked` with the reason. The check misses three cases: two
 LTspice XVII decks with the same first line agree, titles that differ only in
 characters outside printable ASCII agree, and the same deck run again with
-other step values agrees. `[analysis] check_log_pairing = false` turns it off.
+other step values agrees. A log of an LTspice run refused before it solved
+anything is of another run even when the names agree, since such a run writes
+no results file. `[analysis] check_log_pairing = false` turns it off.
 
 ## Reading a deck with `.step`
 

@@ -225,6 +225,9 @@ _CARD_TEXT_READERS: dict[str, str] = {
     "errors.py:UnreadableCardError.__init__": "the refusal keeps the tokenizer error's fields",
     "lib/asc_document.py:Text.format": "not a deck card: a schematic TEXT line",
     "lib/guide.py:headings": "not a deck card: a guide section's Markdown body",
+    "lib/run_preflight.py:_CardQuotes._read_quotes": (
+        "display: the card's text shown in a finding, message or record, not read for a fact"
+    ),
     "lib/stored_values.py:_sheet_texts": "not a deck card: a parsed sheet's TEXT directive",
     "lib/component_value.py:_apply_b_source": (
         "moves to a view in a follow-up: an element card's fields (a B source's value)"
@@ -290,6 +293,9 @@ _CARD_TEXT_READERS: dict[str, str] = {
         "a model library's definitions kept as written text"
     ),
     "lib/lint_rules.py:_analysis_count_ltspice": (
+        "display: the card's text shown in a finding, message or record, not read for a fact"
+    ),
+    "lib/lint_rules.py:_include_not_read": (
         "display: the card's text shown in a finding, message or record, not read for a fact"
     ),
     "lib/lint_rules.py:_include_relative": (

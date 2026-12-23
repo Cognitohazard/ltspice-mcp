@@ -33,9 +33,6 @@ from ltspice_mcp.lib.metrics import (
 from ltspice_mcp.lib.metrics import (
     parse_freq as _parse_freq,
 )
-from ltspice_mcp.lib.metrics import (
-    signal_expression as _read_signal,
-)
 from ltspice_mcp.lib.recipes import (
     AcStructureRecipe,
     BodeCrossingRecipe,
@@ -59,6 +56,8 @@ from ltspice_mcp.lib.recipes import (
     ValueRecipe,
     Window,
 )
+from ltspice_mcp.lib.trace_names import MalformedExpression
+from ltspice_mcp.lib.trace_names import parse_expression as _read_signal
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import safe_path
 from tests.conftest import inject_numeric_raw, make_raw_mock
@@ -1208,17 +1207,17 @@ class TestBodeRatioSignal:
 
 class TestReadSignal:
     def test_plain_signal_is_not_ratio(self):
-        assert _read_signal("V(out)") == SignalExpression("V(out)")
+        assert _read_signal("V(out)") is None
 
     def test_two_operand_ratio(self):
         assert _read_signal("V(out)/V(mid)") == SignalExpression("V(out)", "V(mid)")
 
     def test_three_operands_rejected(self):
-        with pytest.raises(ResultError, match="two operands and one '/'"):
+        with pytest.raises(MalformedExpression, match="two operands and one '/'"):
             _read_signal("V(a)/V(b)/V(c)")
 
     def test_empty_operand_rejected(self):
-        with pytest.raises(ResultError, match="two operands and one '/'"):
+        with pytest.raises(MalformedExpression, match="two operands and one '/'"):
             _read_signal("V(out)/")
 
 

@@ -1,0 +1,1 @@
+A `cut` entry that leaves entries out and gives no `next` now says where the rest is in a new `rest` field: the stored receipt of a run with no job, the call that sends every point of a thinned series, or that the answer was not kept. The same words no longer appear in the reply's hint or warnings.

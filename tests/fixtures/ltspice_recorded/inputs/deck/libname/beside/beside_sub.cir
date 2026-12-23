@@ -1,0 +1,10 @@
+* .lib UniversalOpAmp2.lib with an UniversalOpAmp2.lib beside the deck (gain 2)
+.lib UniversalOpAmp2.lib
+V1 in 0 0.5
+V2 vcc 0 5
+V3 vee 0 -5
+X1 in out vcc vee out level2
+RL out 0 10k
+.op
+.meas op vout FIND V(out)
+.end

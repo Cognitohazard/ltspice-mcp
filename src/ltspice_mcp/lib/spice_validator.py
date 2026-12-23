@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
-from ltspice_mcp.lib.deck_staging import resolve_reference, scan_include_references
+from ltspice_mcp.lib.deck_staging import scan_include_references, staged_reference_target
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.redirect import same_location
@@ -1330,7 +1330,7 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
     """The file an ``.include`` or ``.lib`` card names, as staging reads the
     card (``scan_include_references``, which takes a bare ``.lib name`` in an
     included file for a section's opener) and resolves its path
-    (``resolve_reference``): in the staged deck when ``holder`` is None, else
+    (``staged_reference_target``): in the staged deck when ``holder`` is None, else
     in the included file ``holder``, against its folder. None for any other
     card, and for a relative path in the deck: a staged deck names each
     include by its whole path, and an include names another relative to
@@ -1347,7 +1347,7 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
         )
     except (SpiceLexError, ValueError):
         return None
-    named = resolve_reference(holder.parent if holder is not None else Path(), reference.raw_path)
+    named = staged_reference_target(holder or Path(), reference.raw_path)
     return named if named.is_absolute() else None
 
 

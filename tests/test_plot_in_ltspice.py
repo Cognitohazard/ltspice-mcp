@@ -484,7 +484,7 @@ ALONE = (
     "edit_schematic(path=<this sheet>, ops=[], expected_sha256=<the sha256 that "
     "inspect(queries=[{'kind': 'open_in_ltspice', 'path': ...}]) with path set to this "
     "sheet gives>, "
-    "open_window='save'|'discard'). After 'discard', showing this run "
+    "open_window=<save or discard>). After 'discard', showing this run "
     "again ties the plot; after 'save', the sheet holds their changes, so run it "
     "again and show that run."
 )

@@ -23,12 +23,25 @@ from ltspice_mcp.errors import (
     LTSpiceMCPError,
     PathSecurityError,
     SimulationError,
-    error_hint,
+    decided_reply,
     state_reading_on,
 )
-from ltspice_mcp.lib import atomic_write_bytes, presenter, response_budget, said_once
+from ltspice_mcp.lib import (
+    CIRCUIT_EXTENSIONS,
+    atomic_write_bytes,
+    pointers,
+    presenter,
+    response_budget,
+    said_once,
+)
 from ltspice_mcp.lib.capabilities import CAPABILITIES_CALL
-from ltspice_mcp.lib.encoding import eight_bit_statement, recording_eight_bit_reads
+from ltspice_mcp.lib.circuit_file import existing_circuit
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
+from ltspice_mcp.lib.encoding import (
+    eight_bit_statement,
+    reading_observation,
+    recording_eight_bit_reads,
+)
 from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
 from ltspice_mcp.lib.job_registry import (
     recording_unread_records,
@@ -49,7 +62,6 @@ from ltspice_mcp.lib.presenter import StoredAnswer as StoredAnswer
 from ltspice_mcp.lib.presenter import not_sent as not_sent
 from ltspice_mcp.lib.raster import DEFAULT_SCALE, RenderedImage, render_image
 from ltspice_mcp.lib.raw_parser import OtherRawKind
-from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.reply_fields import (
     Kept,
@@ -256,6 +268,7 @@ async def presented(
     apart: Mapping[str, int] | None = None,
     series: presenter.Series | None = None,
     stamps: tuple[presenter.SourceStamp, ...] = (),
+    delivery: said_once.Delivery | None = None,
 ) -> dict[str, Any]:
     """``data``, a complete answer, as the reply to send: whole when it fits
     the reply target, else cut by ``lib/presenter.py``, and stored when a list
@@ -265,8 +278,11 @@ async def presented(
     ``series`` are as for ``presenter.present``; ``stamps`` are the source
     files' stamps taken before the answer was computed, which its pages
     check. ``target`` is the call's own
-    (its ``budget``), else :func:`reply_target`. Build the result with
+    (its ``budget``), else :func:`reply_target`. A pointer of the hint
+    already sent in full in this session goes out short when ``delivery``
+    shortens (``lib/said_once.py``). Build the result with
     :func:`format_response`, as :func:`present_reply` does."""
+    data, planned, memory = _said_once_planned(data, state=state, delivery=delivery)
     shown = await asyncio.to_thread(
         presenter.present,
         reply_payload(data),
@@ -285,7 +301,36 @@ async def presented(
         series=series,
         stamps=stamps,
     )
+    said_once.commit(planned, memory)
     return shown.reply
+
+
+def said_once_applied(
+    data: dict[str, Any], *, state: SessionState, delivery: said_once.Delivery
+) -> dict[str, Any]:
+    """``data`` with the pointers of its hint already sent in full in this
+    session sent short, as :func:`presented` sends them, for a reply sent
+    whole; the notes it carries are remembered as sent."""
+    data, planned, memory = _said_once_planned(data, state=state, delivery=delivery)
+    said_once.commit(planned, memory)
+    return data
+
+
+def _said_once_planned(
+    data: dict[str, Any], *, state: SessionState, delivery: said_once.Delivery | None
+) -> tuple[dict[str, Any], said_once.Plan | None, said_once.NotesSent | None]:
+    """``data`` with the pointers already sent in this session sent short,
+    the plan, and the memory to commit it to once the reply goes out."""
+    _whole, memory = _note_delivery(state)
+    planned = (
+        said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
+        if delivery is not None
+        else None
+    )
+    if planned is not None:
+        data = dict(data)
+        said_once.apply(data, planned)
+    return data, planned, memory
 
 
 async def present_reply(
@@ -297,6 +342,7 @@ async def present_reply(
     state: SessionState,
     annotate: presenter.Annotate | None = None,
     stamps: tuple[presenter.SourceStamp, ...] = (),
+    delivery: said_once.Delivery | None = None,
 ) -> types.CallToolResult:
     """``data``, a complete answer, as a reply to the reply target
     (:func:`presented`). An answer that fits is what :func:`format_response`
@@ -309,6 +355,7 @@ async def present_reply(
         state=state,
         annotate=annotate,
         stamps=stamps,
+        delivery=delivery,
     )
     # Through format_response, as every reply is built: the presented reply
     # is already as sent, which the rule leaves as it is.
@@ -328,6 +375,7 @@ class _PageReader:
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck]
     series: presenter.Series | None
+    admits: Callable[[presenter.StoredAnswer, SessionState], None] | None
 
 
 #: The page of a record a cursor names, as its kind's reader gives it: read
@@ -375,6 +423,7 @@ def register_page_reader(
     caps: Callable[[presenter.StoredAnswer, int | None], Mapping[str, int]] | None = None,
     sources: Callable[[presenter.StoredAnswer], presenter.SourceCheck] = _check_stamps,
     series: presenter.Series | None = None,
+    admits: Callable[[presenter.StoredAnswer, SessionState], None] | None = None,
 ) -> None:
     """Register, once at import, what a page of ``tool``'s stored answers
     needs: its output ``schema``; ``gone``, how to get a fresh answer when the
@@ -383,11 +432,16 @@ def register_page_reader(
     about a cut and the lists kept apart (``presenter.present``); ``caps``,
     the most entries a list's page holds at a target; ``sources(stored)``,
     whether the files the answer was computed from are as they were; ``series``,
-    how the tool redraws the samples its schema declares a series. The
-    annotate, caps and sources functions run off the loop."""
+    how the tool redraws the samples its schema declares a series;
+    ``admits(stored, state)``, which raises ``PathSecurityError`` when the
+    session's sandbox refuses a path the stored answer's request named, as
+    that request sent now would be refused. The annotate, caps, sources and
+    admits functions run off the loop."""
     if tool in _PAGE_READERS:
         raise RuntimeError(f"a page reader for {tool!r} is already registered")
-    _PAGE_READERS[tool] = _PageReader(schema, gone, again, annotate, caps, sources, series)
+    _PAGE_READERS[tool] = _PageReader(
+        schema, gone, again, annotate, caps, sources, series, admits
+    )
 
 
 def register_record_reader(kind: str, *, tool: str, page: RecordReader) -> None:
@@ -406,16 +460,12 @@ async def read_page(
     state: SessionState,
     *,
     target: int | None,
-    # Only for the old ``cursor`` argument of ``jobs(action="list")``, whose
-    # call's ``limit`` holds the page; it leaves with that argument.
-    cap: int | None = None,
 ) -> presenter.Answer | RecordPage | presenter.Unread:
     """What a cursor reads, decoded once and read by the reader of what it
     names: a page of a stored answer of the tool that stored it, as the
     answer :func:`present_pages` places; for a record cursor, the page
     function its kind registered, with where it reads on; or why it reads
-    nothing. The caller checks that the cursor is one it reads
-    (:func:`page_answer`, :func:`record_page_of`).
+    nothing.
 
     A page is served until its answer expires or is removed. It states at its
     root whether the files its answer was computed from changed
@@ -437,10 +487,12 @@ async def read_page(
             return RecordPage(found, _RECORD_READERS[found.record.kind].page)
         stored, pointer, offset = found
         reader = _PAGE_READERS[stored.tool]
+        if reader.admits is not None:
+            # A page is read from the cursor alone, so the sandbox is asked
+            # here what it would answer the request that stored the answer.
+            reader.admits(stored, state)
         annotate, apart = reader.annotate(stored)
-        held = cap
-        if held is None and reader.caps is not None:
-            held = reader.caps(stored, target).get(pointer)
+        held = None if reader.caps is None else reader.caps(stored, target).get(pointer)
         source = presenter.source_fields(reader.sources(stored), reader.again(stored))
         return presenter.Answer(
             "",
@@ -503,29 +555,6 @@ def page_schema_of(tool: str) -> Mapping[str, Any]:
     return _PAGE_READERS[tool].schema
 
 
-def page_answer(
-    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, tool: str
-) -> presenter.Answer:
-    """The page of ``tool``'s stored answer that :func:`read_page` found for
-    ``cursor``; ``InvalidCursorError`` for anything else, a gone or unreadable
-    stored answer saying how ``tool`` gives a fresh answer."""
-    if isinstance(found, presenter.Answer) and found.tool == tool:
-        return found
-    unread = found if isinstance(found, presenter.Unread) else presenter.NOT_A_CURSOR
-    raise presenter.refused(cursor, unread, returned_by="this tool", gone=_PAGE_READERS[tool].gone)
-
-
-def record_page_of(
-    found: presenter.Answer | RecordPage | presenter.Unread, cursor: str, *, kind: str
-) -> RecordPage:
-    """The record cursor of ``kind`` that :func:`read_page` found for
-    ``cursor``; ``InvalidCursorError`` for anything else, as a cursor this
-    action did not return."""
-    if isinstance(found, RecordPage) and found.at.record.kind == kind:
-        return found
-    raise presenter.refused(cursor, presenter.NOT_A_CURSOR, returned_by="this action", gone="")
-
-
 async def present_pages(
     answers: Sequence[presenter.Answer],
     *,
@@ -556,6 +585,15 @@ ROWS_WITHOUT_TARGET = 50
 _NOTES_IN_FULL: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "notes_in_full", default=False
 )
+
+
+def _note_delivery(state: SessionState) -> tuple[bool, said_once.NotesSent | None]:
+    """How this call's replies deliver standing notes and pointers: whether
+    it arrived through the Python API's automatic mode, which returns every
+    answer whole, and the memory of notes sent, None where every note goes
+    out in full and none is remembered (that mode, and :func:`notes_in_full`)."""
+    whole = in_automatic_door()
+    return whole, None if whole or _NOTES_IN_FULL.get() else state.notes_sent
 
 
 @contextlib.contextmanager
@@ -593,18 +631,21 @@ class JobAnswerParts:
     ]
     #: The answer of another tool the answer carries (a receipt's attached
     #: analysis), as the presenter presents it beside the job's own under one
-    #: target: ``(answer, target, whole)``, whole for the Python API's
-    #: automatic mode; None when it carries none.
-    attached: Callable[[Mapping[str, Any], int | None, bool], presenter.Answer | None]
+    #: target: ``(answer, target, whole, built)``, whole for the Python API's
+    #: automatic mode, ``built`` the answer's observations as built, before
+    #: any is sent by its code; None when it carries none.
+    attached: Callable[[dict[str, Any], int | None, bool, Sequence[Any]], presenter.Answer | None]
     #: How the presenter redraws the attached answer's series.
     series: presenter.Series | None
-    #: The sentences of the hint that are standing notes, by job id.
-    route: Callable[[str], tuple[str, ...]]
-    #: That sentence once the session was sent it in full.
-    short_route: str
     #: The other lists of the answer the job's record holds, by pointer, each
     #: with its record, by job id.
     other_records: Callable[[str], Mapping[str, presenter.Record]] = lambda _job_id: {}
+    #: The run-row fields every row of the complete answer holds with one
+    #: value, each with that value.
+    every_row: Callable[[Mapping[str, Any]], dict[str, Any]] = lambda _data: {}
+    #: States once, in the answer, what each row or finding would repeat:
+    #: ``(answer, every_row)``, with ``every_row`` as given by ``every_row``.
+    state: Callable[[dict[str, Any], Mapping[str, Any]], None] = lambda _data, _facts: None
 
 
 def say_over_target(reply: dict[str, Any], size: int, target: int, *, more: str = "") -> None:
@@ -685,35 +726,6 @@ def caps_without_target(
     }
 
 
-def refuse_another_source(
-    stored: StoredAnswer, path: str, state: SessionState, argument: str, *, again: str = ""
-) -> None:
-    """Refuse a page of ``stored`` asked with ``path`` when the answer was
-    stored for another file (its snapshot's ``path``). The two are compared as
-    locations, however each is spelled, never as text. ``argument`` names the
-    cursor argument in the refusal; ``again`` says how to start over. A path
-    the sandbox refuses is refused as such (``PathSecurityError``), with the
-    sandbox's guidance: sending it again would not help."""
-    try:
-        named: Path | None = safe_path(path, state)
-    except PathSecurityError:
-        raise
-    except (LTSpiceMCPError, OSError, ValueError):
-        named = None
-    stored_for = stored.snapshot.get("path")
-    if (
-        named is None
-        or not isinstance(stored_for, str)
-        or not same_location(Path(stored_for), named)
-    ):
-        raise InvalidCursorError(
-            f"{argument} reads the answer stored for {stored_for}, "
-            f"not {path}: give the path it was returned for."
-            + (f" {again}" if again else ""),
-            show_hint=False,
-        )
-
-
 async def present_job_answer(
     build: JobAnswerBuild,
     parts: JobAnswerParts,
@@ -744,8 +756,7 @@ async def present_job_answer(
     loop: the snapshot behind ``build`` is detached, and the session's note
     memory takes its own lock.
     """
-    whole = in_automatic_door()
-    memory = None if whole or _NOTES_IN_FULL.get() else state.notes_sent
+    whole, memory = _note_delivery(state)
     # With no target an MCP reply still holds a bounded number of run rows;
     # the Python API's automatic mode returns them all.
     caps = {parts.rows: ROWS_WITHOUT_TARGET} if budget.tokens is None and not whole else None
@@ -785,14 +796,20 @@ def _present_job_answer(
     data = build()
     job_id = data.get("job_id")
     named = isinstance(job_id, str)
-    planned = said_once.plan(
-        data,
-        memory=memory,
-        delivery=delivery,
-        routes=parts.route(job_id) if named else (),
-        short_route=parts.short_route,
-    )
+    # A presented reply about a job states once what each of its rows would
+    # repeat; the Python API's automatic mode returns the answer whole. An
+    # answer that names no job is stored when cut, so it is stored as built.
+    stating = named and not whole
+    # The observations as built, before a note is sent by its code: what the
+    # attached answer compares its own with.
+    built = list(data.get("observations") or ())
+    every_row = parts.every_row(data) if stating else {}
+    if every_row:
+        response_budget.append_hint(data, pointers.say("rows_state_every_row"))
+    planned = said_once.plan(data, memory=memory, delivery=delivery, said=pointers.uses())
     said_once.apply(data, planned)
+    if stating:
+        parts.state(data, every_row)
     annotate, apart = parts.annotate(job_id if named else None, data)
     answer = reply_payload(data)
     answers = [
@@ -811,7 +828,7 @@ def _present_job_answer(
             apart=apart,
         )
     ]
-    attached = parts.attached(answer, budget.tokens, whole)
+    attached = parts.attached(answer, budget.tokens, whole, built)
     if attached is not None:
         answers.append(attached)
     shown = presenter.present_many(
@@ -864,6 +881,13 @@ CUT_SCHEMA: dict[str, Any] = {
             "next": {
                 "type": "string",
                 "description": "The cursor for the entries after these; absent on the last.",
+            },
+            "rest": {
+                "type": "string",
+                "description": (
+                    "Present on an entry that leaves entries out and has no next: where "
+                    "the rest is."
+                ),
             },
         },
         "required": ["total", "returned"],
@@ -1082,7 +1106,7 @@ def sha256_from_open_in_ltspice(sheet: str) -> str:
 
 
 def open_window_call(
-    sheet: str, sha256: str, choice: str, *, window_pid: str | None = None
+    sheet: str, sha256: str, choice: str | None, *, window_pid: str | None = None
 ) -> str:
     """The ``edit_schematic`` call that saves or drops an LTspice window's copy
     of a sheet once the user has chosen, as every reply that sends its reader
@@ -1093,15 +1117,19 @@ def open_window_call(
     (``expected_sha256_required``): each argument it needs is written out,
     ``sheet`` saying where the reply gives the sheet's path and ``sha256``
     where its reader finds that sha256. ``choice`` is the ``open_window``
-    value as the call is to be written (``'save'``, ``'discard'``, or
-    ``'save'|'discard'``); ``window_pid`` says which window's process, for a
-    save where several windows hold different copies.
+    value, ``"save"`` or ``"discard"``, or None for the reader to choose;
+    ``window_pid`` says which window's process, for a save where several
+    windows hold different copies. Written by ``continuation.mcp_call``.
     """
-    pid = f", window_pid=<{window_pid}>" if window_pid is not None else ""
-    return (
-        f"edit_schematic(path=<{sheet}>, ops=[], expected_sha256=<{sha256}>, "
-        f"open_window={choice}{pid})"
-    )
+    arguments: dict[str, Any] = {
+        "path": Unfilled(sheet),
+        "ops": [],
+        "expected_sha256": Unfilled(sha256),
+        "open_window": Unfilled("save or discard") if choice is None else choice,
+    }
+    if window_pid is not None:
+        arguments["window_pid"] = Unfilled(window_pid)
+    return mcp_call("edit_schematic", arguments)
 
 
 def window_difference(on_disk: bytes, window_text: str, *, entries: int = 0) -> dict[str, Any]:
@@ -1156,7 +1184,7 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
                 CUT: NEVER,
                 "description": "Every part the finding names, when it names more than one.",
             },
-            "pin": {"type": "string"},
+            "pin": {"type": "string", "description": "The pin the finding names, as part.pin."},
             "label": {"type": "string"},
             "symbol": {"type": "string"},
             "net": {"type": "string"},
@@ -1180,7 +1208,51 @@ VALIDATION_WARNINGS_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
             },
-            "count": {"type": "integer"},
+            "count": {
+                "type": "integer",
+                "description": (
+                    "How many copies are at one place; for a finding gathered beside "
+                    "parts with no usable symbol, how many places it names."
+                ),
+            },
+            "unknown_pins": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": (
+                    "The parts with no usable symbol whose unknown pins any of the "
+                    "finding's places may be on; its places are gathered into this one finding."
+                ),
+            },
+            "pins": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": "The pins the finding names, each as part.pin.",
+            },
+            "labels": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+            "problem": {
+                "type": "string",
+                "description": "unresolved_symbol: what is wrong with the symbol file found.",
+            },
+            "searched": {
+                "type": "array",
+                "items": {"type": "string"},
+                CUT: NEVER,
+                "description": "unresolved_symbol: every folder searched for a symbol not found.",
+            },
+            "not_known": {
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                CUT: NEVER,
+                "description": "floating_pin: each pin whose node is not known, with why.",
+            },
+            "nodes": {
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "string"}, CUT: NEVER},
+                CUT: NEVER,
+                "description": "a_device_open_pins: each pin with the node LTspice writes it as.",
+            },
         },
         "required": ["kind", "message"],
     },
@@ -1591,6 +1663,12 @@ ALWAYS_PRESENT: dict[str, dict[str, Kept]] = {
             "A hierarchy row's instance path: [] is the top level, which names "
             "the row as any other path does."
         ),
+        "reply": Kept(
+            "A 'page' entry's page, sent as its own tool sends it: the fields that "
+            "say nothing were left out under that tool's rule, which keeps fields "
+            "this one would drop, such as a measured exact_match: false.",
+            data=True,
+        ),
         "allowed_paths": Kept(
             "The sandbox, null when none is set: asked for by name with "
             "fields=['allowed_paths'] after a config edit, where an absent key "
@@ -1873,35 +1951,48 @@ FINDING_SCHEMA: dict[str, Any] = {
 #: than once), so a finding is named by its place in the list.
 FINDING_LIST_CUT: str = ITEMS
 
-#: The keys every offset page declares — see ``lib/pagination.page``, which
-#: builds them.
+#: The keys every page of ``edit_schematic``'s views declares: its next page
+#: is read with its own ``view_cursors``, named on the page.
 PAGE_REQUIRED: list[str] = ["items", "total", "returned", "truncated", "next_cursor"]
+
+#: The keys every page of a tool on the presenter declares
+#: (``lib/pagination.page_of`` builds them): what a reply holds of a cut list
+#: is said by its cut entry, and the page call reads on.
+CUT_PAGE_REQUIRED: list[str] = ["items", "total", "returned"]
 
 
 def page_schema(
     items: dict[str, Any] | None = None,
+    *,
+    with_cursor: bool = True,
     **extra_properties: dict[str, Any],
 ) -> dict[str, Any]:
-    """The offset-page object: the five shared keys plus a tool's own additions.
+    """The offset-page object: the shared keys plus a tool's own additions.
 
     ``items`` overrides the item-array schema (a tool with a narrower row
     passes its own fragment). ``extra_properties`` are declared but not
-    required, so a reader of any page can rely on the five without knowing
-    which tool produced it.
+    required, so a reader of any page can rely on the shared keys without
+    knowing which tool produced it. ``with_cursor`` False is the page of a
+    tool on the presenter (:data:`CUT_PAGE_REQUIRED`); True, the page of an
+    ``edit_schematic`` view, which says whether it was cut and gives its next
+    view cursor.
     """
+    properties: dict[str, Any] = {
+        "items": items
+        if items is not None
+        else {"type": "array", "items": {"type": "object"}, CUT: ITEMS},
+        "total": {"type": "integer"},
+        "returned": {"type": "integer"},
+    }
+    if with_cursor:
+        properties["truncated"] = {"type": "boolean"}
+    properties.update(extra_properties)
+    if with_cursor:
+        properties["next_cursor"] = {"type": ["string", "null"]}
     return {
         "type": "object",
-        "properties": {
-            "items": items
-            if items is not None
-            else {"type": "array", "items": {"type": "object"}, CUT: ITEMS},
-            "total": {"type": "integer"},
-            "returned": {"type": "integer"},
-            "truncated": {"type": "boolean"},
-            **extra_properties,
-            "next_cursor": {"type": ["string", "null"]},
-        },
-        "required": list(PAGE_REQUIRED),
+        "properties": properties,
+        "required": list(PAGE_REQUIRED if with_cursor else CUT_PAGE_REQUIRED),
     }
 
 
@@ -2071,21 +2162,6 @@ class RegisteredTool:
     instructions all derive from."""
 
 
-#: The code of the observation that states an 8-bit reading.
-_READ_AS_WINDOWS_1252 = "read_as_windows_1252"
-
-
-def reading_observation(statement: str) -> dict[str, str]:
-    """The observation that states an 8-bit reading (``statement``, from
-    ``encoding``), as every reply that carries one states it."""
-    return {"code": _READ_AS_WINDOWS_1252, "kind": "provenance", "detail": statement}
-
-
-def is_reading_observation(note: object) -> bool:
-    """Whether ``note`` is the observation of an 8-bit reading."""
-    return isinstance(note, Mapping) and note.get("code") == _READ_AS_WINDOWS_1252
-
-
 def state_reading(payload: dict[str, Any], tool: str) -> dict[str, Any]:
     """``payload``, a reply of ``tool``, with what the call says of how it read
     in its ``observations``, each once: the statement of the call's 8-bit
@@ -2125,16 +2201,6 @@ def call_statement() -> str | None:
     the observations :func:`state_reading` adds to its reply, as words."""
     parts = [part for part in (eight_bit_statement(), unread_record_statement()) if part]
     return " ".join(parts) if parts else None
-
-
-def carry_reading(source: Mapping[str, Any], target: dict[str, Any]) -> dict[str, Any]:
-    """``target``, an answer rebuilt from a record after the call that read the
-    circuit, with the reading statement ``source``, that call's reply, made
-    (:func:`state_reading`)."""
-    stated = [note for note in source.get("observations") or [] if is_reading_observation(note)]
-    if not stated:
-        return target
-    return {**target, "observations": [*(target.get("observations") or []), *stated]}
 
 
 def _declare_reply_schema(
@@ -2184,6 +2250,69 @@ def _stamp_output_schema(fn: Callable, schema: dict[str, Any]) -> None:
     is a pyright error, and ruff auto-rewrites ``setattr()`` back into one.
     """
     fn.__dict__["__output_schema__"] = schema
+
+
+#: The top-level request fields that name the circuit a call operates on.
+#: A circuit named only inside a nested field (an ``inspect`` query's ``path``)
+#: is not the call's circuit.
+_CIRCUIT_PATH_KEYS: tuple[str, ...] = ("path", "netlist")
+
+
+async def notice_circuit(request: BaseModel, state: SessionState) -> None:
+    """Note the circuit file a validated request names, once per session.
+
+    Both entries of a call pass here after validating its arguments: the
+    registry wrapper of a tool call (``ToolRegistry.tool``) and the Python
+    API's automatic mode (``api._methods._through_auto_door``). A circuit
+    named through both in one session is read and indexed once: the job load
+    is claimed once per session (``JobRegistry._claim_circuit_load``) and the
+    recent-index write once per circuit (``SessionState.note_recent_circuit``).
+    ``run_experiments`` names its circuits only inside ``circuits[]``, so
+    neither entry notices them; its handler records them itself.
+
+    The circuit's persisted jobs are loaded, so a job the handler is about to
+    read is present; the store read is offloaded and awaited. The
+    recent-index write is a session background task, not awaited:
+    ``recent.touch`` can poll a contended cross-process lock for up to 10 s,
+    and bookkeeping must not gate the call on it. ``state.settled()`` waits
+    for it. Best-effort: a path refused or not a circuit file is skipped, and
+    the handler reports it.
+    """
+    raw = next(
+        (
+            value
+            for value in (getattr(request, key, None) for key in _CIRCUIT_PATH_KEYS)
+            if isinstance(value, str) and value.strip()
+        ),
+        None,
+    )
+    if raw is None:
+        return
+    try:
+        resolved = state.resolve_path(raw)
+    except (PathSecurityError, OSError):
+        return
+    if resolved.suffix.lower() not in CIRCUIT_EXTENSIONS:
+        return
+    await state.ensure_jobs_loaded_for_async(resolved)
+    state.background.spawn(state.note_recent_circuit(resolved))
+
+
+def refused_by_its_code(tool: str, result: types.CallToolResult) -> types.CallToolResult:
+    """``result`` as ``errors.decided_reply`` decides it, the decision the
+    Python API makes too: refused exactly when its reply carries a call-level
+    error code, for a tool of ``errors.ENVELOPED_OPERATIONS``, and a result
+    marked an error with no code is replaced by an ``internal_error``
+    refusal. A per-item failure, a dry run that reports a failing op and a
+    check that did not run carry no call-level code, so they stay answers."""
+    reply, refused = decided_reply(
+        tool, result.structured_content, marked_error=bool(result.is_error)
+    )
+    if reply is not result.structured_content:
+        return types.CallToolResult(content=[], structured_content=reply, is_error=refused)
+    if bool(result.is_error) == refused:
+        return result
+    return result.model_copy(update={"is_error": refused})
 
 
 class ToolRegistry:
@@ -2242,11 +2371,13 @@ class ToolRegistry:
                 if isinstance(arguments, BaseModel):
                     # The call's event names the fields it set (observability).
                     note_request(arguments)
+                    await notice_circuit(arguments, state)
                 # Every reply built inside keeps this tool's fields
                 # (ALWAYS_PRESENT), whichever helper builds it, and states
                 # once any circuit file the call read as 8-bit text and any
                 # job whose status it read as last read.
                 with (
+                    pointers.collecting(),
                     replying_as(name),
                     recording_eight_bit_reads() as opened,
                     recording_unread_records() as unread_opened,
@@ -2257,6 +2388,7 @@ class ToolRegistry:
                         if opened or unread_opened:
                             state_reading_on(exc, call_statement())
                         raise
+                    result = refused_by_its_code(name, result)
                     if not (opened or unread_opened) or not isinstance(
                         result.structured_content, dict
                     ):
@@ -2546,57 +2678,22 @@ def sandboxed(user_path: str, state: SessionState) -> Path | None:
         return None
 
 
-def path_denied_text(exc: PathSecurityError, state: SessionState) -> str:
-    """A refusal's message followed by the sandbox guidance.
-
-    For a surface with one text that has to say both what was refused and
-    what to do about it; a surface that carries the message in a field of its
-    own puts ``state.sandbox_guidance()`` alone in its ``hint``.
-    """
-    return failure_text(exc, state)
-
-
-def recovery_hint(exc: BaseException, state: SessionState | None) -> str | None:
-    """The recovery step every surface gives a failure of ``exc``'s kind.
-
-    A refused path's is the session's sandbox guidance, which reads the
-    sandbox as it stands (none without a session to read); any other's is its
-    type's entry in ``errors.ERROR_HINTS`` (``errors.error_hint``). None for a
-    failure with no step, or one whose message says its own.
-    """
-    if isinstance(exc, PathSecurityError):
-        return state.sandbox_guidance() if state is not None else None
-    return error_hint(exc)
-
-
-def failure_text(
-    exc: BaseException, state: SessionState | None, message: str | None = None
-) -> str:
-    """A failure as one text: its message (``message``, else the exception's),
-    then its recovery step (:func:`recovery_hint`) when it has one.
-
-    For a surface with one text to carry both: a tool's text channel, a failed
-    resource read, and the ``hint`` of a receipt-shaped refusal (run_experiments,
-    jobs), which says the message again ahead of the step.
-    """
-    said = str(exc) if message is None else message
-    hint = recovery_hint(exc, state)
-    return f"{said}\n\n{hint}" if hint else said
-
-
 def resolve_reference(reference: str, state: SessionState) -> str | Path:
     """A ``CompareSpec.reference`` is literal netlist text when it spans lines,
     else a path. A path the sandbox refuses is refused with the text
-    alternative named, which reaches the same comparison from anywhere."""
+    alternative named, which reaches the same comparison from anywhere; a path
+    that names no file is :class:`~ltspice_mcp.errors.CircuitNotFoundError`,
+    as every argument naming a circuit reports it (``lib.circuit_file``)."""
     if "\n" in reference:
         return reference
     try:
-        return safe_path(reference, state)
+        path = safe_path(reference, state)
     except PathSecurityError as exc:
         raise PathSecurityError(
             f"{exc} A reference may also be the netlist text itself: pass the "
             "deck's lines (with newlines) as compare.reference instead of a path."
         ) from None
+    return existing_circuit(path, reference, state.relative_base(), "`compare.reference`")
 
 
 # ---------------------------------------------------------------------------

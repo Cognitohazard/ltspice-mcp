@@ -20,8 +20,10 @@ import pytest
 
 import ltspice_mcp.engine as engine
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib import experiment_store, recent
+from ltspice_mcp.lib import experiment_store, now, recent
 from ltspice_mcp.lib.experiment_types import ExperimentJob
+from ltspice_mcp.lib.run_end import write_run_end
+from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.tools.jobs import handle_jobs
 from tests.conftest import FIXTURES_DIR, exited_pid
@@ -44,8 +46,9 @@ def _detect_without_simulators(config: ServerConfig, diagnostics: list[str]) -> 
 
 def _stage_stopped_sample_job(work_dir: Path) -> tuple[Path, ExperimentJob]:
     """Two samples of one point, recorded by a process that has since exited:
-    the first ran and was recorded with its digest, the second wrote its raw
-    and log and was never recorded."""
+    the first ran and was recorded with its digest; the second was launched,
+    its run ended and the server recorded that end, and the case itself was
+    never recorded."""
     circuit = _circuit(work_dir)
     job = _experiment(
         work_dir, circuit, job_id=_JOB_ID, count=2, status="running", case_status="produced"
@@ -60,8 +63,12 @@ def _stage_stopped_sample_job(work_dir: Path) -> tuple[Path, ExperimentJob]:
     unrecorded.status = "running"
     unrecorded.raw_file = unrecorded.log_file = None
     unrecorded.run_token = f"{job.job_id}_case_1"
-    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.raw", output / f"{unrecorded.run_token}.raw")
-    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.log", output / f"{unrecorded.run_token}.log")
+    unrecorded.submitted_at = now()
+    raw = output / f"{unrecorded.run_token}.raw"
+    log = output / f"{unrecorded.run_token}.log"
+    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.raw", raw)
+    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.log", log)
+    write_run_end(output, unrecorded.run_token, RunOutcome(str(raw), str(log), raw.stat().st_size, None))
     job.completeness.recount(job.cases)
     job.owner_pid = exited_pid()
     experiment_store.save_job(job)
@@ -207,7 +214,7 @@ async def test_a_stopped_sample_found_on_first_use_keeps_no_digest(
         listing = _assert_jobs_schema(
             await handle_jobs(_args("list", circuit=str(circuit)), boot.state)
         )
-        (group,) = listing["items"]
+        (group,) = listing["circuits"]["items"]
         (listed,) = group["recent_jobs"]
         assert (listed["job_id"], listed["status"]) == (job.job_id, "interrupted")
         record = json.loads(job.store_path.read_text(encoding="utf-8"))

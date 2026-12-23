@@ -37,9 +37,10 @@ from spicelib.simulators.xyce_simulator import XyceSimulator
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import compact_validation_error
 from ltspice_mcp.lib import circuit_checks, raster
+from ltspice_mcp.lib.circuit_checks import SheetCheck
 from ltspice_mcp.lib.lint_rules import MEAS_ANGLE_REASON, UNNAMED_EXPORT_WRITER, lint_deck
 from ltspice_mcp.lib.schematic_scene import Scene
-from ltspice_mcp.lib.sheet_findings import Finding
+from ltspice_mcp.lib.sheet_findings import Finding, SheetView
 from ltspice_mcp.lib.store import RENDER_RETENTION_S, Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import verify as vc
@@ -271,7 +272,7 @@ def _assert_requested_check_outcome(data: dict, expected: str, not_run: list[str
     for check in not_run:
         assert f"{check} ({reasons[check]})" in data["hint"], data["hint"]
     if not not_run:
-        assert data["hint"].startswith("No problems found in the checks that ran."), data["hint"]
+        assert data["hint"].startswith("No finding in the checks that ran."), data["hint"]
 
 
 class TestARequestedCheckThatDidNotRunIsAShortfall:
@@ -710,8 +711,10 @@ async def test_syntax_flags_trig_in_a_measurement_on_ltspice(state_no_sim, work_
         ("p", 4, ["atan2"]),
     ]
     assert {f["severity"] for f in found} == {"error"}
-    assert found[0]["evidence"]["reason"] == MEAS_ANGLE_REASON
-    # verify_circuit has no suppress: the reason names run_experiments' own.
+    # The linter's text is the rule's remedy, said once in the hint.
+    assert all("reason" not in f["evidence"] for f in found)
+    assert data["hint"].count(f"meas-trig-degrees: {MEAS_ANGLE_REASON}") == 1
+    # verify_circuit has no suppress: the remedy names run_experiments' own.
     assert 'run_experiments\' suppress: ["meas-trig-degrees"]' in MEAS_ANGLE_REASON
     assert "left at its default (off)" in MEAS_ANGLE_REASON
 
@@ -1030,7 +1033,7 @@ async def test_the_complete_answer_holds_every_finding_and_a_reply_that_fits_sen
 
     def crowded_scene(path, _state, *, checks):
         assert list(checks) == ["layout"]
-        return Scene(source=path), found
+        return SheetCheck(Scene(source=path), SheetView(), found)
 
     monkeypatch.setattr(vc, "_analyze_scene", crowded_scene)
     args = VerifyCircuitInput(path=str(asc), checks=["layout"])
@@ -1615,19 +1618,34 @@ async def test_structural_comparison_declares_every_key_it_emits(state_no_sim, w
 # ---------------------------------------------------------------------------
 
 
-async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir):
+def _unreadable(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A reference file that is there but that the system refuses to read, as
+    a file without read permission or one another program holds locked is."""
+    unreadable = _write(work_dir, "unreadable.cir", _BASE)
+    read_bytes = Path.read_bytes
+
+    def refuse(path: Path) -> bytes:
+        if path == unreadable:
+            raise PermissionError(13, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    return unreadable
+
+
+async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir, monkeypatch):
     """A deck that could not be parsed is diffed as empty, so everything on the
     other side reads as added/removed. That caveat must reach the declared
     top-level channel — inside ``comparison`` it was invisible to the schema, and
     a structured-only client would have read the bogus delta as fact."""
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = work_dir / "never_written.cir"
+    missing = _unreadable(work_dir, monkeypatch)
     data = await _run(
         state_no_sim, path=str(deck), reference=str(missing), compare_mode="structural_diff"
     )
     assert "warnings" not in data["comparison"], "parse warnings must not ride inside comparison"
     assert any("could not be parsed" in w for w in data["warnings"])
-    assert any("never_written.cir" in w for w in data["warnings"])
+    assert any("unreadable.cir" in w for w in data["warnings"])
     # The delta is the bogus one the warning is about — the unparseable reference
     # read as empty, so this circuit's whole component set looks newly added.
     assert set(data["comparison"]["components_added"]) == {"V1", "R1", "R2"}
@@ -1635,7 +1653,7 @@ async def test_unparseable_reference_warns_at_top_level(state_no_sim, work_dir):
     assert "could not be parsed" in data["hint"]
 
 
-async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir):
+async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir, monkeypatch):
     """A delta measured against a deck nothing could read is not evidence of a
     difference any more than of a match — the side it was measured against was
     fabricated. So the verdict is null, and the outcome stays off 'complete'."""
@@ -1643,7 +1661,7 @@ async def test_unparseable_deck_reaches_no_verdict(state_no_sim, work_dir):
     data = await _run(
         state_no_sim,
         path=str(deck),
-        reference=str(work_dir / "never_written.cir"),
+        reference=str(_unreadable(work_dir, monkeypatch)),
         compare_mode="structural_diff",
     )
     assert data["comparison"]["equivalent"] is None
@@ -1680,7 +1698,7 @@ def test_two_unparseable_decks_are_not_equivalent(work_dir):
     assert vc._outcome(ran, {"compare"}) == "partial"
 
 
-async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir):
+async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir, monkeypatch):
     """The two modes answer an unreadable reference differently, on purpose, and
     ``compare.mode``'s description promises exactly this. Equivalence cannot build
     a comparison at all — isomorphism is undefined without both graphs — so it
@@ -1689,7 +1707,7 @@ async def test_unreadable_reference_contract_differs_by_mode_as_documented(state
     because a documented asymmetry that drifts is worse than an undocumented one.
     """
     deck = _write(work_dir, "cand.cir", _BASE)
-    missing = str(work_dir / "never_written.cir")
+    missing = str(_unreadable(work_dir, monkeypatch))
 
     equiv = await _run(state_no_sim, path=str(deck), reference=missing)
     assert "comparison" not in equiv
@@ -2392,7 +2410,7 @@ async def test_the_digest_names_the_bytes_that_were_drawn(state_no_sim, work_dir
     """
     asc = _write(work_dir, "drawn.asc", _RES_ASC)
     drawn = hashlib.sha256(asc.read_bytes()).hexdigest()
-    scene, _ = vc._analyze_scene(asc, state_no_sim, checks=())
+    scene = vc._analyze_scene(asc, state_no_sim, checks=()).scene
 
     asc.write_text(_RES_ASC.replace("1k", "2k"), encoding="utf-8")
     assert hashlib.sha256(asc.read_bytes()).hexdigest() != drawn

@@ -1,0 +1,6 @@
+* a bare .lib of a file that is nowhere
+.lib ltmcp_absent.lib
+V1 a 0 1
+R1 a 0 1k
+.op
+.end

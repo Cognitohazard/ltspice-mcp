@@ -193,7 +193,7 @@ def test_resume_snapshot_failure_retains_committed_child(
     assert error.payload["addressed_parent_job_id"] == root["job_id"]
     assert error.payload["resumed"] and not error.payload.get("replayed")
     assert "Snapshot dialect read failed" in str(error)
-    final = api.wait(child.job_id, timeout=30)
+    final = api.wait(child.job_id, wait_s=30)
     assert final["status"] == "completed" and final["completeness"]["reused"] == 1
     replay = api.jobs(**_resume_arguments(root))
     assert replay["replayed"] and replay["job_id"] == child.job_id
@@ -225,7 +225,7 @@ def test_detached_resume_owner_lookup_failure_is_committed(
     assert error.payload["addressed_parent_job_id"] == root["job_id"]
     assert error.payload["outcome"] == "failed"
     assert "Child owner record unavailable" in str(error)
-    final = api.wait(child.job_id, timeout=30)
+    final = api.wait(child.job_id, wait_s=30)
     assert final["status"] == "completed"
     assert final["completeness"]["submitted"] == final["completeness"]["reused"] == 1
     assert "control_token" not in final

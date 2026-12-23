@@ -388,7 +388,11 @@ async def follow_open_window_referral(
     """
     from ltspice_mcp.tools.schematic_edit import EditSchematicInput, handle_edit_schematic
 
-    offering = [call for call in _referrals(text) if f"'{choice}'" in call]
+    offering = [
+        call
+        for call in _referrals(text)
+        if f'open_window="{choice}"' in call or "open_window=<save or discard>" in call
+    ]
     assert offering, f"no edit_schematic call with open_window={choice!r} in: {text}"
     named = set(re.findall(r"\b(ops|expected_sha256|open_window|window_pid)\b", offering[0]))
     assert {"ops", "open_window"} <= named, offering[0]

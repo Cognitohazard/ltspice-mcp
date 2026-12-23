@@ -1,0 +1,44 @@
+Circuit: * a bare name on a card in an included file in another folder
+
+Direct Newton iteration for .op point succeeded.
+Semiconductor Device Operating Points:
+                        --- Bipolar Transistors ---
+Name:       q1
+Model:    2n3904
+Ib:       9.84e-06
+Ic:       7.87e-04
+Vbe:      7.68e-01
+Vbc:     -3.44e+00
+Vce:      4.21e+00
+BetaDC:   8.00e+01
+Gm:       3.04e-02
+Rpi:      2.63e+03
+Rx:       0.00e+00
+Ro:       1.78e+72
+Cbe:      0.00e+00
+Cbc:      0.00e+00
+Cjs:      0.00e+00
+BetaAC:   8.00e+01
+Cbx:      0.00e+00
+Ft:       0.00e+00
+
+
+.meas op ic find ic(q1)
+  Error: FIND can not be evaluated over an interval.
+
+Date: Thu Jan 15 00:00:00 2026
+Total elapsed time: 0.000 seconds.
+
+tnom = 27
+temp = 27
+method = trap
+totiter = 7
+traniter = 0
+tranpoints = 0
+accept = 0
+rejected = 0
+matrix size = 4
+fillins = 0
+solver = Normal
+Matrix Compiler1: (timing-dependent)
+Matrix Compiler2: (timing-dependent)

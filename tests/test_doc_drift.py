@@ -297,12 +297,16 @@ class TestRetiredToolPrefixInSourceStrings:
     #                   the open-window capability
     #   ltspice_recorded — the recorded-fixtures directory the capability
     #                   table's evidence references point into
+    #   ltspice_library_of, ltspice_search_path_of — functions of
+    #                   lib/simulator.py, named in docstrings
     _NON_TOOL_TOKENS: ClassVar[set[str]] = {
         "ltspice_mcp",
         "ltspice_event",
         "ltspice_ini",
         "ltspice_bridge",
         "ltspice_recorded",
+        "ltspice_library_of",
+        "ltspice_search_path_of",
     }
 
     def test_no_tool_is_registered_under_the_prefix(self) -> None:

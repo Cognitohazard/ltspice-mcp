@@ -256,7 +256,7 @@ def test_a_detached_job_outlives_the_session_that_submitted_it(work_dir: Path) -
     api.close()
 
     with _api(work_dir) as fresh:
-        final = fresh.wait(job_id, timeout=HANDOFF_TIMEOUT_S)
+        final = fresh.wait(job_id, wait_s=HANDOFF_TIMEOUT_S)
         assert not final.get("timed_out"), final
         assert final["status"] == "completed", final
         assert final["completeness"]["produced"] == 1, final["completeness"]
@@ -284,7 +284,7 @@ def test_replaying_a_detached_request_returns_the_same_job(work_dir: Path) -> No
         )
         job_id = first["job_id"]
         assert "replayed" not in first
-        api.wait(job_id, timeout=HANDOFF_TIMEOUT_S)
+        api.wait(job_id, wait_s=HANDOFF_TIMEOUT_S)
 
         # In this process, the ordinary route: the request index already names
         # the job, so nothing is staged or submitted again.
@@ -432,7 +432,7 @@ def test_a_worker_can_detach_an_experiment_that_survives_its_reset(work_dir: Pat
     try:
         receipt = asyncio.run(submit_and_reset())
         with _api(work_dir) as fresh:
-            final = fresh.wait(receipt["job_id"], timeout=HANDOFF_TIMEOUT_S)
+            final = fresh.wait(receipt["job_id"], wait_s=HANDOFF_TIMEOUT_S)
             assert final["status"] == "completed", final
     finally:
         if owner is not None and owner.is_running():
@@ -543,7 +543,7 @@ def test_two_callers_detaching_one_request_id_do_not_trade_reports(
 
     for job_id in job_ids:
         with _api(work_dir) as fresh:
-            final = fresh.wait(job_id, timeout=HANDOFF_TIMEOUT_S)
+            final = fresh.wait(job_id, wait_s=HANDOFF_TIMEOUT_S)
             assert final["status"] == "completed", final
 
 
@@ -566,7 +566,7 @@ def test_cancelling_a_detached_job_from_another_session_stops_its_owner(
         cancelled = fresh.jobs(action="cancel", job_id=job_id, control_token=control_token)
         assert cancelled["outcome"] != "failed", cancelled
 
-        final = fresh.wait(job_id, timeout=HANDOFF_TIMEOUT_S)
+        final = fresh.wait(job_id, wait_s=HANDOFF_TIMEOUT_S)
         assert not final.get("timed_out"), final
         assert final["status"] == "cancelled", final
 

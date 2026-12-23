@@ -1,0 +1,18 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\nested_folder_both.cir
+Start Time: Thu Jan 15 00:00:00 2026
+solver = Normal
+Maximum thread count: 1
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.000 seconds.
+Total iterations: 3
+
+Files loaded:
+C:\recording\nested_folder_both.cir
+C:\recording\inc\outer_folder.inc
+C:\recording\inc\deep\x.inc
+
+va: V(a)=2 at 2

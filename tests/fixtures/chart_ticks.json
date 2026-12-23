@@ -1,0 +1,58 @@
+{
+  "linear": [
+    {
+      "about": "a 2.5 us step over 0 to 30 us prints one decimal on every tick, the prefix in the title",
+      "ticks": [0, 2.5e-6, 5e-6, 7.5e-6, 1e-5, 1.25e-5, 1.5e-5, 1.75e-5, 2e-5, 2.25e-5, 2.5e-5, 2.75e-5, 3e-5],
+      "unit": "s",
+      "labels": ["0.0", "2.5", "5.0", "7.5", "10.0", "12.5", "15.0", "17.5", "20.0", "22.5", "25.0", "27.5", "30.0"],
+      "prefix": "µ"
+    },
+    {
+      "about": "with a unit the ticks are plain numbers",
+      "ticks": [0, 0.05, 0.1],
+      "unit": "A",
+      "labels": ["0", "50", "100"],
+      "prefix": "m"
+    },
+    {
+      "about": "with no unit each tick but zero carries the prefix",
+      "ticks": [0, 0.005, 0.01],
+      "unit": null,
+      "labels": ["0", "5m", "10m"],
+      "prefix": "m"
+    },
+    {
+      "about": "a negative tick takes a true minus sign, zero none",
+      "ticks": [-0.02, 0, 0.02],
+      "unit": null,
+      "labels": ["−20m", "0", "20m"],
+      "prefix": "m"
+    },
+    {
+      "about": "a half step keeps one decimal on every tick",
+      "ticks": [0, 0.0005, 0.001, 0.0015, 0.002],
+      "unit": null,
+      "labels": ["0.0", "0.5m", "1.0m", "1.5m", "2.0m"],
+      "prefix": "m"
+    },
+    {
+      "about": "no prefix below a thousand",
+      "ticks": [0, 5, 10, 15],
+      "unit": "V",
+      "labels": ["0", "5", "10", "15"],
+      "prefix": ""
+    }
+  ],
+  "log": [
+    {
+      "about": "decades from 10 Hz to 10 MHz",
+      "ticks": [10, 100, 1000, 10000, 100000, 1000000, 10000000],
+      "labels": ["10", "100", "1k", "10k", "100k", "1M", "10M"]
+    },
+    {
+      "about": "2 and 5 of each decade under two decades",
+      "ticks": [1000, 2000, 5000, 10000, 20000],
+      "labels": ["1k", "2k", "5k", "10k", "20k"]
+    }
+  ]
+}

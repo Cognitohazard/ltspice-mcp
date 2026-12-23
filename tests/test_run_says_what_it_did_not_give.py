@@ -25,10 +25,18 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib.pointers import POINTERS, say
 from ltspice_mcp.lib.store import OwnerLiveness
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
-from tests.conftest import LIVENESS_S, FakeSim, SyncApi, dispatched, replaying_simulator
+from tests.conftest import (
+    LIVENESS_S,
+    FakeSim,
+    SyncApi,
+    dispatched,
+    replaying_simulator,
+    rows_as_stated,
+)
 from tests.ltspice_recorder import INPUTS
 
 
@@ -104,38 +112,50 @@ async def _run(
 
 async def _every_receipt(state: SessionState, receipt: dict[str, Any]) -> dict[str, dict]:
     """The receipt as each route returns it: ``run_experiments``, ``jobs``
-    status and wait, and the Python API's ``jobs`` status."""
+    status and wait, and the Python API's ``jobs`` status. The wait is this
+    session's third reply about the job, so it sends each observation the
+    receipt and the status sent in full by its code (:func:`_said_twice`)."""
     job_id = receipt["job_id"]
     api = SyncApi(state)
     return {
         "run_experiments": receipt,
         "jobs status": await dispatched(state, "jobs", action="status", job_id=job_id),
         "jobs wait": await dispatched(
-            state, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S
+            state, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S
         ),
         "api jobs status": await asyncio.to_thread(
             lambda: api.jobs(action="status", job_id=job_id)
         ),
         # The receipt api.run_experiments returns is this wait's.
         "api jobs wait": await asyncio.to_thread(
-            lambda: api.jobs(action="wait", job_id=job_id, timeout_s=LIVENESS_S)
+            lambda: api.jobs(action="wait", job_id=job_id, wait_s=LIVENESS_S)
         ),
     }
 
 
+def _said_twice(observations: list[dict[str, Any]], code: str, kind: str) -> None:
+    """The wait of :func:`_every_receipt` sends the observation ``code``,
+    which the receipt and the status before it sent in full, by its code."""
+    assert [item for item in observations if item["code"] == code] == [
+        {"code": code, "kind": kind, "said_before": 2}
+    ], observations
+
+
 async def _every_row(state: SessionState, receipt: dict[str, Any]) -> dict[str, list[dict]]:
-    """Each route's run rows: the receipts' and ``jobs`` runs, by MCP and by
-    the Python API."""
+    """Each route's run rows, as stated (:func:`rows_as_stated`): the
+    receipts' and ``jobs`` runs, by MCP and by the Python API."""
     job_id = receipt["job_id"]
     api = SyncApi(state)
     rows = {
-        route: data["runs"]["items"]
+        route: rows_as_stated(data)
         for route, data in (await _every_receipt(state, receipt)).items()
     }
-    rows["jobs runs"] = (await dispatched(state, "jobs", action="runs", job_id=job_id))["items"]
-    rows["api jobs runs"] = (
+    rows["jobs runs"] = rows_as_stated(
+        await dispatched(state, "jobs", action="runs", job_id=job_id)
+    )
+    rows["api jobs runs"] = rows_as_stated(
         await asyncio.to_thread(lambda: api.jobs(action="runs", job_id=job_id))
-    )["items"]
+    )
     return rows
 
 
@@ -157,10 +177,9 @@ async def test_a_run_row_names_the_measurements_ltspice_printed_failed(
     for route, data in (await _every_receipt(state_with_sim, receipt)).items():
         if route == "jobs wait":
             # The route is a standing note: this session's first receipt sent
-            # it in full, so a wait names it by code and the call that repeats
-            # it; status, and the Python API, send it in full.
-            assert "measurements recipe" in data["hint"], (route, data["hint"])
-            assert 'jobs(action="status"' in data["hint"], (route, data["hint"])
+            # it in full, so a wait sends its short form; status, and the
+            # Python API, send it in full.
+            assert POINTERS["measurements_route"].short in data["hint"], (route, data["hint"])
             continue
         assert _ROUTE in data["hint"], (route, data["hint"])
         assert "api.analyze_results" in data["hint"], route
@@ -200,7 +219,7 @@ async def test_a_run_with_no_failed_measurement_says_nothing_of_them(
     )
     replaying_simulator(monkeypatch, raw, log)
     receipt = await _run(state_with_sim, deck, "meas-clean")
-    for row in receipt["runs"]["items"]:
+    for row in rows_as_stated(receipt):
         assert _measured(row) == {}
     assert "names a .meas that gave no value" not in receipt["hint"]
     assert "The deck has .meas cards" in receipt["hint"]
@@ -264,7 +283,11 @@ async def test_measurement_facts_survive_a_reload_and_reset_on_resume(
 
     loaded = load(record)
     assert [case.measurement_facts for case in loaded.cases] == [
-        {"failed": ["never", "depends"], "requested": ["before", "never", "depends", "after"]}
+        {
+            "printed": True,
+            "failed": ["never", "depends"],
+            "requested": ["before", "never", "depends", "after"],
+        }
     ] * 3
     for case in record["cases"]:
         case.pop("measurement_facts")
@@ -287,10 +310,19 @@ async def test_a_measurement_that_failed_in_every_run_is_said_once(
     )
     found: dict[str, list[dict[str, Any]]] = {}
     for route, data in (await _every_receipt(state_with_sim, receipt)).items():
+        if route == "jobs wait":
+            _said_twice(data["observations"], "meas_failed_in_every_run", "reconciliation")
+            continue
         found[f"{route} receipt"] = _every_run_failed(data.get("observations", []))
-    found["attached analysis"] = _every_run_failed(
-        receipt["analysis"]["result"].get("observations", [])
-    )
+    # The receipt holds the attached analysis's note whole, so the analysis
+    # sends it by its code and kind.
+    assert _every_run_failed(receipt["analysis"]["result"].get("observations", [])) == [
+        {
+            "code": "meas_failed_in_every_run",
+            "kind": _every_run_failed(receipt["observations"])[0]["kind"],
+            "in_receipt": True,
+        }
+    ]
     job = [{"job_id": receipt["job_id"], "label": "job"}]
     reply = await dispatched(
         state_with_sim, "analyze_results", sources=job, recipes=[_MEASUREMENTS]
@@ -329,15 +361,21 @@ async def test_every_requested_measurement_failed_in_every_run_is_said(
     )
     for route, rows in (await _every_row(state_with_sim, receipt)).items():
         assert [_measured(row) for row in rows] == [{row_field: ["vfinal"]}] * 3, route
-    assert _ROUTE in receipt["hint"]
-    for observations in (
-        receipt.get("observations", []),
-        receipt["analysis"]["result"].get("observations", []),
-    ):
-        (observation,) = _every_run_failed(observations)
-        assert observation["evidence"]["measurements"] == ["vfinal"]
-        assert observation["evidence"]["requested"] == 1
-        assert "every requested .meas" in observation["detail"]
+    if rec.generation(build) == "xvii":
+        assert _ROUTE in receipt["hint"]
+    else:
+        # No run's log printed a measurement, so the recipe has nothing to
+        # read and the route is not said.
+        assert _ROUTE not in receipt["hint"]
+        assert say("measurements_not_printed") in receipt["hint"]
+    (observation,) = _every_run_failed(receipt.get("observations", []))
+    assert observation["evidence"]["measurements"] == ["vfinal"]
+    assert observation["evidence"]["requested"] == 1
+    assert "every requested .meas" in observation["detail"]
+    # The receipt holds the attached analysis's note whole.
+    assert _every_run_failed(receipt["analysis"]["result"].get("observations", [])) == [
+        {"code": observation["code"], "kind": observation["kind"], "in_receipt": True}
+    ]
 
 
 async def test_a_measurement_that_failed_in_some_runs_only_is_not_said(
@@ -387,14 +425,14 @@ def test_one_function_says_a_measurement_failed_in_every_run():
     receipt both call."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    builders = set()
+    builders = {
+        path for path, node in string_literals() if node.value == "meas_failed_in_every_run"
+    }
     callers = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == "meas_failed_in_every_run":
-                builders.add(path)
             if isinstance(node, ast.Name) and node.id == "measurements_failed_in_every_run":
                 callers.add(path)
     assert builders == {"lib/result_observations.py"}
@@ -578,6 +616,9 @@ async def test_a_raw_with_no_node_inside_the_decks_subcircuits_says_so(
     found["api load_raw by job"] = list(raw.observations)
     for route, observations in found.items():
         said = _subcircuit_nodes(observations)
+        if route == "jobs wait" and example is not None:
+            _said_twice(observations, "subcircuit_nodes_not_saved", "coverage")
+            continue
         if example is None:
             assert said == [], (route, said)
             continue
@@ -788,15 +829,13 @@ def test_each_observation_of_what_a_raw_holds_is_built_in_one_place(
     decided by ``services.compression_drops_points`` alone."""
     import ast
 
-    from tests._source_scan import modules
+    from tests._source_scan import modules, string_literals
 
-    built = set()
+    built = {path for path, node in string_literals() if node.value == code}
     called = set()
     decides = set()
     for path, tree in modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == code:
-                built.add(path)
             if isinstance(node, ast.Name) and node.id == builder:
                 called.add(path)
             if (
@@ -840,7 +879,7 @@ async def test_a_run_on_a_simulator_whose_measures_are_not_read_says_so(
     )
     replaying_simulator(monkeypatch, raw, log)
     receipt = await _run(state, deck, f"unread-{family}", variations=[])
-    for row in receipt["runs"]["items"]:
+    for row in rows_as_stated(receipt):
         assert _measured(row) == {"measurements_coverage": "simulator_unsupported"}
     assert _ROUTE not in receipt["hint"]
     assert _every_run_failed(receipt.get("observations", [])) == []
@@ -859,7 +898,7 @@ async def test_a_deck_with_meas_cards_names_the_recipe_unless_the_request_attach
     receipt = await _run(state_with_sim, deck, "meas-cards")
     assert "The deck has .meas cards" in receipt["hint"]
     waited = await dispatched(
-        state_with_sim, "jobs", action="wait", job_id=receipt["job_id"], timeout_s=0
+        state_with_sim, "jobs", action="wait", job_id=receipt["job_id"], wait_s=0
     )
     assert "The deck has .meas cards" not in waited["hint"]
     assert "measurements recipe" in waited["hint"]

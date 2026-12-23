@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import inspect as inspect_mod
+import re
 import subprocess
 import sys
 
@@ -133,12 +134,11 @@ class TestPerOperationTree:
         for field in (
             "job_id",
             "request_id",
-            "timeout_s",
+            "wait_s",
             "wait_for",
             "control_token",
             "circuit",
             "limit",
-            "cursor",
         ):
             assert field in text, f"jobs.{field} missing from its reference"
 
@@ -201,6 +201,78 @@ class TestMethodDocstrings:
         # A static method: reading the catalogue must not take this process's
         # single session lease, nor require one to have been opened.
         assert "run_experiments" in ApiMethodsMixin.reference()
+
+
+def _result_forms(text: str) -> list[str]:
+    """The lines of the ``result`` part of a reference text, each form's
+    wrapped lines joined into one."""
+    lines = text.splitlines()
+    start = lines.index("result") + 1
+    forms: list[str] = []
+    for line in lines[start:]:
+        if not line.startswith(" "):
+            break
+        if line.startswith("      "):
+            forms[-1] += " " + line.strip()
+        else:
+            forms.append(line.strip())
+    return forms
+
+
+def _named(form: str) -> tuple[str | None, list[str]]:
+    """A ``result`` line's discriminating value, and the field names it lists."""
+    keyed = re.fullmatch(r'action: "([^"]+)"  (.*)', form)
+    if keyed is None:
+        return None, form.split(", ")
+    return keyed.group(1), keyed.group(2).split(", ")
+
+
+class TestResultPart:
+    """``reference(op)`` and ``help(api.<op>)`` say what the operation returns:
+    one line per form of its output schema, names only, top level only."""
+
+    @pytest.mark.parametrize("name", _reference.op_names())
+    def test_reference_names_each_form_of_the_result(
+        self, name: str, monkeypatch: pytest.MonkeyPatch
+    ):
+        from ltspice_mcp.tools import get_tools
+
+        definition = get_tools()[1][name].definition
+        schema = definition.output_schema
+        assert schema is not None
+        forms = schema.get("oneOf", [schema])
+        assert len(forms) == (7 if name == "jobs" else 1)
+        listed = _result_forms(_reference.reference(name))
+        assert len(listed) == len(forms), listed
+        for form, line in zip(forms, listed, strict=True):
+            value, names = _named(line)
+            if name == "jobs":
+                assert value == form["properties"]["action"]["const"]
+                assert names == [n for n in form["properties"] if n != "action"]
+            else:
+                assert value is None
+                assert names == list(form["properties"])
+        doc = inspect_mod.getdoc(getattr(ApiMethodsMixin, name))
+        assert doc is not None
+        assert _result_forms(doc) == listed
+
+        # A top-level field added to the schema shows up with no other edit.
+        widened = {**schema, "properties": {**schema.get("properties", {})}}
+        if "oneOf" in schema:
+            widened["oneOf"] = [
+                {**form, "properties": {**form["properties"], "added_field": {}}}
+                for form in schema["oneOf"]
+            ]
+        else:
+            widened["properties"]["added_field"] = {}
+        monkeypatch.setattr(definition, "output_schema", widened)
+        _reference.op_reference.cache_clear()
+        try:
+            again = _result_forms(_reference.reference(name))
+        finally:
+            monkeypatch.undo()
+            _reference.op_reference.cache_clear()
+        assert all(_named(line)[1][-1] == "added_field" for line in again), again
 
 
 class TestMethodSignatures:

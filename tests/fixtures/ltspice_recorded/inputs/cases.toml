@@ -22,7 +22,14 @@
 
 [behaviour.symbol-orientation]
 summary = "Where each of the eight placements (R0-R270, M0-M270) puts a symbol's pins, and that a netlist lists a component's nodes in SpiceOrder."
-model = ["lib/symbol_file.py", "lib/symbol_geometry.py", "lib/schematic_scene.py", "lib/schematic_ops.py"]
+model = [
+    "lib/symbol_file.py",
+    "lib/symbol_geometry.py",
+    "lib/schematic_scene.py",
+    "lib/schematic_ops.py",
+    "lib/symbol_geometry.py:compute_placed_geometry",
+    "lib/symbol_file.py:read_symbol",
+]
 # Each sheet holds one instance per placement. A net label named for its own
 # coordinates (x368y352) sits at every point any placement could put a pin, so
 # the exported netlist states where LTspice found each pin.
@@ -34,6 +41,26 @@ summary = "The same eight placements for symbols from the build's own library."
 model = ["lib/symbol_geometry.py", "tests/fixtures/symbols"]
 inputs = ["export/orientation_nmos4.asc", "export/orientation_res.asc", "export/orientation_npn.asc"]
 
+[behaviour.sheet-grid-cells]
+summary = "The cells of the sheet-net and pin-place grids that no other recording fills: a divider with CRLF line endings, a wire of no length, a block symbol in each of the eight placements, and open pins of letters no export shows."
+model = [
+    "lib/connectivity.py",
+    "lib/symbol_geometry.py",
+    "lib/symbol_file.py",
+    "lib/connectivity.py:nets_by_ltspice",
+    "lib/connectivity.py:open_node_by_ltspice",
+    "lib/symbol_geometry.py:compute_placed_geometry",
+    "lib/symbol_file.py:read_symbol",
+]
+# zero_length_wire has a wire of no length under a label on R1's first pin,
+# and one on the point where R2 and R3 touch. orientation_block4 is
+# orientation_cell4 with block4.asy, cell4.asy as a BLOCK, whose own sheet
+# block4.asc gives each port a resistor so that LTspice 26 netlists it. The
+# case export/crlf_divider below is the CRLF divider of save/crlf.
+inputs = ["connectivity/zero_length_wire.asc", "export/orientation_block4.asc"]
+extra = ["connectivity/res.asy", "export/block4.asy", "export/block4.asc"]
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
 [behaviour.stock-symbol-pins]
 summary = "The pin names, order and offsets of the stock symbols the suite's stand-in symbols are written to match."
 model = ["tests/fixtures/symbols", "lib/library_manager.py", "lib/symbol_file.py"]
@@ -41,7 +68,7 @@ evidence = "manifest: library.symbols"
 
 [behaviour.wire-connectivity]
 summary = "Which pins, labels and wires are one node: T-junctions, points on a wire's interior, crossings, overlaps, diagonal wires, pins that only touch."
-model = ["lib/connectivity.py", "lib/schematic_scene.py"]
+model = ["lib/connectivity.py", "lib/schematic_scene.py", "lib/connectivity.py:nets_by_ltspice"]
 inputs = [
     "connectivity/crossing_wires.asc",
     "connectivity/label_at_crossing.asc",
@@ -119,7 +146,15 @@ extra = ["connectivity/res.asy"]
 
 [behaviour.net-naming]
 summary = "The name a node gets: a label, ground over a label, one of two labels, labels of one name on separate wires, labels whose names differ only in case, a GND label in any case, N001 for an unlabelled net, NC_01 for an unconnected pin, and a label touching nothing."
-model = ["lib/connectivity.py", "lib/schematic_ops.py", "lib/netlist_graph.py", "lib/pin_legend.py", "lib/trace_names.py", "lib/export_nets.py"]
+model = [
+    "lib/connectivity.py",
+    "lib/schematic_ops.py",
+    "lib/netlist_graph.py",
+    "lib/pin_legend.py",
+    "lib/trace_names.py",
+    "lib/export_nets.py",
+    "lib/connectivity.py:name_key",
+]
 inputs = [
     "connectivity/two_labels_zeta_first.asc",
     "connectivity/two_labels_alpha_first.asc",
@@ -359,7 +394,7 @@ summary = "The bytes a build writes when it saves a sheet from its window: its e
 model = ["lib/asc_document.py", "lib/encoding.py", "lib/schematic_scene.py"]
 
 [behaviour.sheet-drawing]
-summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground, a net label in the middle of a level and an upright wire and at a corner, and a port drawn as an outline around its name. The text and the triangle both follow the SchFontSize setting."
+summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. A label or a ground at any other junction of wires is pending (draw/label_junctions). The text and the triangle both follow the SchFontSize setting."
 model = ["lib/schematic_scene.py", "lib/sheet_findings.py", "lib/schematic_renderer.py"]
 # Each [[case]] of kind "draw" opens its sheet in the window and has the window
 # write an image of it; see drive_draw. Each sheet starts with the two longest
@@ -1031,7 +1066,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1159,8 +1194,8 @@ inputs = ["log/fourier.cir"]
 keep = ["log"]
 
 [behaviour.log-device-op]
-summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit."
-model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py"]
+summary = "The semiconductor operating-point block of the log: printed under .options logopinfo for an .op run, with a device inside a subcircuit, and where it ends: the first line after an empty line that opens neither a section nor a group of devices (XVII's Date: footer, LTspice 26's Total elapsed time:)."
+model = ["lib/log_parser.py", "lib/log_decode.py", "lib/runner_base.py", "lib/metrics.py", "lib/log_parser.py:device_op_table"]
 inputs = ["log/device_op.cir", "log/device_op_off.cir", "log/device_op_tran.cir"]
 keep = ["log"]
 
@@ -1414,6 +1449,72 @@ model = ["lib/deck_staging.py"]
 # if it is relative to the included file's.
 inputs = ["deck/included_relative_pwl_file.cir"]
 extra = ["deck/run/pwl_source.inc", "deck/data/level.txt", "deck/run/data/level.txt"]
+
+[behaviour.deck-library-names]
+summary = "Which file a build reads for a bare name, or a name with a folder, on a .lib or .include card: beside the card's file, beside the deck, in which folders of its own library (lib, lib/sub, lib/cmp, their subfolders), in its Library Search Path setting or the folder it was started in, in which order, and in which letter case."
+model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference", "lib/deck_staging.py:BARE_NAME_SEARCH", "lib/simulator.py", "lib/simulator.py:ltspice_library_of", "lib/simulator.py:ltspice_search_path_of", "lib/lint_rules.py", "lib/hierarchy.py", "lib/netlist_graph.py", "assets/guide/ltspice.md"]
+# Each candidate file gives the deck another measured value (a 2N3904's gain,
+# a follower's gain, a load of 1k, 2k, 3k or 4k), and a file found nowhere
+# makes the run fail, so the raw tells which file was read on both builds.
+# LTspice 26's log also prints the .meas and lists the files it loaded. XVII
+# refuses a FIND with no point in an .op run ("FIND can not be evaluated over
+# an interval"), so its log shows a transistor's gain in the device operating
+# points and nothing for a load or a follower. The shipped_* decks name files
+# the builds ship in lib/sub and lib/cmp; a [[case]] table below adds a file of
+# the same name beside the deck, beside an included file, in the Library
+# Search Path setting's folder, or in the folder the build is started in.
+# The probe cases (deck/libname/probe/*) write a file named ltmcp_probe_* into
+# the build's own library for their run and remove it after, which the
+# recorder does only once the person at the machine agrees
+# (tests/ltspice_recorder.py, --write-library).
+#
+# Recorded on LTspice 26.1.1 and LTspice XVII 17.0.37. For sheet_sub_part.asc
+# each build places the OpAmps\UniversalOpAmp2 symbol of its own library
+# (XVII's file is spelled UniversalOpamp2.asy) and exports the part with
+# .lib UniversalOpAmp2.lib, the model file in its lib/sub.
+#
+# The library these cases were recorded with: the 20 largest files of lib/sub
+# and of lib/cmp, with their sizes in bytes. Each build's lib/sub also holds a
+# Contrib folder. No file name is in both lib/sub and lib/cmp, in any letter
+# case.
+# LTspice 26, lib/sub (3195 files): MAX20444B.sub 267503, LTC.lib 266833,
+# ADI.lib 199653, ADI1.lib 131560, MAX25510.sub 116499, LTC2.lib 82384,
+# LTC7.lib 81629, LTC4.lib 79080, LTC5.lib 72430, LTC3.lib 67699, LTC6.lib
+# 66530, SOAtherm-NMOS.lib 59838, LTC2928.sub 52226, LT8708-1.sub 49099,
+# ADG732.sub 43675, LT8292.sub 42581, ADG726.sub 42521, LT8708.sub 39065,
+# LT3966.sub 38403, MAX22205.sub 32236.
+# LTspice 26, lib/cmp (16 files): standard_ind.db 942080, standard_cap.db
+# 847872, standard.cap 743709, standard.ind 657847, standard.mos 517312,
+# standard_mos.db 290816, standard_dio.db 208896, standard.bjt 204046,
+# standard.dio 181805, standard_bjt.db 122880, standard.jft 54648,
+# standard_bead.db 45056, standard_jft.db 45056, standard_res.db 28672,
+# standard.bead 22709, standard.res 7714.
+# LTspice XVII, lib/sub (2440 files): LTC2925.lib 901904, LTC.lib 291371,
+# ADI.lib 283698, ADI1.lib 194309, LTC2.lib 92809, LTC5.lib 83900, LTC3.lib
+# 82638, LTC4.lib 82130, LTC6.lib 81767, LTC7.lib 81629, LTC1.lib 74003,
+# SOAtherm-NMOS.lib 59838, LT8708-1.sub 49099, LT8708.sub 49080, LT3966.sub
+# 38403, LTM4681.sub 32059, LT3380.sub 30874, LT8705A.sub 29924, LTC4421.sub
+# 29904, LT8685S.sub 29197.
+# LTspice XVII, lib/cmp (16 files): standard.cap 1078859, standard.cap.bak
+# 1078859, standard.ind 785245, standard.ind.bak 785245, standard.dio 261007,
+# standard.dio.bak 261007, standard.mos 260011, standard.mos.bak 260011,
+# standard.bjt 212560, standard.bjt.bak 212560, standard.bead 49196,
+# standard.bead.bak 49196, standard.jft 26981, standard.jft.bak 26981,
+# standard.res 7714, standard.res.bak 7714.
+inputs = [
+    "deck/libname/shipped_cmp_include.cir",
+    "deck/libname/shipped_cmp_lib.cir",
+    "deck/libname/shipped_sub_lib.cir",
+    "deck/libname/shipped_sub_include.cir",
+    "deck/libname/folder_sub.cir",
+    "deck/libname/folder_cmp.cir",
+    "deck/libname/nowhere_lib.cir",
+    "deck/libname/nowhere_include.cir",
+    "deck/libname/case_cmp.cir",
+    "deck/libname/case_sub.cir",
+    "deck/libname/sheet_sub_part.asc",
+    "deck/libname/sheet_directive.asc",
+]
 
 [behaviour.model-name-leading-digit]
 summary = "Whether a build reads a model name that starts with a digit (2N5486) as the name of a .model card, as a model swap writes it on an instance."
@@ -1745,8 +1846,28 @@ inputs = ["log/mos_charges_op.cir", "log/mos_charges_op_plain.cir", "log/mos_cha
 
 [behaviour.log-timestep-collapse]
 summary = "What each build prints when a transient's time step collapses after its operating point is found: the wording, whether it repeats, and where in the log."
-model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:run_diagnostics", "lib/log_parser.py:classify_line"]
+model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:run_diagnostics", "lib/log_parser.py:classify_line", "lib/log_conditions.py:analysis_end_lines", "lib/run_end.py"]
 inputs = ["log/timestep_collapse_mid.cir"]
+
+[behaviour.run-end-stepped-stop]
+summary = "What a stepped transient leaves when its second step collapses part way and its first ran whole: whether the build goes on to the third step, the steps and points its raw holds, and which lines its log holds after the collapse."
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+inputs = ["log/tran_step_collapse_second.cir"]
+
+[behaviour.run-end-sweep-failure]
+summary = "What a DC sweep leaves when no operating point is found past part of its range: the points its raw holds, what its log says at each value it could not solve, whether the log ends with the end line, and the exit code. An AC sweep could not be made to fail part way (see the note on the case)."
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+# An AC sweep was tried and does not fail part way on either build: a parallel
+# LC tank of L = 1/(4 pi^2) H with Rser=0 and C = 1 F, driven by an AC current
+# source and swept over .ac lin 3 0.5 1.5 through its resonance at 1 Hz,
+# writes all three points with no failure line and exits 0. Each point of an
+# AC sweep solves one linear system, so only a singular matrix could fail it,
+# and the matrix at f = 0 is the one the operating point already solved.
+inputs = ["log/dc_sweep_fails_part_way.cir"]
+
+[behaviour.run-end-rerun-refused]
+summary = "What stands in a folder after a deck that ran whole there is run again, changed so the build refuses it: whether the first run's raw is left beside the second run's log, and what that log holds."
+model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end", "lib/log_pairing.py", "lib/log_pairing.py:pair_log", "lib/log_conditions.py"]
 
 [behaviour.log-transient-convergence-progress]
 summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes. Neither build writes a line while it fights: LTspice 26 logs only the operating point and its iteration total, and XVII its operating point and its counts (3 time points rejected of 5089), so there is no repeated Heightened Def Con line or tolerance warning for a count to read."
@@ -1858,6 +1979,7 @@ model = [
     "lib/sheet_findings.py",
     "tools/inspect_tools.py",
     "lib/pin_legend.py",
+    "lib/connectivity.py:open_node_by_ltspice",
 ]
 # Each sheet is a [[case]] below, since each copies other symbols.
 
@@ -2230,6 +2352,62 @@ kill_after_s = 20
 volatile = true
 note = "Stopped once the raw holds 20 kB; how far the run got differs every time."
 
+# A stepped transient stopped in its second step, after the first ran whole.
+# The bank of diodes on n20 slows each point. LTspice 26 writes the raw as it
+# runs, a step in about 49 kB, so it is stopped by size; XVII rewrites its raw
+# compressed at the end of each step, so its raw never holds 74 kB and it is
+# stopped by time, about half way through its second step of about 4 s.
+[[case]]
+id = "raw/tran_step_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/tran_step_killed.cir"
+kill_after_bytes = 74000
+kill_after_s = 6.8
+volatile = true
+note = "Stopped in the second of three steps; how far the step got differs every time."
+
+# The bank of diodes on n20 slows each frequency; XVII takes about 16 s to
+# find the operating point before the sweep starts.
+[[case]]
+id = "raw/ac_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/ac_killed.cir"
+kill_after_bytes = 20000
+kill_after_s = 60
+volatile = true
+note = "Stopped once the raw holds 20 kB of a 2000-point sweep; how far the run got differs every time."
+
+[[case]]
+id = "raw/tran_meas_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/tran_meas_killed.cir"
+kill_after_bytes = 20000
+kill_after_s = 20
+volatile = true
+note = "The deck of raw/tran_killed with two .meas cards, stopped once the raw holds 20 kB."
+
+# 65536 diodes: run whole, LTspice 26 finds the operating point in about 12 s
+# and XVII takes longer than 60 s.
+[[case]]
+id = "raw/op_killed"
+behaviour = "raw-partial"
+kind = "kill"
+source = "raw/op_killed.cir"
+kill_after_s = 5
+volatile = true
+note = "Stopped 5 s after the start, before the operating point is found."
+
+[[case]]
+id = "raw/rerun_refused"
+behaviour = "run-end-rerun-refused"
+kind = "rerun"
+source = "raw/rerun_refused.cir"
+then = "raw/rerun_refused_then.cir"
+note = "The first run ends with exit 0; the second runs raw/rerun_refused_then.cir under the same name in the same folder."
+
 [[case]]
 id = "export/micro_cp1252_as_u"
 behaviour = "export-encoding"
@@ -2439,6 +2617,12 @@ extra = ["export/res.asy"]
 id = "save/crlf"
 behaviour = "schematic-save-encoding"
 kind = "save"
+source = "save/crlf.asc"
+extra = ["export/res.asy"]
+
+[[case]]
+id = "export/crlf_divider"
+behaviour = "sheet-grid-cells"
 source = "save/crlf.asc"
 extra = ["export/res.asy"]
 
@@ -2924,6 +3108,23 @@ behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_mid_span_and_corner.asc"
 
+# A net label at each junction of wires no recording shows yet: a corner of
+# wires to its right and above (ru); a level or upright wire passing with a
+# stub off it below, above, to the left and to the right (t_down, t_up,
+# t_left, t_right); four wires ending at one point (four_way); two wires
+# passing through it (crossing); the right end of a level wire (wire_left);
+# the end and the middle of a diagonal wire (diag_end, diag_mid). And a ground
+# at a corner of wires to its right and above, left and above, right and
+# below, left and below, and on a level wire with a stub above. Until it is
+# recorded, the checks compare nothing with a label or ground placed so
+# (schematic_scene.resolve_flag_placement).
+[[case]]
+id = "draw/label_junctions"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/label_junctions.asc"
+pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
 # A block placed as U1, run from the sheet, with and without logopinfo.
 [[case]]
 id = "export/hier_device_logopinfo"
@@ -3397,45 +3598,183 @@ kind = "run"
 source = "export/adevice_and_grounded_input.asc"
 keep = ["net", "log", "raw"]
 
-# A stepped .op's results file, beside its log (log/meas_step_op keeps the
-# log only).
+# Which file a build reads for a name on a .lib or .include card
+# (deck-library-names).
 [[case]]
-id = "log/meas_step_op_raw"
-behaviour = "log-meas"
-source = "log/meas_step_op.cir"
-keep = ["log", "raw"]
-builds = ["current"]
+id = "deck/libname/beside/beside_cmp"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_cmp.cir"
+extra = ["deck/libname/beside/standard.bjt"]
+note = "standard.bjt beside the deck (BF=50) and in the build's lib/cmp."
 
 [[case]]
-id = "export/micro_utf8_run"
-behaviour = "micro-utf8-sheet-run"
-kind = "run"
-source = "export/micro_utf8_run.asc"
-keep = ["net", "log", "raw"]
-builds = ["current"]
+id = "deck/libname/beside/beside_sub"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_sub.cir"
+extra = ["deck/libname/beside/UniversalOpAmp2.lib"]
+note = "UniversalOpAmp2.lib beside the deck (gain 2) and in the build's lib/sub."
 
 [[case]]
-id = "export/diode_named_rx"
-behaviour = "diode-named-rx"
-kind = "run"
-source = "export/diode_named_rx.asc"
-keep = ["net", "log", "raw"]
+id = "deck/libname/nested/nested_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc"]
+note = "A bare standard.bjt on a card in inc/outer.inc, found only in the build's library."
 
 [[case]]
-id = "export/hier_gnd_port_top"
-behaviour = "block-gnd-port"
-kind = "run"
-source = "export/hier_gnd_port_top.asc"
-extra = ["export/hier_gnd_port.asc", "export/hier_gnd_port.asy"]
-keep = ["net", "log", "raw"]
+id = "deck/libname/nested/nested_lib_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/standard.bjt"]
+note = "The same, with a standard.bjt (BF=50) beside the deck only."
 
 [[case]]
-id = "export/block_and_card_x1"
-behaviour = "block-and-card-x1"
-kind = "run"
-source = "export/block_and_card_x1.asc"
-extra = ["export/hier_x1_block.asc", "export/hier_x1_block.asy"]
-keep = ["net", "log", "raw"]
+id = "deck/libname/nested/nested_lib_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/inc/standard.bjt"]
+note = "The same, with a standard.bjt (BF=80) beside the included file only."
+
+[[case]]
+id = "deck/libname/nested/nested_lib_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nested/nested_lib.cir"
+extra = ["deck/libname/nested/inc/outer.inc", "deck/libname/nested/standard.bjt", "deck/libname/nested/inc/standard.bjt"]
+note = "The same, with both."
+
+[[case]]
+id = "deck/libname/sp/searchpath_only"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "ltmcp_sp.lib only in the Library Search Path folder (2k)."
+
+[[case]]
+id = "deck/libname/sp/searchpath_cmp"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_cmp.cir"
+extra = ["deck/libname/sp/searchlib/standard.bjt"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "standard.bjt in the Library Search Path folder (BF=50) and in the build's lib/cmp."
+
+[[case]]
+id = "deck/libname/sp/searchpath_cmp_beside"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_cmp.cir"
+extra = ["deck/libname/sp/searchlib/standard.bjt", "deck/libname/sp/standard.bjt"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+note = "The same, with a standard.bjt (BF=80) beside the deck."
+
+[[case]]
+id = "deck/libname/sp/searchpath_disabled"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib', LibrarySearchPathDisabled = 'true' }
+note = "The first, with the setting switched off."
+
+[[case]]
+id = "deck/libname/sp/searchpath_two_folders"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_only.cir"
+extra = ["deck/libname/sp/searchlib2/ltmcp_sp.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib1;<dir>\searchlib2' }
+note = "Two folders in one setting, separated by a semicolon; the file is only in the second (4k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/deep/x.inc"]
+note = "deep/x.inc on a card in inc/outer_folder.inc: only under the deck's folder (1k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/inc/deep/x.inc"]
+note = "The same, only under the included file's folder (2k)."
+
+[[case]]
+id = "deck/libname/nfolder/nested_folder_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nfolder/nested_folder.cir"
+extra = ["deck/libname/nfolder/inc/outer_folder.inc", "deck/libname/nfolder/deep/x.inc", "deck/libname/nfolder/inc/deep/x.inc"]
+note = "The same, with both."
+
+[[case]]
+id = "deck/libname/cwdcase/cwd"
+behaviour = "deck-library-names"
+source = "deck/libname/cwdcase/cwd.cir"
+extra = ["deck/libname/cwdcase/run/ltmcp_cwd.inc"]
+cwd = "run"
+note = "A bare name found only in the folder the build is started in."
+
+[[case]]
+id = "deck/libname/probe/probe_a_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_a_lib.cir"
+library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/load_1k.lib" }
+note = ".lib of a probe only in lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_a_include"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_a_include.cir"
+library = { "sub/ltmcp_probe_a.lib" = "deck/libname/probe/load_1k.lib" }
+note = ".include of a probe only in lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_b"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_b.cir"
+library = { "cmp/ltmcp_probe_b.lib" = "deck/libname/probe/load_3k.lib" }
+note = "A probe only in lib/cmp."
+
+[[case]]
+id = "deck/libname/probe/probe_c"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_c.cir"
+library = { "sub/ltmcp_probe_c.lib" = "deck/libname/probe/load_1k.lib", "cmp/ltmcp_probe_c.lib" = "deck/libname/probe/load_3k.lib" }
+note = "One name in lib/sub (1k) and in lib/cmp (3k)."
+
+[[case]]
+id = "deck/libname/probe/probe_d"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_d.cir"
+library = { "sub/ltmcp_probe_dir/ltmcp_probe_d.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe only in a subfolder of lib/sub."
+
+[[case]]
+id = "deck/libname/probe/probe_e"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_e.cir"
+library = { "ltmcp_probe_e.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe only in lib itself."
+
+[[case]]
+id = "deck/libname/probe/probe_f"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_f.cir"
+library = { "sub/ltmcp_probe_f.lib" = "deck/libname/probe/names_g.lib", "cmp/ltmcp_probe_g.lib" = "deck/libname/probe/load_3k.lib" }
+note = "A probe in lib/sub naming by a bare name another only in lib/cmp."
+
+[[case]]
+id = "deck/libname/probe/probe_h"
+behaviour = "deck-library-names"
+source = "deck/libname/sp/searchpath_probe.cir"
+extra = ["deck/libname/sp/searchlib/ltmcp_probe_h.lib"]
+ini = { LibrarySearchPath = '<dir>\searchlib' }
+library = { "sub/ltmcp_probe_h.lib" = "deck/libname/probe/load_1k.lib" }
+note = "One name in lib/sub (1k) and in the Library Search Path folder (2k)."
+
+[[case]]
+id = "deck/libname/probe/probe_i"
+behaviour = "deck-library-names"
+source = "deck/libname/probe/probe_i.cir"
+library = { "sub/ltmcp_probe_i.lib" = "deck/libname/probe/load_1k.lib" }
+note = "A probe in lib/sub named in another letter case."
 
 # ---------------------------------------------------------------------- grids
 #
@@ -4011,6 +4350,63 @@ at = { analysis = "op", stepped = "yes", outcome = "value", printed = "line" }
 refused = { ltspice17 = "XVII prints no measurement of a stepped .op (log/meas_step_op)." }
 [grid.printed-measurement.cell.items]
 m08 = { form = "find", printed_once = { step = 1, of = 2 } }
+
+# The decks of deck-library-names measure, with FIND and no point, the value
+# that tells which file a build read. LTspice 26 prints it; XVII refuses the
+# card, or stops earlier at a card naming a file it does not find. A deck that
+# prints no measurement on either build has no cell.
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/beside/beside_cmp",
+    "deck/libname/nested/nested_lib_both",
+    "deck/libname/nested/nested_lib_deck",
+    "deck/libname/nested/nested_lib_inc",
+    "deck/libname/shipped_cmp_lib",
+    "deck/libname/sp/searchpath_cmp",
+    "deck/libname/sp/searchpath_cmp_beside",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+ic = "find"
+
+[[grid.printed-measurement.cell]]
+cases = ["deck/libname/case_cmp", "deck/libname/nested/nested_lib", "deck/libname/shipped_cmp_include"]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII stops at the .include: it does not find the file the card names." }
+[grid.printed-measurement.cell.items]
+ic = "find"
+
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/beside/beside_sub",
+    "deck/libname/case_sub",
+    "deck/libname/shipped_sub_include",
+    "deck/libname/shipped_sub_lib",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+vout = "find"
+
+[[grid.printed-measurement.cell]]
+cases = [
+    "deck/libname/nfolder/nested_folder_both",
+    "deck/libname/nfolder/nested_folder_inc",
+    "deck/libname/sp/searchpath_only",
+    "deck/libname/sp/searchpath_two_folders",
+    "deck/libname/probe/probe_a_lib",
+    "deck/libname/probe/probe_a_include",
+    "deck/libname/probe/probe_b",
+    "deck/libname/probe/probe_c",
+    "deck/libname/probe/probe_f",
+    "deck/libname/probe/probe_h",
+    "deck/libname/probe/probe_i",
+]
+at = { analysis = "op", stepped = "no", outcome = "value", printed = "line" }
+refused = { ltspice17 = "XVII refuses the card: FIND can not be evaluated over an interval." }
+[grid.printed-measurement.cell.items]
+va = "find"
 
 # A stepped run in which one measurement fails in every step and another
 # reads 0 in every step.
@@ -6465,26 +6861,8 @@ cases = ["raw/layout_grid_noise_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
 raw = { analysis = "noise", steps = 2, differs = [
-    { build = "ltspice17", route = "header analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header dialect", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header double", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header order", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header storage", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header widths", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the 2 declared points are read and the 40 bytes of the third are left unread and said (results_tail_not_read)" },
     { build = "ltspice17", route = "run row points", reason = "the run row counts the records in the file (3, the last all zero), not the 2 points the header declares" },
-    { build = "ltspice17", route = "decoded analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded axis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded steps", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
 ] }
 
 [[grid.results-layout.cell]]
@@ -8607,3 +8985,916 @@ at = { follows = "keyed" }
 [grid.element-node.cell.items]
 V1 = { letter = "V", nodes = ["a", "b"] }
 I1 = { letter = "I", nodes = ["d"] }
+
+[grid.sheet-net]
+question = "Which pins of a sheet LTspice puts on one node, and the name of that node."
+# nets_by_ltspice groups a sheet's pins, labels and wires (the rules in the
+# connectivity module's docstring, and the branches of _runs_and_drops, _join
+# and the point of pins alone); open_node_by_ltspice names the node of a pin
+# with nothing on it; name_key says which spellings of a name are one node.
+functions = [
+    "lib/connectivity.py:nets_by_ltspice",
+    "lib/connectivity.py:open_node_by_ltspice",
+    "lib/connectivity.py:name_key",
+]
+item_axis = "joint"
+# Keys of a cell beside its coordinates: the item is a pin, REF.pin; node,
+# the node LTspice's export gives it on both builds; differs, a route that
+# answers otherwise (its route, or every route that ran; the pins and names it
+# gives, or the words of its refusal; and why); export_unread, why the
+# export's reader gives the pin no node of a card it holds; export_no_card,
+# why the export holds no card under the name the sheet's model gives the
+# pin's part; not_established, why a cell is a
+# prediction no recording shows. A cell whose item is a part's reference
+# names, in symbol_not_recorded, the build's own symbol it places that the
+# recordings do not hold.
+item_keys = [
+    "node",
+    "differs",
+    "export_unread",
+    "export_no_card",
+    "symbol_not_recorded",
+    "not_established",
+]
+behaviours = [
+    "wire-connectivity",
+    "net-naming",
+    "export-label-on-nothing",
+    "same-instance-wire",
+    "pins-of-one-part-on-one-point",
+    "bus-labels",
+    "sheet-records",
+    "window-short",
+    "text-spacing",
+    "export-encoding",
+    "a-device-open-pin",
+    "a-device-open-pin-forms",
+    "shared-reference",
+    "block-sheet-search",
+    "build-benchmark-export",
+    "sheet-grid-cells",
+]
+groups = [["joint"], ["name"], ["open_letter"], ["sheet_text"]]
+
+[grid.sheet-net.outside]
+"export/orientation_block4" = "Where a block's pins are: the pin-place grid's cell."
+"draw/window_short" = "A drawing of the sheet, not its export: what a build draws, not which pins share a node."
+"benchmark/common_source_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/common_source_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/diff_pair_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/diff_pair_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/nmos_mirror_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/nmos_mirror_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/r2r_ladder_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/r2r_ladder_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rc_lowpass_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rc_lowpass_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rectifier_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rectifier_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rlc_line_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/rlc_line_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/sallen_key_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/sallen_key_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/two_stage_opamp_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/two_stage_opamp_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/two_stage_opamp_moved" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/vccs_stage_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/vccs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/vcvs_stage_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"benchmark/vcvs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+
+[grid.sheet-net.axis]
+# How the pin meets its node.
+joint = { values = [
+    "wire_end",
+    "pin_on_interior",
+    "label_on_interior",
+    "wire_end_on_interior",
+    "crossing_bare",
+    "crossing_label",
+    "crossing_pin",
+    "pins_touch",
+    "own_pins_alone",
+    "own_pins_with_wire",
+    "own_pins_with_label",
+    "own_pins_with_other_part",
+    "collinear_overlap",
+    "diagonal_interior",
+    "diagonal_end",
+    "same_part_straight",
+    "same_part_detour",
+    "same_part_inline_vertex",
+    "same_part_label_inside",
+    "same_part_ground_inside",
+    "same_part_pin_inside",
+    "same_part_t_junction",
+    "same_part_overlap",
+    "same_part_run_past",
+    "zero_length_wire",
+], default = "" }
+# What names the node: nothing (the export names it), a label, two labels, a
+# name on separate wires, names that differ in case apart or on one wire,
+# ground by flag, by a GND label and by one in lower case, a label beside
+# ground, a label touching nothing, a bus label and a wire off a bus tap.
+name = { values = [
+    "none",
+    "one_label",
+    "two_labels",
+    "same_name_apart",
+    "case_apart",
+    "case_one_wire",
+    "ground_flag",
+    "gnd_label",
+    "gnd_lower",
+    "label_and_ground",
+    "floating_label",
+    "bus_label",
+    "bus_tap",
+], default = "" }
+# The branches of open_node_by_ltspice for a pin with nothing on it: an
+# A-device's (written as 0), a letter the export numbers (NC_01), another.
+open_letter = { values = ["A", "numbered", "other"], default = "" }
+# The forms of a sheet's text that decide whether a route reads it at all.
+sheet_text = { values = [
+    "plain",
+    "cp1252",
+    "utf8",
+    "utf16le",
+    "utf16le_bom",
+    "utf8_bom",
+    "crlf",
+    "blank_line",
+    "data_flag",
+    "bus_tap_record",
+    "unknown_record",
+    "window_short",
+    "text_two_spaces",
+], default = "" }
+
+[[grid.sheet-net.exclude]]
+at = { open_letter = ["other"] }
+reason = "No element letter with pins is known outside the numbered letters (NUMBERED_OPEN_PIN_LETTERS, the letters some export shows with an NC_ node) and A."
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/unlabelled_nets"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "wire_end", name = "none", node = "N001" }
+"R2.2" = { joint = "wire_end", name = "none", node = "N002" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/two_instance_wire"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "wire_end", name = "none", node = "N001" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/pin_on_wire_interior"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "pin_on_interior", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_on_wire_interior"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "label_on_interior", name = "one_label", sheet_text = "plain", node = "mid" }
+"R2.1" = { joint = "label_on_interior", name = "one_label", node = "mid" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_on_vertical_wire_interior"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "label_on_interior", name = "one_label", node = "vmid" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_end_on_wire_interior"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "wire_end_on_interior", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_end_on_wire_interior_reversed"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "wire_end_on_interior", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_end_on_vertical_wire_interior"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "wire_end_on_interior", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_ends_meeting_on_wire_interior"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "wire_end_on_interior", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/crossing_wires"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "crossing_bare", node = "b" }
+"R1.2" = { name = "ground_flag", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_at_crossing"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "crossing_label", node = "c" }
+"R1.1" = { joint = "crossing_label", node = "c" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/pin_at_crossing"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "crossing_pin", node = "top" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/pin_on_pin"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "pins_touch", name = "none", node = "P001" }
+"R2.1" = { joint = "pins_touch", name = "none", node = "P001" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/pins_of_one_part_on_one_point"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "own_pins_alone", open_letter = "numbered", node = "NC_01" }
+"R1.2" = { joint = "own_pins_alone", open_letter = "numbered", node = "NC_02" }
+"R4.1" = { joint = "own_pins_with_wire", node = "w" }
+"R4.2" = { joint = "own_pins_with_wire", node = "w" }
+"R5.1" = { joint = "own_pins_with_label", name = "one_label", node = "f" }
+"R5.2" = { joint = "own_pins_with_label", name = "one_label", node = "f" }
+"R2.1" = { joint = "own_pins_with_other_part", name = "none", node = "P001" }
+"R2.2" = { joint = "own_pins_with_other_part", name = "none", node = "P002" }
+"R3.1" = { joint = "own_pins_with_other_part", name = "none", node = "P002" }
+"R8.1" = { joint = "own_pins_with_other_part", name = "none", node = "P005" }
+"R10.2" = { joint = "own_pins_with_other_part", name = "none", node = "P006" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/collinear_overlap"]
+[grid.sheet-net.cell.items]
+"R3.1" = { joint = "collinear_overlap", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/diagonal_wire_interior"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "diagonal_interior", node = "d" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/diagonal_wire_end"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "diagonal_end", node = "d" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/diagonal_end_on_wire_interior"]
+[grid.sheet-net.cell.items]
+"R2.2" = { joint = "diagonal_end", node = "h" }
+"R1.2" = { joint = "diagonal_end", node = "h" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_wire"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_straight", node = "a" }
+"R1.2" = { joint = "same_part_straight", node = "b" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_bare"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
+"R1.2" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_02" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_detour"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_detour", node = "b" }
+"R1.2" = { joint = "same_part_detour", node = "b" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_waypoint_on_wire"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_detour", node = "b" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_inline_vertex"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_inline_vertex", node = "a" }
+"R1.2" = { joint = "same_part_inline_vertex", node = "b" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_label_inside"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_label_inside", node = "m" }
+"R1.2" = { joint = "same_part_label_inside", node = "m" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_label_at_vertex"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "same_part_label_inside", node = "m" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_ground_inside"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_ground_inside", node = "0" }
+"R1.2" = { joint = "same_part_ground_inside", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_pin_inside"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "same_part_pin_inside", node = "a" }
+"R3.2" = { joint = "same_part_pin_inside", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_t_junction"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "same_part_t_junction", node = "a" }
+"R2.1" = { joint = "same_part_t_junction", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_overlap_from_first_pin"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_overlap", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_overlap_from_second_pin"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "same_part_overlap", node = "b" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_overlap_within"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_overlap", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_run_past_second_pin"]
+[grid.sheet-net.cell.items]
+"R1.2" = { joint = "same_part_run_past", node = "c" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/two_labels_zeta_first"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "two_labels", node = "alpha" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/two_labels_alpha_first"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "two_labels", node = "zeta" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/two_labels_later_on_left"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "two_labels", node = "zeta" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/two_labels_corner"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "two_labels", node = "low" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_name_labels"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "same_name_apart", node = "n" }
+"R2.1" = { name = "same_name_apart", node = "n" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_case_separate_wires"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "case_apart", node = "out" }
+"R2.1" = { name = "case_apart", node = "OUT" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_case_second_name"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "case_apart", node = "vout" }
+"R2.1" = { name = "case_apart", node = "VOUT" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_case_one_wire"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "case_one_wire", node = "VOUT" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/gnd_label"]
+[grid.sheet-net.cell.items]
+"R1.2" = { name = "gnd_label", node = "0" }
+"R2.1" = { name = "gnd_label", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/gnd_label_lower_case"]
+[grid.sheet-net.cell.items]
+"R1.2" = { name = "gnd_lower", node = "0" }
+"R2.2" = { name = "gnd_lower", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/label_and_ground"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "label_and_ground", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/floating_label"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "floating_label", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/label_on_nothing"]
+[grid.sheet-net.cell.items]
+"V1.+" = { name = "floating_label", node = "N001" }
+"R1.A" = { name = "floating_label", node = "N001" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/label_on_nothing_absent"]
+[grid.sheet-net.cell.items]
+"V1.+" = { name = "none", node = "N001" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/unconnected_pins"]
+[grid.sheet-net.cell.items]
+"R1.1" = { open_letter = "numbered", node = "NC_01" }
+"R2.1" = { open_letter = "numbered", node = "NC_02" }
+"R2.2" = { open_letter = "numbered", node = "NC_03" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/bus_label"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "bus_label", node = "D[0]", differs = [{ route = "every", pins = ["R1.1"], names = ["d[0:3]"], reason = "A bus label is its first member to LTspice and a name of its own to the server (test_a_bus_label_is_its_first_member_to_ltspice_and_a_name_to_the_server)." }] }
+"R2.1" = { name = "one_label", node = "D[0]", differs = [{ route = "every", pins = ["R2.1"], names = ["d[0]"], reason = "R2 meets R1 on D[0], which every route keeps apart from R1's bus label." }] }
+"R3.1" = { name = "one_label", node = "D[1]" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/bus_tap"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "bus_label", sheet_text = "bus_tap_record", node = "D[0]", differs = [{ route = "sheet", pins = ["R1.1"], names = ["d[0:3]"], reason = "A bus label is its first member to LTspice and a name of its own to the server (test_a_bus_label_is_its_first_member_to_ltspice_and_a_name_to_the_server)." }, { route = "view", pins = ["R1.1"], names = ["d[0:3]"], reason = "A bus label is its first member to LTspice and a name of its own to the server (test_a_bus_label_is_its_first_member_to_ltspice_and_a_name_to_the_server)." }, { route = "signature", pins = ["R1.1"], names = ["d[0:3]"], reason = "A bus label is its first member to LTspice and a name of its own to the server (test_a_bus_label_is_its_first_member_to_ltspice_and_a_name_to_the_server)." }, { route = "inspect net", pins = ["R1.1"], names = ["d[0:3]"], reason = "A bus label is its first member to LTspice and a name of its own to the server (test_a_bus_label_is_its_first_member_to_ltspice_and_a_name_to_the_server)." }, { route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+"R1.2" = { sheet_text = "bus_tap_record", node = "0", differs = [{ route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+"R2.1" = { name = "bus_tap", sheet_text = "bus_tap_record", node = "D0", differs = [{ route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+"R2.2" = { sheet_text = "bus_tap_record", node = "0", differs = [{ route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+"R3.1" = { name = "bus_tap", sheet_text = "bus_tap_record", node = "N001", differs = [{ route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+"R3.2" = { sheet_text = "bus_tap_record", node = "0", differs = [{ route = "editor", refused = "is a BUSTAP record", reason = "spicelib's editor cannot read a BUSTAP record." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/data_flags"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "data_flag", node = "OUT" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/blank_line"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "blank_line", node = "a", differs = [{ route = "editor", refused = "line 5 is empty", reason = "spicelib's editor cannot read an empty line, which LTspice reads past." }] }
+"R1.2" = { sheet_text = "blank_line", node = "0", differs = [{ route = "editor", refused = "line 5 is empty", reason = "spicelib's editor cannot read an empty line, which LTspice reads past." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/unknown_record"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "unknown_record", refused = { ltspice17 = "Both builds stop at a record they do not know.", ltspice26 = "Both builds stop at a record they do not know." } }
+
+[[grid.sheet-net.cell]]
+cases = ["export/window_no_size"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "window_short", node = "NC_01", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+"R1.2" = { sheet_text = "window_short", node = "NC_02", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/window_no_justification"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "window_short", node = "NC_01", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+"R1.2" = { sheet_text = "window_short", node = "NC_02", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/window_short_symbol"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "window_short", node = "NC_01", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+"R1.2" = { sheet_text = "window_short", node = "NC_02", differs = [{ route = "editor", refused = "is a WINDOW line short of its justification or size", reason = "spicelib's editor cannot read a WINDOW line LTspice reads past." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/text_irregular_spacing"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "text_two_spaces", node = "NC_01", differs = [{ route = "editor", refused = "is a TEXT record the schematic editor skips", reason = "spicelib's editor skips a TEXT record with more than one space between its fields." }] }
+"R1.2" = { sheet_text = "text_two_spaces", node = "NC_02", differs = [{ route = "editor", refused = "is a TEXT record the schematic editor skips", reason = "spicelib's editor skips a TEXT record with more than one space between its fields." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_cp1252"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "cp1252", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_cp1252_as_u"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "cp1252", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_cp1252_v41"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "cp1252", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_utf8"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf8", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_utf8_v41"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf8", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/greek_mu_utf8"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf8", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_utf16le"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf16le", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_utf8_bom"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf8_bom", refused = { ltspice17 = "Neither build netlists a sheet with a byte order mark: LTspice 26 writes nothing, XVII stops.", ltspice26 = "Neither build netlists a sheet with a byte order mark: LTspice 26 writes nothing, XVII stops." } }
+
+[[grid.sheet-net.cell]]
+cases = ["export/micro_utf16le_bom"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "utf16le_bom", refused = { ltspice17 = "Neither build netlists a sheet with a byte order mark: LTspice 26 writes nothing, XVII stops.", ltspice26 = "Neither build netlists a sheet with a byte order mark: LTspice 26 writes nothing, XVII stops." } }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_open_pin"]
+[grid.sheet-net.cell.items]
+"A1.3" = { open_letter = "A", node = "0" }
+"A1.4" = { open_letter = "A", node = "0" }
+"A1.6" = { open_letter = "A", node = "0" }
+"A1.8" = { open_letter = "A", node = "0" }
+"A1.5" = { name = "ground_flag", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_open_pin_three"]
+[grid.sheet-net.cell.items]
+"A1.2" = { open_letter = "A", node = "0" }
+"A1.3" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_prefix_by_attribute"]
+[grid.sheet-net.cell.items]
+"A1.A" = { open_letter = "A", node = "0" }
+"A2.a" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_prefix_lower_case"]
+[grid.sheet-net.cell.items]
+"a1.a" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_open_pin_loose_wire"]
+[grid.sheet-net.cell.items]
+"A1.3" = { joint = "wire_end", name = "none", node = "N001" }
+"A1.4" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_stacked_pins"]
+[grid.sheet-net.cell.items]
+"A1.1" = { open_letter = "A", node = "0" }
+"A2.1" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_two_open"]
+[grid.sheet-net.cell.items]
+"A1.3" = { open_letter = "A", node = "0" }
+"A2.3" = { open_letter = "A", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_block_top"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "a" }
+"X1.OUT" = { node = "y" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/open_pin_letters"]
+[grid.sheet-net.cell.items]
+"D1.+" = { open_letter = "numbered", node = "NC_01" }
+"Q1.C" = { open_letter = "numbered", node = "NC_03" }
+"M1.D" = { open_letter = "numbered", node = "NC_06" }
+"J1.D" = { open_letter = "numbered", node = "NC_10" }
+"V1.+" = { open_letter = "numbered", node = "NC_13" }
+"I1.+" = { open_letter = "numbered", node = "NC_15" }
+"L1.A" = { open_letter = "numbered", node = "NC_17" }
+"B1.+" = { open_letter = "numbered", node = "NC_19" }
+"S1" = { symbol_not_recorded = "sw" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/open_pin_controlled"]
+[grid.sheet-net.cell.items]
+"E1.+" = { open_letter = "numbered", node = "NC_01" }
+"E1.P" = { open_letter = "numbered", node = "NC_03" }
+"G1.+" = { open_letter = "numbered", node = "NC_07" }
+"G1.NC+" = { open_letter = "numbered", node = "NC_09" }
+"F1" = { symbol_not_recorded = "f" }
+"H1" = { symbol_not_recorded = "h" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/hier_top"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name (26: X§X1 N001 out ;§pnba IN)OUT, XVII: XX1 N001 out), which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node. Every route puts X1.IN with V1.+ and X1.OUT with R3.A on out, as the card reads." }
+"X1.OUT" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name (26: X§X1 N001 out ;§pnba IN)OUT, XVII: XX1 N001 out), which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node. Every route puts X1.IN with V1.+ and X1.OUT with R3.A on out, as the card reads." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/instance_prefix"]
+[grid.sheet-net.cell.items]
+"U1.a" = { export_unread = "A four-pin block whose Prefix attribute is R is written as a resistor card (R§U1 or RU1), whose two nodes read_instance takes, so exported_pin_nodes gives its four pins no node." }
+"U1.b" = { export_unread = "A four-pin block whose Prefix attribute is R is written as a resistor card (R§U1 or RU1), whose two nodes read_instance takes, so exported_pin_nodes gives its four pins no node." }
+"U1.c" = { export_unread = "A four-pin block whose Prefix attribute is R is written as a resistor card (R§U1 or RU1), whose two nodes read_instance takes, so exported_pin_nodes gives its four pins no node." }
+"U1.d" = { export_unread = "A four-pin block whose Prefix attribute is R is written as a resistor card (R§U1 or RU1), whose two nodes read_instance takes, so exported_pin_nodes gives its four pins no node." }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/shared_reference"]
+[grid.sheet-net.cell.items]
+"R1.1" = { refused = { ltspice17 = "Two parts share one reference: LTspice 26 writes no netlist and XVII writes one that only says why.", ltspice26 = "Two parts share one reference: LTspice 26 writes no netlist and XVII writes one that only says why." } }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/shared_reference_case"]
+[grid.sheet-net.cell.items]
+"R1.1" = { refused = { ltspice17 = "Two parts share one reference: LTspice 26 writes no netlist and XVII writes one that only says why.", ltspice26 = "Two parts share one reference: LTspice 26 writes no netlist and XVII writes one that only says why." } }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/zero_length_wire"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "zero_length_wire", name = "one_label", node = "z", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length under a label on a pin is read as the pin's wire." }
+"R2.2" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length on two parts' touching pins makes their node a wire's (N001) rather than the node of pins that only touch (P001)." }
+"R3.1" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "As R2.2, from the other part." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/crlf_divider"]
+[grid.sheet-net.cell.items]
+"R1.1" = { sheet_text = "crlf", node = "out", not_established = "No sheet with CRLF line endings has a recorded export: whether both builds read its wires and labels as the routes do." }
+"R2.1" = { sheet_text = "crlf", node = "N001", not_established = "As R1.1." }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/sheet_beside_placer"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "N001" }
+"X1.OUT" = { node = "out" }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/sheet_in_search_path"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+"X1.OUT" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/sheet_under_search_path"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+"X1.OUT" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/sheet_beside_symbol_in_search_path"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "N001" }
+"X1.OUT" = { node = "out" }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/sheet_beside_placer_and_symbol"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "N001" }
+"X1.OUT" = { node = "out" }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/no_sheet"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+"X1.OUT" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/symbol_under_search_path"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { refused = { ltspice17 = "LTspice XVII writes no netlist for this sheet.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+"X1.OUT" = { refused = { ltspice17 = "LTspice XVII writes no netlist for this sheet.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/nested_sheet_beside_its_placer"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+"X1.OUT" = { refused = { ltspice17 = "LTspice XVII stops, writing a netlist that only says why.", ltspice26 = "LTspice 26 writes no netlist for this sheet." } }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/nested_sheet_beside_its_symbol"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "N001" }
+"X1.OUT" = { node = "out" }
+
+[[grid.sheet-net.cell]]
+cases = ["blocks/nested_sheet_beside_both"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { node = "N001" }
+"X1.OUT" = { node = "out" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/boilerplate"]
+[grid.sheet-net.cell.items]
+"J2" = { symbol_not_recorded = "pjf" }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_open_pin_stock_and"]
+[grid.sheet-net.cell.items]
+"A1" = { symbol_not_recorded = "Digital\\and" }
+
+[[grid.sheet-net.cell]]
+cases = ["search/library_folder_bare"]
+[grid.sheet-net.cell.items]
+"V1" = { symbol_not_recorded = "battery" }
+
+[[grid.sheet-net.cell]]
+cases = ["search/library_folder_named"]
+[grid.sheet-net.cell.items]
+"V1" = { symbol_not_recorded = "Misc\\\\battery" }
+
+[[grid.sheet-net.cell]]
+cases = ["search/library_folder_wrong"]
+[grid.sheet-net.cell.items]
+"V1" = { symbol_not_recorded = "Wrong\\\\battery" }
+
+[[grid.sheet-net.cell]]
+cases = ["deck/libname/sheet_sub_part"]
+[grid.sheet-net.cell.items]
+"U1" = { symbol_not_recorded = "OpAmps\\\\UniversalOpAmp2" }
+
+
+[[grid.sheet-net.cell]]
+cases = ["export/hier_device_plain", "export/hier_device_logopinfo"]
+[grid.sheet-net.cell.items]
+"U1.IN" = { export_no_card = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+"U1.OUT" = { export_no_card = "The sheet's model takes the element letter of a BLOCK symbol with no Prefix from its reference (U), where both builds write the block as X (XU1, X§U1), so exported_pin_nodes, given U, reads no card for it." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/hier_top_run"]
+[grid.sheet-net.cell.items]
+"X1.IN" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name, which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node." }
+"X1.OUT" = { export_unread = "LTspice writes a block placed with Prefix X as nodes and no subcircuit name, which read_instance reads with its last node as the model, so exported_pin_nodes gives its pins no node." }
+
+[[grid.sheet-net.cell]]
+cases = ["export/adevice_and_open_input", "export/adevice_and_grounded_input"]
+[grid.sheet-net.cell.items]
+"A1" = { symbol_not_recorded = "Digital\\and" }
+
+[grid.pin-place]
+question = "The point of a sheet where a placed part's pin is."
+# read_symbol sorts a symbol's pins by SpiceOrder; compute_placed_geometry
+# places them, its one branch the placement (_apply_rotation). The kind of
+# symbol and the folder it came from are read by neither, so they are no axis.
+functions = ["lib/symbol_geometry.py:compute_placed_geometry", "lib/symbol_file.py:read_symbol"]
+item_axis = "placement"
+# Keys of a cell beside its coordinates: the item is a pin, REF.pin; pos, the
+# point LTspice found it on, from the coordinate label its card gives it on
+# both builds; not_established, why a cell is a prediction no recording shows.
+item_keys = ["pos", "not_established"]
+behaviours = ["symbol-orientation", "stock-symbol-orientation"]
+groups = [["placement", "pin_order"]]
+
+[grid.pin-place.axis]
+placement = { values = ["R0", "R90", "R180", "R270", "M0", "M90", "M180", "M270"] }
+# The order of a symbol's PIN lines against its SpiceOrder: the same (the
+# stock symbols), or reversed (cell4.asy, and block4.asy).
+pin_order = { values = ["file_order", "reversed"] }
+
+[[grid.pin-place.cell]]
+cases = ["export/orientation_cell4"]
+[grid.pin-place.cell.items]
+"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352] }
+"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304] }
+"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384] }
+"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272] }
+"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336] }
+"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368] }
+"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288] }
+"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256] }
+"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288] }
+"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336] }
+"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256] }
+"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368] }
+"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304] }
+"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272] }
+"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352] }
+"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384] }
+"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752] }
+"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704] }
+"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784] }
+"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672] }
+"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736] }
+"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768] }
+"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688] }
+"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656] }
+"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688] }
+"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736] }
+"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656] }
+"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768] }
+"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704] }
+"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672] }
+"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752] }
+"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784] }
+
+[[grid.pin-place.cell]]
+cases = ["export/orientation_nmos4"]
+[grid.pin-place.cell.items]
+"MR0.D" = { placement = "R0", pin_order = "file_order", pos = [368, 320] }
+"MR0.G" = { placement = "R0", pin_order = "file_order", pos = [320, 400] }
+"MR0.S" = { placement = "R0", pin_order = "file_order", pos = [368, 416] }
+"MR0.B" = { placement = "R0", pin_order = "file_order", pos = [368, 368] }
+"MR90.D" = { placement = "R90", pin_order = "file_order", pos = [720, 368] }
+"MR90.G" = { placement = "R90", pin_order = "file_order", pos = [640, 320] }
+"MR90.S" = { placement = "R90", pin_order = "file_order", pos = [624, 368] }
+"MR90.B" = { placement = "R90", pin_order = "file_order", pos = [672, 368] }
+"MR180.D" = { placement = "R180", pin_order = "file_order", pos = [1072, 320] }
+"MR180.G" = { placement = "R180", pin_order = "file_order", pos = [1120, 240] }
+"MR180.S" = { placement = "R180", pin_order = "file_order", pos = [1072, 224] }
+"MR180.B" = { placement = "R180", pin_order = "file_order", pos = [1072, 272] }
+"MR270.D" = { placement = "R270", pin_order = "file_order", pos = [1520, 272] }
+"MR270.G" = { placement = "R270", pin_order = "file_order", pos = [1600, 320] }
+"MR270.S" = { placement = "R270", pin_order = "file_order", pos = [1616, 272] }
+"MR270.B" = { placement = "R270", pin_order = "file_order", pos = [1568, 272] }
+"MM0.D" = { placement = "M0", pin_order = "file_order", pos = [272, 720] }
+"MM0.G" = { placement = "M0", pin_order = "file_order", pos = [320, 800] }
+"MM0.S" = { placement = "M0", pin_order = "file_order", pos = [272, 816] }
+"MM0.B" = { placement = "M0", pin_order = "file_order", pos = [272, 768] }
+"MM90.D" = { placement = "M90", pin_order = "file_order", pos = [720, 768] }
+"MM90.G" = { placement = "M90", pin_order = "file_order", pos = [800, 720] }
+"MM90.S" = { placement = "M90", pin_order = "file_order", pos = [816, 768] }
+"MM90.B" = { placement = "M90", pin_order = "file_order", pos = [768, 768] }
+"MM180.D" = { placement = "M180", pin_order = "file_order", pos = [1168, 720] }
+"MM180.G" = { placement = "M180", pin_order = "file_order", pos = [1120, 640] }
+"MM180.S" = { placement = "M180", pin_order = "file_order", pos = [1168, 624] }
+"MM180.B" = { placement = "M180", pin_order = "file_order", pos = [1168, 672] }
+"MM270.D" = { placement = "M270", pin_order = "file_order", pos = [1520, 672] }
+"MM270.G" = { placement = "M270", pin_order = "file_order", pos = [1440, 720] }
+"MM270.S" = { placement = "M270", pin_order = "file_order", pos = [1424, 672] }
+"MM270.B" = { placement = "M270", pin_order = "file_order", pos = [1472, 672] }
+
+[[grid.pin-place.cell]]
+cases = ["export/orientation_res"]
+[grid.pin-place.cell.items]
+"RR0.A" = { placement = "R0", pin_order = "file_order", pos = [336, 336] }
+"RR0.B" = { placement = "R0", pin_order = "file_order", pos = [336, 416] }
+"RR90.A" = { placement = "R90", pin_order = "file_order", pos = [704, 336] }
+"RR90.B" = { placement = "R90", pin_order = "file_order", pos = [624, 336] }
+"RR180.A" = { placement = "R180", pin_order = "file_order", pos = [1104, 304] }
+"RR180.B" = { placement = "R180", pin_order = "file_order", pos = [1104, 224] }
+"RR270.A" = { placement = "R270", pin_order = "file_order", pos = [1536, 304] }
+"RR270.B" = { placement = "R270", pin_order = "file_order", pos = [1616, 304] }
+"RM0.A" = { placement = "M0", pin_order = "file_order", pos = [304, 736] }
+"RM0.B" = { placement = "M0", pin_order = "file_order", pos = [304, 816] }
+"RM90.A" = { placement = "M90", pin_order = "file_order", pos = [736, 736] }
+"RM90.B" = { placement = "M90", pin_order = "file_order", pos = [816, 736] }
+"RM180.A" = { placement = "M180", pin_order = "file_order", pos = [1136, 704] }
+"RM180.B" = { placement = "M180", pin_order = "file_order", pos = [1136, 624] }
+"RM270.A" = { placement = "M270", pin_order = "file_order", pos = [1504, 704] }
+"RM270.B" = { placement = "M270", pin_order = "file_order", pos = [1424, 704] }
+
+[[grid.pin-place.cell]]
+cases = ["export/orientation_npn"]
+[grid.pin-place.cell.items]
+"QR0.C" = { placement = "R0", pin_order = "file_order", pos = [384, 320] }
+"QR0.B" = { placement = "R0", pin_order = "file_order", pos = [320, 368] }
+"QR0.E" = { placement = "R0", pin_order = "file_order", pos = [384, 416] }
+"QR90.C" = { placement = "R90", pin_order = "file_order", pos = [720, 384] }
+"QR90.B" = { placement = "R90", pin_order = "file_order", pos = [672, 320] }
+"QR90.E" = { placement = "R90", pin_order = "file_order", pos = [624, 384] }
+"QR180.C" = { placement = "R180", pin_order = "file_order", pos = [1056, 320] }
+"QR180.B" = { placement = "R180", pin_order = "file_order", pos = [1120, 272] }
+"QR180.E" = { placement = "R180", pin_order = "file_order", pos = [1056, 224] }
+"QR270.C" = { placement = "R270", pin_order = "file_order", pos = [1520, 256] }
+"QR270.B" = { placement = "R270", pin_order = "file_order", pos = [1568, 320] }
+"QR270.E" = { placement = "R270", pin_order = "file_order", pos = [1616, 256] }
+"QM0.C" = { placement = "M0", pin_order = "file_order", pos = [256, 720] }
+"QM0.B" = { placement = "M0", pin_order = "file_order", pos = [320, 768] }
+"QM0.E" = { placement = "M0", pin_order = "file_order", pos = [256, 816] }
+"QM90.C" = { placement = "M90", pin_order = "file_order", pos = [720, 784] }
+"QM90.B" = { placement = "M90", pin_order = "file_order", pos = [768, 720] }
+"QM90.E" = { placement = "M90", pin_order = "file_order", pos = [816, 784] }
+"QM180.C" = { placement = "M180", pin_order = "file_order", pos = [1184, 720] }
+"QM180.B" = { placement = "M180", pin_order = "file_order", pos = [1120, 672] }
+"QM180.E" = { placement = "M180", pin_order = "file_order", pos = [1184, 624] }
+"QM270.C" = { placement = "M270", pin_order = "file_order", pos = [1520, 656] }
+"QM270.B" = { placement = "M270", pin_order = "file_order", pos = [1472, 720] }
+"QM270.E" = { placement = "M270", pin_order = "file_order", pos = [1424, 656] }
+
+[[grid.pin-place.cell]]
+cases = ["export/orientation_block4"]
+[grid.pin-place.cell.items]
+"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+

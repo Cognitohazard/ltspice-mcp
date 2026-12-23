@@ -82,7 +82,6 @@ from ltspice_mcp.tools.analyze import (
     AnalyzeResultsInput,
     AnalyzeSourceInput,
     CaseSelection,
-    ContinueInput,
     PerRunInclude,
 )
 from ltspice_mcp.tools.experiments import (
@@ -157,7 +156,6 @@ __all__ = [  # noqa: RUF022 - grouped by the operation that takes them
     "AnalyzeInclude",
     "AnalyzeSourceInput",
     "CaseSelection",
-    "ContinueInput",
     "PerRunInclude",
     # analyze_results recipes (the discriminated union and its members)
     "Recipe",

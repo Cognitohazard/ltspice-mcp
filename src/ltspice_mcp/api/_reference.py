@@ -429,7 +429,32 @@ def op_reference(name: str) -> str:
     lines.extend(_render_arguments(operation.model))
     lines.extend(["", "example", *(f"{_INDENT}{line}" for line in operation.example.splitlines())])
     lines.extend(_note_lines(operation))
+    lines.extend(_result_lines(operation))
     return "\n".join(lines)
+
+
+def _result_lines(operation: _Operation) -> list[str]:
+    """What the operation returns: one line per form of its output schema,
+    the top-level field names only, a form of a schema with a discriminator
+    headed by its value (``action: "list"``)."""
+    from ltspice_mcp.api._result import output_schema
+
+    schema = output_schema(operation.name)
+    key = schema.get("discriminator", {}).get("propertyName")
+    lines = ["", "result"]
+    for form in schema.get("oneOf", [schema]):
+        names = [name for name in form.get("properties", {}) if name != key]
+        head = f'{key}: "{form["properties"][key]["const"]}"  ' if key else ""
+        lines.extend(
+            textwrap.wrap(
+                head + ", ".join(names),
+                width=_WRAP,
+                initial_indent=_INDENT,
+                subsequent_indent=_INDENT * 3,
+                break_on_hyphens=False,
+            )
+        )
+    return lines
 
 
 def _note_lines(operation: _Operation) -> list[str]:
@@ -482,6 +507,7 @@ def method_doc(name: str) -> str:
             "example",
             *(f"{_INDENT}{line}" for line in operation.example.splitlines()),
             *_note_lines(operation),
+            *_result_lines(operation),
         ]
     )
 
@@ -519,7 +545,7 @@ def _method_signature(function: Any, model: type[BaseModel]) -> inspect.Signatur
         if name in taken:
             continue
         if not name.isidentifier() or keyword.iskeyword(name):
-            # ``continue`` on analyze_results: a caller passes it by unpacking a
+            # A name no keyword can spell: a caller passes it by unpacking a
             # dict, so the catch-all stays on the signature to say so.
             unnameable = True
             continue

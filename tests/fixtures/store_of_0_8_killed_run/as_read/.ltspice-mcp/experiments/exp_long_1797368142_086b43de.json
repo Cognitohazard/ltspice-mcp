@@ -1,0 +1,116 @@
+{
+  "schema": "ltspice-mcp/store",
+  "store_version": 4,
+  "kind": "experiment",
+  "job_id": "exp_long_1797368142_086b43de",
+  "request_id": "old-killed",
+  "fingerprint": "031b73548fe11c770fb5024a3ccfaf342aa90620f6f4a10b4e3fd84e84b59920",
+  "canonicalizer_version": 6,
+  "control_token": "oUABk-MjwwWzwMEUj4mWGg1eLrb0JTMwfzqjmjX164w",
+  "pid": 2509,
+  "owner_start": {
+    "pid": 2509,
+    "start_marker": "linux:e65761e1-210c-4d22-bd5e-e4860e9f5955:88142"
+  },
+  "simulator": "NGspiceSimulator",
+  "status": "interrupted",
+  "started_at": "2026-12-15T15:55:42.337782-05:00",
+  "completed_at": "2026-12-15T15:55:55.616105-05:00",
+  "error": null,
+  "output_folder": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de",
+  "simulator_executable": {
+    "path": "/usr/bin/ngspice",
+    "sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+    "bytes": 8300800,
+    "modified": "2024-03-31T15:15:14-05:00"
+  },
+  "completeness": {
+    "declared": 1,
+    "expanded": 1,
+    "submitted": 1,
+    "produced": 1,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "reused": 0
+  },
+  "cases": [
+    {
+      "case_id": "long-case-0000",
+      "run_index": 0,
+      "circuit": "long",
+      "circuit_path": "/tmp/store-of-0.8-killed/long.cir",
+      "staged_deck": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/staged/long/root-0/case-0000.cir",
+      "deck_sha256": "c2d46de63a1d6ff6a0900d448db262251cbd41b476491a141612bf3bf1d29190",
+      "assignments": {},
+      "status": "produced",
+      "raw_file": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/exp_long_1797368142_086b43de_case_0.raw",
+      "log_file": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/exp_long_1797368142_086b43de_case_0.log",
+      "other_raws": [],
+      "error": null,
+      "failure_code": null,
+      "failure_evidence": null,
+      "observations": [],
+      "submitted_at": "2026-12-15T15:55:42.350788-05:00",
+      "completed_at": "2026-12-15T15:55:55.615967-05:00",
+      "run_token": "exp_long_1797368142_086b43de_case_0",
+      "step_index": null,
+      "step_values": {},
+      "native_statistics": null,
+      "simulator_version": "ngspice-42, Creation Date: Sun Mar 31 20:15:14 UTC 2024",
+      "recovery": null
+    }
+  ],
+  "sources": [
+    {
+      "circuit": "long",
+      "path": "/tmp/store-of-0.8-killed/long.cir",
+      "sha256": "c2d46de63a1d6ff6a0900d448db262251cbd41b476491a141612bf3bf1d29190",
+      "staged_deck": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/staged/long/root-0/long.cir",
+      "manifest": [
+        {
+          "path": "/tmp/store-of-0.8-killed/long.cir",
+          "sha256": "c2d46de63a1d6ff6a0900d448db262251cbd41b476491a141612bf3bf1d29190",
+          "staged": true,
+          "live": false,
+          "staged_path": "/tmp/store-of-0.8-killed/.ltspice-mcp/runs/exp_long_1797368142_086b43de/staged/long/root-0/long.cir",
+          "reason": null,
+          "section": null
+        }
+      ],
+      "linter_version": "12",
+      "simulator": "NGspiceSimulator",
+      "dialect": "ngspice",
+      "lint_findings": []
+    }
+  ],
+  "failures": [],
+  "observations": [
+    {
+      "code": "server_restarted",
+      "kind": "lifecycle",
+      "detail": "The owning server stopped before the experiment reached terminality."
+    },
+    {
+      "code": "unpersisted_runs_recovered",
+      "kind": "reconciliation",
+      "detail": "1 case(s) had written their results before the server stopped but never recorded them; the artifacts were verified on disk and the cases count as produced.",
+      "evidence": {
+        "case_ids": [
+          "long-case-0000"
+        ]
+      }
+    }
+  ],
+  "artifacts": [],
+  "analysis": {
+    "status": "not_requested",
+    "request": null,
+    "result": null,
+    "error": null,
+    "started_at": null,
+    "completed_at": null,
+    "observations": []
+  },
+  "recovery": null
+}

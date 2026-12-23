@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from ltspice_mcp.api import RawResult
+from ltspice_mcp.api import ApiCallError, RawResult
 from ltspice_mcp.api._primitives import load_raw_result
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.recipes import RECIPE_MODELS, _discriminant_of
@@ -105,10 +105,12 @@ class TestRawResultTrace:
 
     def test_missing_operand_is_named(self, state_no_sim: SessionState, work_dir: Path):
         raw = _raw(state_no_sim, work_dir, "ltspice_tran_rc")
-        with pytest.raises(ResultError, match=r"V\(nowhere\)") as excinfo:
+        with pytest.raises(ApiCallError, match=r"V\(nowhere\)") as refused:
             raw.trace("V(in,nowhere)")
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
         # The operand that exists is not blamed.
-        assert "'V(in)'" not in str(excinfo.value).split("Available")[0]
+        assert "'V(in)'" not in str(refused.value).split("Available")[0]
 
     # A .noise raw holds densities and no node voltages, so a pair of nodes it
     # lacks is refused for the same reason as a pair of its density traces.
@@ -117,8 +119,10 @@ class TestRawResultTrace:
         self, state_no_sim: SessionState, work_dir: Path, spelling: str
     ):
         raw = _raw(state_no_sim, work_dir, "ltspice_noise_rc")
-        with pytest.raises(ResultError, match="spectral densit"):
+        with pytest.raises(ApiCallError, match="spectral densit") as refused:
             raw.trace(spelling)
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +300,7 @@ async def test_plot_waveform_draws_the_difference(state_no_sim: SessionState, wo
     assert data["signals"] == ["V(in,out)"]
     blob = _data_blob(await asyncio.to_thread(_read, Path(data["path"])))
     (panel,) = blob["panels"]
-    assert panel["series"] == [{"label": "V(in,out)"}]
+    assert [s["label"] for s in panel["series"]] == ["V(in,out)"]
     np.testing.assert_allclose(panel["tables"][0][1], _drop(raw))
 
 
@@ -388,9 +392,11 @@ class TestPythonApiReadsTheMessageAsIs:
 
     def test_raw_result_trace(self, state_no_sim: SessionState, work_dir: Path):
         raw = _raw(state_no_sim, work_dir, "ltspice_tran_rc")
-        with pytest.raises(ResultError, match=r"r\.trace\(") as excinfo:
+        with pytest.raises(ApiCallError, match=r"r\.trace\(") as refused:
             raw.trace("V(in)-V(out)")
-        assert "run_code" not in str(excinfo.value)
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
+        assert "run_code" not in str(refused.value)
 
     def test_analyze_results(self, state_no_sim: SessionState, work_dir: Path):
         path = stage_recorded_fixture(work_dir, "ltspice_tran_rc")

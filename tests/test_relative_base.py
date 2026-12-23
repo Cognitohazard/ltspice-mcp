@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from mcp.types import TextResourceContents
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.resources import handle_read_resource
@@ -120,7 +121,7 @@ class TestRefusalNotes:
         guidance = split_state.sandbox_guidance()
         assert f"A relative path is taken from {split_state.working_dir.resolve()}," in guidance
 
-    def test_the_api_note_names_the_folder_the_api_reads_from(
+    def test_the_api_refusal_hint_names_the_folder_the_api_reads_from(
         self, split_state: SessionState, tmp_path: Path
     ) -> None:
         work = split_state.working_dir
@@ -130,9 +131,11 @@ class TestRefusalNotes:
         assert (
             api.load_raw("ltspice_tran_rc.raw").source == (work / "ltspice_tran_rc.raw").resolve()
         )
-        # ...so the note on a refusal says that is where relatives go.
+        # ...so the hint of a refusal says that is where relatives go.
         outside = tmp_path / "outside.raw"
-        with pytest.raises(PathSecurityError) as caught:
+        with pytest.raises(ApiCallError) as caught:
             api.load_raw(str(outside))
-        (note,) = caught.value.__notes__
-        assert f"A relative path is taken from {work.resolve()}," in note
+        assert caught.value.code == "path_denied"
+        assert isinstance(caught.value.__cause__, PathSecurityError)
+        assert caught.value.hint is not None
+        assert f"A relative path is taken from {work.resolve()}," in caught.value.hint

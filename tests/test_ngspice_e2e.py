@@ -27,6 +27,7 @@ from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import result_kinds, services
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner, live_run_progress
+from ltspice_mcp.lib.lint_rules import RULES_BY_ID
 from ltspice_mcp.lib.native_execution import observe_simulator
 from ltspice_mcp.lib.parser_service import load_artifacts_sync
 from ltspice_mcp.lib.simulator import detect_simulators
@@ -344,7 +345,7 @@ async def test_each_run_records_the_ngspice_build_that_ran_it(
         ngspice_state,
     )
     assert runs.structured_content is not None
-    (row,) = runs.structured_content["items"]
+    (row,) = runs.structured_content["runs"]["items"]
     # Asked directly, as the native statistics path asks it (-n --version).
     installed = await asyncio.to_thread(
         observe_simulator, ngspice_state.available_simulators["ngspice"]
@@ -986,8 +987,8 @@ async def test_job_status_reports_result_files_that_exist(
         include={"provenance": True},
     )
     (hashes,) = analysis["source_hashes"]
-    assert Path(hashes["raw_path"]).exists()  # noqa: ASYNC240
-    assert Path(hashes["log_path"]).exists()  # noqa: ASYNC240
+    assert Path(hashes["raw"]).exists()  # noqa: ASYNC240
+    assert Path(hashes["log"]).exists()  # noqa: ASYNC240
     assert hashes["raw_sha256"]
 
 
@@ -1033,7 +1034,7 @@ async def test_a_four_in_batch_mode_is_reported_skipped_where_ngspice_says_so(
     # Whatever a version writes, a line it starts with ".fourier" is the
     # notice and must be read as one.
     (hashes,) = data["source_hashes"]
-    log = Path(hashes["log_path"])
+    log = Path(hashes["log"])
     written = "".join(
         p.read_text(errors="replace")
         for p in (log, log.with_suffix(".exe.log"))
@@ -1084,7 +1085,8 @@ async def test_tran_meas_in_batch_mode_runs_and_reports_the_skip(
     assert finding["rule_id"] == "meas-ngspice-batch"
     assert finding["severity"] == "warning"
     assert finding["subject"] == "vfinal"
-    assert "batch mode" in finding["evidence"]["reason"]
+    assert "reason" not in finding["evidence"]
+    assert receipt["hint"].count(f"meas-ngspice-batch: {RULES_BY_ID['meas-ngspice-batch'].remedy}") == 1
 
     data = await _analyze(
         ngspice_state,
@@ -1333,7 +1335,7 @@ async def test_an_unbounded_case_reports_progress_while_it_runs(
         ngspice_state,
     )
     waited = await handle_jobs(
-        JobsInput.model_validate({"action": "wait", "job_id": first["job_id"], "timeout_s": 60}),
+        JobsInput.model_validate({"action": "wait", "job_id": first["job_id"], "wait_s": 60}),
         ngspice_state,
     )
     final = waited.structured_content

@@ -18,13 +18,14 @@ from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
 from importlib import import_module
 from pathlib import Path
 from types import MethodType
-from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypeVar, cast, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.api import _detach, _reference
 from ltspice_mcp.api._exceptions import (
     ApiCallError,
+    ApiError,
     ApiInternalError,
     ApiInterrupted,
     ApiValidationError,
@@ -39,19 +40,24 @@ from ltspice_mcp.api._primitives import (
     measurements_of,
 )
 from ltspice_mcp.errors import (
+    ENVELOPED_OPERATIONS,
     LTSpiceMCPError,
-    PathSecurityError,
+    decided_reply,
+    invalid_arguments,
+    refusal,
+    reply_error_code,
     state_reading_on,
 )
 from ltspice_mcp.lib import experiment_store, parser_service, services
-from ltspice_mcp.lib.continuation import is_paging_argument
+from ltspice_mcp.lib.continuation import Unfilled, cancel_call, is_paging_argument, python_call
 from ltspice_mcp.lib.device_names import path_text
-from ltspice_mcp.lib.format import parse_spice_value
+from ltspice_mcp.lib.format import cut_to_time_left, parse_spice_value
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.log_types import LogSectionName
 from ltspice_mcp.lib.model_fields import (
     field_name,
     models_in,
+    strip_annotated,
 )
 from ltspice_mcp.lib.raw_parser import OTHER_RAW_KINDS, OtherRawKind
 from ltspice_mcp.state import SessionState
@@ -113,7 +119,9 @@ def _validation_error(
     from ltspice_mcp.tools.reference_index import validation_error_detail
 
     detail = validation_error_detail(operation, exc, field_owners=state.field_owners)
-    return ApiValidationError(f"Invalid arguments for {operation}: {detail}")
+    refused = ApiCallError.from_reply(invalid_arguments(operation, detail))
+    assert isinstance(refused, ApiValidationError)
+    return refused
 
 
 def _validate(
@@ -177,26 +185,6 @@ def _counted_by_caller(method: Callable[_P, _R]) -> Callable[_P, _R]:
     return counted
 
 
-def _walk_fields(
-    value: Any, path: tuple[str, ...] = (), holders: frozenset[int] = frozenset()
-) -> Iterator[tuple[str, ...]]:
-    """Every field path in ``value``. A value that holds itself is walked
-    once: the operation's model refuses it, as the detached hand-off does,
-    and the walk must end so that either can. ``holders`` are the containers
-    that hold ``value``."""
-    if id(value) in holders:
-        return
-    if isinstance(value, Mapping):
-        for raw_key, child in value.items():
-            key = str(raw_key)
-            child_path = (*path, key)
-            yield child_path
-            yield from _walk_fields(child, child_path, holders | {id(value)})
-    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        for child in value:
-            yield from _walk_fields(child, path, holders | {id(value)})
-
-
 #: What the automatic mode says about each class of wire-only control. The two
 #: presentation controls are dropped and the drop is reported in the result's
 #: ``warnings``: neither participates in a request's identity (the
@@ -233,16 +221,17 @@ def _control_class(path: tuple[str, ...]) -> str | None:
 
 
 @functools.cache
-def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
-    """Every argument path of ``model`` that is a wire-only control, and its class.
+def _controls(model: type[BaseModel]) -> dict[tuple[str, ...], tuple[str, frozenset[type]]]:
+    """Every argument path of ``model`` that is a wire-only control: its class,
+    and the models that declare it as a field of their own.
 
     Read off the model's own fields, so a control is something the operation
     declares: a key the caller supplies as data, such as a parameter named
     ``budget`` or ``bias_cursor`` in an ``assign`` variation, is never one.
-    A list item adds no segment, as in :func:`_walk_fields`. A model that
+    A list item adds no segment, as in :func:`_held_fields`. A model that
     routes to variants (the jobs actions) contributes each variant's fields.
     """
-    found: dict[tuple[str, ...], str] = {}
+    found: dict[tuple[str, ...], tuple[str, frozenset[type]]] = {}
 
     def walk(current: type[BaseModel], prefix: tuple[str, ...], seen: frozenset[type]) -> None:
         for name, field in current.model_fields.items():
@@ -250,7 +239,8 @@ def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
                 path = (*prefix, spelled)
                 kind = _control_class(path)
                 if kind is not None:
-                    found[path] = kind
+                    holders = found[path][1] if path in found else frozenset()
+                    found[path] = (kind, holders | {current})
                 for nested in models_in(field.annotation):
                     if nested not in seen:
                         walk(nested, path, seen | {nested})
@@ -261,20 +251,70 @@ def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
     return found
 
 
-def _enforce_auto_door(arguments: Any, model: type[BaseModel]) -> list[str]:
+def _control_paths(model: type[BaseModel]) -> dict[tuple[str, ...], str]:
+    """Every argument path of ``model`` that is a wire-only control, and its class."""
+    return {path: kind for path, (kind, _holders) in _controls(model).items()}
+
+
+def _could_be(holder: Any, model: type[BaseModel]) -> bool:
+    """Whether ``holder`` could be an instance of ``model`` by its tag: a
+    field of ``model`` typed as a ``Literal`` (an item's ``kind``) that
+    ``holder`` sets to another value rules it out."""
+    if not isinstance(holder, Mapping):
+        return True
+    for name, field in model.model_fields.items():
+        if get_origin(strip_annotated(field.annotation)) is not Literal:
+            continue
+        spelled = field_name(model, name, field)
+        tag = holder.get(spelled, holder.get(name, _UNSET))
+        if tag is not _UNSET and tag not in get_args(strip_annotated(field.annotation)):
+            return False
+    return True
+
+
+_UNSET = object()
+
+
+def _held_fields(
+    value: Any, path: tuple[str, ...] = (), holders: frozenset[int] = frozenset()
+) -> Iterator[tuple[tuple[str, ...], Any]]:
+    """Every field path in ``value``, with the object that holds the field.
+    A list item adds no segment. A value that holds itself is walked once:
+    the operation's model refuses it, as the detached hand-off does, and the
+    walk must end so that either can. ``holders`` are the containers that
+    hold ``value``."""
+    if id(value) in holders:
+        return
+    if isinstance(value, Mapping):
+        for raw_key, child in value.items():
+            child_path = (*path, str(raw_key))
+            yield child_path, value
+            yield from _held_fields(child, child_path, holders | {id(value)})
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for child in value:
+            yield from _held_fields(child, path, holders | {id(value)})
+
+
+def _enforce_auto_door(arguments: Any, model: type[BaseModel], tool: str) -> list[str]:
     """Apply the automatic mode's rules to one call's arguments, in place.
 
     Presentation controls (``budget``, ``execution.wait_s``) are removed and
     the removal comes back as warnings for the result; a paging control raises.
-    Only ``model``'s own control fields count.
+    Only ``model``'s own control fields count, and only where the object that
+    holds one could be a model that declares it: a ``cursor`` in an
+    ``inspect`` query of another kind is no control but a removed argument,
+    which the operation's own validation refuses, naming what replaced it.
     """
-    controls = _control_paths(model)
+    controls = _controls(model)
     rejected: dict[str, list[str]] = {}
     dropped: list[str] = []
     # Collected before any removal: the walk yields from the dict it reads.
-    for path in list(_walk_fields(arguments)):
-        kind = controls.get(path)
-        if kind is None:
+    for path, holder in list(_held_fields(arguments)):
+        control = controls.get(path)
+        if control is None:
+            continue
+        kind, declared_by = control
+        if not any(_could_be(holder, declaring) for declaring in declared_by):
             continue
         if kind in _DROPPED_CLASSES:
             _remove_field(arguments, path)
@@ -287,7 +327,8 @@ def _enforce_auto_door(arguments: Any, model: type[BaseModel]) -> list[str]:
             for kind, fields in rejected.items()
         ]
         raise ApiValidationError(
-            "Wire-only control(s) are not accepted in automatic mode. " + "; ".join(parts)
+            "Wire-only control(s) are not accepted in automatic mode. " + "; ".join(parts),
+            tool=tool,
         )
     return dropped
 
@@ -310,33 +351,45 @@ def _with_warnings(payload: dict[str, Any], warnings: list[str]) -> dict[str, An
     return payload
 
 
-async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _T:
+async def _through_auto_door(
+    coroutine: Coroutine[Any, Any, _T],
+    tool: str,
+    request: BaseModel,
+    state: SessionState,
+) -> _T:
     """Run one automatic-mode coroutine with the interface marked for the handlers,
     with ``tool``'s reply fields named, as its MCP replies name them, and with
     any circuit file it reads as 8-bit text, and any job whose status it reads
     as last read, stated as a tool call states them.
+
+    The circuit the validated ``request`` names is noticed first, as a tool
+    call notices it (``notice_circuit``).
 
     Marked inside the coroutine, not around the ``_call`` that marshals it: the
     handlers read both from the session loop's task context, and a set on the
     calling thread would never reach it.
     """
     # Deferred with the tool modules.
+    from ltspice_mcp.lib import pointers
     from ltspice_mcp.lib.encoding import recording_eight_bit_reads
     from ltspice_mcp.lib.job_registry import recording_unread_records
     from ltspice_mcp.tools._base import (
         automatic_door,
         call_statement,
+        notice_circuit,
         replying_as,
         state_reading,
     )
 
     with (
         automatic_door(),
+        pointers.collecting(),
         replying_as(tool),
         recording_eight_bit_reads() as opened,
         recording_unread_records() as unread_opened,
     ):
         try:
+            await notice_circuit(request, state)
             result = await coroutine
         except ApiCallError as exc:
             if (opened or unread_opened) and isinstance(exc.payload, dict):
@@ -351,25 +404,25 @@ async def _through_auto_door(coroutine: Coroutine[Any, Any, _T], tool: str) -> _
         return result
 
 
-def _error_message(payload: Mapping[str, Any]) -> str:
-    """What a failed call's payload says went wrong: the envelope's
-    ``error.message``, or else the ``hint`` a reply with no error block
-    (``verify_circuit``'s) carries its refusal in."""
-    error = payload.get("error")
-    message = error.get("message") if isinstance(error, Mapping) else None
-    for said in (message, payload.get("hint")):
-        if isinstance(said, str) and said:
-            return said
-    return "The operation returned a call-level error"
+def _refused(payload: Any) -> None:
+    """Raise the refusal ``payload`` states, a reply of one of the six
+    operations: a reply that carries a call-level error code is a refusal and
+    only it (``errors.reply_error_code``), as a tool call sets ``isError``."""
+    if isinstance(payload, Mapping) and reply_error_code(payload) is not None:
+        raise ApiCallError.from_reply(payload)
 
 
-def _unwrap(result: types.CallToolResult) -> dict[str, Any]:
+def _unwrap(result: types.CallToolResult, operation: str) -> dict[str, Any]:
+    """The payload of one handler result of ``operation``, or the refusal it
+    states, decided as the tool call decides it (``errors.decided_reply``)."""
     structured = result.structured_content
     if not isinstance(structured, Mapping):
         raise ApiInternalError("The operation's response did not contain structuredContent")
-    payload = copy.deepcopy(dict(structured))
-    if result.is_error:
-        raise ApiCallError(_error_message(payload), payload=payload)
+    payload, refused = decided_reply(
+        operation, copy.deepcopy(dict(structured)), marked_error=bool(result.is_error)
+    )
+    if refused:
+        raise ApiCallError.from_reply(payload)
     return payload
 
 
@@ -386,15 +439,39 @@ async def _handler_page(
     handler: Any,
     model: BaseModel,
     state: SessionState,
+    operation: str,
 ) -> dict[str, Any]:
-    return _unwrap(await handler(model, state))
+    return _unwrap(await handler(model, state), operation)
 
 
-def _collector_error(receipt: Mapping[str, Any], exc: BaseException) -> ApiCallError:
-    return ApiCallError(
-        f"Result collection failed after durable submission: {exc}",
+def _collector_error(
+    receipt: Mapping[str, Any], exc: BaseException, state: SessionState
+) -> ApiCallError:
+    """The refusal of a collection that failed after the job was submitted:
+    coded as the failure is (``errors.refusal``), carrying the receipt, whose
+    job exists (``commit_state`` committed), and the failure as its
+    ``__cause__``: the error the collection raised, not the refusal
+    ``_marshal`` made of it."""
+    cause = exc
+    if isinstance(exc, ApiCallError):
+        code, message, hint = exc.code, str(exc), exc.hint
+        if isinstance(exc.__cause__, Exception):
+            cause = exc.__cause__
+    else:
+        refused = refusal(
+            exc, operation="run_experiments", sandbox_guidance=state.sandbox_guidance, served=None
+        )
+        code, message, hint = refused["code"], refused["error"], refused.get("hint")
+    error = ApiCallError(
+        f"Result collection failed after durable submission: {message}",
         payload=receipt,
+        code=code,
+        # The failure's own step, or none: not the receipt's hint.
+        hint=hint or "",
+        commit_state="committed",
     )
+    error.__cause__ = cause
+    return error
 
 
 async def _complete_run_receipt(
@@ -402,8 +479,6 @@ async def _complete_run_receipt(
     request: experiments.RunExperimentsInput,
     state: SessionState,
 ) -> dict[str, Any]:
-    from ltspice_mcp.tools._base import carry_reading  # deferred with the tool modules
-
     job_id = receipt.get("job_id")
     if not isinstance(job_id, str):
         return copy.deepcopy(dict(receipt))
@@ -427,11 +502,11 @@ async def _complete_run_receipt(
         analysis_fields=analysis_fields,
     )
     # The job's complete answer, every run row, read from the record, which
-    # knows only what happened to it. Whether THIS call replayed, and how it
-    # read the deck, are on the handler's receipt and nowhere else, so they
-    # are carried across.
+    # knows only what happened to it, how its decks were read included
+    # (``encoding.job_reading_observations``). Whether THIS call replayed is
+    # on the handler's receipt and nowhere else, so it is carried across.
     data["replayed"] = bool(receipt.get("replayed"))
-    return carry_reading(receipt, experiments.finalize_receipt(data))
+    return experiments.finalize_receipt(data)
 
 
 def _note_process_owned_job(receipt: dict[str, Any]) -> dict[str, Any]:
@@ -487,23 +562,40 @@ def _note_detached_owner(
     if not isinstance(observations, list):
         observations = []
         receipt["observations"] = observations
+    job_id = receipt.get("job_id")
+    job: str | Unfilled = job_id if isinstance(job_id, str) else Unfilled("job_id")
+
+    def call(action: str, **extra: Any) -> str:
+        return python_call("jobs", {"action": action, "job_id": job, **extra})
+
+    cancel = call("cancel", control_token=Unfilled("its control_token"))
     if receipt.get("status") in TERMINAL_STATUSES:
         detail = (
             f"This job is already terminal. Pid {owner_pid} is the process its "
             "record names as having run it; nothing is supervising it now and "
             "there is nothing to cancel. Read its results with "
-            "jobs(action='status'|'runs', job_id=...) or analyze_results by job_id. The "
+            f"{call('status')}, {call('runs')} or api.analyze_results by job_id. The "
             "process this call spawned to look the job up wrote its console "
             f"output to {log_file}."
         )
     else:
+        token = receipt.get("control_token")
+        hint = receipt.get("hint")
+        # A receipt whose hint already names the call that cancels the job
+        # (a job running on with findings) names it once.
+        stop = (
+            ""
+            if isinstance(token, str)
+            and isinstance(hint, str)
+            and cancel_call(job, token) in hint
+            else f", and stop it with {cancel}"
+        )
         detail = (
             f"This job is owned by a detached process (pid {owner_pid}) that "
             "supervises it until it is terminal. This Api's session does not "
             "run it, so closing the Api or exiting the interpreter does not "
-            "stop it. Read it back with jobs(action='status'|'wait', "
-            "job_id=...), and stop it with jobs(action='cancel', job_id=...) and "
-            f"this receipt's control_token. The owner's console output is at {log_file}."
+            f"stop it. Read it back with {call('status')} or {call('wait')}{stop}. "
+            f"The owner's console output is at {log_file}."
         )
     experiment_store.replace_code(
         observations,
@@ -576,11 +668,7 @@ async def _collect_jobs(
     evaluation as a page — MCP and the Python API differ by that presentation argument and
     by nothing else, so neither can report a job the other did not read.
     """
-    evaluation = await jobs.evaluate_jobs(request, state)
-    data = jobs.complete_jobs_data(evaluation)
-    if evaluation.is_error or "error" in data:
-        raise ApiCallError(_error_message(data), payload=data)
-    return data
+    return jobs.complete_jobs_data(await jobs.evaluate_jobs(request, state))
 
 
 async def _collect_edit_schematic(
@@ -596,10 +684,7 @@ async def _collect_verify_circuit(
     state: SessionState,
 ) -> dict[str, Any]:
     result = await verify.evaluate_verify_circuit(request, state)
-    payload = copy.deepcopy(result.data)
-    if result.is_error:
-        raise ApiCallError(_error_message(payload), payload=payload)
-    return payload
+    return copy.deepcopy(result.data)
 
 
 def _resolve_cancel(policy: _CancelPolicy, request: BaseModel) -> bool:
@@ -657,7 +742,9 @@ class _CataloguedMethod:
 
         sent = (lambda value, _tool: value) if kwargs.get("raw_page") else as_sent
         try:
-            return sent_result(sent(self.__func__(*args, **kwargs), self.__name__), self.__name__)
+            result = sent(self.__func__(*args, **kwargs), self.__name__)
+            _refused(result)
+            return sent_result(result, self.__name__)
         except ApiCallError as exc:
             exc.payload = sent_result(sent(exc.payload, self.__name__), self.__name__)
             raise
@@ -679,10 +766,6 @@ class _CataloguedMethod:
                 result = self._run(as_sent, args, kwargs)
             except ApiCallError as exc:
                 outcome, code = "error", exc.code
-                raise
-            except ApiValidationError:
-                # What a tool call answers ``invalid_arguments`` for.
-                outcome, code = "error", "invalid_arguments"
                 raise
             except KeyboardInterrupt:
                 outcome = "cancelled"
@@ -750,6 +833,36 @@ class ApiMethodsMixin(ABC):
         finally:
             self._waits_end_at = previous
 
+    def _dwell(self, requested_s: float) -> tuple[float, bool]:
+        """How long a wait asked to block ``requested_s`` may block, and
+        whether the time a snippet has left (``_waits_ending_at``) set it.
+
+        The one reader of ``_waits_end_at``: a ``jobs`` wait, which ``wait``
+        polls with, and a resume's dwell ask it through ``_dispatch``. Outside
+        a snippet the request stands. A caller passes the request already
+        bounded by its action's cap, so a wait the cap holds is held, and said
+        so, by the tool, as on a tool call.
+        """
+        if self._waits_end_at is None:
+            return requested_s, False
+        left = max(0.0, self._waits_end_at - time.monotonic())
+        return (left, True) if left < requested_s else (requested_s, False)
+
+    def _bounded_dwell(self, request: _ModelT) -> tuple[_ModelT, float | None]:
+        """``request`` with a ``jobs`` wait's or a resume's ``wait_s`` cut to
+        the time the snippet has left (``_dwell``), and the ``wait_s`` asked
+        when it was cut, else None."""
+        if isinstance(request, jobs.JobsWaitInput):
+            cap = experiments.JOBS_WAIT_CAP_S
+        elif isinstance(request, jobs.JobsResumeInput):
+            cap = experiments.SUBMISSION_DWELL_CAP_S
+        else:
+            return request, None
+        dwell, cut = self._dwell(min(request.wait_s, cap))
+        if not cut:
+            return request, None
+        return request.model_copy(update={"wait_s": dwell}), request.wait_s
+
     @staticmethod
     def reference(op: str | None = None) -> str:
         """Print the argument catalogue: the six-op index, or one op's tree.
@@ -805,6 +918,7 @@ class ApiMethodsMixin(ABC):
         self,
         coroutine: Coroutine[Any, Any, _T],
         *,
+        operation: str,
         cancelable: bool = False,
         cancel_on_interrupt: bool = False,
         preserve_interrupt: bool = False,
@@ -817,9 +931,12 @@ class ApiMethodsMixin(ABC):
         ``Api(working_dir=D)`` plus a bare ``"opamp2.asc"`` names
         ``D/opamp2.asc`` without a rule of the API's own.
 
-        A refused path gets the same guidance a tool call's does, as a note
-        on the exception: a script, or a ``run_code`` snippet, sees it in the
-        traceback, and the exception's type and message stay what they were.
+        Whatever the call of ``operation`` raises is the refusal a tool call
+        answers for it (``errors.refusal``, or ``errors.invalid_arguments`` for
+        a model the operation validates inside), raised as an
+        :class:`ApiCallError` whose ``__cause__`` is the error: its code, its
+        message and its recovery step, which is also a note on the exception.
+        An ``ApiError`` passes as it is, and an interrupt is never a refusal.
         """
         try:
             return self._call(
@@ -828,9 +945,21 @@ class ApiMethodsMixin(ABC):
                 cancel_on_interrupt=cancel_on_interrupt,
                 preserve_interrupt=preserve_interrupt,
             )
-        except PathSecurityError as exc:
-            exc.add_note(self._state.sandbox_guidance())
+        except ApiError:
             raise
+        except Exception as exc:
+            # A model that a tool validates inside is that tool's argument
+            # fault; any other operation's is a fault of the server.
+            if isinstance(exc, ValidationError) and operation in ENVELOPED_OPERATIONS:
+                raise _validation_error(operation, exc, self._state) from exc
+            raise ApiCallError.from_reply(
+                refusal(
+                    exc,
+                    operation=operation,
+                    sandbox_guidance=self._state.sandbox_guidance,
+                    served=None,
+                )
+            ) from exc
 
     def _dispatch(
         self,
@@ -851,18 +980,33 @@ class ApiMethodsMixin(ABC):
         """
         self._check_process_and_thread()
         _note_caller_request(model, arguments)
-        dropped = [] if raw_page else _enforce_auto_door(arguments, model)
-        request = _validate(name, model, arguments, self._state)
+        dropped = [] if raw_page else _enforce_auto_door(arguments, model, name)
+        request, cut_from = self._bounded_dwell(
+            _validate(name, model, arguments, self._state)
+        )
         coroutine = (
-            _handler_page(handler, request, self._state)
+            _handler_page(handler, request, self._state, name)
             if raw_page
-            else _through_auto_door(collector(request, self._state), name)
+            else _through_auto_door(collector(request, self._state), name, request, self._state)
         )
         payload = self._marshal(
             coroutine,
             cancelable=_resolve_cancel(cancelable, request),
             cancel_on_interrupt=_resolve_cancel(cancel_on_interrupt, request),
+            operation=name,
         )
+        if cut_from is not None:
+            if isinstance(request, jobs.JobsResumeInput):
+                # The resume is committed and its receipt carries the child's
+                # control token, which no later read discloses: it is returned.
+                dropped = [*dropped, cut_to_time_left("wait_s", cut_from, request.wait_s, "s")]
+            elif payload.get("timed_out"):
+                assert isinstance(request, jobs.JobsWaitInput)
+                raise ApiInterrupted(
+                    f"The wait for job {request.job_id!r} stopped just before the "
+                    "snippet's timeout_s.",
+                    job_id=request.job_id,
+                )
         return _with_warnings(payload, dropped)
 
     @catalogued
@@ -877,9 +1021,9 @@ class ApiMethodsMixin(ABC):
         """Submit an experiment and optionally wait for its complete receipt."""
         self._check_process_and_thread()
         if not isinstance(wait, bool):
-            raise ApiValidationError("wait must be a bool")
+            raise ApiValidationError("wait must be a bool", tool="run_experiments")
         if not isinstance(detach, bool):
-            raise ApiValidationError("detach must be a bool")
+            raise ApiValidationError("detach must be a bool", tool="run_experiments")
         _note_caller_request(experiments.RunExperimentsInput, arguments)
         if detach:
             if wait:
@@ -887,19 +1031,22 @@ class ApiMethodsMixin(ABC):
                     "detach=True requires wait=False: a detached job is owned by the "
                     "process spawned for it, so this process cannot wait on it as its "
                     "owner. Drop detach to run the job here, or pass wait=False and "
-                    "follow the receipt with api.wait(job_id)."
+                    "follow the receipt with api.wait(job_id).",
+                    tool="run_experiments",
                 )
             if raw_page:
                 raise ApiValidationError(
                     "detach=True cannot be combined with raw_page=True: raw_page returns "
                     "one handler page from a submission this process performs, and a "
-                    "detached submission is performed by another process."
+                    "detached submission is performed by another process.",
+                    tool="run_experiments",
                 )
             if not self._state.config.persist_jobs:
                 raise ApiValidationError(
                     "detach=True needs persisted job records: a detached job is read "
                     "back from its record, and this session has [state] persist_jobs "
-                    "off, so nothing the owner submits would be visible here."
+                    "off, so nothing the owner submits would be visible here.",
+                    tool="run_experiments",
                 )
             return self._run_detached(arguments)
         if raw_page:
@@ -907,10 +1054,11 @@ class ApiMethodsMixin(ABC):
                 "run_experiments", experiments.RunExperimentsInput, arguments, self._state
             )
             return self._marshal(
-                _handler_page(experiments.handle_run_experiments, request, self._state)
+                _handler_page(experiments.handle_run_experiments, request, self._state, "run_experiments"),
+                operation="run_experiments",
             )
 
-        dropped = _enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        dropped = _enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         submitted_arguments = _submitted_arguments(copy.deepcopy(arguments))
         request = _validate(
             "run_experiments",
@@ -920,10 +1068,13 @@ class ApiMethodsMixin(ABC):
         )
         receipt = self._marshal(
             _through_auto_door(
-                _handler_page(experiments.handle_run_experiments, request, self._state),
+                _handler_page(experiments.handle_run_experiments, request, self._state, "run_experiments"),
                 "run_experiments",
+                request,
+                self._state,
             ),
             preserve_interrupt=True,
+            operation="run_experiments",
         )
         # The handler's own receipt already says whether anything is still
         # running, so the complete receipt is assembled once — for the value
@@ -941,14 +1092,18 @@ class ApiMethodsMixin(ABC):
                 _through_auto_door(
                     _complete_run_receipt(receipt, request, self._state),
                     "run_experiments",
-                )
+                    request,
+                    self._state,
+                ),
+                operation="run_experiments",
             )
             return _with_warnings(complete if wait else _note_process_owned_job(complete), dropped)
         except KeyboardInterrupt as exc:
             # The wait's own message, when it gave one, says why it stopped.
             raise ApiInterrupted(*exc.args[:1], receipt=receipt, job_id=waited_job) from exc
         except Exception as exc:
-            raise _collector_error(receipt, exc) from exc
+            failed = _collector_error(receipt, exc, self._state)
+            raise failed from failed.__cause__
 
     def _run_detached(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         """Submit through a process spawned for this one job, and return its receipt.
@@ -959,11 +1114,11 @@ class ApiMethodsMixin(ABC):
         submission both belong to the owner, which is what makes the job record
         name a live owner from its first byte.
         """
-        dropped = _enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        dropped = _enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         # The owner is given the call as the caller wrote it, presentation
         # controls already dropped, and applies the same automatic-mode rules
         # to it — it is an ordinary Api caller.
-        payload = _detach.request_arguments(arguments)
+        payload = _detach.request_arguments(arguments, "run_experiments")
         request = _validate(
             "run_experiments",
             experiments.RunExperimentsInput,
@@ -978,9 +1133,12 @@ class ApiMethodsMixin(ABC):
             self._detached_children,
         )
         try:
-            owner_pid = self._marshal(_record_owner_pid(handoff.receipt, self._state))
+            owner_pid = self._marshal(
+                _record_owner_pid(handoff.receipt, self._state), operation="run_experiments"
+            )
         except Exception as exc:
-            raise _collector_error(handoff.receipt, exc) from exc
+            failed = _collector_error(handoff.receipt, exc, self._state)
+            raise failed from failed.__cause__
         return _with_warnings(
             _note_detached_owner(
                 handoff.receipt,
@@ -997,14 +1155,22 @@ class ApiMethodsMixin(ABC):
         """Control jobs, collecting list and receipt pages in automatic mode."""
         self._check_process_and_thread()
         if not isinstance(detach, bool):
-            raise ApiValidationError("detach must be a bool")
+            raise ApiValidationError("detach must be a bool", tool="jobs")
         if detach:
             if arguments.get("action") != "resume":
-                raise ApiValidationError("Only jobs(action='resume', job_id=..., resume_request_id=...) accepts detach=True.")
+                raise ApiValidationError(
+                    "Only jobs(action='resume', job_id=..., resume_request_id=...) "
+                    "accepts detach=True.",
+                    tool="jobs",
+                )
             if raw_page:
-                raise ApiValidationError("detach=True cannot be combined with raw_page=True.")
+                raise ApiValidationError(
+                    "detach=True cannot be combined with raw_page=True.", tool="jobs"
+                )
             if not self._state.config.persist_jobs:
-                raise ApiValidationError("detach=True needs persisted job records (persist_jobs).")
+                raise ApiValidationError(
+                    "detach=True needs persisted job records (persist_jobs).", tool="jobs"
+                )
             _note_caller_request(jobs.JobsInput, arguments)
             return self._resume_detached(arguments)
         return self._dispatch(
@@ -1028,8 +1194,8 @@ class ApiMethodsMixin(ABC):
 
     def _resume_detached(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         """Authorize a parent here, then privately delegate its token to an owner."""
-        dropped = _enforce_auto_door(arguments, jobs.JobsResumeInput)
-        payload = _detach.request_arguments(arguments)
+        dropped = _enforce_auto_door(arguments, jobs.JobsResumeInput, "jobs")
+        payload = _detach.request_arguments(arguments, "jobs")
         request = _validate("jobs", jobs.JobsResumeInput, payload, self._state)
 
         async def authorize() -> str:
@@ -1043,7 +1209,7 @@ class ApiMethodsMixin(ABC):
                 evaluation = jobs.failed_jobs_evaluation(request, exc, self._state)
                 raise ApiCallError(str(exc), payload=jobs.complete_jobs_data(evaluation)) from exc
 
-        payload["control_token"] = self._marshal(authorize())
+        payload["control_token"] = self._marshal(authorize(), operation="jobs")
         handoff = _detach.submit(
             self._state,
             self._boot,
@@ -1054,7 +1220,9 @@ class ApiMethodsMixin(ABC):
         )
         if handoff.receipt.get("resumed"):
             try:
-                owner_pid = self._marshal(_record_owner_pid(handoff.receipt, self._state))
+                owner_pid = self._marshal(
+                    _record_owner_pid(handoff.receipt, self._state), operation="jobs"
+                )
                 _note_detached_owner(
                     handoff.receipt,
                     owner_pid=owner_pid if owner_pid is not None else handoff.supervisor_pid,
@@ -1088,44 +1256,51 @@ class ApiMethodsMixin(ABC):
     def wait(
         self,
         job_id: str,
-        timeout_s: float | None = None,
+        wait_s: float | None = None,
         *,
-        timeout: float | None = None,
+        timeout_s: Any = _UNSET,
+        timeout: Any = _UNSET,
     ) -> dict[str, Any]:
-        """Wait for a job, returning a complete snapshot on terminality or timeout.
+        """Wait for a job, returning a complete snapshot on terminality or after
+        ``wait_s`` seconds. None waits until the job ends.
 
-        ``timeout_s`` is spelled as ``jobs(action="wait", job_id=...)`` spells it; ``timeout``
-        is the older spelling, still accepted. None waits until the job ends.
+        ``wait_s`` is spelled as ``jobs(action="wait", job_id=...)`` spells it.
+        ``timeout_s`` and ``timeout`` are the names it had before, refused with
+        the name that replaced them.
         """
         self._check_process_and_thread()
+        for old, given in (("timeout_s", timeout_s), ("timeout", timeout)):
+            if given is not _UNSET:
+                raise ApiValidationError(
+                    f"wait takes no {old!r}: the wait's bound is named wait_s, as in "
+                    f"api.wait(job_id, wait_s={given!r})",
+                    tool="jobs",
+                )
         if not isinstance(job_id, str) or not job_id:
-            raise ApiValidationError("job_id must be a non-empty string")
-        if timeout is not None and timeout_s is not None:
-            raise ApiValidationError("give timeout_s or timeout, not both")
-        timeout = timeout_s if timeout is None else timeout
+            raise ApiValidationError("job_id must be a non-empty string", tool="jobs")
+        timeout = wait_s
         if timeout is not None:
             if not isinstance(timeout, (int, float)) or isinstance(timeout, bool):
-                raise ApiValidationError("timeout_s must be a non-negative number or None")
+                raise ApiValidationError(
+                    "wait_s must be a non-negative number or None", tool="jobs"
+                )
             if timeout < 0:
-                raise ApiValidationError("timeout_s must be a non-negative number or None")
+                raise ApiValidationError(
+                    "wait_s must be a non-negative number or None", tool="jobs"
+                )
 
         # Read before the clock: the first read imports the tool modules, over a
         # second that must not land on top of a dwell measured against a deadline.
         cap = experiments.JOBS_WAIT_CAP_S
         started = time.monotonic()
         while True:
-            now = time.monotonic()
-            remaining = None if timeout is None else max(0.0, float(timeout) - (now - started))
-            left = None if self._waits_end_at is None else self._waits_end_at - now
-            if left is not None and left <= 0:
-                raise ApiInterrupted(
-                    f"The wait for job {job_id!r} stopped just before the snippet's timeout_s.",
-                    job_id=job_id,
-                )
-            dwell = min(bound for bound in (cap, remaining, left) if bound is not None)
+            remaining = (
+                None if timeout is None else max(0.0, float(timeout) - (time.monotonic() - started))
+            )
             # Poll on the raw handler page: a dwell consumes nothing but
             # timed_out, and rendering a complete receipt per dwell would pay
-            # for the whole wait in receipts nobody reads.
+            # for the whole wait in receipts nobody reads. Inside a snippet
+            # the poll ends before its timeout_s (``_dwell``), naming the job.
             try:
                 page = self._dispatch(
                     "jobs",
@@ -1133,14 +1308,18 @@ class ApiMethodsMixin(ABC):
                     _polling_wait,
                     _collect_jobs,
                     raw_page=True,
-                    arguments={"action": "wait", "job_id": job_id, "timeout_s": dwell},
+                    arguments={
+                        "action": "wait",
+                        "job_id": job_id,
+                        "wait_s": cap if remaining is None else min(cap, remaining),
+                    },
                     cancelable=True,
                     cancel_on_interrupt=True,
                 )
                 if not page.get("timed_out"):
-                    return self.jobs(action="wait", job_id=job_id, timeout_s=0)
+                    return self.jobs(action="wait", job_id=job_id, wait_s=0)
                 if timeout is not None and time.monotonic() - started >= float(timeout):
-                    result = self.jobs(action="wait", job_id=job_id, timeout_s=0)
+                    result = self.jobs(action="wait", job_id=job_id, wait_s=0)
                     result["timed_out"] = True
                     return result
             except ApiInterrupted:
@@ -1280,6 +1459,7 @@ class ApiMethodsMixin(ABC):
             ),
             cancelable=True,
             cancel_on_interrupt=True,
+            operation="load_raw",
         )
 
     def measurements(
@@ -1336,6 +1516,7 @@ class ApiMethodsMixin(ABC):
             ),
             cancelable=True,
             cancel_on_interrupt=True,
+            operation="device_op_points",
         )
 
     def _log_section(
@@ -1359,6 +1540,7 @@ class ApiMethodsMixin(ABC):
             ),
             cancelable=True,
             cancel_on_interrupt=True,
+            operation=name,
         )
 
 
@@ -1456,11 +1638,11 @@ def _one_source(
     if path is not None and not os.fspath(path).strip():
         raise ApiValidationError("path is empty; pass a file or job_id")
     if path is not None and (
-        refusal := services.run_selectors_beside_path(
+        refused := services.run_selectors_beside_path(
             run_index=run_index, case_id=case_id, other_raw=other_raw
         )
     ):
-        raise ApiValidationError(refusal)
+        raise ApiValidationError(refused)
 
 
 # The six methods carry their operation's catalogue entry as their docstring —

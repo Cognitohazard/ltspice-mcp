@@ -212,7 +212,7 @@ async def test_an_edit_is_refused_while_the_window_holds_a_different_sheet(
             "error": "the open LTspice window differs from the file",
         }
     ]
-    assert "open_window='save'" in data["hint"]
+    assert "open_window=<save or discard>" in data["hint"]
     # Neither side was touched.
     assert file_bytes(asc_file) == before
     assert window.text(asc_file) == held

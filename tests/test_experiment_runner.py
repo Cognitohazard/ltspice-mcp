@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 
 from ltspice_mcp.errors import ResultError
@@ -34,6 +35,7 @@ from tests import _ltspice_recorded as rec
 from tests.conftest import (
     FIXTURES_DIR,
     LIVENESS_S,
+    SyncApi,
     await_until,
     job_done,
     ngspice_binary_raw,
@@ -1238,6 +1240,56 @@ class TestStoppedCaseRecord:
         assert read["code"] == "partial_raw"
         assert read["evidence"]["points"] == 4
         assert read["evidence"]["last_axis_value"] == pytest.approx(3e-6)
+
+    async def test_a_kept_ltspice_raw_reads_the_same_points_by_job_and_copied_out(
+        self,
+        state_no_sim: SessionState,
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """LTspice 26's killed stepped transient (``raw/tran_step_killed``)
+        declares 6077 points and holds 6418 whole records and part of one
+        more. Kept, it is cut to the 6077 points a read by path reads of the
+        uncut file; read by its job and copied out with its log, it holds the
+        same samples. How far the run
+        got still counts every whole record."""
+        recorded = rec.recorded("ltspice26", "raw/tran_step_killed.raw")
+        job = await self._timed_out(
+            state_no_sim,
+            work_dir,
+            monkeypatch,
+            request_id="timeout-keep-ltspice",
+            raw=recorded.read_bytes(),
+            log_text=rec.recorded("ltspice26", "raw/tran_step_killed.log").read_text("ascii"),
+            keep_partial_raw=True,
+        )
+        case = job.cases[0]
+        assert case.raw_file is not None
+        [progress] = [item for item in case.observations if item["code"] == "partial_progress"]
+        assert progress["evidence"]["points"] == 6418
+        assert case.failure_evidence is not None
+        assert case.failure_evidence["partial_raw"]["points"] == 6077
+
+        api = SyncApi(state_no_sim)
+        by_job = await asyncio.to_thread(api.load_raw, job_id=job.job_id, case_id=case.case_id)
+        out = work_dir / "out"
+        out.mkdir()
+        shutil.copyfile(case.raw_file, out / "x.raw")
+        shutil.copyfile(rec.recorded("ltspice26", "raw/tran_step_killed.log"), out / "x.log")
+        copied = await asyncio.to_thread(api.load_raw, str(out / "x.raw"))
+        uncut = work_dir / "uncut"
+        uncut.mkdir()
+        shutil.copyfile(recorded, uncut / "x.raw")
+        shutil.copyfile(rec.recorded("ltspice26", "raw/tran_step_killed.log"), uncut / "x.log")
+        by_path = await asyncio.to_thread(api.load_raw, str(uncut / "x.raw"))
+        for read in (by_job, copied, by_path):
+            assert read.step_count == 2
+            held = [np.asarray(read.trace("V(n40)", step=step)) for step in range(2)]
+            assert sum(len(values) for values in held) == 6077
+            for step in range(2):
+                np.testing.assert_array_equal(
+                    held[step], np.asarray(by_path.trace("V(n40)", step=step))
+                )
 
     async def test_without_keep_partial_raw_a_stopped_case_is_not_readable(
         self,

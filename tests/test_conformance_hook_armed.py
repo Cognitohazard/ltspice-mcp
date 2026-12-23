@@ -34,6 +34,7 @@ from tests.conftest import (
     make_experiment_job,
     stage_recorded_fixture,
 )
+from tests.reply_check import refused_reply
 
 
 async def test_hook_rejects_a_schema_violating_emission(
@@ -47,9 +48,11 @@ async def test_hook_rejects_a_schema_violating_emission(
     # registry state through the (patched) format_response. The cast injects
     # the bad value deliberately — the point is that it is NOT a valid str.
     job = make_experiment_job(state_no_sim, job_id="hook_specimen", status="completed")
-    job.failures = [{"case_id": "case-0000", "code": "run_failed", "message": cast("str", [123])}]
+    job.failures = [
+        {"case_id": "case-0000", "code": "execution_failed", "message": cast("str", [123])}
+    ]
 
-    with pytest.raises(AssertionError, match="output_schema"):
+    with refused_reply("output_schema"):
         await handle_jobs(
             JobsInput.model_validate({"action": "status", "job_id": job.job_id}),
             state_no_sim,
@@ -69,7 +72,7 @@ async def test_hook_rejects_a_reply_that_carries_fields_that_say_nothing(
     job = make_experiment_job(state_no_sim, job_id="silent_specimen", status="completed")
     monkeypatch.setattr(_base, "omit_silent", lambda value, kept: value)
 
-    with pytest.raises(AssertionError, match="fields that say nothing"):
+    with refused_reply("fields that say nothing"):
         await handle_jobs(
             JobsInput.model_validate({"action": "status", "job_id": job.job_id}),
             state_no_sim,
@@ -95,23 +98,33 @@ async def test_hook_rejects_a_finding_that_says_nowhere_where_it_is(
 
     monkeypatch.setattr(verify_mod, "_finding", unplaced)
 
-    with pytest.raises(AssertionError, match="says nowhere where it is"):
+    with refused_reply("says nowhere where it is"):
         await handle_verify_circuit(
             VerifyCircuitInput.model_validate({"path": str(deck), "checks": ["syntax"]}),
             state_no_sim,
         )
 
 
+@pytest.mark.parametrize(
+    ("drop_hint", "drop_next", "warning"),
+    [(True, True, False), (True, False, False), (False, True, False), (True, True, True)],
+    ids=["hint and next", "hint", "next", "next, with a warning"],
+)
 async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
-    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    state_no_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    drop_hint: bool,
+    drop_next: bool,
+    warning: bool,
 ):
-    """A list a reply cuts short gives a cursor, or says beside its flag how to
-    read the rest. spec.fail_cases has no cursor of its own; with its hint and
-    the reply's cursor left off, a real analysis of a real raw emits a cut list
-    with no way on, and the hook must refuse it."""
-    state_no_sim.config.default_budget = 0
-    monkeypatch.setattr(analyze_mod, "_FAIL_CASE_PAGE_CAP", 1)
-    monkeypatch.setattr(analyze_mod, "_say_how_to_read_fail_cases", lambda entry: None)
+    """A cut entry that leaves entries out gives its next, and the reply a
+    hint that names the page call. With the hint, each next, or both left
+    off, a real analysis of a real raw, cut to the smallest budget, emits a
+    cut with no way on, and the hook must refuse it. A hint that names only
+    the page call is no way on for an entry with no next to pass it, and
+    neither is a warning that says something else: only the entry's own
+    rest or a stored_answer saying why no copy was kept is."""
     said = analyze_mod.say_what_was_cut
 
     def without_the_way_on(whole: Any) -> Any:
@@ -119,28 +132,66 @@ async def test_hook_rejects_a_list_cut_short_with_no_way_to_read_the_rest(
 
         def forgetful(reply: dict[str, Any], *rest: Any) -> None:
             annotate(reply, *rest)
-            for key in ("cursor", "next", "hint"):
-                reply.pop(key, None)
+            if drop_hint:
+                reply.pop("hint", None)
+            if warning:
+                reply["warnings"] = ["The sources were read in the order given."]
+            for entry in (reply.get("cut") or {}).values():
+                entry.pop("rest", None)
+                if drop_next:
+                    entry.pop("next", None)
 
         return forgetful, apart
 
     monkeypatch.setattr(analyze_mod, "say_what_was_cut", without_the_way_on)
-    raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
-    recipe = {
-        "key": "vout",
-        "metric": "value",
-        "expr": "V(out)",
-        "at": "900u",
-        "spec": {"max": -1.0},
-    }
 
-    with pytest.raises(AssertionError, match="was cut short"):
-        await handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {"sources": [{"path": str(raw)}], "recipes": [recipe], "all_steps": True}
-            ),
-            state_no_sim,
-        )
+    with refused_reply("the cut entry"):
+        await _analyze_cut_to_the_smallest_budget(work_dir, state_no_sim)
+
+
+async def test_hook_rejects_a_cut_entry_whose_rest_is_said_again(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An entry no cursor reads on from says where its rest is in its own
+    rest, and nowhere else: a reply that also puts that text in its hint
+    says one thing twice, and the hook must refuse it."""
+    said = analyze_mod.say_what_was_cut
+
+    def said_twice(whole: Any) -> Any:
+        annotate, apart = said(whole)
+
+        def repeated(reply: dict[str, Any], *rest: Any) -> None:
+            annotate(reply, *rest)
+            where = "The rest is in the stored answer under 'answer'."
+            for entry in (reply.get("cut") or {}).values():
+                entry.pop("next", None)
+                entry["rest"] = where
+            reply["hint"] = where
+
+        return repeated, apart
+
+    monkeypatch.setattr(analyze_mod, "say_what_was_cut", said_twice)
+
+    with refused_reply("its rest is said again in a hint or a warning"):
+        await _analyze_cut_to_the_smallest_budget(work_dir, state_no_sim)
+
+
+async def _analyze_cut_to_the_smallest_budget(work_dir: Path, state: SessionState) -> None:
+    """A real analysis of a real raw whose per-run rows are cut, as a reply
+    to 60 sources at the smallest budget is."""
+    raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
+    recipe = {"key": "vout", "metric": "value", "expr": "V(out)", "at": "900u"}
+    await handle_analyze_results(
+        AnalyzeResultsInput.model_validate(
+            {
+                "sources": [{"path": str(raw), "label": f"d{index}"} for index in range(60)],
+                "recipes": [recipe],
+                "include": {"per_run": True},
+                "budget": 500,
+            }
+        ),
+        state,
+    )
 
 
 async def test_hook_rejects_a_count_of_what_was_left_out_with_no_way_on(
@@ -156,7 +207,7 @@ async def test_hook_rejects_a_count_of_what_was_left_out_with_no_way_on(
     monkeypatch.setattr(analysis_mod, "_rest_of_summary", lambda *args, **kwargs: "")
     raw = stage_recorded_fixture(work_dir, "ltspice_step_tran")
 
-    with pytest.raises(AssertionError, match="traces_truncated says a list was cut short"):
+    with refused_reply("traces_truncated says a list was cut short"):
         await analysis_mod.handle_plot_waveform(
             analysis_mod.PlotWaveformInput(path=str(raw), signals=["V(out)"], open=False),
             state_no_sim,
@@ -206,7 +257,7 @@ async def test_malformed_final_analyze_results_payload_still_trips_the_hook(
         return data
 
     monkeypatch.setattr(analyze_mod, "_assemble", corrupting_assemble)
-    with pytest.raises(AssertionError, match="output_schema"):
+    with refused_reply("output_schema"):
         await handle_analyze_results(
             AnalyzeResultsInput.model_validate(
                 {"sources": [{"path": str(raw), "label": "dut"}], "recipes": _tran_recipe()}

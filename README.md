@@ -186,9 +186,9 @@ The server has 8 tools:
 | `plot_waveform` | Interactive waveform chart, in the chat where the client supports it, otherwise in a browser |
 | `run_code` | Run a Python snippet that calls the server's Python API, for loops and calculations |
 
-The AI reads how to use them from `inspect(kind="guide")`, which
+The AI reads how to use them from `inspect(queries=[{"kind": "guide"}])`, which
 covers the simulators and common tasks, and looks up any option with
-`inspect(kind="reference")`.
+`inspect(queries=[{"kind": "reference"}])`.
 
 ## Configuration
 

@@ -16,6 +16,7 @@ from urllib.parse import quote, unquote
 from mcp import types
 
 from ltspice_mcp.lib import CIRCUIT_EXTENSIONS, capabilities, guide, services
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.plot_html import (
     WIDGET_MIME_TYPE,
@@ -508,8 +509,9 @@ def _read_recent(
         "circuits": circuits,
         "count": len(circuits),
         "note": (
-            'Use jobs (action:"status" or "runs") with a job_id to inspect '
-            "a specific job; interrupted jobs were running when the server last stopped."
+            f"{mcp_call('jobs', {'action': 'status', 'job_id': Unfilled('job_id')})} "
+            f"or {mcp_call('jobs', {'action': 'runs', 'job_id': Unfilled('job_id')})} "
+            "reads a specific job; interrupted jobs were running when the server last stopped."
         ),
     }
     return _make_result(uri_str, json.dumps(data, indent=2))

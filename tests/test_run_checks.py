@@ -188,7 +188,7 @@ def _open_pin_and_wire_end(sheet: Path) -> list[dict[str, Any]]:
                 "detail": "Floating pin: Resr.1 at (672,176)",
                 "refs": ["Resr"],
                 "coords": [[672, 176]],
-                "pin": "1",
+                "pin": "Resr.1",
             },
             "at": {"file": str(sheet), "x": 672, "y": 176},
             "subject": "Resr",
@@ -513,25 +513,29 @@ async def test_a_symbol_the_session_has_not_is_stated_and_its_pins_are_not_guess
         text.replace("SYMBOL res 672 224 R0", "SYMBOL myres 672 224 R0"), encoding="latin-1"
     )
     data = await _run(state, sheet)
-    assert data["circuit_checks"]["not_checked"] == [
-        {
-            "circuit": "ldo_open",
-            "check": "sheet_rules",
-            "reason": "symbol_not_found",
-            "detail": "The session's symbol library has no myres.asy, so the sheet rules read "
-            "nothing of the pins of Resr. LTspice found it, since the export ran.",
-            "symbols": [{"symbol": "myres", "parts": ["Resr"]}],
-            "remedy": "Put myres.asy beside the sheet or in [schematic] symbol_paths "
-            '(LTSPICE_MCP_SYMBOL_PATHS); inspect(queries=[{"kind": "capabilities"}]) lists '
-            "the folders searched.",
-        }
-    ]
-    # Resr's pins are not known, so the wire end on its pin 2 meets nothing
-    # the rules can read, as verify_circuit says of the same sheet.
-    assert [(row["rule_id"], row["at"]["x"], row["at"]["y"]) for row in _sheet_rows(data)] == [
-        ("dangling_wire_end", 656, 176),
-        ("dangling_wire_end", 672, 272),
-    ]
+    (row,) = data["circuit_checks"]["not_checked"]
+    detail = row.pop("detail")
+    # The remedy is the hint's, said once for the rule, not a field of the row.
+    assert row == {
+        "circuit": "ldo_open",
+        "check": "sheet_rules",
+        "reason": "symbol_not_found",
+        "symbols": [{"symbol": "myres", "parts": ["Resr"]}],
+    }
+    assert detail.startswith(
+        "Symbol 'myres' of Resr at (672,224) was not found: searched beside the sheet in "
+    )
+    assert detail.endswith(
+        "Resr has no known pins, so what they join is not checked. LTspice found it, "
+        "since the export ran."
+    )
+    # Resr's pins are not known, so the wire ends on its pins meet nothing the
+    # rules can read: one finding holds both, as verify_circuit says of the
+    # same sheet, naming Resr as the part they may be on.
+    (ends,) = [row for row in _sheet_rows(data) if row["rule_id"] == "dangling_wire_end"]
+    assert [row["rule_id"] for row in _sheet_rows(data)] == ["dangling_wire_end"]
+    assert ends["evidence"]["coords"] == [[656, 176], [672, 272]]
+    assert ends["evidence"]["unknown_pins"] == ["Resr"]
     rules = {row["rule_id"] for row in data["circuit_checks"]["findings"]}
     assert "unresolved_symbol" not in rules
     assert "floating_pin" not in rules
@@ -645,7 +649,7 @@ async def test_an_old_job_record_of_a_circuit_that_failed_before_staging_says_so
 
     state.available_simulators["ltspice"] = _Refuses
     data = await _run(state, sheet)
-    await dispatched(state, "jobs", action="wait", job_id=data["job_id"], timeout_s=LIVENESS_S)
+    await dispatched(state, "jobs", action="wait", job_id=data["job_id"], wait_s=LIVENESS_S)
     await state.settled()
     path = Store(state.working_dir).job_record(data["job_id"])
     record = json.loads(path.read_text(encoding="utf-8"))
@@ -1183,7 +1187,7 @@ async def test_every_delivery_of_the_job_carries_its_circuit_checks(ldo_open):
     state, sheet = ldo_open
     data = await _run(state, sheet)
     job_id = data["job_id"]
-    waited = await dispatched(state, "jobs", action="wait", job_id=job_id, timeout_s=LIVENESS_S)
+    waited = await dispatched(state, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S)
     status = await dispatched(state, "jobs", action="status", job_id=job_id)
     assert waited["circuit_checks"] == data["circuit_checks"]
     assert status["circuit_checks"] == data["circuit_checks"]
@@ -1235,7 +1239,7 @@ async def test_a_detached_run_s_findings_are_read_back_from_its_record(
             detach=True,
         )
     )
-    waited = await asyncio.to_thread(lambda: api.wait(receipt["job_id"], timeout_s=LIVENESS_S))
+    waited = await asyncio.to_thread(lambda: api.wait(receipt["job_id"], wait_s=LIVENESS_S))
     assert json.loads(json.dumps(waited["circuit_checks"])) == attached["circuit_checks"]
 
 

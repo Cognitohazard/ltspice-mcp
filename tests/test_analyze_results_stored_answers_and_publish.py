@@ -26,7 +26,7 @@ from ltspice_mcp.lib.presenter import cleanup, present
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analyze as analyze_mod
-from tests.conftest import stage_recorded_fixture
+from tests.conftest import read_page_entry, stage_recorded_fixture
 from tests.test_analyze_results_call_bound import _CSV
 from tests.test_analyze_results_cut_replies import _EARLIER_RELEASE_ANALYSIS
 from tests.test_analyze_results_through_the_presenter import _analyze, _job
@@ -137,8 +137,9 @@ async def test_a_page_object_of_an_answer_not_kept_says_rows_were_left_out(
     assert data["stored_answer"]["not_kept"]
     page = data["results"]["v"]["per_run"]
     assert page["returned"] < page["total"] == 40
-    assert page["truncated"] is True
-    assert "next_cursor" not in page
+    cut = data["cut"]["/results/v/per_run/items"]
+    assert (cut["total"], cut["returned"]) == (40, page["returned"])
+    assert "next" not in cut
 
 
 # ---------------------------------------------------------------------------
@@ -180,20 +181,18 @@ async def test_every_page_of_a_cut_list_rebuilds_it_and_matches_the_schema(
         await asyncio.to_thread(recent.touch, _circuit(work_dir, f"c{index}.cir"))
     whole = _assert_jobs_schema(await handle_jobs(_args("list", limit=100), state_no_sim))
     page = _assert_jobs_schema(await handle_jobs(_args("list", limit=1), state_no_sim))
-    read = list(page["items"])
+    read = list(page["circuits"]["items"])
     if circuits == 1:
         # A list of one entry is never cut: no page, no cursor.
         assert "cut" not in page and "page_of" not in page
-    while page.get("next_cursor"):
-        page = _assert_jobs_schema(
-            await handle_jobs(_args("list", limit=1, cursor=page["next_cursor"]), state_no_sim)
-        )
-        assert page["page_of"] == "/items"
-        assert set(page["cut"]) == {"/items"}
-        read.extend(page["items"])
-    assert read == whole["items"]
-    # The last page says it holds the end of the list.
-    assert page.get("truncated") is not True
+    cursor = page.get("cut", {}).get("/circuits/items", {}).get("next")
+    while cursor:
+        page = await read_page_entry(state_no_sim, cursor)
+        assert page["page_of"] == "/circuits/items"
+        assert set(page["cut"]) == {"/circuits/items"}
+        read.extend(page["circuits"]["items"])
+        cursor = page["cut"]["/circuits/items"].get("next")
+    assert read == whole["circuits"]["items"]
 
 
 # ---------------------------------------------------------------------------
@@ -235,9 +234,7 @@ async def test_a_measurements_no_number_counts_pass_through_cuts_and_pages(
     read = [row["value"] for row in first["results"]["m"]["values"]]
     cursor = entry.get("next")
     while cursor:
-        page = await _analyze(
-            state_no_sim, {"continue": {"result_set_id": first["result_set_id"], "cursor": cursor}}
-        )
+        page = await read_page_entry(state_no_sim, cursor)
         read.extend(row["value"] for row in page["results"]["m"]["values"])
         cursor = page["cut"]["/results/m/values"].get("next")
 

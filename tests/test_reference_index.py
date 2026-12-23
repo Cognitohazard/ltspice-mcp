@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from ltspice_mcp.lib import lint_rules, sheet_findings
 from ltspice_mcp.lib.model_fields import literal_values, model_union
 from ltspice_mcp.lib.recipes import DISCRIMINANTS
 from ltspice_mcp.lib.signal_analysis import THD_HARMONICS_CAP
@@ -136,6 +137,8 @@ class TestIndexCompleteness:
             | {("inspect", kind) for kind in SUPPORTED_KINDS}
             | {("jobs", action) for action in JOBS_ACTIONS}
             | {("verify_circuit", check) for check in CHECK_ORDER}
+            | {("run_experiments", rule.rule_id) for rule in lint_rules.RULES}
+            | {("verify_circuit", rule_id) for rule_id in sheet_findings.RULES}
             | {
                 ("edit_schematic", values[0])
                 for model in model_union(SchematicOp)
@@ -158,7 +161,13 @@ class TestEntryShape:
             f"branches with no one-line summary: {unsummarized} — give each model a "
             "docstring, or add one to reference_index._SUMMARIES"
         )
-        uncallable = [f"{e.tool}.{e.name}" for e in _entries() if e.name not in e.call]
+        # A rule is reported by a check, which names no rule: its call is
+        # that check (``test_rule_remedies``).
+        uncallable = [
+            f"{e.tool}.{e.name}"
+            for e in _entries()
+            if e.family != reference_index.RULE_FAMILY and e.name not in e.call
+        ]
         assert not uncallable, f"branches whose call does not name them: {uncallable}"
 
     def test_fields_carry_types_defaults_and_units(self):
@@ -226,7 +235,11 @@ class TestTableOfContents:
         toc = table_of_contents()
         assert [group["tool"] for group in toc][:2] == ["run_experiments", "run_experiments"]
         listed = sum(len(group["branches"]) for group in toc)
-        assert listed == len(_entries())
+        # Every entry but the rules, which a query finds by their id.
+        rules = [e for e in _entries() if e.family == reference_index.RULE_FAMILY]
+        assert len(rules) == len(lint_rules.RULES) + len(sheet_findings.RULES)
+        assert listed == len(_entries()) - len(rules)
+        assert reference_index.RULE_FAMILY not in {group["family"] for group in toc}
         for group in toc:
             for branch in group["branches"]:
                 assert set(branch) == {"name", "summary"}
@@ -402,3 +415,39 @@ class TestRandomRuleFieldsSayWhatTheyMean:
         assert "3-sigma" in (fields["tolerance"].description or "")
         assert "fraction of the nominal" in (fields["scale"].description or "")
         assert "3 sigma" in (fields["distribution"].description or "")
+
+
+class TestWholeWordSearch:
+    """A query word matches a whole word of an entry, with or without one
+    final "s", or a declared synonym; it never matches inside another word.
+    An argument whose whole name the query says ranks its tool's argument
+    entry."""
+
+    @staticmethod
+    def _ranked(query: str, limit: int = 3) -> list[tuple[str, str]]:
+        hits, _ = search_branches(query, limit=limit)
+        return [(hit.tool, hit.name) for hit in hits]
+
+    def test_a_word_does_not_match_inside_another_word(self):
+        # "age" is inside "average", "voltage" and "page", and is no word of any entry.
+        hits, total = search_branches("age", limit=5)
+        assert (hits, total) == ([], 0)
+
+    def test_a_word_matches_its_plural_and_its_singular(self):
+        singular, one = search_branches("step", limit=10_000)
+        plural, other = search_branches("steps", limit=10_000)
+        assert one == other
+        assert {(hit.tool, hit.name) for hit in singular} == {
+            (hit.tool, hit.name) for hit in plural
+        }
+        assert ("analyze_results", "time_steps") in self._ranked("step", 5)
+
+    def test_average_reaches_signal_stats_first(self):
+        assert self._ranked("average", 1) == [("analyze_results", "signal_stats")]
+        assert ("analyze_results", "signal_stats") in self._ranked("average of a waveform")
+
+    def test_an_argument_named_in_the_query_ranks_its_tool(self):
+        assert self._ranked("group by step", 2) == [
+            ("analyze_results", "analyze_results"),
+            ("run_experiments", "run_experiments"),
+        ]

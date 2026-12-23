@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import ltspice_mcp.api as api_module
-from ltspice_mcp.api import Api, ApiValidationError, RawResult
+from ltspice_mcp.api import Api, ApiCallError, ApiValidationError, RawResult
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib import services
 from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw
@@ -137,8 +137,10 @@ def test_raw_result_xor_step_slicing_and_mutation_isolation(
     assert first.size > 0
     assert last.size > 0
     assert not np.array_equal(first, last)
-    with pytest.raises(ResultError, match=r"Signal 'V\(missing\)' not found"):
+    with pytest.raises(ApiCallError, match=r"Signal 'V\(missing\)' not found") as refused:
         result.trace("V(missing)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
     original_wave = first.copy()
     original_axis = result.axis(step=0)
@@ -217,7 +219,7 @@ def test_raw_result_uses_captured_steps_without_reopening_sibling_log(
     np.testing.assert_array_equal(result.trace("V(out)", step=2), np.array([2.0, 3.0]))
 
 
-def test_raw_parser_refusal_propagates_through_api(
+def test_a_raw_parser_refusal_is_raised_by_the_api_with_it_as_the_cause(
     state_no_sim: SessionState,
     work_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -233,8 +235,11 @@ def test_raw_parser_refusal_propagates_through_api(
     monkeypatch.setattr(services, "load_raw", refused_parse)
     api = Api()
     try:
-        with pytest.raises(ResultError, match="exceeded"):
+        with pytest.raises(ApiCallError, match="exceeded") as refused:
             api.load_raw(path=raw_path)
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
+        assert str(refused.value) == "RAW parser deadline exceeded"
     finally:
         api.close()
 
@@ -308,11 +313,14 @@ def test_measurements_support_cases_and_relay_contained_loader_failure(
     monkeypatch.setattr(services, "load_logs", refused_logs)
     api = Api()
     try:
-        with pytest.raises(ResultError, match="exceeded"):
+        with pytest.raises(ApiCallError, match="exceeded") as refused:
             api.measurements(
                 job_id=experiment.job_id,
                 case_id="case-selected",
             )
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
+        assert str(refused.value) == "Contained log parsing exceeded its deadline"
     finally:
         api.close()
 

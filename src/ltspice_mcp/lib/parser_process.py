@@ -30,12 +30,17 @@ import tempfile
 import threading
 import time
 import weakref
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TypeAlias
 
 from ltspice_mcp.lib.observability import emit_parser_event
-from ltspice_mcp.lib.parser_bootstrap import DARWIN_ALLOCATOR, require_containment_platform
+from ltspice_mcp.lib.parser_bootstrap import (
+    DARWIN_ALLOCATOR,
+    ERROR_FACTS,
+    require_containment_platform,
+)
 from ltspice_mcp.lib.store import parser_file_in
 from ltspice_mcp.lib.windows_job import WindowsJob, python_launch
 
@@ -99,11 +104,22 @@ class ParserReply:
 class ParserProcessError(RuntimeError):
     """A failed call, with cleanup evidence needed to retain or remove scratch."""
 
-    def __init__(self, code: str, message: str, *, reaped: bool, worker_pid: int | None = None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        reaped: bool,
+        worker_pid: int | None = None,
+        facts: Mapping[str, int] | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.reaped = reaped
         self.worker_pid = worker_pid
+        #: The numbers a refusal reports beside its message (``parser_facts``
+        #: of the worker's error), such as the bytes a file holds.
+        self.facts: dict[str, int] = dict(facts or {})
 
 
 def _read_json(path: Path, limit: int) -> dict[str, JsonValue]:
@@ -613,15 +629,24 @@ def _call_result(
                 "signals_not_found",
                 "window_refused",
                 "raw_holds_no_point",
+                "raw_count_not_written",
                 "raw_holds_no_signal",
+                "dialect_not_named",
                 "ownership_failed",
             }:
                 raise ValueError("Invalid parser error code")
+            facts = error.get("facts", {})
+            if not isinstance(facts, dict) or any(
+                key not in ERROR_FACTS or type(value) is not int or value < 0
+                for key, value in facts.items()
+            ):
+                raise ValueError("Invalid parser error facts")
             raise ParserProcessError(
                 code,
                 str(error.get("message", "Parser failed")),
                 reaped=True,
                 worker_pid=worker_pid,
+                facts={key: value for key, value in facts.items() if isinstance(value, int)},
             )
         if not replied:
             raise ParserProcessError(
@@ -992,6 +1017,7 @@ _KEPT_REFUSALS = frozenset(
         "signals_not_found",
         "window_refused",
         "raw_holds_no_point",
+        "raw_count_not_written",
         "raw_holds_no_signal",
         # A malformed request, a missing RAW or a header the reader refuses
         # (InputRefused, InputsUnavailable, RawHeaderRefused).

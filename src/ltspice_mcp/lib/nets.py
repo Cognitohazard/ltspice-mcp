@@ -101,6 +101,12 @@ def fold_by_name(
     return find
 
 
+def qualified_pin(reference: str, name: str) -> str:
+    """A pin of a part as every reply and finding names it: ``REF.PIN``, or
+    the reference alone for a pin with no name."""
+    return f"{reference}.{name}" if name else reference
+
+
 @dataclass(frozen=True)
 class PinAt:
     """A pin where its part puts it.
@@ -120,8 +126,8 @@ class PinAt:
 
     @property
     def qualified_name(self) -> str:
-        """``REF.PIN``, or the reference alone for a pin with no name."""
-        return f"{self.reference}.{self.name}" if self.name else self.reference
+        """The pin as a reply names it (:func:`qualified_pin`)."""
+        return qualified_pin(self.reference, self.name)
 
 
 @dataclass(frozen=True)

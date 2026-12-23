@@ -23,6 +23,7 @@ from pydantic import (
 )
 
 from ltspice_mcp.errors import (
+    CircuitNotFoundError,
     JobRecordUnreadableError,
     NetlistError,
     PathSecurityError,
@@ -32,6 +33,7 @@ from ltspice_mcp.errors import (
     UnreadableCardError,
     UnsupportedFileError,
     raise_site_code,
+    recovery_hint,
 )
 from ltspice_mcp.lib import (
     NETLIST_SUFFIX_TEXT,
@@ -39,20 +41,18 @@ from ltspice_mcp.lib import (
     now,
     response_budget,
 )
-from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.circuit_checks import (
     BLOCKING_RULES,
     CircuitChecks,
     connectivity_of,
     run_checks,
 )
-from ltspice_mcp.lib.continuation import Unfilled
-from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist
+from ltspice_mcp.lib.circuit_file import existing_circuit
+from ltspice_mcp.lib.continuation import Unfilled, cancel_call, mcp_call
+from ltspice_mcp.lib.deck_prep import resolve_runnable_netlist, sheet_export_failure_code
 from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     resolve_experiment_paths,
-    stage_deck,
-    verify_staged_manifest,
 )
 from ltspice_mcp.lib.device_names import naming_for
 from ltspice_mcp.lib.experiment_inputs import capture_case_inputs
@@ -80,8 +80,9 @@ from ltspice_mcp.lib.experiment_types import (
 from ltspice_mcp.lib.format import held_to_cap
 from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile, unestablished_reason
 from ltspice_mcp.lib.instance_targeting import RECORDING_LINEAGE
+from ltspice_mcp.lib.job_simulator import build_change
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
-from ltspice_mcp.lib.lint_rules import RULES_BY_ID, lint_deck, linter_version
+from ltspice_mcp.lib.lint_rules import linter_version
 from ltspice_mcp.lib.native_inputs import NativeCaseValidator
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.observability import emit_circuit_check_failed
@@ -102,11 +103,10 @@ from ltspice_mcp.lib.recipes import (
     dormant_pointer,
 )
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
+from ltspice_mcp.lib.run_preflight import include_snapshots, preflight_deck
 from ltspice_mcp.lib.said_once import Delivery
 from ltspice_mcp.lib.services import (
-    cp1252_ltspice,
     deck_producer,
-    session_ltspice_builds,
     stand_in_reader,
 )
 from ltspice_mcp.lib.sheet_results import NotPlaced, check_request
@@ -114,7 +114,7 @@ from ltspice_mcp.lib.simulator import (
     SIMULATOR_SELECTOR_PATTERN,
     run_ngbehavior,
     simulator_dialect,
-    simulator_library_roots,
+    simulator_selector,
 )
 from ltspice_mcp.lib.simulator_build import Producer, SimulatorExecutable, executable_identity
 from ltspice_mcp.lib.store import Store
@@ -150,7 +150,6 @@ from ltspice_mcp.tools._base import (
     ResponseBudget,
     StrictModel,
     ToolInput,
-    failure_text,
     format_response,
     outcome_of,
     present_job_answer,
@@ -317,7 +316,8 @@ class ExperimentExecution(StrictModel):
             "Simulator for every case; its family decides the dialect the results are "
             "parsed with. 'family:name' (e.g. 'ltspice:xvii') runs a named executable. "
             "inspect capabilities lists those and which simulators a run can select. "
-            "Defaults to the server's default simulator."
+            "Without it a run uses the server's default (default_simulator in inspect "
+            "capabilities), whose build [simulator] path sets."
         ),
     )
 
@@ -326,26 +326,7 @@ class AnalysisPerRun(analyze.CappedPerRunLimit):
     # The limit and its cap are analyze_results' own, never a copy of its
     # number: the attached block is handed straight to that tool, so a bound
     # this schema held to and the tool's could not drift apart.
-    cursor: str | None = Field(
-        default=None,
-        description=(
-            "Refused when set: nothing has been paged at submission. Page the "
-            "finished analysis with analyze_results."
-        ),
-    )
-
-    @field_validator("cursor")
-    @classmethod
-    def _nothing_paged_yet(cls, value: str | None) -> str | None:
-        # Refused here rather than after every run, when the analysis would
-        # decode it and fail: fixing the block then changes the request, so
-        # the retry would run every case again.
-        if value is not None:
-            raise ValueError(
-                "an attached analysis has no page to resume at submission; leave "
-                "cursor unset and page the finished analysis with analyze_results"
-            )
-        return value
+    pass
 
 
 class AnalysisInclude(NotedModel):
@@ -419,8 +400,8 @@ class AttachedAnalysis(
     group_by: list[str] = Field(
         default_factory=list,
         description=(
-            "Split reductions along these dimensions: 'circuit', or the name of "
-            "a parameter varied by a variation or within a run."
+            "Split reductions by: 'circuit', an assigned parameter, or a .step "
+            "axis, whose every step is read unless step is set."
         ),
     )
     include: Annotated[
@@ -528,6 +509,12 @@ class RunExperimentsInput(ToolInput):
             payload["execution"].pop("results_beside_sheet", None)
         if self.analyze is not None and self.analyze.other_raw is None:
             payload["analyze"].pop("other_raw", None)
+        # include.per_run took a cursor, always null at submission, when
+        # requests with per_run were recorded: their bytes carry it.
+        if self.analyze is not None:
+            per_run = (payload["analyze"].get("include") or {}).get("per_run")
+            if isinstance(per_run, dict):
+                per_run["cursor"] = None
         # A random entry's sample_start came after random requests were
         # recorded; at its default it starts the samples where they always did.
         # A pdk_native entry keeps its sample_start: it had the field from its
@@ -818,8 +805,10 @@ async def handle_run_experiments(
             unstaged_checks: dict[str, dict[str, Any]] = {}
             preparations = await asyncio.gather(
                 *(
-                    _prepare_circuit(circuit_input, args, state, simulator, job_id, reader)
-                    for circuit_input in circuit_inputs
+                    _prepare_circuit(
+                        circuit_input, given.path, args, state, simulator, job_id, reader
+                    )
+                    for circuit_input, given in zip(circuit_inputs, args.circuits, strict=True)
                 ),
                 # Admission can refuse a frozen-input capture. Wait for every
                 # staging worker before the coordinator cleans an unclaimed tree.
@@ -852,7 +841,13 @@ async def handle_run_experiments(
         # (the first identification in a process digests the executable): the
         # gate's replay check compares it with what a recorded job ran on, and
         # a new job records it.
-        executable, reader = await asyncio.to_thread(_job_reader, state, simulator)
+        executable, reader, build_notes = await asyncio.to_thread(
+            _job_reader_and_build_note,
+            state,
+            simulator,
+            args.execution.simulator,
+            [circuit.path for circuit in circuit_inputs],
+        )
         runner = state.runners.get_experiment_runner(
             loop=asyncio.get_running_loop(),
             simulator_class=simulator,
@@ -882,6 +877,7 @@ async def handle_run_experiments(
             analysis_callback=(
                 attached_analysis_callback(state) if analysis_request is not None else None
             ),
+            observations=build_notes,
         )
         receipt = await asyncio.shield(runner.submit(request))
         # Holding the receipt means the cases are live and durable: submission
@@ -1116,14 +1112,44 @@ def _job_reader(
     )
 
 
+def _job_reader_and_build_note(
+    state: SessionState, simulator: type, requested: str | None, circuits: list[Path]
+) -> tuple[SimulatorExecutable | None, Producer, tuple[dict[str, Any], ...]]:
+    """``_job_reader``, and the ``build_differs_from_last_job`` observation
+    for ``circuits`` (``job_simulator.build_change``), in one thread hop.
+
+    ``requested`` is the request's ``execution.simulator``. A request that
+    names a build by selector (``ltspice:xvii``) chose it and gets no
+    observation; one that names none, or only a family, is told when a
+    circuit's last job ran another build. Blocking: call off the loop."""
+    executable, reader = _job_reader(state, simulator)
+    if requested is not None and ":" in requested:
+        return executable, reader, ()
+    offered = state.offered_simulators
+    note = build_change(
+        circuits, simulator_selector(simulator, offered), executable, offered, state.working_dir
+    )
+    return executable, reader, (note,) if note is not None else ()
+
+
 def _recorded_spelling(reader: Producer) -> bool | None:
     """The spelling a job records for its decks' reader, which each run's raw
     is held to (``ExperimentJob.deck_names_xvii``); None for no LTspice."""
     return naming_for(reader).xvii if reader.family == "ltspice" else None
 
 
+#: What a missing circuit file's failure tells the caller to correct: the
+#: argument, and the call that takes it. The job's status and wait replies
+#: carry the same text, so it writes the call rather than an argument those
+#: replies do not take.
+CIRCUIT_PATH_TO_CORRECT = "`circuits[].path`: " + mcp_call(
+    "run_experiments", {"circuits": [{"path": Unfilled("an existing circuit file")}]}
+)
+
+
 async def _prepare_circuit(
     circuit_input: CircuitDeck,
+    given: str,
     args: RunExperimentsInput,
     state: SessionState,
     simulator: type,
@@ -1132,7 +1158,8 @@ async def _prepare_circuit(
 ) -> _CircuitPreparation:
     """Stage, lint, and materialize one circuit with isolated failures.
 
-    The circuit's path is the one admission resolved."""
+    The circuit's path is the one admission resolved; ``given`` is the path
+    as the caller wrote it."""
     circuit_id = circuit_input.circuit_id
     source_path = circuit_input.path
     native = _native_family(circuit_id, args.variations)
@@ -1147,8 +1174,11 @@ async def _prepare_circuit(
     findings: list[dict[str, Any]] = []
     cases: list[ExperimentCase] = []
     try:
-        if not await asyncio.to_thread(source_path.is_file):
-            raise FileNotFoundError(f"Circuit file not found: {source_path}")
+        # A path not absolute is taken from the session's relative base, as
+        # admission resolved it (``pathutil.resolve_safe_path``).
+        await asyncio.to_thread(
+            existing_circuit, source_path, given, state.relative_base(), CIRCUIT_PATH_TO_CORRECT
+        )
         await state.note_recent_circuit(source_path)
         resolved = await resolve_runnable_netlist(source_path, state, simulator=simulator)
         sheet = resolved.sheet
@@ -1166,60 +1196,29 @@ async def _prepare_circuit(
             # ngspice's Windows file reader cannot open the long paths produced
             # by the full PDK layout. Compact only the audited pinned models.
             compact_digests = frozenset((await asyncio.to_thread(profile_pins)).values())
-        # A micro sign spelled 'u' changes what a value means only to an
-        # LTspice that decodes decks as cp1252, so only then is it reported.
-        # Off the loop: the answer may read the program file (its version
-        # resource) and scans the recorded runs.
-        cp1252_reader = await asyncio.to_thread(
-            cp1252_ltspice, state, await asyncio.to_thread(executable_identity, simulator)
-        )
-        staged = await asyncio.to_thread(
-            stage_deck,
+        # Staged and linted as every check of whether a run starts a deck
+        # stages and lints it (run_preflight). A refusal fails the circuit
+        # below, whatever 'lint' is.
+        preflight = await asyncio.to_thread(
+            preflight_deck,
+            state,
             runnable,
-            paths.staging_root,
-            state.allowed_paths(),
-            # A schematic is simulated through an exported netlist, so without
-            # this the manifest describes only that export — and re-exporting is
-            # exactly what a replay skips, leaving an edited .asc invisible to
-            # every check made over this record.
             origin=source_path,
-            dialect=dialect,
+            staging_root=paths.staging_root,
+            simulator=simulator,
+            reader=reader,
+            ngbehavior=mode,
             allow_live_includes=args.allow_live_includes,
+            suppress=args.suppress,
+            lint=args.lint != "off",
             windows_paths=paths.windows_native,
             compact_digests=compact_digests,
-            # LTspice's own .asc netlister appends a .lib pointing into the
-            # install's model library on every schematic with a MOSFET on it,
-            # so without this no transistor sheet stages under a sandbox that
-            # leaves the install out. Resolved per run from the simulator this
-            # job uses.
-            simulator_roots=await asyncio.to_thread(simulator_library_roots, simulator),
-            cp1252_reader=cp1252_reader,
-            stated_builds=await asyncio.to_thread(session_ltspice_builds, state),
         )
-        findings = (
-            []
-            if args.lint == "off"
-            else await asyncio.to_thread(
-                lint_deck,
-                staged.text,
-                staged.staged_deck,
-                dialect,
-                simulator,
-                suppress=args.suppress,
-                # The staged closure's own snapshots: on a Windows-native
-                # staging route the deck's rewritten references cannot be
-                # re-read from the Linux side, and a model defined in an
-                # include must not lint as missing.
-                includes=[
-                    (included.staged_path, included.text, included.codec)
-                    for included in staged.includes
-                ],
-                ngbehavior=mode,
-                codec=staged.codec,
-                cp1252_reader=cp1252_reader,
-                reader=reader,
-            )
-        )
+        if preflight.refusal is not None:
+            raise preflight.refusal
+        staged = preflight.staged
+        assert staged is not None
+        findings = preflight.findings
         source = SourceRecord(
             circuit=circuit_id,
             path=source_path,
@@ -1234,10 +1233,7 @@ async def _prepare_circuit(
             dialect=dialect,
             lint_findings=findings,
         )
-        observations = [
-            *staged.observations,
-            *await asyncio.to_thread(verify_staged_manifest, staged.manifest),
-        ]
+        observations = preflight.observations
         deck = CircuitDeck(
             circuit_id=circuit_id,
             path=staged.staged_deck,
@@ -1290,11 +1286,7 @@ async def _prepare_circuit(
             max_cases=state.config.max_experiment_cases,
             validate_applies_to=False,
         )
-        blocking = [
-            finding
-            for finding in findings
-            if RULES_BY_ID[finding["rule_id"]].disposition == "blocking"
-        ]
+        blocking = preflight.blocking
         stopped = [
             finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
         ]
@@ -1391,6 +1383,7 @@ async def _prepare_circuit(
     except NativeRequestError:
         raise
     except (
+        CircuitNotFoundError,
         NetlistError,
         VariationError,
         DeckStagingError,
@@ -1447,11 +1440,6 @@ async def _prepare_circuit(
         lint_findings=findings,
         unstaged_checks=checks.record() if source is None and checks is not None else None,
     )
-
-
-def _include_snapshots(staged: Any) -> list[tuple[Path, str, str]]:
-    """The staged closure's own snapshots, as the lint and the checks read them."""
-    return [(included.staged_path, included.text, included.codec) for included in staged.includes]
 
 
 def _case_includes(staged: Any, variant: Any) -> tuple[list[tuple[Path, str, str]], bool]:
@@ -1548,7 +1536,7 @@ def _run_checks(
         source=source_path,
         sheet=sheet,
         deck=staged.text if staged is not None else None,
-        includes=_include_snapshots(staged) if staged is not None else [],
+        includes=include_snapshots(staged) if staged is not None else [],
         reader=reader,
         resolver=state.symbols.for_sheet(source_path) if sheet is not None else None,
         suppress=suppress,
@@ -1619,6 +1607,12 @@ def _attached_analysis_payload(job_id: str, request: dict[str, Any]) -> dict[str
     }
     include = request.get("include")
     if include is not None:
+        # The recorded request keeps include.per_run's cursor key, always
+        # null (strip_presentation); analyze_results no longer takes it.
+        include = copy.deepcopy(include)
+        per_run = include.get("per_run")
+        if isinstance(per_run, dict):
+            per_run.pop("cursor", None)
         payload["include"] = include
     return payload
 
@@ -1892,12 +1886,19 @@ def _append_terminal_cases(
 
 
 def _circuit_error(exc: Exception, source_path: Path) -> tuple[str, str]:
-    if isinstance(exc, (VariationError, DeckStagingError, MismatchPlanError, UnreadableCardError)):
+    if isinstance(
+        exc,
+        (
+            CircuitNotFoundError,
+            VariationError,
+            DeckStagingError,
+            MismatchPlanError,
+            UnreadableCardError,
+        ),
+    ):
         return exc.code, str(exc)
-    if is_asc(source_path) and isinstance(exc, SimulationError):
-        return "asc_export_unavailable", str(exc)
-    if isinstance(exc, FileNotFoundError):
-        return "source_not_found", str(exc)
+    if (code := sheet_export_failure_code(source_path, exc)) is not None:
+        return code, str(exc)
     return "submission_failed", str(exc)
 
 
@@ -1975,20 +1976,22 @@ def submission_error_payload(
     stage: str,
     retryable: bool,
     commit_state: Literal["not_started", "committed", "unknown"],
-    hint: str,
+    hint: str | None,
 ) -> dict[str, Any]:
     """The receipt-shaped payload for a call that produced no job.
 
     Public because a submission can now fail outside this handler: the Python
     API's detached mode spawns a process to submit, and a failure there has to
     reach the caller in the same shape as a failure here. ``hint`` is the
-    message followed by the failure's recovery step (``failure_text``), as a
-    jobs refusal says it; there is no default, so no caller can leave the step
-    out by not asking for it.
+    failure's recovery step (``errors.recovery_hint``), as a jobs refusal says
+    it, and None for a failure with none, whose message names its way on;
+    there is no default, so no caller can leave the step out by not asking
+    for it.
     """
     data = _empty_payload(request_id)
     data.update(
         {
+            # Left out by the reply rule when the failure has no recovery step.
             "hint": hint,
             "error": {
                 "code": code,
@@ -2014,7 +2017,7 @@ async def _error_response(
     state: SessionState,
 ) -> types.CallToolResult:
     """A refusal before any job exists, hinted with ``failure``'s recovery
-    step from the one table every surface reads (``failure_text``)."""
+    step from the one table every surface reads (``errors.recovery_hint``)."""
     data = submission_error_payload(
         request_id,
         code=code,
@@ -2022,7 +2025,7 @@ async def _error_response(
         stage=stage,
         retryable=retryable,
         commit_state=commit_state,
-        hint=failure_text(failure, state),
+        hint=recovery_hint(failure, state.sandbox_guidance),
     )
     return await _render_static_run_receipt(data, budget, state, is_error=True)
 
@@ -2084,9 +2087,15 @@ async def _post_submit_error_response(
         data.update(handles)
     data["replayed"] = receipt.replayed
     route = (
-        f"The experiment is committed. Use jobs(status) with job_id "
-        f"{job.job_id} to follow it, or jobs(cancel) with that job_id and its "
-        f"control_token to stop it."
+        "The experiment is committed. "
+        f"{mcp_call('jobs', {'action': 'status', 'job_id': job.job_id})} follows it, and "
+        + cancel_call(
+            job.job_id,
+            receipt.control_token
+            if receipt.control_token is not None
+            else Unfilled("its control_token"),
+        )
+        + " stops it."
     )
     data["hint"] = route
     data["error"] = {

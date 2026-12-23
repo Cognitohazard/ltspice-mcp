@@ -30,6 +30,7 @@ from tests.conftest import (
     LIVENESS_S,
     SyncApi,
     make_experiment_job,
+    read_page_entry,
     recorded_fixture_simulator,
     stage_recorded_fixture,
     submit_experiment,
@@ -109,10 +110,7 @@ async def _every_row(state: SessionState, first: dict[str, Any], pointer: str) -
     rows = list(resolve_pointer(first, pointer))
     entry = first["cut"][pointer]
     while "next" in entry:
-        page = await _analyze(
-            state,
-            {"continue": {"result_set_id": first["result_set_id"], "cursor": entry["next"]}},
-        )
+        page = await read_page_entry(state, entry["next"])
         rows.extend(resolve_pointer(page, pointer))
         entry = page["cut"][pointer]
     return rows
@@ -160,10 +158,7 @@ async def test_a_sweep_of_16_cases_with_three_value_recipes_attached_meets_the_d
     # What the analysis cut is read on through analyze_results.
     for pointer, entry in result.get("cut", {}).items():
         if "next" in entry:
-            page = await _analyze(
-                state_with_sim,
-                {"continue": {"result_set_id": result["result_set_id"], "cursor": entry["next"]}},
-            )
+            page = await read_page_entry(state_with_sim, entry["next"])
             assert resolve_pointer(page, pointer)
 
 
@@ -199,24 +194,16 @@ async def test_every_page_of_a_recipes_rows_rebuilds_them_with_no_evaluation_aft
 
 
 @pytest.mark.asyncio
-async def test_the_per_run_cursor_reads_the_same_page_as_continue(
+async def test_the_cut_entry_of_the_rows_reads_the_page_that_follows_them(
     state_no_sim: SessionState, work_dir: Path
 ):
     state_no_sim.config.default_budget = 0
     job_id = _job(state_no_sim, work_dir, 80)
     first = await _analyze(state_no_sim, _request(job_id))
     per_run = first["results"]["v"]["per_run"]
-    assert per_run["truncated"] is True
-    assert per_run["next_cursor"] == first["cut"][_ROWS]["next"]
-    by_page_cursor = await _analyze(
-        state_no_sim, _request(job_id, per_run={"cursor": per_run["next_cursor"]})
-    )
-    by_continue = await _analyze(
-        state_no_sim,
-        {"continue": {"result_set_id": first["result_set_id"], "cursor": per_run["next_cursor"]}},
-    )
-    assert by_page_cursor["results"]["v"]["per_run"]["items"][0]["case_id"] == "case-0050"
-    assert by_page_cursor == by_continue
+    assert (per_run["total"], per_run["returned"]) == (80, 50)
+    page = await read_page_entry(state_no_sim, first["cut"][_ROWS]["next"])
+    assert page["results"]["v"]["per_run"]["items"][0]["case_id"] == "case-0050"
 
 
 @pytest.mark.asyncio
@@ -245,15 +232,7 @@ async def test_a_page_read_after_its_source_changed_returns_the_stored_rows_and_
 
     raw = work_dir / "ltspice_tran_rc.raw"
     raw.write_bytes(raw.read_bytes()[:-64])
-    page = await _analyze(
-        state_no_sim,
-        {
-            "continue": {
-                "result_set_id": first["result_set_id"],
-                "cursor": first["cut"][_ROWS]["next"],
-            }
-        },
-    )
+    page = await read_page_entry(state_no_sim, first["cut"][_ROWS]["next"])
     assert (
         page["results"]["v"]["per_run"]["items"] == whole["results"]["v"]["per_run"]["items"][50:]
     )
@@ -285,10 +264,7 @@ async def test_a_row_left_out_with_a_failed_measurement_is_named_with_a_cursor_a
     assert note["counts"]["failed_measurements"] == 1
     (named,) = [row for row in note["rows"] if "failed_measurements" in row["kinds"]]
     assert named["case_id"] == "case-0100"
-    page = await _analyze(
-        state_no_sim,
-        {"continue": {"result_set_id": data["result_set_id"], "cursor": named["cursor"]}},
-    )
+    page = await read_page_entry(state_no_sim, named["cursor"])
     row = page["results"]["m"]["per_run"]["items"][0]
     assert row["case_id"] == "case-0100"
     assert row["value"]["failed_measurements"] == ["vfinal"]
@@ -327,15 +303,15 @@ async def test_a_summarys_default_row_keeps_the_measurements_its_log_printed_fai
         "sources": [{"path": str(raw), "label": "dut"}],
         "recipes": [{"key": "s", "metric": "summary"}],
     }
-    (whole,) = (await _analyze(unpaired_state_no_sim, {**request, "include": {"fields": ["value"]}}))[
-        "results"
-    ]["s"]["values"]
+    (whole,) = (
+        await _analyze(unpaired_state_no_sim, {**request, "include": {"fields": ["value"]}})
+    )["results"]["s"]["values"]
     assert whole["value"]["failed_measurements"] == ["never", "depends"]
     # The default row and a projection that names another field keep it.
     for include in ({}, {"fields": ["value.sim_type"]}):
-        (row,) = (await _analyze(unpaired_state_no_sim, {**request, "include": include}))["results"]["s"][
-            "values"
-        ]
+        (row,) = (await _analyze(unpaired_state_no_sim, {**request, "include": include}))[
+            "results"
+        ]["s"]["values"]
         assert row["value"].get("failed_measurements") == ["never", "depends"], include
 
 

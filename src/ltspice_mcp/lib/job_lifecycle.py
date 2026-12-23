@@ -39,6 +39,9 @@ from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.observability import JobEvent, emit_job_event
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
+    from ltspice_mcp.lib.experiment_types import ExperimentCase
     from ltspice_mcp.state import SessionState
 
 logger = logging.getLogger(__name__)
@@ -175,15 +178,111 @@ def stop_analysis_for_owner(job: ExperimentJob) -> None:
     )
 
 
-def stop_for_owner(job: ExperimentJob, *, runs_were_finished: bool) -> str:
+#: The code of the observation a job records when its stop counted runs as
+#: produced from the end the server recorded for each (``run_end``).
+RUNS_RECOVERED = "unpersisted_runs_recovered"
+
+
+def runs_recovered_observation(case_ids: list[str]) -> dict[str, Any]:
+    """The observation of cases counted as produced from their recorded end."""
+    return {
+        "code": RUNS_RECOVERED,
+        "kind": "reconciliation",
+        "detail": (
+            f"{len(case_ids)} case(s) ended before the process running the job "
+            "stopped, but their result was not recorded; the server had recorded the "
+            "end of each run and its files, which are unchanged, so the cases count "
+            "as produced."
+        ),
+        "evidence": {"case_ids": case_ids, "run_end": "recorded"},
+    }
+
+
+def _settle_ended_runs(job: ExperimentJob, *, live: bool) -> list[str]:
+    """Count as produced each launched, unfinished case of ``job`` whose run
+    the server recorded as ended (``run_end.recorded_run_end``), and give
+    every other one the reason it does not count; the ids of those counted.
+
+    A recoverable job's cases count as produced only through their own
+    checkpoint, so none is asked. A case with no launch, mark or raw on
+    record never ran and gets no evidence.
+
+    ``live`` is whether this process's coordinator ran the job. Its launches
+    are in memory, so a case it never launched is not asked: settling a live
+    job runs on the event loop, and asks the filesystem only about runs that
+    started. A stored record read at a restart (``live`` false) is read off
+    the loop and saved only every few case events, so every unfinished case
+    is asked there. A case counted
+    keeps no digest of what it computed: loading a record reads no result data.
+    """
+    from ltspice_mcp.lib.run_end import (
+        RunEnded,
+        recorded_run_end,  # noqa: TID251 - the one settling of a stopped job
+    )
+
+    if job.recovery is not None:
+        return []
+    counted: list[str] = []
+    for case in job.cases:
+        if case.status in TERMINAL_CASE_STATUSES:
+            continue
+        if live and case.submitted_at is None:
+            # Never launched by this process's coordinator, whose launches are
+            # in memory: no run to ask about, and no filesystem call on the loop.
+            continue
+        # A stored record is asked about a case it still holds as queued too:
+        # progress is saved every few case events, so a run can launch, end
+        # and be recorded as ended between two saves.
+        ended = recorded_run_end(job, case)
+        if isinstance(ended, RunEnded):
+            case.status = "produced"
+            case.raw_file = ended.raw
+            case.log_file = ended.log
+            case.other_raws = list(ended.other_raws)
+            case.simulator_version = case.simulator_version or ended.simulator_version
+            case.completed_at = case.completed_at or ended.ended_at or now()
+            counted.append(case.case_id)
+        elif case.submitted_at is not None or ended.raw_left is not None or (
+            ended.reason == "files_changed"
+        ):
+            # A case with no launch, mark or raw on record never ran: no evidence.
+            case.failure_evidence = ended.evidence()
+    return counted
+
+
+def fail_as_owner_stopped(
+    job: ExperimentJob, cases: list[ExperimentCase], *, stopped_at: datetime | None
+) -> None:
+    """Fail ``cases`` of ``job`` as cases the stopped process left: the code a
+    default resume retries, a failure row each, and the job's counts again. ``stopped_at`` is their end, or ``None`` to keep the
+    one each has."""
+    for case in cases:
+        case.status = "failed"
+        case.failure_code = OWNER_STOPPED
+        case.error = OWNER_STOPPED_CASE_ERROR
+        if stopped_at is not None:
+            case.completed_at = stopped_at
+    job.failures.extend(failure_row(case) for case in cases)
+    job.completeness.recount(job.cases, execution_job_id=job.job_id)
+
+
+def stop_for_owner(job: ExperimentJob, *, runs_were_finished: bool, live: bool) -> str:
     """Settle ``job``, whose owning process stopped, and return its terminal status.
 
     The one answer to "what does a job whose process stopped before it
     finished say?", for every way the process stops. The job records the
     lifecycle observation; an attached analysis left pending or running fails
-    (``stop_analysis_for_owner``); every case not yet terminal fails with
-    ``OWNER_STOPPED``, the code a default resume retries. A case is changed in
-    place, so a coordinator still holding it sees it terminal and leaves it.
+    (``stop_analysis_for_owner``); a launched case whose run the server
+    recorded as ended counts as produced (``_settle_ended_runs``), so a crash
+    and a clean stop at that moment read alike; every other case not yet
+    terminal fails with ``OWNER_STOPPED``, the code a default resume retries,
+    and a launched one says why its run does not count (``run_end``) and names
+    the raw it left (``raw_left``). A case is changed in place, so a
+    coordinator still holding it sees it terminal and leaves it.
+
+    ``live`` is whether this process ran the job (``LiveJob.stop_for_owner``)
+    rather than read its stored record at a restart; ``_settle_ended_runs``
+    says how the two differ.
 
     ``runs_were_finished`` is whether every run was done when the process
     stopped (``finished(job, "runs")`` read then). With runs left the job is
@@ -201,15 +300,11 @@ def stop_for_owner(job: ExperimentJob, *, runs_were_finished: bool) -> str:
     if owner_stopped_observation() not in job.observations:
         job.observations.append(owner_stopped_observation())
     stop_analysis_for_owner(job)
+    counted = _settle_ended_runs(job, live=live)
+    if counted:
+        job.observations.append(runs_recovered_observation(counted))
     stopped = [case for case in job.cases if case.status not in TERMINAL_CASE_STATUSES]
-    stopped_at = now()
-    for case in stopped:
-        case.status = "failed"
-        case.failure_code = OWNER_STOPPED
-        case.error = OWNER_STOPPED_CASE_ERROR
-        case.completed_at = stopped_at
-    job.failures.extend(failure_row(case) for case in stopped)
-    job.completeness.recount(job.cases, execution_job_id=job.job_id)
+    fail_as_owner_stopped(job, stopped, stopped_at=now())
     if not runs_were_finished:
         return "interrupted"
     if job.completeness.fell_short or job.analysis.status in {"failed", "cancelled"}:
@@ -371,7 +466,11 @@ class LiveJob:
         bookkeeping both settle through here, so the second to arrive changes
         nothing and gets the status the first got.
         """
-        return stop_for_owner(self.job, runs_were_finished=self.runs_done_at_owner_stop())
+        # Live: the coordinator's launches are in memory, and this runs on the
+        # event loop, so a case never launched is not asked about its run.
+        return stop_for_owner(
+            self.job, runs_were_finished=self.runs_done_at_owner_stop(), live=True
+        )
 
     def transition(
         self, new_status: str, *, state: SessionState | None = None, **event_extra: Any

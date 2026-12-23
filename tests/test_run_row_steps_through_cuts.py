@@ -17,7 +17,7 @@ import pytest
 
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
-from tests.conftest import replaying_simulator
+from tests.conftest import read_page_entry, replaying_simulator, rows_as_stated
 from tests.test_run_row_steps import BUILDS, _jobs, _recorded
 
 _CASES = 12
@@ -35,14 +35,15 @@ async def _run(state: SessionState, payload: dict[str, Any]) -> dict[str, Any]:
 async def _every_page(
     state: SessionState, job_id: str, first: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """The rows of ``first`` and of every page its run rows' cursor reads."""
-    rows = list(first["runs"]["items"])
+    """The rows of ``first``, as stated, and of every page its run rows'
+    cursor reads (the page call sends whole rows)."""
+    rows = rows_as_stated(first)
     cursor = first["cut"]["/runs/items"].get("next")
     while cursor is not None:
-        page = await _jobs(state, action="runs", job_id=job_id, cursor=cursor, budget=_BUDGET)
-        assert page["items"], "every page holds at least one row"
-        rows.extend(page["items"])
-        cursor = page["cut"]["/items"].get("next")
+        page = await read_page_entry(state, cursor, budget=_BUDGET)
+        assert page["runs"]["items"], "every page holds at least one row"
+        rows.extend(page["runs"]["items"])
+        cursor = page["cut"]["/runs/items"].get("next")
         assert len(rows) <= _CASES
     return rows
 
@@ -70,16 +71,16 @@ async def test_a_rows_steps_are_the_same_on_every_page_and_in_a_replay(
     assert first["runs"]["items"][0]["steps"] == _STEPS
 
     whole = await _jobs(state_with_sim, action="runs", job_id=job_id, budget=10**6)
-    assert "cut" not in whole and len(whole["items"]) == _CASES
-    assert all(row["steps"] == _STEPS for row in whole["items"]), whole["items"]
+    assert "cut" not in whole and len(whole["runs"]["items"]) == _CASES
+    assert all(row["steps"] == _STEPS for row in whole["runs"]["items"]), whole["runs"]["items"]
 
     paged = await _every_page(state_with_sim, job_id, first)
-    assert paged == whole["items"], "a row on a later page is the row of the whole table"
+    assert paged == whole["runs"]["items"], "a row on a later page is the row of the whole table"
 
     replay = await _run(state_with_sim, payload)
     assert replay["replayed"] is True
     assert replay["runs"]["items"] == first["runs"]["items"]
-    assert await _every_page(state_with_sim, job_id, replay) == whole["items"]
+    assert await _every_page(state_with_sim, job_id, replay) == whole["runs"]["items"]
 
     status = await _jobs(state_with_sim, action="status", job_id=job_id, budget=_BUDGET)
     assert status["runs"]["items"] == first["runs"]["items"]

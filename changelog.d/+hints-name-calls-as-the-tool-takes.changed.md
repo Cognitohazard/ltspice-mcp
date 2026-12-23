@@ -1,0 +1,1 @@
+Hints, field descriptions and recovery steps now name each call in the form the tool takes (`jobs(action="wait", job_id=<job_id>)`) instead of shorthand such as `jobs(wait)`, so a caller can send the call as written.

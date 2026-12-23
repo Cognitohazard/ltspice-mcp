@@ -26,7 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
-from spicelib.simulators.ltspice_simulator import LTspice
+from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class the recovery launch subclasses with a recorded command
 
 from ltspice_mcp.lib import atomic_write_bytes, hidden_desktop
 from ltspice_mcp.lib.ltspice_windows import run_on_desktop

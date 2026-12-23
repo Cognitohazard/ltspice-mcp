@@ -6,6 +6,7 @@ import pytest
 
 from ltspice_mcp.lib.device_names import raw_name, trace_keys
 from tests import _ltspice_recorded as rec
+from tests.conftest import read_page_entry
 from tests.test_inspect_tools import _run
 
 
@@ -262,11 +263,9 @@ async def test_a_page_after_a_dependency_rewrite_reads_the_stored_rows(state_no_
     leaf.write_bytes(_ladder(40))
     first = await _inspect(state_no_sim, deck, budget=_SMALL)
     assert first["ok"], first
-    cursor = first.get("next_cursor")
-    assert cursor is not None
+    cursor = first["cut"]["/data/instances"]["next"]
     leaf.write_bytes(leaf.read_bytes().replace(b"1k", b"2k"))
-    page = await _inspect(state_no_sim, deck, budget=_SMALL, cursor=cursor)
-    assert page["ok"], page
+    page = await read_page_entry(state_no_sim, cursor, budget=_SMALL)
     rows = page["data"]["instances"]
     assert rows and {row["value"]["value"] for row in rows} == {1000}
     assert not {row["reference"] for row in rows} & {
@@ -544,8 +543,9 @@ async def test_a_deck_changed_while_read_is_named_by_the_next_page(
     first = await _inspect(state_no_sim, path, budget=_SMALL)
     assert first["ok"], first
     assert first["data"]["inputs"][0]["sha256"] == hashlib.sha256(old).hexdigest()
-    second = await _inspect(state_no_sim, path, budget=_SMALL, cursor=first["next_cursor"])
-    assert second["ok"], second
+    second = await read_page_entry(
+        state_no_sim, first["cut"]["/data/instances"]["next"], budget=_SMALL
+    )
     assert second["source_changed"]["changed"] == [str(path)]
 
 
@@ -687,21 +687,6 @@ async def test_numeric_arithmetic_scale_and_binned_model(state_no_sim, work_dir)
     assert "value" not in mos["geometry"]["w"]
     assert "missing" in mos["geometry"]["w"]["reason"]
     assert "binned" in mos["model"]["reason"]
-
-
-async def test_cursor_binds_profile_and_filters(state_no_sim, work_dir):
-    deck = work_dir / "ladder.cir"
-    deck.write_bytes(_ladder(40))
-    first = await _inspect(state_no_sim, deck, budget=_SMALL)
-    for changed in (
-        {"prefix": "C"},
-        {"instance": ["R1"]},
-        {"simulator": "ngspice", "ngbehavior": "hsa"},
-    ):
-        result = await _inspect(
-            state_no_sim, deck, budget=_SMALL, cursor=first["next_cursor"], **changed
-        )
-        assert not result["ok"] and result["error"]["code"] == "invalid_cursor"
 
 
 async def test_ambiguous_existing_selector_is_unavailable(state_no_sim, work_dir):
@@ -908,8 +893,9 @@ async def test_hierarchy_serializes_each_row_once(state_no_sim, work_dir, monkey
     assert first["ok"], first
     assert sorted(serialized) == sorted(f"R{i}" for i in range(100))
     assert first["data"]["total"] == 100
-    second = await _inspect(state_no_sim, path, budget=_SMALL, cursor=first["next_cursor"])
-    assert second["ok"], second
+    second = await read_page_entry(
+        state_no_sim, first["cut"]["/data/instances"]["next"], budget=_SMALL
+    )
     assert len(serialized) == 100
     assert second["data"]["instances"][0]["reference"] not in {
         row["reference"] for row in first["data"]["instances"]

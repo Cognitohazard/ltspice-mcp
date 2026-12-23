@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -15,10 +15,11 @@ from ltspice_mcp.lib.deck_staging import (
     IncludeReference,
     LibraryRead,
     LibraryReader,
+    Located,
     card_sections,
     is_absolute_reference,
     library_read,
-    resolve_reference,
+    locate_reference,
     scan_include_references,
     unreadable_references,
 )
@@ -26,7 +27,14 @@ from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_n
 from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
-from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
+from ltspice_mcp.lib.redirect import same_location
+from ltspice_mcp.lib.simulator import (
+    DEFAULT_FAMILY,
+    LtspiceLibrary,
+    SearchPath,
+    family_for,
+    run_ngbehavior,
+)
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
@@ -74,7 +82,7 @@ from ltspice_mcp.lib.spice_validator import (
 Disposition = Literal["blocking", "warning", "observation"]
 LintFinding = dict[str, Any]
 
-linter_version = "15"
+linter_version = "16"
 
 # A capital M straight after a number is milli unless the letters after it
 # make it Meg or mil. Other letters do not: LTspice reads 1MHz as a millihertz.
@@ -100,6 +108,10 @@ class LintRule:
     disposition: Disposition
     check: RuleCheck
     family: str | None = None
+    #: What to do about any finding of the rule, the same text for every one,
+    #: said once in a reply's hint (``pointers.remedies``) and in no finding;
+    #: None where what to do depends on the finding.
+    remedy: str | None = None
 
 
 class _LintFile(NamedTuple):
@@ -146,6 +158,23 @@ class _LintContext:
     # Who reads the deck: the run's Producer (``services.deck_producer``), or
     # the family's reader of no known build.
     reader: Producer = _NO_READER
+    # Where the LTspice that runs finds a bare name (``locate_reference``).
+    library: LtspiceLibrary | None = None
+    search_path: SearchPath | None = None
+    # Each staged file mapped to the file the user wrote
+    # (``StagedDeck.authored_files``): a card left as written is read live,
+    # so the file it names is looked for from there, never from the staging
+    # folder. A staged file is read from its staged copy.
+    authored: Mapping[Path, Path] = field(default_factory=dict)
+
+    def authored_file(self, path: Path) -> Path:
+        """The file the user wrote that ``path``, a staged file, copies,
+        however either is spelled (``redirect.same_location``); ``path``
+        itself for a file not staged."""
+        for staged, file in self.authored.items():
+            if same_location(path, staged):
+                return file
+        return path
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -162,7 +191,7 @@ class _LintContext:
         the mode the run passes (``simulator.run_ngbehavior``)."""
         if self.family == "ngspice":
             return LibraryReader("ngspice", run_ngbehavior(mode=self.ngbehavior))
-        return LibraryReader(self.family)
+        return LibraryReader(self.family, library=self.library, search_path=self.search_path)
 
     @functools.cached_property
     def reached_models(self) -> _ReachedModels:
@@ -516,13 +545,6 @@ def _save_pattern_unrecorded(
                 "unchecked_signals": unsaved.unchecked,
                 "patterns": unsaved.patterns,
                 "directive": unsaved.card.body,
-                "reason": (
-                    "A .save names signals by a pattern, or a name whose reading is not "
-                    "established (save-meas-spelling-unestablished), and which signals "
-                    "it saves is not known, so these were not checked. Name them in "
-                    "the .save, spelled as the run's simulator stores them, to have "
-                    "them checked."
-                ),
             },
         )
         for unsaved in _unsaved(context)
@@ -599,8 +621,7 @@ def _meas_subckt_node_unsaved_ltspice(
                     "reason": (
                         "LTspice keeps a node inside a subcircuit only when its 'Save "
                         "subcircuit node voltages' setting is on, which is off by default "
-                        "on LTspice 26 and XVII, and the measurement fails without it. "
-                        f"Name it in a .save ({entry.text.strip()}) to have it kept."
+                        "on LTspice 26 and XVII, and the measurement fails without it."
                     ),
                 },
             )
@@ -620,13 +641,6 @@ def _meas_ngspice_batch(
             subject=card.name or ".meas",
             evidence={
                 "directive": card.body,
-                "reason": (
-                    "ngspice batch mode with a raw output skips top-level .meas: "
-                    "the deck runs but this measurement is not evaluated, and "
-                    "reading the run relays ngspice's notice of the skip. Measure "
-                    "the waveform with analyze_results (signal_stats or value), or "
-                    "inside a .control block."
-                ),
             },
         )
         for card in context.cards
@@ -690,7 +704,6 @@ def _meas_trig_degrees(
             evidence={
                 "functions": functions,
                 "directive": card.body,
-                "reason": MEAS_ANGLE_REASON,
             },
         )
         for card, functions in meas_angle_sites(context.cards)
@@ -713,13 +726,6 @@ def _step_ngspice(
                 subject=".step",
                 evidence={
                     "directive": card.body,
-                    "reason": (
-                        "ngspice has no .step: in batch mode it ignores the line, so "
-                        "the deck runs once at the base value and reports no error — "
-                        "the sweep never happens. Run the sweep as run_experiments "
-                        "variations (one deck per value) instead, or set the parameter "
-                        "to a fixed value."
-                    ),
                 },
             )
         )
@@ -768,12 +774,7 @@ def _lib_section_ngspice(
                 evidence={
                     "directive": card.body,
                     "ngbehavior": mode,
-                    "reason": (
-                        f"this compatibility mode {cause}. Set [simulator] "
-                        'ngbehavior = "hsa" in the server config (or '
-                        "LTSPICE_MCP_NGBEHAVIOR=hsa) and restart the server; ngspice "
-                        "then loads the section."
-                    ),
+                    "reason": f"this compatibility mode {cause}.",
                 },
             )
         )
@@ -805,11 +806,6 @@ def _analysis_count_ltspice(
             subject=directive_head(second),
             evidence={
                 "directives": [card.body for _, card in analyses],
-                "reason": (
-                    "LTspice runs one analysis per deck (.op may sit beside it) and "
-                    "refuses a deck with more. Keep one, and run the others as "
-                    "separate circuits or a variation."
-                ),
             },
         )
     ]
@@ -939,6 +935,46 @@ def _lib_read_nothing_ngspice(
     ]
 
 
+def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding]:
+    """An include or library card whose file the server did not find, and
+    which no other rule refuses: the model check did not cover what that
+    file declares, so model-missing reports nothing for the deck."""
+    return [
+        _finding(
+            context,
+            rule,
+            line=reference.card.line_start,
+            # The user's file, whose folder the reason names.
+            file=context.authored_file(reference.path),
+            subject=reference.raw_path,
+            evidence={
+                "directive": reference.card.body,
+                "reason": reference.read.unread,
+                # Where the server looked, and what it did not search; left
+                # out when empty, as the reply rule leaves out every such field.
+                **_where_looked(reference.located),
+                "not_checked": (
+                    "the models this file declares: model-missing reported nothing for the deck"
+                ),
+            },
+        )
+        for reference in context.reached_models.unread_libraries
+        if reference.read.rule_id is None and reference.read.unread is not None
+    ]
+
+
+def _where_looked(located: Located | None) -> dict[str, list[str]]:
+    """The folders a lookup that found no file looked in, and the places it
+    did not search (``Located.looked``, ``Located.not_searched``)."""
+    if located is None:
+        return {}
+    fields = {
+        "looked": [str(folder) for folder in located.looked],
+        "not_searched": list(located.not_searched),
+    }
+    return {name: value for name, value in fields.items() if value}
+
+
 def _model_missing(
     context: _LintContext,
     rule: LintRule,
@@ -1011,6 +1047,8 @@ class _UnreadLibrary(NamedTuple):
     raw_path: str
     read: LibraryRead
     section: str | None = None
+    # The lookup that found no file, for a card whose file is missing.
+    located: Located | None = None
 
 
 class _ReachedModels(NamedTuple):
@@ -1039,9 +1077,11 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
     inside a staged file — and for direct calls that pass no snapshots. It is
     bounded by the depth staging itself stages to
     (``DEFAULT_INCLUDE_DEPTH``): a chain shallow enough for staging to accept
-    must not lint as missing. Disk resolution goes through deck staging's
-    ``resolve_reference`` so the linter cannot read a different file than the
-    one staging staged.
+    must not lint as missing. Which file a reference names is deck staging's
+    ``locate_reference`` so the linter cannot read a different file than the
+    one staging staged. A reference to a file it does not find leaves the
+    walk incomplete: which models that file declares is not known
+    (``include-not-read``).
 
     ``unread`` lists each include or library card in a live file that cannot
     be split into parts: which file it names is not known, so neither are the
@@ -1100,27 +1140,62 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         if depth >= DEFAULT_INCLUDE_DEPTH:
             return
         for reference in scan_include_references(
-            cards, source, family=reader.family, depth=context_depth
+            cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
-            dependency = resolve_reference(source.parent, reference.raw_path)
+            located = locate_reference(
+                source,
+                reference.raw_path,
+                reader,
+                head=reference.head,
+                deck=None if source == context.path else context.path,
+            )
             try:
-                resolved = dependency.resolve(strict=False)
+                resolved = (located.path or located.first).resolve(strict=False)
+            except OSError:
+                continue
+            if resolved in snapshot:
+                # A staged copy is read from its snapshot, never from disk,
+                # and so is every file it reaches.
+                if (resolved, reference.section) in visited:
+                    continue
+                visited.add((resolved, reference.section))
+                reached.add(resolved)
+                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
+                continue
+            # Not staged, so the card is left as written and read live: the
+            # file it names is looked for from the file the user wrote, never
+            # from the staging folder.
+            located = locate_reference(
+                context.authored_file(source),
+                reference.raw_path,
+                reader,
+                head=reference.head,
+                deck=None if source == context.path else context.authored_file(context.path),
+            )
+            try:
+                resolved = (located.path or located.first).resolve(strict=False)
             except OSError:
                 continue
             if (resolved, reference.section) in visited:
                 continue
             visited.add((resolved, reference.section))
-            if resolved in snapshot:
-                # A staged copy is read from its snapshot, never from disk.
-                reached.add(resolved)
-                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
-                continue
-            if not resolved.is_file():
+            # A name the server refused to settle reads nothing, even where a
+            # file of that name is beside the card (``Located.refused``).
+            if located.refused is not None or not resolved.is_file():
                 staged_only = False
-                missing = library_read(reference, None, reader)
+                missing = library_read(reference, None, reader, located)
+                if missing.rule_id is None:
+                    # No rule refuses the card, and the models the file
+                    # declares are not known.
+                    complete = False
                 unread_libraries.append(
                     _UnreadLibrary(
-                        source, reference.card, reference.raw_path, missing, reference.section
+                        source,
+                        reference.card,
+                        reference.raw_path,
+                        missing,
+                        reference.section,
+                        located,
                     )
                 )
                 continue
@@ -1185,10 +1260,17 @@ def _include_relative(
     rule: LintRule,
 ) -> list[LintFinding]:
     findings = []
+    # A card whose file the server did not find gets include-not-read alone,
+    # which says where it looked and what to do.
+    not_read = {
+        id(unread.card)
+        for unread in context.reached_models.unread_libraries
+        if unread.read.rule_id is None and unread.read.unread is not None
+    }
     for reference in scan_include_references(
         context.cards, context.path, family=context.library_reader.family
     ):
-        if is_absolute_reference(reference.raw_path):
+        if is_absolute_reference(reference.raw_path) or id(reference.card) in not_read:
             continue
         findings.append(
             _finding(
@@ -1196,10 +1278,7 @@ def _include_relative(
                 rule,
                 line=reference.card.line_start,
                 subject=reference.raw_path,
-                evidence={
-                    "directive": reference.card.body,
-                    "reason": "relative references depend on deck placement",
-                },
+                evidence={"directive": reference.card.body},
             )
         )
     return findings
@@ -1222,10 +1301,7 @@ def _suffix_mega_milli(
                 rule,
                 line=card.line_start,
                 subject=matches[0],
-                evidence={
-                    "tokens": matches,
-                    "reason": "SPICE interprets M as milli; mega is written Meg",
-                },
+                evidence={"tokens": matches},
             )
         )
     return findings
@@ -1254,14 +1330,6 @@ def _temp_as_param(
                 subject="TEMP",
                 evidence={
                     "directive": card.body,
-                    "reason": (
-                        "temperature is a simulator axis, not a parameter: a .param "
-                        "named TEMP is never read as the simulation temperature, so "
-                        "every point of a temperature sweep solves at the same "
-                        "temperature and the rows come back identical. Set it with "
-                        "'.temp <value ...>', '.step temp <list>', or "
-                        "'.options temp=<value>' instead."
-                    ),
                 },
             )
         )
@@ -1575,13 +1643,6 @@ def _byte_85_ltspice(context: _LintContext, rule: LintRule) -> list[LintFinding]
                     evidence={
                         "line": line.strip(),
                         "read_as_cards": cards,
-                        "reason": (
-                            "byte 0x85, shown here as an ellipsis, ends the line for "
-                            "LTspice 24 and later, which read an 8-bit file as Latin-1, "
-                            "where it is the next-line control. What follows it is read "
-                            "as a card of its own; LTspice XVII reads one line. Remove "
-                            "the byte, or save the file as UTF-8."
-                        ),
                     },
                 )
             )
@@ -1702,21 +1763,63 @@ RULES: tuple[LintRule, ...] = (
         "warning",
         _meas_subckt_node_unsaved_ltspice,
         family="ltspice",
+        remedy="Name the node in a .save to have it kept.",
     ),
     # A warning: the run goes on, under names ngspice changed (measured).
     LintRule("node-non-ascii-ngspice", "warning", _node_non_ascii_ngspice, family="ngspice"),
-    LintRule("save-pattern-unrecorded", "warning", _save_pattern_unrecorded),
+    LintRule(
+        "save-pattern-unrecorded",
+        "warning",
+        _save_pattern_unrecorded,
+        remedy=(
+            "A .save names signals by a pattern, or a name whose reading is not "
+            "established (save-meas-spelling-unestablished), and which signals "
+            "it saves is not known, so the measurements that read them were "
+            "not checked. Name the signals in the .save, spelled as the run's "
+            "simulator stores them, to have them checked."
+        ),
+    ),
     # A warning, not blocking: ngspice runs the deck and skips only the
     # top-level .meas, and reading the run relays ngspice's own notice of the
     # skip. Refusing the deck would cost the caller the rest of the run.
-    LintRule("meas-ngspice-batch", "warning", _meas_ngspice_batch, family="ngspice"),
+    LintRule(
+        "meas-ngspice-batch",
+        "warning",
+        _meas_ngspice_batch,
+        family="ngspice",
+        remedy=(
+            "ngspice batch mode with a raw output skips top-level .meas: "
+            "the deck runs but such a measurement is not evaluated, and "
+            "reading the run relays ngspice's notice of the skip. Measure "
+            "the waveform with analyze_results (signal_stats or value), or "
+            "inside a .control block."
+        ),
+    ),
     # Blocking: on both builds' defaults a .meas that calls a trig function
     # runs cleanly and reads its angle in degrees, where the same expression
     # in a B source is in radians, and a user setting outside the deck can
     # change that unit. The number that comes back is wrong without any sign
     # in the log, which a warning under the default lint mode does not stop.
-    LintRule("meas-trig-degrees", "blocking", _meas_trig_degrees, family="ltspice"),
-    LintRule("lib-section-ngspice", "blocking", _lib_section_ngspice, family="ngspice"),
+    LintRule(
+        "meas-trig-degrees",
+        "blocking",
+        _meas_trig_degrees,
+        family="ltspice",
+        remedy=MEAS_ANGLE_REASON,
+    ),
+    # The cause, which depends on the mode, is each finding's; what to do is
+    # the rule's.
+    LintRule(
+        "lib-section-ngspice",
+        "blocking",
+        _lib_section_ngspice,
+        family="ngspice",
+        remedy=(
+            'Set [simulator] ngbehavior = "hsa" in the server config (or '
+            "LTSPICE_MCP_NGBEHAVIOR=hsa) and restart the server; ngspice "
+            "then loads the section."
+        ),
+    ),
     # Blocking: native and hsa ngspice stop on a .lib that names no section,
     # and a mode that reads .lib as an include drops every card of a file
     # that declares sections. ngspice-42 then runs on without them, a wrong
@@ -1730,7 +1833,17 @@ RULES: tuple[LintRule, ...] = (
     ),
     # Blocking: LTspice refuses each of these decks before it runs, or, on XVII
     # for a .meas function or name, fails the measurement the caller asked for.
-    LintRule("analysis-count-ltspice", "blocking", _analysis_count_ltspice, family="ltspice"),
+    LintRule(
+        "analysis-count-ltspice",
+        "blocking",
+        _analysis_count_ltspice,
+        family="ltspice",
+        remedy=(
+            "LTspice runs one analysis per deck (.op may sit beside it) and "
+            "refuses a deck with more. Keep one, and run the others as "
+            "separate circuits or a variation."
+        ),
+    ),
     LintRule("meas-function-ltspice", "blocking", _meas_function_ltspice, family="ltspice"),
     LintRule("meas-name-ltspice", "blocking", _meas_name_ltspice, family="ltspice"),
     LintRule("meas-unclosed-paren-ltspice", "blocking", _unreadable_card, family="ltspice"),
@@ -1741,11 +1854,26 @@ RULES: tuple[LintRule, ...] = (
     # A warning, not blocking: LTspice 24 and later run another circuit than
     # the one the server reads, XVII the same one, and which build will run
     # the deck is not always known here.
-    LintRule("byte-85-ltspice", "warning", _byte_85_ltspice, family="ltspice"),
+    LintRule(
+        "byte-85-ltspice",
+        "warning",
+        _byte_85_ltspice,
+        family="ltspice",
+        remedy=(
+            "byte 0x85, shown as an ellipsis in a finding, ends the line for "
+            "LTspice 24 and later, which read an 8-bit file as Latin-1, "
+            "where it is the next-line control. What follows it is read "
+            "as a card of its own; LTspice XVII reads one line. Remove "
+            "the byte, or save the file as UTF-8."
+        ),
+    ),
     # A warning: LTspice 26 refuses the card and says so in its log, while
     # XVII runs it under a name the server does not spell the same way.
     LintRule("node-control-byte-ltspice", "warning", _node_control_byte_ltspice, family="ltspice"),
     LintRule("model-missing", "blocking", _model_missing),
+    # A warning: the run goes on, and the simulator may find the file in a
+    # folder of its own; model-missing says nothing for such a deck.
+    LintRule("include-not-read", "warning", _include_not_read),
     # One rule per validate_netlist_arity check, each at the disposition its
     # declared severity names, so suppressing one never silences another.
     *(
@@ -1755,14 +1883,51 @@ RULES: tuple[LintRule, ...] = (
     # A warning, not blocking: the run still answers a real question at the base
     # value. What matters is that the caller learns the sweep did not happen,
     # since ngspice itself says nothing.
-    LintRule("step-ngspice", "warning", _step_ngspice, family="ngspice"),
-    LintRule("include-relative", "warning", _include_relative),
-    LintRule("suffix-mega-milli", "warning", _suffix_mega_milli),
+    LintRule(
+        "step-ngspice",
+        "warning",
+        _step_ngspice,
+        family="ngspice",
+        remedy=(
+            "ngspice has no .step: in batch mode it ignores the line, so "
+            "the deck runs once at the base value and reports no error — "
+            "the sweep never happens. Run the sweep as run_experiments "
+            "variations (one deck per value) instead, or set the parameter "
+            "to a fixed value."
+        ),
+    ),
+    LintRule(
+        "include-relative",
+        "warning",
+        _include_relative,
+        remedy=(
+            "Give the include an absolute path: relative references depend "
+            "on deck placement."
+        ),
+    ),
+    LintRule(
+        "suffix-mega-milli",
+        "warning",
+        _suffix_mega_milli,
+        remedy="SPICE interprets M as milli; write mega as Meg.",
+    ),
     # Blocking, not a warning: a .param TEMP does not set temperature, so the
     # deck simulates cleanly and returns one temperature's answers labelled as
     # several. That silent-wrong-answer class is what this linter exists to
     # stop, and a warning under the default lint mode does not stop it.
-    LintRule("temp-as-param", "blocking", _temp_as_param),
+    LintRule(
+        "temp-as-param",
+        "blocking",
+        _temp_as_param,
+        remedy=(
+            "temperature is a simulator axis, not a parameter: a .param "
+            "named TEMP is never read as the simulation temperature, so "
+            "every point of a temperature sweep solves at the same "
+            "temperature and the rows come back identical. Set it with "
+            "'.temp <value ...>', '.step temp <list>', or "
+            "'.options temp=<value>' instead."
+        ),
+    ),
     # A warning: the deck runs, but a parameter given twice is read one way or
     # the other, and which is not recorded here.
     LintRule("duplicate-param", "warning", _duplicate_param),
@@ -1802,6 +1967,43 @@ RULES: tuple[LintRule, ...] = (
 )
 
 RULES_BY_ID: dict[str, LintRule] = {rule.rule_id: rule for rule in RULES}
+
+
+def finding_rule_id(rule_id: str) -> str:
+    """How ``verify_circuit`` spells lint rule ``rule_id`` in a finding: with
+    ``_`` where the rule's id has ``-``. :func:`lint_rule_of` reads it back."""
+    return rule_id.replace("-", "_")
+
+
+#: The lint rules whose fact another check of ``verify_circuit`` (``syntax``
+#: or ``quality``) reports under another id: the rule, and that id. Every
+#: other such fact is reported under the rule's own ``verify_circuit``
+#: spelling (:func:`finding_rule_id`), as ``element_arity`` is.
+REPORTED_ELSEWHERE_AS: dict[str, str] = {
+    "duplicate-param": "duplicate_parameter",
+    "repeated-reference": "shared_reference",
+}
+
+
+def reported_as(rule_id: str) -> str:
+    """The id a check of ``verify_circuit`` other than ``preflight`` reports
+    the fact of lint rule ``rule_id`` under, if it reports it. ``rule_id`` is
+    the rule's own spelling or the one ``verify_circuit`` writes
+    (:func:`finding_rule_id`)."""
+    rule = lint_rule_of(rule_id) or rule_id
+    return REPORTED_ELSEWHERE_AS.get(rule, finding_rule_id(rule))
+
+
+def lint_rule_of(code: str) -> str | None:
+    """The lint rule a code names, in the rule's own spelling or in the one
+    ``verify_circuit`` writes (:func:`finding_rule_id`); None for a code that
+    names no lint rule."""
+    if code in RULES_BY_ID:
+        return code
+    spelled = code.replace("_", "-")
+    if spelled in RULES_BY_ID and finding_rule_id(spelled) == code:
+        return spelled
+    return None
 
 
 @dataclass(frozen=True)
@@ -1867,6 +2069,9 @@ def lint_deck(
     codec: str = "utf-8",
     cp1252_reader: str | None = None,
     reader: Producer | None = None,
+    library: LtspiceLibrary | None = None,
+    search_path: SearchPath | None = None,
+    authored: Mapping[Path, Path] | None = None,
 ) -> list[LintFinding]:
     """Run all unsuppressed rules and return fixable findings only.
 
@@ -1877,7 +2082,11 @@ def lint_deck(
     (``StagedFile.codec``); ``cp1252_reader`` is the evidence that the
     session's LTspice reads decks as cp1252 (``services.cp1252_ltspice``).
     ``reader`` is who will read the deck (``services.deck_producer``); None
-    reads it as the family's reader of no known build.
+    reads it as the family's reader of no known build. ``library`` and
+    ``search_path`` are, for LTspice, where the build that runs finds a bare
+    name (``deck_staging.locate_reference``). ``authored`` maps each staged
+    file to the file the user wrote (``StagedDeck.authored_files``), so a
+    name left as written is looked for where the user's file is.
     """
     suppressed = set(suppress)
     family = family_for(dialect, simulator) or DEFAULT_FAMILY
@@ -1893,6 +2102,9 @@ def lint_deck(
         cp1252_reader=cp1252_reader,
         definitions=definition_rule(reader or Producer(family, None, None)),
         reader=reader or Producer(family, None, None),
+        library=library,
+        search_path=search_path,
+        authored=dict(authored or {}),
     )
     findings: list[LintFinding] = []
     for rule in RULES:

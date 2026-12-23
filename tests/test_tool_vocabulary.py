@@ -31,7 +31,6 @@ KNOWN_DIFFERENCES: dict[str, tuple[set[str], str]] = {}
 NOT_ATTACHED = {
     "sources": "the job is the source",
     "budget": "the attached result is rendered on the receipt, under run_experiments' budget",
-    "continue": "the attached result is rendered on the receipt, under run_experiments' budget",
 }
 
 _PROSE = frozenset({"description", "title", "examples"})
@@ -133,7 +132,7 @@ def test_every_file_argument_is_a_path_that_is_never_empty():
     """A file argument is named path, and an empty one names no file."""
     assert not {"raw_file", "raw_path", "log_path"} & set(_shared_arguments())
     paths = [use for tool, schema in _published().items() for use in _every(schema, "path", tool)]
-    assert len(paths) == 12
+    assert len(paths) == 13
     assert [where for where, schema in paths if schema.get("minLength") != 1] == []
 
 

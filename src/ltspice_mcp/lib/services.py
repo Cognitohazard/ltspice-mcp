@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
@@ -24,6 +24,7 @@ import numpy as np
 from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
     JobNotFoundError,
+    LTSpiceMCPError,
     OtherRawNotWritten,
     ResultError,
     RunNotFinishedError,
@@ -38,6 +39,10 @@ from ltspice_mcp.lib.decoded_raw import (
     steps_held,
 )
 from ltspice_mcp.lib.decoded_raw import steps_unvalued as _steps_unvalued
+from ltspice_mcp.lib.experiment_store import (
+    case_at_path,  # noqa: TID251 - result_run_end is its one caller
+    case_raw_path,
+)
 from ltspice_mcp.lib.experiment_types import (
     TERMINAL_CASE_STATUSES,
     CaseSteps,
@@ -46,6 +51,7 @@ from ltspice_mcp.lib.experiment_types import (
     failure_summary,
     partial_raw,
 )
+from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.log_parser import (
     LogDiagnostics,
     MeasurementsOutput,
@@ -65,7 +71,11 @@ from ltspice_mcp.lib.raw_parser import (
     other_raw_path,
     points_reached,
     run_log_path,
+    run_raw_path,
+    trace_unit,
 )
+from ltspice_mcp.lib.recovery_journal import load_journal
+from ltspice_mcp.lib.recovery_records import RecoveryError
 from ltspice_mcp.lib.result_observations import (
     READ_BY_JOB,
     coarse_compressed_waveform,
@@ -76,20 +86,29 @@ from ltspice_mcp.lib.result_observations import (
     deck_tran_max_step,
     eight_bit_names_observation,
     log_pairing_observation,
+    results_tail_not_read_observation,
+    run_end_observation,
+)
+from ltspice_mcp.lib.run_end import (
+    LoggedRunEnd,
+    logged_run_end,  # noqa: TID251 - result_run_end is its one caller
 )
 from ltspice_mcp.lib.simulator import dialect_for_simulator_name
 from ltspice_mcp.lib.simulator_build import (
     Producer,
     SimulatorExecutable,
+    command_build,
     executable_identity,
     log_head_build,  # noqa: TID251 - read through source_reported_build
     reported_build,  # noqa: TID251 - read through source_reported_build
     same_executable,
     which_ltspice,
 )
+from ltspice_mcp.lib.store import Store, validate_job_id
 from ltspice_mcp.lib.trace_names import (
     NODE_PAIR_RE,
     NameRead,
+    SignalExpression,
     read_in_plot,
     unmatched_signals_note,
     why_not,
@@ -98,6 +117,7 @@ from ltspice_mcp.state import SessionState
 
 if TYPE_CHECKING:
     from ltspice_mcp.lib.hierarchy import SemanticProfile
+    from ltspice_mcp.lib.raw_header import RawPlotHeader
 
 logger = logging.getLogger(__name__)
 
@@ -338,11 +358,8 @@ def _unread_detail(source: AnalysisSource, logs: DecodedLog, unread: str) -> str
     """What made a log's measurements unread, for the refusal that names why:
     the case with no log, or the decoder's own error."""
     if unread == "log_of_another_run":
-        raw_names, log_names = logs.pairing.other_run or ("", "")
-        return (
-            f". The raw names {raw_names!r}, the log {log_names!r}: "
-            "put this run's log beside the raw"
-        )
+        pairing = logs.pairing
+        return f" ({pairing.other_run_facts()}); {pairing.other_run_way_on()}"
     if unread != "log_unread":
         return ""
     if source.log is None:
@@ -380,18 +397,46 @@ def read_measurements(source: AnalysisSource, logs: DecodedLog) -> MeasurementsO
 
 
 def source_reported_build(
-    source: AnalysisSource, logs: DecodedLog | None, *, banner_only: bool = False
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    *,
+    banner_only: bool = False,
+    decoded: bool = False,
+    raw: DecodedRaw | None = None,
 ) -> str | None:
     """The build ``source``'s files name (``simulator_build.reported_build``),
     or with ``banner_only`` the build its log's first line names
     (``simulator_build.log_head_build``), leaving out a log that is another
     run's (``DecodedLog.pairing``): such a log names another run's build. The
     one way the server asks a read's files for their build. Blocking: it
-    reads the files' first bytes."""
-    log = None if logs is not None and logs.pairing.status == "other_run" else source.log
+    reads the files' first bytes.
+
+    ``decoded``: the build as the parser worker read the files, opening no
+    log in this process: the log's first line as its decoder found it
+    (``LogDiagnostics.printed_by``), else the ``Command:`` of ``raw``, the
+    decoded raw, or of the raw's header where none was decoded: for a log
+    read alone, the raw whose run's log it is (``raw_parser.run_raw_path``).
+    A reader of a log alone asks this, as it opens no log itself; it leaves out the Xyce
+    and ngspice banners ``reported_build`` reads in a log's head and console,
+    which name no LTspice build."""
+    other_run = logs is not None and logs.pairing.status == "other_run"
+    log = None if other_run else source.log
+    paired = source.raw
+    if paired is None and source.log is not None:
+        paired = run_raw_path(source.log)
     if banner_only:
         return log_head_build(log) if log is not None else None
-    return reported_build(log, source.raw)
+    if decoded:
+        if logs is not None and not other_run:
+            section = logs.section("diagnostics")
+            value = section["value"] if section["status"] == "parsed" else None
+            if value is not None and "printed_by" in value:
+                return value["printed_by"]
+        if raw is not None:
+            fields = {key.casefold(): value for key, value in raw.header.fields}
+            return command_build(fields.get("command", ""))
+        return reported_build(None, paired)
+    return reported_build(log, paired)
 
 
 def compression_drops_points(source: AnalysisSource, raw: DecodedRaw) -> bool:
@@ -583,15 +628,314 @@ def pairing_observations(
     return [] if found is None else [dict(found)]
 
 
-def read_observations(
-    source: AnalysisSource, raw: DecodedRaw, *, reads_log: bool = False
+@dataclass(frozen=True)
+class RunEndRead:
+    """Whether the run that wrote a read's results ended (:func:`result_run_end`).
+
+    ``status`` is ``ended``, ``not_ended``, ``stopped_on_failure``,
+    ``unknown`` (with a ``reason``) or ``not_produced``, a job's case its job
+    did not count as produced, of whose run's end nothing is said.
+    ``line`` is the log's line that ended an analysis. ``job_id``,
+    ``case_id``, ``reason`` (the case's failure) and ``run_end`` name a job's
+    case its job did not count as produced, and ``file_reason`` why its files
+    show its run did not end, where they do. ``said`` is the job's own observation of a file it says ended
+    early (a stopped case's ``partial_raw``)."""
+
+    status: Literal["ended", "not_ended", "stopped_on_failure", "unknown", "not_produced"]
+    reason: str | None = None
+    line: str | None = None
+    log: str | None = None
+    job_id: str | None = None
+    case_id: str | None = None
+    run_end: str | None = None
+    file_reason: str | None = None
+    said: dict[str, Any] | None = None
+
+    def observation(self, held: Mapping[str, Any] | None, *, runs: int = 1) -> dict[str, Any] | None:
+        """What a read says of it, with ``held``, what the read's results file
+        holds (:func:`results_held`): the job's own observation, or
+        ``result_observations.run_end_observation``'s, which stands for
+        ``runs`` runs."""
+        if self.said is not None:
+            return dict(self.said)
+        found = run_end_observation(
+            self.status,
+            held=held,
+            reason=self.reason,
+            line=self.line,
+            log=self.log,
+            job_id=self.job_id,
+            case_id=self.case_id,
+            run_end=self.run_end,
+            file_reason=self.file_reason,
+            runs=runs,
+        )
+        return None if found is None else dict(found)
+
+
+def results_held(source: AnalysisSource, raw: DecodedRaw) -> dict[str, Any] | None:
+    """What the results file a read decoded holds, as a run-end observation
+    says it: its points, its axis and the last value of it, and for a stepped
+    plot its steps. None for a read of part of the axis (``window``), which
+    does not hold the file's last point."""
+    if source.window is not None:
+        return None
+    descriptor = raw.descriptor
+    axis = descriptor.axis.name if descriptor.axis is not None else None
+    held = raw_steps_held(raw)
+    steps = held.count if held.count != 1 or held.parameters or held.kind else None
+    last = None
+    if axis is not None and raw.header.point_count and held.count:
+        with contextlib.suppress(ResultError, IndexError, ValueError):
+            values = raw.get_axis(held.count - 1)
+            if len(values):
+                last = float(np.real(values[-1]))
+    return {
+        "points": raw.header.point_count,
+        "axis": axis,
+        "last_axis_value": last,
+        "steps": steps or None,
+    }
+
+
+async def result_run_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    *,
+    raw: DecodedRaw | None = None,
+) -> RunEndRead:
+    """Whether the run that wrote ``source``'s results ended, and whether the
+    simulator stopped it on a failure: the one answer for every read of a
+    results file, by job or by path, and of a log.
+
+    A job's file, read by its job or by its path
+    (``experiment_store.case_at_path``), takes its case's answer: a case its
+    job cannot read (``case_unreadable``) did not end, with the case's
+    failure; a stopped case with its raw kept ended where its ``partial_raw``
+    says, which a read by job already carries and a read by path is given.
+    Any other file takes what its simulator wrote (``run_end.logged_run_end``).
+    Either way a log that holds a line after which LTspice wrote no later
+    point of an analysis says the run was stopped on a failure. ``raw`` is
+    the results the read decoded, None for a read of the log alone."""
+    declared = raw.header.declared_count if raw is not None else None
+    log = source.log.name if source.log is not None else None
+    if (found := await _job_of_file(source.raw or source.log, state)) is not None:
+        job, case = found
+        unreadable = case_unreadable(job, case)
+        if unreadable is not None:
+            return await _unproduced_case_run_end(source, logs, state, job, case, unreadable, raw)
+        held = partial_raw(case)
+        if held is not None:
+            if source.trusted_job_artifact:
+                return RunEndRead("ended")
+            return RunEndRead("ended", said=partial_raw_observation(case, held))
+        producer = run_producer(job, case)
+        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
+    if source.trusted_job_artifact:
+        if any(item.get("code") == "partial_raw" for item in source.observations):
+            return RunEndRead("ended")
+        producer = source_producer(source)
+        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
+    producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
+    return _as_read(logged_run_end(logs, producer, declared_points=declared), log)
+
+
+#: The failure codes of a case whose job stopped its run before the run ended
+#: by itself: a stop someone asked for, a time limit, and a kill whose exit was
+#: not confirmed. A case whose process went away (``OWNER_STOPPED``) is not
+#: among them: its run may have ended before, and its files say whether.
+_STOPPED_BY_JOB = frozenset({"cancelled", "job_deadline", "run_timeout", "kill_unconfirmed"})
+
+
+async def _unproduced_case_run_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    job: ExperimentJob,
+    case: ExperimentCase,
+    unreadable: CaseUnreadable,
+    raw: DecodedRaw | None,
+) -> RunEndRead:
+    """A file at the path of a case its job did not count as produced, in
+    this order: a run the record shows did not end by itself (stopped, or
+    still running) did not end; a run whose log holds a line after which
+    LTspice wrote no later point of an analysis was stopped on that failure;
+    a run whose files show no end did not end; any other is the job's
+    unproduced case, of whose end nothing is said. The log is the case's own
+    (``case.log_file``): a run LTspice ended with a nonzero status leaves it
+    under another name than the raw's. A run that recorded no build (its
+    process went away before it ended) is of the build its files name."""
+    evidence = case.failure_evidence or {}
+    run_end = evidence.get("run_end")
+    facts: dict[str, Any] = {
+        "reason": case.failure_code or unreadable.code,
+        "job_id": job.job_id,
+        "case_id": case.case_id,
+        "run_end": run_end if isinstance(run_end, str) else None,
+    }
+    if unreadable.code == "run_not_finished" or case.failure_code in _STOPPED_BY_JOB:
+        return RunEndRead("not_ended", **facts)
+    own_log = case.log_file
+    if own_log is not None and (source.log is None or own_log != source.log):
+        logs = await _case_logs(source, own_log, state)
+    producer = run_producer(job, case)
+    if producer.build is None:
+        # The case's raw, which the record names: a failed run's log is a
+        # ``.fail`` file no raw is paired with by its name.
+        named = replace(
+            source,
+            log=own_log or source.log,
+            raw=source.raw or case_raw_path(job, case),
+        )
+        build = await asyncio.to_thread(
+            source_reported_build, named, logs, decoded=True, raw=raw
+        )
+        producer = replace(producer, build=build)
+    declared = raw.header.declared_count if raw is not None else None
+    read = logged_run_end(logs, producer, declared_points=declared)
+    if read.status == "stopped_on_failure":
+        name = own_log.name if own_log is not None else None
+        return RunEndRead("stopped_on_failure", line=read.line, log=name, **facts)
+    if read.status == "not_ended":
+        log = own_log or source.log
+        name = log.name if log is not None else None
+        return RunEndRead("not_ended", log=name, file_reason=read.reason, **facts)
+    return RunEndRead("not_produced", **facts)
+
+
+async def _case_logs(source: AnalysisSource, log: Path, state: SessionState) -> DecodedLog | None:
+    """The case's own log, decoded beside the raw the read names; None when
+    it does not read. A capture of another file, so not bound to the read's
+    (``snapshot_id``)."""
+    identity = {k: v for k, v in (source.identity or {}).items() if k != "snapshot_id"}
+    own = replace(
+        source, log=log, console=None, captured=None, observations=(), identity=identity or None
+    )
+    try:
+        return await load_logs(own, state)
+    except (ResultError, OSError):
+        return None
+
+
+def _as_read(read: LoggedRunEnd, log: str | None) -> RunEndRead:
+    """A file no job wrote: what its own files say."""
+    return RunEndRead(read.status, reason=read.reason, line=read.line, log=log)
+
+
+def _stopped_or_ended(read: LoggedRunEnd, log: str | None) -> RunEndRead:
+    """A job's run, which ended: stopped on a failure where its log says so."""
+    if read.status == "stopped_on_failure":
+        return RunEndRead("stopped_on_failure", line=read.line, log=log)
+    return RunEndRead("ended")
+
+
+def _bare_producer(
+    source: AnalysisSource, logs: DecodedLog | None, raw: DecodedRaw | None
+) -> Producer:
+    """Who wrote a file read by its path: the dialect its caller named or its
+    raw shows, and the build its decoded files name
+    (``source_reported_build(decoded=True)``). Blocking: it may read a raw's
+    header."""
+    read_dialect = raw.dialect if raw is not None and raw.descriptor.dialect_evidence else None
+    reported = source_reported_build(source, logs, decoded=True, raw=raw)
+    return source_producer(source, read_dialect=read_dialect, reported=reported)
+
+
+async def _job_of_file(
+    path: Path | None, state: SessionState
+) -> tuple[ExperimentJob, ExperimentCase] | None:
+    """The job and case whose run wrote the file at ``path``, read by its
+    path; None for a file no job of this store wrote. A job's files are in a
+    folder named for the job, and so are those of the attempts that resumed
+    it (``JobRecovery``), which write their runs in their lineage's first
+    job's folder: a file none of that job's cases names is asked of each of
+    them."""
+    if path is None:
+        return None
+    try:
+        job = await resolve_job_async(validate_job_id(path.parent.name), state)
+    except (ValueError, LTSpiceMCPError):
+        return None
+    case = await asyncio.to_thread(case_at_path, job, path)
+    if case is not None:
+        return job, case
+    for attempt_id in await asyncio.to_thread(_resumed_attempts, job, state):
+        try:
+            attempt = await resolve_job_async(attempt_id, state)
+        except (ValueError, LTSpiceMCPError):
+            continue
+        case = await asyncio.to_thread(case_at_path, attempt, path)
+        if case is not None:
+            return attempt, case
+    return None
+
+
+def _resumed_attempts(job: ExperimentJob, state: SessionState) -> list[str]:
+    """The ids of the attempts that resumed ``job``'s lineage, from its
+    recovery journal, newest first; none for a job no resume can follow.
+    Blocking: it reads the journal."""
+    if job.recovery is None:
+        return []
+    try:
+        journal = load_journal(Store(state.working_dir), job.recovery.root_request_id)
+    except RecoveryError:
+        return []
+    if journal is None:
+        return []
+    entries = sorted(journal.resumes.values(), key=lambda entry: -entry.attempt_index)
+    return [
+        entry.job_id
+        for entry in entries
+        if entry.job_id is not None and entry.job_id != job.job_id
+    ]
+
+
+def last_plot(source: AnalysisSource, raw: DecodedRaw) -> tuple[str, RawPlotHeader]:
+    """The name of the results file ``raw`` was read from, with the header of
+    the plot the file ends in: the one plot that can hold bytes after the
+    points read (``result_observations.results_tail_not_read_observation``)."""
+    name = source.raw.name if source.raw is not None else "the results file"
+    return name, raw.plots[-1].header
+
+
+async def run_end_observations(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    *,
+    raw: DecodedRaw | None = None,
+) -> list[dict[str, Any]]:
+    """What a read says of whether the run that wrote its results ended
+    (:func:`result_run_end`): nothing, or one observation."""
+    read = await result_run_end(source, logs, state, raw=raw)
+    held = await asyncio.to_thread(results_held, source, raw) if raw is not None else None
+    found = read.observation(held)
+    return [] if found is None else [found]
+
+
+async def read_observations(
+    source: AnalysisSource, raw: DecodedRaw, state: SessionState, *, reads_log: bool = False
+) -> tuple[dict[str, Any], ...]:
+    """:func:`_read_observations`, then whether the run that wrote ``raw``
+    ended (:func:`run_end_observations`)."""
+    observations = list(await asyncio.to_thread(_read_observations, source, raw, reads_log))
+    observations.extend(await run_end_observations(source, raw.logs, state, raw=raw))
+    return tuple(observations)
+
+
+def _read_observations(
+    source: AnalysisSource, raw: DecodedRaw, reads_log: bool
 ) -> tuple[dict[str, Any], ...]:
     """What a read of ``raw`` from ``source`` says of the results it read: the
     source's own (a stopped case's ``partial_raw``), whether the log beside
     it is its run's (``result_observations.log_pairing_observation``),
     whether waveform compression left a transient coarse
     (:func:`coarse_waveform`), whether a name it shows was read as 8-bit text
-    (``result_observations.eight_bit_names_observation``), and which signals
+    (``result_observations.eight_bit_names_observation``), whether the file
+    holds bytes after the points read
+    (``result_observations.results_tail_not_read_observation``), and
+    which signals
     and window a selective read kept. Blocking: it may read the deck.
 
     A stepped plot takes its steps' values from the log, so its read takes
@@ -615,6 +959,9 @@ def read_observations(
     label = str(case_id) if case_id else (source.raw.name if source.raw else "this run")
     if (names := eight_bit_names_observation([(label, raw.header)], run_cap=1)) is not None:
         observations.append(dict(names))
+    tail = results_tail_not_read_observation([last_plot(source, raw)], run_cap=1)
+    if tail is not None:
+        observations.append(dict(tail))
     if found is not None:
         observations.append(dict(coarse_waveform_observation([(label, found)], run_cap=1)))
     elif compression_drops_points(source, raw):
@@ -1405,13 +1752,15 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
     family, identified as ``cp1252_ltspice`` identifies one
     (``simulator_build.which_ltspice``, from the executable and the build its
     latest run reported). One before 24 is LTspice XVII and a later one
-    LTspice 26, each with no note. One whose build nothing shows is not known
-    to read alike: it stands for every recorded build, with the note
-    ``stored_values.UNIDENTIFIED``. A session with no LTspice may run none, so
-    a reply states no build's reading to it.
+    LTspice 26, each with no note; LTspice IV, which has no recording, is
+    LTspice XVII with a note that says so (``stored_values.stated_build``).
+    Where two executables give one build, the one with no note is kept. One
+    whose build nothing shows is not known to read alike: it stands for every
+    recorded build, with the note ``stored_values.UNIDENTIFIED``. A session
+    with no LTspice may run none, so a reply states no build's reading to it.
 
     Blocking: identifying an executable may read its program file."""
-    identified: set[str] = set()
+    identified: dict[str, str | None] = {}
     unidentified = False
     # Keyed by family, and a named executable by its selector (ltspice:xvii),
     # as every other reader of the session's LTspice keys them.
@@ -1423,11 +1772,14 @@ def session_ltspice_builds(state: SessionState) -> dict[str, str | None]:
         found = which_ltspice(program, None)
         if found is None or not found.before_24:
             found = which_ltspice(program, reported_build_of(state, executable)) or found
-        if found is None:
+        stated = stored_values.stated_build(found.generation) if found is not None else None
+        if stated is None:
             unidentified = True
         else:
-            identified.add(stored_values.CP1252_BUILD if found.before_24 else "LTspice 26")
-    builds: dict[str, str | None] = dict.fromkeys(sorted(identified))
+            build, note = stated
+            if build not in identified or note is None:
+                identified[build] = note
+    builds: dict[str, str | None] = {build: identified[build] for build in sorted(identified)}
     if unidentified:
         for build in stored_values.BUILDS:
             builds.setdefault(build, stored_values.UNIDENTIFIED)
@@ -1441,12 +1793,36 @@ def reported_build_of(state: SessionState, executable: SimulatorExecutable | Non
     return reported[0] if reported is not None else None
 
 
+def request_ltspice(state: SessionState, simulator: type | None = None) -> type | None:
+    """The LTspice that serves a request running on ``simulator`` (None: a
+    request that names none): ``simulator`` when it is an LTspice, else the
+    session's default when it is one, else the detected LTspice; None when
+    the session has no LTspice.
+
+    The one answer for every route that needs an LTspice the request did not
+    name: the sheet export of a run (``deck_prep``), of ``edit_schematic``,
+    and ``verify_circuit``'s exports and cp1252 reader. While
+    ``[simulator] default`` takes a family only, the default LTspice is the
+    detected one, so this is ``available_simulators["ltspice"]`` for a request
+    that names none; the session's symbol library, built before a session
+    exists (``engine.session_symbol_library``), reads that same class.
+    """
+    from ltspice_mcp.lib.simulator import is_ltspice
+
+    if is_ltspice(simulator):
+        return simulator
+    if is_ltspice(state.default_simulator):
+        return state.default_simulator
+    return state.available_simulators.get("ltspice")
+
+
 def session_reader(state: SessionState) -> SemanticProfile:
     """Who reads a deck the session checks without running it
     (``verify_circuit``, ``inspect``'s net query): the family a
     ``run_experiments`` call with no override would run it on, that family's
-    executable (``deck_producer``), and ngspice's mode. Blocking: call off
-    the loop.
+    executable (``deck_producer``), ngspice's mode, and for LTspice where
+    that build finds a bare name (``ltspice_library_of``,
+    ``ltspice_search_path_of``). Blocking: call off the loop.
 
     A family with no reader profile (QSPICE, Xyce), or none detected, is read
     as LTspice reads a deck, as every deck was before the readers were told
@@ -1454,7 +1830,13 @@ def session_reader(state: SessionState) -> SemanticProfile:
     is in force: that is the family's own answer (``definitions_of``), which
     for QSPICE and Xyce is not recorded."""
     from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile
-    from ltspice_mcp.lib.simulator import DEFAULT_FAMILY, family_for, run_ngbehavior
+    from ltspice_mcp.lib.simulator import (
+        DEFAULT_FAMILY,
+        family_for,
+        ltspice_library_of,
+        ltspice_search_path_of,
+        run_ngbehavior,
+    )
 
     detected = family_for(None, state.default_simulator)
     family = detected
@@ -1475,6 +1857,8 @@ def session_reader(state: SessionState) -> SemanticProfile:
             if detected is not None and detected != family
             else None
         ),
+        library=ltspice_library_of(simulator),
+        search_path=ltspice_search_path_of(simulator, state.config.ltspice_ini),
     )
 
 
@@ -1725,16 +2109,27 @@ async def read_steps(
 def raw_steps_held(raw: DecodedRaw) -> CaseSteps:
     """How ``raw``'s plot is stepped (``decoded_raw.steps_held``), with the
     runs the raw and its log name when the log is another run's."""
-    return steps_held(raw.descriptor, other_run=raw.logs.pairing.other_run if raw.logs else None)
+    return steps_held(raw.descriptor, other_run=_other_run_pairing(raw))
 
 
 def steps_unvalued(raw: DecodedRaw) -> str | None:
     """Why ``raw``'s steps carry no values to name one by, or None when they
     do or the plot is unstepped: its log is another run's, so a step named by
-    its value is refused with this (``recipes.StepSelector.pick``)."""
-    return _steps_unvalued(
-        raw.descriptor, other_run=raw.logs.pairing.other_run if raw.logs else None
-    )
+    its value is refused with this (``recipes.StepSelector.pick``), and with
+    what the reader can do, in the pairing's words (``LogPairing.step_way_on``)."""
+    pairing = _other_run_pairing(raw)
+    why = _steps_unvalued(raw.descriptor, other_run=pairing)
+    if why is None:
+        return None
+    way_on = pairing.step_way_on() if pairing is not None else "read every step (all_steps)"
+    return f"{why} {way_on[0].upper()}{way_on[1:]}."
+
+
+def _other_run_pairing(raw: DecodedRaw) -> LogPairing | None:
+    """The pairing of ``raw`` and its log when that log is another run's."""
+    if raw.logs is None or raw.logs.pairing.other_run is None:
+        return None
+    return raw.logs.pairing
 
 
 async def load_logs(source: AnalysisSource, state: SessionState) -> DecodedLog:
@@ -1756,23 +2151,69 @@ class Signal:
     """A requested signal resolved against one raw's trace list.
 
     ``name`` is what a reply reports: the trace as the simulator wrote it, or,
-    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it.
-    The value is ``plus - minus``; either side is None when it is ground, so a
-    plain trace is its own ``plus`` with no ``minus``.
+    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it,
+    or for a form (``-A``, ``A/B``, ``1/A``) the form with each operand so
+    spelled. A trace or a pair is ``plus - minus``; either side is None when
+    it is ground, so a plain trace is its own ``plus`` with no ``minus``. A
+    form is ``numerator / denominator`` (``numerator`` None is 1), negated
+    where ``negated``, each operand a trace or a pair.
     """
 
     name: str
-    plus: str | None
+    plus: str | None = None
     minus: str | None = None
+    numerator: Signal | None = None
+    denominator: Signal | None = None
+    negated: bool = False
+
+    @property
+    def is_expression(self) -> bool:
+        """Whether this signal is a form computed from its operands."""
+        return self.negated or self.denominator is not None
+
+    @property
+    def operands(self) -> tuple[Signal, ...]:
+        """A form's operands; none for a trace or a pair."""
+        return tuple(part for part in (self.numerator, self.denominator) if part is not None)
+
+    @property
+    def unsigned(self) -> str:
+        """A form without its sign, as its name spells its operands."""
+        return self.form.unsigned
+
+    @property
+    def form(self) -> SignalExpression:
+        """The form this signal is, its operands as its name spells them; a
+        trace or a pair is the plain form ``A``."""
+        if not self.is_expression:
+            return SignalExpression(self.name)
+        return SignalExpression(
+            None if self.numerator is None else self.numerator.name,
+            None if self.denominator is None else self.denominator.name,
+            self.negated,
+        )
 
     @property
     def trace(self) -> str:
-        """A trace this signal is read from; both sides of a pair share its unit."""
+        """A trace this signal is read from; both sides of a pair share its
+        unit, and a form's is its first operand's."""
+        if self.operands:
+            return self.operands[0].trace
         return self.plus or self.minus or self.name
 
+    @property
+    def traces(self) -> tuple[str, ...]:
+        """Every stored trace this signal reads, each once."""
+        if self.operands:
+            return tuple(dict.fromkeys(t for part in self.operands for t in part.traces))
+        return tuple(dict.fromkeys(t for t in (self.plus, self.minus) if t is not None))
+
     def wave(self, raw: RawData, step: int) -> np.ndarray:
-        """One step of this signal. Both traces of a pair come from ``raw`` at
-        ``step``, so they share that step's axis sample for sample."""
+        """One step of this signal. Every trace it reads comes from ``raw`` at
+        ``step``, so they share that step's axis sample for sample; a form is
+        computed from its operands' samples, in complex where they are."""
+        if self.is_expression:
+            return self._form_wave(raw, step)
         if self.minus is None:
             assert self.plus is not None
             return np.asarray(raw.get_wave(self.plus, step=step))
@@ -1780,14 +2221,117 @@ class Signal:
         if self.plus is None:
             return -minus
         plus = np.asarray(raw.get_wave(self.plus, step=step))
-        if plus.shape != minus.shape:
-            # One step of one raw has one axis; a shape mismatch is a corrupt
-            # file, and subtracting misaligned samples would hide it.
-            raise ResultError(
-                f"{self.name}: {self.plus} has {plus.size} samples at step {step} but "
-                f"{self.minus} has {minus.size}; the raw file is likely corrupt."
-            )
+        self._same_length(plus, minus, self.plus, self.minus, step)
         return plus - minus
+
+    def _form_wave(self, raw: RawData, step: int) -> np.ndarray:
+        numerator = None if self.numerator is None else self.numerator.wave(raw, step)
+        if self.denominator is None:
+            assert numerator is not None
+            value = numerator
+        else:
+            denominator = self.denominator.wave(raw, step)
+            if numerator is not None:
+                assert self.numerator is not None
+                self._same_length(
+                    numerator, denominator, self.numerator.name, self.denominator.name, step
+                )
+            with np.errstate(divide="ignore", invalid="ignore"):
+                value = (1.0 if numerator is None else numerator) / denominator
+        return -value if self.negated else value
+
+    def _same_length(
+        self, first: np.ndarray, second: np.ndarray, first_name: str, second_name: str, step: int
+    ) -> None:
+        if first.shape != second.shape:
+            # One step of one raw has one axis; a shape mismatch is a corrupt
+            # file, and combining misaligned samples would hide it.
+            raise ResultError(
+                f"{self.name}: {first_name} has {first.size} samples at step {step} but "
+                f"{second_name} has {second.size}; the raw file is likely corrupt."
+            )
+
+    def checked_wave(
+        self,
+        raw: RawData,
+        step: int,
+        axis: np.ndarray,
+        *,
+        window: slice = slice(None),
+        at: str = "",
+        way_on: str | None = None,
+    ) -> np.ndarray:
+        """This signal's samples of ``step`` within ``window``, whose axis
+        values are ``axis``. A ratio whose denominator is ~0 (or not finite)
+        at one of them is refused (:func:`singular_ratio`), ``at`` naming
+        where the read is (a case and a step) before the frequencies: the
+        ratio has a pole there, which a reader reports rather than read
+        around. ``way_on`` replaces the refusal's last sentence where the
+        route has its own (a chart's window)."""
+        wave = self.wave(raw, step)[window]
+        if self.denominator is not None:
+            singular = ~np.isfinite(wave)
+            if singular.any():
+                example = float(np.real(axis)[int(np.argmax(singular))])
+                raise singular_ratio(
+                    self,
+                    f"{at}at {int(singular.sum())} of {singular.size} frequencies "
+                    f"(e.g. {example:.6g} Hz)",
+                    way_on=way_on,
+                )
+        return wave
+
+
+def singular_ratio(signal: Signal, where: str, *, way_on: str | None = None) -> ResultError:
+    """The refusal of the ratio ``signal`` whose denominator is zero
+    ``where`` it is read: a pole of the requested transfer function, which a
+    recipe and a chart report rather than read around."""
+    assert signal.denominator is not None
+    return ResultError(
+        f"Ratio {signal.unsigned} is singular {where}: the denominator "
+        f"{signal.denominator.name} is ~0 there, so the transfer function has a pole. "
+        + (
+            way_on
+            or "Narrow the window to exclude the null, or pick a denominator that does not "
+            "cross zero."
+        )
+    )
+
+
+def signal_unit(raw: DecodedRaw | DecodedPlot, signal: Signal) -> str | None:
+    """The unit of ``signal`` in ``raw``, None where it is not known: the one
+    rule. A trace has the unit its descriptor declares; a pair the unit both
+    its sides declare; ``-A`` the unit of ``A``; ``A/B`` the units of its
+    operands as ``u/v`` (``V/V`` where they are equal), and ``1/A`` ``1/u``;
+    a form any of whose operands has no known unit has none. A unit is never
+    guessed from a name (``raw_parser.trace_unit``)."""
+    if signal.is_expression:
+        numerator = None if signal.numerator is None else signal_unit(raw, signal.numerator)
+        if signal.denominator is None:
+            return numerator
+        denominator = signal_unit(raw, signal.denominator)
+        if denominator is None or (signal.numerator is not None and numerator is None):
+            return None
+        return f"{numerator or '1'}/{denominator}"
+    unit = trace_unit(raw, signal.trace)
+    if (
+        signal.plus is not None
+        and signal.minus is not None
+        and trace_unit(raw, signal.minus) != unit
+    ):
+        return None
+    return unit
+
+
+def stated_unit(raw: DecodedRaw | DecodedPlot, signal: Signal) -> str | None:
+    """The unit a reply states for a value of ``signal`` (:func:`signal_unit`),
+    which leaves out a ratio of two operands of one unit: the units cancel,
+    and a reply states none rather than ``V/V``."""
+    unit = signal_unit(raw, signal)
+    if unit is None or signal.denominator is None or signal.numerator is None:
+        return unit
+    numerator = signal_unit(raw, signal.numerator)
+    return None if numerator == signal_unit(raw, signal.denominator) else unit
 
 
 def _available_signals(raw: RawData) -> str:
@@ -1799,38 +2343,71 @@ def _available_signals(raw: RawData) -> str:
     return available
 
 
-def read_signal(raw: DecodedRaw | DecodedPlot, signal: str) -> NameRead:
+def read_signal(
+    raw: DecodedRaw | DecodedPlot, signal: str, *, expressions: bool = False
+) -> NameRead:
     """What ``signal`` reads of ``raw``'s selected plot, or why it reads none
-    (``trace_names.read_in_plot``, which the parser worker asks too)."""
-    return read_in_plot(raw.header, signal)
+    (``trace_names.read_in_plot``, which the parser worker asks too);
+    ``expressions`` says whether the route reads a form."""
+    return read_in_plot(raw.header, signal, expressions=expressions)
 
 
-def resolve_signal(raw: DecodedRaw | DecodedPlot, signal: str) -> Signal:
-    """Resolve ``signal`` against ``raw``: one trace, or a node pair ``V(a,b)``.
+def resolve_signal(
+    raw: DecodedRaw | DecodedPlot, signal: str, *, expressions: bool = False
+) -> Signal:
+    """Resolve ``signal`` against ``raw``: one trace, a node pair ``V(a,b)``,
+    or, where the route reads them (``expressions``), a form ``-A``, ``A/B``
+    or ``1/A`` of those (``trace_names.read_name``, the one reader).
 
     A trace the raw actually carries wins, including one literally named
     ``V(a,b)``; otherwise a node pair reads as ``V(a) - V(b)``, each side
     resolved like any single trace (``read_signal``). Read the data with
-    :meth:`Signal.wave`: a pair's ``name`` is not a trace of the raw. A name
-    that reads nothing is refused with why (``trace_names.why_not``).
+    :meth:`Signal.wave`: a pair's or a form's ``name`` is not a trace of the
+    raw. A name that reads nothing is refused with why
+    (``trace_names.why_not``); a route that reads no form refuses one as an
+    expression.
     """
-    read = read_signal(raw, signal)
+    read = read_signal(raw, signal, expressions=expressions)
     if read.refused is None:
-        return Signal(read.name, read.plus, read.minus)
+        return _signal_of(read)
     raise signal_refused(raw, signal, read)
 
 
-def signal_refused(raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead) -> ResultError:
-    """The error for a ``signal`` that reads no trace of ``raw`` (``read``)."""
+def _signal_of(read: NameRead) -> Signal:
+    expression = read.expression
+    if expression is None:
+        return Signal(read.name, read.plus, read.minus)
+    return Signal(
+        read.name,
+        numerator=None if expression.numerator is None else _signal_of(expression.numerator),
+        denominator=(
+            None if expression.denominator is None else _signal_of(expression.denominator)
+        ),
+        negated=expression.negated,
+    )
+
+
+def signal_refused(
+    raw: DecodedRaw | DecodedPlot, signal: str, read: NameRead, *, suggest: bool = True
+) -> ResultError:
+    """The error for a ``signal`` that reads no trace of ``raw`` (``read``).
+
+    Its own sentences are the way on (``trace_names.why_not``): the traces
+    there are, and the closest name where one is close, unless ``suggest`` is
+    False (``raw`` holds only some of the file's traces). So it takes no hint
+    of the result family, as the parser's refusal of a name does not
+    (``parser_service``, ``signals_not_found``): that hint is about a job,
+    and a name that reads nothing is no fault of a run.
+    """
     listed = (
         ""
         if read.refused in ("ground_twice", "noise_pair")
         else f" Available signals: {_available_signals(raw)}."
     )
     return ResultError(
-        why_not(read, signal, raw.header, listed=listed)
+        why_not(read, signal, raw.header, listed=listed, suggest=suggest)
         + unmatched_signals_note(raw.header, {signal: read}),
-        show_hint=read.refused not in ("expression", "noise_pair"),
+        show_hint=False,
         python_route=read.refused == "expression",
     )
 

@@ -96,18 +96,21 @@ async def test_runs_not_shown_keeps_its_bound_and_every_kinds_count(
 
 
 @pytest.mark.asyncio
-async def test_a_kind_every_run_carries_is_counted_and_names_no_run(state_no_sim: SessionState):
+async def test_a_kind_every_run_carries_is_stated_once_and_not_counted(
+    state_no_sim: SessionState,
+):
+    """The reply states once under runs.every_row a fact every run carries,
+    so runs_not_shown neither counts nor names its kind."""
     job = _job(state_no_sim, "exp_every", 300)
     for case in job.cases:
         case.measurement_facts = {"coverage": "simulator_unsupported"}
     job.cases[250].log_diagnostics = _diagnosed([_CODES[0]])
     data = await _jobs(state_no_sim, action="status", job_id=job.job_id, budget=600)
 
+    assert data["runs"]["every_row"]["measurements_coverage"] == "simulator_unsupported"
     note = data["runs_not_shown"]
-    left = 300 - len(data["runs"]["items"])
-    assert note["counts"]["measurements_coverage.simulator_unsupported"] == left
+    assert "measurements_coverage.simulator_unsupported" not in note["counts"]
     named = [kind for run in note["runs"] for kind in run["kinds"]]
-    assert "measurements_coverage.simulator_unsupported" not in named
     assert named == [f"diagnostics.{_CODES[0]}"]
 
 
@@ -217,7 +220,7 @@ async def test_a_runs_page_reads_the_facts_of_every_row_off_the_loop(
 
     monkeypatch.setattr(receipts.RowFacts, "of", classmethod(recording))
     data = await _jobs(state_no_sim, action="runs", job_id=job.job_id, budget=500)
-    assert data["items"]
+    assert data["runs"]["items"]
     assert read_on and loop_thread not in read_on
 
 
@@ -385,7 +388,7 @@ def test_a_whole_lint_entry_has_findings():
 @pytest.mark.asyncio
 async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionState):
     job = _job(state_no_sim, "exp_resume_replay", 2)
-    await _jobs(state_no_sim, action="wait", job_id=job.job_id, timeout_s=0)
+    await _jobs(state_no_sim, action="wait", job_id=job.job_id, wait_s=0)
     args = JobsResumeInput.model_validate(
         {"action": "resume", "job_id": job.job_id, "resume_request_id": "again"}
     )
@@ -400,7 +403,7 @@ async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionS
         replayed=True,
         head_job_id=job.job_id,
     )
-    reply = await jobs_module._present_jobs(args, evaluation, None, state_no_sim)
+    reply = await jobs_module._present_jobs(args, evaluation, state_no_sim)
     assert "path" in reply["source"][0]
 
 
@@ -413,7 +416,7 @@ async def test_a_replayed_resume_sends_every_note_in_full(state_no_sim: SessionS
 async def test_the_meas_route_reads_what_the_runner_kept_and_no_deck(state_no_sim: SessionState):
     job = _job(state_no_sim, "exp_kept_meas", 3)
     for case in job.cases:
-        case.measurement_facts = {"requested": ["vmax"]}
+        case.measurement_facts = {"printed": True, "requested": ["vmax"]}
         case.staged_deck = state_no_sim.working_dir / "gone" / f"{case.case_id}.cir"
     data = await _jobs(state_no_sim, action="status", job_id=job.job_id)
     assert "The deck has .meas cards" in data["hint"]

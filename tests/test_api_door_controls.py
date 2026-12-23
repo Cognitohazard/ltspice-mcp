@@ -26,21 +26,13 @@ _EXPECTED: dict[type[BaseModel], dict[tuple[str, ...], str]] = {
     experiments.RunExperimentsInput: {
         ("budget",): "budget",
         ("execution", "wait_s"): "dwell",
-        ("analyze", "include", "per_run", "cursor"): "paging",
     },
-    jobs.JobsInput: {("budget",): "budget", ("cursor",): "paging"},
+    jobs.JobsInput: {("budget",): "budget"},
     jobs.JobsResumeInput: {("budget",): "budget"},
-    analyze.AnalyzeResultsInput: {
-        ("budget",): "budget",
-        ("continuation",): "paging",
-        ("continue",): "paging",
-        ("continuation", "cursor"): "paging",
-        ("continue", "cursor"): "paging",
-        ("include", "per_run", "cursor"): "paging",
-    },
+    analyze.AnalyzeResultsInput: {("budget",): "budget"},
     inspect_tools.InspectInput: {("budget",): "budget", ("queries", "cursor"): "paging"},
     schematic_edit.EditSchematicInput: {("view_cursors",): "paging"},
-    verify.VerifyCircuitInput: {("findings_cursor",): "paging"},
+    verify.VerifyCircuitInput: {},
 }
 
 
@@ -63,22 +55,21 @@ class TestSweepParametersAreData:
     def test_parameters_named_like_controls_pass_unchanged_and_unremarked(self) -> None:
         arguments = _sweep(*_DATA_KEYS)
         before = copy.deepcopy(arguments)
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         assert warnings == []
         assert arguments == before
 
     def test_the_real_controls_beside_them_are_still_applied(self) -> None:
         arguments = {**_sweep("budget"), "budget": 4000}
-        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+        warnings = methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput, "run_experiments")
         assert [w.split(":")[0] for w in warnings] == ["budget"]
         assert "budget" not in arguments
         assert arguments["variations"][0]["assign"] == {"budget": ["1", "2"]}
 
-    def test_a_paging_control_beside_them_is_still_refused(self) -> None:
-        arguments = {**_sweep("bias_cursor"), "analyze": {"recipes": [], "include": {}}}
-        arguments["analyze"]["include"]["per_run"] = {"cursor": "abc"}
-        with pytest.raises(ApiValidationError, match=r"analyze\.include\.per_run\.cursor"):
-            methods_module._enforce_auto_door(arguments, experiments.RunExperimentsInput)
+    def test_a_paging_control_is_still_refused(self) -> None:
+        arguments = {"queries": [{"kind": "page", "cursor": "abc"}]}
+        with pytest.raises(ApiValidationError, match=r"queries\.cursor"):
+            methods_module._enforce_auto_door(arguments, inspect_tools.InspectInput, "inspect")
 
     @pytest.mark.parametrize("name", ["budget", "bias_cursor"])
     def test_the_api_runs_such_a_sweep_past_the_door(

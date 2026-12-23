@@ -25,8 +25,10 @@ parts, points and facts, so those three with the rule are what makes two
 findings the same finding (:attr:`Finding.identity`).
 
 The checks read a :class:`SheetView`, a plain picture of a sheet. A part whose
-symbol was not found is in it, and is reported as that; nothing is said about
-its pins or its extent, which are not known.
+symbol cannot be used is in it, and is reported as that, once per symbol; its
+pins and its extent are not known. Each rule that says a point meets nothing
+(:data:`AT_UNKNOWN_PINS`) then gives one finding of every place it found,
+saying that any of them may be on one of those pins.
 
 Nothing here reads a file or a symbol, and nothing depends on the event loop.
 """
@@ -53,7 +55,8 @@ from ltspice_mcp.lib.connectivity import (
     point_on_segment,
 )
 from ltspice_mcp.lib.geometry import BBox
-from ltspice_mcp.lib.nets import LabelAt, Nets, PinAt
+from ltspice_mcp.lib.nets import LabelAt, Nets, OpenNode, PinAt
+from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY, UnresolvedSymbol, parts_named
 from ltspice_mcp.lib.spice_lex import copies_by_name, key_value_tokens
 
 Point = tuple[int, int]
@@ -81,6 +84,10 @@ class Rule:
     check: Check
     provenance: str = "definition"
     severity: Literal["observation", "warning", "error"] = "observation"
+    #: What to do about any finding of the rule, where one action does, said
+    #: once in a reply's hint (``pointers.remedies``); None where the next
+    #: step depends on what the sheet is meant to be.
+    remedy: str | None = None
 
 
 _RULES = (
@@ -92,6 +99,7 @@ _RULES = (
         "so that it has no pins.",
         check="symbols",
         severity="error",
+        remedy=UNRESOLVED_REMEDY,
     ),
     Rule(
         "shared_reference",
@@ -102,6 +110,7 @@ _RULES = (
         check="quality",
         provenance="shared-reference",
         severity="error",
+        remedy="Give all but one of the parts a reference of its own.",
     ),
     Rule(
         "dropped_wire",
@@ -209,6 +218,7 @@ _RULES = (
         "wire",
         "One wire drawn more than once between the same two points.",
         check="layout",
+        remedy="Remove all but one of the copies; one copy draws the same connection.",
     ),
     Rule(
         "symbol_overlap",
@@ -365,6 +375,20 @@ class Part:
 
 
 @dataclass(frozen=True)
+class UnplacedLabel:
+    """A flag where no recording shows where LTspice draws it: a net label's
+    text, or a ground's triangle (``ground``). ``occupied`` is the sides its
+    point's wires take (``left``, ``right``, ``up``, ``down``), then
+    ``diagonal`` when one of them runs diagonally."""
+
+    x: int
+    y: int
+    text: str
+    occupied: tuple[str, ...]
+    ground: bool = False
+
+
+@dataclass(frozen=True)
 class SheetView:
     """A sheet as the checks read it, in file order.
 
@@ -374,6 +398,10 @@ class SheetView:
     comments' text as drawn, as ``(x, y, first line, extent)``, and
     ``grounds`` the ground flags as drawn, as ``(x, y, corners)``, and
     ``ports`` the labels that are hierarchical ports, as ``(x, y, name)``.
+    ``unplaced_labels`` are the flags no recording places, which are in
+    neither ``text_extents`` nor ``grounds`` (:func:`not_compared`).
+    ``unresolved`` are the symbols the sheet places that cannot be used
+    (``Sheet.unresolved``), whose parts are ``missing``.
     """
 
     parts: tuple[Part, ...] = ()
@@ -383,6 +411,8 @@ class SheetView:
     text_extents: tuple[tuple[int, int, str, BBox], ...] = ()
     grounds: tuple[tuple[int, int, tuple[Point, ...]], ...] = ()
     ports: tuple[tuple[int, int, str], ...] = ()
+    unplaced_labels: tuple[UnplacedLabel, ...] = ()
+    unresolved: tuple[UnresolvedSymbol, ...] = ()
 
 
 class _Index:
@@ -505,21 +535,21 @@ def _wire(a: Point, b: Point) -> str:
 
 @_finds("unresolved_symbol", placeless=True)
 def _parts_without_a_symbol(ix: _Index) -> list[Finding]:
+    # One finding per symbol, naming every part that places it, in its one
+    # sentence (``UnresolvedSymbol.detail``).
     found: list[Finding] = []
-    for part in ix.view.parts:
-        if not part.missing:
-            continue
-        facts: dict[str, Any] = {"symbol": part.symbol}
-        why = "was not found"
-        if part.problem:
-            facts["problem"] = why = part.problem
+    for symbol in ix.view.unresolved:
+        facts: dict[str, Any] = {"symbol": symbol.symbol}
+        if symbol.problem:
+            facts["problem"] = symbol.problem
+        else:
+            facts["searched"] = tuple(str(folder) for folder, _tier in symbol.searched)
         found.append(
             Finding(
                 "unresolved_symbol",
-                f"Symbol '{part.symbol}' of {part.name} {why}: the part has no pins "
-                "and no extent here, so nothing about them is checked",
-                refs=(part.name,),
-                points=(part.at,) if part.at is not None else (),
+                symbol.detail,
+                refs=symbol.references,
+                points=tuple(at for _name, at in symbol.parts),
                 facts=facts,
             )
         )
@@ -794,7 +824,7 @@ def _floating_pins(ix: _Index) -> list[Finding]:
                 f"Floating pin: {pin.qualified_name} at {_at(pin.point)}{why}",
                 refs=(pin.reference,),
                 points=(pin.point,),
-                facts={"pin": pin.name},
+                facts={"pin": pin.qualified_name},
             )
         )
     return found
@@ -831,7 +861,7 @@ def _a_device_open_pins(ix: _Index) -> list[Finding]:
                 + " to give it another node.",
                 refs=(pins[0].reference,),
                 points=tuple(pin.point for pin in pins),
-                facts={"pins": tuple(pin.name for pin in pins), "node": node},
+                facts={"pins": tuple(pin.qualified_name for pin in pins), "node": node},
             )
         )
     return found
@@ -1295,8 +1325,12 @@ def findings(view: SheetView, rules: Collection[str] | None = None) -> list[Find
     Grouped by rule in the registry's order, and within a rule in the sheet's
     own order, so the list is the same for the same sheet.
 
-    - ``unresolved_symbol``: a part whose symbol was not found. No other rule
-      says anything of its pins or its extent.
+    - ``unresolved_symbol``: a symbol that cannot be used (not found, found
+      and unreadable, or a name that could mean more than one file), once per
+      symbol with every part that places it (``Sheet.unresolved``). No rule
+      knows those parts' pins or extent, so on such a sheet each rule of
+      :data:`AT_UNKNOWN_PINS` gives one finding of every place it found
+      (:func:`_fold_at_unknown_pins`).
     - ``shared_reference``: two or more parts under one reference, compared
       without case. Neither LTspice build netlists such a sheet.
     - ``dropped_wire``: a wire LTspice leaves out of the netlist because its
@@ -1366,6 +1400,220 @@ def findings(view: SheetView, rules: Collection[str] | None = None) -> list[Find
     """
     ix = _Index(view)
     wanted = RULES if rules is None else rules
-    return [
+    found = [
         found for rule_id, finder in _FINDERS.items() if rule_id in wanted for found in finder(ix)
     ]
+    return _fold_at_unknown_pins(found, ix)
+
+
+#: The rules that say a point meets nothing: where a part's pins are not known,
+#: any point they find may be on one of those pins.
+AT_UNKNOWN_PINS = (
+    "unjoined_crossing",
+    "floating_pin",
+    "a_device_open_pins",
+    "dangling_wire_end",
+    "dangling_label",
+)
+
+
+def _places(points: list[Point]) -> str:
+    return ", ".join(_at(point) for point in points)
+
+
+def _fold_at_unknown_pins(found: list[Finding], ix: _Index) -> list[Finding]:
+    """``found`` with the findings of each rule of :data:`AT_UNKNOWN_PINS`
+    made one, when a part of the sheet has no usable symbol
+    (``SheetView.unresolved``, as ``Sheet.unresolved`` names them): its pins are only
+    in the symbol file, so whether a loose point is on one is not known. The
+    one finding is at the first place, keeps every place in the order found,
+    and names the parts whose pins are not known. On a sheet where every
+    symbol is usable, ``found`` is returned as it is.
+    """
+    unknown = tuple(
+        dict.fromkeys(name for symbol in ix.view.unresolved for name in symbol.references)
+    )
+    if not unknown:
+        return found
+    by_rule: dict[str, list[Finding]] = {}
+    for one in found:
+        if one.rule in AT_UNKNOWN_PINS:
+            by_rule.setdefault(one.rule, []).append(one)
+    folded: list[Finding] = []
+    for one in found:
+        if one.rule not in AT_UNKNOWN_PINS:
+            folded.append(one)
+        elif one is by_rule[one.rule][0]:
+            folded.append(_folded(one.rule, by_rule[one.rule], unknown, ix))
+    return folded
+
+
+def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Index) -> Finding:
+    """The findings ``found`` of ``rule`` as one, beside the parts ``unknown``."""
+    points = [point for one in found for point in one.points]
+    one_place = len(points) == 1
+    if len(unknown) == 1:
+        clause = f"{unknown[0]} has no usable symbol, so its pins are not known"
+    else:
+        clause = f"{parts_named(unknown)} have no usable symbols, so their pins are not known"
+    facts: dict[str, Any] = {"count": len(points), "unknown_pins": unknown}
+    refs = tuple(dict.fromkeys(ref for one in found for ref in one.refs))
+    if rule == "dangling_wire_end":
+        detail = (
+            f"{len(points)} wire end{'' if one_place else 's'} "
+            f"{'meets' if one_place else 'meet'} no pin, net label or other wire: "
+            f"{_places(points)}. {clause} and "
+            f"{'it' if one_place else 'any of these'} may be on one of them."
+        )
+    elif rule == "dangling_label":
+        labels = tuple(one.facts["label"] for one in found)
+        facts["labels"] = labels
+        named = ", ".join(f"'{text}' at {_at(point)}" for text, point in zip(labels, points, strict=True))
+        detail = (
+            f"{len(points)} net label{' is' if one_place else 's are'} on no wire and no pin: "
+            f"{named}. {clause} and "
+            f"{'this label' if one_place else 'any of these labels'} may be on one of them."
+        )
+    elif rule == "unjoined_crossing":
+        detail = (
+            f"Wires cross without joining at {len(points)} point{'' if one_place else 's'}: "
+            f"{_places(points)}. {clause}; one of them on a crossing would join the wires there."
+        )
+    else:
+        pins = _open_pins_of(found, ix)
+        facts["pins"] = tuple(pin.qualified_name for pin, _node in pins)
+        if rule == "floating_pin":
+            not_known = tuple(
+                (pin.qualified_name, node.unknown) for pin, node in pins if node.unknown is not None
+            )
+            if not_known:
+                facts["not_known"] = not_known
+            named = ", ".join(
+                f"{pin.qualified_name} at {_at(pin.point)}"
+                + (f" ({node.unknown})" if node.unknown is not None else "")
+                for pin, node in pins
+            )
+            detail = (
+                f"{len(pins)} pin{' has' if len(pins) == 1 else 's have'} nothing else on "
+                f"{'its net' if len(pins) == 1 else 'their nets'}: {named}. {clause} and "
+                f"{'this net' if len(pins) == 1 else 'any of these nets'} may reach one of them."
+            )
+        else:
+            facts["nodes"] = tuple((pin.qualified_name, node.fixed) for pin, node in pins)
+            nodes = {node.fixed for _pin, node in pins}
+            named = ", ".join(
+                f"{pin.qualified_name} at {_at(pin.point)}"
+                + ("" if len(nodes) == 1 else f" (node {node.fixed})")
+                for pin, node in pins
+            )
+            written = f"as node {nodes.pop()}" if len(nodes) == 1 else "as the node given with it"
+            detail = (
+                f"{len(pins)} pin{' of an A-device has' if len(pins) == 1 else 's of A-devices have'} "
+                f"nothing on {'it' if len(pins) == 1 else 'them'}: {named}; LTspice writes such a "
+                f"pin {written}. {clause} and "
+                f"{'it' if len(pins) == 1 else 'any of these'} may be on one of them."
+            )
+    return Finding(rule, detail, refs=refs, points=tuple(points), facts=facts)
+
+
+def _open_pins_of(found: list[Finding], ix: _Index) -> list[tuple[PinAt, OpenNode]]:
+    """The pins ``floating_pin`` or ``a_device_open_pins`` findings name, in
+    their order, each with the node LTspice writes it as (``Nets.open_node``)."""
+    named = {(pin.qualified_name, pin.point): pin for pin in ix.pins}
+    pins: list[tuple[PinAt, OpenNode]] = []
+    for one in found:
+        for spelled, point in zip(_pins_named(one), one.points, strict=True):
+            pin = named[(spelled, point)]
+            node = ix.nets.open_node(pin)
+            assert node is not None, pin
+            pins.append((pin, node))
+    return pins
+
+
+def _pins_named(one: Finding) -> tuple[str, ...]:
+    """The pins a ``floating_pin`` or ``a_device_open_pins`` finding names,
+    one per point, each spelled as ``PinAt.qualified_name`` spells it: under
+    ``pin`` for one pin, under ``pins`` for several. The one reader of those
+    pins."""
+    return (one.facts["pin"],) if "pin" in one.facts else tuple(one.facts["pins"])
+
+
+def open_pins(found: Iterable[Finding]) -> set[str]:
+    """Every pin, spelled as ``PinAt.qualified_name`` spells it, that a
+    ``floating_pin`` or ``a_device_open_pins`` finding names as on nothing
+    (:func:`_pins_named`)."""
+    return {
+        pin
+        for one in found
+        if one.rule in ("floating_pin", "a_device_open_pins")
+        for pin in _pins_named(one)
+    }
+
+
+#: The rules that compare where a net label's text, or a ground's triangle, is
+#: drawn: a ground's only through attribute_text_overlap.
+_COMPARE_LABEL_TEXT = ("sheet_text_overlap", "attribute_text_overlap")
+_COMPARE_GROUND = ("attribute_text_overlap",)
+_SIDE_WORDS = {"left": "left", "right": "right", "up": "above", "down": "below"}
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _junction(label: UnplacedLabel) -> str:
+    """What a flag's point is that no recording covers, in words."""
+    if "diagonal" in label.occupied:
+        return "a diagonal wire"
+    return f"wires to its {_and([_SIDE_WORDS[side] for side in label.occupied])}"
+
+
+def not_compared(
+    view: SheetView,
+    rules: Collection[str] | None = None,
+    *,
+    before: SheetView | None = None,
+) -> list[str]:
+    """What the drawing rules among ``rules`` (every rule when None) compared
+    nothing with: one sentence naming each flag of ``view`` whose placement no
+    recording establishes (``SheetView.unplaced_labels``), with its place and
+    what meets it there. Empty when there is none, or no such rule ran.
+
+    With ``before``, the sheet as it was ahead of an edit, a flag it already
+    had at the same point with the same name is left out, so an edit says
+    only what it placed or moved.
+    """
+    wanted = RULES if rules is None else rules
+    known = set() if before is None else set(before.labels)
+    sentences: list[str] = []
+    for ground, comparing in ((False, _COMPARE_LABEL_TEXT), (True, _COMPARE_GROUND)):
+        ran = _and([rule for rule in comparing if rule in wanted] or [""])
+        flags = [
+            label for label in view.unplaced_labels if label.ground == ground and (label.x, label.y, label.text) not in known
+        ]
+        if not ran or not flags:
+            continue
+        verb = "compares" if " and " not in ran else "compare"
+        if len(flags) == 1:
+            (one,) = flags
+            subject = (
+                f"the ground at {_at((one.x, one.y))}"
+                if ground
+                else f"the text of net label {one.text!r} at {_at((one.x, one.y))}"
+            )
+            sentences.append(
+                f"Where LTspice draws {subject} is not recorded ({_junction(one)}), "
+                f"so {ran} {verb} no text with it."
+            )
+            continue
+        subject = f"{len(flags)} grounds" if ground else f"the text of {len(flags)} net labels"
+        named = ", ".join(
+            ("" if ground else f"{label.text!r} ")
+            + f"at {_at((label.x, label.y))} ({_junction(label)})"
+            for label in flags
+        )
+        sentences.append(
+            f"Where LTspice draws {subject} is not recorded, so {ran} {verb} no text with "
+            f"them: {named}."
+        )
+    return [" ".join(sentences)] if sentences else []

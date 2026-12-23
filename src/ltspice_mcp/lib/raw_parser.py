@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args
 
 import numpy as np
-from spicelib.raw.raw_classes import SpiceReadException
-from spicelib.raw.raw_read import RawRead
+from spicelib.raw.raw_classes import SpiceReadException  # noqa: TID251 - the error spicelib's raw reader raises
+from spicelib.raw.raw_read import RawRead  # noqa: TID251 - spicelib's .raw reader, extended to read at an offset
 
 from ltspice_mcp.errors import NoAxisError, ResultError
 from ltspice_mcp.lib import atomic_write
@@ -53,7 +53,10 @@ from ltspice_mcp.lib.raw_header import (
     STEPPED_TEMPERATURE,
     RawDialectError,
     RawLimits,
+    ReadablePoints,
     command_writer,
+    plot_opening_at,
+    readable_points,  # noqa: TID251 - the job's cut is its second caller
 )
 from ltspice_mcp.lib.result_kinds import (
     AC_SHAPED,
@@ -144,30 +147,25 @@ def run_log_path(results: Path) -> Path:
     return own
 
 
+def run_raw_path(log: Path) -> Path | None:
+    """The results file beside ``log`` whose run's log it is
+    (:func:`run_log_path`), or None where there is none: ``<case>.raw``,
+    else the first other raw of the run (``<case>.<kind>.raw``) that is
+    there. Blocking: it probes the folder by name."""
+    if log.suffix.lower() != ".log":
+        return None
+    raws = (log.with_suffix(".raw"), *(log.with_suffix(f".{kind}.raw") for kind in OTHER_RAW_KINDS))
+    return next(
+        (raw for raw in raws if os.path.isfile(raw) and run_log_path(raw) == log), None
+    )
+
+
 def other_raws(raw: Path) -> list[str]:
     """The kinds of other raw the run wrote beside ``raw``. Each is probed by
     name, so a folder of many runs costs no more than one of a few."""
     if raw.suffix.lower() != ".raw":
         return []
     return [kind for kind in OTHER_RAW_KINDS if os.path.isfile(other_raw_path(raw, kind))]
-
-
-def has_valid_raw_header(path: Path | None) -> bool:
-    """True if ``path`` looks like a real ``.raw`` file, by header magic.
-
-    The one answer to "did this run actually write results?" wherever a restart
-    promotes an interrupted job from the filesystem. A truncated or unrelated
-    file at the expected path must not be mistaken for a result, and two copies
-    of that check are how one of them comes to accept what the other rejects.
-    """
-    if path is None:
-        return False
-    try:
-        with path.open("rb") as handle:
-            header = handle.read(max(map(len, _RAW_HEADER_UTF16)))
-    except OSError:
-        return False
-    return header.startswith(_RAW_HEADER_ASCII) or header.startswith(_RAW_HEADER_UTF16)
 
 
 class _MultiPlotAsciiGuard:
@@ -252,7 +250,7 @@ def _install_multiplot_ascii_guard() -> None:
     otherwise wedge those reads. Report/patch upstream separately;
     this guard no-ops once spicelib breaks the loop itself.
     """
-    from spicelib.raw.plot_data import PlotData
+    from spicelib.raw.plot_data import PlotData  # noqa: TID251 - the plot decoder patched against a looping ASCII read
 
     original = PlotData._read_ascii_vector  # pyright: ignore[reportPrivateUsage]
     if getattr(original, "_multiplot_guarded", False):
@@ -650,7 +648,7 @@ def compute_ac_bandwidth_metrics(raw: RawData, trace_name: str, step: int = 0) -
     # the edge in the other direction has to stay late-bound.
     from ltspice_mcp.lib.ac_analysis import (
         HALF_POWER_DB,
-        compute_stability_metrics,
+        compute_stability_metrics,  # noqa: TID251 - the AC summary of a raw file
         detect_crossings,
         prepare_ac_arrays,
     )
@@ -1425,7 +1423,10 @@ def read_partial_raw_progress(path: Path, dialect: str | None = None) -> Partial
                 header = _read_plot_header(handle, offset, width)
                 following = _progress_of_plot(handle, header, offset, size, width, dialect)
                 if isinstance(following, int):
-                    offset = following
+                    opened = _plot_opened(handle, following, size)
+                    if opened is None:
+                        return None
+                    offset, width = opened
                     continue
                 return following
     except FileNotFoundError:
@@ -1515,7 +1516,10 @@ def result_digest(
                     return None
                 if end >= size:
                     return digest.hexdigest()
-                offset = end
+                opened = _plot_opened(handle, end, size)
+                if opened is None:
+                    return None
+                offset, width = opened
     except OSError:
         return None
 
@@ -1708,7 +1712,7 @@ def _next_plot(handle: Any, end: int, size: int, width: int, deadline: float) ->
                 skipped = len(block)
         if skipped < len(block):
             stop = position + skipped
-            return stop if _plot_starts_at(handle, stop, width) else None
+            return stop if plot_opening_at(handle, stop, size) is not None else None
         position += len(block)
     return size
 
@@ -1897,10 +1901,21 @@ def _progress_of_plot(
     writer = _raw_writer(fields, width, dialect)
     record, axis_size, _complex = _binary_layout(header, width, dialect)
     on_disk = (size - header.data_start) // record
-    if 0 < declared < on_disk:
-        following = header.data_start + declared * record
-        if _plot_starts_at(handle, following, width):
-            return following
+    # The points a read of the file reads are the points the cut keeps, and
+    # where the next plot starts is the same rule's answer.
+    readable = readable_points(
+        handle,
+        data_start=header.data_start,
+        size=size,
+        dialect=writer,
+        storage="binary",
+        order="trace" if "fastaccess" in flags else "point",
+        declared=declared,
+        record_bytes=record,
+        cut=True,
+    )
+    if isinstance(readable, ReadablePoints) and readable.next_plot is not None:
+        return readable.next_plot
     # Every complete record counts, even past a nonzero declared count: LTspice
     # rewrites that count only now and then while it runs, so a killed run's
     # header lags the records behind it.
@@ -1913,12 +1928,8 @@ def _progress_of_plot(
         at = header.data_start + (points - 1) * axis_size
     else:
         at = header.data_start + (points - 1) * record
-        # LTspice's own reader reads a stopped run's file as far as its
-        # header's count, and LTspice XVII's records past that count need not
-        # run on in time (recorded: raw/tran_killed), so an LTspice file keeps
-        # what its count declares. ngspice's count stays 0 until the plot ends.
-        kept = min(declared, points) if writer == "ltspice" else points
-        if kept > 0 and writer in ("ltspice", "ngspice"):
+        kept = readable.points if isinstance(readable, ReadablePoints) else 0
+        if kept > 0:
             handle.seek(header.data_start + (kept - 1) * record)
             stored = handle.read(axis_size)
             kept_last = (
@@ -2018,10 +2029,16 @@ def _copy_bytes(source: Any, out: Any, start: int, length: int) -> None:
         length -= len(chunk)
 
 
-def _plot_starts_at(handle: Any, offset: int, width: int) -> bool:
-    handle.seek(offset)
-    head = handle.read(len(_RAW_HEADER_UTF16[0]))
-    return head.startswith(_RAW_HEADER_UTF16 if width == 2 else _RAW_HEADER_ASCII)
+def _plot_opened(handle: Any, offset: int, size: int) -> tuple[int, int] | None:
+    """Where the header of the plot that opens at ``offset`` starts, past
+    any byte-order mark, and its code-unit width, as
+    ``raw_header.plot_opening_at`` finds the plot; None for a plot in UTF-16
+    big-endian, which this reader does not read, or for none."""
+    opening = plot_opening_at(handle, offset, size)
+    if opening is None or opening[1] == "utf-16-be":
+        return None
+    bom, encoding = opening
+    return offset + bom, 2 if encoding == "utf-16-le" else 1
 
 
 def _ascii_plot_end(handle: Any, data_start: int, size: int) -> int | None:

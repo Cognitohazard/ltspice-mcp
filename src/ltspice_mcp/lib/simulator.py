@@ -6,13 +6,14 @@ import platform
 import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Final
 
-from spicelib.simulators.ltspice_simulator import LTspice
-from spicelib.simulators.ngspice_simulator import NGspiceSimulator
-from spicelib.simulators.qspice_simulator import Qspice
-from spicelib.simulators.xyce_simulator import XyceSimulator
+from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice simulator class that detects and starts LTspice
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator  # noqa: TID251 - the simulator class that detects and starts ngspice
+from spicelib.simulators.qspice_simulator import Qspice  # noqa: TID251 - the simulator class that detects and starts QSPICE
+from spicelib.simulators.xyce_simulator import XyceSimulator  # noqa: TID251 - the simulator class that detects and starts Xyce
 
 from ltspice_mcp.config import (
     SIM_ENABLED_KEY,
@@ -200,6 +201,18 @@ def _exe_simulator_hint(exe_path: object) -> str | None:
     return None
 
 
+def default_family(config: ServerConfig) -> str | None:
+    """The simulator family ``[simulator] default`` names, or None when unset.
+
+    ``default`` takes a family; a selector there (``ltspice:xvii``) names its
+    own family. The one answer for every reader of the setting: the
+    ``[simulator] path`` override applies to this family, and the session's
+    default simulator is chosen from it (``select_default_simulator``).
+    """
+    preferred = (config.simulator or "").strip().lower()
+    return preferred.partition(":")[0] or None
+
+
 def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = None) -> bool:
     """Apply config.simulator_exe to the appropriate spicelib simulator class.
 
@@ -221,7 +234,13 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
         return False
 
     exe_path = config.simulator_exe
-    target_name = config.simulator or "ltspice"
+    target_name = default_family(config) or "ltspice"
+    # The setting as written, with its family where it names a build.
+    named_default = (
+        f"'{config.simulator}', of the {target_name} family"
+        if config.simulator and config.simulator.strip().lower() != target_name
+        else f"'{target_name}'"
+    )
     if not exe_path.exists():
         msg = (
             f"Configured simulator path does not exist: {exe_path} "
@@ -240,7 +259,7 @@ def _apply_simulator_exe(config: ServerConfig, diagnostics: list[str] | None = N
     if guessed is not None and guessed != target_name:
         msg = (
             f"Configured simulator path {exe_path} looks like a {guessed} "
-            f"executable, but [simulator] default is '{target_name}'. Ignoring "
+            f"executable, but [simulator] default is {named_default}. Ignoring "
             f"the path to avoid binding the wrong binary — set the correct path "
             f"or change [simulator] default."
         )
@@ -279,7 +298,8 @@ def simulator_selector(
     simulator: type | None, offered: Mapping[str, type] | None = None
 ) -> str | None:
     """The selector a run names ``simulator`` by in ``execution.simulator``:
-    ``family:name`` for a class bound to a named executable, else the key the
+    the selector a class bound to an executable declares (``family:name`` for
+    a named executable, the family for a detected one), else the key the
     session holds it under in ``offered`` (``SessionState.offered_simulators``),
     else its family. None for a class outside all of them.
 
@@ -308,7 +328,9 @@ def bind_named_executable(base: type, selector: str, exe_path: Path) -> type:
     keeps ``base.__name__``, which records, the raw dialect and the linter key
     on; a job's ``simulator_executable`` is what tells two builds apart. The
     selector it is bound to is declared on it (:data:`SELECTOR_ATTRIBUTE`),
-    which :func:`simulator_selector` reads.
+    which :func:`simulator_selector` reads. ``detect_simulators`` binds a
+    family's own class the same way, under the family as its selector, when
+    spicelib holds it by a bare name.
     """
     cls = type(
         base.__name__,
@@ -578,6 +600,186 @@ def simulator_library_roots(simulator_class: type | None) -> list[Path]:
     ]
 
 
+#: Where each LTspice generation keeps its model library, as the last parts
+#: of the folder's path, recorded on LTspice 26 and LTspice XVII
+#: (``library.root`` of each build's manifest under
+#: ``tests/fixtures/ltspice_recorded``; a test holds the two to each other).
+#: Compared with the last parts of a root, so a Wine prefix
+#: (``drive_c/users/<u>/AppData/...``) and WSL (``/mnt/c/Users/<u>/...``)
+#: match as Windows does.
+LIBRARY_PLACE: Final[dict[str, tuple[str, ...]]] = {
+    "current": ("AppData", "Local", "LTspice", "lib"),
+    "xvii": ("Documents", "LTspiceXVII", "lib"),
+}
+
+#: The settings file each LTspice generation keeps in ``%APPDATA%``, which
+#: holds its ``LibrarySearchPath`` (the recorder reads the same files).
+SETTINGS_FILE: Final[dict[str, str]] = {"current": "LTspice.ini", "xvii": "LTspiceXVII.ini"}
+
+
+@dataclass(frozen=True)
+class LtspiceLibrary:
+    """The model library of the LTspice an executable is (``ltspice_library_of``).
+
+    ``build`` is the build as a reader names it (``LTspice 26``,
+    ``LTspice XVII``), None when the executable shows none. ``root`` is the
+    one ``lib`` folder searched for a bare name, None when none was found or
+    none could be chosen. ``others`` are the other library folders found,
+    which staging still admits and the lookup never searches. ``unplaced``
+    are the libraries found when the build's own place is not recorded: one
+    is taken as ``root``, more than one leaves ``root`` None and a bare name
+    that would come from a library is refused.
+    """
+
+    build: str | None
+    root: Path | None
+    others: tuple[Path, ...] = ()
+    unplaced: tuple[Path, ...] = ()
+
+
+def _ends_with(path: Path, tail: tuple[str, ...]) -> bool:
+    parts = [part.casefold() for part in PureWindowsPath(str(path)).parts]
+    return len(parts) >= len(tail) and parts[-len(tail) :] == [part.casefold() for part in tail]
+
+
+def _holds_library(root: Path) -> bool:
+    return (root / "sub").is_dir() or (root / "cmp").is_dir()
+
+
+def ltspice_library_of(simulator_class: type | None) -> LtspiceLibrary | None:
+    """The library of the LTspice build ``simulator_class`` launches, or None
+    for a class that is not LTspice. Blocking: it may read the program file.
+
+    The build is the one the program itself shows (``generation_of``), named
+    by its recorded build (``stored_values.recorded_build``, the key of every
+    table of recorded rules; None for LTspice IV, which has no recording). Its library is the root of
+    ``simulator_library_roots`` that stands at the build's recorded place
+    (``LIBRARY_PLACE``); every other root is in ``others``. For a program
+    whose build is not shown, or LTspice IV, whose library's place is not
+    recorded, the one root holding a ``sub`` or ``cmp`` folder is taken; with
+    more than one none is, and ``unplaced`` names them.
+    """
+    from ltspice_mcp.lib.stored_values import recorded_build
+
+    if not is_ltspice(simulator_class):
+        return None
+    generation = generation_of(simulator_class)
+    build = recorded_build(generation) if generation is not None else None
+    roots = tuple(simulator_library_roots(simulator_class))
+    place = LIBRARY_PLACE.get(generation or "")
+    if place is not None:
+        placed = [root for root in roots if _ends_with(root, place)]
+        root = placed[0] if placed else None
+        return LtspiceLibrary(build, root, tuple(other for other in roots if other != root))
+    libraries = tuple(root for root in roots if _holds_library(root))
+    if len(libraries) == 1:
+        (root,) = libraries
+        return LtspiceLibrary(build, root, tuple(o for o in roots if o != root), libraries)
+    return LtspiceLibrary(build, None, roots, libraries)
+
+
+@dataclass(frozen=True)
+class SearchPath:
+    """LTspice's own ``LibrarySearchPath`` setting, as the server could read
+    it (``ltspice_search_path_of``).
+
+    ``ini`` is the settings file, None when where it is was not established
+    (Wine, an LTspice whose build is not shown). ``value`` is the setting as
+    written, None when the file could not be read; ``disabled`` whether
+    ``LibrarySearchPathDisabled`` reads true; ``conflicting`` whether the
+    file gives the setting more than once, differently, so which value
+    LTspice reads is not known.
+    """
+
+    ini: Path | None
+    value: str | None = None
+    disabled: bool = False
+    conflicting: bool = False
+
+    @property
+    def folders(self) -> tuple[str, ...] | None:
+        """The folders the setting names, as written: separated by ``;``, as
+        both builds read two folders (``sp/searchpath_two_folders`` of
+        ``deck-library-names``). None when they cannot be read from it."""
+        if self.value is None or self.conflicting:
+            return None
+        return tuple(entry.strip() for entry in self.value.split(";") if entry.strip())
+
+    @property
+    def readable(self) -> bool:
+        return self.value is not None
+
+    @property
+    def in_force(self) -> bool:
+        """The file was read, and the setting names something and is not
+        switched off."""
+        return self.value is not None and bool(self.value.strip()) and not self.disabled
+
+
+def _settings_values(raw: bytes, keys: Iterable[str]) -> dict[str, list[str]]:
+    """Every value of ``keys`` in an LTspice settings file, in any section
+    (which section holds them is not recorded). UTF-16LE when the file opens
+    with its byte order mark, else the ANSI code page."""
+    if raw.startswith(b"\xff\xfe"):
+        text = raw[2:].decode("utf-16-le", "replace")
+    else:
+        text = raw.decode("mbcs" if sys.platform == "win32" else "cp1252", "replace")
+    wanted = {key.casefold(): key for key in keys}
+    found: dict[str, list[str]] = {key: [] for key in keys}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip().casefold() in wanted:
+            found[wanted[key.strip().casefold()]].append(value.strip())
+    return found
+
+
+def ltspice_search_path_of(simulator_class: type | None, ini: Path | None) -> SearchPath | None:
+    """LTspice's ``LibrarySearchPath`` for the build ``simulator_class``
+    launches, or None for a class that is not LTspice. Blocking.
+
+    ``ini`` (``[simulator] ltspice_ini``) names the settings file when set.
+    Otherwise it is the build's file (``SETTINGS_FILE``) in ``%APPDATA%``:
+    the environment's on Windows, the Windows user's through interop on WSL.
+    Under Wine where the prefix keeps it is not established, so it is not
+    read. A value written more than once, differently, is kept as written
+    and ``conflicting``, so it stays in force but names no folder the server
+    searches, since which one LTspice reads is not known.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path, which_ltspice
+
+    if not is_ltspice(simulator_class):
+        return None
+    if ini is None:
+        found = which_ltspice(executable_path(simulator_class), None)
+        name = SETTINGS_FILE.get(found.generation) if found is not None else None
+        appdata: Path | None = None
+        if name is not None:
+            if sys.platform == "win32":
+                appdata = Path(os.environ["APPDATA"]) if os.environ.get("APPDATA") else None
+            else:
+                from ltspice_mcp.lib import wsl
+
+                appdata = wsl.windows_env_path("APPDATA") if wsl.is_wsl() else None
+        if appdata is None or name is None:
+            return SearchPath(None)
+        ini = appdata / name
+    try:
+        raw = ini.read_bytes()
+    except OSError:
+        # Missing too: what LTspice searches without its settings file is
+        # not recorded.
+        return SearchPath(ini)
+    values = _settings_values(raw, ("LibrarySearchPath", "LibrarySearchPathDisabled"))
+    paths = values["LibrarySearchPath"]
+    disabled = values["LibrarySearchPathDisabled"]
+    return SearchPath(
+        ini,
+        value=paths[0] if len(set(paths)) == 1 else " | ".join(paths),
+        disabled=bool(disabled) and all(v.casefold() == "true" for v in disabled),
+        conflicting=len(set(paths)) > 1,
+    )
+
+
 def symbol_library_for(symbol_paths: Sequence[Path], ltspice: type | None) -> SymbolLibrary:
     """The symbol library a session reads: the configured folders that exist,
     then the library of the LTspice build ``ltspice`` launches.
@@ -720,7 +922,7 @@ def detect_simulators(
         try:
             if cls.is_available():
                 logger.info(f"Detected simulator: {name}")
-                available[name] = cls
+                available[name] = _launched_by_path(name, cls)
             else:
                 logger.debug(f"Simulator not available: {name}")
         except Exception as e:
@@ -733,6 +935,30 @@ def detect_simulators(
         logger.info(f"Total simulators detected: {len(available)}")
 
     return available
+
+
+def _launched_by_path(family: str, cls: type) -> type:
+    """``cls``, or a subclass bound to the file its bare command name finds on
+    ``PATH``, so a run starts the simulator by its full path.
+
+    spicelib keeps a simulator it found only on ``PATH`` (ngspice, Xyce) as the
+    bare name (``docs/spicelib_bugs.md``, Bug 50). ngspice on Windows finds its
+    ``spinit``, which loads its code models and sets ``filetype=ascii``,
+    relative to the folder of the name it was started by, so a bare name
+    makes that depend on the server's working folder. The file is the one
+    ``executable_path`` names for the class, which is what a run records; a
+    name ``PATH`` does not find leaves the class as spicelib holds it.
+    LTspice and QSPICE are always held by an absolute path.
+    """
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    command = getattr(cls, "spice_exe", None) or []
+    if not command or Path(str(command[-1])).is_absolute():
+        return cls
+    found = executable_path(cls)
+    if found is None or not Path(found).is_absolute():
+        return cls
+    return bind_named_executable(cls, family, Path(found))
 
 
 def install_hint() -> str:
@@ -900,25 +1126,77 @@ def _resolve_enabled_names(
     return names
 
 
+def _default_names_a_selector(
+    selector: str,
+    family: str,
+    fallback_name: str,
+    fallback: type,
+    available: Mapping[str, type],
+    named: Mapping[str, type],
+) -> str:
+    """The startup note for a ``[simulator] default`` that names a build
+    (``family:name``): default takes a family, what a request without
+    ``execution.simulator`` runs instead, and how to pin a build."""
+    from ltspice_mcp.lib.simulator_build import executable_path
+
+    setting = f"[{SIM_SECTION}] default (LTSPICE_MCP_SIMULATOR) is '{selector}'"
+    families = ", ".join(available)
+    path_setting = f"[{SIM_SECTION}] {SIM_PATH_KEY} ({SIM_PATH_ENV})"
+    bound = named.get(selector)
+    if bound is None:
+        return (
+            f"{setting}, which names no executable this server bound (named: "
+            f"{sorted(named)}; a skipped [{SIM_SECTION}.{SIM_EXECUTABLES_KEY}] entry has "
+            f"its own startup note). default takes a simulator family ({families}); a "
+            f"request without execution.simulator runs '{fallback_name}'. To make a build "
+            f"the default, set {path_setting} to its executable."
+        )
+    runs = f"'{fallback_name}' ({executable_path(fallback)})"
+    pin = f"set {path_setting} to {executable_path(bound)}"
+    if family == "ltspice":
+        pin = (
+            "To make it the build every request uses, and the LTspice that exports "
+            f"sheets for edit_schematic and verify_circuit, {pin} and default to "
+            f"'{family}'; to keep the other build selectable, name it in "
+            f"[{SIM_SECTION}.{SIM_EXECUTABLES_KEY}]."
+        )
+    else:
+        pin = f"To make it the build every request uses, {pin}."
+    return (
+        f"{setting}, a named executable; default takes a simulator family ({families}), "
+        f"so a request without execution.simulator runs {runs}. "
+        f"execution.simulator='{selector}' runs that build per request. {pin}"
+    )
+
+
 def select_default_simulator(
     available: dict[str, type],
     config: ServerConfig,
     diagnostics: list[str] | None = None,
+    *,
+    named: Mapping[str, type] | None = None,
 ) -> type | None:
     """Select the default simulator based on config and availability.
 
     Selection logic:
     1. If config.simulator is set and available, use it
-    2. If config.simulator is set but NOT available, log warning and fall back
-    3. If no config preference, prefer LTSpice if available
-    4. Otherwise use first available simulator
-    5. If no simulators available, return None
+    2. If config.simulator is a selector (``family:name``), use its family
+       when detected, else fall back, and say how to pin a build
+    3. If config.simulator is set but NOT available, log warning and fall back
+    4. If no config preference, prefer LTSpice if available
+    5. Otherwise use first available simulator
+    6. If no simulators available, return None
+
+    ``[simulator] default`` takes a family only: a request that names no
+    simulator runs a family's own executable, which ``[simulator] path`` sets.
 
     Args:
         available: Dictionary of available simulators from detect_simulators()
         config: Server configuration with simulator preference
         diagnostics: Optional list to collect a human-readable note when the
             requested simulator is unavailable and a fallback is chosen.
+        named: The named executables ``detect_named_simulators`` bound, by
+            selector, which the note for a selector names.
 
     Returns:
         Simulator class to use as default, or None if no simulators available
@@ -933,12 +1211,22 @@ def select_default_simulator(
         if preferred in available:
             logger.info(f"Using configured simulator: {preferred}")
             return available[preferred]
+        # A build named there (``family:name``) leaves the default on its family.
+        family = default_family(config) if ":" in preferred else None
+        # Requested simulator missing — pick a fallback and record WHY, so the
+        # user isn't silently handed results from a simulator they didn't ask
+        # for. A selector falls back to its own family.
+        fallback_name = (
+            family
+            if family in available
+            else ("ltspice" if "ltspice" in available else next(iter(available)))
+        )
+        fallback = available[fallback_name]
+        if family is not None:
+            msg = _default_names_a_selector(
+                preferred, family, fallback_name, fallback, available, named or {}
+            )
         else:
-            # Requested simulator missing — pick a fallback and record WHY,
-            # so the user isn't silently handed results from a simulator they
-            # didn't ask for.
-            fallback_name = "ltspice" if "ltspice" in available else next(iter(available))
-            fallback = available[fallback_name]
             msg = (
                 f"Requested simulator '{config.simulator}' is not available "
                 f"(detected: {list(available.keys())}). Using '{fallback_name}' instead. "
@@ -946,10 +1234,10 @@ def select_default_simulator(
                 f"To use '{config.simulator}', {install_hint()}, then restart; "
                 "if it is installed, check it isn't excluded by [simulator] enabled."
             )
-            logger.warning(msg)
-            if diagnostics is not None:
-                diagnostics.append(msg)
-            return fallback
+        logger.warning(msg)
+        if diagnostics is not None:
+            diagnostics.append(msg)
+        return fallback
 
     # Prefer LTSpice if available (default when multiple simulators detected)
     if "ltspice" in available:

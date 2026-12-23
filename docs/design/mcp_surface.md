@@ -18,7 +18,7 @@ document needs fixing.
 | UNDERSTAND | `analyze_results` | runs a batch of recipes over runs and returns typed values with case and step identity, attributed reductions and spec verdicts; every recipe is evaluated in the call, and a reply too long for its target is cut and read on from the stored answer |
 | UNDERSTAND | `inspect` | reads: capabilities, symbols (list and detail), net trace, components, models, result facts, the guide, and the reference entries for the tools' arguments, recipes, ops and other branches |
 | AUTHOR | `edit_schematic` | applies a batch of typed ops to a sheet (blank or existing) as one transaction; committing to an existing file needs its current `expected_sha256`; returns pin and net tables, per-op results and findings |
-| AUTHOR | `verify_circuit` | gate: lint/syntax, symbols, export, layout, quality, compare (equivalence or structural diff), render |
+| AUTHOR | `verify_circuit` | gate: lint/syntax, symbols, export, layout, quality, preflight, compare (equivalence or structural diff), render |
 
 A seventh tool, `plot_waveform`, is the interactive MCP Apps waveform widget
 and does not use the envelope. Its reply summarizes each plotted trace:
@@ -33,7 +33,7 @@ a step) has no chart: it is refused with `no_axis`, which says what the plot
 holds and where its values are read, and with `in_ltspice` it is opened in
 LTspice without a chart, with no traces named for it and a `no_chart`
 observation. With `in_ltspice`, a job's run of a sheet is put beside the sheet
-by the copy `jobs(action="place_beside_sheet")` makes, with its checks and
+by the copy `jobs(action="place_beside_sheet", job_id=<job_id>)` makes, with its checks and
 locks, and opened from the sheet; the `ltspice` block then carries that copy's
 `not_checked` and `left_in_place`. Where the copy is refused (the sheet changed
 since the run or is gone, the case's results are not there, or the run was
@@ -77,13 +77,49 @@ about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 
 A chart of one case of a job (by `job_id`, with `run_index`, `case_id`, or
-`runs` naming one) names the run it drew in `run_index` and `case_id`, and its
-title carries the case id. With none of them, the chart draws the job's first
+`runs` naming one) names the run it drew in `run_index` and `case_id`. With none of them, the chart draws the job's first
 run, and where the job holds more than one run a `first_run_read` observation
 (kind `coverage`) says so with the number of runs
 (`tools/analysis._first_run_read`). A plot with no sampled axis opened in
 LTspice with `in_ltspice` names its run the same way. A chart by `path` names
 no run.
+
+`plot_waveform` draws two runs in one chart, before and after, when `sources`
+names them, each as an `analyze_results` source takes it (`job_id` or `path`,
+`runs`, `label`). Beside `sources`, `path`, `job_id`, `run_index`, `case_id`,
+`runs`, `plot_index`, `other_raw` and `dialect` are refused ("pass the cases
+inside sources"), as are a third source (the chart has two ways to draw a run;
+the refusal says to draw two at a time, to read the numbers of more in one
+`analyze_results` call, or to draw runs of one job as its cases), two sources
+naming the same cases of one job or the same file, `in_ltspice` with two
+sources, and `runs` in a source named by `path`. One source draws as `job_id`
+with `runs`, or `path`, does. With two, each point is paired with the point of
+the other source that assigns the same: its key is the assignments that differ
+among its own source's points and its step's values, compared after SPICE
+parsing, so `1m` pairs with `0.001` and a `.step` sweep pairs with a job that
+assigns the same name (`points.pairing_keys`). A pair shares one colour role
+and one legend row, and `chart_style.series_roles` assigns both sources' colours
+at once: by default the spectrum, in value order for an ordered sweep. The first
+source is drawn underneath, dashed (`5 4`), 1.5 px, at 60 % opacity, with
+hollow mark dots and 1.5 px mark bars; the second solid and 2 px with filled
+dots. Its roles carry `first_source`. The legend's header keys each source by
+name; with marks, each source has its own value columns (`before: Phase
+margin`), and a side a row does not draw shows `—`. Where no point pairs, the
+legend lists each source's points in a block under its name. A source is drawn
+by the `label` the caller gave, else a file by its stem and a job by its place
+(`first run`, `second run`), and both by place when the two names would read
+alike: no job or case id is drawn. The reply's `sources` lists each source by
+`label` (its job id or file stem by default), its `job_id` with the `cases`
+drawn or its `path`, its `dialect`, and `drawn_as` where the name drawn is not
+its label. `points_unpaired` names each point that pairs with none (its
+source, case and step), `signals_not_in_sources` each signal a source does not
+hold, and trace summaries, `marks`, `marks_not_drawn`, `cases_not_drawn` and
+`signals_not_in_cases` name their source. Sources of different analyses are
+refused, naming each. The cell limit counts both sources together; a chart
+that the first source and the headers of a second job's files put over it is
+refused before that job's files load (a case among them that would fail to
+load still counts), and a second source that is a file is held to the limit
+once it has loaded.
 
 `plot_waveform` draws several cases of one job in one chart when `runs` is
 given beside `job_id`, in the grammar of an `analyze_results` source: `"all"`,
@@ -96,7 +132,10 @@ that differ among the cases drawn, then the step's values where the case is
 stepped (`V(out) [R1=1000;r=22]`); where the assignments do not tell a case
 apart, or more than three differ, the case id stands in for them. One function
 writes that label (`points.point_label`), and a chart of one case keeps its
-labels. Each trace summary names its `case_id` and `run_index`, the reply's
+labels. That label names the trace in the reply; the drawing's legend shows
+only what tells the series apart (`iload 1m`, `run 3`), with the signal when
+the chart draws more than one, and no job or case id appears anywhere in the
+drawing. Each trace summary names its `case_id` and `run_index`, the reply's
 `cases` lists each case drawn with its `assignments` and `n_steps`, the
 number of steps of the plot it drew (a `steps_not_as_recorded` observation
 names a case whose run row's `steps` says otherwise: its results file was
@@ -128,6 +167,50 @@ limit cuts the traces, `cases_unsummarized` counts the cases with no trace
 summarized and `hint` names the `analyze_results` call that reads the rest.
 `in_ltspice` with several cases is refused: an LTspice window shows one
 case's results from its sheet.
+
+The HTML file, the widget and the PNG draw one chart description
+(`tools/analysis.plot_spec`), so they show the same title, colours, legend and
+marks; the PNG is drawn in the light theme, the file follows the system's
+colour scheme and the widget the host's. The title is `title` when given (at
+most 120 characters), else the signals and the analysis in words
+(`V(loop) · AC response`); the subtitle says what differs among the points
+drawn (`iload 1m to 100m, 5 cases`). The `plot` recipe of `analyze_results`
+titles its chart by the same rule and takes the same `palette`.
+
+`palette` sets the line colours. One function decides every series' colour
+(`chart_style.series_roles`): with `auto`, one series or one quantity swept
+over 2 to 9 numeric values is drawn in shades of blue in value order; several
+signals, or points with no numeric order, take evenly spaced colours of a
+spectrum, or distinct colours from six groups on; more than 8 unordered groups,
+or more than 9 swept values, are drawn in one faded colour, the legend counting
+them (`14 cases`). `blue`, `spectrum` and `distinct` apply that scale whatever
+the chart, and a chart with more groups than the scale has colours is refused
+with how to fix it. The reply's `palette` names the scale drawn (`blue`,
+`spectrum`, `distinct` or `many`). The legend names each series in full, never
+cut, beside the plot when every label fits, else below it.
+
+`marks` takes `stability` and `transient_response` recipes as
+`analyze_results` takes them (`key`, `metric`, `signal` and the recipe's own
+fields), each on a signal the chart draws. The recipes run through the recipe
+dispatch `analyze_results` uses, and the chart marks only the values they
+return: for `stability`, a dot at each unity-gain crossover and a bar for its
+phase margin above −180°; for `transient_response`, the minimum or maximum, the
+settling band, the event and settling times and the levels before and after.
+The legend becomes a table of those values, one row per point. The reply's
+`marks` holds each recipe's row at each point drawn, in the `analyze_results`
+value shape. What that tool says once beside a recipe's rows, the reply says
+once in its `observations`, by the same rule: each warning
+(`mark_recipe_warning`, with how many points gave it) and each observation
+that limits or qualifies the value (`fra_margin_differs` and the like, its
+evidence naming the mark and its rows), which each such row names in
+`observation_codes`. `marks_not_drawn` names each element a recipe returned no
+value for, with the recipe's reason (`always_below_unity`,
+`not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
+value lies outside the x range drawn (`outside_window`); a legend cell with no
+value shows `—`. A `transient_response` mark with no `window` of its own reads
+the window drawn (`t_start`, `t_end`), and each recipe's columns are filled on
+the rows of its own signal, in that signal's unit. With a `stability` mark, AC corner markers
+are drawn only when `annotate` is passed.
 
 An eighth tool, `run_code`, is always registered and is served unless the
 operator sets `[tools] run_code = false`. It runs a Python snippet in a warm
@@ -162,8 +245,21 @@ These conventions apply to all six tools.
 `commit_state` is `not_started` when nothing was recorded or written,
 `committed` when the job or the edit was recorded and a later step failed (so
 do not resubmit under a new id), and `unknown` when the server cannot tell, as
-when another submission holds the `request_id`. MCP's `isError` is set only
-for a call-level failure; a per-item failure sets `outcome: "partial"`.
+when another submission holds the `request_id`. A reply that carries a
+call-level `error` code is a refusal, and only it: MCP's `isError` is set
+exactly then, and the Python API raises `ApiCallError` with the same code,
+hint and message. A per-item failure sets `outcome: "partial"`, and a failed
+`edit_schematic` transaction (`op_failed`, `revision_conflict`,
+`expected_sha256_required`, `commit_failed`, `window_not_discarded`,
+`window_not_chosen`, `window_not_saved`, `open_window_differs`, and
+`post_commit_failed`, whose edit was written and whose `commit_state` is
+`committed`) is a refusal. A `verify_circuit` refusal is a `path` it could
+not read (`path_denied`, `circuit_not_found` or `unsupported_file`) or a
+`compare.reference` outside the sandbox (`path_denied`), with `stage: "read"`
+and `commit_state: "not_started"`. A `compare.reference` that names no file is
+a failure row of the compare stage with code `circuit_not_found`, and the
+other checks run; `edit_schematic` refuses the same reference before it writes
+anything. A refusal with no recovery step carries no `hint`.
 
 **Unknown tool names.** A call to a tool the server does not have fails before
 any tool runs, with a JSON-RPC invalid-params error (`-32602`) whose message
@@ -173,19 +269,33 @@ URI gets the same error.
 **Failures outside the envelope.** Arguments that fail validation are a tool
 result with `isError`, so the caller can correct the call, and its
 `structuredContent` is `{error, code: "invalid_arguments", hint}`, the hint
-naming the `inspect(kind="reference")` lookup for the tool's arguments. The
+naming the `inspect(queries=[{"kind": "reference"}])` lookup for the tool's arguments. The
 error names each field it refuses and the way round: an unknown field with
 where the tool takes it, the tool that takes it, its new name, or else the
 names its place takes, the closest first; a field sent to a branch (a `jobs`
 action, an `edit_schematic` op) that does not take it with that branch's
-fields; and a missing field that chooses a branch with the values it takes,
-beside the item's fields that no branch takes.
-`tests/test_refusals_name_the_fix.py` holds every tool to this. A
+fields; a missing field that chooses a branch with the values it takes,
+beside the item's fields that no branch takes; and a branch name no branch
+has (a `jobs` action, an op, a query kind, a mark's or a recipe's metric) with
+the values it takes and, where one is close, "Did you mean '<name>'?". A value
+of a fixed list (`lint`, `checks[]`, `rotation`, `dialect`) is refused with
+the values it takes and the close ones, and an unknown field inside a branch
+(a recipe, an `inspect` query, a `jobs` action, an op) with the close fields of
+that branch. `tests/test_refusals_name_the_fix.py` holds every tool to this.
+Every refusal of a name that names nothing asks one function which known names
+are closest (`closest_name.reading`), and offers none where none is close; where
+two known names are as close (`symbol` and `symbols` for `symbolz`), both are
+offered, the one a typo away first. An unknown signal is
+offered a trace the result holds, before the list of its traces, unless the
+result was read for chosen signals, and takes no hint of the result family,
+its own text being the way on. A
 failure a tool raises instead of reporting in its envelope is `{error, code,
 hint?, suggestions?}` with the failure's own code, or `internal_error` for an
-unclassified one; a `path_denied` refusal is `{error, code, hint}`. A
+unclassified one, declared as `server.TOOL_ERROR_SCHEMA` and leaving out a
+`hint` or `suggestions` that says nothing, as every reply does; a `path_denied` refusal is `{error, code, hint}`. A
 `run_experiments` or `jobs` refusal is the envelope's `error`, and its `hint`
-is the message followed by the same recovery step. A resource read that fails
+is the recovery step. A hint never repeats the message, and a refusal with no
+recovery step, whose message names its way on, carries none. A resource read that fails
 this way is a JSON-RPC invalid-params error whose message is the failure
 followed by that step, and whose `data` is `{code, hint?}`; an unknown URI's
 error has no `data`. Every surface takes the step for a kind of failure from
@@ -203,19 +313,20 @@ Codes by kind of failure:
 |-|-|
 | `path_denied` | a sandbox (`allowed_paths`) is set and the path resolves outside it, or the path cannot be resolved; a `hint` describes the change to make (for a sandbox, the config file and key that widen it), returned as an item's `error.hint`, a finding's `evidence.hint`, a failure or coverage row's `hint`, or the envelope's `hint` for a call-level refusal |
 | `invalid_arguments` | the call's arguments failed validation before the tool ran |
+| `circuit_not_found` | no file is at a circuit path the call names to read (`run_experiments` `circuits[].path`, `verify_circuit` `path`, `verify_circuit` `compare.reference` (in a failure row of its compare stage), `edit_schematic` `compare.reference`, `inspect`'s `components`, `net`, `hierarchy` and `open_in_ltspice` `path`); the message names the path looked at, the folder a relative path was taken from, and the argument to correct. Written as `source_not_found` before 0.9.0, which a job recorded then still replays |
 | `netlist_invalid` | the netlist, or a component reference in it, could not be read |
 | `card_unreadable` | a card the call needs cannot be split into its parts (a quote, brace or parenthesis left open, or a closer with nothing open); the message names the file, the line, the card as written, what is wrong and the fix, whichever tool met it |
-| `symbol_unresolved` | the schematic opened, but a symbol it, or a hierarchical block's own sheet, places was not found |
+| `symbol_unresolved` | the schematic opened, but a symbol it places cannot be used (no file of its name was found, the file found does not read, or the name could mean more than one file), or a hierarchical block's own sheet or a symbol that sheet places was not found. For the sheet's own symbols the message names each one with its parts and their places, the folders searched or the file and what is wrong with it, then the remedy; `add_component` and `replace_component` refuse a symbol the same way |
 | `simulation_failed` | the simulator could not be started, or the run failed |
 | `result_unreadable` | a `.raw` or `.log` could not be read |
 | `run_not_finished` | a read named a case of a job whose run has not finished (queued, running, or its end-of-run checks not yet made); the message names the case, what its simulator has written so far and the wait. The job's finished cases are read meanwhile |
 | `result_file_not_found` | no file is at a `.raw` or `.log` path the caller named; the `hint` says to check the path, or to read a run of this server's by its `job_id` |
 | `analysis_deadline` | a result read ran past its wall-clock bound and was abandoned |
-| `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(kind="results")` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
+| `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(queries=[{"kind": "results", "job_id": <job_id>}])` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
 | `no_axis` | the selected plot is a table (an operating point, `.tf` or `.pz` result), so it has no sweep axis to query at |
 | `job_not_found` | no job with that `job_id` or `request_id` |
 | `job_record_unreadable` | the job's record exists and could not be read: on Windows another process holds it open past the reader's retries (`retryable`; ask again in a moment); elsewhere the file's permissions refuse it; or it is not JSON text, as a record cut short is. The message names the job and the reason. Never reported as `job_not_found`; a replay of the job's `request_id` gives it with `commit_state: "committed"` and runs nothing |
-| `invalid_cursor` | a page cursor did not decode, or was minted for another listing, view or request, or for a file that has changed since; the `hint` says to send back the cursor the same tool returned, or the message names the argument to change |
+| `invalid_cursor` | a page cursor did not decode, or names a stored answer that is gone; the `hint` says to pass a cut entry's `next` unchanged to the page call, or to send the call that gave it again for a fresh answer. An `edit_schematic` view cursor is refused the same way when its view no longer matches the file |
 | `idempotency_conflict` | a `request_id` was reused for a different payload |
 | `request_gate_busy` | another submission holds that `request_id`; retry with the same id |
 | `cancel_not_authorized` | the call reached a server process other than the one running the job (the job's owning process) and presented no matching `control_token` |
@@ -230,7 +341,7 @@ Codes named after the stage, used where the stage is the more useful fact:
 | code | meaning |
 |-|-|
 | `submission_failed` | the submission failed before a job was recorded |
-| `submission_committed` | the job was recorded and a later step of the call failed; follow it with `jobs(status)` |
+| `submission_committed` | the job was recorded and a later step of the call failed; follow it with `jobs(action="status", job_id=<job_id>)` |
 | `receipt_failed` | the job was recorded and building its receipt failed |
 | `revision_conflict` | `expected_sha256` is missing or does not match the target |
 | `asc_export_unavailable` | a `.asc` circuit could not be exported to a netlist |
@@ -238,25 +349,22 @@ Codes named after the stage, used where the stage is the more useful fact:
 | `ambiguous_target` | a variation target names nothing, or names more than one thing |
 | `lint_blocked` | a blocking lint finding stopped a circuit's cases with `lint: "block"` |
 
-**Page object.** No tool returns an unbounded collection. Every collection
-that can be large is a page, `{items, total, returned, truncated,
-next_cursor}`, and every tool that returns a page accepts its cursor as input.
-`verify_circuit`, `run_experiments`, `jobs`, `analyze_results` and `inspect`
-are on the presenter instead (below): a list is cut only when its reply is
-too long to send whole. `verify_circuit`'s `findings`, `jobs(list)`'s groups
-and each list of an `inspect` answer are then read on from the stored answer
-(§3.5, §3.2, §3.6); a job's run rows are read on from the job's own record
-(§3.1).
+**Page object.** No tool returns an unbounded collection. `verify_circuit`,
+`run_experiments`, `jobs`, `analyze_results` and `inspect` are on the
+presenter (below): a list is cut only when its reply is too long to send
+whole, and its page object is `{items, total, returned}`, with `cut` saying
+what was left out and where to read it. `verify_circuit`'s `findings`,
+`jobs(action="list")`'s groups and each list of an `inspect` answer are then read on
+from the stored answer (§3.5, §3.2, §3.6); a job's run rows are read on from
+the job's own record (§3.1). An `edit_schematic` view is a page `{items,
+total, returned, truncated, next_cursor}` whose cursor that tool takes in
+`view_cursors`.
 
-An `inspect` item's `page` and `next_cursor`, and the counters in its `data`
-(`returned`, `coordinates_truncated` and the like), are kept until the next
-breaking release and filled from its `cut`: `page.collections {<data key>:
-{total, returned, truncated}}` gives each list's counts, `total` and
-`returned` are sums over them, and `next_cursor` is the cursor of the first
-cut list (§3.6). Each cut list continues by its own `cut` entry's `next`.
-A page leaves out `items` when it is empty and `truncated` when it is
-false, as every reply leaves out a field that says nothing; `total` and
-`returned` are always there.
+An `inspect` entry that is cut leaves out the counters in its `data` of the
+entries sent (`returned`, `returned_coordinates`), which `cut` states per
+list; its totals stay. A page leaves out `items` when it is empty, as every
+reply leaves out a field that says nothing; `total` and `returned` are always
+there.
 
 **Reading on.** One call reads a page of any cut reply:
 `inspect(queries=[{"kind": "page", "cursor": <a cut entry's next>}])`
@@ -268,10 +376,11 @@ are read from the job's record, the run rows keeping the `run_fields` the
 cursor carries (a cursor issued before they travelled with it shows every
 field, and its page says so). Pages of several tools and fresh queries batch
 in one call under one size target. Each cut reply's hint names this call
-once, and the cursor stays in its `cut` entry. The arguments each tool took
-before (`findings_cursor`, `continue`, a query's `cursor`, `jobs` with
-`cursor`) still read the same pages. An `edit_schematic` view cursor is not
-a page cursor: the call refuses it and names `view_cursors`.
+once, and the cursor stays in its `cut` entry. It is the one way to read
+on: a tool's own continuation argument (`findings_cursor`, `continue`,
+`include.per_run.cursor`, a query's `cursor`, `jobs` with `cursor`) is
+refused, the refusal naming this call. An `edit_schematic` view cursor is
+not a page cursor: the call refuses it and names `view_cursors`.
 
 **Channels.** `observations`, `warnings` and `failures` are separate channels
 and are never merged. `observations` are structured facts about the data and
@@ -341,8 +450,13 @@ written in another code page is spelled otherwise. Every reply of `inspect`,
 states the reading once in `observations`, in the words of
 `encoding.eight_bit_reading_note`: as a `read_as_windows_1252` observation
 (kind `provenance`) where observations are objects, as a string where they are
-strings. A refusal of a name the caller gives that holds a character outside
-ASCII and matches nothing in such a file, or in a results header read the
+strings. The reading of a job's circuit files is the job's: it is recorded
+on the job when it is submitted (`encoding.job_reading_observations`), and a
+resumed attempt keeps its parent's, so every delivery of the job (receipt,
+status, wait, replay, resume) states it as a note of the job, shortened as
+the job's other notes are, without reading the files again. A job recorded
+before this states nothing of it. A refusal of a name the caller gives that
+holds a character outside ASCII and matches nothing in such a file, or in a results header read the
 same way, keeps its own text (its route, any "Did you mean" and the names as
 read) and adds that the name may be spelled otherwise here
 (`encoding.unmatched_name_note`). An ASCII name reads the same in every code
@@ -350,7 +464,7 @@ page, so its refusal is the one an ASCII file gives.
 
 **A status read from an old record.** A job another process runs is re-read
 from its record by every call that resolves it by id: `jobs`,
-`analyze_results`, `inspect(kind="results")`, `plot_waveform` and a replay of
+`analyze_results`, `inspect(queries=[{"kind": "results", "job_id": <job_id>}])`, `plot_waveform` and a replay of
 `run_experiments`. When that read fails because the record exists and cannot
 be read now, the call answers from the job as last read, its status and runs,
 and states once in `observations` a `job_record_unreadable` observation (kind
@@ -400,7 +514,13 @@ own warnings and failures are never scoped. `edit_schematic`'s `preexisting`
 block (§3.4) applies this rule.
 
 A circuit absent from `lint` had no findings; findings themselves are always
-emitted. Pages and run rows follow "Fields left out" below like every other
+emitted. In a reply about a job a `lint` entry whose findings are all in one
+file names that file once, as the entry's `file`, and its findings leave
+`at.file` out; the Python API's automatic mode gives each finding its file.
+A lint finding names the file the user wrote, never the run's staged copy, and
+quotes its card as that file spells it; a finding of a sheet's export is at
+the sheet, with the export's line as `evidence.export_line` and the card's
+reference in `evidence.refs`. Pages and run rows follow "Fields left out" below like every other
 part of a reply, so a row that produced no raw has no `raw`. Use `run_fields`
 for a narrower row.
 
@@ -485,9 +605,13 @@ The Python API's automatic mode returns every row.
   `results/` folder, under the expiry of `[analysis] result_set_ttl_hours`.
   Its id is the digest of the answer and of its snapshot, what it was computed
   from, so the same answer of the same inputs is one file.
-- Then the lists the schema declares `items` or `rows` (`x-cut`,
-  `lib/reply_cuts.py`) are cut from the end, whole entries only, the largest
-  list first, until the reply fits or each holds one entry; a list whose cut
+- Then the lists the schema declares `items`, `items-first` or `rows`
+  (`x-cut`, `lib/reply_cuts.py`) are cut from the end, whole entries only,
+  until the reply fits or each holds one entry. A list declared `items-first`
+  (`source_hashes`, which names what the answer was computed from) is chosen
+  before any other list of the whole reply, and searched as any list is: it
+  keeps the most entries that fit with the others as they are, else one.
+  Then the largest list is chosen first; a list whose cut
   to one entry would not shorten the reply (a short list, whose `cut` entry
   costs more than its entries) is left whole, and a list that is over at one
   entry is held there while the next is cut. A reply is over its target only
@@ -504,12 +628,23 @@ The Python API's automatic mode returns every row.
 - Before any list is cut, the samples a schema declares one `series` (an
   inline waveform's axis `x` and its `series`) are redrawn at the most points
   that let the reply fit, by a function the tool supplies, every list of the
-  series at the same points and never below 32 points drawn. A thinned series
-  is drawn for the entries the reply keeps, is not paged and has no cursor:
-  its `cut` entry, at the pointer of its axis,
-  gives the points the answer holds (`total`) and those sent (`returned`), and
-  the tool's words name how to get more (`max_points`, the CSV format). The
-  stored answer holds the series as computed, and a page thins its own.
+  series at the same points and never below 32 points drawn. A series is
+  thinned to that floor before any entry holding it is left out: the entries
+  a reply keeps are as many as fit with each series at the floor, and their
+  series are then drawn again at the most points that fit. The size is
+  measured on the reply as it is sent: an entry left out adds no `cut` entry,
+  and an answer that cuts none of its lists that continue from a stored copy
+  carries no `stored_answer`, whatever another answer of the reply cuts, so
+  where the server stores answers changes a reply only by the paths it
+  carries. A
+  thinned series is not paged and has no cursor: its `cut` entry, at the
+  pointer of its axis, gives the points the answer holds (`total`) and those
+  sent (`returned`), and its `rest` names the call that sends every point
+  and that format `csv` writes every sample to a file. The budget it names
+  counts the read-the-guide reminder a session's first reply carries
+  (`presenter.size_sent_whole`), so it is enough whichever reply of a session
+  the call is. The stored answer
+  holds the series as computed, and a page thins its own.
 - Several answers can share one reply and one target
   (`presenter.present_many`): a receipt and the analysis attached to it, or
   the answers of the queries of one `inspect` call, each at
@@ -523,8 +658,12 @@ The Python API's automatic mode returns every row.
 A cut reply carries two fields, declared once in `tools/_base.py`:
 
 - `cut`: by the JSON Pointer of each list it cut, `{total, returned, offset?,
-  next?}`. `offset` is the index of the first entry the reply holds, absent
+  next?, rest?}`. `offset` is the index of the first entry the reply holds, absent
   for 0; `next` is the cursor for the entries after them, absent on the last.
+  An entry that leaves entries out and has no `next` says where they are in
+  `rest` (a receipt with no job: its stored file; a thinned series: the call
+  that sends every point, and that format `csv` writes every sample to a file; an answer not kept: that no cursor reads them), and
+  no hint or warning of the reply says it again.
 - `stored_answer`: `{id, path, snapshot}`. `path` is the stored JSON file,
   whose `answer` is the complete answer; `snapshot` is what it was computed
   from, such as a file's `sha256`. When the file cannot be written (a full
@@ -532,8 +671,8 @@ A cut reply carries two fields, declared once in `tools/_base.py`:
   only `not_kept` (`{code: "stored_answer_not_kept", message}`, saying why
   and to ask again with a larger budget, a narrower request or, for a
   waveform, the CSV format), and no `cut` entry carries a cursor. Every page
-  object still says what it left out (`truncated`, with a `hint` saying no
-  cursor reads the rest), and every count stands.
+  object still says what it left out (`truncated`, with its cut entry's
+  `rest` saying no cursor reads the rest), and every count stands.
 
 A stored answer's file has its expiry as its modification time, so deciding
 which have expired reads none of them. A cut reply sweeps the expired ones
@@ -595,14 +734,14 @@ the answer it keeps only the objects on the way to the list, each with its
 text, number and flag fields and the objects its schema requires in their
 least form (`presenter.page_skeleton`): no other list, no observations, no
 notes the first reply gave. Each other list is read on from the first
-reply's own `cut` entry. The rows of a job read with `jobs(action="runs")`
+reply's own `cut` entry. The rows of a job read with `jobs(action="runs", job_id=<job_id>)`
 are the precedent: the rows and their counts. A cursor for an answer that has expired or is missing is
 refused with `invalid_cursor`, saying the stored answer is gone and how to
 compute a fresh one. A cursor of an earlier release is refused with
-`invalid_cursor` too, named as one, with the same call without a cursor as
-the way to start again: an offset cursor (`o:`) and a view cursor (a body
+`invalid_cursor` too, named as one, with the call that gave it, sent again,
+as the way to start again: an offset cursor (`o:`) and a view cursor (a body
 naming a `kind` and an `offset` or `offsets`) each say so. The tool's `hint` names three ways to read the rest: the
-stored file, the call with the cursor, and the same call through the Python
+stored file, the page call with the cursor, and the same call through the Python
 API.
 
 
@@ -622,7 +761,7 @@ how much of each definition is published. `full` publishes every field
 description as written. `compact`, the default, publishes the same tools and
 schemas with every per-argument description removed; structure, enums,
 defaults, `required` and `$defs` are unchanged, so a client can still build a
-valid call. `inspect(kind: "capabilities")` reports the session's mode as
+valid call. `inspect(queries=[{"kind": "capabilities"}])` reports the session's mode as
 `tool_listing`. Both listings are static; they are the same for every
 connection and no call changes them. The server accepts the same calls in both
 modes, and dispatch, validation and responses are identical.
@@ -640,13 +779,13 @@ twice; the specification accepts that cost.
 
 Three recipes, `periodic`, `return_loss` and `noise_integral`, are published
 in both modes as only their `metric` value and a one-sentence description that
-names their output fields and points to `inspect(kind: "reference")` for
+names their output fields and points to `inspect(queries=[{"kind": "reference"}])` for
 their arguments; they accept every argument the reference lists. On the
 compact listing, any branch whose published properties are all fixed values,
 these three included, keeps its description, because it has no other
 structure.
 
-On the compact listing, `inspect(kind: "reference")` returns the omitted
+On the compact listing, `inspect(queries=[{"kind": "reference"}])` returns the omitted
 descriptions one entry at a time. It covers the branch vocabulary (recipes,
 ops, job actions and the rest) and each tool's top-level arguments, indexed as
 one entry per tool under the family `argument`, so `all_steps` or
@@ -727,7 +866,7 @@ different build is an `idempotency_conflict` naming both programs, as a
 changed deck is. Builds are compared by digest, or by path, size and time when
 either side has no digest. A job record with no executable, such as one
 written by an earlier release (store version 2), is refused the same way.
-`jobs(status)` still reads the recorded job, and a new `request_id` runs the
+`jobs(action="status", job_id=<job_id>)` still reads the recorded job, and a new `request_id` runs the
 request on the current build.
 
 **Selecting a build.** `execution.simulator` takes a family (`"ltspice"`,
@@ -760,7 +899,7 @@ when it starts, as it detects simulators then. An entry is left out, with a
 message in the startup diagnostics, when its name is invalid, its family
 cannot be determined or is not enabled, its file does not exist, or its
 selector appears twice; a run naming a left-out entry is refused with a list
-of the accepted names. `inspect(kind="capabilities")` lists the accepted
+of the accepted names. `inspect(queries=[{"kind": "capabilities"}])` lists the accepted
 entries under `named_executables`.
 
 A named build is parsed and linted as its family. A job records the
@@ -783,11 +922,37 @@ record whose executable is the path of the family's own simulator, or of a
 named one, replies with that simulator's selector. The notes are lookups in
 the session's tables: no reply reads or hashes an executable to decide them,
 and `provenance` carries `simulator_executable` for a caller that needs the
-exact build. `inspect(kind="capabilities")` gives `default_simulator` as a
+exact build. `inspect(queries=[{"kind": "capabilities"}])` gives `default_simulator` as a
 selector too, beside `simulators` (keyed by family) and `named_executables`
-(keyed by selector). Each build has its own limit on concurrent runs, so each gets the
+(keyed by selector).
+
+`[simulator] default` takes a family, not a named build: a request without
+`execution.simulator` runs the family's own executable, which `[simulator]
+path` sets. A selector there names its own family (`simulator.default_family`,
+which both the `[simulator] path` override and the choice of the default
+read): `[simulator] path` applies to that family, the default stays on it, and
+a startup diagnostic says how to pin the build with `[simulator] path`. The LTspice that serves a request naming none (a run's sheet export on
+another family, the exports of `edit_schematic` and `verify_circuit`) is one
+answer, `services.request_ltspice`.
+
+A run whose request names no build, or only a family, carries the job-level
+observation `build_differs_from_last_job` (kind `provenance`) when, for a
+circuit of the request, the last job in this working directory's store that
+ran it (its index entry with the latest `created_at`, read as a datetime, whose
+record loads) ran another build. Builds are compared by recorded executable
+identity (`same_executable`), or by selector where either record holds none
+(`evidence.circuits[].compared` is `"executable"` or `"selector"`). The
+evidence names this job's selector and executable, and per circuit the earlier
+job, its selector, executable and the distinct `simulator_version` values its
+runs reported. The detail ends with the `execution.simulator` value that runs
+the earlier build when every earlier job ran one selector, other than this
+job's, that the session offers. A request that names a build by selector, a
+resumed attempt and a replay carry none of their own. It does not cover a
+baseline on another file of the circuit, in another store or outside this
+server, a sheet export, or equal selectors on a record without an executable
+identity. Each build has its own limit on concurrent runs, so each gets the
 full `[simulation] max_parallel` (`limits.max_parallel_sims` in
-`inspect(kind="capabilities")`), as each family does. A named LTspice build
+`inspect(queries=[{"kind": "capabilities"}])`), as each family does. A named LTspice build
 exports a `.asc` with its own executable, and with a sandbox set, a deck run
 on it may include files from that build's own model library (LTspice XVII's
 `Documents\LTspiceXVII\lib`, LTspice 24's `%LOCALAPPDATA%\LTspice\lib`),
@@ -856,8 +1021,7 @@ analyze              {recipes: list[Recipe], group_by?, step?, all_steps?,
                                         before a deck is staged; an invalid
                                         one fails the call with
                                         `recipe_invalid`, stage `validate`,
-                                        not retryable, and a set
-                                        `include.per_run.cursor` is refused.
+                                        not retryable.
                                         The schema here lists the metric
                                         names; `analyze_results` documents
                                         each metric's fields.
@@ -883,7 +1047,7 @@ gives, which the job keeps with its rows unprojected, rendered in the row view
 that tool's output schema, and the receipt presents it beside its own answer
 under one target (§1, "Several answers"): its lists are cut as that tool cuts
 them, with its caps, words and `rows_not_shown`, and stored, when cut, as an
-answer of `analyze_results`, whose cursors that tool reads with `continue`.
+answer of `analyze_results`, whose cursors the page call reads (§2).
 Its inline `waveform` samples are thinned as a series (§1). Nothing the
 request asked to include is dropped, and no `budget_truncated` observation
 is made: a cut is said by `cut`. The job's record keeps it at a version
@@ -899,7 +1063,7 @@ observation say which, and to run `analyze_results` over the job.
 families, or a named executable of one (above); the schema's pattern accepts
 all four. A name is accepted when it is detected (for a named executable,
 when its entry was accepted at startup) and this host can run its family.
-`inspect(kind="capabilities")` reports this per simulator and per named
+`inspect(queries=[{"kind": "capabilities"}])` reports this per simulator and per named
 executable as `selectable`, with a `refusal` giving the reason when it is
 false, and names the default by its selector (`default_simulator`). A job's
 replies name the simulator it ran with as that same selector (`simulator`;
@@ -924,14 +1088,14 @@ those quantities from the waveform (`value`, `signal_stats`) instead.
 **Run timeout.** A case has no time limit unless one is set.
 `execution.run_timeout_s` on the request takes precedence over
 `[simulation] run_timeout` on the server (`limits.run_timeout_s` in
-`inspect(kind="capabilities")`, absent when unset). A timeout deletes the
+`inspect(queries=[{"kind": "capabilities"}])`, absent when unset). A timeout deletes the
 partial result, unless the job is recoverable or `execution.keep_partial_raw`
 keeps it for reads (below). A running job reports each case's progress
 (below), which shows when a case is stuck. `[simulation] timeout`
 (`limits.export_timeout_s`) bounds only LTspice netlist export.
 
 **Recoverable execution.** `execution.recoverable=true` makes a job that
-`jobs(action="resume")` can continue after failed, cancelled or interrupted
+`jobs(action="resume", job_id=<job_id>, resume_request_id=<resume_request_id>)` can continue after failed, cancelled or interrupted
 cases. Before the job is recorded, the server validates each case's deck,
 with its variations applied, and saves the exact bytes of that deck and of
 every file it includes. Recovery supports ngspice on Linux and native Windows,
@@ -1068,7 +1232,7 @@ circuits. It is persisted in the server working directory's store
 under `LTSPICE_MCP_STORE_DIR` when that is set) as the job record (case
 records, counters, analysis state, source manifests) and two indexes into it:
 `by-request/` for the idempotency lookup and `by-circuit/` for
-`jobs(list, circuit=...)`, which finds every job that ran a given circuit. Run
+`jobs(action="list", circuit=...)`, which finds every job that ran a given circuit. Run
 artifacts, staged decks included, are in `runs/{job_id}/`. A schematic runs
 from a snapshot of its export in the store's `exports/`. With a sandbox set,
 the snapshot is allowed because the schematic is, and its relative includes
@@ -1087,14 +1251,31 @@ running the job stopped before its runs finished: it crashed or was killed, the
 server shut down, or a script closed its `Api`. A job reads the same whichever
 way the process stopped: its unfinished cases fail with `server_restarted`, an
 attached analysis left pending or running fails, and the job and the analysis
-each carry a `server_restarted` lifecycle observation. A process that stops
+each carry a `server_restarted` lifecycle observation. A run's files are no
+proof that it ended: ngspice and LTspice write a raw's header and a log as a
+run starts, and a killed run leaves them. So once the server reads a run as
+produced it records that end beside the run's files
+(`runs/{job_id}/{run_token}.end.json`, naming each file and its size), and a
+case the stopped process had not recorded counts as produced only when that
+record is there and the files it names are unchanged (observation
+`unpersisted_runs_recovered`). Every other unfinished case fails with
+`server_restarted`, whose `evidence.run_end` says why (`not_recorded`, or
+`files_changed` when a file the record names is gone or its size changed) and
+whose `evidence.raw_left` names the raw the run left at the case's path, if
+any. A recoverable job's case counts only from the digests its checkpoint
+holds. A job an earlier release stored with a case it counted as produced from
+those files alone reads as failed the same way, and its observation
+`recovered_runs_withdrawn` names the cases; the record is written back once.
+The reply says the way on: a job not submitted as recoverable is run again by
+submitting its circuits under a new `request_id`, and a recoverable job by a
+resume where this server can run it. A process that stops
 once every run has finished leaves only the analysis unfinished, so the job
 ends `completed_with_failures` (or `completed` when it had no analysis left
 and every run produced). A job's status is read from its record; whether this
 server process runs a job is never decided from the process identity the
 record names, which another process may have taken since.
-The dwell and `jobs(wait)` wait for full terminality by default;
-`jobs(wait, wait_for: "runs")` returns once the runs are terminal: once every
+The dwell and `jobs(action="wait", job_id=<job_id>)` wait for full terminality by default;
+`jobs(action="wait", job_id=<job_id>, wait_for="runs")` returns once the runs are terminal: once every
 case's status is terminal, which can be just before the job's status changes.
 A read does not wait for the job: each case is read once its own run has
 finished, its status set after the checks made when its run ends
@@ -1117,13 +1298,70 @@ reference, including `.lib` section selections. Runs read only the staged
 copies, so editing an original afterwards does not change the job, and every
 reported number cites the hash of the deck that produced it.
 
+Which file a card names is decided in one place, `deck_staging.locate_reference`,
+for staging, the lint, the hierarchy query of `inspect` and the comparison of
+`verify_circuit` alike. A name with a folder, and any name for a simulator
+other than LTspice, is read from the folder of the file that holds the card.
+For LTspice, a bare name is looked for in the places the recordings of the
+build that runs show it reading a name from on that card head
+(`deck-library-names`), and a file is taken only where the recordings settle
+which one the build reads:
+
+| Build, head | Read from | Order recorded | Not read |
+|---|---|---|---|
+| LTspice 26, `.lib` | the card's folder; the Library Search Path folders; `lib/cmp`; `lib/sub` | each of the others before `lib/sub` | `lib` itself, subfolders of `lib/sub` |
+| LTspice 26, `.include` | the card's folder; the Library Search Path folders; `lib/cmp`; `lib/sub` | the card's folder before the deck's, the search path and `lib/cmp`; the search path before `lib/cmp`; `lib/cmp` before the deck's folder | the folder LTspice starts in |
+| LTspice XVII, `.lib` | the card's folder; `lib/cmp`; `lib/sub`; the Library Search Path folders | `lib/cmp` before `lib/sub`, `lib/sub` before the search path and the card's folder | `lib` itself, subfolders of `lib/sub` |
+| LTspice XVII, `.include` | the card's folder; the deck's folder; `lib/sub`; the Library Search Path folders | the card's folder before the deck's and the search path | `lib/cmp`, the folder LTspice starts in |
+
+A name found in two places whose order is not recorded for that build and
+head is refused, naming both, and so is a name found only in a place no
+recording shows the build reading from. For a card in an included file in
+another folder than the deck's, the recordings show fewer places: the card's
+folder and `lib/cmp` (and, on LTspice XVII's `.include`, the card's folder
+then the deck's), so a file found there only in the deck's folder (LTspice 26,
+LTspice XVII's `.lib`), `lib/sub` or a Library Search Path folder is refused,
+naming it. A user's file is
+never replaced silently by a library file: where the build reads a library
+file ahead of a file of the user's of the same name (LTspice XVII's `lib/sub`
+ahead of the card's folder on `.lib`, LTspice 26's `lib/cmp` ahead of the
+deck's folder on `.include`), the name is refused, naming both files and the
+one the build reads. A place that is not recorded either way (`lib` itself and
+the subfolders of `lib/sub` on `.include`) is not searched, and the reply says
+so. Both builds match a bare name in any letter case on `.lib`, and LTspice 26
+on `.include` too. A name with a folder is never looked for in the library: it
+is read from the folder of the file that holds the card and, on LTspice XVII's
+`.include`, then from the deck's folder; on `.lib`, a file of that name only
+under the deck's folder is refused, since whether either build reads it is not
+recorded. A file found in the library or a Library Search Path folder is
+staged exactly as if the deck had named it by its full path, and one
+`library_file_read` observation per circuit lists each such card, the file
+read, the folders looked in and any other file of the name, which the build
+does not read.
+
 By default, a reference that cannot be staged fails that circuit's submission
-with an `include_unstaged` error naming the reference. An include or library
+with an `include_unstaged` error naming the reference. A refused name with a
+folder is refused even with `allow_live_includes`, since LTspice does not
+search for it and no file of the server's naming is the one it reads. For a file that is not
+found, the message names the folders the server looked in, what it did not
+search (the build's library, the Library Search Path setting) and the ways on:
+put the file there, name it by its full path, or, for a bare name on LTspice,
+pass `allow_live_includes: true` to pass the card to LTspice as written. A name
+found in two places whose order is not recorded, one the build reads from its
+library ahead of the user's file, a library that could not be chosen because
+the build of the executable is not known, and a Library Search Path setting
+in force whose folders the server cannot reach, where the build may read them
+first, are refused the same way, naming the files. An include or library
 card with a quote or bracket left open, or a closer with nothing open,
 always does, at its line, since which file it names is not known. With
 `allow_live_includes: true`, runs read those files in place, the manifest
 marks them `live: true`, and an observation reports the weaker provenance.
-Every live reference is listed.
+Where the build reads its library's file ahead of the user's, the card is
+passed as written and the manifest and the observation name the library's
+file, which the build reads.
+Every live reference is listed. A bare LTspice name found nowhere is passed
+to LTspice as written, which may stop on it; the `live_include` observation
+says so, and where the server looked.
 
 The data files a deck reads are staged with it: on LTspice a source's
 `wavefile=` (or `wavefile` with no `=`) and a PWL's `file=`, on ngspice a
@@ -1212,14 +1450,17 @@ LTspice it lags the data. `last_axis_value` is in deck coordinates. `run_timeout
 
 **Keeping a stopped case's raw.** `execution.keep_partial_raw: true` keeps the
 raw of a stopped case instead of deleting it, cut to the points a full read
-reaches. An LTspice raw keeps the points its header's count declares, which is
+reaches. A clean shutdown stops a running case the same way. A run killed
+with the process running its job, which no stop of the server's reached, is
+not cut: its raw stays as the run left it, named by the failure's
+`evidence.raw_left`. An LTspice raw keeps the points its header's count declares, which is
 as far as LTspice's own reader reads it, because LTspice XVII's records past
 that count need not continue forward in time. An ngspice raw keeps every
 complete record. The `partial_progress` observation then reports
 `raw_kept: true`, the failure row's `evidence` adds
 `partial_raw: {points, axis, last_axis_value}` describing the kept raw, and
 the run row's `raw` is its path. Reads of that case (`analyze_results`,
-`plot_waveform`, `inspect(kind="results")`, the Python API's `load_raw`, and
+`plot_waveform`, `inspect(queries=[{"kind": "results", "job_id": <job_id>}])`, the Python API's `load_raw`, and
 its `measurements` and `device_op_points` of the case's log) read it as they
 read a produced case's raw. Each read also returns a `partial_raw`
 observation, `{case_id, stop, points, axis, last_axis_value}`, and every value
@@ -1228,8 +1469,56 @@ it reads ends at the last kept point. A raw with no point to keep, a text
 The flag cannot be combined with `recoverable`, since a resumed job runs its
 stopped cases again.
 
+**Whether the run that wrote a result file ended.** A raw or log read by its
+path, or a job's case read by its job (`analyze_results`, `inspect` results,
+log and measurement pages, `plot_waveform`, and the Python API's `load_raw`,
+`measurements` and `device_op_points`), says so when the run that wrote it is
+shown not to have ended, and is still read (`services.result_run_end`):
+
+|code|kind|when|
+|-|-|-|
+|`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point|
+|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line, and for a job's case its job did not count as produced it names the case and its failure|
+|`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed)|
+|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that is not known or has no recordings, or an ngspice raw not read|
+
+For a file at the path of a job's case that its job did not count as
+produced, the first that applies is said, in the order `run_not_ended` (the
+record), `run_stopped_on_failure`, `run_not_ended` (the files),
+`case_not_produced`; each names the job, the case, its failure code and the
+job's `run_end` where it holds one, and points at
+`jobs(action="status", job_id=<job_id>)`. `run_not_ended` from the files
+first says what they say, as a copy of them does, with their reason as
+`file_reason` (`reason` is the case's failure). The log read for it is the case's
+own: an LTspice run that exited with a failure leaves it as `.fail`. The file
+of a case of an attempt that resumed a job, written in the first job's
+folder, is that attempt's case. A file copied out of the job's folder says the
+same of the run's end without the job's facts.
+
+Every recorded LTspice run that ran its analyses to their end writes the end
+line; a run LTspice refused, or that was killed or stopped, has none. A log
+read by its path is of the build its banner names, else the build the header
+of the raw it pairs with names (the raw whose run's log it is). The entries
+other than `run_end_unknown` say what the file holds (its points and last
+axis value, and the steps a stepped file holds) where the raw was read, and
+never what the deck asked for. A file a later step of the same run finished
+is still said not to have ended when its log has no end line. An ngspice raw
+has ended when its header counts a point, because ngspice writes the count
+only when a plot ends; its log is not read for this, and an ngspice log read
+alone says `run_end_unknown`. A finished run says nothing. `analyze_results`
+relays every `solve_failure` of a run but the one `run_stopped_on_failure`
+quotes, and leaves its `outcome` as it was; a line LTspice ends an analysis
+on, such as `err_timestep`'s, is said as `run_stopped_on_failure` there too.
+It gives one entry for the runs of which it says the same, by cause (the
+code, the reason, the job and its `run_end`, and the line up to its numbers):
+the runs and `run_count`, and, for more than one run, each run's log, the
+line it quotes, its case and what its file holds under `evidence.held`
+instead of in the detail; a line stands in the detail and in `evidence.log`
+only when every run's line is the same, character for character. A plot
+descriptor carries `completeness` only when it is `step_metadata_missing`.
+
 **Running cases.** While a job runs, receipts from `run_experiments`,
-`jobs(status)` and `jobs(wait)` contain one `run_progress` observation per
+`jobs(action="status", job_id=<job_id>)` and `jobs(action="wait", job_id=<job_id>)` contain one `run_progress` observation per
 running case, with the `partial_progress` evidence plus `running_s`, the
 seconds since launch. It is read from the raw the simulator is writing when
 the receipt is built, and is never stored in the job record. If `points` does
@@ -1240,12 +1529,12 @@ advancing; the caller decides whether to cancel it.
 beside the sheet it ran, where LTspice's window opens a sheet's results. A
 receipt of a job that ran an `.asc` in LTspice contains one
 `results_not_beside_sheet` observation naming the sheets of its produced cases and
-`jobs(action="place_beside_sheet")`, which copies a case's results there.
+`jobs(action="place_beside_sheet", job_id=<job_id>)`, which copies a case's results there.
 
 `execution.results_beside_sheet: true` does that copy as part of the run.
 Once every run has finished, each produced case's results are copied beside
 its sheet under the sheet's name, replacing any there, as the jobs action
-copies them, before the job reaches its final status, so `jobs(wait)` returns
+copies them, before the job reaches its final status, so `jobs(action="wait", job_id=<job_id>)` returns
 after the copy; the job folder keeps its own, which every read of the job
 takes. The receipt then has one
 observation per sheet instead of `results_not_beside_sheet`:
@@ -1303,7 +1592,7 @@ kinds recorded from LTspice are listed, and a run with no raw lists none.
 Every read by job and case accepts `other_raw`, which reads one of them in
 place of the case's raw. The reads that accept it are a job source of
 `analyze_results`, `run_experiments`' attached `analyze` block,
-`plot_waveform`, `inspect(kind="results")` and the Python API's `load_raw`. A
+`plot_waveform`, `inspect(queries=[{"kind": "results", "job_id": <job_id>}])` and the Python API's `load_raw`. A
 case whose run wrote no raw of that kind fails with `other_raw_not_written` (a
 missing case in `analyze_results`). When `plot_waveform` with `in_ltspice`
 opens one of these raws in LTspice, it opens the raw on its own rather than
@@ -1352,11 +1641,41 @@ one run: the raw's first `Title:` and the log's `Circuit:` line, compared by
 differ, nothing is taken from the log: its measurements are not read (reason
 `log_of_another_run`), a stepped sweep keeps the raw's steps without values and
 refuses a `step` selection, the build is not read from it, and a
-`log_of_another_run` observation (kind `provenance`) names both runs. A pair
-that could not be checked (a title or `Circuit:` line missing, a simulator
+`log_of_another_run` observation (kind `provenance`) names both runs. Its
+`evidence.reason` is `names_differ`, or `log_run_wrote_no_results` when the
+names agree but the log is of an LTspice run refused before it solved anything,
+which writes no results file (`log_conditions.run_wrote_no_results`). Such a
+log replaced, under the same name, the log of the run that wrote the raw, so
+the observation says that how that run ended is not known instead of asking for
+its log; `LogPairing.other_run_facts` and `other_run_way_on` are the one
+wording of both reasons, in every text that says why. A pair that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
 the reply takes something from that log, except for a job's own files.
+
+A `.raw` is read up to the points its header declares
+(`raw_header.readable_points`, the one rule, called by the preflight and by the
+cut of a stopped job's raw). LTspice rewrites the count only now and then while
+it runs, so a stopped run's file holds records past it; those bytes are left
+unread and a `results_tail_not_read` observation (kind `coverage`) gives
+`declared_points` and `bytes_not_read`, on every route that reads the file,
+`window` and `signals` included. Its detail states those counts and nothing
+else. Bytes after the declared points are read so only where they end the file:
+a plot header's `Title:`, in any encoding a plot is read in, anywhere in them
+(searched for by `raw_header._plot_opens_in`) refuses the file. Whether a plot
+starts at one offset (right after the declared points, or at the end of a plot)
+is `raw_header.plot_opening_at`, which the preflight and the progress of a
+job's raw both ask. An ngspice file that declares no point (written by a
+run stopped before its plot ended) is read for every whole record it holds, and
+the observation adds `points_read`. An LTspice file that declares no point and
+holds records is refused with `raw_count_not_written`; the refusal names the
+`analyze_results` call that says whether its log shows the run ended, and that
+call's `summary` gives `results_not_read` with the code and
+`bytes_after_header`. A binary file that declares no point, holds bytes, and is
+read with no writer named is refused with the bytes it holds and `dialect` as
+the way to name its writer. How far a stopped job got is cut as before: an
+LTspice raw to the lesser of its count and its whole records, an ngspice raw to
+every whole record, and a file of another writer not at all.
 
 Runs are rendered as `items: [RunRecord]`, each row an object
 with the same keys at every budget.
@@ -1368,15 +1687,14 @@ read back from the job's record, so a cut of them stores nothing; `source`,
 `lint`, `circuit_checks.not_checked`, `artifacts`, `failures` and
 `observations` are sent whole. When the rows are cut, the
 reply's `cut` names `/runs/items` with `{total, returned, next}`, the `runs`
-block's `returned`, `truncated` and `next_cursor` say the same, and the hint
-names `jobs(action="runs", job_id, cursor)`, which reads the rest from the
-job's record. At least one run row always stays, and a row is sent whole or
+block's `returned` says how many were sent, and the hint names the page call
+(§2), which reads the rest from the job's record. At least one run row always stays, and a row is sent whole or
 not at all.
-When findings are cut, the `cut` entry of `/circuit_checks/findings` carries
-no `next`, since no call reads them on: `circuit_checks.not_shown.counts`
-gives the findings left out per `rule_id`, and the hint's first sentence says
-that `verify_circuit` on the circuit's file reports them in full and that the
-Python API's results hold all of them.
+When findings are cut, `circuit_checks.not_shown.counts` gives the findings
+left out per `rule_id`. A job's findings are read on from its record, and the
+hint names the page call; a receipt with no job has no record, so the `cut`
+entry of `/circuit_checks/findings` carries no `next`, and its `rest` says
+that `verify_circuit` on the circuit's file reports them in full.
 
 **What a run checks.** Each circuit a run submits is checked at submission,
 whatever `lint` is, and the findings go in `circuit_checks`
@@ -1397,12 +1715,13 @@ fact and is left out. A case whose deck changes an instance's model token or an
 include card, and every `pdk_native` case, is checked on its own; a finding
 only it has names it in `evidence.cases`. `suppress` drops a rule of either
 kind. The checks never stop a run. What a check could not read is a
-`not_checked` row `{circuit, check, reason, detail, remedy?, parts?,
-symbols?, subcircuits?}`:
+`not_checked` row `{circuit, check, reason, detail, parts?, symbols?,
+subcircuits?}` (a `symbol_not_found` row of a job recorded by an earlier
+version also has the `remedy` it was stored with):
 
 | check | reason | when |
 |-|-|-|
-| `sheet_rules` | `symbol_not_found` | the session's symbol library has no symbol of a part, so the rules read nothing of its pins |
+| `sheet_rules` | `symbol_not_found` | a part's symbol cannot be used (not found, or found and unreadable), so the rules read nothing of its pins. `detail` says of each such symbol what its `unresolved_symbol` finding says, and that LTspice found it when the export ran; `symbols` names each with its parts and, for a file found, its `problem`; the hint says the rule's remedy |
 | `sheet_rules` | `sheet_unreadable` | the sheet could not be read; the deck checks still run |
 | `sheet_rules` | `block_sheets_not_checked` | a hierarchical block's own sheet is not read; the export holds its contents |
 | `deck_checks` | `export_failed`, `staging_failed` | no deck was staged; the circuit's failure row says why |
@@ -1444,6 +1763,23 @@ from the plot it drew, and where this record gives another number a
 first or of an `other_raw` draws a plot this record does not describe, so
 neither is compared.
 
+**What every row holds, stated once.** A reply about a job that is presented
+(the tool call, or the Python API with `raw_page=True`) states a run-row field
+whose value is the same on every row of the job's whole table once, under
+`runs.every_row`, and leaves it out of each row it sends: `simulator_version`,
+`diagnostics`, `diagnostics_coverage`, `failed_measurements`,
+`failed_measurement_steps`, `measurements_not_established`,
+`measurements_not_printed` and `measurements_coverage`. Equal means equal as
+canonical JSON; a field a row leaves out is on no fact of every row, so a job
+still running, whose queued rows carry no facts, states none, and neither does
+a job of one row. It holds whether or not the reply is cut, on a run receipt,
+its replay, a wait, a status and a resume, and only for the fields `run_fields`
+keeps. A row read as the reply states it is the row with `runs.every_row`
+added. The session's first reply that carries `runs.every_row` says so once in
+its hint (pointer `rows_state_every_row`); a status and a replay say it again. A row read
+from a page (`jobs(action="runs", job_id=<job_id>)`, the page call) is sent whole, and so is
+every row the Python API's automatic mode returns.
+
 **What the rows left out carry.** When run rows are left out, `runs_not_shown`
 states the facts on the rows after the ones sent, from the job's whole table
 whatever `run_fields` keeps: per kind (`diagnostics.<code>`,
@@ -1465,41 +1801,77 @@ reserves (its size at one row, a first estimate). The whole reply at the
 count found decides: the note can be larger there, and while the reply is
 over, a row comes off. When no count fits beside the reserve, counts are tried
 whole; a reply says it is over its target only when one row is. Rows keep their
-order, so a cursor names a row by its index. It is absent when no row is left
-out or none left out carries such a fact, and it is never cut and never
-shortened. A receipt with no job (a routing failure) has no record: its cut
+order, so a cursor names a row by its index. A kind the reply states under
+`runs.every_row` is carried by every row left out, so it is not counted. It
+is absent when no row is left out or none left out carries a fact the reply
+does not state, and it is never cut and never shortened. A receipt with no job (a routing failure) has no record: its cut
 rows are stored, its `runs` block names the stored file, and its failed runs
 are left to its `failures`, which name each one. Fact channels, completeness, progress, verdicts and the
 ids, token and cursors a caller needs to continue are never cut. If they and
 one run row exceed the target, the reply goes out over it with one
 `budget_not_met` observation. The attached analysis's lists are cut beside the
-run rows, each to at least one entry, and read on with `analyze_results`.
+run rows, each to at least one entry, and read on with the page call; its
+hint leaves the page call out when the receipt's hint names it. An
+observation of the attached analysis equal to one of the receipt's (by code
+and text) is sent as `{code, kind, in_receipt: true}`; the stored copy of a
+cut analysis holds it whole.
 
 **Standing notes, said once.** Some notes describe the job or the request and
-read the same on every reply about it: the `micro_sign_folded`,
-`ngspice_mode_unverified`, `results_not_beside_sheet` and
-`value_read_otherwise` observations, each
-`lint` entry and `source` entry, and the hint's route to the `measurements`
+read the same on every reply about it: every observation of the job's answer
+except one of kind `presentation` (`budget_not_met`, which measures the reply
+that carries it), each `circuit_checks.not_checked` entry, each failure's
+`hint`, each `lint` entry and `source` entry, and the hint's route to the `measurements`
 recipe (when a row names a `.meas` that gave no value, or, on a terminal
 receipt, when the deck has `.meas` cards, the request did not attach the
-recipe and the simulator's measure output is read). Whether the deck has
-`.meas` cards is read from the facts the job keeps for each run, never from
-the deck file; a job recorded by an earlier release kept them only beside a
-`.meas` that gave no value, so its receipt names the route only then. The session remembers each one it has sent, by job, code and a digest
-of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
+recipe and the simulator's measure output is read). The route is said only
+where it answers: when the log of at least one run printed a measurement
+(the `printed` fact, `log_types.measurements_printed`), and its call carries
+the recipe's `key`; where no log printed one, the hint says
+`measurements_not_printed` and that each row's diagnostics give the
+simulator's message. Whether the deck has
+`.meas` cards, and whether a log printed a measurement, are read from the
+facts the job keeps for each run, never from the deck or the log; a job
+recorded before the server kept `printed` names neither the route nor
+`measurements_not_printed`. A
+pointer in a hint (`lib/pointers.py`) has one of three scopes: a reply's
+pointer is said in every reply that needs it, a job's once per job, and a
+session's (the explanation of notes said before, code `notes_said_before`,
+the reminder to read the guide, and each rule's remedy, code
+`remedy:<rule id>`) once per session. A lint or sheet rule whose advice is
+the same for every finding keeps it in its table (`LintRule.remedy`,
+`sheet_findings.Rule.remedy`), never in a finding: a reply's hint says it
+once, as `<rule id>: <remedy>`, for each rule its findings name
+(`pointers.remedies`). The session remembers
+each note and pointer it has sent, by scope (a job or the session), code and
+a digest of its text (`lib/said_once.py`; bounded, never written to disk). A reply that
 repeats one sends it as its code and `said_before`, the number of replies that
 carried it before, in place of its text: an observation as `{code, kind,
-said_before}`, a `lint` or `source` entry as `{circuit, said_before}`, and the
-route as a shorter sentence. The hint then names `jobs(action="status",
-job_id)`, which sends every note in full. A note whose text changed is new and
-is sent in full. Which deliveries shorten is one table: `jobs(action="status")`
+said_before}`, a `not_checked` entry as `{circuit, check, reason, said_before}`,
+a failure with every field but its `hint` and `hint_said_before` in its place
+(a hint is remembered by the failure's code and the hint's text), a `lint` or
+`source` entry as `{circuit, said_before}`, and the route as a shorter
+sentence. An observation whose code occurs more than once in a reply (one
+`meas_failed_in_every_run` per circuit, one placement per case) is sent whole
+on every reply, since its short form could not say which one it stands for. The first reply of the session that shortens
+anything says in its hint that `jobs(action="status", job_id=<job_id>)` sends
+every note in full and that `inspect(queries=[{"kind": "reference", "query":
+<the rule's id>}])` gives a rule's remedy again (`notes_said_before`); later
+replies leave that sentence out. A receipt that carries a running job's
+`control_token` and circuit-check findings names, once, the call that
+cancels the job with that token (`cancel_call`). A note whose text changed is new and
+is sent in full. Which deliveries shorten is one table: `jobs(action="status", job_id=<job_id>)`
 and a replay by `request_id` never do; a `wait`, a `run_experiments` receipt
 and a `resume` do. Each note's schema has two branches: the whole entry, with
 every field it always carries, and the short one, with `said_before` and
-nothing of its text. A new
-session starts with nothing remembered. The Python API sends every note in
-full; `raw_page=True` returns the MCP reply, shortened notes included. Failures, run rows and their diagnostics and measurement fields,
-progress, and every other observation are never shortened.
+nothing of its text; a failure carries either `hint` or `hint_said_before`,
+never both. A new
+session starts with nothing remembered. The Python API sends every note and
+every pointer in full; `raw_page=True` returns the MCP reply, shortened notes included. A failure's code, message and case ids, run rows and their diagnostics and
+measurement fields, and progress are never shortened. Every code a
+reply can carry (an error code, a lint, sheet or `verify_circuit` rule, a run
+failure or a circuit-check finding) has one entry in `pointers.WAY_ON`, which
+says how a caller goes on from it: its own text, the error family's hint, a
+pointer, or nothing to do.
 
 **Deliveries of one answer.** The run receipt, a `wait` and a `status` are
 deliveries of one job's answer. What a delivery adds is marked in the output
@@ -1516,7 +1888,10 @@ handle, both in `analyze_results` and in a `run_experiments` receipt. A
 carries, and so is a `plot` value's scalar leaves.
 
 Receipt failure rows with the same `code` and message (numbers in the message
-ignored) are merged into one row. That row is the merged failure whose
+ignored) are merged into one row; a `server_restarted` row merges only with
+rows whose `evidence` is equal too, so a row that names a `raw_left` stays the
+row of its one case, and the cases that never launched merge into one row
+with no evidence. That row is the merged failure whose
 `case_id` sorts first, not the first to finish, so two identical runs report
 the same excerpt. `count` is the number of failures merged, and `case_ids`
 lists at most 10 of their case ids.
@@ -1535,13 +1910,13 @@ on disk).
 
 ```
 {action: "status", job_id | request_id}
-{action: "wait",   job_id | request_id, timeout_s (default 60, capped at 300),
+{action: "wait",   job_id | request_id, wait_s (default 60, capped at 300),
                    wait_for: "all" (default) | "runs"}
 {action: "cancel", job_id | request_id, control_token?}
 {action: "resume", job_id, resume_request_id, control_token?, case_ids?,
  retry_failed?, retry_cancelled?, wait_s?}
-{action: "list",   circuit?: path, limit? (capped at 50), cursor?}
-{action: "runs",   job_id | request_id, cursor?, run_fields?}   cursor absent = first page
+{action: "list",   circuit?: path, limit? (capped at 50)}
+{action: "runs",   job_id | request_id, run_fields?}
 {action: "place_beside_sheet", job_id | request_id, case_id?}
 ```
 
@@ -1563,13 +1938,13 @@ the echoed `action`:
   for `wait`, `timed_out`. The receipt includes `progress`, terminal states
   included, and follows the same rules for its target, run rows and standing
   notes; `status` sends every standing note in full.
-- `cancel` returns a page with one row per case that had not finished,
+- `cancel` returns `kills`, a page with one row per case that had not finished,
   `{case_id, run_index, prior_status, status}`.
 - `resume` returns the receipt of the addressed parent or of the new child,
   with `resumed`, `replayed`, `resume_request_id`, `addressed_parent_job_id`
   and `head_job_id`. A receipt that created a child contains the child's token,
   even once the child is terminal. §3.1 covers selection and replay.
-- `list` returns a page of circuit groups
+- `list` returns `circuits`, a page of circuit groups
   `{path, exists, last_activity, status_counts, interrupted_job_ids,
   recent_jobs, recent_jobs_total, unreadable_jobs?}`; with no filter, the recently touched
   circuits. `interrupted_job_ids` lists the circuit's jobs with status
@@ -1583,19 +1958,20 @@ the echoed `action`:
   names it. When that read fails, the reply shows the status last read and an
   observation `job_record_unreadable` says it is not current ("A status read
   from an old record" in section 2).
-- `runs` returns the job's `RunRecord` rows, read from its record when the
+- `runs` returns `runs`, a page of the job's `RunRecord` rows, read from its record when the
   call is made, with the job's `status`, `progress` and `simulator` (with any
   `simulator_notes`) at that moment. They
   are cut as rows to the target like a receipt's, at least one kept; `cut`
-  names `/items` with its `offset`, and `next` is the cursor for the rows
-  after. A receipt's `cut` cursor for `/runs/items` is the same kind of
-  cursor. A cursor names the job and an offset, so it is refused for another
-  job, and a page of a job still running may show rows that changed since the
-  first page. `run_fields` projects each row, as on `run_experiments`; pass it
-  again with each cursor.
-- `list` is sent whole when it fits, else stored and cut as groups, and
-  `cursor` takes a `cut` entry's `next` to read the stored list on. `limit`
-  caps the groups one reply sends, at most 50.
+  names `/runs/items` with its `offset`, and `next` is the cursor for the rows
+  after, which the page call reads (§2), as a receipt's `cut` cursor for
+  `/runs/items` is. A cursor names the job, an offset
+  and the `run_fields` of the call that gave it, and a page of a job still
+  running may show rows that changed since the first page. `run_fields`
+  projects each row, as on `run_experiments`.
+- `list` is sent whole when it fits, else stored and cut as groups; the page
+  call reads the stored list on from the `next` of the `cut` entry for
+  `/circuits/items`. `limit` caps the
+  groups one reply sends, at most 50.
 - `place_beside_sheet` copies one case's results beside the circuit it ran,
   sheet or netlist, under its name, where LTspice keeps them
   (`sheet_results.files_beside`): the raw, the log, and each other raw the run
@@ -1625,10 +2001,10 @@ the echoed `action`:
   (`sheet_missing`) or changed since the job read it (`sheet_changed`) are
   refused, and nothing is written. The sheet's `.plt` is left as it is.
 
-`wait` blocks for at most `timeout_s`, up to 300 s per call. A timeout is not
+`wait` blocks for at most `wait_s`, up to 300 s per call. A timeout is not
 a failure; the response has `timed_out` set and the job keeps running.
 
-**Capped values.** `execution.wait_s` above 120, `timeout_s` above 300, a
+**Capped values.** `execution.wait_s` above 120, a `jobs` `wait_s` above 300, a
 `list` `limit` above 50 and a `per_run.limit` above 100 are served at the cap
 instead of being refused. The response reports the cap as a warning on
 `run_experiments` and `jobs`, and in the `hint` on `analyze_results`, which
@@ -1657,7 +2033,7 @@ the swept source) lies within a step. A table plot, one whose first trace is
 not a sweep axis (such as an `.op`, `.tf` or `.pz` result), has no sampled
 axis. `snapshot_id` identifies the contents of a source's RAW, log and
 console files as they were read. A path names one results file, so
-`plot_waveform`, `inspect(kind="results")` and the Python API's `load_raw`
+`plot_waveform`, `inspect(queries=[{"kind": "results", "job_id": <job_id>}])` and the Python API's `load_raw`
 refuse a `run_index` other than 0, a `case_id` or an `other_raw` beside it,
 and the API's `measurements` and `device_op_points` a `run_index` or a
 `case_id`, in the same words, rather than read the file as though they had
@@ -1681,6 +2057,10 @@ sources    list[{job_id? | path?, runs?: "all"|[int]|{case_ids}, label?,
 recipes    list[Recipe]   Appendix A.2; unique key; optional per-recipe
                           sources: [label]
 group_by   list[assignment param | "circuit" | step-axis name]
+                          a step-axis name reads every step of each source
+                          that steps it, unless `step` is set; a name that a
+                          source the recipe reads does not hold fails the
+                          recipe with group_by_unknown
 step       {axis, value} | null   for a deck carrying `.step`: read the one
                                   iteration at that axis value. Default is the
                                   first. A number, or a string in SPICE
@@ -1693,15 +2073,10 @@ step       {axis, value} | null   for a deck carrying `.step`: read the one
                                   is refused with the ones it has
 all_steps  bool (default false)   evaluate at every `.step` iteration; mutually
                                   exclusive with `step`
-include    {per_run?: {limit? (capped at 100), cursor?} | bool, outliers?, signals_available?,
+include    {per_run?: {limit? (capped at 100)} | bool, outliers?, signals_available?,
             provenance?, fields?: [dotted row path]}
 budget     int | null
-continue   {result_set_id, cursor}   reads on in a cut reply: a page of the
-                                     stored answer; request fields sent with
-                                     it must be the whole request that gave it
 ```
-
-`continue` is the wire spelling; the Python attribute is `continuation`.
 
 `plot_index` is null or a strict nonnegative integer; when it is omitted, the
 first plot is selected only if a RAW recipe reads one. A source whose `path`
@@ -1713,7 +2088,7 @@ same selectors and the same
 `{axis, value}` step selector; `plot_waveform`'s `step` also takes a 0-based
 index. Analysis type, axis and units come from the selected plot's header. A
 recipe never gives a table plot an axis, so read its quantities through the
-API (`RawResult.table()`) or `inspect(kind="results", view="table")`. CSV
+API (`RawResult.table()`) or `inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "table"}])`. CSV
 export writes them without an axis column. Complex values outside an AC
 analysis keep their real and imaginary parts rather than being read as AC
 gain and phase.
@@ -1735,18 +2110,21 @@ the deck's `.step temp` names it, and `step` and `group_by` also take
 
 The `measurements` recipe reads the `.meas` results in each source's log once,
 including a `.log` `path` source and a finished job case with no RAW. Its rows
-have no `plot_index`. With neither `step` nor `all_steps`, a row holds each
-measurement's statistics over every step and no step fields. With `all_steps` the recipe returns one row per step, and with
+have no `plot_index`. With neither `step` nor `all_steps`, and no `group_by`
+naming a `.step` axis, a row holds each
+measurement's statistics over every step and no step fields. With `all_steps`, or such a `group_by`, the recipe returns one row per step, and with
 `step` the row of the step the selector picks, each with its `step_index` and
 the `step_values` of the log's `.step` line for that step: row n of a stepped
 `.meas` table is the step of the n-th `.step` line on both LTspice builds. A
 log whose `.step` lines do not number its tables' rows is refused for `step`
 and `all_steps`; LTspice writes no `.step` line for a stepped `.op`. Tables the simulator prints in its log are read through
-`inspect(kind="results", view="native_tables")`, not through a recipe. In a
+`inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "native_tables"}])`, not through a recipe. In a
 mixed request, a RAW recipe fails on its own when the RAW is missing or
 malformed, and valid log measurements are still returned. A source's
 `source_hashes` row records whether its RAW, log and console output exist and
-their hashes, and needs no readable RAW. The server does not take the
+their hashes, naming each file's path by its role (`raw`, `log`, `console`)
+and each fact of it `<role>_<fact>` (`raw_sha256`, `log_present`), and needs no
+readable RAW. The server does not take the
 producing simulator from a log's contents or from the session's default
 simulator, so only a job source has one. `include.provenance` reports
 `explicit_dialect` and `producing_dialect` separately; `measurements` rows
@@ -1820,7 +2198,7 @@ caller's own list that comes with no reason is counted under
 `no_number.reason_not_given`, never as a failure.
 
 `failed_measurements` means "LTspice printed it as failed" in every reply
-that carries it. The summary, `inspect(kind="results", view="measurements")`
+that carries it. The summary, `inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "measurements"}])`
 and the Python API's `measurements` name each measurement LTspice printed as
 failed at any step, and an entry whose stepped table printed `failed` lists
 those steps, from 0, in `failed_steps`. The summary does so at whichever
@@ -1844,7 +2222,7 @@ and their point after a lowercase `at`; a stepped table prints each step's
 result in its first column, a WHEN's crossing included. The measurements
 recipe aggregates the field so named (`aggregated_field`). Each entry of the
 summary's `measurements`, the Python API's `measurements()` and each row of
-`inspect(kind="results", view="measurements")` names it in `answer` (`value`
+`inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "measurements"}])` names it in `answer` (`value`
 or `at`), or says why it is not known in `answer_unknown`, and then the recipe
 gives that name no number and no `aggregated_field`. A bare path is read
 with the build its log's first line names (LTspice 24 and later open a log
@@ -1856,7 +2234,7 @@ after a lowercase `at`, as a DERIV ... AT does (recorded:
 `log/meas_deriv_when`), so its result is its value with the deck known or
 not. The same `unreadable {line,
 reason}` is on the entry in the summary's `measurements`, in
-`inspect(kind="results", view="measurements")` rows and in the Python API's
+`inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "measurements"}])` rows and in the Python API's
 `measurements`, where it says the entry's `values` were printed as other than
 a number. An entry whose `answer` is `at` (a WHEN whose threshold is written
 as a parameter or an expression) carries it beside a crossing that reads, so
@@ -1874,6 +2252,23 @@ step, and when any source read that way holds more than one step a
 the same two arguments (§3.1). Both are part of the request a stored answer
 answers, so a page reads the steps its first reply read.
 
+`group_by` names the dimensions a source holds: `circuit`, a parameter its
+case assigns, and an axis its steps are stepped over (those of its results
+file, or of its log for the `measurements` recipe), found as SPICE compares
+names. With no `step` (whether or not `all_steps` is set), a name that is a
+`.step` axis reads every step of each source that holds it, one group per
+value, and that source is left out of `first_step_read`. A
+`steps_read_for_group_by` observation (kind `coverage`, once a reply) says so,
+with `evidence.dimensions` and `evidence.step_counts` (one entry per source;
+the distinct counts in ascending order when its runs differ); with
+`all_steps` set it is sent only when a name the cases assign is also a step
+axis. Such a name groups by the step value the results file holds, and the
+observation lists it under `evidence.also_assigned`. A name that some source
+a recipe reads does not hold fails that recipe alone with `group_by_unknown`
+(stage `analyze`, `where` the recipe key): it returns no row and no group, and
+the message lists what each source holds and points to the recipe's
+`sources`. A `step` still reads one step and gives one group.
+
 - `include.fields` paths root at one of `source`, `case_id`, `run_index`,
   `step_index`, `step_values`, `assignments`, `circuit`, `deck_sha256`,
   `plot_index`, `dialect`, `snapshot_id`, `value`; an unknown root is rejected
@@ -1883,7 +2278,7 @@ answers, so a page reads the steps its first reply read.
   `value.voltages.v(x1\.out)` or `value.device_op_points.@m\.x1\.m1[gm]`.
   The attached `analyze` block of `run_experiments` reads its
   `include.fields` the same way, and `run_fields` on `run_experiments` and
-  `jobs(runs)` follows the same rules over a run row's keys (`case_id`,
+  `jobs(action="runs", job_id=<job_id>)` follows the same rules over a run row's keys (`case_id`,
   `run_index`, `circuit`, `assignments`, `native_statistics`, `status`,
   `raw`, `log`, `other_raws`, `simulator_version`, `diagnostics`,
   `diagnostics_coverage`, `attempt`), with no bare
@@ -1894,25 +2289,18 @@ answers, so a page reads the steps its first reply read.
   `not_established`, `printed_once`, `diagnostics`, `diagnostics_coverage`)
   is kept by the lean row and by any `include.fields`.
 - Every recipe of a call is evaluated in it, and its complete answer is
-  presented (§1). A cursor is a cut entry's `next`, a page's `next_cursor`
-  (the same cursor) or a `rows_not_shown` row's `cursor`. `continue` with it
-  reads a page of the stored answer: nothing is evaluated and no source is
-  read, so a page is never refused or emptied because a source moved, and it
-  carries `stored_answer.snapshot` (the result set, the request and a digest
-  of the sources it read). `include.per_run.cursor` reads the same page, sent
-  with the request that gave it, `fields` included; another request is
-  refused. Request fields sent with `continue` must be the whole request that
-  gave the cursor. A cursor from an earlier release, or one whose stored
-  answer expired (`[analysis] result_set_ttl_hours`, default 24), is refused
-  with `invalid_cursor` and the way to start again: the same request without
-  the cursor.
-- A first reply's `next` and `cursor` name the first cut list's cursor; a
-  page's name the cursor that reads on in the list the page reads, and are
-  absent on its last page, so following them ends. Every other cut list reads
-  on from its own `cut` entry. Each page object (a recipe's `per_run`, `spec.fail_cases`,
-  `coverage.missing_cases`) says what the cut holds of it in `returned`,
-  `truncated` and `next_cursor` (`spec.fail_cases` in a `hint`). These keep
-  their shapes until the next breaking release.
+  presented (§1). A cursor is a cut entry's `next` or a `rows_not_shown`
+  row's `cursor`, and the page call (§2) reads a page of the stored answer
+  with it: nothing is evaluated and no source is read, so a page is never
+  refused or emptied because a source moved, and it carries
+  `stored_answer.snapshot` (the result set, the request and a digest of the
+  sources it read). A cursor whose stored answer expired (`[analysis]
+  result_set_ttl_hours`, default 24) is refused with `invalid_cursor` and the
+  way to start again: the request sent again.
+- Each cut list reads on from its own `cut` entry, whose `next` is absent on
+  its last page, so following it ends. Each page object (a recipe's
+  `per_run`, `spec.fail_cases`, `coverage.missing_cases`) says what the cut
+  holds of it in `returned` (`spec.fail_cases` in a `hint`).
 - When rows of a recipe are left out and some carry a fact, `rows_not_shown`
   names them, by recipe key: `{counts, rows?}`, built by `lib/not_shown.py`
   as `runs_not_shown` is. `counts` gives every kind's number of rows
@@ -2057,8 +2445,7 @@ results {key -> {metric, units, reduced[], groups?, spec?,
 per_run?: Page, values?, warnings}}, observations[],
 failures[] {code, stage, where, message, wheres?, count?},
 signals_available? [{manifest_id, signals[]}],
-source_hashes, result_set_id, rows_not_shown?, cut?, stored_answer?, cursor?,
-next?, hint`.
+source_hashes, result_set_id, rows_not_shown?, cut?, stored_answer?, hint`.
 
 `results` has an entry for every recipe the call asked for, in the order they
 were asked for, whether or not it produced rows. A recipe that produced none
@@ -2132,7 +2519,7 @@ or in `wiring.label_only_pins`; its label-only pins are counted under
 when none does: the text of every label anywhere on the net, each spelling of
 a name among them, joined with `/` (`OUT/out`). A label-only pin's row in
 `wiring.label_only_pins` and in `preexisting` names its net the same way, not
-by the labels on its own point, and `inspect(kind: "net")` lists the same
+by the labels on its own point, and `inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` lists the same
 `labels`. Nets are the ones LTspice netlists: labels of one name, in any
 case, are one net (the `node-name-case` recording; an export keeps each
 label's own spelling), a wire straight between two pins of one part joins
@@ -2147,11 +2534,11 @@ an A-device's such pin as node `0`, exactly as it writes a pin on ground
 `open_node: "0"` without an export. A pin of a letter the recordings show
 numbered has `open_node: "NC_nn"`, the number being the exporter's to choose;
 a pin of any other letter has `open_node_unknown`, saying why the node is not
-known. The `inspect(kind: "net")` pin rows carry the same two fields.
+known. The `inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` pin rows carry the same two fields.
 The whole-sheet `pin_legend` is returned only on request, and is the only
 whole-sheet pin-to-net table on the surface.
-`inspect(kind: "components", detail: "full")` gives pin coordinates without
-net names, and `inspect(kind: "net")` traces one net at a time.
+`inspect(queries=[{"kind": "components", "path": <path>, "detail": "full"}])` gives pin coordinates without
+net names, and `inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` traces one net at a time.
 
 **Findings are scoped to the edit.** The sheet findings are the ones
 `verify_circuit` reports for the same sheet, with the same wording. They cover
@@ -2159,8 +2546,10 @@ a part whose symbol is not found, a wire LTspice leaves out of the netlist,
 floating pins, the open pins of an A-device (`a_device_open_pins`, an
 observation that LTspice writes them as node 0), loose wire ends, dangling labels, duplicate wires, overlapping
 parts, a wire through a part, a label or text inside a part, stacked
-directives, and a net joined only by labels. The edit computes them on the
-text it is about to write. The findings and the label-only-pin list describe
+directives, and a net joined only by labels. A finding names a pin of a part
+as `part.pin` (`R1.2`; the reference alone for a pin with no name), under
+`pin` for one pin and `pins` for several. The
+edit computes them on the text it is about to write. The findings and the label-only-pin list describe
 the whole sheet, and on an existing sheet most of them predate the call. The
 transaction therefore computes both before and after the ops, each on the
 sheet as the server writes it out (so the server's own formatting of the file
@@ -2248,7 +2637,7 @@ a window's copy and does not check. For one that replaces the sheet:
   last changed, and committing would leave two sheets, each missing the
   other's changes. The call then fails with `open_window_differs` at stage
   `window_check`, naming a few of the differing entries, and writes nothing;
-  its `hint` names `inspect(kind="open_in_ltspice")` with this path and the
+  its `hint` names `inspect(queries=[{"kind": "open_in_ltspice"}])` with this path and the
   window's process as `pid` as the call that reads every entry. A dry run
   reports the same difference in a note, with the same call.
   A call with no ops and `open_window` set to the user's choice settles it;
@@ -2256,7 +2645,7 @@ a window's copy and does not check. For one that replaces the sheet:
   `expected_sha256`. Every reply that sends the caller to this call writes it
   out with each argument it needs (`_base.open_window_call`), naming where
   that sha256 is: the refused call's own, a commit's reply, or
-  `inspect(kind="open_in_ltspice")` for a reply that carries none.
+  `inspect(queries=[{"kind": "open_in_ltspice"}])` for a reply that carries none.
   With `"save"`, LTspice saves the sheet from that window, as Ctrl+S does,
   and the reply gives the file's new `sha256`. Where more than one window
   holds a different copy, `window_pid` names the process whose copy the user
@@ -2296,7 +2685,7 @@ never starts LTspice and never opens the sheet in a window that did not have
 it. The window check applies only when the server runs natively on Windows
 with LTspice 26.1 or later; elsewhere, or with
 `[schematic] sync_open_window = false`, there is no check and
-`inspect(kind: "capabilities")` gives the reason under `open_window_sync`. If
+`inspect(queries=[{"kind": "capabilities"}])` gives the reason under `open_window_sync`. If
 the bridge does not respond, the edit is still committed and `observations`
 reports that the window could not be checked.
 
@@ -2383,7 +2772,7 @@ carry, as the `move` check has always known it. Names already joined, by a wire 
 labels or by a shared name, are one net, so joining them again is no short.
 `wire_pins` passes over a pin, a wire's end or a label already on the net of
 either of its ends as a junction, and refuses one on any other net.
-`inspect(kind: "net")` follows the nets as LTspice netlists them: a wire
+`inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` follows the nets as LTspice netlists them: a wire
 straight between two pins of one part joins nothing, and a trace from one of a
 part's pins stacked on one point answers that pin's own net. At a point on a
 wire's interior it traces that wire's net and names the wire under
@@ -2443,7 +2832,7 @@ warnings, failures, observations, hint`.
 
 ```
 path          .asc | .cir | .net | .sp | .spice
-checks        subset [syntax, symbols, export, layout, quality, compare]
+checks        subset [syntax, symbols, export, layout, quality, preflight, compare]
 compare       {reference, anchors?, rtol,
                mode: "equivalence"|"structural_diff"}
 render        {format: "png"|"svg", scale?, max_pixels?,
@@ -2454,9 +2843,6 @@ render        {format: "png"|"svg", scale?, max_pixels?,
 in_ltspice    also open the file in the LTspice window the user has running,
               in front; default false
 export_to     "managed" (default) | "sidecar"
-findings_cursor
-              a cut entry's next: reads the findings after those from the
-              stored answer, without checking again; give the same path
 ```
 
 `compare` (`{reference, anchors, rtol, mode}`) means the same here as in
@@ -2470,7 +2856,7 @@ reason?}`. A sheet the window already had open is brought to the front as the
 window has it, because LTspice does not read a file again; its copy is
 compared with the file, and `differs_from_file` is set when the user is
 looking at something other than what was checked; `difference` then names a
-few entries, and the `hint` names `inspect(kind="open_in_ltspice")` with this
+few entries, and the `hint` names `inspect(queries=[{"kind": "open_in_ltspice"}])` with this
 path and the block's `pid` as the call that reads every entry. With no window open,
 LTspice is started in view (`started: true`); with `[schematic]
 start_ltspice` off, the block reports that no window is open and the check
@@ -2519,8 +2905,23 @@ and the native Cairo library it loads; without either the render falls back
 to SVG, and `render.note` names what is missing and its remedy. The fallback is also a `render` failure when
 the caller named `format: "png"`. A default that falls back is not a failure,
 because the caller asked for nothing the server could not do.
-`inspect(kind:"capabilities")` reports the same facts as
+`inspect(queries=[{"kind": "capabilities"}])` reports the same facts as
 `render: {png, missing, reason, remedy}` before anything is drawn.
+
+**A part whose symbol cannot be used.** Such a part has no known pins. The
+`symbols` check gives one `unresolved_symbol` finding per symbol, about every
+part that places it (`evidence.refs`, `evidence.coords`): the folders searched
+(`evidence.searched`) for a symbol not found, or what is wrong with the file
+found (`evidence.problem`). A drawing of the sheet, or a check other than
+`symbols`, says the same sentence among the `observations`. On such a sheet a
+wire end, label or pin on one of those parts' pins looks loose, so each rule
+that reports a point meeting nothing (`dangling_wire_end`, `dangling_label`,
+`floating_pin`, `a_device_open_pins`, `unjoined_crossing`) gives one finding
+instead of one per place: it keeps every place in `evidence.coords`, counts
+them (`evidence.count`), names the parts whose pins are not known
+(`evidence.unknown_pins`) and, for pins, lists each under `evidence.pins`. A sheet whose symbols are all usable gets one finding per
+place, as before. `edit_schematic` refuses a sheet with such a part (error
+`symbol_unresolved`), so its findings never hold one.
 
 `equivalence` compares the two netlists as graphs of parts and nets: the
 component set, values, normalized parameters, which pins share a node
@@ -2556,7 +2957,7 @@ definition its `subcircuit`, and, when an included file holds it, that `file`.
 In either mode `values_read_otherwise` summarizes the values of each side's
 files that an LTspice build the session may run reads as another number than
 the comparison does, one summary per build and kind of reading (see
-`inspect(kind="hierarchy")`). A reference given as text has no stored bytes
+`inspect(queries=[{"kind": "hierarchy", "path": <path>, "simulator": "ngspice"}])`). A reference given as text has no stored bytes
 and is summarized by nothing; a sheet is summarized by its own bytes.
 `structural_diff` reads no included file, and its `not_compared` says so.
 `structural_diff` reports the added, removed and changed components and
@@ -2645,6 +3046,42 @@ this session cannot run, such as `export` without LTspice when nothing is
 compared: its `checks_skipped` row says so, and naming it in `checks` makes
 its absence a shortfall.
 
+**Preflight.** `preflight` answers whether a run with no `execution` and
+default options (`lint: "block"`, no `suppress`, `allow_live_includes`
+false) starts the circuit. It asks `run_preflight.preflight_deck`, the
+function a run stages and lints every circuit with, on the simulator such a
+run resolves (`resolve_run_simulator`) and in its ngspice mode, so the two
+give one answer. A sheet is read as a run reads it, through its LTspice
+export, so asking for `preflight` on an `.asc` asks for `export` too. A
+staging refusal (a missing include or data file, a reference outside the
+sandbox, a card no reader can split) is an error finding at the card that
+names it, with the refusal's message in `evidence.detail`, and an
+observation says that no lint rule ran. Each lint finding is reported at the
+error, warning or observation severity of its rule's disposition (blocking,
+warning, observation), under the rule id spelled with `_`, at the file the
+user wrote, and on a sheet at the sheet with `export_line`. A finding another
+check of the call already reports at the same file and line under the same
+rule is left out. A sheet that no LTspice of the session can export is the
+error finding `asc_export_unavailable` at the sheet, decided by the function
+a run refuses the sheet with, and a `checks_skipped` row says that no export
+was read, so no lint rule ran. A sheet whose managed export LTspice fails,
+as it fails a run's export of the same staged copy, is the same error
+finding, with the export's message in `evidence.detail`, decided by the
+function that gives a run its code (`deck_prep.sheet_export_failure_code`);
+the check counts as run, and the export check's `failures` row says what the
+export met. A failure a run would not meet (a sidecar export, or a step
+around the export) leaves the check skipped with "the export failed". With no
+simulator detected the check is skipped, since a run is
+refused. When the check answered, or failed, `hint` ends with the session pointer
+`preflight_coverage`: what the deck was read as, the defaults assumed, and
+what is not read (the request's variations, case decks and options, other
+simulators' rules, and what only the simulator finds when it runs); a repeat
+in the session sends its short form, which still names the simulator and the
+mode.
+
+With every check that ran finding nothing, `hint` starts "No finding in the
+checks that ran."; the checks that did not run are in `checks_skipped`.
+
 In the render block, `sha256` is the image's digest and `source_sha256` the
 digest of the sheet file this call drew. Rendering reads the file on disk, and
 another session sharing the working directory may commit between
@@ -2669,8 +3106,19 @@ its point and an apex 18 units away, turned as LTspice turns it. The render
 draws the same triangle.
 `sheet_text_overlap` reports a comment, directive or net label drawn across
 another, by the same estimate and slack; texts at one anchor are
-`stacked_directive`'s. The layout check states in `observations` what its scan
-compares. No op moves a part's text apart from the part, so the remedy is to
+`stacked_directive`'s. A net label's text is laid out where both LTspice
+builds draw it: across a wire's end, turned along an upright one, centred
+above a level wire's middle and above a corner of wires below it, turned and
+centred on the left of an upright wire's middle, and centred below a corner of
+wires to its left and above. Where no recording shows where LTspice draws a
+label or a ground (a corner of wires to its right and above, three or four
+wires meeting, a diagonal wire, or a ground where two or more wires meet), the
+overlap rules compare nothing with it, and the layout check names each such
+flag, its place and the wires there in one line of `observations`;
+`edit_schematic` says the same of a flag its batch placed or moved. A flag
+named GND is drawn by both builds as a ground with no text, so
+no text of it is compared. The layout check states in `observations` what its
+scan compares. No op moves a part's text apart from the part, so the remedy is to
 move the part or the item its text crosses. `wire_through_symbol` and `text_in_symbol_body` likewise test
 what a part draws, not its box, so a wire or a text anchor in the empty corner
 beside an amplifier's triangle is not in the part.
@@ -2695,22 +3143,18 @@ reference's when one was compared (of its text when the reference is netlist
 text). `findings` is declared `items`, cut from the end; `observations`,
 `warnings`, `failures`, `checks_run` and `checks_skipped` are `never` lists
 and go out whole. The `hint` counts every finding the check found, not only
-those sent, and names the stored file, the `findings_cursor` call and its
-Python form.
+those sent, and names the stored file, the page call (§2) and its Python
+form.
 
-`findings_cursor` takes a `cut` entry's `next`. The call reads the next
-findings from the stored answer and runs no check; it needs the same `path`,
-and a cursor for another circuit's answer is refused with `invalid_cursor`.
-The page's `hint` says which findings it holds and that they were read from
-the stored answer. `findings_omitted`, keyed by `rule_id`, keeps the shape it
-had while findings were capped per rule, `{omitted, total, next_cursor}`, and
-is filled from the cut: `omitted` counts that rule's findings after the ones
-sent, `total` all of them, and `next_cursor` is the `cut` entry's `next`,
-which continues the whole list rather than that rule alone. It and
-`findings_cursor` go at the next breaking release.
+The page call with a `cut` entry's `next` reads the next findings from the
+stored answer and runs no check. The page's `hint` says which findings it
+holds and that they were read from the stored answer. `findings_omitted`,
+keyed by `rule_id`, is `{omitted, total}`: `omitted` counts that rule's
+findings after the ones sent, `total` all of them; the `cut` entry's `next`
+continues the whole list rather than that rule alone.
 
-`api.verify_circuit` returns every finding and takes no `findings_cursor`
-unless called with `raw_page=True`, which returns the reply a client reads.
+`api.verify_circuit` returns every finding unless called with
+`raw_page=True`, which returns the reply a client reads.
 
 **No `baseline` filter.** `verify_circuit` reports on the whole file. To find
 what changed relative to a copy the caller kept, diff the two finding lists,
@@ -2721,8 +3165,8 @@ returns, which are never cut.
 ### 3.6 `inspect` — pure read
 
 `inspect` takes `queries: list[Query]` and returns a result per item; a
-`cursor` reads on a list a reply cut, on the kinds that list one (below,
-"Cut answers"):
+`page` query reads on a list a reply cut, of any tool (§2; below, "Cut
+answers"):
 
 ```
 {kind: "capabilities", fields?}
@@ -2758,7 +3202,7 @@ returns, which are never cut.
     imported or only cairosvg is installed, without native Cairo). `fields` (e.g.
     ["allowed_paths", "config_path"], to check after a config edit) returns
     only those top-level keys; without it the whole report is returned
-{kind: "symbols", path?, filter?, cursor?}
+{kind: "symbols", path?, filter?}
     the symbol names the libraries resolve, and resolution order; `path` adds
     the sheet's own folder, where only a symbol directly in it is found by its
     bare name, to the reported precedence
@@ -2767,7 +3211,7 @@ returns, which are never cut.
     M0, M90, M180, M270, as edit_schematic names them) gives `pins_by_rotation`
     and `bbox_by_rotation` that rotation alone, and omitted gives all eight. Any
     other value fails the item as `invalid_query`, naming the eight
-{kind: "net", path, at: "REF.PIN" | "net:NAME" | "NAME" | [x, y], cursor?}
+{kind: "net", path, at: "REF.PIN" | "net:NAME" | "NAME" | [x, y]}
     .asc gives a geometric trace; an [x, y] on a wire's interior traces that
     wire, reported as snapped_to_wire; a netlist gives the membership of the
     deck's own cards (not those in a .subckt body) and no geometry, with node
@@ -2787,7 +3231,7 @@ returns, which are never cut.
     netlist's refusal lists its nodes and says what the query does not
     read: a subcircuit body that uses the name, a `.global` net only such
     a body uses, a file the deck includes, a card it could not read
-{kind: "components", path, prefix?, detail: "list"|"full", cursor?}
+{kind: "components", path, prefix?, detail: "list"|"full"}
     `prefix` keeps references that start with it, case-insensitively, on
     both a .asc and a netlist: `"M"` for every MOSFET, `"LX"` for LX1, LX2
     but not L1. On a .asc a part's reference is matched as its exported
@@ -2810,10 +3254,12 @@ returns, which are never cut.
     one spelling reads as its last copy), and `repeated_params` for a
     parameter the card gives more than once, compared without case: every
     copy as `key=value`, in card order. Which copy a simulator reads is not
-    established. On a .asc, a part whose symbol has no pins to place says
+    established. On a .asc, `unresolved_symbols` names each symbol no part
+    can use, once, with every part that places it and the sentence the
+    `unresolved_symbol` finding says. A part whose symbol has no pins to place says
     why in `symbol_problem` at either detail: `"not found"`, or a name that
     two files or folders differing only in letter case could mean, both named
-{kind: "hierarchy", path, simulator: "ltspice"|"ngspice"|"ltspice:<name>", ngbehavior?, instance?, prefix?, cursor?}
+{kind: "hierarchy", path, simulator: "ltspice"|"ngspice"|"ltspice:<name>", ngbehavior?, instance?, prefix?}
     expanded netlist instances; `instance` is an exact reference-segment list
     selecting a subtree, and `prefix` is the `components` rule applied to
     each instance's own reference (the last segment), so a one-letter
@@ -2821,7 +3267,7 @@ returns, which are never cut.
     session's LTspice, or the named build, as its raw names them
     (`profile.xvii_names`; `profile.names_read_as` and `names_note` say
     which recorded build the spelling follows when the build has none)
-{kind: "model", mode: "search"|"enumerate", query?, libs?, cursor?}
+{kind: "model", mode: "search"|"enumerate", query?, libs?}
     search requires query and fuzzy-matches it; enumerate requires libs and,
     given a query, lists the names containing it (case-insensitive). A
     search without libs reads the detected simulators' own model libraries;
@@ -2833,7 +3279,7 @@ returns, which are never cut.
     and usage; a search adds score
 {kind: "results", path? | job_id?, run_index?, case_id?, other_raw?: "fra_1"|"op",
  plot_index?: int|null, dialect?: str|null,
- view?: "plots"|"signals"|"table"|"measurements"|"native_tables", prefix?, limit?, cursor?}
+ view?: "plots"|"signals"|"table"|"measurements"|"native_tables", prefix?, limit?}
     one RAW path the sandbox allows or one finished experiment case;
     other_raw reads the case's raw of that kind in place of its raw, RAW
     views only. plots returns the complete plot inventory in file order,
@@ -2865,11 +3311,14 @@ returns, which are never cut.
     (`parsed`, `absent` or `error` for this part of the log); a section
     that fails to decode is a query error, never an empty successful
     result.
-{kind: "reference", query?, limit? (default 5), cursor?}
+{kind: "reference", query?, limit? (default 5)}
     the tools' vocabulary: each tool's top-level arguments, plus the
     branches — recipes, ops, variation kinds, query kinds, checks and job
-    actions. A plain-words `query` returns the closest entries with their full
-    field tables; no `query` returns the table of contents, one line per entry.
+    actions — and each lint and sheet rule (family `rule`, named by its id,
+    its remedy in full in its summary, its call the check that reports it). A plain-words `query` returns the closest entries with their full
+    field tables (a query word matches a whole word, with or without one
+    final "s", or a declared synonym, and a field whose whole name the query
+    says ranks its entry); no `query` returns the table of contents, one line per entry.
     A field entry that two or more matches of one tool carry alike (every
     key the same) is given once, in `shared_fields[<tool>][<name>]`, and
     each such match lists its name, a bare string, in the place of the
@@ -2888,7 +3337,7 @@ returns, which are never cut.
     section's headings under `supported`; a `heading` with no `section` fails
     as `invalid_query`. A pointer in a reply may name a heading:
     "guide section 'schematics', heading '...'"
-{kind: "simulator_docs", name?, cursor?}
+{kind: "simulator_docs", name?}
     the reference documents the simulator's vendor installs with it; for
     LTspice 26.1 and later, about fifteen Markdown files about the program
     (keyboard shortcuts, menus, the schematic file format, .MEAS, the waveform
@@ -2898,7 +3347,7 @@ returns, which are never cut.
     headings. An unknown name fails as `unknown_document`,
     listing the names; an install with none fails as
     `simulator_docs_unavailable`
-{kind: "open_in_ltspice", path?, pid?, cursor?}
+{kind: "open_in_ltspice", path?, pid?}
     the documents open in the LTspice windows on this machine: `windows`
     (how many are running), `total`, and `designs`, each {path, kind:
     "schematic"|"netlist"|"other", active (the one in front in its window),
@@ -2927,25 +3376,28 @@ returns, which are never cut.
 `reference`, `guide`, `simulator_docs` and `open_in_ltspice`; `results`
 accepts either `path` or `job_id`.
 
+**Entries.** Each entry of `results` carries `index`, `kind` and `ok`, and is
+one of two forms by `ok`. An answered query (`ok: true`) carries its answer:
+`data`, or `tool` and `reply` on a `page` entry, with `cut`, `stored_answer`,
+`page_of`, `source_changed`, `source_not_checked` and `entries_not_shown`
+where they apply, and never `error`. A failed query (`ok: false`) carries
+`error` and nothing of an answer. A query refused before its kind was read
+has no kind: its entry leaves `kind` out, and the Python API reads it as
+`None`.
+
 **Cut answers.** Each query's answer is computed once, whole, and the
 answers of one call go through the presenter together (§2, "A reply too
 long to send whole"), each at `/results/<index>` with its own `cut` and
 `stored_answer`; a failed query is never cut or stored. A cut entry's
-`data.hint` gives, for each list cut, the call that reads the rest (the same
-query with that list's `next` as its `cursor`), then the argument that asks
+`data.hint` gives, for each list cut, what it sent, then the page call that
+reads the rest (§2) with that list's `next`, then the argument that asks
 for less (`prefix`, `detail`, `filter`, `instance`, `query`, `libs`, `name`,
 `path` or `limit`, by kind); `entries_not_shown` names, by list, the problems
 the entries left out carry (a missing symbol, a repeated parameter, a failed
-measurement, an unreadable value), each with a cursor to its row. The old
-`next_cursor` is the cursor of the first cut list, on a sheet net its pins;
-its coordinates' cursor is in the hint, and the last page of pins says where
-they continue where the first reply cut them. A query with a `cursor` reads
-a page of the stored answer: its kind, and every field but `cursor` (and a
-`results` view's `limit`, which holds the page's rows), must be the query
-that gave the cursor, each path compared as a location, or the page is
-refused as `invalid_cursor` naming the field that differs. A `reference`
-lookup's `limit` picks which matches the answer holds, so it is part of the
-query. A page is always served
+measurement, an unreadable value), each with a cursor to its row. A sheet
+net cuts its pins and its coordinates each on its own, and the last page of
+pins says where the coordinates continue where the first reply cut them. A
+query's `cursor` is refused, naming the page call. A page is always served
 until the stored answer expires: `source_changed` names each file read
 (a sheet, a deck and the files it reads, a model library, a symbol folder, a
 results file, a vendor document) or open window that changed since, and
@@ -2969,7 +3421,7 @@ never returned as a sheet. When a sandbox is set, a document outside it is
 listed by name, but neither the file nor the window's copy is read. A query
 that cannot be answered fails rather than returning an empty list.
 
-**The guide.** `inspect(kind: "guide")`, `Api.guide()` and the
+**The guide.** `inspect(queries=[{"kind": "guide"}])`, `Api.guide()` and the
 `spice://guide` resources serve the same text. A read through `inspect` or a
 resource is recorded on the server's session. A read through `Api.guide()`,
 inside `run_code` too, is not, and a restarted server starts with none. If no
@@ -3066,7 +3518,7 @@ recorded as null.
 once: nested fields count, list positions and mapping keys are dropped, and a
 field left out or sent at its default value is not set. The fields of an item
 tagged as one member of a union are named under its tag, so a call that
-batches several kinds says which set what: `queries[kind=hierarchy].cursor`,
+batches several kinds says which set what: `queries[kind=hierarchy].instance`,
 `recipes[metric=value].spec.allow_incomplete`, `ops[op=add_component].x`. An
 item the handler refuses on its own (one `inspect` query, one recipe) is still
 named, by its tag and those of its keys its member declares. `choices` lists,
@@ -3173,6 +3625,7 @@ does not change them.
 | `value-keyword-ltspice` | blocking | LTspice: `C=`/`L=` as the primary value |
 | `value-expression-remnant` | warning | tokens left after the first `key=value`, which a value edit would drop |
 | `include-relative` | warning | an include or library reference with a relative path, which depends on where the deck is placed |
+| `include-not-read` | warning | an include or library card whose file the server did not read (a live include whose file it did not find), so the model check did not cover what it holds; `model-missing` then says nothing for the deck, and a wrong model name is reported by the simulator when it runs |
 | `suffix-mega-milli` | warning | a number followed by an upper-case `M` that does not start `Meg` or `Mil`, which SPICE reads as milli |
 | `step-ngspice` | warning | ngspice: a `.step`, which ngspice ignores in batch mode, so the deck runs once at the base value |
 | `node-non-ascii-ngspice` | warning | ngspice: a node name holding a character beyond ASCII, each byte of which ngspice-42 replaces with `_`, so two names that differ only there are one node, shorted with no word in its output |
@@ -3441,7 +3894,7 @@ it, and reported when the caller names it.
 
 | discriminant | run type | own required fields | notes |
 |-|-|-|-|
-| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
+| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. An LTspice results file whose plot declares no point and holds records (`raw/ac_killed`) is summarised from its log the same way, with `results_not_read: {code: "raw_count_not_written", bytes_after_header}` in place of `results_hold_no_point`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
 | `measurements` | any | — | `names?`, `histogram_bins?` (0 = none); per run, `stats` for each `.meas` name, keyed lower-cased as the log reader holds it. A name in `names` or `field` is matched in any case, and one the log does not hold fails the run with the names it holds. A run with one value per name also has `measured` {name: value} and `at`, and a null there is named under `failed_measurements` (LTspice printed it failed) or `unreadable`, and a value printed once for a stepped run carries `printed_once`; its default row shows only those (§3.3) |
 | `value` | any | `expr` — one trace or node pair, not arithmetic | `at`, required when the axis has more than one sample; reads the nearest sample, no interpolation; a bias-point run is read by name; step-aware |
 | `signal_stats` | tran, dc, ac, noise | `signal` | `window?`, on tran and dc only; `quantiles?`, tran only — levels in [0, 1], weighted by time, not by sample; each adds `q<percent>` (0.99 is `q99`, 0.999 is `q99_9`) and two or more add `quantile_peak_to_peak`, all reducible. `min`/`max`/`peak_to_peak` stay the sample extremes. An AC or FRA run gives the magnitude in dB and the phase; a noise run has no `mean`. `metrics.signal_stats_defined` decides which runs it reads, over a window or whole |
@@ -3472,8 +3925,22 @@ AC run. `V(a,0)` and `V(a,gnd)` are `V(a)`, a missing node is named, and a
 `.noise` run refuses a pair because spectral densities do not subtract. The AC
 recipes and `tone` also accept a ratio `A/B` of two such signals, a reciprocal
 `1/A`, and one leading `-` that negates the whole expression
-(`metrics.signal_expression` is the one reader of these; no other operator is
-read). Other
+(`trace_names.read_name` is the one reader of these, through
+`services.resolve_signal`; no other operator is read). A whole string a raw
+stores as a trace reads that trace first, so a stored `v(a/b)` or `-x` is
+never read as a form, and a `/` or `-` inside parentheses belongs to a name.
+`plot_waveform` and the `plot` recipe draw `-A`, `A/B` and `1/A` on an AC or
+FRA result, from the complex values of each step, and `-A` on any other
+result with a sampled axis except `.noise`. A chart refuses a ratio of a
+result that is not AC or FRA (naming `tone` on a transient result, and
+Python), any form of a `.noise` result (naming the densities drawn as they
+are), a form with `in_ltspice` (LTspice's reading of a form in a plot
+settings file is not recorded), and a ratio whose denominator is ~0 where it
+is drawn, as the AC recipes refuse it. A form's unit is its operands':
+`-A` has the unit of `A`, `A/B` is `u/v` and `1/A` `1/u`, and a chart puts
+it in a panel of that unit. A mark whose recipe reads one trace or a node
+pair, on a form drawn, is refused with the call that marks its operand.
+Other
 trace math is done in Python on `RawResult.trace`. A not-found error for an
 input that looks like an expression includes the Python snippet and names
 where to run it, which is `run_code` when the session serves it and the
@@ -3490,7 +3957,7 @@ is atomic, so the first op that fails aborts the transaction and nothing is
 written.
 
 An op names a part by its reference, as `REF` or in a pin as `REF.PIN`, and
-so does `inspect(kind="net")` on a sheet. The part spelled so is named, else
+so does `inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` on a sheet. The part spelled so is named, else
 the one whose reference differs only in case, since LTspice compares
 references without case; `add_component` refuses a reference another case of
 which is taken. A reference that names no part is refused with the list of
@@ -3558,7 +4025,7 @@ one part's own pins. Within one call, a `remove_wire` or `remove_net_label`
 whose target an earlier removal op took succeeds with `already_removed_by`
 (that op's index); a removal that finds nothing otherwise is refused, naming
 the wires at the given ends (ten, then how many more) or the pins and wires
-at the label's point, and pointing to `inspect(kind="net")` to list them.
+at the label's point, and pointing to `inspect(queries=[{"kind": "net", "path": <path>, "at": <at>}])` to list them.
 `add_directive` takes `kind`, `directive` (simulated) or `comment` (ignored by
 LTspice). `remove_directive` and `move`'s `texts` name directives and comments
 by one rule. A literal names every text equal to it, space around either
@@ -3884,10 +4351,9 @@ unresolved.
 from each, where each include reference resolved, and, for each name a
 one-word `.lib` line gives, whether a file of that name existed, which
 decides whether the line includes a file or opens a section. The files are
-read one after another, not as one snapshot of the whole set. A cursor is
-valid only for those file contents, the same profile and the same filters;
-any rewrite of an included file, even one with the same size and timestamp,
-makes it invalid. The Python API collects all pages with the same evaluator:
+read one after another, not as one snapshot of the whole set. A page of a
+cut answer is read from the stored answer and names in `source_changed` each
+of those files that changed since. The Python API returns the whole answer:
 
 ```python
 with Api(working_dir=project) as api:

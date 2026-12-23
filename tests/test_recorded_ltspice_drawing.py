@@ -465,7 +465,8 @@ def test_a_window_justified_invisible_is_not_drawn_and_a_moved_one_is(build: str
 
 #: A flag named GND: both builds draw it as they draw a flag named 0, a ground
 #: triangle and no text. The scene draws a triangle for 0 only and holds GND as
-#: a net label's text, though every reader of nets takes it as ground.
+#: a net label's text, though every reader of nets takes it as ground; the
+#: checks compare no text of it.
 GND_FLAG_DRAWN_AS_A_GROUND_BY_LTSPICE_AND_AS_A_LABEL_BY_THE_SCENE = "GND"
 
 
@@ -483,53 +484,63 @@ def test_a_flag_named_gnd_is_drawn_as_a_ground(build: str, tmp_path: Path):
     view = sheet_view(scene)
     assert [(x, y) for x, y, _corners in view.grounds] == [(64, 96)]
     assert (256, 96, "GND") in view.labels
-
-
-#: A net label in the middle of an upright wire: both builds draw its text
-#: along the wire, turned a quarter, on the wire's left; the scene lays it
-#: across the wire, to the right of its point.
-LABEL_ON_AN_UPRIGHT_WIRE_DRAWN_ALONG_IT_BY_LTSPICE_AND_ACROSS_IT_BY_THE_SCENE = "mid_upright"
+    # Drawn with no text, so no text of it is compared.
+    assert [text for *_, text, _box in view.text_extents] == ["a", "b"]
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_where_a_net_labels_text_goes_mid_span_and_at_a_corner(build: str, tmp_path: Path):
     """A label in the middle of a level wire and one at the corner of two
-    wires: both builds centre the text above the point, and the scene lays it
-    there too."""
+    wires: both builds centre the text above the point. One in the middle of
+    an upright wire: both draw it turned along the wire, centred on its point,
+    on the wire's left. The scene lays each out there. A drawn box is the
+    text's cell, so its edge away from the point lies beyond the ink the scene
+    estimates, and its other three edges are the scene's."""
     case_id = "draw/label_mid_span_and_corner"
     drawn = _drawn_boxes(build, case_id)
     view = sheet_view(_scene(build, case_id, tmp_path))
     laid_out = {text: (x, y, box) for x, y, text, box in view.text_extents}
     for text in ("mid_level", "corner"):
-        x0, _y0, x1, y1, escapement = drawn[text]
+        x0, y0, x1, y1, escapement = drawn[text]
         x, y, box = laid_out[text]
         assert escapement == 0 and y1 == pytest.approx(y, abs=NEAR)
         assert (x0 + x1) / 2 == pytest.approx(x, abs=NEAR)
         assert (box.x1, box.x2, box.y2) == pytest.approx((x0, x1, y1), abs=NEAR), text
-    upright = LABEL_ON_AN_UPRIGHT_WIRE_DRAWN_ALONG_IT_BY_LTSPICE_AND_ACROSS_IT_BY_THE_SCENE
-    x0, y0, x1, y1, escapement = drawn[upright]
-    x, y, box = laid_out[upright]
+        assert box.y1 > y0
+    x0, y0, x1, y1, escapement = drawn["mid_upright"]
+    x, y, box = laid_out["mid_upright"]
     assert escapement == 900 and x1 == pytest.approx(x, abs=NEAR)
     assert (y0 + y1) / 2 == pytest.approx(y, abs=NEAR)
-    assert box.x1 == x and box.y1 < y < box.y2
+    assert (box.x2, box.y1, box.y2) == pytest.approx((x1, y0, y1), abs=NEAR)
+    assert box.x1 > x0
+    assert view.unplaced_labels == ()
+
+
+def test_no_flag_on_the_pending_junctions_sheet_is_placed_as_recorded():
+    """``draw/label_junctions`` holds the junctions no recording shows yet, so
+    the checks compare nothing with a flag on any of them. The label at the
+    right end of a level wire is the one exception: both builds draw a label
+    on a part's pin facing that way to its right (``draw/suite_*``), and the
+    scene reads a pin and a wire alike."""
+    case = rec.CASES.case("draw/label_junctions")
+    assert rec.CASES.pending(case)
+    sheet = INPUTS / case.source
+    view = sheet_view(build_scene(sheet, SymbolResolver(local_dir=sheet.parent)))
+    flags = {(x, y, text) for x, y, text in view.labels}
+    unplaced = {(label.x, label.y, label.text) for label in view.unplaced_labels}
+    assert flags - unplaced == {(384, 288, "wire_left")}
 
 
 #: Eight of the suite's own sheets drawn by both builds with the suite's
 #: stand-in symbols beside them, as the findings snapshot reads them.
 SUITE_SHEETS = [c for c in rec.cases_of("sheet-drawing-other-text") if c.startswith("draw/suite_")]
-#: A label at a corner where a wire comes in from the left and one from above:
-#: both builds centre its text below the point, and the scene puts it to the
-#: right, the side its fallback for a corner picks.
-CORNER_LABEL_DRAWN_BELOW_BY_LTSPICE_AND_TO_THE_RIGHT_BY_THE_SCENE = {
-    ("draw/suite_nmos4_mirrored", "SRC", 240, 144)
-}
 #: These sheets are wide, so a build draws them at under one image unit to the
 #: sheet unit, where its font hinting sets text up to a sixth shorter, and up
 #: to four units off its base, than at the size the other draw cases use. A
 #: text is where a build draws it when the scene's box and the drawn one share
 #: at least this much of their area: every text drawn where the scene puts it
-#: shares 0.57 or more, the corner label below shares 0.13, and a label on the
-#: other side of its point shares nothing.
+#: shares 0.57 or more, and a label on another side of its point shares 0.13
+#: or nothing.
 SHARED_AREA = 0.5
 
 
@@ -556,7 +567,9 @@ def test_every_text_on_the_suite_sheets_lies_where_ltspice_draws_it(
     """Every part text, a value taken from the symbol included, and every net
     label the scene lays out on these sheets is where the build draws it. A
     label on a part's pin with no wire faces out of the part, on the side of
-    the symbol's box the pin lies on, turned with the part."""
+    the symbol's box the pin lies on, turned with the part. One at a corner of
+    wires to its left and above is centred below its point
+    (draw/suite_nmos4_mirrored, 'SRC' at (240,144))."""
     drawn = rec.drawing(build, case_id)
     scale = _scale(case_id, drawn)
     scene = _scene(build, case_id, tmp_path)
@@ -570,8 +583,7 @@ def test_every_text_on_the_suite_sheets_lies_where_ltspice_draws_it(
         best = max(_shared(ours, _glyphs(cell, ours)) for cell in cells)
         if best < SHARED_AREA:
             away.append((case_id, text, x, y))
-    expected = CORNER_LABEL_DRAWN_BELOW_BY_LTSPICE_AND_TO_THE_RIGHT_BY_THE_SCENE
-    assert set(away) == {key for key in expected if key[0] == case_id}
+    assert away == []
     # And the build draws each text as many times as the scene lays it out, a
     # value from the symbol included.
     shown = Counter(DRAWN_WITH_A_MICRO_SIGN_BY_LTSPICE_ONLY.get(t, t) for t, *_ in texts)

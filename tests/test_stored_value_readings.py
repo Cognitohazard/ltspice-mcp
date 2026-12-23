@@ -77,6 +77,20 @@ class FakeUnidentified(FakeSim):
     spice_exe: ClassVar[list[str]] = ["C:\\tools\\spice\\sim.exe"]
 
 
+class FakeLTspiceIV(FakeSim):
+    """LTspice IV, as its installer names its program: identified, not recorded."""
+
+    spice_exe: ClassVar[list[str]] = ["C:\\Program Files\\LTC\\LTspiceIV\\scad3.exe"]
+
+
+#: The note a statement carries for an LTspice IV session: it is identified,
+#: and LTspice XVII, which reads a deck as it does, is stated for it.
+IV_NOTE = (
+    "the session's LTspice is LTspice IV, which has no recording, so what LTspice XVII "
+    "does is stated"
+)
+
+
 def _xvii() -> type:
     """LTspice XVII, as the recordings' stand-in carries its version resource."""
     return rec.launcher("ltspice17")
@@ -105,6 +119,7 @@ SESSIONS: dict[str, tuple[Callable[[], dict[str, type]], Callable[[], dict[str, 
         dict,
         {L26: UNIDENTIFIED, XVII: UNIDENTIFIED},
     ),
+    "iv": (lambda: {"ltspice": FakeLTspiceIV}, dict, {XVII: IV_NOTE}),
     "ngspice": (lambda: {"ngspice": FakeSim}, dict, {}),
 }
 
@@ -675,7 +690,30 @@ async def test_a_run_states_every_file_whose_values_a_build_reads_otherwise(
 # A call named in listed_by lists every value with its reading ---------------------
 
 
-@pytest.mark.parametrize("session", ["xvii", "26, xvii named", "unidentified"])
+async def test_the_finding_for_an_ltspice_iv_session_names_one_reader(
+    work_dir: Path, config: ServerConfig
+):
+    """verify_circuit's finding for a UTF-8 micro sign in a session whose
+    LTspice is IV names IV as the reader that reads it as cp1252, and states
+    LTspice XVII's reading for it, with the note that says so: never LTspice
+    26's, nor a note that the build was not identified."""
+    state = _session(config, "iv")
+    deck = work_dir / "deck.cir"
+    deck.write_bytes("* t\nC1 a 0 1µ\n.op\n.end\n".encode())
+
+    data = await dispatched(state, "verify_circuit", path=str(deck), checks=["syntax"])
+
+    (finding,) = [
+        finding
+        for finding in data.get("findings", [])
+        if finding["rule_id"] == "value_suffix_micro_sign"
+    ]
+    assert "scad3.exe" in finding["evidence"]["reader"]
+    stated = {(r["build"], r.get("note")) for r in finding["evidence"]["read_otherwise"]}
+    assert stated == {(XVII, IV_NOTE)}, finding
+
+
+@pytest.mark.parametrize("session", ["xvii", "26, xvii named", "unidentified", "iv"])
 async def test_listed_by_is_named_only_where_its_call_lists_each_value_with_its_reading(
     session: str, work_dir: Path, config: ServerConfig
 ):

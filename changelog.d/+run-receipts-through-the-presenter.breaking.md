@@ -4,7 +4,7 @@
 - Run rows are cut by size. `budget` (or `[analysis] default_budget`) is the
   reply's target. A receipt over it keeps at least one run row, and its new
   `cut` field names what was left out, with a cursor that reads the rest from
-  the job's record through `jobs(action="runs")`. The new `runs_not_shown`
+  the job's record through the page call. The new `runs_not_shown`
   counts, per kind, the runs left out that carry a diagnostic, a measurement
   that gave no value or was not read, or a status other than produced, and
   names up to three of them, each with a cursor to its row, within a few

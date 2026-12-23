@@ -100,11 +100,35 @@ async def findings_of(sheet: Path, state: SessionState) -> dict[str, Any]:
         VerifyCircuitInput(path=str(staged), checks=["symbols", "layout", "quality"]), state
     )
     dropped, _counts = _check_findings(_from_the_file(staged, state), staged, "export")
-    return {
+    said = {
         "edit": edit,
         "verify": [_without_folder(finding) for finding in evaluation.data["findings"]],
         "dropped_wire": [_without_folder(finding) for finding in dropped],
     }
+    return _folders_named(said, {staged.parent: "<sheet>", **_symbol_folders(state, staged)})
+
+
+def _symbol_folders(state: SessionState, staged: Path) -> dict[Path, str]:
+    """The library folders a symbol of ``staged`` is searched in, by placeholder."""
+    resolver = state.symbols.for_sheet(staged)
+    return {
+        folder: "<sheet>" if tier == "schematic-local" else f"<{tier} {index}>"
+        for index, (folder, tier) in enumerate(resolver.precedence)
+    }
+
+
+def _folders_named(said: Any, folders: dict[Path, str]) -> Any:
+    """``said`` with each folder of ``folders`` written as its placeholder,
+    wherever a finding names it: the folders a symbol was searched in, and the
+    sentence that says so, which differ from machine to machine."""
+    if isinstance(said, dict):
+        return {key: _folders_named(value, folders) for key, value in said.items()}
+    if isinstance(said, list | tuple):
+        return [_folders_named(value, folders) for value in said]
+    if isinstance(said, str):
+        for folder, name in sorted(folders.items(), key=lambda item: -len(str(item[0]))):
+            said = said.replace(str(folder), name)
+    return said
 
 
 @pytest.fixture(autouse=True)
@@ -201,11 +225,17 @@ def _marked(scene: Scene) -> set[Label]:
 
 
 def _dangling(found: Iterable[Finding]) -> set[Label]:
-    """The labels ``dangling_label`` names among ``found``."""
+    """The labels ``dangling_label`` names among ``found``: one per finding,
+    or every label of one finding gathered beside parts with no usable symbol."""
     return {
-        (*finding.points[0], finding.facts["label"])
+        (x, y, text)
         for finding in found
         if finding.rule == "dangling_label"
+        for (x, y), text in zip(
+            finding.points,
+            finding.facts.get("labels", (finding.facts.get("label"),)),
+            strict=True,
+        )
     }
 
 

@@ -14,8 +14,9 @@ no longer takes its name, though the name may live on elsewhere in the tool:
 
 * the tool's ``renamed`` map (``reference_index.RENAMED_ARGUMENTS``, behind
   ``errors.compact_validation_error``) has that place, with the argument that
-  replaced it, or its ``removed`` map (``REMOVED_ARGUMENTS``) has it, with why
-  it went; and a call that sends the old name there, through the server's own
+  replaced it, or its ``removed`` map (``REMOVED_ARGUMENTS``) has it or a
+  place above it (``continue`` for ``continue.cursor``), with why it went;
+  and a call that sends the old name there, through the server's own
   dispatch, is refused with the new one or the reason;
 * a changelog fragment under ``changelog.d/`` names the old name.
 
@@ -94,6 +95,19 @@ def _sending(place: str) -> dict[str, Any]:
     return value
 
 
+def _removed_at(tool: str, place: str) -> str | None:
+    """The removed place that retires ``place``: itself, or the nearest place
+    above it (``continue`` for ``continue.cursor``), whose refusal is the one a
+    caller writing ``place`` is given, since the name above is the one the
+    tool no longer takes."""
+    parts = place.split(".")
+    for end in range(len(parts), 0, -1):
+        above = ".".join(parts[:end])
+        if above in REMOVED_ARGUMENTS.get(tool, {}):
+            return above
+    return None
+
+
 def _recorded() -> dict[str, Any]:
     return json.loads(RECORD.read_text(encoding="utf-8"))
 
@@ -119,8 +133,7 @@ def _record() -> None:
         unnamed = [
             place
             for place in places
-            if place not in RENAMED_ARGUMENTS.get(tool, {})
-            and place not in REMOVED_ARGUMENTS.get(tool, {})
+            if place not in RENAMED_ARGUMENTS.get(tool, {}) and _removed_at(tool, place) is None
         ]
         assert not unnamed, (
             f"{tool} no longer takes {unnamed} and neither RENAMED_ARGUMENTS nor "
@@ -192,7 +205,8 @@ async def test_a_retired_name_is_refused_with_its_referral_and_announced(
     state_no_sim: SessionState, tool: str, old: str, unrecorded: bool
 ):
     new = RENAMED_ARGUMENTS.get(tool, {}).get(old)
-    why = REMOVED_ARGUMENTS.get(tool, {}).get(old)
+    removed = _removed_at(tool, old)
+    why = None if removed is None else REMOVED_ARGUMENTS[tool][removed]
     assert new is not None or why is not None, (
         f"{tool} no longer takes {old!r}: add it to RENAMED_ARGUMENTS with the name that "
         "replaced it, or to REMOVED_ARGUMENTS with why it went, so a client with an old "
@@ -208,11 +222,12 @@ async def test_a_retired_name_is_refused_with_its_referral_and_announced(
     assert result.structured_content is not None
     message = result.structured_content["error"]
     told = f"is now {_name(new)!r}" if new is not None else f"was removed: {why}"
-    assert f"{_name(old)!r} {told}" in message, message
+    named = old if new is not None or removed is None else removed
+    assert f"{_name(named)!r} {told}" in message, message
     changelog = (
         _unreleased() if unrecorded else (_unreleased() + CHANGELOG.read_text(encoding="utf-8"))
     )
-    assert f"`{_name(old)}`" in changelog or f"`{_name(old)}=" in changelog, (
+    assert f"`{_name(named)}`" in changelog or f"`{_name(named)}=" in changelog, (
         f"no fragment under changelog.d/{'' if unrecorded else ' and no section of CHANGELOG.md'}"
-        f" names {tool}'s retired argument `{_name(old)}`"
+        f" names {tool}'s retired argument `{_name(named)}`"
     )

@@ -193,6 +193,9 @@ def test_an_operating_point_raw_beside_a_stepped_run_reads_as_before_with_the_ru
 #: ``run_log_path`` names.
 _LOG_NAMERS = {
     ("lib/raw_parser.py", "run_log_path"): "the one answer for a results file",
+    ("lib/raw_parser.py", "run_raw_path"): (
+        "the raw a log pairs with: only a raw whose run_log_path names that log"
+    ),
     ("lib/ngspice_mode.py", "run_batch"): "a probe deck's own log",
     ("lib/controlled_ngspice.py", "controlled_ngspice.ControlledNGspice.run"): "a deck's own log",
     ("lib/sheet_results.py", "files_beside"): "a circuit's own log",
@@ -200,7 +203,6 @@ _LOG_NAMERS = {
     ("lib/experiment_runner.py", "ExperimentRunner._verify_executed_copy"): (
         "the log a job's run writes under its token"
     ),
-    ("lib/experiment_store.py", "_produced_artifacts"): "a job case's log under its token",
     (
         "lib/native_execution.py",
         "prepare_native_cases",
@@ -221,7 +223,8 @@ def test_only_run_log_path_names_the_log_of_a_results_file():
     """Every place that names a file ``<something>.log`` (a suffix, a name
     or a format of one) is the one answer for a results file or names
     another log, named here: a second pairing of a results file with a log
-    is how ``.fra_1.raw`` came to be read with a log no build writes."""
+    is how ``.fra_1.raw`` came to be read with a log no build writes. An
+    entry names a scope that still names a log."""
     from tests._source_scan import modules, scopes
 
     found: set[tuple[str, str]] = set()
@@ -238,6 +241,8 @@ def test_only_run_log_path_names_the_log_of_a_results_file():
                 ):
                     found.add((path, scope))
     assert found <= set(_LOG_NAMERS), sorted(found - set(_LOG_NAMERS))
+    # An entry whose scope no longer names a log allows a second pairing there.
+    assert set(_LOG_NAMERS) <= found, sorted(set(_LOG_NAMERS) - found)
 
 
 def test_no_coroutine_resolves_a_results_path_on_the_event_loop():

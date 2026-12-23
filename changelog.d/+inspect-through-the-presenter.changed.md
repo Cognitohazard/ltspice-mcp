@@ -1,5 +1,5 @@
 `inspect(kind="reference")` no longer holds `limit` to 20: a large lookup is
-cut by size and read on with its `cursor`. A listed open document whose
+cut by size and read on with the page call. A listed open document whose
 window differs from its file by more than 25 entries a side carries
 `difference_referral`, the call that reads every entry and how many each side
 left out. A reply over its target names, in its `budget_not_met`

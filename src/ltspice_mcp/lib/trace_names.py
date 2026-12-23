@@ -9,20 +9,24 @@ reads nothing with ``why_not``.
 
 A name reads the one trace ``find_trace`` finds for it; else a node pair
 ``V(a,b)`` reads its two nodes' voltages, a ground node (``0``, ``gnd``) the
-result holds no voltage for reading as zero. No name reads a variable that
-holds each step's stepped value (``signal_names``), and a node pair of a noise
-result reads nothing, its traces being densities that do not subtract.
+result holds no voltage for reading as zero; else, where the route reads
+them, one of the forms ``-A``, ``A/B``, ``1/A``, ``-A/B`` and ``-1/A``
+(``parse_expression``), each operand a trace or a node pair. No name reads a
+variable that holds each step's stepped value (``signal_names``), and a node
+pair of a noise result reads nothing, its traces being densities that do not
+subtract.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PureWindowsPath
 from typing import Literal
 
 from ltspice_mcp.lib.asc_document import is_asc
+from ltspice_mcp.lib.closest_name import did_you_mean
 from ltspice_mcp.lib.deck_nodes import GROUND_NAMES
 from ltspice_mcp.lib.device_names import (
     AmbiguousName,
@@ -246,7 +250,137 @@ def ambiguous_candidates(
     return ()
 
 
-Refusal = Literal["missing", "expression", "step_value", "ground_twice", "noise_pair"]
+Refusal = Literal["missing", "expression", "malformed", "step_value", "ground_twice", "noise_pair"]
+
+
+@dataclass(frozen=True)
+class SignalExpression:
+    """A form a signal string writes: ``numerator / denominator``, negated or
+    not. ``numerator`` None is the constant 1 (``1/A``); ``denominator`` None
+    divides by nothing (``-A``). Each operand is one signal as the caller
+    wrote it, a node pair included."""
+
+    numerator: str | None
+    denominator: str | None = None
+    negated: bool = False
+
+    @property
+    def operands(self) -> tuple[str, ...]:
+        return tuple(name for name in (self.numerator, self.denominator) if name is not None)
+
+    @property
+    def unsigned(self) -> str:
+        """The expression without its sign."""
+        if self.denominator is None:
+            return self.numerator or "1"
+        return f"{self.numerator or '1'}/{self.denominator}"
+
+    @property
+    def text(self) -> str:
+        return f"-{self.unsigned}" if self.negated else self.unsigned
+
+    def forms(self) -> list[SignalExpression]:
+        """This expression, its negative, its reciprocal and its negative
+        reciprocal: the four ways a gain measured facing either way can be
+        written, in that order."""
+        reciprocal = SignalExpression(self.denominator, self.numerator, self.negated)
+        return [
+            self,
+            replace(self, negated=not self.negated),
+            reciprocal,
+            replace(reciprocal, negated=not reciprocal.negated),
+        ]
+
+
+class MalformedExpression(ValueError):
+    """A signal string that writes a form wrongly; the message says how to
+    write it."""
+
+
+def parse_expression(signal: str) -> SignalExpression | None:
+    """The form ``signal`` writes, or None where it writes none.
+
+    The forms are ``A``, ``A/B`` and ``1/A``, each optionally under one
+    leading ``-`` that negates the whole expression. A ``-`` or ``/`` counts
+    only outside parentheses, so ``V(a/b)`` and ``V(in-)`` are one operand
+    each. A plain ``A`` writes no form (None). A ``/`` that does not give two
+    operands, a second ``-``, a ``-`` on the denominator alone, a division by
+    1 or nothing at all raises :class:`MalformedExpression`, whose message
+    names the form that reads. Two callers in this module read it, and the
+    ban in ``pyproject.toml`` keeps every other module out: :func:`read_name`,
+    after a stored name and a node pair, and :func:`form_operands`, which
+    names a form's operands for a reader that holds no result to read a
+    stored name against.
+    """
+    text = signal.strip()
+    negated = text.startswith("-")
+    if negated:
+        text = text[1:].lstrip()
+    if not text:
+        raise MalformedExpression(
+            f"Signal {signal!r} names nothing; expected 'A', 'A/B' or '1/A', each "
+            "optionally with one leading '-'."
+        )
+    if text.startswith("-"):
+        raise MalformedExpression(
+            f"Signal {signal!r} has more than one leading '-'; one '-' negates the "
+            "whole expression."
+        )
+    parts = [part.strip() for part in _outside_parentheses(text, "/")]
+    if len(parts) == 1:
+        return SignalExpression(text, None, True) if negated else None
+    if len(parts) != 2 or not all(parts):
+        raise MalformedExpression(
+            f"A ratio signal is 'A/B' or '1/A', two operands and one '/'; got {signal!r}."
+        )
+    numerator, denominator = parts
+    if denominator.startswith("-"):
+        raise MalformedExpression(
+            f"Signal {signal!r} negates its denominator; only a '-' leading the whole "
+            f"signal negates it: write '-{numerator}/{denominator[1:].lstrip()}'."
+        )
+    if denominator == "1":
+        raise MalformedExpression(f"Signal {signal!r} divides by 1; name {numerator!r} alone.")
+    return SignalExpression(None if numerator == "1" else numerator, denominator, negated)
+
+
+def form_operands(signal: str) -> tuple[str, ...]:
+    """The operands ``signal`` names as a form (``-A``, ``A/B``, ``1/A``), as
+    written; none where it writes no form or a malformed one. For a reader
+    that holds a header's names but not the build that wrote them (a cell
+    estimate); a route that reads a signal asks :func:`read_name`."""
+    try:
+        form = parse_expression(signal)
+    except MalformedExpression:
+        return ()
+    return () if form is None else form.operands
+
+
+def _outside_parentheses(text: str, separator: str) -> list[str]:
+    """``text`` split at each ``separator`` that lies outside every
+    parenthesis."""
+    parts: list[str] = []
+    depth = start = 0
+    for at, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == separator and depth == 0:
+            parts.append(text[start:at])
+            start = at + 1
+    parts.append(text[start:])
+    return parts
+
+
+@dataclass(frozen=True)
+class ExpressionRead:
+    """The operands a form reads (:class:`NameRead` each, None for the
+    constant 1 or no denominator), and whether it is negated."""
+
+    numerator: NameRead | None
+    denominator: NameRead | None
+    negated: bool
 
 
 @dataclass(frozen=True)
@@ -254,12 +388,17 @@ class NameRead:
     """What a signal name reads of a plot's traces, or why it reads none.
 
     ``name`` is what a reply reports: the trace as the simulator wrote it, or,
-    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it.
-    The value is ``plus - minus``; a side is None where it is ground. When
-    ``refused`` is set the name reads nothing, and says why: a ``"missing"``
-    trace (``absent`` names it: the signal, or a pair's node voltage), an
-    ``"expression"``, a ``"step_value"``, a pair naming ground twice
-    (``"ground_twice"``), or a ``"noise_pair"``.
+    for a node pair, ``V(a,b)`` with each node spelled as the raw spells it,
+    or for a form, the form with each operand so spelled (``-gain_1``,
+    ``V(out)/V(in)``), which ``expression`` holds the operands of. The value
+    of a trace or a pair is ``plus - minus``; a side is None where it is
+    ground. When ``refused`` is set the name reads nothing, and says why: a
+    ``"missing"`` trace (``absent`` names it: the signal, or a pair's node
+    voltage), an ``"expression"``, a ``"malformed"`` form (``detail`` says
+    how), a ``"step_value"``, a pair naming ground twice
+    (``"ground_twice"``), or a ``"noise_pair"``. A refusal of an operand of a
+    form is the operand's own, named by ``name``, with the form in
+    ``within``.
     """
 
     name: str
@@ -267,17 +406,26 @@ class NameRead:
     minus: str | None = None
     refused: Refusal | None = None
     absent: str | None = None
+    expression: ExpressionRead | None = None
+    detail: str | None = None
+    within: str | None = None
 
     @property
     def traces(self) -> tuple[str, ...]:
-        """The traces the name reads, each once."""
-        return tuple(dict.fromkeys(t for t in (self.plus, self.minus) if t is not None))
+        """The traces the name reads, each once, a form's operands' included."""
+        own = [t for t in (self.plus, self.minus) if t is not None]
+        if self.expression is not None:
+            for part in (self.expression.numerator, self.expression.denominator):
+                if part is not None:
+                    own.extend(part.traces)
+        return tuple(dict.fromkeys(own))
 
 
-def read_in_plot(plot: RawPlotHeader, signal: str) -> NameRead:
+def read_in_plot(plot: RawPlotHeader, signal: str, *, expressions: bool = False) -> NameRead:
     """What ``signal`` reads of ``plot``'s traces (``read_name``), from what
     the plot's header says: its signals, its step variables, whether it is a
-    noise result and whether its writer names subcircuit members as XVII does."""
+    noise result and whether its writer names subcircuit members as XVII
+    does. ``expressions`` is ``read_name``'s."""
     return read_name(
         signal_names(plot),
         signal,
@@ -285,6 +433,7 @@ def read_in_plot(plot: RawPlotHeader, signal: str) -> NameRead:
         schematic=plot_names_sheet_parts(plot),
         step_values=step_variables(plot),
         noise=header_analysis(plot) == "noise",
+        expressions=expressions,
     )
 
 
@@ -296,15 +445,47 @@ def read_name(
     schematic: bool,
     step_values: Sequence[str] = (),
     noise: bool = False,
+    expressions: bool = False,
 ) -> NameRead:
-    """What ``signal`` reads among the traces ``names``.
+    """What ``signal`` reads among the traces ``names``: the one answer to
+    what a signal string names.
 
-    A trace ``find_trace`` finds wins, one literally named ``V(a,b)``
-    included; otherwise a node pair reads as ``V(a) - V(b)``, each side found
-    like any single trace. ``step_values`` are the names of the variables that
-    hold each step's stepped value, and ``noise`` says the traces are noise
-    densities; ``xvii`` is ``find_trace``'s.
+    In this order: a trace ``find_trace`` finds for the whole string wins,
+    one literally named ``V(a,b)`` or ``a/b`` included; then a node pair
+    reads as ``V(a) - V(b)``, each side found like any single trace; then,
+    where the route reads them (``expressions``), a form
+    (``parse_expression``), each operand read as a trace or a node pair. A
+    route that reads no form refuses one as an ``"expression"``, as it
+    refuses any other operator. ``step_values`` are the names of the
+    variables that hold each step's stepped value, and ``noise`` says the
+    traces are noise densities; ``xvii`` is ``find_trace``'s.
     """
+    read = _trace_or_pair(names, signal, xvii=xvii, schematic=schematic, noise=noise)
+    if read is not None:
+        return read
+    if expressions:
+        try:
+            form = parse_expression(signal)
+        except MalformedExpression as exc:
+            return NameRead(signal, refused="malformed", detail=str(exc))
+        if form is not None:
+            return _form(
+                names,
+                signal,
+                form,
+                xvii=xvii,
+                schematic=schematic,
+                noise=noise,
+                step_values=step_values,
+            )
+    return _unread(signal, step_values)
+
+
+def _trace_or_pair(
+    names: Sequence[str], signal: str, *, xvii: bool, schematic: bool, noise: bool
+) -> NameRead | None:
+    """What ``signal`` reads as a trace, else as a node pair; None where it
+    is neither."""
     trace = find_trace(names, signal, xvii=xvii, schematic=schematic)
     if trace is not None:
         return NameRead(trace, trace)
@@ -319,11 +500,52 @@ def read_name(
             schematic=schematic,
             noise=noise,
         )
+    return None
+
+
+def _unread(signal: str, step_values: Sequence[str]) -> NameRead:
+    """Why ``signal``, which reads no trace or pair, reads nothing."""
     if looks_like_expression(signal):
         return NameRead(signal, refused="expression")
     if fold_name(signal) in {fold_name(name) for name in step_values}:
         return NameRead(signal, refused="step_value")
     return NameRead(signal, refused="missing", absent=signal)
+
+
+def _form(
+    names: Sequence[str],
+    signal: str,
+    form: SignalExpression,
+    *,
+    xvii: bool,
+    schematic: bool,
+    noise: bool,
+    step_values: Sequence[str],
+) -> NameRead:
+    """The form ``form`` of ``signal``, each operand read as a trace or a
+    node pair. An operand that combines traces itself makes the whole an
+    expression; one that reads nothing gives its own refusal, within the
+    form."""
+    if any(looks_like_expression(operand) for operand in form.operands):
+        return NameRead(signal, refused="expression")
+    parts: list[NameRead | None] = []
+    for operand in (form.numerator, form.denominator):
+        if operand is None:
+            parts.append(None)
+            continue
+        read = _trace_or_pair(names, operand, xvii=xvii, schematic=schematic, noise=noise)
+        if read is None:
+            read = _unread(operand, step_values)
+        if read.refused is not None:
+            return replace(read, within=signal)
+        parts.append(read)
+    numerator, denominator = parts
+    spelled = SignalExpression(
+        None if numerator is None else numerator.name,
+        None if denominator is None else denominator.name,
+        form.negated,
+    )
+    return NameRead(spelled.text, expression=ExpressionRead(numerator, denominator, form.negated))
 
 
 def _node_pair(
@@ -386,17 +608,31 @@ def looks_like_expression(signal: str) -> bool:
     return False
 
 
-def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "") -> str:
+def why_not(
+    read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "", suggest: bool = True
+) -> str:
     """Why ``signal`` reads no trace of ``plot`` (``read.refused``) and what to
     read instead: the sentences every reader's refusal gives. ``listed`` is
     the reader's own sentence naming the traces there are, placed where it
     helps; a pair of grounds and a noise pair are refused without it.
+
+    A name no trace answers to, which no naming rule explains or relates to a
+    trace, is offered the closest of the plot's own names (``closest_name``)
+    where one is close.
+    ``suggest`` is False where ``plot`` holds only some of the file's traces,
+    so that the closest of them may not be the closest of the file.
     """
+    if read.within is not None:
+        own = why_not(replace(read, within=None), read.name, plot, listed=listed, suggest=suggest)
+        return f"In '{read.within}': {own}"
+    if read.refused == "malformed":
+        return f"{read.detail}{listed}"
     if read.refused == "expression":
         return (
             f"Signal '{signal}' not found: it reads as an expression, and a signal names "
-            f"one trace or a node-pair voltage V(a,b).{listed} For other trace math, "
-            "combine the traces in Python: r = api.load_raw(job_id=..., case_id=...); "
+            f"one trace or a node-pair voltage V(a,b).{_pair_note(signal)}{listed} For "
+            "other trace math, combine the traces in Python: "
+            "r = api.load_raw(job_id=..., case_id=...); "
             "t = r.axis(step=0); y = r.trace('V(out)', step=0) * r.trace('I(R1)', step=0); "
             "compute_signal_stats(t, y) gives its time-weighted statistics."
         )
@@ -416,7 +652,35 @@ def why_not(read: NameRead, signal: str, plot: RawPlotHeader, *, listed: str = "
             f"Signal '{signal}' reads as a node-pair difference, but node voltage "
             f"'{read.absent}' is not in this result.{naming_note(plot, read.absent)}{listed}"
         )
-    return f"Signal '{signal}' not found.{_missing_note(plot, signal)}{listed}"
+    note = _missing_note(plot, signal)
+    if not note and suggest and not _respellings(plot, signal):
+        # Where an instance's X relates the name to traces, the naming rules
+        # answer (``_respelled``), and decline a guess between two.
+        note = did_you_mean(
+            signal, signal_names(plot), fold=fold_name, cutoff=SIGNAL_CLOSENESS, data=True
+        )
+    return f"Signal '{signal}' not found.{note}{listed}"
+
+
+#: A difference of two node voltages, ``V(a)-V(b)``.
+_VOLTAGE_DIFFERENCE = re.compile(
+    r"\s*v\(\s*([^\s(),]+)\s*\)\s*-\s*v\(\s*([^\s(),]+)\s*\)\s*", re.IGNORECASE
+)
+
+
+def _pair_note(signal: str) -> str:
+    """For a difference of two node voltages, the node pair that reads it;
+    empty for any other expression."""
+    match = _VOLTAGE_DIFFERENCE.fullmatch(signal)
+    if match is None:
+        return ""
+    return f" For the difference of two node voltages, read V({match[1]},{match[2]})."
+
+
+#: How close a trace's name must be to be offered (``closest_name``): every
+#: node voltage shares ``V(`` and ``)``, which alone make two unrelated short
+#: names look alike at the matcher's default.
+SIGNAL_CLOSENESS = 0.8
 
 
 #: The refusals of a signal that are not of a name the plot may hold spelled
@@ -555,10 +819,33 @@ class _Respelled:
     why: str
 
 
+def _respellings(plot: RawPlotHeader, signal: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Every trace of ``plot`` that ``signal`` names once an instance on its
+    path gains or loses a leading X, each with the instances that differ
+    (asked, spelled). Only an instance is matched this way: the last name on
+    a path is a node or a device, which no X marks."""
+    # Both read literally, as LTspice 26 and a deck spell them: what differs
+    # is told apart below, by the X each instance gains or loses.
+    ((asked_function, asked_path),) = trace_keys(signal, xvii=False, schematic=False)
+    if not asked_function or len(asked_path) < 2:
+        return []
+    found: list[tuple[str, list[tuple[str, str]]]] = []
+    for name in signal_names(plot):
+        ((function, path),) = trace_keys(name, xvii=False, schematic=False)
+        if function != asked_function or len(path) != len(asked_path):
+            continue
+        if path[-1] != asked_path[-1]:
+            continue
+        differ = [(a, b) for a, b in zip(asked_path[:-1], path[:-1], strict=True) if a != b]
+        if differ and all(a == f"x{b}" or b == f"x{a}" for a, b in differ):
+            found.append((name, differ))
+    return found
+
+
 def _respelled(plot: RawPlotHeader, signal: str) -> _Respelled | None:
     """The one trace of ``plot`` that ``signal`` names once an instance on its
-    path gains or loses a leading X, and why the result spells it so; None
-    when no trace does, or more than one.
+    path gains or loses a leading X (``_respellings``), and why the result
+    spells it so; None when no trace does, or more than one.
 
     A part placed on a schematic is named in a raw by its reference, without
     the X its netlist line puts in front: block X1, exported as ``X§X1`` by
@@ -577,21 +864,7 @@ def _respelled(plot: RawPlotHeader, signal: str) -> _Respelled | None:
     deck's for a deck's run. An X the caller added to a deck's instance has no
     rule behind it, and gets none.
     """
-    # Both read literally, as LTspice 26 and a deck spell them: what differs
-    # is told apart below, by the X each instance gains or loses.
-    ((asked_function, asked_path),) = trace_keys(signal, xvii=False, schematic=False)
-    if not asked_function or len(asked_path) < 2:
-        return None
-    found: list[tuple[str, list[tuple[str, str]]]] = []
-    for name in signal_names(plot):
-        ((function, path),) = trace_keys(name, xvii=False, schematic=False)
-        if function != asked_function or len(path) != len(asked_path):
-            continue
-        if path[-1] != asked_path[-1]:
-            continue
-        differ = [(a, b) for a, b in zip(asked_path[:-1], path[:-1], strict=True) if a != b]
-        if differ and all(a == f"x{b}" or b == f"x{a}" for a, b in differ):
-            found.append((name, differ))
+    found = _respellings(plot, signal)
     if len(found) != 1:
         return None
     ((trace, differ),) = found

@@ -26,7 +26,7 @@ from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.errors import ERROR_HINTS, RecipeInvalidError, SimulationError
 from ltspice_mcp.lib import experiment_runner as experiment_runner_mod
-from ltspice_mcp.lib import experiment_store, store, wsl
+from ltspice_mcp.lib import experiment_store, lint_rules, store, wsl
 from ltspice_mcp.lib.continuation import PAGE_CALL
 from ltspice_mcp.lib.deck_staging import resolve_experiment_paths, sha256_file
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
@@ -35,6 +35,7 @@ from ltspice_mcp.lib.filelock import file_lock
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.montecarlo import parse_model_params
+from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.runner_base import RunOutcome, collect_run_outcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
@@ -67,6 +68,7 @@ from tests.conftest import (
     fake_artifact_paths,
     fake_simulator,
     job_done,
+    read_page_entry,
     recorded_fixture_simulator,
     replaying_simulator,
     resolve_local_ref,
@@ -152,7 +154,7 @@ def test_wait_caps_are_held_not_advertised_as_a_maximum():
     # A strict client checks a maximum before sending and would refuse on the
     # server's behalf; the descriptions name the cap instead.
     assert "maximum" not in execution_schema["properties"]["wait_s"]
-    assert "maximum" not in jobs_schema["properties"]["timeout_s"]
+    assert "maximum" not in jobs_schema["properties"]["wait_s"]
     assert experiments_mod.ExperimentExecution.model_validate({"wait_s": 900}).wait_s == 900
 
 
@@ -332,7 +334,7 @@ async def _jobs_wait(
                 "action": "wait",
                 "job_id": job_id,
                 "wait_for": wait_for,
-                "timeout_s": timeout_s,
+                "wait_s": timeout_s,
             }
         ),
         state,
@@ -429,7 +431,7 @@ class TestReceiptThenDwell:
         assert data["progress"]["expanded"] == 1
         assert data["progress"]["terminal"] == 0
         assert data["progress"]["remaining"] == 1
-        assert "jobs(wait)" in data["hint"]
+        assert 'jobs(action="wait"' in data["hint"]
         # The counts are in 'progress'; the hint does not restate them.
         assert "remaining" not in data["hint"]
 
@@ -474,7 +476,7 @@ class TestReceiptThenDwell:
         )
         assert running["outcome"] == "in_progress", running
         assert "execution.wait_s=300s is above its cap of 0s; 0s was used." in running["warnings"]
-        assert "still running; use jobs(wait)" in running["hint"], running
+        assert 'still running; jobs(action="wait"' in running["hint"], running
         await await_until(lambda: bool(held))
         for finish in held:
             finish()
@@ -612,7 +614,12 @@ class TestTerminalReceiptHint:
         )
         assert data["completeness"]["expanded"] == 10
         assert data["status"] == "completed"
-        assert data["hint"] == f"Experiment {data['job_id']} is completed."
+        # The one other sentence says how to read runs.every_row: ten runs
+        # of one deck share their simulator.
+        assert data["hint"] == (
+            f"Experiment {data['job_id']} is completed. "
+            f"{POINTERS['rows_state_every_row'].text()}"
+        )
 
     async def test_a_truncated_receipt_names_the_route_to_the_rest(
         self,
@@ -636,8 +643,9 @@ class TestTerminalReceiptHint:
         )
         assert data["completeness"]["expanded"] == 55
         runs = data["runs"]
-        assert runs["truncated"] is True
         cut = data["cut"]["/runs/items"]
+        assert cut["total"] == runs["total"] == 55
+        assert "next" in cut
         assert cut["returned"] == runs["returned"] >= 1
         assert data["hint"].startswith(
             f"{55 - runs['returned']} of 55 run rows are not in this reply; read them "
@@ -1380,9 +1388,9 @@ def _refused_submissions(state: SessionState, arguments: dict[str, Any]) -> dict
 
 class TestSubmissionRefusalHints:
     """A submission refused before a job exists carries its failure kind's
-    recovery step from the one table every surface reads (``errors.ERROR_HINTS``),
-    after its message, as a jobs refusal does; a kind with none, or one that
-    says its own recovery, carries the message alone."""
+    recovery step from the one table every surface reads (``errors.ERROR_HINTS``)
+    as its hint, without repeating its message, as a jobs refusal does; a kind
+    with none, or one that says its own recovery, carries an empty hint."""
 
     def test_an_invalid_attached_recipe_carries_the_recipe_step(
         self, state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -1396,7 +1404,8 @@ class TestSubmissionRefusalHints:
         for door, receipt in _refused_submissions(state_with_sim, arguments).items():
             error = receipt["error"]
             assert error["code"] == RecipeInvalidError.code, door
-            assert receipt["hint"] == f"{error['message']}\n\n{ERROR_HINTS[RecipeInvalidError]}"
+            assert receipt["hint"] == ERROR_HINTS[RecipeInvalidError], door
+            assert error["message"] not in receipt["hint"], door
         assert submissions == []
 
     def test_no_simulator_carries_the_simulator_step(
@@ -1406,9 +1415,10 @@ class TestSubmissionRefusalHints:
         for door, receipt in _refused_submissions(state_no_sim, arguments).items():
             error = receipt["error"]
             assert error["code"] == "submission_failed", door
-            assert receipt["hint"] == f"{error['message']}\n\n{ERROR_HINTS[SimulationError]}"
+            assert receipt["hint"] == ERROR_HINTS[SimulationError], door
+            assert error["message"] not in receipt["hint"], door
 
-    def test_a_refusal_that_names_its_own_recovery_carries_the_message_alone(
+    def test_a_refusal_that_names_its_own_recovery_carries_no_hint(
         self, state_with_sim: SessionState, work_dir: Path
     ):
         arguments = {
@@ -1417,7 +1427,8 @@ class TestSubmissionRefusalHints:
             "execution": {"simulator": "xyce"},
         }
         for door, receipt in _refused_submissions(state_with_sim, arguments).items():
-            assert receipt["hint"] == receipt["error"]["message"], door
+            assert 'inspect(queries=[{"kind": "capabilities"}])' in receipt["error"]["message"], door
+            assert "hint" not in receipt, door
 
 
 @pytest.mark.asyncio
@@ -2408,7 +2419,11 @@ class TestLintModes:
         finding = next(
             item for item in data["lint"][0]["findings"] if item["rule_id"] == "step-ngspice"
         )
-        assert "variations" in finding["evidence"]["reason"]
+        assert "reason" not in finding["evidence"]
+        remedy = lint_rules.RULES_BY_ID["step-ngspice"].remedy
+        assert remedy is not None
+        assert "variations" in remedy
+        assert data["hint"].count(f"step-ngspice: {remedy}") == 1
 
     async def test_block_resolves_models_through_staged_includes(
         self,
@@ -3124,7 +3139,7 @@ class TestFailureChannel:
         assert row["evidence"] == {"missing_refs": ["mystery"]}
         # The recovery is a model search over the simulator's own libraries,
         # which the failure names rather than running on the agent's behalf.
-        assert "model query" in row["hint"]
+        assert '"kind": "model", "mode": "search"' in row["hint"]
         assert "simulator's own libraries" in row["hint"]
 
 
@@ -3437,21 +3452,13 @@ class TestAttachedAnalysis:
         )
         result = first["analysis"]["result"]
         page = result["results"]["summary"]["per_run"]
-        assert page["returned"] == 1 and page["next_cursor"] is not None
+        rows = "/results/summary/per_run/items"
+        assert page["returned"] == 1 and "next" in result["cut"][rows]
         assert set(page["items"][0]) == {"value"}
         assert any(isinstance(value, (dict, list)) for value in page["items"][0]["value"].values())
 
-        continuation = AnalyzeResultsInput.model_validate(
-            {
-                "continue": {
-                    "result_set_id": result["result_set_id"],
-                    "cursor": page["next_cursor"],
-                }
-            }
-        )
-        continued = await analyze_mod.handle_analyze_results(continuation, state_with_sim)
-        assert continued.structured_content is not None
-        continued_page = continued.structured_content["results"]["summary"]["per_run"]
+        continued = await read_page_entry(state_with_sim, result["cut"][rows]["next"])
+        continued_page = continued["results"]["summary"]["per_run"]
         assert set(continued_page["items"][0]) == {"value"}
         assert continued_page["items"][0] == page["items"][0]
         assert any(
@@ -3473,22 +3480,9 @@ class TestAttachedAnalysis:
                 state_with_sim,
             )
         )
-        changed_cursor = changed["analysis"]["result"]["results"]["summary"]["per_run"][
-            "next_cursor"
-        ]
-        changed_page = await analyze_mod.handle_analyze_results(
-            AnalyzeResultsInput.model_validate(
-                {
-                    "continue": {
-                        "result_set_id": changed["analysis"]["result"]["result_set_id"],
-                        "cursor": changed_cursor,
-                    }
-                }
-            ),
-            state_with_sim,
-        )
-        assert changed_page.structured_content is not None
-        (row,) = changed_page.structured_content["results"]["summary"]["per_run"]["items"]
+        changed_cursor = changed["analysis"]["result"]["cut"][rows]["next"]
+        changed_page = await read_page_entry(state_with_sim, changed_cursor)
+        (row,) = changed_page["results"]["summary"]["per_run"]["items"]
         assert set(row) == {"case_id"} or set(row) - {"value"} == {"case_id"}
 
     async def test_budget_answer_reconstructs_values_independent_of_requested_page(
@@ -3564,20 +3558,9 @@ class TestAttachedAnalysis:
         rows = list(answer_result["results"]["vout"]["per_run"]["items"])
         entry = answer_result["cut"].get("/results/vout/per_run/items")
         while entry is not None and "next" in entry:
-            page = await analyze_mod.handle_analyze_results(
-                AnalyzeResultsInput.model_validate(
-                    {
-                        "continue": {
-                            "result_set_id": answer_result["result_set_id"],
-                            "cursor": entry["next"],
-                        }
-                    }
-                ),
-                state_with_sim,
-            )
-            assert page.structured_content is not None
-            rows.extend(page.structured_content["results"]["vout"]["per_run"]["items"])
-            entry = page.structured_content["cut"]["/results/vout/per_run/items"]
+            page = await read_page_entry(state_with_sim, entry["next"])
+            rows.extend(page["results"]["vout"]["per_run"]["items"])
+            entry = page["cut"]["/results/vout/per_run/items"]
         assert rows == expected
 
     async def test_successful_analysis_does_not_report_partial(
@@ -4634,10 +4617,11 @@ async def test_a_meas_in_degrees_is_refused_naming_suppress_and_runs_with_it(
         for f in block["findings"]
         if f["rule_id"] == "meas-trig-degrees"
     ]
-    reason = finding["evidence"]["reason"]
-    assert reason == MEAS_ANGLE_REASON
-    assert 'suppress: ["meas-trig-degrees"]' in reason
-    assert "left at its default" in reason
+    # The rule's text is its remedy, said once in the hint, in no finding.
+    assert "reason" not in finding["evidence"]
+    assert data["hint"].count(f"meas-trig-degrees: {MEAS_ANGLE_REASON}") == 1
+    assert 'suppress: ["meas-trig-degrees"]' in MEAS_ANGLE_REASON
+    assert "left at its default" in MEAS_ANGLE_REASON
 
     data = _assert_schema(
         await handle_run_experiments(

@@ -52,6 +52,9 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from ltspice_mcp.errors import compact_validation_error
+from ltspice_mcp.lib import lint_rules, sheet_findings
+from ltspice_mcp.lib.continuation import PAGE_CALL
+from ltspice_mcp.lib.families import DISPLAY as DISPLAY_FAMILY
 from ltspice_mcp.lib.model_fields import (
     accepted_annotation,
     constraint_label,
@@ -146,8 +149,8 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         ".meas reads as 'measured' {name: value}, with 'at' points, and a null named "
         "under 'failed_measurements' (LTspice printed it failed) or 'unreadable' "
         "(what it printed, quoted); a stepped run gives per-name stats, optionally with a "
-        "histogram over a Monte Carlo spread. A log that names another run than the "
-        "raw is not read."
+        "histogram over a Monte Carlo spread. A log of another run than the raw's is "
+        "not read."
     ),
     ("analyze_results", "value"): (
         "One trace, or a node-pair voltage V(a,b), read at the sample nearest 'at' "
@@ -273,6 +276,11 @@ _SUMMARIES: dict[tuple[str, str], str] = {
         "includes its pins) and directives stacked on one anchor; on a netlist, "
         "connectivity such as a net with no DC path to ground."
     ),
+    ("verify_circuit", "preflight"): (
+        "Whether a run with no execution starts the circuit: stages its includes, "
+        "libraries and data files and lints the deck as such a run does, on a sheet "
+        "through its LTspice export."
+    ),
     ("verify_circuit", "compare"): (
         "Compare against a reference netlist or schematic: 'equivalence' "
         "graph-compares connectivity and compares the directives, 'structural_diff' "
@@ -305,6 +313,7 @@ _SYNONYMS: dict[tuple[str, str], tuple[str, ...]] = {
         "ripple",
         "amplitude",
         "mean",
+        "average",
         "percentile",
         "quantile",
         "robust peak to peak",
@@ -524,6 +533,7 @@ _SYNONYMS: dict[tuple[str, str], tuple[str, ...]] = {
         "dangling wire",
     ),
     ("verify_circuit", "quality"): ("label island", "no dc path to ground"),
+    ("verify_circuit", "preflight"): ("will it run", "missing model", "missing include"),
     ("verify_circuit", "compare"): ("diff", "equivalence", "is it the same circuit"),
 }
 
@@ -762,7 +772,54 @@ def build_index() -> tuple[BranchEntry, ...]:
                     fields=tuple(fields),
                 )
             )
+    entries.extend(_rule_entries())
     return tuple(entries)
+
+
+#: The family of the entries of lint and sheet rules.
+RULE_FAMILY = "rule"
+
+#: What a lint finding does to a run, by the rule's disposition.
+_DISPOSITION = {
+    "blocking": "blocks the run under lint='block'",
+    "warning": "is reported beside the run",
+    "observation": "is reported beside the run as a fact",
+}
+
+
+def _rule_entries() -> list[BranchEntry]:
+    """One entry per lint rule and per sheet rule, named by the rule's id,
+    under the tool whose check reports it: the rule's own summary, then its
+    remedy in full, which a reply's hint says once
+    (``pointers.remedies``); the call is the check that reports the rule."""
+    entries: list[BranchEntry] = []
+    for rule in lint_rules.RULES:
+        family = f" for {DISPLAY_FAMILY.get(rule.family, rule.family)}" if rule.family else ""
+        said = f"A lint finding{family} that {_DISPOSITION[rule.disposition]}."
+        entries.append(
+            BranchEntry(
+                tool="run_experiments",
+                family=RULE_FAMILY,
+                name=rule.rule_id,
+                summary=" ".join(filter(None, (said, rule.remedy))),
+                call="run_experiments(circuits=[...])",
+                synonyms=(),
+                fields=(),
+            )
+        )
+    for rule in sheet_findings.RULES.values():
+        entries.append(
+            BranchEntry(
+                tool="verify_circuit",
+                family=RULE_FAMILY,
+                name=rule.rule_id,
+                summary=" ".join(filter(None, (rule.summary, rule.remedy))),
+                call=f'verify_circuit(path="circuit.asc", checks=["{rule.check}"])',
+                synonyms=(),
+                fields=(),
+            )
+        )
+    return entries
 
 
 # ---------------------------------------------------------------------------
@@ -811,6 +868,8 @@ _STOPWORDS = frozenset(
 #: What a token is worth where it lands. The order is the ranking rule: the
 #: branch's own name beats the words a person types for it, which beat a field
 #: name, which beats prose. One token scores once, at the best place it hits.
+#: A token hits a whole word, with or without one final "s" (``_fold``), never
+#: a part of another word.
 _NAME_WEIGHT = 100
 _SYNONYM_WEIGHT = 60
 _FIELD_WEIGHT = 30
@@ -822,6 +881,9 @@ _PROSE_WEIGHT = 10
 _EXACT_NAME_BONUS = 250
 _NAME_PHRASE_BONUS = 80
 _SYNONYM_PHRASE_BONUS = 120
+#: The query says the whole name of a field of two or more words (``group_by``
+#: as "group by"): the entry that takes that field is what it asks about.
+_FIELD_PHRASE_BONUS = 120
 
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -836,12 +898,39 @@ def _tokens(text: str) -> list[str]:
     return [word for word in words if len(word) > 1] or words
 
 
+def _fold(word: str) -> str:
+    """A word as a search compares it: one final "s" dropped, so a plural
+    and its singular are one word ("steps", "step")."""
+    return word[:-1] if len(word) > 2 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _words(text: str) -> frozenset[str]:
+    """The folded words of a normalized text."""
+    return frozenset(_fold(word) for word in text.split())
+
+
+def _says(text: str, phrase: str) -> bool:
+    """Whether the normalized ``text`` holds the normalized ``phrase`` as
+    whole words, each with or without one final "s" (``_fold``)."""
+    if not phrase:
+        return False
+    folded = " ".join(_fold(word) for word in phrase.split())
+    return f" {folded} " in " " + " ".join(_fold(word) for word in text.split()) + " "
+
+
 @dataclass(frozen=True)
 class _Haystacks:
     name: str
     synonyms: str
-    fields: str
-    prose: str
+    #: The folded words of the name, the synonyms, the field names and the
+    #: prose, which a query's words are matched against.
+    name_words: frozenset[str]
+    synonym_words: frozenset[str]
+    field_words: frozenset[str]
+    prose_words: frozenset[str]
+    #: The normalized own names (the last part of a nested field's name) of
+    #: the fields named with two or more words.
+    field_phrases: tuple[str, ...]
     #: The normalized spellings an exact-name query has to equal. Held here
     #: with the rest of the searchable text rather than re-normalized on every
     #: entry on every query.
@@ -853,13 +942,28 @@ def _haystacks() -> tuple[_Haystacks, ...]:
     """The searchable text of each entry, in ``build_index()`` order."""
     stacks = []
     for entry in build_index():
+        name = _normalize(f"{entry.tool} {entry.family} {entry.name}")
+        synonyms = _normalize(" ".join(entry.synonyms))
+        field_names = [_normalize(field.name) for field in entry.fields]
+        prose = _normalize(
+            " ".join([entry.summary, *(field.description for field in entry.fields)])
+        )
         stacks.append(
             _Haystacks(
-                name=_normalize(f"{entry.tool} {entry.family} {entry.name}"),
-                synonyms=_normalize(" ".join(entry.synonyms)),
-                fields=_normalize(" ".join(field.name for field in entry.fields)),
-                prose=_normalize(
-                    " ".join([entry.summary, *(field.description for field in entry.fields)])
+                name=name,
+                synonyms=synonyms,
+                name_words=_words(name),
+                synonym_words=_words(synonyms),
+                field_words=_words(" ".join(field_names)),
+                prose_words=_words(prose),
+                field_phrases=tuple(
+                    dict.fromkeys(
+                        own
+                        for own in (
+                            _normalize(field.name.rsplit(".", 1)[-1]) for field in entry.fields
+                        )
+                        if " " in own
+                    )
                 ),
                 exact=frozenset(
                     {_normalize(entry.name), _normalize(f"{entry.name} {entry.family}")}
@@ -870,24 +974,30 @@ def _haystacks() -> tuple[_Haystacks, ...]:
 
 
 def _score(stacks: _Haystacks, phrase: str, tokens: list[str]) -> int:
+    """How well a query (its normalized ``phrase`` and its ``tokens``) matches
+    one entry; 0 for no match. The one scoring of a query, which
+    :func:`search_branches` ranks by."""
     total = 0
     for token in tokens:
-        if token in stacks.name:
+        word = _fold(token)
+        if word in stacks.name_words:
             total += _NAME_WEIGHT
-        elif token in stacks.synonyms:
+        elif word in stacks.synonym_words:
             total += _SYNONYM_WEIGHT
-        elif token in stacks.fields:
+        elif word in stacks.field_words:
             total += _FIELD_WEIGHT
-        elif token in stacks.prose:
+        elif word in stacks.prose_words:
             total += _PROSE_WEIGHT
     if not total:
         return 0
     if phrase in stacks.exact:
         total += _EXACT_NAME_BONUS
-    elif phrase and phrase in stacks.name:
+    elif _says(stacks.name, phrase):
         total += _NAME_PHRASE_BONUS
-    if phrase and phrase in stacks.synonyms:
+    if _says(stacks.synonyms, phrase):
         total += _SYNONYM_PHRASE_BONUS
+    if any(_says(phrase, field) for field in stacks.field_phrases):
+        total += _FIELD_PHRASE_BONUS
     return total
 
 
@@ -896,8 +1006,10 @@ def search_branches(
 ) -> tuple[list[BranchEntry], int]:
     """The best ``limit`` branches for ``query``, and how many matched at all.
 
-    Ranking is by where the query's words land — branch name, then the plain
-    words a person types for it, then a field name, then prose — and ties break
+    A query word matches a whole word, with or without one final "s", never a
+    part of another word. Ranking is by where the query's words land — branch
+    name, then the plain words a person types for it, then a field name, then
+    prose, and a field whose whole name the query says — and ties break
     on advertised order, so the same query always returns the same list.
     ``tools`` restricts the search to the tools a session serves: the index is
     built from the whole registry, and a tool the operator did not turn on
@@ -908,6 +1020,10 @@ def search_branches(
     scored: list[tuple[int, int, BranchEntry]] = []
     for position, (entry, stacks) in enumerate(zip(build_index(), _haystacks(), strict=True)):
         if tools is not None and entry.tool not in tools:
+            continue
+        if entry.family == RULE_FAMILY and phrase not in stacks.exact:
+            # A rule is looked up by the id a finding names. Matched on
+            # words, the many rules would crowd the tools out of a question.
             continue
         score = _score(stacks, phrase, tokens)
         if score:
@@ -958,7 +1074,8 @@ def shared_view(
 
 
 def table_of_contents(tools: frozenset[str] | None = None) -> list[dict[str, Any]]:
-    """Every entry name and its one line, grouped by tool and family.
+    """Every entry name and its one line, grouped by tool and family, the
+    rules (:data:`RULE_FAMILY`) left out.
 
     One pass over the index: entries come out in advertised order, so grouping
     preserves it without re-scanning the whole index once per family.
@@ -967,6 +1084,10 @@ def table_of_contents(tools: frozenset[str] | None = None) -> list[dict[str, Any
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for entry in build_index():
         if tools is not None and entry.tool not in tools:
+            continue
+        if entry.family == RULE_FAMILY:
+            # A rule is looked up by its id, which a finding names; listing
+            # every rule's remedy would crowd out the tools' vocabulary.
             continue
         rows = groups.setdefault((entry.tool, entry.family), [])
         rows.append({"name": entry.name, "summary": entry.summary})
@@ -990,12 +1111,24 @@ RENAMED_ARGUMENTS: dict[str, dict[str, str]] = {
         "sources[].log_path": "sources[].path",
     },
     "edit_schematic": {"target": "path", "save_open_window": "open_window"},
+    "jobs": {"timeout_s": "wait_s"},
 }
+
+#: Why a continuation argument is gone: the page call reads on any cut reply.
+_READ_A_LATER_PAGE = f"read a later page with {PAGE_CALL}"
 
 #: Arguments a tool removed with nothing in their place, keyed as
 #: ``RENAMED_ARGUMENTS``, with the reason a call that still sends one is told.
 REMOVED_ARGUMENTS: dict[str, dict[str, str]] = {
     "plot_waveform": {"format": "a reply's text block is always its JSON"},
+    "verify_circuit": {"findings_cursor": _READ_A_LATER_PAGE},
+    "analyze_results": {
+        "continue": _READ_A_LATER_PAGE,
+        "include.per_run.cursor": _READ_A_LATER_PAGE,
+    },
+    "jobs": {"cursor": _READ_A_LATER_PAGE},
+    "run_experiments": {"analyze.include.per_run.cursor": _READ_A_LATER_PAGE},
+    "inspect": {"queries[].cursor": _READ_A_LATER_PAGE},
 }
 
 
@@ -1020,7 +1153,7 @@ def validation_error_detail(
         renamed=RENAMED_ARGUMENTS.get(tool),
         removed=REMOVED_ARGUMENTS.get(tool),
         accepted=None if field_owners is None else _accepted_fields(tool),
-        branches=_branches(tool),
+        branches=branch_fields(tool),
     )
     if not isinstance(exc, ValidationError):
         return detail
@@ -1056,28 +1189,30 @@ def _nested_fields(tool: str) -> dict[str, tuple[str, ...]]:
 
 
 @functools.cache
-def _accepted_fields(tool: str) -> dict[str, tuple[str, ...]]:
-    """The names each place in ``tool``'s own arguments takes, by place:
-    ``""`` for the top level, as ``tools/list`` advertises it (every jobs
-    action's fields), and ``circuits[]`` inside each circuit."""
+def _accepted_fields(tool: str) -> dict[str, dict[str, str]]:
+    """The names each place in ``tool``'s own arguments takes, by place, each
+    with its description: ``""`` for the top level, as ``tools/list``
+    advertises it (every jobs action's fields), and ``circuits[]`` inside
+    each circuit."""
     # The registry rather than the package's get_tools, as _argument_sources.
     from ltspice_mcp.tools._base import registry
 
     _, dispatch = registry.get_tools()
-    accepted: dict[str, list[str]] = {
-        "": list(dispatch[tool].definition.input_schema.get("properties", {}))
+    properties = dispatch[tool].definition.input_schema.get("properties", {})
+    accepted: dict[str, dict[str, str]] = {
+        "": {name: str(spec.get("description", "")) for name, spec in properties.items()}
     }
     for entry in build_index():
         if entry.tool == tool and entry.family == "argument":
             for field in entry.fields:
                 place, _, name = field.name.rpartition(".")
                 if place:
-                    accepted.setdefault(place, []).append(name)
-    return {place: tuple(names) for place, names in accepted.items()}
+                    accepted.setdefault(place, {})[name] = field.description
+    return accepted
 
 
 @functools.cache
-def _branches(tool: str) -> dict[str, dict[str, tuple[str, ...]]]:
+def branch_fields(tool: str) -> dict[str, dict[str, tuple[str, ...]]]:
     """Each of ``tool``'s discriminated arguments, by the name of the field that
     chooses a branch (``action``, ``op``): each branch's own top-level fields."""
     fields = {

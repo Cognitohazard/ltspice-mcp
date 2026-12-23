@@ -24,6 +24,7 @@ from numpy.typing import NDArray
 from ltspice_mcp.errors import NoAxisError, ResultError
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.experiment_types import CaseSteps
+from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.raw_header import RawPlotHeader
 from ltspice_mcp.lib.result_kinds import (
     Analysis,
@@ -306,14 +307,14 @@ def unresolved_steps_reason(
     stepped: str | None,
     *,
     absent_log: str | None = None,
-    other_run: tuple[str, str] | None = None,
+    other_run: LogPairing | None = None,
 ) -> str:
     """Why a stepped plot whose kind is ``stepped`` (its ``stepped_kind``)
     cannot be read a step at a time, and what to read instead, where it shows.
     ``absent_log`` names the log the read looked for beside the results file
-    and did not find (``raw_parser.run_log_path``); ``other_run`` gives the
-    run the raw names and the run the log beside it names, when that log is
-    another run's (``log_pairing.pair_log``).
+    and did not find (``raw_parser.run_log_path``); ``other_run`` is the
+    pairing of the raw and the log beside it, when that log is another run's
+    (``log_pairing.pair_log``), which words why.
 
     The operating-point raw of a stepped ``.tran`` or ``.ac`` on LTspice 26
     is one point that does not say whose step it is.
@@ -326,11 +327,15 @@ def unresolved_steps_reason(
             "an operating point at each step, run .op under the same .step."
         )
     if other_run is not None:
+        # Two facts, each its own sentence: why the steps cannot be told
+        # apart, and what the reader can do (or, for a log a later run
+        # replaced, what is not known).
+        way_on = other_run.other_run_way_on()
         return (
-            "Step boundaries are unresolved: the log beside this raw is the log of another "
-            f"run (the raw names {other_run[0]!r}, the log {other_run[1]!r}), so where each "
-            "step starts was not read from it, and the raw's own restarts do not mark the "
-            "steps. Put this run's log beside the raw; this plot supports inventory only"
+            "Step boundaries are unresolved: the log beside this raw is another run's "
+            f"({other_run.other_run_facts()}), so where each step starts was not read "
+            "from it, and the raw's own restarts do not mark the steps, so this plot "
+            f"supports inventory only. {way_on[0].upper()}{way_on[1:]}"
         )
     if absent_log is not None:
         return (
@@ -342,6 +347,17 @@ def unresolved_steps_reason(
     return "Step boundaries are unresolved; this plot supports inventory only"
 
 
+def descriptor_shown(descriptor: PlotDescriptor) -> dict[str, Any]:
+    """``descriptor`` as a reply and the Python API show it: every field, but
+    ``completeness`` only where the plot's step metadata is missing. A plot
+    whose metadata is whole says nothing of whether the run that wrote it
+    ended, which ``services.result_run_end`` answers."""
+    shown = dataclasses.asdict(descriptor)
+    if descriptor.completeness == "complete":
+        del shown["completeness"]
+    return shown
+
+
 def stepped(descriptor: PlotDescriptor) -> bool:
     """Whether the plot ``descriptor`` describes is stepped with its steps'
     values taken from the log beside it. A kind that keeps its step values in
@@ -350,7 +366,7 @@ def stepped(descriptor: PlotDescriptor) -> bool:
 
 
 def steps_unvalued(
-    descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
+    descriptor: PlotDescriptor, *, other_run: LogPairing | None = None
 ) -> str | None:
     """Why the steps of the plot ``descriptor`` describes carry no values to
     name one by, or None when they do or the plot is unstepped: its log is
@@ -361,24 +377,20 @@ def steps_unvalued(
 
 
 def steps_held(
-    descriptor: PlotDescriptor, *, other_run: tuple[str, str] | None = None
+    descriptor: PlotDescriptor, *, other_run: LogPairing | None = None
 ) -> CaseSteps:
     """How the plot ``descriptor`` describes is stepped, as a case's record
     keeps it (``ExperimentCase.steps``): the raw reader's own reading of the
     raw's stepped flag against the log's ``.step`` lines (``step_status``),
     made once when the case's run ends. The one place a case's stepping is
-    decided; every reader asks the record. ``other_run`` gives the run the
-    raw names and the one its log names when that log is another run's
-    (``DecodedLog.pairing``)."""
+    decided; every reader asks the record. ``other_run`` is the pairing of
+    the raw and its log when that log is another run's
+    (``DecodedLog.pairing``), which words why."""
     kind = kind_named(descriptor.stepped_kind)
     if descriptor.step_status == "unstepped":
         return CaseSteps(count=1)
     if descriptor.step_status == "log_of_other_run":
-        named = (
-            f" (the raw names {other_run[0]!r}, the log {other_run[1]!r})"
-            if other_run is not None
-            else ""
-        )
+        named = f" ({other_run.other_run_facts()})" if other_run is not None else ""
         return CaseSteps(
             count=len(descriptor.steps) or None,
             kind=descriptor.stepped_kind,
@@ -473,7 +485,7 @@ class DecodedPlot:
         steps: Sequence[Mapping[str, StepValue]] | None = None,
         step_offsets: Sequence[int] | None = None,
         step_status: StepStatus | None = None,
-        other_run: tuple[str, str] | None = None,
+        other_run: LogPairing | None = None,
     ) -> None:
         if (
             not header.variables

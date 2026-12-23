@@ -83,8 +83,17 @@ _ALLOWED: dict[str, str] = {
         "a call does, lists them all"
     ),
     "api/_detach.py:_prune_handoff_logs": "prunes old handoff logs on disk, not a reply",
+    "code_worker.py:_names_report": (
+        "the names a worker holds, the 50 set last, with their count, which the reply "
+        "gives as names_lost_count when it lists fewer"
+    ),
+    "code_worker.py:_one_line": "cuts one error message, a string and not a list",
     "errors.py:compact_validation_error": (
         "a refusal's sample of validation errors, ending in 'and N more'"
+    ),
+    "lib/closest_name.py:reading": (
+        "offers the likeliest names a refusal could have taken, never a list of the place's "
+        "names; a refusal that lists them lists every one"
     ),
     "lib/log_pairing.py:shown_name": (
         "cuts one run name, a string and not a list, and its mark says the name's full length"
@@ -116,6 +125,10 @@ _ALLOWED: dict[str, str] = {
         "known exception: cuts a reference entry's fields at _MAX_FIELDS with no "
         "total or route; no branch is near the cap today"
     ),
+    "lib/job_simulator.py:build_change": (
+        "an observation's detail names three circuits, ending in 'and N more circuits "
+        "(evidence.circuits)'; its evidence lists every one"
+    ),
     "lib/deck_prep.py:stage_sheet": "bounds the files staged for an export, not a reply list",
     "lib/result_cache.py:snapshot": (
         "bounds the cached identities one parser request names, so the worker may "
@@ -143,6 +156,7 @@ _ALLOWED: dict[str, str] = {
     "tools/analyze.py:_collapse_failures": "a row's sample of places; its count is the total",
     "tools/analyze.py:_no_rows_warning": "a sample of places, ending in 'and N more'",
     "tools/analyze.py:_relay_solve_failures": "a sample of runs; run_count is the total",
+    "tools/analyze.py:_run_end_group": "a sample of runs; run_count is the total",
     "tools/analyze.py:_log_precision_observations": "a sample of runs; run_count is the total",
     "tools/jobs.py:_collect_circuit_groups": "a sample of recent jobs; recent_jobs_total is the total",
     "tools/receipts.py:_render_failures": "a row's sample of cases; its count is the total",

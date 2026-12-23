@@ -127,17 +127,6 @@ def refused_raws(build: str) -> frozenset[str]:
     )
 
 
-#: A stepped XVII noise raw that declares 2 points and holds 3 records, which
-#: the raw header check refuses at the plot boundary.
-HEADER_REFUSES_MORE_RECORDS_THAN_POINTS = frozenset(
-    {("ltspice17", "raw/layout_grid_noise_one_model")}
-)
-
-#: Every recorded raw the header check refuses, which a test over every
-#: stepped raw expects refused.
-HEADER_REFUSED = HEADER_REFUSES_MORE_RECORDS_THAN_POINTS
-
-
 def entry(build: str, case_id: str) -> dict[str, Any]:
     return manifest(build)["cases"][case_id]
 
@@ -267,6 +256,12 @@ def decode_file(
 def decode_log(build: str, case_id: str, scratch: Path) -> DecodedLog:
     """Decode the log of a recorded run that left no raw worth reading."""
     return _decode(build, case_id, scratch, raw=False).logs
+
+
+def decode_log_file(log: Path, scratch: Path) -> DecodedLog:
+    """Decode a log a test staged, read alone as a read of a log by its path
+    reads it."""
+    return _decode_paths(None, log, scratch / f"decode-log-{log.parent.name}-{log.stem}").logs
 
 
 def operating_point(build: str, case_id: str, scratch: Path) -> dict[str, float]:

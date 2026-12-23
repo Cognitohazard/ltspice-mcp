@@ -1,0 +1,1 @@
+Every test that edits a sheet now does it through `edit_schematic`, so the sheet edit record holds each edit, and the ops that move, remove and replace records have tests on every sheet encoding and on turned, mirrored and block parts.

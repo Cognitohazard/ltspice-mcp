@@ -56,7 +56,13 @@ from ltspice_mcp.lib.simulator_build import Producer, log_banner_build
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._recorded_grids import Cell, grid
-from tests.conftest import FIXTURES_DIR, SyncApi, dispatched, make_experiment_job
+from tests.conftest import (
+    FIXTURES_DIR,
+    SyncApi,
+    dispatched,
+    make_experiment_job,
+    read_page_entry,
+)
 from tests.ltspice_recorder import INPUTS
 
 
@@ -228,7 +234,7 @@ _RECIPE_ROWS = "/results/m/values"
 
 async def _whole_recipe(state: SessionState, source: dict[str, Any]) -> dict[str, Any]:
     """The measurements recipe's reply over every step of ``source``, with the
-    rows of each page the reply was cut into, read through its continuation."""
+    rows of each page the reply was cut into, read through the page call."""
     reply = await dispatched(
         state,
         "analyze_results",
@@ -242,11 +248,7 @@ async def _whole_recipe(state: SessionState, source: dict[str, Any]) -> dict[str
     rows = list(reply["results"]["m"].get("values", []))
     entry = cut.get(_RECIPE_ROWS, {})
     while "next" in entry:
-        page = await dispatched(
-            state,
-            "analyze_results",
-            **{"continue": {"result_set_id": reply["result_set_id"], "cursor": entry["next"]}},
-        )
+        page = await read_page_entry(state, entry["next"])
         rows.extend(resolve_pointer(page, _RECIPE_ROWS))
         entry = page.get("cut", {}).get(_RECIPE_ROWS, {})
     reply["results"]["m"]["values"] = rows

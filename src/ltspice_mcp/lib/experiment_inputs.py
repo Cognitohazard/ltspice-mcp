@@ -20,10 +20,10 @@ from ltspice_mcp.lib import atomic_write_bytes, capabilities, now
 from ltspice_mcp.lib.asc_document import is_asc
 from ltspice_mcp.lib.deck_staging import (
     card_sections,
-    resolve_reference,
     scan_data_references,
     sha256_file,
     staged_card_reference_targets,
+    staged_reference_target,
 )
 from ltspice_mcp.lib.encoding import decode_spice_bytes
 from ltspice_mcp.lib.experiment_types import ExperimentCase, SourceRecord
@@ -680,7 +680,7 @@ def _verify_inputs(
         with contextlib.suppress(ValueError, OSError):
             walk.extend(staged_card_reference_targets(cards, path, depth=depth))
         data.update(
-            resolve_reference(path.parent, reference.raw_path).resolve()
+            staged_reference_target(path, reference.raw_path).resolve()
             for reference in scan_data_references(cards, dialect)
         )
     data -= spice
@@ -785,7 +785,7 @@ def _verify_inputs(
     # copied them names a file it did not save, and is refused here.
     for path, key in file_keys.items():
         for reference in scan_data_references(cards_by_content[key].read, dialect):
-            target = resolve_reference(path.parent, reference.raw_path).resolve()
+            target = staged_reference_target(path, reference.raw_path).resolve()
             if target not in inventory:
                 refused.append(
                     _Refused(
@@ -907,6 +907,27 @@ def _startup_unavailable(family: str, host: str) -> bool:
     return found is None or found.status == "gap" or found.unavailable_on(host) is not None
 
 
+#: Why a recoverable run of each family is refused where its startup is not
+#: controlled; any other family has no policy.
+_STARTUP_REFUSED: dict[str, str] = {
+    "ltspice": "Controlled LTspice startup requires native Windows",
+    "ngspice": "Controlled system startup is not verified on this platform",
+}
+
+
+def startup_refusal(simulator: type | str | None, host: str | None = None) -> str | None:
+    """Why the server refuses a recoverable run of ``simulator`` (a class or
+    its name; None for ngspice, the default policy) on ``host`` (this one when
+    None), or None where it runs one. The one answer: :func:`prepare_startup`
+    refuses by it, and a reply that would name a recoverable run asks it."""
+    from ltspice_mcp.lib.simulator import platform_key, simulator_family
+
+    family = "ngspice" if simulator is None else simulator_family(simulator)
+    if family is None or _startup_unavailable(family, host or platform_key()):
+        return _STARTUP_REFUSED.get(family or "", "Controlled spinit policy requires ngspice")
+    return None
+
+
 def prepare_startup(
     store: Store,
     root_job_id: str,
@@ -915,21 +936,17 @@ def prepare_startup(
     ini_source: Path | None = None,
 ) -> StartupPolicy:
     """Capture simulator startup without changing the user's settings or environment."""
-    from spicelib.simulators.ltspice_simulator import LTspice
-    from spicelib.simulators.ngspice_simulator import NGspiceSimulator
+    from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class, to capture its startup settings
 
     from ltspice_mcp.lib.simulator import platform_key
 
-    host = platform_key()
+    refused = startup_refusal(simulator, platform_key())
+    if refused is not None:
+        raise RecoveryError("recovery_startup_unsupported", refused)
     if simulator is not None and issubclass(simulator, LTspice):
         from ltspice_mcp.lib.controlled_ltspice import STARTUP_VERSION as LTSPICE_STARTUP_VERSION
         from ltspice_mcp.lib.controlled_ltspice import capture_ini_template
 
-        if _startup_unavailable("ltspice", host):
-            raise RecoveryError(
-                "recovery_startup_unsupported",
-                "Controlled LTspice startup requires native Windows",
-            )
         if ini_source is None:
             appdata = os.environ.get("APPDATA")
             if not appdata:
@@ -945,15 +962,6 @@ def prepare_startup(
             ini_source, store.recovery_ini_template(root_job_id, simulator), root
         )
         return StartupPolicy(LTSPICE_STARTUP_VERSION, False, ini_template=template)
-    if simulator is not None and not issubclass(simulator, NGspiceSimulator):
-        raise RecoveryError(
-            "recovery_startup_unsupported", "Controlled spinit policy requires ngspice"
-        )
-    if _startup_unavailable("ngspice", host):
-        raise RecoveryError(
-            "recovery_startup_unsupported",
-            "Controlled system startup is not verified on this platform",
-        )
     path = store.recovery_spinit(root_job_id, simulator)
     try:
         root = store.lineage_run_dir(root_job_id, store.run_dir(root_job_id, simulator), simulator)

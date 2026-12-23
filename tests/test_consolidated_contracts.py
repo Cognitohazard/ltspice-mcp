@@ -245,7 +245,7 @@ def test_budget_owner_matrix_pins_the_complete_consolidated_surface():
 
 
 class TestPageObjectShape:
-    """Every page declares {items, total, returned, truncated} (design section 2)."""
+    """Every page declares {items, total, returned} (design section 2)."""
 
     @pytest.mark.parametrize("name", ENVELOPE_TOOLS)
     def test_pages_declare_the_full_page_shape(self, name: str):
@@ -258,7 +258,7 @@ class TestPageObjectShape:
             # property (``returned`` disambiguates from unrelated ``items``).
             if "items" in props and "returned" in props:
                 page_count += 1
-                for field in ("items", "total", "returned", "truncated"):
+                for field in ("items", "total", "returned"):
                     assert field in props, f"{name}: page object missing {field!r}"
         # The tools that surface a canonical page object must declare it well.
         # inspect is excluded: it is a per-item results batch whose pagination
@@ -275,11 +275,22 @@ class TestFindingsShape:
     @pytest.mark.parametrize("name", ENVELOPE_TOOLS)
     def test_findings_require_at_and_subject(self, name: str):
         schema = _output_schemas()[name]
+        # A receipt's lint entry states once, as its ``file``, the file every
+        # finding names; a finding there with no line or point has no ``at``.
+        stated_once = [
+            obj["properties"]["findings"]["items"]
+            for obj in _property_objects(schema)
+            if "file" in obj["properties"]
+            and "rule_id" in obj["properties"].get("findings", {}).get("items", {}).get(
+                "properties", {}
+            )
+        ]
         for obj in _property_objects(schema):
             if "rule_id" not in obj["properties"]:
                 continue
             required = set(obj.get("required", []))
-            assert {"at", "subject"} <= required, (
+            needed = {"subject"} if any(obj is held for held in stated_once) else {"at", "subject"}
+            assert needed <= required, (
                 f"{name}: a findings object omits at/subject from required "
                 f"(has {sorted(required)})"
             )
@@ -568,20 +579,22 @@ class TestErrorEnvelope:
             )
 
 
-_CURSOR_INPUT_FIELDS = frozenset({"cursor", "continue", "continuation", "view_cursors"})
-
-
 class TestCallablePagination:
-    """A tool that returns a next_cursor accepts a matching cursor input (R2-N7)."""
+    """A tool that returns a next_cursor accepts a matching cursor input, and
+    the ones that cut a reply say how to read on with the page call."""
 
-    @pytest.mark.parametrize("name", ["jobs", "analyze_results", "inspect", "edit_schematic"])
-    def test_paginated_tools_accept_a_cursor_input(self, name: str):
-        out_props = property_names(_output_schemas()[name])
-        assert "next_cursor" in out_props, f"{name}: expected a paginated output"
+    def test_edit_schematic_accepts_the_view_cursors_it_returns(self):
+        out_props = property_names(_output_schemas()["edit_schematic"])
+        assert "next_cursor" in out_props, "edit_schematic: expected a paginated output"
+        in_props = property_names(advertised_input_schemas()["edit_schematic"])
+        assert "view_cursors" in in_props
+
+    @pytest.mark.parametrize("name", ["jobs", "analyze_results", "inspect", "verify_circuit"])
+    def test_a_tool_that_cuts_its_reply_reads_on_with_the_page_call(self, name: str):
+        assert "cut" in property_names(_output_schemas()[name])
         in_props = property_names(advertised_input_schemas()[name])
-        assert _CURSOR_INPUT_FIELDS & in_props, (
-            f"{name}: returns a next_cursor but declares no cursor input — "
-            "pagination must be callable, not declarative"
+        assert not {"cursor", "continue", "continuation", "findings_cursor"} & (
+            in_props - ({"cursor"} if name == "inspect" else set())
         )
 
 
@@ -687,7 +700,11 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 50 characters for the reasons a circuit is stated as not
     # checked, and the suppress field saying a circuit check never blocks.
     # Measured 17,943.
-    "run_experiments": 17943,
+    # Reset to the measured size when the old ways of reading on were removed
+    # (was 17943): 17783.
+    # Raised by about 80 characters for execution.simulator saying what a run
+    # without it uses and which setting sets that build. Measured 17,862.
+    "run_experiments": 17862,
     # Five actions, each advertised as its own branch: one flat property list
     # could not say which action takes which field, so it said nothing and the
     # server decided after the fact. Stating it costs roughly 2.3 KB more.
@@ -701,7 +718,9 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # allOf, and a client then drops the tool. Which action takes which field,
     # which the branches used to show, is one generated sentence of the tool's
     # description, which the compact listing keeps. Measured 4,583.
-    "jobs": 4600,
+    # Reset to the measured size when the old ways of reading on were removed
+    # (was 4600): 4445.
+    "jobs": 4445,
     # Twenty-odd recipe branches; the largest schema on the surface. The
     # description carries the recipe roster with plain synonyms, because a host
     # that matches a request against tool descriptions cannot otherwise route
@@ -765,7 +784,11 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 600 characters for transient_response's event_time, band,
     # band_pct and band_of: a load step is read from the level before its event
     # with the band the caller names, in one recipe. Measured 22,840.
-    "analyze_results": 22840,
+    # Reset to the measured size when the old ways of reading on were removed
+    # (was 22840), then raised by about 250 characters for the plot recipe's
+    # palette, the colour scale plot_waveform takes, so the Python API draws
+    # the same colours, and the length bounds of its title. Measured 22,258.
+    "analyze_results": 22258,
     # Ten query kinds, each with its own argument shape — including the
     # reference lookup, which is what a session on the compact listing uses to
     # learn a branch's fields at all.
@@ -821,7 +844,9 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 200 characters for ``letter_unknown``, which names the
     # sheet parts a prefix filter could not place because their element letter
     # is undecided, instead of dropping them silently. Measured 12,743.
-    "inspect": 12745,
+    # Reset to the measured size when the old ways of reading on were removed
+    # (was 12745): 12139.
+    "inspect": 12139,
     # The typed op union — twelve ops, each its own branch — plus the compare
     # object, in its one spelling. Rendering lives on verify_circuit, whose
     # policy is the more capable one, so no render argument is advertised here.
@@ -903,7 +928,13 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # Raised by about 110 characters for findings_cursor, which lists a rule's
     # findings past the cap of 25 a reply lists: a list cut short says how to
     # read the rest, through the tool and without run_code. Measured 5,357.
-    "verify_circuit": 5360,
+    # Reset to the measured size when the old ways of reading on were removed
+    # (was 5360): 5218.
+    # Raised by about 30 characters for the preflight check, which says whether
+    # a run with no execution starts the circuit: its name in the checks enum
+    # and one sentence on the checks argument; the rest was spent by shortening
+    # the compare argument's description. Measured 5,247.
+    "verify_circuit": 5247,
     # Job/case addressing, windowing, and delivery flags.
     # Raised by about 500 characters for what the model gets back: the
     # description says the reply summarizes each trace and that attach_plot
@@ -935,7 +966,15 @@ _SURFACE_BUDGET_CHARS: dict[str, int] = {
     # union with the {case_ids} object is most of it), and a clause in the
     # description so a host asked to compare a sweep's cases finds it.
     # Measured 5,366.
-    "plot_waveform": 5370,
+    # Raised by about 1,090 characters for title, marks and palette: a chart
+    # names itself without an id, marks the values recipes measured, and
+    # takes a colour scale. A mark is published as a stub (key, metric,
+    # signal and a pointer), not a second copy of the recipes, which measured
+    # 3.6 KB. Measured 6,461.
+    # Raised by about 900 characters for sources, which draws two runs in one
+    # chart: an analyze_results source, published by its fields' names and
+    # types only (analyze_results describes them). Measured 7,358.
+    "plot_waveform": 7423,
 }
 
 # Recipe branches no recorded workload has ever called (measured over 477

@@ -16,12 +16,9 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.errors import NetlistError
-from ltspice_mcp.lib.schematic_ops import (
-    OpReplaceComponent,
-    apply_op_inplace,
-    blank_sheet,
-    sheet_nets,
-)
+from ltspice_mcp.lib.schematic_ops import blank_sheet, sheet_nets
+from ltspice_mcp.state import SessionState
+from tests._asc_ops import apply_one, editor_text, run_ops
 from tests._schematic_fixtures import open_editor
 
 
@@ -32,13 +29,22 @@ def _write_sheet(path: Path, *lines: str) -> Path:
     return path
 
 
-def _replace(sheet: Path, reference: str, symbol: str, **more: Any) -> dict[str, Any]:
-    """Apply the op to the sheet and save it; a refusal raises before the save."""
-    editor = open_editor(sheet)
-    op = OpReplaceComponent(op="replace_component", reference=reference, symbol=symbol, **more)
-    result = apply_op_inplace(editor, op, sheet)
-    editor.save_netlist(sheet)
-    return result
+async def _replace(
+    state: SessionState, sheet: Path, reference: str, symbol: str, **more: Any
+) -> dict[str, Any]:
+    """Apply the op to the sheet through edit_schematic; a refusal raises, and
+    nothing is written."""
+    op = {"op": "replace_component", "reference": reference, "symbol": symbol, **more}
+    return await apply_one(state, sheet, op)
+
+
+async def _refused_in_a_dry_run(
+    state: SessionState, sheet: Path, ops: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], Any]:
+    """A dry run of ``ops``, which goes on past a refused op: the runner's
+    entries and the editor the ops left."""
+    entries, _, editor = await run_ops(state, sheet, ops, stop_on_error=False)
+    return entries, editor
 
 
 def _joined(sheet: Path, reference: str) -> dict[str, set[str]]:
@@ -66,12 +72,12 @@ _RESISTOR = (
 )
 
 
-def test_a_pin_that_moved_is_wired_back_to_its_net(work_dir: Path, asc_symbols: Path):
+async def test_a_pin_that_moved_is_wired_back_to_its_net(asc_state: SessionState, work_dir: Path):
     """The suite's cap has its pins 16 units nearer its middle than res: each
     is wired back to where the resistor's wiring ends, and the part keeps its
     name, place and value."""
     sheet = _write_sheet(work_dir / "rc.asc", *_RESISTOR)
-    result = _replace(sheet, "R1", "cap")
+    result = await _replace(asc_state, sheet, "R1", "cap")
     assert result["was"] == "res"
     assert sorted(
         (w["from"]["x"], w["from"]["y"], w["to"]["x"], w["to"]["y"]) for w in result["wires"]
@@ -84,56 +90,61 @@ def test_a_pin_that_moved_is_wired_back_to_its_net(work_dir: Path, asc_symbols: 
     assert "WINDOW 3 24 64" not in text
 
 
-def test_a_symbol_whose_pins_land_where_the_old_ones_were_needs_no_wire(
-    work_dir: Path, asc_symbols: Path
+async def test_a_symbol_whose_pins_land_where_the_old_ones_were_needs_no_wire(
+    asc_state: SessionState, work_dir: Path
 ):
     sheet = _write_sheet(work_dir / "rl.asc", *_RESISTOR)
-    result = _replace(sheet, "R1", "ind", value="10u")
+    result = await _replace(asc_state, sheet, "R1", "ind", value="10u")
     assert "wires" not in result and "left_at" not in result and "unpaired_pins" not in result
     assert _joined(sheet, "R1") == {"1": {"in"}, "2": {"0"}}
     assert "SYMATTR Value 10u" in sheet.read_text(encoding="utf-8")
 
 
-def test_pins_of_other_names_are_paired_by_the_caller(work_dir: Path, asc_symbols: Path):
+async def test_pins_of_other_names_are_paired_by_the_caller(
+    asc_state: SessionState, work_dir: Path
+):
     """The diode's pins are A and K where the resistor's are 1 and 2. Unpaired,
     A would land on the wiring of pin 1 without being its replacement, so the
     op is refused and the sheet left as it was; paired, the swap goes through."""
     sheet = _write_sheet(work_dir / "rd.asc", *_RESISTOR)
     original = sheet.read_bytes()
-    editor = open_editor(sheet)
+    unpaired = {"op": "replace_component", "reference": "R1", "symbol": "diode"}
     with pytest.raises(NetlistError) as refused:
-        apply_op_inplace(
-            editor,
-            OpReplaceComponent(op="replace_component", reference="R1", symbol="diode"),
-            sheet,
-        )
+        await _replace(asc_state, sheet, "R1", "diode")
     message = str(refused.value)
     assert "Pair the pins with pins (old pins: 1, 2; new pins: A, K)" in message
     assert "label 'in'" in message
+    assert sheet.read_bytes() == original
     # Put back in the editor as it was, so a later op of the batch sees the resistor.
+    entries, editor = await _refused_in_a_dry_run(asc_state, sheet, [unpaired])
+    assert [entry["ok"] for entry in entries] == [False]
+    assert editor_text(editor).splitlines() == original.decode().splitlines()
+    entries, editor = await _refused_in_a_dry_run(
+        asc_state,
+        sheet,
+        [unpaired, {"op": "set_component_value", "reference": "R1", "value": "2k"}],
+    )
+    assert [entry["ok"] for entry in entries] == [False, True]
     assert editor.components["R1"].symbol == "res"
-    assert "_WINDOW 3" in editor.components["R1"].attributes
-    editor.save_netlist(sheet)
-    assert sheet.read_text(encoding="utf-8").splitlines() == original.decode().splitlines()
 
-    _replace(sheet, "R1", "diode", pins={"1": "A", "2": "K"})
+    await _replace(asc_state, sheet, "R1", "diode", pins={"1": "A", "2": "K"})
     assert _joined(sheet, "R1") == {"A": {"in"}, "K": {"0"}}
 
 
-def test_a_refusal_after_a_wire_was_drawn_takes_the_wire_back(work_dir: Path, asc_symbols: Path):
+async def test_a_refusal_after_a_wire_was_drawn_takes_the_wire_back(
+    asc_state: SessionState, work_dir: Path
+):
     """A label 'x' lies where the cap's pin 2 lands. Pin 1 is wired back first;
     then pin 2 would join 'x' as well as ground, so the op is refused, and the
     wire it drew for pin 1 goes with the rest of the swap."""
     sheet = _write_sheet(work_dir / "x.asc", *_RESISTOR, "FLAG 0 32 x")
-    editor = open_editor(sheet)
-    wires = [(w.V1.X, w.V1.Y, w.V2.X, w.V2.Y) for w in editor.wires]
-    with pytest.raises(NetlistError) as refused:
-        apply_op_inplace(
-            editor,
-            OpReplaceComponent(op="replace_component", reference="R1", symbol="cap"),
-            sheet,
-        )
-    assert "label 'x'" in str(refused.value)
+    wires = [(w.V1.X, w.V1.Y, w.V2.X, w.V2.Y) for w in open_editor(sheet).wires]
+    entries, editor = await _refused_in_a_dry_run(
+        asc_state, sheet, [{"op": "replace_component", "reference": "R1", "symbol": "cap"}]
+    )
+    (entry,) = entries
+    assert entry["ok"] is False
+    assert "label 'x'" in str(entry["error"])
     assert [(w.V1.X, w.V1.Y, w.V2.X, w.V2.Y) for w in editor.wires] == wires
     assert editor.components["R1"].symbol == "res"
 
@@ -154,12 +165,14 @@ _NMOS4 = (
 )
 
 
-def test_a_three_pin_symbol_takes_over_a_four_pin_one(work_dir: Path, asc_symbols: Path):
+async def test_a_three_pin_symbol_takes_over_a_four_pin_one(
+    asc_state: SessionState, work_dir: Path
+):
     """The suite's nmos puts D, G and S elsewhere, so each is wired back, round
     a corner where it must; it has no bulk, so B's wiring is left where it was,
     and the reply says where."""
     sheet = _write_sheet(work_dir / "m.asc", *_NMOS4)
-    result = _replace(sheet, "M1", "nmos")
+    result = await _replace(asc_state, sheet, "M1", "nmos")
     assert result["left_at"] == [{"pin": "B", "x": 48, "y": 48}]
     assert "unpaired_pins" not in result
     assert _joined(sheet, "M1") == {"D": {"d"}, "G": {"g"}, "S": {"0"}}
@@ -170,8 +183,8 @@ def test_a_three_pin_symbol_takes_over_a_four_pin_one(work_dir: Path, asc_symbol
     assert not any(pin.reference == "M1" for pin in nets.nets.pins_on(bulk))
 
 
-def test_a_swap_that_would_part_other_nets_is_refused_naming_them(
-    work_dir: Path, asc_symbols: Path
+async def test_a_swap_that_would_part_other_nets_is_refused_naming_them(
+    asc_state: SessionState, work_dir: Path
 ):
     """M1's bulk pin sits where wire a and wire b cross, which joins them. The
     new symbol has no bulk pin, so the two would part: that changes nets that
@@ -188,11 +201,11 @@ def test_a_swap_that_would_part_other_nets_is_refused_naming_them(
     )
     before = sheet.read_bytes()
     with pytest.raises(NetlistError, match="would cut label 'a' off from label 'b'"):
-        _replace(sheet, "M1", "nmos")
+        await _replace(asc_state, sheet, "M1", "nmos")
     assert sheet.read_bytes() == before
 
 
-def test_a_new_pin_with_no_old_one_is_named(work_dir: Path, asc_symbols: Path):
+async def test_a_new_pin_with_no_old_one_is_named(asc_state: SessionState, work_dir: Path):
     """The other way round, the bulk has no old pin: it is left unconnected,
     and the reply says so."""
     sheet = _write_sheet(
@@ -203,7 +216,7 @@ def test_a_new_pin_with_no_old_one_is_named(work_dir: Path, asc_symbols: Path):
         "SYMATTR InstName M1",
         "SYMATTR Value NMOS",
     )
-    result = _replace(sheet, "M1", "nmos4")
+    result = await _replace(asc_state, sheet, "M1", "nmos4")
     assert result["unpaired_pins"] == ["B"]
     assert _joined(sheet, "M1")["D"] == {"d"}
 
@@ -211,18 +224,19 @@ def test_a_new_pin_with_no_old_one_is_named(work_dir: Path, asc_symbols: Path):
 @pytest.mark.parametrize(
     ("change", "refused"),
     [
-        ({"symbol": "nosuch"}, "Symbol 'nosuch' not found"),
+        ({"symbol": "nosuch"}, "Symbol 'nosuch' was not found: searched beside the sheet in "),
         ({"reference": "R9"}, "R9"),
         ({"pins": {"7": "A"}}, "Pin '7' not found on R1 (res)"),
         ({"pins": {"1": "A", "2": "A"}}, "pairs each pin once"),
     ],
 )
-def test_what_cannot_be_paired_is_refused_before_anything_changes(
-    work_dir: Path, asc_symbols: Path, change: dict[str, Any], refused: str
+async def test_what_cannot_be_paired_is_refused_before_anything_changes(
+    asc_state: SessionState, work_dir: Path, change: dict[str, Any], refused: str
 ):
     sheet = _write_sheet(work_dir / "bad.asc", *_RESISTOR)
-    editor = open_editor(sheet)
-    arguments = {"reference": "R1", "symbol": "diode", **change}
-    with pytest.raises(NetlistError, match=re.escape(refused)):
-        apply_op_inplace(editor, OpReplaceComponent(op="replace_component", **arguments), sheet)
+    arguments = {"op": "replace_component", "reference": "R1", "symbol": "diode", **change}
+    entries, editor = await _refused_in_a_dry_run(asc_state, sheet, [arguments])
+    (entry,) = entries
+    assert entry["ok"] is False
+    assert re.search(re.escape(refused), str(entry["error"]))
     assert editor.components["R1"].symbol == "res"

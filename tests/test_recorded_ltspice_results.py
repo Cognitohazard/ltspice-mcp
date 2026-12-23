@@ -21,8 +21,8 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from ltspice_mcp.api import ApiValidationError
-from ltspice_mcp.errors import NoAxisError, OtherRawNotWritten, ResultError
+from ltspice_mcp.api import ApiCallError, ApiValidationError
+from ltspice_mcp.errors import NoAxisError, OtherRawNotWritten, ResultError, recovery_hint
 from ltspice_mcp.lib import metrics, services, trace_names
 from ltspice_mcp.lib.decoded_raw import DecodedRaw
 from ltspice_mcp.lib.device_names import (
@@ -54,11 +54,10 @@ from ltspice_mcp.lib.log_parser import (
     read_log_text,
 )
 from ltspice_mcp.lib.metrics import aggregate_log_measurements
-from ltspice_mcp.lib.raw_header import RawHeaderError, preflight_raw
+from ltspice_mcp.lib.raw_header import preflight_raw
 from ltspice_mcp.lib.raw_parser import (
     build_simulation_summary,
     get_step_count,
-    has_valid_raw_header,
     may_hold_compressed_transient,
     raw_writer_command,
     read_partial_raw_progress,
@@ -75,7 +74,6 @@ from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_validator import validate_directive
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import analysis, inspect_tools
-from ltspice_mcp.tools._base import recovery_hint
 from ltspice_mcp.tools.analyze import (
     AnalyzeResultsInput,
     AnalyzeSourceInput,
@@ -166,7 +164,6 @@ def test_every_recorded_raw_decodes_to_the_traces_its_header_declares(
 @pytest.mark.parametrize(("build", "case_id"), ALL_COMPLETE)
 def test_every_recorded_raw_is_recognised_as_ltspices(build: str, case_id: str):
     path = rec.recorded(build, f"{case_id}.raw")
-    assert has_valid_raw_header(path)
     command = raw_writer_command(path)
     assert command is not None
     assert "LTspice" in command
@@ -461,8 +458,10 @@ class TestSteppedRuns:
         values = [one_frequency.value("V(out)", step=step) for step in range(3)]
         assert all(isinstance(value, complex) for value in values)
         assert values == pytest.approx(ONE_FREQUENCY_GAINS, rel=1e-5)
-        with pytest.raises(ResultError, match="points"):
+        with pytest.raises(ApiCallError, match="points") as refused:
             load("raw/tran").value("V(out)")
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
 
     def test_a_stepped_ac_at_one_frequency_stores_a_point_a_step_as_an_operating_point_does(
         self, build: str, tmp_path: Path
@@ -873,8 +872,10 @@ def test_every_reader_says_a_subcircuit_pin_is_its_parents_net(
     raw = rec.stage_run(build, "export/hier_plain_top_run", work_dir)
     loaded = SyncApi(state_no_sim).load_raw(path=raw)
     for asked in ("V(x1:in)", "V(X1:IN)", "V(x1:in,out)"):
-        with pytest.raises(ResultError) as refused:
+        with pytest.raises(ApiCallError) as refused:
             loaded.trace(asked)
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
         says_subcircuit_pin(str(refused.value))
     analyzed = SyncApi(state_no_sim).analyze_results(
         sources=[{"path": str(raw), "label": "run"}],
@@ -883,8 +884,10 @@ def test_every_reader_says_a_subcircuit_pin_is_its_parents_net(
     (failure,) = analyzed["failures"]
     says_subcircuit_pin(failure["message"])
     # A name inside the block that is no pin of it gets no such hint.
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         loaded.trace("V(x1:mid)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "is a pin" not in str(refused.value)
 
 
@@ -916,11 +919,15 @@ def refusals_of(state: SessionState, raw: Path, asked: str, *, at: str | None = 
     analyze_results, read off an operating point's bias point or at ``at``."""
     api = SyncApi(state)
     texts = []
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw).trace(asked)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     texts.append(str(refused.value))
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(path=raw, signals=[asked])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     texts.append(str(refused.value))
     recipe = {"metric": "value", "key": "v", "expr": asked, **({"at": at} if at else {})}
     analyzed = api.analyze_results(sources=[{"path": str(raw), "label": "run"}], recipes=[recipe])
@@ -1128,8 +1135,10 @@ def test_every_reader_says_a_schematics_unlabelled_nets_are_named_n001(
     a single node, and a pair's node."""
     raw = rec.stage_run(build, "export/hier_plain_top_run", work_dir)
     texts = refusals_of(state_no_sim, raw, "V(inp)")
-    with pytest.raises(ResultError) as refused:
+    with pytest.raises(ApiCallError) as refused:
         SyncApi(state_no_sim).load_raw(path=raw).trace("V(inp,out)")
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     texts.append(str(refused.value))
     for text in texts:
         assert f"{UNLABELLED_NETS}: here V(n001)." in text, text
@@ -1204,8 +1213,10 @@ def test_the_api_says_why_26s_op_raw_of_a_stepped_run_has_no_steps(
     with the cause and where to read an operating point a step."""
     raw = rec.stage_run("ltspice26", f"raw/{run}.op", work_dir)
     loaded = SyncApi(state_no_sim).load_raw(raw)
-    with pytest.raises(ResultError, match="does not say which step") as refused:
+    with pytest.raises(ApiCallError, match="does not say which step") as refused:
         loaded.trace(loaded.signals[0])
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
     assert "run .op under the same .step" in str(refused.value)
 
 
@@ -1238,8 +1249,10 @@ def _steps_refused(state: SessionState, raw: Path, decoded: DecodedRaw) -> str:
     reason = str(counted.value)
     loaded = SyncApi(state).load_raw(raw)
     for read in (lambda: loaded.step_count, lambda: loaded.steps):
-        with pytest.raises(ResultError) as refused:
+        with pytest.raises(ApiCallError) as refused:
             read()
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
         assert str(refused.value) == reason
     assert reason in _step_count_reply(state, raw)["message"]
     return reason
@@ -1323,9 +1336,12 @@ def test_a_run_stopped_part_way_reports_the_records_it_holds(build: str):
     assert progress.plot == "Transient Analysis"
     assert progress.last_axis_value is not None
     assert progress.last_axis_value > 0
-    if declared_points(build, "raw/tran_killed") != held:
-        with pytest.raises(RawHeaderError):
-            preflight_raw(path, limits=rec.RAW_LIMITS)
+    # A read of the file reads the points its header declares, and the
+    # bytes after them are left unread, and counted.
+    declared = declared_points(build, "raw/tran_killed")
+    (plot,) = preflight_raw(path, limits=rec.RAW_LIMITS).plots
+    assert plot.point_count == declared
+    assert plot.bytes_not_read == len(payload) - declared * 12
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -2857,8 +2873,10 @@ def test_the_api_reads_a_jobs_fra_results_by_job_and_case(
     assert raw.analysis_type == "fra"
     assert raw.source == work_dir / "fra.fra_1.raw"
     assert list(np.real(raw.axis())) == [4e3, 8e3, 16e3, 32e3]
-    with pytest.raises(OtherRawNotWritten):
+    with pytest.raises(ApiCallError) as refused:
         api.load_raw(job_id=job.job_id, other_raw="op")
+    assert refused.value.code == "other_raw_not_written"
+    assert isinstance(refused.value.__cause__, OtherRawNotWritten)
 
 
 async def test_other_raw_reads_only_a_job(state_no_sim: SessionState, work_dir: Path):
@@ -2945,7 +2963,7 @@ async def test_every_reader_of_a_path_refuses_other_raw_beside_it(
             analysis.PlotWaveformInput(path=str(raw), other_raw="op", open=False), state_no_sim
         )
     assert str(plot_error.value) == said
-    assert recovery_hint(plot_error.value, state_no_sim) is None
+    assert recovery_hint(plot_error.value, state_no_sim.sandbox_guidance) is None
 
     reply = await inspect_tools.handle_inspect(
         inspect_tools.InspectInput.model_validate(
@@ -3068,11 +3086,17 @@ class TestCompareRuns:
 
         assert all(row["max_abs"] == 0.0 for row in same["signals"].values())
         assert across["signals"]["V(out)"]["max_abs"] > 0
-        with pytest.raises(ResultError, match="pass other_step"):
+        with pytest.raises(ApiCallError, match="pass other_step") as refused:
             plain.compare(stepped)
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
         assert plain.compare(stepped, other_step=0)["signals"]
-        with pytest.raises(ResultError, match="Not a signal of both results: V\\(nowhere\\)"):
+        with pytest.raises(
+            ApiCallError, match="Not a signal of both results: V\\(nowhere\\)"
+        ) as refused:
             plain.compare(stepped, other_step=0, signals=["V(nowhere)"])
+        assert refused.value.code == "result_unreadable"
+        assert isinstance(refused.value.__cause__, ResultError)
 
 
 # --------------------------------------------------------------------------

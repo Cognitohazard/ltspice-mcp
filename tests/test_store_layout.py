@@ -151,9 +151,14 @@ async def test_a_finished_run_creates_only_declared_roots(
 
     # The job's own artifacts are inside its own directory, not loose in the
     # shared runs folder under a job-id-prefixed name. That folder is one per
-    # box, so every session's results used to sit in it together.
+    # box, so every session's results used to sit in it together. The record
+    # that the run ended sits beside its files.
     run_dir = Store(work_dir).run_dir(job_id)
-    assert sorted(path.suffix for path in run_dir.glob("*.*")) == [".log", ".raw"]
+    assert sorted(path.name.split(".", 1)[1] for path in run_dir.glob("*.*")) == [
+        "end.json",
+        "log",
+        "raw",
+    ]
     assert not list(Store(work_dir).runs_root().glob("*.raw"))
 
 
@@ -246,6 +251,7 @@ _PATH_MEMBERS: dict[str, Any] = {
     "stored_answer": ("sa_" + "0" * 32,),
     "stored_answers_swept": (),
     "verify_artifact": ("export",),
+    "preflight_staging": ("deck.0123456789ab",),
     "edit_export": ("build_1",),
     "run_export": ("amp.0123456789ab",),
     "exports_dir": (),
@@ -270,6 +276,10 @@ _OUTSIDE_THE_STORE: dict[str, str] = {
     "delete_old_renders": "deletes old drawings in renders_dir; names no path",
     "artifact_base": "returns the routing decision, not a path",
     "lineage_run_dir": "validates an already recorded Store run directory",
+    "run_end_mark": (
+        "names a file in a run folder a record names, beside the raw, which on WSL is the "
+        "Windows-side folder (artifact_base)"
+    ),
 }
 
 

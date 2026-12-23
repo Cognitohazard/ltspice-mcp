@@ -135,7 +135,7 @@ def session_symbol_library(config: ServerConfig, available: Mapping[str, type]) 
        every build), as spicelib finds it, and through ``%LOCALAPPDATA%`` on
        WSL.
     """
-    from spicelib.simulators.ltspice_simulator import LTspice
+    from spicelib.simulators.ltspice_simulator import LTspice  # noqa: TID251 - the LTspice class whose detection finds an installed symbol library
 
     return symbol_library_for(config.symbol_paths, available.get("ltspice") or LTspice)
 
@@ -162,7 +162,7 @@ def configure_asc_editor(
     attributes; this is the one place that sets them, from the library, so it
     searches what every reader here searches.
     """
-    from spicelib.editor.asc_editor import AscEditor
+    from spicelib.editor.asc_editor import AscEditor  # noqa: TID251 - the schematic editor whose symbol search paths are set here
 
     log = target_logger or logger
 

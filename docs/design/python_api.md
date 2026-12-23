@@ -10,13 +10,26 @@ document.
 
 ## 1. Relation to the MCP contract
 
-**The API has no contract of its own.** It exposes the six operations of the
-MCP contract (`docs/design/mcp_surface.md`) as Python methods. It has the same
-operations, argument shapes, validation (through the same Pydantic input
-models), and the same meaning for `completeness` and `observations`. Only the
-presentation differs. Calls are synchronous, returns are complete and
-structured, call-level errors raise exceptions, and the `budget` argument,
-which caps the size of an MCP reply, is dropped (§7).
+**The Python API is the contract.** Each of the six operations
+(`docs/design/mcp_surface.md`) returns its whole answer as a Python method,
+with the same argument shapes, the same validation (through the same Pydantic
+input models), the same names for the same things, and the same meaning for
+`completeness` and `observations`. A tool presents that answer for MCP. Calls
+are synchronous, and call-level errors raise exceptions. The presentation
+rules, the only ways the two doors differ:
+
+- `budget` and `execution.wait_s` are dropped, each with a warning (§7).
+- Paging controls are refused unless `raw_page=True` (§7).
+- A result is complete: no list is cut and no page is stored (§5).
+- `run_experiments` is two-phase: it submits, then waits unless told not to
+  (§5).
+- The guide reminder, the text block and an inline image are MCP's.
+- The sentence that names where a Python snippet runs is MCP's.
+- The default config file is written only on an MCP server's first tool call,
+  never by an `Api`.
+- A standing note is sent in full to Python.
+
+Anything else that differs between the doors is a fault.
 
 ## 2. Limits
 
@@ -55,7 +68,7 @@ set, widened or removed without a restart. An explicit `Api(allowed_paths=...)`
 pins the sandbox, and an empty list pins the session to no sandbox. A TOML
 file written or edited later does not replace it, including the default config
 that a server session in the same directory writes on its first tool call. In
-that session, the note on a `PathSecurityError` (§6) tells the caller to open a
+that session, the hint of a refused path (§6) tells the caller to open a
 new `Api` with the directory added to `allowed_paths`, rather than to edit the
 config file.
 
@@ -127,15 +140,17 @@ The API states this rule in three places:
 
 Each method takes the operation's arguments as keyword arguments, validates
 them with the operation's own input model, and returns a `dict`. A validation
-failure raises `ApiValidationError` (a `ValueError`) with the message the MCP
+failure raises `ApiValidationError` (an `ApiCallError` and a `ValueError`,
+code `invalid_arguments`) with the message, code and hint the MCP
 server returns for the same arguments: each error's field path and message,
 the field table of each branch the error names, and, for a field this
 operation does not accept, the operations that do. It is not a raw
 `pydantic.ValidationError`, which renders differently.
 
 Every other argument a method takes but cannot use raises `ApiValidationError`
-too: both spellings of one argument (`wait`'s `timeout_s` and `timeout`, a
-result read's `path` and its older keyword), a value `wait` cannot use, a
+too: a name an argument had before (`wait`'s `timeout_s` and `timeout`, which
+became `wait_s`), both spellings of one argument (a result read's `path` and
+its older keyword), a value `wait` cannot use, a
 `wait` or `detach` control that is not a bool, and a value a detached call
 cannot hand to its owner as given: one that is neither JSON, a path nor a
 model, a dictionary key that is not a string (JSON would write a number's as
@@ -156,6 +171,11 @@ api.edit_schematic(**args)
 api.verify_circuit(**args)
 ```
 
+The `plot` recipe of `api.analyze_results` writes the chart `plot_waveform`
+draws for the same request, with the same title rule and colours: its
+`palette` takes `auto`, `blue`, `spectrum` or `distinct`, and its row names
+the scale drawn in `palette`.
+
 **Fields left out.** A result leaves out the fields that say nothing (an
 empty list or object, a null, a false flag), by the same rule and with the
 same kept fields as the tool's reply (`docs/design/mcp_surface.md`, §2,
@@ -166,13 +186,39 @@ anything else, a field whose schema names no type among them. A sub-answer the
 answer beside it implies reads as that answer (`structurally_equivalent` is
 true beside `equivalent: true`). So `row["assignments"]` is `{}` for a run with
 no variation, and `result.get("failures")` is `[]`. The rule holds in nested
-objects and rows, a field one branch of the schema declares counts as declared
-(a `jobs` result answers `timed_out` for every action), and a raw page and an
-`ApiCallError`'s `payload` answer the same way. `get(key, default)` gives your
-default. Two kinds of key still raise `KeyError`: a key the schema does not
-declare, so a misspelt name fails, and a field the tool keeps even when empty
-(§2's kept fields, such as `export.diff_vs_prior`), whose absence means
-something else and is not answered. Everything else is the result as sent:
+objects and rows, and a raw page and an `ApiCallError`'s `payload` answer the
+same way. `get(key, default)` gives your default.
+
+A result answers only the fields of its own form. A form is one branch of a
+`oneOf` or `anyOf` in the output schema; `allOf` branches are not forms. A
+value is not of a form when it carries a property whose value that branch
+excludes by `const`, or by an `enum` that does not hold it, compared exactly
+(`true` is not `1`). The value's own fields are those of the schema parts left
+once the forms it is not of are removed, at the top level, in nested objects
+and in rows alike. So a `jobs` result answers the fields of its `action`, which
+are the fields the MCP reply of that action may carry. An `inspect` entry has
+two forms by `ok`: an answered query (`ok=True`) answers `index`, `kind`, `ok`,
+`tool`, `reply`, `data`, `cut`, `stored_answer`, `page_of`, `source_changed`,
+`source_not_checked` and `entries_not_shown`; a failed query (`ok=False`)
+answers `index`, `kind`, `ok` and `error`. So a failed entry's `data`, and an
+answered entry's `error`, raise `KeyError` naming the entry's form, rather
+than read as empty. Reading a field:
+
+- of its own form, left out, gives the value the rule left out, as above;
+- that the tool keeps, left out, raises `KeyError` (below); present, it is
+  returned as sent, `ok: false` included;
+- that only the forms it is not of declare raises `KeyError`, whose message
+  names the key, the form the result is (`action='runs'`) and that form's
+  fields; `get(key)` gives `None`, `get(key, default)` your default, and
+  `key in result` is false;
+- that no form declares raises `KeyError(key)`.
+
+A value that carries no discriminating property, or one that every branch of
+a list excludes, answers by every branch of it.
+
+So a misspelt name fails, and a field the tool keeps even when empty (§2's
+kept fields, such as `export.diff_vs_prior`) is not answered when absent,
+since its absence means something else. Everything else is the result as sent:
 `in`, `len`, iteration, equality, `repr` and `json.dumps` see only the fields
 the reply carried, so `"failures" in result` still tells whether the reply
 carried the field. `dict(result)`, `result.copy()` and `copy.copy(result)` give
@@ -195,14 +241,16 @@ returns all of it:
   `failures` places that explain it.
 - `verify_circuit` returns every finding. The MCP tool sends them all when
   its reply fits the reply target, and otherwise stores the complete answer
-  and cuts the findings, read on with `findings_cursor`; the method takes
-  `findings_cursor` only with `raw_page=True`.
+  and cuts the findings, read on with the page call
+  (`inspect(queries=[{"kind": "page", "cursor": ...}])`), which the method
+  reads only with `raw_page=True`.
 - `edit_schematic` applies the batch once and returns its views whole. The
   views are built inside the edit from the sheet it wrote, whose hash is the
   returned `sha256`, so a later edit by another session cannot appear in them.
   `dry_run` returns full views the same way and writes nothing.
-- `inspect` computes each query's answer once and returns it whole: no
-  cursor is followed, so no source can change between pages.
+- `inspect` computes each query's answer once and returns it whole, so no
+  source can change between pages; a `page` query is read only with
+  `raw_page=True`.
 - `run_experiments`, `jobs(status|wait)` and `jobs(runs)` return one
   consistent snapshot of the job. The snapshot contains the rows keyed by
   `(case_id, run_index)`, status, completeness, `outcome`, `failures`,
@@ -210,8 +258,8 @@ returns all of it:
   error and observations, all read at the same moment. `outcome` and `hint`
   are derived from that snapshot. Every row has the fields `run_fields`
   selects, or all fields when it is unset. The rows come in the same page
-  object as on MCP, with `returned == total` and neither `truncated` nor
-  `next_cursor`, since there is no further page. `circuit_checks` holds every
+  object as on MCP, with `returned == total` and no `cut`, since there is no
+  further page. `circuit_checks` holds every
   finding, with no `not_shown`.
 - `jobs(list)` returns every circuit group, each with the same
   `unreadable_jobs` as on MCP when a job's record exists and could not be
@@ -223,11 +271,13 @@ returns all of it:
   same `job_record_unreadable` observation as the MCP reply when its fresh
   read failed: an operation's in its `observations`, and a raw or log read's
   (`load_raw`, `measurements`, `device_op_points`) in the result's
-  `observations`; a refusal of the whole call ends with the same words, in
-  the exception's notes for a raw or log read.
+  `observations`; a refusal of the whole call ends with the same words.
 
-If assembling a complete result fails after the submission, `ApiCallError`
-contains the original receipt and control token.
+If assembling a complete result fails after the submission, in this process
+or in a detached owner (§11), `ApiCallError` contains the original receipt and
+control token, its `commit_state` is
+`committed`, its code is the failure's (`internal_error` for a fault of the
+server) and the failure is its `__cause__`.
 
 **Two-phase `run_experiments`.** The API always submits with
 `execution.wait_s=0`; a `wait_s` the caller passes is dropped with a warning
@@ -240,10 +290,22 @@ successive `jobs(wait)` calls:
 - Ctrl-C cancels only the current wait. The job keeps running, and the API
   raises `ApiInterrupted` (a `KeyboardInterrupt`) **that contains the receipt
   and job id**, so the caller keeps the handle.
-- `api.wait(job_id, timeout_s=None)` waits for a job. The older spelling
-  `timeout=` is still accepted; giving both raises `ApiValidationError`. On
-  timeout it returns the current `jobs(wait)` snapshot with `timed_out: true`
-  and leaves the job running.
+- `api.wait(job_id, wait_s=None)` waits for a job, at most `wait_s` seconds,
+  as `jobs(action="wait", wait_s=...)` does; None waits until the job ends.
+  The names it had before, `timeout_s=` and `timeout=`, raise
+  `ApiValidationError` naming `wait_s`. When `wait_s` runs out it returns the
+  current `jobs(wait)` snapshot with `timed_out: true` and leaves the job
+  running.
+- Inside a `run_code` snippet every wait on a job ends just before the
+  snippet's `timeout_s` (a detached submission's wait for its owner's receipt
+  is not one of them), decided in one place (`ApiMethodsMixin._dwell`), which
+  `jobs(action="wait")`, its raw page, `api.wait` and a resume's `wait_s` all
+  ask. A request above its action's cap is held to it by the tool, which says
+  so, as on a tool call; the time left then bounds what remains. A wait the
+  time left ended raises `ApiInterrupted` naming the job, which keeps running.
+  A resume's dwell is cut instead and the receipt returned, since it carries
+  the child's `control_token`, with a warning that says `wait_s` was cut.
+  Outside a snippet no wait changes.
 - `wait=False` returns the submission receipt immediately, with the
   `process_owned_job` observation.
 - `wait=False, detach=True` is the only combination that does not submit
@@ -407,7 +469,10 @@ branches, flattens nested models onto dotted paths, and includes one worked
 example. It contains no JSON Schema syntax or `$ref` chains. It is a
 **staticmethod** and needs no session, so it works before any `Api` is
 opened. It renders from the Pydantic models the call validates against, so it
-always matches them.
+always matches them. It ends with a `result` part: one line per form of the
+operation's output schema (each `action` of `jobs`, headed by its value), the
+form's top-level field names only, read through the same schema lookup a
+result object answers by (`_result.output_schema`).
 
 **`Api.guide(section=None, heading=None) -> str`** returns the guide the MCP
 server serves. With no argument it returns the core, which a session reads
@@ -437,34 +502,61 @@ folder the server was started in when it is relative); the server's
 
 ## 6. Errors
 
+- A refused call raises `ApiCallError`, and only a refused call: a reply of one
+  of the six operations that carries a call-level error code
+  (`errors.reply_error_code`), the reply a tool call answers with
+  `isError=True`. The two entries give one refusal: `code`, `hint` and the
+  message (`str(exc)`) are the tool call's, built by one function
+  (`errors.refusal`); `payload` is the reply the tool call sends, as a result
+  is; `suggestions` lists the close names it offers. The tool call adds only
+  what is said to a client: the read-the-guide reminder on a session's first
+  reply and the sentence saying where a Python snippet runs.
+- `code` is always set. `hint` is the recovery step, never the message again,
+  and None where the message names its way on; it is also a note (PEP 678) on
+  the exception, so the traceback shows it. A path outside the sandbox is
+  hinted with the sandbox guidance, which names the folder a relative path is
+  taken from.
 - When an operation raises one of the server's own exceptions (subclasses of
-  `LTSpiceMCPError` in `ltspice_mcp.errors`, such as `PathSecurityError` or
-  `AnalysisDeadlineExceeded`), the exception propagates unchanged; the MCP
-  server would return it as an `isError` result instead. A
-  `PathSecurityError` gets one note (PEP 678) with the same guidance as a tool
-  call's `hint`, so the traceback shows what to change (with a sandbox, the
-  setting that defines it); its type and message are not changed. The note
-  names the folder a relative path is taken from: `working_dir`, or the first
-  allowed directory when the sandbox leaves `working_dir` out.
-- A result with `isError=True` raises `ApiCallError`, which contains the
-  complete structured payload and has the attributes `code`, `commit_state`,
-  `job_id` and `control_token`. When the error comes after a job was submitted
-  or a schematic edit was written, the payload still contains what identifies
-  the result, such as the receipt's `job_id` and `control_token`.
-- Per-item failures, and `outcome="partial"|"failed"` envelopes with
-  `isError=False`, are **returned data** and raise no exception, as on the MCP
-  interface.
-- An error code is never turned into a typed exception; read it from
-  `ApiCallError.code`.
+  `LTSpiceMCPError` in `ltspice_mcp.errors`, such as `PathSecurityError`), it
+  raises `ApiCallError` with that exception as its `__cause__`. Any other
+  exception is a fault of the server: `ApiInternalError`, code
+  `internal_error`, with the message a tool call gives
+  (`Internal error in <operation>: <type>: <message>`) and the fault as its
+  `__cause__`. A refusal an operation states in its reply (an enveloped
+  `error`, such as a `verify_circuit` path it could not read) has no
+  `__cause__`: the payload is the whole of it.
+- `ApiCallError` has the attributes `code`, `hint`, `payload`, `suggestions`,
+  `commit_state`, `job_id` and `control_token`. When the error comes after a
+  job was submitted or a schematic edit was written, the payload still
+  contains what identifies the result, such as the receipt's `job_id` and
+  `control_token`.
+- A failed `edit_schematic` transaction (`op_failed`, `revision_conflict`,
+  `expected_sha256_required`, `commit_failed`, `window_not_discarded`,
+  `window_not_chosen`, `window_not_saved`, `open_window_differs`, and
+  `post_commit_failed`, whose edit was written: `commit_state` is `committed`
+  and the payload holds the new `sha256`) is a refusal. Per-item failures, a dry run with
+  a failing op, a `verify_circuit` whose checks did not run, and
+  `outcome="partial"|"failed"` envelopes without an `error`, are **returned
+  data** and raise no exception, as on the MCP interface.
+- An error code is never turned into a typed exception of its own; read it
+  from `ApiCallError.code`.
+- A read of a result object (`RawResult`, a `measurements` read) refuses with
+  `ApiCallError` built by the same function, with the code a tool gives for
+  the same read.
 - A result with no structured payload raises `ApiInternalError`; a method never
   returns `None`.
 
-`ApiError` is the base of the exception hierarchy. `ApiCallError`,
-`ApiSessionError` (with `ApiClosedError` beneath it) and `ApiInternalError`
-derive from it.
-`ApiValidationError` derives from `ValueError` and `ApiInterrupted` from
-`KeyboardInterrupt`, so ordinary `except ValueError` / Ctrl-C handling still
-works.
+`ApiError` is the base of the exception hierarchy. `ApiCallError` and
+`ApiSessionError` (with `ApiClosedError` beneath it) derive from it.
+`ApiValidationError` (code `invalid_arguments`) derives from `ApiCallError`
+and `ValueError`, `ApiInternalError` (code `internal_error`) from
+`ApiCallError`, and `ApiInterrupted` from `KeyboardInterrupt`, so ordinary
+`except ValueError` / Ctrl-C handling still works. An argument only the Python
+API takes is refused with `ApiValidationError` as well: `api.wait`'s is hinted
+with the `jobs` reference lookup, the `wait` and `detach` controls of
+`run_experiments` and `jobs` and a value a detached hand-off cannot carry with
+their operation's, and a result read's carries no hint, its message saying
+what to pass.
 
 ## 7. Policy for wire-only controls
 
@@ -472,9 +564,10 @@ Default (automatic) mode **drops** the two presentation controls, `budget`
 and `execution.wait_s`, and lists each dropped field in the result's
 `warnings`. Neither is part of a request's idempotency fingerprint, so an MCP
 call replayed through the API with them attached is the same request. It
-**rejects** any of the operation's own fields, at any depth, named `cursor`,
-`continuation`, `continue` or `view_cursors` or ending in `_cursor` or
-`_cursors`, with an `ApiValidationError` that names `raw_page=True` as the fix.
+**rejects** any of the operation's own paging fields, at any depth, named
+`cursor` or `view_cursors` or ending in `_cursor` or `_cursors` (a `page`
+query's `cursor` of `inspect`, `edit_schematic`'s `view_cursors`), with an
+`ApiValidationError` that names `raw_page=True` as the fix.
 A key that is the caller's own data, such as a parameter named `budget` or
 `bias_cursor` in an `assign` variation, is not a control and passes as
 written. It never changes
@@ -486,7 +579,9 @@ through.
 
 `raw_page=True` accepts every wire control as given and returns exactly one
 page, the one the MCP tool would return for the same arguments. It is the
-preview mode, and the only way to get paging identical to the MCP tools'.
+preview mode, and the only way to get paging identical to the MCP tools'. Such
+a reply about a job states once, under `runs.every_row`, each run-row field
+every row holds with one value, as the tool's reply does.
 
 ## 8. Result primitives
 
@@ -504,7 +599,7 @@ raw.plots; raw.descriptor; raw.plot_index  # inventory and selected plot facts
 raw.table(step=0)              # native table rows; complex values use real/imag
 raw.compare(other, signals=None, step=0, other_step=None)  # per-signal differences
 raw.analysis_type; raw.dialect; raw.source          # provenance
-raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored
+raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read
 api.measurements(job_id=..., run_index=0, case_id=None)
 api.measurements("result.log")  # XOR: path | job_id; RAW is optional
 api.device_op_points(job_id=..., case_id=None)  # {"m1": {"gm": ...}}; same sources
@@ -523,7 +618,10 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   -FastAccess <file>.raw` converts one) is decoded only for the traces kept.
   A name is refused before the read for the reason `trace` would refuse it
   (no such trace, a step value, an expression, a pair naming ground twice, a
-  node pair of a noise result), with the plot's traces; the result's
+  node pair of a noise result), with the plot's traces; `trace` and `signals`
+  read no form (`-A`, `A/B`, `1/A`) that `analyze_results` and `plot_waveform`
+  read, because the Python result returns stored samples and arithmetic on
+  them is the caller's; the result's
   `observations` include `signals_chosen`, and `trace` of a trace not read
   says how to read it. A whole-file read over the limit is refused with how
   many bytes of numbers it counted (at least that many, in a file of several
@@ -739,11 +837,10 @@ missing RAW fails only the RAW recipes. A result set's manifest records, for
 each source,
 whether its RAW, log and console files existed and a hash of each one's
 content, so an empty file is distinguishable from a missing one. A new call
-reads a changed source again. A continuation (`continue` with a
-`result_set_id`) refuses a source whose RAW, log or console file changed or
-appeared since the result set recorded it (the `analyze_results` section of
-`docs/design/mcp_surface.md` lists the changes that a check of file metadata
-cannot detect). Under `include.provenance`, each source reports
+reads a changed source again. A page of a cut answer reads no source: it
+names in `source_changed` each source whose file changed since the answer
+was computed (the `analyze_results` section of `docs/design/mcp_surface.md`
+lists the changes that a check of file metadata cannot detect). Under `include.provenance`, each source reports
 `explicit_dialect`, the dialect the caller passed, separately from
 `producing_dialect`, the simulator the records show produced the files.
 In a whole-log row, the dialect of the producing simulator can be absent.

@@ -42,12 +42,12 @@ from typing import Annotated, Any, Literal, NamedTuple, TypeVar, cast, get_args
 
 from mcp import types
 from pydantic import Field
-from spicelib import AscEditor
+from spicelib import AscEditor  # noqa: TID251 - the .asc editor type the edit handlers pass
 
 from ltspice_mcp.errors import InvalidCursorError, NetlistError
 from ltspice_mcp.lib import O_BINARY, fsync_dir, fsync_fd, replace_file
 from ltspice_mcp.lib.asc_document import sheet_newline
-from ltspice_mcp.lib.circuit_checks import sheet_findings_of
+from ltspice_mcp.lib.circuit_checks import plain, sheet_findings_of
 from ltspice_mcp.lib.connectivity import build_on_wire_predicate
 from ltspice_mcp.lib.cursor_codec import canonical_json
 from ltspice_mcp.lib.deck_prep import export_netlist_text, stage_sheet
@@ -76,6 +76,7 @@ from ltspice_mcp.lib.pin_legend import (
     find_label_only_pins,
     paginate_view,
 )
+from ltspice_mcp.lib.pointers import remedies
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
 from ltspice_mcp.lib.schematic_ops import (
     COORDINATE_DESCRIPTION,
@@ -102,7 +103,7 @@ from ltspice_mcp.lib.schematic_ops import (
     wire_segments_of,
     wiring_profile,
 )
-from ltspice_mcp.lib.sheet_findings import RULES, Finding
+from ltspice_mcp.lib.sheet_findings import RULES, Finding, not_compared
 from ltspice_mcp.lib.sweep_utils import generate_id
 from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
@@ -123,6 +124,7 @@ from ltspice_mcp.tools._base import (
     registry,
     resolve_reference,
     safe_path,
+    said_once_applied,
 )
 from ltspice_mcp.tools.verify import (
     COMPARISON_SCHEMA,
@@ -923,8 +925,10 @@ _LABEL_ONLY_KIND = "label_only_pin"
 
 def _findings_before_and_after(
     before: str | None, after: str, target: Path, resolver: SymbolResolver
-) -> tuple[list[Finding], list[Finding]]:
-    """The findings of a sheet's text before a batch and after it.
+) -> tuple[list[Finding], list[Finding], list[str]]:
+    """The findings of a sheet's text before a batch and after it, and what
+    the drawing rules compared nothing with that the batch placed or moved
+    (``sheet_findings.not_compared``).
 
     Both are the editor's own rendering, the one before taken ahead of the ops.
     spicelib does not write a sheet back as it read it, so the file itself
@@ -932,12 +936,11 @@ def _findings_before_and_after(
     for a sheet that starts from nothing. One resolver serves both, so each
     symbol is read once.
     """
-    found = sheet_findings_of(after, target, resolver).findings
+    read = sheet_findings_of(after, target, resolver)
     if before is None:
-        return [], found
-    return (
-        found if before == after else sheet_findings_of(before, target, resolver).findings
-    ), found
+        return [], read.findings, read.not_compared
+    earlier = read if before == after else sheet_findings_of(before, target, resolver)
+    return earlier.findings, read.findings, not_compared(read.view, before=earlier.view)
 
 
 def finding_row(finding: Finding) -> dict[str, Any]:
@@ -960,7 +963,7 @@ def finding_row(finding: Finding) -> dict[str, Any]:
         row["x"], row["y"] = finding.points[0]
         if len(points) > 1:
             row["points"] = points
-    row.update(finding.facts)
+    row.update(plain(finding.facts))
     row["message"] = finding.detail
     return row
 
@@ -1522,11 +1525,11 @@ _SENT_SHA256 = "the expected_sha256 this call sent"
 #: The same for the reply to a commit: its own sha256 is the file's, which a
 #: window left showing the sheet as it was differs from.
 _REPLY_SHA256 = "this reply's sha256"
-_SAVE, _DISCARD = "'save'", "'discard'"
+_SAVE, _DISCARD = "save", "discard"
 _WINDOW_REMEDY = (
     "Ask the user whether to keep the changes in their LTspice window; "
     f"{_DIFFERENCE_IN_ONE} Then call "
-    f"{open_window_call('this path', _SENT_SHA256, f'{_SAVE}|{_DISCARD}')}, "
+    f"{open_window_call('this path', _SENT_SHA256, None)}, "
     "'save' to keep them or 'discard' to drop them, read the sheet again, and resubmit."
 )
 _WINDOWS_REMEDY = (
@@ -1542,7 +1545,7 @@ _WINDOWS_REMEDY = (
 #: the file's sha256, which the call quotes.
 _DRY_RUN_WINDOW_CALL = (
     "Ask the user whether to keep the changes in their LTspice window; then "
-    f"{open_window_call('this path', _REPLY_SHA256, f'{_SAVE}|{_DISCARD}')} "
+    f"{open_window_call('this path', _REPLY_SHA256, None)} "
     "saves or drops the window's copy."
 )
 _DRY_RUN_WINDOWS_CALL = (
@@ -1672,14 +1675,26 @@ def _finish_edit_evaluation(
     evaluation: EditSchematicEvaluation,
     *,
     present_mcp_views: bool,
+    state: SessionState | None = None,
 ) -> EditSchematicEvaluation:
-    """Optionally format inside the transaction's guarded error boundary."""
+    """Optionally format inside the transaction's guarded error boundary, with
+    a remedy already sent in full in this session left out of the hint.
+    ``state`` is None for a failure reply, whose hint says no remedy."""
     if not present_mcp_views:
         return evaluation
-    return replace(
-        evaluation,
-        mcp_result=format_response(evaluation.data),
-    )
+    data = evaluation.data
+    if state is not None:
+        data = said_once_applied(data, state=state, delivery="check")
+    return replace(evaluation, mcp_result=format_response(data))
+
+
+def _with_remedies(hint: str, reported: Sequence[Finding], listed: Sequence[dict]) -> str:
+    """``hint`` followed by the remedy of each rule of the sheet findings this
+    reply carries: those the batch is told of, and ``listed``, the rows of
+    what the sheet had before when the call asked for that view
+    (``views.preexisting``)."""
+    rows = [*({"rule_id": one.rule} for one in reported), *listed]
+    return " ".join(filter(None, (hint, *remedies(rows))))
 
 
 async def _evaluate_edit_schematic(
@@ -1710,12 +1725,19 @@ async def _evaluate_edit_schematic(
     # An op-less batch is a read: nothing to commit, so it runs as a dry run.
     dry_run = args.dry_run or not (args.ops or args.open_window)
     _validate_view_cursors(args.view_cursors)
+    # A reference that names no file refuses the edit here, before anything is
+    # written; verify_circuit states it as a failure row of its compare stage
+    # instead, since a check keeps the checks it can run.
     # Resolve the optional reference here, with the rest of the argument checks:
     # a path outside allowed_paths is an argument fault the caller fixes by
     # resending, not a property of the sheet. Resolving it in the post-commit
     # stage instead would reject the call after the target was already written.
     compare = args.compare
-    reference_path = resolve_reference(compare.reference, state) if compare is not None else None
+    reference_path = (
+        await asyncio.to_thread(resolve_reference, compare.reference, state)
+        if compare is not None
+        else None
+    )
 
     build_id = generate_id("build")
     stages: list[dict] = []
@@ -1724,6 +1746,7 @@ async def _evaluate_edit_schematic(
         return _finish_edit_evaluation(
             evaluation,
             present_mcp_views=present_mcp_views,
+            state=state,
         )
 
     def _failed(name: str, error: str | None = None) -> None:
@@ -2003,7 +2026,7 @@ async def _evaluate_edit_schematic(
             # reads a file's, and off the loop: only text and the symbols the
             # edit found, which the loop does not touch meanwhile, go to the
             # thread.
-            found_before, found = await asyncio.to_thread(
+            found_before, found, unplaced = await asyncio.to_thread(
                 _findings_before_and_after,
                 committed_text if sheet_kept else before_text,
                 committed_text,
@@ -2113,16 +2136,20 @@ async def _evaluate_edit_schematic(
                             applied=len(results),
                             warnings=warnings,
                             failures=failures,
-                            observations=revision_notes + reading_notes + window_notes,
-                            hint=" ".join(
-                                filter(
-                                    None,
-                                    (
-                                        _dry_run_hint(bool(args.ops), current is not None),
-                                        left_out_hint,
-                                        _verification_hint(verification),
-                                    ),
-                                )
+                            observations=revision_notes + reading_notes + window_notes + unplaced,
+                            hint=_with_remedies(
+                                " ".join(
+                                    filter(
+                                        None,
+                                        (
+                                            _dry_run_hint(bool(args.ops), current is not None),
+                                            left_out_hint,
+                                            _verification_hint(verification),
+                                        ),
+                                    )
+                                ),
+                                findings_reported,
+                                preexisting_rows if "preexisting" in views else (),
                             ),
                         ),
                         views=neutral_views,
@@ -2216,7 +2243,11 @@ async def _evaluate_edit_schematic(
             )
             post_commit_stage = "response"
 
-            hint = " ".join([_commit_hint(verification, left_out_hint), *_window_notes(shown)])
+            hint = _with_remedies(
+                " ".join([_commit_hint(verification, left_out_hint), *_window_notes(shown)]),
+                findings_reported,
+                preexisting_rows if "preexisting" in views else (),
+            )
             return finish(
                 EditSchematicEvaluation(
                     data=_envelope(
@@ -2237,7 +2268,7 @@ async def _evaluate_edit_schematic(
                         results=op_results,
                         applied=len(results),
                         warnings=warnings,
-                        observations=reading_notes + window_notes,
+                        observations=reading_notes + window_notes + unplaced,
                         open_in_ltspice=shown,
                         hint=hint,
                     ),

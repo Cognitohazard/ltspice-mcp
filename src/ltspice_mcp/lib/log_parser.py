@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 from uuid import uuid4
 
-from spicelib.log.ltsteps import LTSpiceLogReader
-from spicelib.log.semi_dev_op_reader import opLogReader
+from spicelib.log.ltsteps import LTSpiceLogReader  # noqa: TID251 - spicelib's reader of LTspice .log measurements and steps
+from spicelib.log.semi_dev_op_reader import opLogReader  # noqa: TID251 - spicelib's reader of a log's device operating points
 
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.device_names import fold_name
@@ -464,6 +464,43 @@ def normalized_log(text: str, scratch_dir: Path | None) -> Iterator[Path]:
 #: (``log/device_op``, ``log/device_op_numdgt``).
 DEVICE_OP_TABLE_DIGITS = 3
 
+#: The line each build opens the device operating-point table with.
+DEVICE_OP_HEADER = "Semiconductor Device Operating Points:"
+DEVICE_OP_TITLE = re.compile(r"^\s*--- .* ---\s*$")
+
+
+def device_op_table(text: str) -> str:
+    """The lines of a log's device operating-point table, from its header
+    line to its end, with their line breaks; empty when the log has none.
+
+    The table is the header, then one section per kind of device (a
+    ``--- MOSFET Transistors ---`` title over its rows), each section in
+    groups of devices, each group opened by a ``Name:`` row (XVII prints at
+    most five devices a group), with one empty line between two groups or two
+    sections. It ends at the first
+    line after an empty line that opens neither a section nor a group: on
+    XVII the footer's ``Date:`` after three empty lines, on LTspice 26
+    ``Total elapsed time:`` after two (``log/device_op``,
+    ``log/device_op_off``, ``deck/mos_delvto_bsim3``, ``log/mos_charges_op*``),
+    or at the end of the text.
+    """
+    table: list[str] = []
+    after_empty = False
+    for line in io.StringIO(text):
+        if not table:
+            if line.startswith(DEVICE_OP_HEADER):
+                table.append(line)
+            continue
+        words = line.split()
+        if not words:
+            after_empty = True
+        elif after_empty:
+            if not (DEVICE_OP_TITLE.match(line) or words[0] == "Name:"):
+                break
+            after_empty = False
+        table.append(line)
+    return "".join(table)
+
 
 def read_device_op_points(
     log_path: Path, *, scratch_dir: Path | None = None, strict: bool = False
@@ -484,8 +521,10 @@ def read_device_op_points(
     printed (``@xa:xin:mtail[gm]`` on LTspice 26, ``@m:a:in:tail[gm]`` on
     XVII); ``device_names`` reads either back to its path, by which
     ``operating_point(device=...)`` and the ``xa.xin.mtail.gm`` shorthand find
-    it. Non-numeric fields (the ``Model:`` row) are dropped. Empty dict when
-    the block is absent or unparseable.
+    it. Non-numeric fields (the ``Model:`` row) are dropped. Only the lines of
+    the table (``device_op_table``) are read, so a later line of the log that
+    has the shape of a row is not taken for one. Empty dict when the block is
+    absent or unparseable.
 
     ``scratch_dir`` puts normalized input under the supplied parser directory.
     ``strict`` preserves read/parse failures for worker section status.
@@ -498,14 +537,18 @@ def read_device_op_points(
     # operating_point wrongly reports "no small-signal device params". Normalize
     # through our own BOM/UTF-16/cp1252 decoder to a utf-8 temp file first so the
     # block always parses (UTF-16 logs already work, but this covers them too).
+    # spicelib's reader reads from the header to the end of the file, so it
+    # is handed the table alone (docs/spicelib_bugs.md).
     try:
-        text = read_spice_text(log_path)
+        table = device_op_table(read_spice_text(log_path))
     except OSError:
         if strict:
             raise
         return out
+    if not table:
+        return out
     try:
-        with normalized_log(text, scratch_dir) as tmp_path:
+        with normalized_log(table, scratch_dir) as tmp_path:
             parsed = opLogReader(str(tmp_path))
     except (OSError, ValueError):
         if strict:
@@ -895,7 +938,8 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
     exe_content = read_log_text(log_path.with_suffix(".exe.log"))
     # Classified before the fold below, each stream apart: a reader says which
     # one a line came from.
-    conditions = classify_channels(content, exe_content)
+    conditions, run_end_line = classify_channels(content, exe_content)
+    banner = log_banner_build(content)
     if exe_content.strip():
         # Fold in only lines not already in the -o log (some builds mirror a
         # diagnostic to both streams; avoid double-reporting), separated by a
@@ -932,12 +976,16 @@ def extract_log_diagnostics(log_path: Path) -> LogDiagnostics:
                         }
                     )
 
-    return {
+    found: LogDiagnostics = {
         "warnings": _collapse_repeats(warnings),
         "errors": _collapse_repeats(errors),
         "meas_errors": meas_errors,
         "conditions": conditions,
+        "run_end_line": run_end_line,
     }
+    if banner is not None:
+        found["printed_by"] = banner
+    return found
 
 
 # A ``filepath(line): message`` diagnostic (matches the same shape _RE_FILE_ERROR
@@ -1023,6 +1071,16 @@ def _render_file_line_family(members: list[str], counts: Counter[str]) -> str:
     if len(line_numbers) > _FAMILY_EXAMPLE_CAP:
         shown += f", +{len(line_numbers) - _FAMILY_EXAMPLE_CAP} more"
     return f"{members[0]}\n(same message at lines {shown}; {total} occurrences total)"
+
+
+_REPEATED = re.compile(r" \(repeated \d+ times\)$")
+
+
+def repeated_line(item: str) -> str:
+    """The line an entry of a ``LogDiagnostics`` error or warning list names,
+    without the count :func:`_collapse_repeats` adds to a line written more
+    than once."""
+    return _REPEATED.sub("", item)
 
 
 def _collapse_repeats(items: list[str]) -> list[str]:

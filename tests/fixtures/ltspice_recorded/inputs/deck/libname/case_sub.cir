@@ -1,0 +1,10 @@
+* a lib/sub file named in another letter case
+.lib universalopamp2.LIB
+V1 in 0 0.5
+V2 vcc 0 5
+V3 vee 0 -5
+X1 in out vcc vee out level2
+RL out 0 10k
+.op
+.meas op vout FIND V(out)
+.end

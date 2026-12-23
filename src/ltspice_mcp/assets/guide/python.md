@@ -24,14 +24,29 @@ NumPy 2, which removed or deprecates some NumPy 1 names: write `np.trapezoid` (o
 `compute_signal_stats`) for `np.trapz`, `np.ptp(a)` for `a.ptp()` and
 `np.isin` for `np.in1d`. `print()` output and the repr of a trailing expression are returned, so print the result
 you need, such as the crossing or the worst corner, rather than the whole
-table. Each call gets a fresh namespace around the same `api`, so keep state
-on disk, in a file or in a job you can find again by its `request_id`. A
+table. A name a snippet sets stays for the next snippet until the worker is
+reset or replaced; the reply then lists the names lost (`names_lost`), so
+keep what must outlive that on disk, in a file or in a job you can find again
+by its `request_id`. When a module of yours changes on disk, all your
+modules are read again before the next snippet (`modules_reread`), so their
+module-level state starts again and their import time counts against
+`timeout_s`. A name bound to a module, or to a callable a module holds (a
+function, a class, a decorated function, a `functools.partial`), then holds
+what the new module holds at the same place, and is unbound and listed in
+`names_unbound` when the new module holds nothing there. Any other object
+made earlier, such as a constant taken with `from m import X` or a function
+a factory made, keeps its old value, so make it or import it again. A name
+whose module no longer imports is unbound, and `modules_not_reread` gives
+the error. A
 snippet is bounded by `timeout_s` (60 s by default, held to the cap the
-`run_code` tool states), and one runs at a time. A blocking wait in it
-(`run_experiments` with `wait=True`, or `api.wait`) ends just before
-`timeout_s` and raises `ApiInterrupted` naming its job. The job keeps
-running, so read it with `api.wait(job_id)` in a later snippet, or submit a
-long run with `wait=False` from the start. A snippet that holds more memory
+`run_code` tool states), and one runs at a time. Every blocking wait in it
+(`run_experiments` with `wait=True`, `api.wait`, `api.jobs(action="wait")`)
+ends just before `timeout_s` and raises `ApiInterrupted` naming its job. The
+job keeps running, so read it with `api.wait(job_id)` in a later snippet, or
+submit a long run with `wait=False` from the start. A resume's `wait_s` is cut
+to the time left instead, and the receipt says so in `warnings`. A refusal of
+an `api` call answers with its `code` in `error`, its recovery step as the
+reply's `hint`, and the traceback's frames outside the package. A snippet that holds more memory
 than `[tools] run_code_memory_mb` (default half the machine's) is stopped
 with its worker and answers a `MemoryLimit` error, so work on one step's
 traces or a window of samples at a time. The snippet
@@ -63,7 +78,8 @@ keywords, nested ones as plain dicts and lists, and return the reply as a dict.
 
 `api.reference()` lists them. `api.reference("analyze_results")` prints one
 operation's whole argument tree, with every field's type, default and allowed
-values, and a worked example; `help(api.analyze_results)` prints the same.
+values, a worked example, and under `result` the top-level fields of each
+form of its reply; `help(api.analyze_results)` prints the same.
 Read it before guessing an argument. From a shell,
 `python -m ltspice_mcp.api reference analyze_results` prints it without
 starting a session.
@@ -80,18 +96,20 @@ starting a session.
   reply does, and reading a left-out field gives its empty value (`[]`, `{}`,
   `False` or `None`), so `row["assignments"]` is `{}` for an unswept run; `in`
   still tells whether the reply carried it, and a misspelt key or a left-out
-  field the tool always keeps raises `KeyError`. A row's status describes its case. A case that ran is
+  field the tool always keeps raises `KeyError`. A `jobs` result answers
+  only its own action's fields; another action's field raises `KeyError`
+  naming the fields it has. A row's status describes its case. A case that ran is
   `"produced"` while the job is `"completed"`, so select rows on `"produced"`.
-- `wait=False` returns the receipt at once; `api.wait(job_id, timeout_s=None)`
-  blocks until the job is terminal. A timeout returns the current snapshot with
-  `timed_out: true`; the job keeps running.
+- `wait=False` returns the receipt at once; `api.wait(job_id, wait_s=None)`
+  blocks until the job is terminal, or at most `wait_s` seconds. Running out
+  returns the current snapshot with `timed_out: true`; the job keeps running.
 - Ctrl-C during a wait raises `ApiInterrupted` with the receipt and job id;
   the job keeps running.
 - A job belongs to the `Api` that submitted it and stops when that `Api`
   closes or its process exits. In `run_code` that process is the worker, so a
   worker restart interrupts the jobs it owned. `api.run_experiments(wait=False, detach=True)`
   hands the job to an owner process of its own, so it outlives yours;
-  `api.wait(job_id)` or `jobs(action="wait", job_id=...)` reads it from anywhere.
+  `api.wait(job_id)` or `jobs(action="wait", job_id=<job_id>)` reads it from anywhere.
 - To open a sheet's run in LTspice, pass
   `execution={"results_beside_sheet": True}`: the results are copied beside
   the `.asc`, or a netlist, under its name as the runs finish, instead of copying them with
@@ -224,8 +242,8 @@ The `measurements` recipe reads the whole log. It gives statistics over every
 step, or with `step` or `all_steps` each step's row with its `step_values`
 (guide section 'tools'). A source whose `path` is a `.log` does not look for a
 RAW beside the log, and in a request that also has RAW recipes, a malformed
-RAW fails only those recipes. Guide section 'tools' covers when a page cursor stops working because
-a file changed, and a timeout while `analyze_results` first reads its sources.
+RAW fails only those recipes. Guide section 'tools' covers what a page says when a file changed
+since its answer was computed, and a timeout while `analyze_results` first reads its sources.
 
 ### Keeping one run's numbers in a file
 
@@ -283,26 +301,30 @@ Import these from `ltspice_mcp.api`. They take arrays and return dicts.
 
 ## Errors
 
-- `ApiValidationError` (a `ValueError`): the arguments did not validate; the
-  message is the one the tool would give.
-- `ApiCallError`: the call failed. `.code` names the reason. `.job_id`,
-  `.control_token`, `.commit_state` (whether a submission was recorded) and
-  `.payload`, the full error reply, hold what you need to find or retry the
-  job.
-- A per-item failure, or an `outcome` of `"partial"` or `"failed"`, does not
-  raise. It is returned in the data, so read `failures`, `observations` and
-  `warnings`.
+- A refused call raises `ApiCallError`, the call the tool would answer with
+  `isError`. `str(exc)` is the message, `.code` the reason, `.hint` the step
+  that fixes it (None when the message says it; it also prints under the
+  traceback) and `.payload` the full reply the tool would send. `.job_id`,
+  `.control_token` and `.commit_state` (whether a submission was recorded)
+  hold what you need to find or retry the job. The server's own error, such
+  as a refused path, is its `__cause__`.
+- `ApiValidationError` (an `ApiCallError` and a `ValueError`): the arguments
+  did not validate; `.code` is `invalid_arguments`.
+- `ApiInternalError` (an `ApiCallError`): a fault of the server, code
+  `internal_error`; the fault is its `__cause__`.
+- A per-item failure, or an `outcome` of `"partial"` or `"failed"` without an
+  `error`, does not raise. It is returned in the data, so read `failures`,
+  `observations` and `warnings`.
+- A read of a result object (`RawResult.trace`, `value`, `compare`, ...)
+  refuses with `ApiCallError` too, with the code a tool gives for the same
+  read.
 - `ApiSessionError` (with `ApiClosedError`): a second `Api` in one process, a
   call after `close()`, or a call from a forked child.
-- A refused path raises `PathSecurityError` (from `ltspice_mcp.errors`) with a
-  note on what to change.
-  When the path is outside the sandbox, the note names the setting that
-  defines the sandbox.
 
 ## Controls that exist only on the wire
 
 `budget` and `execution.wait_s` are dropped, with a warning in the result, and
-a paging argument (`cursor`, `continue` and the like) raises
+a paging argument (a `page` query's `cursor`, `view_cursors`) raises
 `ApiValidationError`. With `raw_page=True`, a call accepts them and returns
 exactly one page, as the tool would.
 
@@ -315,4 +337,13 @@ and select it per run with `execution={"simulator": "ltspice:xvii"}`. The plain
 family name still runs the default build. `inspect(queries=[{"kind": "capabilities"}])` lists
 the named builds under `named_executables`. Each job records the executable
 that ran it, and its replies name the simulator as `simulator`, the selector
-to pass back to run the same build.
+to pass back to run the same build. `[simulator] default` takes a family, not
+a named build; `[simulator] path` sets which build the family's name runs.
+
+A run that names no build, or only a family, carries the observation
+`build_differs_from_last_job` when the last job in this working directory's
+store on one of its circuits ran another build, naming both. It does not see a
+baseline run on another file of the circuit (a sheet's exported deck, a copy),
+in another working directory or outside this server, nor a sheet export by
+`edit_schematic` or `verify_circuit`, nor a change of build behind one
+selector when the earlier job's record holds no executable identity.

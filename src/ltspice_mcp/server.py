@@ -23,7 +23,7 @@ from ltspice_mcp.api._session import acquire_session_lease, release_session_leas
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.engine import bootstrap_server_engine
 from ltspice_mcp.errors import LTSpiceMCPError, PathSecurityError
-from ltspice_mcp.lib import CIRCUIT_EXTENSIONS, presenter, progress, response_budget
+from ltspice_mcp.lib import presenter, progress, response_budget
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.observability import (
     capturing_request,
@@ -31,6 +31,7 @@ from ltspice_mcp.lib.observability import (
     emit_read_event,
     emit_tool_event,
 )
+from ltspice_mcp.lib.pointers import POINTERS
 from ltspice_mcp.lib.simulator import no_simulator_message
 from ltspice_mcp.lib.simulator_build import executable_path
 from ltspice_mcp.resources import (
@@ -40,11 +41,8 @@ from ltspice_mcp.resources import (
     resource_template_of,
 )
 from ltspice_mcp.state import SessionState
-from ltspice_mcp.tools._base import RegisteredTool, failure_text, recovery_hint
+from ltspice_mcp.tools._base import RegisteredTool
 from ltspice_mcp.tools.reference_index import validation_error_detail
-
-# Tool argument keys that carry a circuit file path.
-_CIRCUIT_PATH_KEYS: tuple[str, ...] = ("path", "netlist")
 
 logger = logging.getLogger(__name__)
 
@@ -55,57 +53,6 @@ def _get_state(ctx: ServerRequestContext) -> SessionState:
         return ctx.lifespan_context["state"]
     except (AttributeError, KeyError, TypeError) as e:
         raise RuntimeError(f"Session state not available: {e}") from e
-
-
-def _extract_circuit_path(arguments: dict | None) -> str | None:
-    """Pull a circuit path from raw tool arguments, if one is present."""
-    if not isinstance(arguments, dict):
-        return None
-    for key in _CIRCUIT_PATH_KEYS:
-        val = arguments.get(key)
-        if isinstance(val, str) and val.strip():
-            return val
-    return None
-
-
-async def _notice_circuit(arguments: dict | None, state: SessionState) -> None:
-    """Side effects for any tool call that references a circuit file.
-
-    Loads the circuit's persisted jobs (once per session) and bumps it to
-    the top of the recent-circuits index. Best-effort — failures don't
-    break dispatch. Recent-index writes are debounced per session via
-    ``SessionState._touched_recent`` so repeated tool calls on the same
-    circuit don't rewrite the file each time.
-
-    The sidecar job load's file read is offloaded (a glob + JSON reads on a
-    wedged ``/mnt/c`` would otherwise freeze the whole loop from this common
-    dispatch path); its registry mutation stays on the loop. It is awaited so
-    a job the handler is about to read is present. The recent-index write is
-    a session background task, not awaited here: ``recent.touch`` can poll a
-    contended cross-process lock for up to 10 s, and a best-effort
-    bookkeeping write must not gate tool dispatch on that. The debounce set is updated before the write's first
-    await, so back-to-back calls cannot double-write. A touch still in flight
-    at shutdown may be lost — acceptable for best-effort state, and the atomic
-    write keeps ``recent.json`` consistent either way.
-    """
-    raw = _extract_circuit_path(arguments)
-    if not raw:
-        return
-    try:
-        resolved = state.resolve_path(raw)
-    except (PathSecurityError, OSError):
-        return
-    if resolved.suffix.lower() not in CIRCUIT_EXTENSIONS:
-        return
-    await state.ensure_jobs_loaded_for_async(resolved)
-    state.background.spawn(state.note_recent_circuit(resolved))
-
-
-#: The recovery for an argument error: the tool's own argument table.
-_ARGUMENT_HINT = (
-    'Correct the call and send it again; inspect(queries=[{{"kind": "reference", '
-    '"query": "{tool}"}}]) lists every argument {tool} takes.'
-)
 
 
 def _configure_server_logging(config: ServerConfig) -> None:
@@ -279,11 +226,9 @@ CONSOLIDATED_INSTRUCTIONS = _INSTRUCTIONS_TEMPLATE.format(python_door=_PYTHON_DO
 #: obliged to show them, and a model that skipped them meets this instead. A
 #: restarted server has forgotten an earlier read, and a read inside run_code
 #: does not reach it, so the reminder says what the server knows and no more.
-GUIDE_REMINDER = (
-    "This server has not been asked for the guide since it started. If you have not "
-    'read it, read its core first: inspect(queries=[{"kind": "guide"}]), or api.guide() '
-    "in Python. Its index names the section for this task."
-)
+#: Its text is the session pointer ``guide_reminder`` (``lib/pointers.py``);
+#: the claim below keeps it to one reply per server.
+GUIDE_REMINDER = POINTERS["guide_reminder"].text()
 
 
 def build_instructions(
@@ -345,14 +290,40 @@ def get_client_capabilities() -> types.ClientCapabilities | None:
     return _client_capabilities.get()
 
 
-def _tool_error(
-    error: str,
-    *,
-    code: str,
-    hint: str | None = None,
-    suggestions: list[dict[str, Any]] | None = None,
-) -> types.CallToolResult:
-    """A failed tool call: ``{error, code, suggestions?, hint?}``, ``is_error`` set.
+#: The ``structuredContent`` of a failure the server raised and turned into a
+#: result (:func:`_tool_error`): an argument refusal, a raised failure, or an
+#: unclassified one. A failure an enveloped tool reports is its envelope's
+#: ``error`` object instead, held to that tool's own output schema.
+TOOL_ERROR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "error": {"type": "string", "minLength": 1, "description": "What went wrong."},
+        "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The failure's code, which a client branches on.",
+        },
+        "hint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The recovery step for this kind of failure.",
+        },
+        "suggestions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "object"},
+            "description": "Ranked candidates for what the call meant.",
+        },
+    },
+    "required": ["error", "code"],
+    "additionalProperties": False,
+}
+
+
+def _tool_error(refused: dict[str, Any]) -> types.CallToolResult:
+    """A failed tool call: the refusal ``refused`` (``{error, code, hint?,
+    suggestions?}``, built by ``errors.refusal`` or ``errors.invalid_arguments``),
+    ``is_error`` set.
 
     A tool that fails reports it in its result rather than as a JSON-RPC error,
     which is what lets the calling model read the message and correct itself.
@@ -361,15 +332,11 @@ def _tool_error(
 
     The structured content carries what the caller acts on: the ``code`` a
     client branches on, the message, ranked ``suggestions`` to parse rather
-    than regex, and the recovery ``hint``. The text block is that content
-    serialized (``_with_serialized_text``).
+    than regex, and the recovery ``hint`` (``TOOL_ERROR_SCHEMA``); the Python
+    API raises the same refusal. The text block is that content serialized
+    (``_with_serialized_text``).
     """
-    structured: dict[str, Any] = {"error": error, "code": code}
-    if suggestions:
-        structured["suggestions"] = suggestions
-    if hint:
-        structured["hint"] = hint
-    return types.CallToolResult(content=[], structured_content=structured, is_error=True)
+    return types.CallToolResult(content=[], structured_content=dict(refused), is_error=True)
 
 
 async def list_tools(
@@ -455,11 +422,6 @@ async def _answer_tool_call(
     # Bind the caller's capabilities for the life of this request, so a
     # handler can pick its delivery channel (widget vs local open).
     _client_capabilities.set(ctx.session.client_capabilities)
-
-    # Lazy-load persisted jobs for the circuit this tool is operating on,
-    # and bump it in the recent-circuits index. Best-effort; errors swallowed;
-    # the index write runs as a background task so it never gates dispatch.
-    await _notice_circuit(arguments, state)
 
     # A wait that holds the call open reports its progress (``lib/progress``).
     # The reminder is in the reply the presenter measures, so a first reply
@@ -558,34 +520,29 @@ async def _invoke(
     try:
         return await registered.handler(arguments or {}, state)
     except ValidationError as e:
-        detail = validation_error_detail(name, e, field_owners=state.field_owners)
-        message = f"Invalid arguments for {name}: {detail}"
         # The message names no tool but the one called; the hint names the
         # lookup route.
-        return _tool_error(
-            message, code="invalid_arguments", hint=_ARGUMENT_HINT.format(tool=name)
-        )
-    except LTSpiceMCPError as e:
+        detail = validation_error_detail(name, e, field_owners=state.field_owners)
+        return _tool_error(_err.invalid_arguments(name, detail))
+    except Exception as e:
         if isinstance(e, PathSecurityError):
             # The caller reads the refusal in the result; the operator reads it
             # on the server's stderr, which is the only channel left for it.
             logger.warning("Path security violation in %s: %s", name, e)
-        # The step every surface gives this kind of failure (recovery_hint): a
-        # refused path's sandbox guidance, else its type's in the hint table;
-        # an error that carries precise guidance of its own takes none.
-        message = _err.caller_message(e, state.tool_dispatch)
+        elif not isinstance(e, LTSpiceMCPError):
+            # The concrete cause (e.g. "KeyError: 'PinName'") is in the reply,
+            # which is what makes an unexpected failure diagnosable; the
+            # traceback lands on the server's stderr, which the caller cannot
+            # reach.
+            logger.exception(f"Unexpected error in tool {name}")
         return _tool_error(
-            message, code=e.code, hint=recovery_hint(e, state), suggestions=e.suggestions
+            _err.refusal(
+                e,
+                operation=name,
+                sandbox_guidance=state.sandbox_guidance,
+                served=state.tool_dispatch,
+            )
         )
-    except Exception as e:
-        # Surface the actual exception type + message in the response. A bare
-        # "check server logs" is a dead end for an MCP client: the traceback
-        # lands on the server's stderr, which the calling agent/user can't
-        # reach. The concrete cause (e.g. "KeyError: 'PinName'") is what makes
-        # an unexpected failure diagnosable. Full traceback still goes to logs.
-        logger.exception(f"Unexpected error in tool {name}")
-        message = f"Internal error in {name}: {type(e).__name__}: {e}"
-        return _tool_error(message, code="internal_error")
 
 
 async def list_resources(
@@ -679,8 +636,11 @@ async def _read_resource(
         # (spice://netlists/{outside}) with its guidance, an unknown job
         # (spice://results/{job_id}/...) with the table's step for it.
         message = _err.caller_message(e, state.tool_dispatch)
+        guidance = state.sandbox_guidance
         raise _resource_error(
-            failure_text(e, state, message), code=e.code, hint=recovery_hint(e, state)
+            _err.failure_text(e, guidance, message),  # noqa: TID251 - a read has one text
+            code=e.code,
+            hint=_err.recovery_hint(e, guidance),
         ) from None
     except ValueError as e:
         # An unknown URI, or a file this resource does not serve: the message

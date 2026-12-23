@@ -1,0 +1,819 @@
+{
+ "02038584de79f6d8": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_between_labels_of_one_name_stay_as_wiring_joins_them"
+  ]
+ },
+ "043f40f44696fad3": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name_in_two_cases]"
+  ]
+ },
+ "04c26fa5b2fa4ad0": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_a_dragged_part_keeps_its_wire"
+  ]
+ },
+ "086d3c3b297f0a41": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_texts_move_by_their_text_or_a_pattern"
+  ]
+ },
+ "0c797a628a9557af": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name_in_two_cases]"
+  ]
+ },
+ "0f96d4832f19ee00": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[ground_and_a_name]"
+  ]
+ },
+ "1041ac5e9e11302e": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_a_wire_on_a_pin_another_part_shares_stays_on_that_pin"
+  ]
+ },
+ "10c9c227c54168d7": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::TestRemoveWire::test_a_duplicated_segment_whose_removal_splits_no_net_goes_whole"
+  ]
+ },
+ "117ffa80da31383c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "1190c355c0ce114c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestATieBetweenOnePartsPinsWithSomethingOnIt::test_a_route_past_a_ground_flag_of_its_own_net_is_drawn"
+  ]
+ },
+ "13032a4639cc2930": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[add_net_label]"
+  ]
+ },
+ "16927c024f4666b7": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[ground_and_a_name]"
+  ]
+ },
+ "19a1ca3b9c6d900f": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_a_device_open_pins.py::test_labelling_the_other_open_pins_leaves_no_finding"
+  ]
+ },
+ "19aca848f42578fd": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_edit_schematic.py::test_a_finding_the_batch_leaves_as_it_was_is_not_the_batchs"
+  ]
+ },
+ "1cabc2ada90c7b1a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_edit_schematic.py::test_a_finding_at_a_routes_coordinate_endpoint_is_still_the_sheets"
+  ]
+ },
+ "1db12dcb615cc926": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_edit_schematic.py::TestDataFlagPreservation::test_an_edit_keeps_the_data_flags_on_disk"
+  ]
+ },
+ "1dc12d8485b5aec5": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "1fb25aa95760a14a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_part_moved_onto_a_crossing_is_said_whichever_op_moved_it"
+  ]
+ },
+ "207cb1fd64d1addd": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_net_label]"
+  ]
+ },
+ "24d63decc2c60620": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestTJunctionGroundTruth::test_a_label_on_a_wire_interior_is_not_called_floating[label_on_wire_interior]"
+  ]
+ },
+ "280269a6d45c7b93": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_a_wire_dragged_off_its_axis_stays_attached_and_is_diagonal"
+  ]
+ },
+ "286b4708f5607859": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_route_across_a_wire_is_said_by_the_sheet"
+  ]
+ },
+ "28c1cf0401ff6270": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_move_without_drag_may_leave_its_wiring"
+  ]
+ },
+ "2a34f41928fc501b": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_part_moved_inside_a_wire_is_said_to_join_it"
+  ]
+ },
+ "2b72b57e8859177a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestWirePinsTJunction::test_a_coordinate_endpoint_on_a_wire_builds_the_t_ltspice_exported"
+  ]
+ },
+ "2be07e461c9651da": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[move]"
+  ]
+ },
+ "2c20a4753ce0ea25": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestTJunctionGroundTruth::test_a_label_touching_nothing_is_still_called_floating"
+  ]
+ },
+ "31a7e2f745d7b821": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_value]"
+  ]
+ },
+ "3383695a088653f5": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::test_an_edit_compared_with_its_export_names_its_unlabelled_nets[ltspice17]"
+  ]
+ },
+ "33b78b1d6069b550": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_that_join_two_pins_at_a_point_the_walk_reached_stay"
+  ]
+ },
+ "3cdb33f96bd9251c": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[move_component-utf-16-le-mark]"
+  ]
+ },
+ "3ebd2bdf3546a9a8": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::test_an_edit_compared_with_its_export_names_its_unlabelled_nets[ltspice26]"
+  ]
+ },
+ "4015c47fe2e8047a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[move]"
+  ]
+ },
+ "40b5935556c6c8d0": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[ground_and_a_name]"
+  ]
+ },
+ "41722f442b6e23f9": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute1]"
+  ]
+ },
+ "4de90ea91be01310": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_cleanup_keeps_wires_that_still_join_each_other_at_the_pin"
+  ]
+ },
+ "50297385b3924b93": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[move-utf-16-le-mark]"
+  ]
+ },
+ "52596e08736e9d3a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_component]"
+  ]
+ },
+ "53ab5290e8a4f3b9": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name]"
+  ]
+ },
+ "552a0d634a25cdaf": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_cleanup_keeps_a_wire_from_a_label_on_the_removed_pin"
+  ]
+ },
+ "59dcf24a06fdbe0a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestWirePinsTJunction::test_a_label_on_a_free_point_is_an_endpoint"
+  ]
+ },
+ "5c212772473f6b64": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_two_wires_that_met_at_the_pin_still_meet"
+  ]
+ },
+ "697227684ad07066": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_reversed_records_give_the_same_reply"
+  ]
+ },
+ "6ab208362dd855ae": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestWirePinsTJunction::test_a_coordinate_endpoint_at_a_crossing_of_two_nets_is_refused"
+  ]
+ },
+ "6afe6183aaf12b6c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[move_component]"
+  ]
+ },
+ "6f6d03926f21798f": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_a_route_joins_what_is_already_on_its_net_and_nothing_else[own-pin]"
+  ]
+ },
+ "70c26d7dcb5d5047": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_cleanup_keeps_a_wire_that_joins_pins_along_it"
+  ]
+ },
+ "71c4926c95dd6a64": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_route_over_a_pin_already_on_its_net_is_not_said_to_join_it"
+  ]
+ },
+ "71dfd8f25a23dbd0": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupTakes::test_a_label_the_taken_wire_leaves_on_nothing_goes_with_it"
+  ]
+ },
+ "73113f6d9ab1d38a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "7753e0a337da30c7": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute1]"
+  ]
+ },
+ "79faf554d7782835": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute0]"
+  ]
+ },
+ "7b4a1b7fcbe702d1": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_a_batch_of_forty_ops_applies_each_as_one_call_at_a_time_does"
+  ]
+ },
+ "7bd7e50c1a0a8656": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "7c7818c89f29b351": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_without_drag_a_label_on_a_moved_pin_stays"
+  ]
+ },
+ "7d78f5ac7bab3d1d": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_a_wire_from_a_ground_flag_on_the_pin_stays"
+  ]
+ },
+ "7e15c5e1c476c77c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_a_dragged_part_takes_the_labels_on_its_pins"
+  ]
+ },
+ "84bb7541583ca7b0": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_component]"
+  ]
+ },
+ "85168cfa9c2abba6": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_a_route_joins_what_is_already_on_its_net_and_nothing_else[own-wire_end]"
+  ]
+ },
+ "852a38dea05b1243": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_a_batch_of_forty_ops_applies_each_as_one_call_at_a_time_does"
+  ]
+ },
+ "8744fbf07d2435a2": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_reversed_records_give_the_same_reply"
+  ]
+ },
+ "887ecba00be05953": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_net_label]"
+  ]
+ },
+ "8bb32888c7cdd716": {
+  "kinds": [
+   "spacing inside a line normalised"
+  ],
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::test_an_edit_of_a_sources_value_keeps_its_own_parameters_on_a_sheet"
+  ]
+ },
+ "8d7023cc28a9fa51": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[add_net_label]"
+  ]
+ },
+ "935f936ffb3bd82b": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_names_that_differ_only_in_case_are_one_net_to_a_move"
+  ]
+ },
+ "9634dac1b884e6fa": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_value]"
+  ]
+ },
+ "979ae5e992cf35b1": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[remove_wire-utf-16-le-mark]"
+  ]
+ },
+ "9d26c8bd639c8460": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestMoveOp::test_without_drag_the_wire_stays_where_it_was"
+  ]
+ },
+ "9f2446a011da4235": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_edit_schematic.py::test_a_reply_lists_every_rule_that_ran_with_what_it_found"
+  ]
+ },
+ "a2b7b897affba191": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "a56a7560e5f95689": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_wire]"
+  ]
+ },
+ "a704cef95a489593": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name]"
+  ]
+ },
+ "a88cdabec078c35e": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_wire_dragged_diagonal_is_said_by_the_sheet"
+  ]
+ },
+ "abcc51e36f0621cf": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestWirePinsTJunction::test_one_of_two_labels_of_a_name_is_reached_by_its_point"
+  ]
+ },
+ "ba1a52d9bee8723a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name]"
+  ]
+ },
+ "bb25a1ffcc8cbbbb": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_cleanup_keeps_a_wire_between_labels_of_one_name"
+  ]
+ },
+ "be8549aacef6cde1": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_sheet_text_encoding.py::TestUnicodeSheet::test_utf16_le_with_a_mark_is_read_alike_and_written_without_it"
+  ]
+ },
+ "c2a8bb886f3875d5": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "c4a4b3088bec07c7": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "c5292c57912c7ce8": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_net_relabelled_in_remove_and_add_pairs_says_nothing"
+  ]
+ },
+ "ca59e9e7ef62822e": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[two_names_joined_by_a_third_net]"
+  ]
+ },
+ "ce83de869ccb0293": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "d054700866fd44ff": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute0]"
+  ]
+ },
+ "d1d2a28d946ede1a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_a_route_joins_what_is_already_on_its_net_and_nothing_else[own-label]"
+  ]
+ },
+ "d30d1c53fe4a3c10": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_a_sheet_rewritten_within_one_file_time_tick_reads_as_written"
+  ]
+ },
+ "d56edc0475b093ef": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_label_put_on_a_crossing_is_said_by_the_sheet"
+  ]
+ },
+ "d5e1c59748add216": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestWirePinsTJunction::test_a_ground_is_reached_by_its_point"
+  ]
+ },
+ "d5fa51e016c0f0ad": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice17]",
+   "tests/test_recorded_ltspice_schematics.py::TestExportEncoding::test_an_edit_writes_a_utf16_sheet_without_the_mark_neither_build_reads[ltspice26]"
+  ]
+ },
+ "daec4aac0df5773c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[one_name_in_two_cases]"
+  ]
+ },
+ "e1412e4ecf9e55c2": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[remove_wire]"
+  ]
+ },
+ "e2a883b644e84fef": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[two_names_joined_by_a_third_net]"
+  ]
+ },
+ "e4f63444cbc2714b": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_removing_a_duplicated_wire_between_pins_of_one_name_takes_every_copy"
+  ]
+ },
+ "e5b05fcc51bf9267": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[remove_directive-utf-16-le-mark]"
+  ]
+ },
+ "e72439f63f60d088": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::test_wire_pins_add_net_label_and_move_agree_on_a_short[two_names_joined_by_a_third_net]"
+  ]
+ },
+ "e849adf34317c22f": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestTJunctionGroundTruth::test_a_label_on_a_wire_interior_is_not_called_floating[label_on_vertical_wire_interior]"
+  ]
+ },
+ "e8958da6a6edb63a": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[wire_pins]"
+  ]
+ },
+ "eed8c2c98ac54a63": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[remove_net_label-utf-16-le-mark]"
+  ]
+ },
+ "ef9f7d9a29e38f3b": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestJudgedOnTheFinishedSheet::test_a_part_moved_onto_a_crossing_is_said_whichever_op_moved_it"
+  ]
+ },
+ "f723b6829380575d": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[wire_pins]"
+  ]
+ },
+ "fc14509a05f40569": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[move_component]"
+  ]
+ },
+ "fed874465ed49a88": {
+  "kinds": [
+   "attribute lines reordered"
+  ],
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_sheet_ltspice_rewrote_on_opening_is_not_taken_for_an_unsaved_one[symbol_attributes]"
+  ]
+ },
+ "ff994d4b79637474": {
+  "kinds": [
+   "byte order mark dropped"
+  ],
+  "tests": [
+   "tests/test_move_remove_replace_ops.py::test_an_edit_keeps_the_encoding_line_ends_and_every_line_it_does_not_touch[replace_component-utf-16-le-mark]"
+  ]
+ }
+}

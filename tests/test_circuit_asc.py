@@ -2,8 +2,8 @@
 
 The ops, the route planner, the symbol-geometry layer and the post-op validation
 pass are the live implementation behind ``edit_schematic``; the tests drive them
-through the shared op runner (``tests/_asc_ops.py``) and then read the sheet back
-off disk, so a claim about geometry is checked against what was actually written.
+through the tool (``tests/_asc_ops.py``), reading each op's facts off the
+runner's entries, and then read the sheet back off disk, so a claim about geometry is checked against what was actually written.
 """
 
 import json
@@ -31,9 +31,11 @@ from tests._asc_ops import (
     blank_sheet_file,
     build_sheet,
     components_of,
+    editor_text,
     inspect_one,
     inspect_refusal,
     load_editor,
+    run_ops,
     sheet_findings,
     structured_warnings,
     wire_pins,
@@ -130,7 +132,7 @@ class TestEditDirectiveCommentKind:
     async def test_add_comment_via_edit_directive(self, asc_state: SessionState, asc_file: Path):
         """Free-text annotations now go through ``edit_directive`` with
         ``kind='comment'`` instead of the old ``add_text`` tool."""
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc_file,
             {
@@ -148,7 +150,7 @@ class TestEditDirectiveCommentKind:
         the given coordinates — previously only the comment branch read
         them, and spicelib's add_instruction silently picked its own spot
         and font size."""
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc_file,
             {"op": "add_directive", "instruction": ".tran 5m", "x": 320, "y": 240, "size": 3},
@@ -167,7 +169,7 @@ class TestEditDirectiveCommentKind:
         """Raw newlines in directive text must be stored as LTspice's literal
         \\n escapes — a real newline splits the TEXT record and corrupts the
         .asc (surfacing later as an unrelated 'Primitive not supported')."""
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc_file,
             {
@@ -190,7 +192,7 @@ class TestEditDirectiveCommentKind:
         # Two add_directive ops without coordinates both default to (16,16);
         # the auto-declutter must nudge the second down so no two directives
         # share an anchor (which would render them on top of each other).
-        result = batch_view(
+        result = await batch_view(
             asc_state,
             asc_file,
             [
@@ -212,7 +214,7 @@ class TestEditDirectiveCommentKind:
         # repeated adds must not land on the same anchor. (.tran and .four
         # coexist — .four is not an analysis directive that .tran replaces.)
         for instr in (".tran 5m", ".four 1k V(out)"):
-            apply_one(asc_state, asc_file, {"op": "add_directive", "instruction": instr})
+            await apply_one(asc_state, asc_file, {"op": "add_directive", "instruction": instr})
         anchors = _directive_anchors(_read_bytes(asc_file))
         assert len(anchors) >= 2
         assert len(anchors) == len(set(anchors))  # no two directives share an anchor
@@ -240,12 +242,12 @@ class TestEditDirectiveCommentKind:
         """``remove`` should hit comments too — previously you could
         ``add_text`` a stray ``;.foo`` line and ``edit_directive remove``
         couldn't touch it."""
-        apply_one(
+        await apply_one(
             asc_state,
             asc_file,
             {"op": "add_directive", "instruction": "zap me", "kind": "comment"},
         )
-        apply_one(asc_state, asc_file, {"op": "remove_directive", "instruction": "regex:zap me"})
+        await apply_one(asc_state, asc_file, {"op": "remove_directive", "instruction": "regex:zap me"})
         # Comment should be gone — re-removing yields no error since the
         # underlying spicelib calls are tolerant of misses. ASC files may
         # contain Latin-1 µ characters, so read raw bytes and replace.
@@ -266,32 +268,32 @@ class TestARouteThatJoinsNamedNets:
 
     async def _two_named_parts(self, state: SessionState, name: str) -> Path:
         sheet = blank_sheet_file(state, name)
-        add_component(state, sheet, "R1", "res", 100, 300)
-        add_component(state, sheet, "R2", "res", 300, 300)
-        add_component(state, sheet, "R3", "res", 100, 100)
-        add_net_label(state, sheet, "VDD", pin="R1.1")
-        add_net_label(state, sheet, "VSS", pin="R2.1")
+        await add_component(state, sheet, "R1", "res", 100, 300)
+        await add_component(state, sheet, "R2", "res", 300, 300)
+        await add_component(state, sheet, "R3", "res", 100, 100)
+        await add_net_label(state, sheet, "VDD", pin="R1.1")
+        await add_net_label(state, sheet, "VSS", pin="R2.1")
         return sheet
 
     async def test_between_two_pins(self, asc_state: SessionState):
         sheet = await self._two_named_parts(asc_state, "named-pins")
         with pytest.raises(NetlistError, match="Net-label conflict"):
-            wire_pins(asc_state, sheet, "R1.1", "R2.1")
+            await wire_pins(asc_state, sheet, "R1.1", "R2.1")
 
     async def test_from_a_net_given_by_name(self, asc_state: SessionState):
         """``net:VDD`` is the same end as the pin its label is on."""
         sheet = await self._two_named_parts(asc_state, "named-by-name")
         with pytest.raises(NetlistError, match="Net-label conflict") as refusal:
-            wire_pins(asc_state, sheet, "net:VDD", "R2.1")
+            await wire_pins(asc_state, sheet, "net:VDD", "R2.1")
         assert "net:VDD is on net ['VDD'] and R2.1 is on net ['VSS']" in str(refusal.value)
         with pytest.raises(NetlistError, match="Net-label conflict"):
-            wire_pins(asc_state, sheet, "R2.1", "net:VDD")
+            await wire_pins(asc_state, sheet, "R2.1", "net:VDD")
 
     async def test_a_net_given_by_name_still_reaches_a_net_with_no_name(
         self, asc_state: SessionState
     ):
         sheet = await self._two_named_parts(asc_state, "named-to-plain")
-        drawn = wire_pins(asc_state, sheet, "net:VDD", "R3.2")
+        drawn = await wire_pins(asc_state, sheet, "net:VDD", "R3.2")
         assert drawn["wire_count"] == 1
 
     async def test_across_a_wire_at_the_point_its_label_is_on(self, asc_state: SessionState):
@@ -299,15 +301,15 @@ class TestARouteThatJoinsNamedNets:
         ``label_at_crossing`` recording), so this is no plain crossing: the
         route would take on the name of the wire it crosses."""
         sheet = blank_sheet_file(asc_state, "label-at-crossing")
-        add_component(asc_state, sheet, "R1", "res", 100, 300)
-        add_component(asc_state, sheet, "R2", "res", 500, 300)
-        add_component(asc_state, sheet, "R3", "res", 300, 100)
-        add_component(asc_state, sheet, "R4", "res", 300, 500)
-        wire_pins(asc_state, sheet, "R1.1", "R2.1")
-        add_net_label(asc_state, sheet, "SIG", x=300, y=252)
+        await add_component(asc_state, sheet, "R1", "res", 100, 300)
+        await add_component(asc_state, sheet, "R2", "res", 500, 300)
+        await add_component(asc_state, sheet, "R3", "res", 300, 100)
+        await add_component(asc_state, sheet, "R4", "res", 300, 500)
+        await wire_pins(asc_state, sheet, "R1.1", "R2.1")
+        await add_net_label(asc_state, sheet, "SIG", x=300, y=252)
 
         with pytest.raises(NetlistError, match="Route touches the net label 'SIG'") as refusal:
-            wire_pins(asc_state, sheet, "R3.2", "R4.1")
+            await wire_pins(asc_state, sheet, "R3.2", "R4.1")
         said = str(refusal.value)
         assert "at (300,252), on net 'SIG'" in said
         assert "plain crossing" not in said
@@ -316,14 +318,14 @@ class TestARouteThatJoinsNamedNets:
         self, asc_state: SessionState
     ):
         sheet = blank_sheet_file(asc_state, "plain-crossing")
-        add_component(asc_state, sheet, "R1", "res", 100, 300)
-        add_component(asc_state, sheet, "R2", "res", 500, 300)
-        add_component(asc_state, sheet, "R3", "res", 300, 100)
-        add_component(asc_state, sheet, "R4", "res", 300, 500)
-        wire_pins(asc_state, sheet, "R1.1", "R2.1")
-        add_net_label(asc_state, sheet, "SIG", x=200, y=252)
+        await add_component(asc_state, sheet, "R1", "res", 100, 300)
+        await add_component(asc_state, sheet, "R2", "res", 500, 300)
+        await add_component(asc_state, sheet, "R3", "res", 300, 100)
+        await add_component(asc_state, sheet, "R4", "res", 300, 500)
+        await wire_pins(asc_state, sheet, "R1.1", "R2.1")
+        await add_net_label(asc_state, sheet, "SIG", x=200, y=252)
 
-        drawn = wire_pins(asc_state, sheet, "R3.2", "R4.1")
+        drawn = await wire_pins(asc_state, sheet, "R3.2", "R4.1")
         # The route says nothing of the crossing; the sheet does, once.
         assert "warnings" not in drawn
         assert [f.points for f in _found(asc_state, sheet, "unjoined_crossing")] == [((300, 252),)]
@@ -352,7 +354,7 @@ class TestAPinPlacedOnACrossing:
         sheet = self._crossing(asc_state, "cross-place", "VDD", "VSS")
         before = sheet.read_bytes()
         with pytest.raises(NetlistError, match="Refused to place R1") as refusal:
-            add_component(asc_state, sheet, "R1", "res", 200, 148)
+            await add_component(asc_state, sheet, "R1", "res", 200, 148)
         said = str(refusal.value)
         assert "R1.1 would land at (200,100)" in said
         assert "['VDD']" in said and "['VSS']" in said
@@ -363,9 +365,9 @@ class TestAPinPlacedOnACrossing:
         self, asc_state: SessionState
     ):
         sheet = self._crossing(asc_state, "cross-move", "VDD", "VSS")
-        add_component(asc_state, sheet, "R1", "res", 600, 300)
+        await add_component(asc_state, sheet, "R1", "res", 600, 300)
         with pytest.raises(NetlistError, match="Refused to move R1"):
-            apply_one(
+            await apply_one(
                 asc_state, sheet, {"op": "move_component", "reference": "R1", "x": 200, "y": 148}
             )
         position, _rotation = load_editor(asc_state, sheet).get_component_position("R1")
@@ -375,7 +377,7 @@ class TestAPinPlacedOnACrossing:
         self, asc_state: SessionState
     ):
         sheet = self._crossing(asc_state, "cross-plain", "VDD")
-        placed = add_component(asc_state, sheet, "R1", "res", 200, 148)
+        placed = await add_component(asc_state, sheet, "R1", "res", 200, 148)
         assert "warnings" not in placed
         (found,) = _found(asc_state, sheet, "joined_at_crossing")
         assert (found.refs, found.points) == (("R1",), ((200, 100),))
@@ -389,7 +391,7 @@ class TestAPinPlacedOnACrossing:
 
     async def test_a_pin_on_one_wire_is_an_ordinary_connection(self, asc_state: SessionState):
         sheet = self._crossing(asc_state, "cross-none", "VDD", "VSS")
-        placed = add_component(asc_state, sheet, "R1", "res", 100, 148)
+        placed = await add_component(asc_state, sheet, "R1", "res", 100, 148)
         assert not [w for w in placed.get("warnings", []) if "cross" in w]
 
     async def test_a_part_already_on_a_crossing_may_be_moved_in_place(
@@ -397,8 +399,8 @@ class TestAPinPlacedOnACrossing:
     ):
         """What its pin joined before the move is not the move's doing."""
         sheet = self._crossing(asc_state, "cross-stay")
-        add_component(asc_state, sheet, "R1", "res", 200, 148)
-        moved = apply_one(
+        await add_component(asc_state, sheet, "R1", "res", 200, 148)
+        moved = await apply_one(
             asc_state,
             sheet,
             {"op": "move_component", "reference": "R1", "x": 200, "y": 148, "rotation": "R0"},
@@ -423,7 +425,7 @@ class TestALabelPlacedOnACrossing:
         sheet = self._crossing(asc_state, f"ground-cross-{ground}", "VDD", "VSS")
         before = sheet.read_bytes()
         with pytest.raises(NetlistError, match=r"Refused to add ground at \(200,100\)") as refusal:
-            add_net_label(asc_state, sheet, ground, x=200, y=100)
+            await add_net_label(asc_state, sheet, ground, x=200, y=100)
         said = str(refusal.value)
         assert "['VDD']" in said and "['VSS']" in said
         assert "shorting those nets together and to ground" in said
@@ -435,8 +437,8 @@ class TestALabelPlacedOnACrossing:
         """A named net may be grounded, and a second one after it: each was
         asked for, and nets that each carry a ground are one node for that."""
         sheet = self._crossing(asc_state, "ground-each", "VDD", "VSS")
-        first = add_net_label(asc_state, sheet, "0", x=400, y=100)
-        second = add_net_label(asc_state, sheet, "0", x=200, y=200)
+        first = await add_net_label(asc_state, sheet, "0", x=400, y=100)
+        second = await add_net_label(asc_state, sheet, "0", x=200, y=200)
         assert "warnings" not in first and "warnings" not in second
 
     @pytest.mark.parametrize("net", ["0", "OUT"])
@@ -444,7 +446,7 @@ class TestALabelPlacedOnACrossing:
         self, asc_state: SessionState, net: str
     ):
         sheet = self._crossing(asc_state, f"label-cross-{net}")
-        placed = add_net_label(asc_state, sheet, net, x=200, y=100)
+        placed = await add_net_label(asc_state, sheet, net, x=200, y=100)
         assert "warnings" not in placed
         (found,) = _found(asc_state, sheet, "joined_at_crossing")
         assert found.points == ((200, 100),)
@@ -459,7 +461,7 @@ class TestALabelPlacedOnACrossing:
 
     async def test_a_second_name_and_the_join_are_both_said(self, asc_state: SessionState):
         sheet = self._crossing(asc_state, "label-cross-second", "VDD")
-        placed = add_net_label(asc_state, sheet, "OUT", x=200, y=100)
+        placed = await add_net_label(asc_state, sheet, "OUT", x=200, y=100)
         assert "warnings" not in placed
         assert [f.facts["names"] for f in _found(asc_state, sheet, "net_with_two_names")] == [
             ("OUT", "VDD")
@@ -472,11 +474,11 @@ class TestALabelPlacedOnACrossing:
         self, asc_state: SessionState
     ):
         sheet = self._crossing(asc_state, "label-cross-none")
-        assert "warnings" not in add_net_label(asc_state, sheet, "A", x=100, y=100)
+        assert "warnings" not in await add_net_label(asc_state, sheet, "A", x=100, y=100)
         # The two wires are tied at their ends, so the crossing is of one net.
         looped = self._crossing(asc_state, "label-cross-loop")
         looped.write_bytes(looped.read_bytes() + b"WIRE 400 100 400 200\nWIRE 400 200 200 200\n")
-        assert "warnings" not in add_net_label(asc_state, looped, "A", x=200, y=100)
+        assert "warnings" not in await add_net_label(asc_state, looped, "A", x=200, y=100)
 
 
 @pytest.mark.asyncio
@@ -488,28 +490,28 @@ class TestAWireGroundedOnItsOwn:
 
     _crossing = TestAPinPlacedOnACrossing._crossing  # pyright: ignore[reportPrivateUsage]
 
-    def _sheet(self, state: SessionState, name: str) -> Path:
+    async def _sheet(self, state: SessionState, name: str) -> Path:
         sheet = self._crossing(state, name, "VSS")
-        add_net_label(state, sheet, "0", x=200, y=200)
-        add_net_label(state, sheet, "VDD", x=600, y=600)
-        add_net_label(state, sheet, "0", x=600, y=600)
+        await add_net_label(state, sheet, "0", x=200, y=200)
+        await add_net_label(state, sheet, "VDD", x=600, y=600)
+        await add_net_label(state, sheet, "0", x=600, y=600)
         return sheet
 
     async def test_a_name_put_on_it_is_placed(self, asc_state: SessionState):
-        sheet = self._sheet(asc_state, "grounded-name")
-        add_net_label(asc_state, sheet, "VSS", x=200, y=50)
+        sheet = await self._sheet(asc_state, "grounded-name")
+        await add_net_label(asc_state, sheet, "VSS", x=200, y=50)
 
     async def test_a_label_where_it_crosses_vss_is_placed(self, asc_state: SessionState):
-        sheet = self._sheet(asc_state, "grounded-cross")
-        add_net_label(asc_state, sheet, "fresh", x=200, y=100)
+        sheet = await self._sheet(asc_state, "grounded-cross")
+        await add_net_label(asc_state, sheet, "fresh", x=200, y=100)
 
     async def test_a_pin_where_it_crosses_vss_is_placed(self, asc_state: SessionState):
-        sheet = self._sheet(asc_state, "grounded-pin")
-        add_component(asc_state, sheet, "R1", "res", 200, 148)
+        sheet = await self._sheet(asc_state, "grounded-pin")
+        await add_component(asc_state, sheet, "R1", "res", 200, 148)
 
     async def test_a_route_from_it_to_vss_is_drawn(self, asc_state: SessionState):
-        sheet = self._sheet(asc_state, "grounded-route")
-        wire_pins(
+        sheet = await self._sheet(asc_state, "grounded-route")
+        await wire_pins(
             asc_state, sheet, {"x": 200, "y": 200}, {"x": 400, "y": 100}, [{"x": 400, "y": 200}]
         )
 
@@ -523,7 +525,7 @@ async def test_a_part_moved_onto_one_wire_by_both_pins_is_judged_as_ltspice_netl
     b and a, and nothing is shorted."""
     sheet = work_dir / "every_kind.asc"
     _copy_file(FIXTURES_DIR / "crossings" / "every_kind.asc", sheet)
-    apply_one(asc_state, sheet, {"op": "move_component", "reference": "R1", "x": 96, "y": 48})
+    await apply_one(asc_state, sheet, {"op": "move_component", "reference": "R1", "x": 96, "y": 48})
     one = await inspect_one(asc_state, {"kind": "net", "path": str(sheet), "at": "R1.1"})
     two = await inspect_one(asc_state, {"kind": "net", "path": str(sheet), "at": "R1.2"})
     assert (one["labels"], two["labels"]) == (["b"], ["a"])
@@ -534,13 +536,13 @@ class TestWirePins:
     async def test_diagonal_rejected(self, asc_state: SessionState, asc_file: Path):
         # First add a unique net label, then try a diagonal route to it from a
         # net with no name: from a named one the two names would be the refusal.
-        add_net_label(asc_state, asc_file, "X", x=100, y=200)
+        await add_net_label(asc_state, asc_file, "X", x=100, y=200)
         with pytest.raises(NetlistError, match="not orthogonal"):
-            wire_pins(asc_state, asc_file, "V1.+", "net:X", waypoints=[])
+            await wire_pins(asc_state, asc_file, "V1.+", "net:X", waypoints=[])
 
     async def test_multiple_ground_labels_error(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="Multiple '0'") as exc_info:
-            wire_pins(asc_state, asc_file, "net:filtered", "net:0")
+            await wire_pins(asc_state, asc_file, "net:filtered", "net:0")
         # The guidance names one of the grounds by its point, which is the
         # endpoint that reaches it, not a canned example.
         msg = str(exc_info.value)
@@ -552,28 +554,28 @@ class TestWirePins:
     ):
         # Two same-name labels on a non-ground net: the ambiguity guidance
         # must name that net dynamically.
-        add_net_label(asc_state, asc_file, "SIG", x=100, y=200)
-        add_net_label(asc_state, asc_file, "SIG", x=300, y=200)
+        await add_net_label(asc_state, asc_file, "SIG", x=100, y=200)
+        await add_net_label(asc_state, asc_file, "SIG", x=300, y=200)
         with pytest.raises(NetlistError, match="Multiple 'SIG'") as exc_info:
-            wire_pins(asc_state, asc_file, "net:filtered", "net:SIG")
+            await wire_pins(asc_state, asc_file, "net:filtered", "net:SIG")
         assert "at: (100,200), (300,200)" in str(exc_info.value)
         assert "{'x': 100, 'y': 200}" in str(exc_info.value)
 
     async def test_invalid_pin_format(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="Invalid pin reference"):
-            wire_pins(asc_state, asc_file, "badformat", "net:0")
+            await wire_pins(asc_state, asc_file, "badformat", "net:0")
 
     async def test_unknown_component(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="not found"):
-            wire_pins(asc_state, asc_file, "ZZZ.A", "net:0")
+            await wire_pins(asc_state, asc_file, "ZZZ.A", "net:0")
 
     async def test_missing_net_label(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="Net label"):
-            wire_pins(asc_state, asc_file, "net:nonexistent", "net:0")
+            await wire_pins(asc_state, asc_file, "net:nonexistent", "net:0")
 
     async def test_pin_unknown(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="not found"):
-            wire_pins(asc_state, asc_file, "R1.ZZ", "net:0")
+            await wire_pins(asc_state, asc_file, "R1.ZZ", "net:0")
 
     async def test_same_instance_tie_refused(self, asc_state: SessionState, work_dir: Path):
         # A direct wire between two pins of ONE component is dropped by LTspice
@@ -582,9 +584,9 @@ class TestWirePins:
         # won't exist electrically. Fixture res pins: 1=(200,152), 2=(200,248).
         asc = work_dir / "self_tie.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("self_tie.asc"), "R1", "res", 200, 200)
+        await add_component(asc_state, _sheet("self_tie.asc"), "R1", "res", 200, 200)
         with pytest.raises(NetlistError, match="same-instance wire") as exc_info:
-            wire_pins(asc_state, _sheet("self_tie.asc"), "R1.1", "R1.2")
+            await wire_pins(asc_state, _sheet("self_tie.asc"), "R1.1", "R1.2")
         msg = str(exc_info.value)
         # Names the actual instance/pins and both remedies (waypoint / net label).
         assert "R1.1" in msg and "R1.2" in msg
@@ -600,8 +602,8 @@ class TestWirePins:
         # LTspice keeps it. This is the escape hatch the refusal points at.
         asc = work_dir / "self_tie_wp.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("self_tie_wp.asc"), "R1", "res", 200, 200)
-        result = wire_pins(
+        await add_component(asc_state, _sheet("self_tie_wp.asc"), "R1", "res", 200, 200)
+        result = await wire_pins(
             asc_state,
             _sheet("self_tie_wp.asc"),
             "R1.1",
@@ -622,9 +624,9 @@ class TestWirePins:
         # x=200; (200,200) is their in-line midpoint.
         asc = work_dir / "self_tie_collinear.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("self_tie_collinear.asc"), "R1", "res", 200, 200)
+        await add_component(asc_state, _sheet("self_tie_collinear.asc"), "R1", "res", 200, 200)
         with pytest.raises(NetlistError, match="same-instance wire") as exc_info:
-            wire_pins(
+            await wire_pins(
                 asc_state,
                 _sheet("self_tie_collinear.asc"),
                 "R1.1",
@@ -639,9 +641,9 @@ class TestWirePins:
         # instances is a normal net LTspice keeps, and must still be allowed.
         asc = work_dir / "cross.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("cross.asc"), "R1", "res", 200, 200)
-        add_component(asc_state, _sheet("cross.asc"), "R2", "res", 200, 400)
-        result = wire_pins(asc_state, _sheet("cross.asc"), "R1.2", "R2.1")
+        await add_component(asc_state, _sheet("cross.asc"), "R1", "res", 200, 200)
+        await add_component(asc_state, _sheet("cross.asc"), "R2", "res", 200, 400)
+        result = await wire_pins(asc_state, _sheet("cross.asc"), "R1.2", "R2.1")
         assert result["wire_count"] == 1
 
     async def test_route_over_own_pin_interior_refused_as_same_instance(
@@ -656,12 +658,12 @@ class TestWirePins:
         # names it as a same-instance wire, not a "passes through" collision.
         asc = work_dir / "route_over_own_pin.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("route_over_own_pin.asc"), "R1", "res", 200, 200)
-        add_component(asc_state, _sheet("route_over_own_pin.asc"), "R2", "res", 400, 400)
+        await add_component(asc_state, _sheet("route_over_own_pin.asc"), "R1", "res", 200, 200)
+        await add_component(asc_state, _sheet("route_over_own_pin.asc"), "R2", "res", 400, 400)
         # R1.1=(200,152), R1.2=(200,248), R2.1=(400,352). Route:
         # (200,152)->(200,352)->(400,352); the first leg passes over R1.2.
         with pytest.raises(NetlistError, match="same-instance wire") as exc_info:
-            wire_pins(
+            await wire_pins(
                 asc_state,
                 _sheet("route_over_own_pin.asc"),
                 "R1.1",
@@ -775,8 +777,8 @@ class TestPinsBySpiceOrder:
         self, asc_state: SessionState, ordinal_symbols: Path
     ):
         sheet = blank_sheet_file(asc_state, "ordinal_net")
-        placed = add_component(asc_state, sheet, "LX1", "lettered_block", 128, 128)
-        add_net_label(asc_state, sheet, "top", pin="LX1.A")
+        placed = await add_component(asc_state, sheet, "LX1", "lettered_block", 128, 128)
+        await add_net_label(asc_state, sheet, "top", pin="LX1.A")
         pin_a = next(p for p in placed["pins"] if p["name"] == "A")
 
         data = await inspect_one(asc_state, {"kind": "net", "path": str(sheet), "at": "LX1.1"})
@@ -788,7 +790,7 @@ class TestPinsBySpiceOrder:
         self, asc_state: SessionState, ordinal_symbols: Path
     ):
         sheet = blank_sheet_file(asc_state, "ordinal_ops")
-        build = batch_view(
+        build = await batch_view(
             asc_state,
             sheet,
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -810,7 +812,7 @@ class TestPinsBySpiceOrder:
         assert _has_segment(_wire_segments(sheet), lx1["B"], r1["1"])
         assert _flag_records(sheet) == [(lx1["A"], "top")]
 
-        removal = batch_view(
+        removal = await batch_view(
             asc_state,
             sheet,
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -826,11 +828,11 @@ class TestPinsBySpiceOrder:
         self, asc_state: SessionState, ordinal_symbols: Path
     ):
         sheet = blank_sheet_file(asc_state, "ordinal_names")
-        placed = add_component(asc_state, sheet, "XS1", "swapped_digits", 128, 128)
+        placed = await add_component(asc_state, sheet, "XS1", "swapped_digits", 128, 128)
         named_one = next(p for p in placed["pins"] if p["name"] == "1")
         assert named_one["order"] == 2  # the premise: name and SpiceOrder disagree
 
-        add_net_label(asc_state, sheet, "one", pin="XS1.1")
+        await add_net_label(asc_state, sheet, "one", pin="XS1.1")
 
         assert _flag_records(sheet) == [((named_one["x"], named_one["y"]), "one")]
 
@@ -838,10 +840,10 @@ class TestPinsBySpiceOrder:
         self, asc_state: SessionState, ordinal_symbols: Path
     ):
         sheet = blank_sheet_file(asc_state, "ordinal_unknown")
-        add_component(asc_state, sheet, "LX1", "lettered_block", 128, 128)
+        await add_component(asc_state, sheet, "LX1", "lettered_block", 128, 128)
 
         with pytest.raises(NetlistError) as exc_info:
-            wire_pins(asc_state, sheet, "LX1.3", "LX1.A")
+            await wire_pins(asc_state, sheet, "LX1.3", "LX1.A")
 
         assert "Pin '3' not found on LX1" in str(exc_info.value)
         assert "Available: A (1), B (2)" in str(exc_info.value)
@@ -890,7 +892,7 @@ class TestSheetLocalSymbols:
     ):
         sheet = _sheet_beside_symbol(work_dir / "proj", _LETTERED_BLOCK_ASY)
 
-        result = batch_view(
+        result = await batch_view(
             asc_state,
             sheet,
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -1042,7 +1044,7 @@ class TestOrientationPlacementAndRouting:
         asc = work_dir / "orient.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
 
-        added = add_component(
+        added = await add_component(
             asc_state, _sheet("orient.asc"), "M1", "nmos", 400, 200, rotation=rotation
         )
         reported = {p["name"]: (p["x"], p["y"]) for p in added["pins"]}
@@ -1050,12 +1052,12 @@ class TestOrientationPlacementAndRouting:
 
         # Fixed second component, far enough from M1 that no route below can
         # collide with its pins. Fixture res pins: 1=(0,-48) -> R9.1=(700,452).
-        add_component(asc_state, _sheet("orient.asc"), "R9", "res", 700, 500)
+        await add_component(asc_state, _sheet("orient.asc"), "R9", "res", 700, 500)
 
         # wire_pins re-resolves M1.G from the cached editor's stored placement,
         # so the wire endpoint proves the rotation survived the round trip.
         gx, gy = NMOS_PIN_POSITIONS[rotation]["G"]
-        connected = wire_pins(
+        connected = await wire_pins(
             asc_state, _sheet("orient.asc"), "M1.G", "R9.1", waypoints=[{"x": gx, "y": 452}]
         )
         assert connected["from_pin"] == "M1.G"
@@ -1119,23 +1121,29 @@ class TestMirroredQuarterTurnsMatchLTspice:
         self, asc_state: SessionState, sheet: Path
     ):
         """Nothing floats or dangles. The layout scan finds only each part's
-        NMOS, the value its symbol gives, drawn across a wire, as both builds
-        draw it (``draw/suite_nmos4_mirrored``)."""
+        NMOS, the value its symbol gives, drawn across a wire, and M1's drawn
+        across the label SRC, which both builds centre below its corner, as
+        both draw them (``draw/suite_nmos4_mirrored``)."""
         data = await run_verify_circuit(
             asc_state, path=str(sheet), checks=["symbols", "layout"], render=False
         )
         assert data["checks_run"] == ["symbols", "layout"]
         assert [(f["rule_id"], f["subject"]) for f in data["findings"]] == [
             ("attribute_text_overlap", "M1"),
+            ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M2"),
         ]
+        assert data["findings"][1]["evidence"]["detail"] == (
+            "M1's text 'NMOS' at (216,120) is drawn across the text 'SRC' at (240,144)"
+        )
 
     async def test_post_op_warnings_find_no_floating_pin(
         self, asc_state: SessionState, sheet: Path
     ):
-        """As above: only the two values drawn across a wire."""
+        """As above: only the two values drawn across a wire, and M1's across SRC."""
         rows = structured_warnings(load_editor(asc_state, sheet))
         assert [(row["kind"], row["ref"]) for row in rows] == [
+            ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M1"),
             ("attribute_text_overlap", "M2"),
         ]
@@ -1172,7 +1180,7 @@ class TestArchetypeBuildCoverage:
         asc = work_dir / f"arch_{symbol}.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
 
-        added = add_component(asc_state, asc, "X1", symbol, 400, 300)
+        added = await add_component(asc_state, asc, "X1", symbol, 400, 300)
         pins = {p["name"]: (p["x"], p["y"]) for p in added["pins"]}
         # The symbol-geometry layer must report every terminal of the class. This
         # extends the nmos-only orientation coverage to the 2-terminal active and
@@ -1192,10 +1200,10 @@ class TestArchetypeBuildCoverage:
         name = pin_names[-1]
         px, py = pins[name]
         out_x = px + (300 if px >= 400 else -300)
-        add_component(
+        await add_component(
             asc_state, asc, "RL", "res", out_x, py + 48
         )  # res pin 1 = (0,-48) offset -> (out_x, py), collinear with X1.{name}
-        wire_pins(asc_state, asc, f"X1.{name}", "RL.1")
+        await wire_pins(asc_state, asc, f"X1.{name}", "RL.1")
         # Re-read from disk: the named terminal resolved and the wire persisted.
         assert _has_segment(_wire_segments(asc), (px, py), (out_x, py)), (name, asc.read_text())
 
@@ -1208,12 +1216,12 @@ class TestWirePinsPersistsWires:
     async def test_wire_written_and_persisted(self, asc_state: SessionState, work_dir: Path):
         asc = work_dir / "wire_persist.asc"
         asc.write_text("Version 4\nSHEET 1 880 680\n")
-        add_component(asc_state, _sheet("wire_persist.asc"), "R1", "res", 200, 200)
-        add_component(asc_state, _sheet("wire_persist.asc"), "R2", "res", 200, 400)
+        await add_component(asc_state, _sheet("wire_persist.asc"), "R1", "res", 200, 200)
+        await add_component(asc_state, _sheet("wire_persist.asc"), "R2", "res", 200, 400)
         before = _wire_segments(asc)
         assert before == []  # add_component places no wires
 
-        result = wire_pins(asc_state, _sheet("wire_persist.asc"), "R1.2", "R2.1")
+        result = await wire_pins(asc_state, _sheet("wire_persist.asc"), "R1.2", "R2.1")
         assert (result["from_pin"], result["to_pin"]) == ("R1.2", "R2.1")
         assert result["wire_count"] == 1
 
@@ -1234,7 +1242,7 @@ class TestAscValueExcludesValue2:
     ) -> None:
 
         blank_sheet_file(asc_state, "value2")
-        add_component(
+        await add_component(
             asc_state,
             _sheet("value2.asc"),
             "M1",
@@ -1258,7 +1266,7 @@ class TestAscValueExcludesValue2:
     ) -> None:
 
         blank_sheet_file(asc_state, "value2_single")
-        add_component(
+        await add_component(
             asc_state,
             _sheet("value2_single.asc"),
             "M1",
@@ -1285,7 +1293,7 @@ class TestEmptyAttributeHandling:
     async def test_empty_attribute_raises(self, asc_state: SessionState, asc_file: Path):
         original = asc_file.read_bytes()  # noqa: ASYNC240
         with pytest.raises(NetlistError, match="empty value"):
-            add_component(
+            await add_component(
                 asc_state, asc_file, "M_bad", "res", 600, 600, attributes={"SpiceModel": ""}
             )
         assert asc_file.read_bytes() == original  # noqa: ASYNC240
@@ -1298,7 +1306,7 @@ class TestEmptyAttributeHandling:
         # value corrupts the .asc the same way an empty attribute does.
         original = asc_file.read_bytes()  # noqa: ASYNC240
         with pytest.raises(NetlistError, match="empty value"):
-            add_component(asc_state, asc_file, "RX", "res", 600, 600, value=bad_value)
+            await add_component(asc_state, asc_file, "RX", "res", 600, 600, value=bad_value)
         assert asc_file.read_bytes() == original  # noqa: ASYNC240
 
     async def test_add_component_unknown_attribute_rejected(
@@ -1308,7 +1316,7 @@ class TestEmptyAttributeHandling:
         # add_component now refuses it the same way set_component_attribute does.
         original = asc_file.read_bytes()  # noqa: ASYNC240
         with pytest.raises(NetlistError, match="Unknown attribute"):
-            add_component(asc_state, asc_file, "RX", "res", 600, 600, attributes={"Val": "10k"})
+            await add_component(asc_state, asc_file, "RX", "res", 600, 600, attributes={"Val": "10k"})
         assert asc_file.read_bytes() == original  # noqa: ASYNC240
 
     async def test_edit_schematic_refuses_an_empty_value_without_writing(
@@ -1367,7 +1375,7 @@ class TestSetComponentValueBehavioralSource:
             "SYMATTR InstName B1\n"
             "SYMATTR Value V=1\n"
         )
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "set_component_value", "reference": "B1", "value": "V=V(in)*2"}
         )
         assert result["reference"] == "B1"
@@ -1443,7 +1451,7 @@ class TestSetComponentValueParameterSlots:
             ),
         ],
     )
-    def test_set_where_the_part_gives_it(
+    async def test_set_where_the_part_gives_it(
         self,
         asc_state: SessionState,
         work_dir: Path,
@@ -1461,7 +1469,7 @@ class TestSetComponentValueParameterSlots:
             *(f"SYMATTR {name} {text}" for name, text in attributes.items()),
         )
 
-        apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
 
         assert _attributes(asc, ref) == expected
 
@@ -1509,20 +1517,20 @@ class TestSetComponentValueMultiTokenValues:
             f"SYMATTR Value {value}",
         )
 
-    def _set(self, state: SessionState, asc: Path, ref: str, value: str) -> str:
+    async def _set(self, state: SessionState, asc: Path, ref: str, value: str) -> str:
         from spicelib import AscEditor
 
-        apply_one(state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(state, asc, {"op": "set_component_value", "reference": ref, "value": value})
         return str(AscEditor(str(asc)).get_component_value(ref))
 
     @pytest.mark.parametrize("value", ["AC 1", "DC 5 AC 1", "1 AC 1 90"])
     async def test_source_spec_accepted(self, asc_state: SessionState, work_dir: Path, value: str):
         asc = self._sheet(work_dir, "voltage", "V1", "1")
-        assert self._set(asc_state, asc, "V1", value) == value
+        assert await self._set(asc_state, asc, "V1", value) == value
 
     async def test_current_source_spec_accepted(self, asc_state: SessionState, work_dir: Path):
         asc = self._sheet(work_dir, "current", "I1", "1m")
-        assert self._set(asc_state, asc, "I1", "DC 1m AC 1") == "DC 1m AC 1"
+        assert await self._set(asc_state, asc, "I1", "DC 1m AC 1") == "DC 1m AC 1"
 
     async def test_waveform_with_series_resistance_keeps_its_parentheses(
         self, asc_state: SessionState, work_dir: Path
@@ -1530,7 +1538,7 @@ class TestSetComponentValueMultiTokenValues:
         from spicelib import AscEditor
 
         asc = self._sheet(work_dir, "voltage", "V1", "1")
-        value = self._set(asc_state, asc, "V1", "PULSE(0 1 0 1n 1n 5n 10n) Rser=1")
+        value = await self._set(asc_state, asc, "V1", "PULSE(0 1 0 1n 1n 5n 10n) Rser=1")
         assert value == "PULSE(0 1 0 1n 1n 5n 10n)"
         attrs = AscEditor(str(asc)).get_component("V1").attributes
         assert "Rser=1" in attrs["SpiceLine"]
@@ -1540,26 +1548,26 @@ class TestSetComponentValueMultiTokenValues:
         self, asc_state: SessionState, work_dir: Path, value: str
     ):
         asc = self._sheet(work_dir, "npn", "Q1", "NPN")
-        assert self._set(asc_state, asc, "Q1", value) == value
+        assert await self._set(asc_state, asc, "Q1", value) == value
 
     async def test_mosfet_off_accepted_but_not_an_area(
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = self._sheet(work_dir, "nmos4", "M1", "NMOS")
-        assert self._set(asc_state, asc, "M1", "NMOS off") == "NMOS off"
+        assert await self._set(asc_state, asc, "M1", "NMOS off") == "NMOS off"
         with pytest.raises(NetlistError, match="whitespace"):
-            self._set(asc_state, asc, "M1", "NMOS 2")
+            await self._set(asc_state, asc, "M1", "NMOS 2")
 
     async def test_diode_area_accepted(self, asc_state: SessionState, work_dir: Path):
         asc = self._sheet(work_dir, "diode", "D1", "1N4148")
-        assert self._set(asc_state, asc, "D1", "1N4148 2") == "1N4148 2"
+        assert await self._set(asc_state, asc, "D1", "1N4148 2") == "1N4148 2"
 
     async def test_spaced_behavioural_expression_accepted(
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = self._sheet(work_dir, "bv", "B1", "V=1")
         value = "V=V(a) + V(b)"
-        assert self._set(asc_state, asc, "B1", value) == value
+        assert await self._set(asc_state, asc, "B1", value) == value
         assert "SpiceLine" not in asc.read_text()
 
     @pytest.mark.parametrize("value", ["1 k", "10k 2", "AC 1"])
@@ -1569,7 +1577,7 @@ class TestSetComponentValueMultiTokenValues:
         asc = self._sheet(work_dir, "res", "R1", "1k")
         before = asc.read_bytes()
         with pytest.raises(NetlistError, match="whitespace"):
-            self._set(asc_state, asc, "R1", value)
+            await self._set(asc_state, asc, "R1", value)
         assert asc.read_bytes() == before
 
     async def test_class_comes_from_the_symbol_not_the_name(
@@ -1579,7 +1587,7 @@ class TestSetComponentValueMultiTokenValues:
         # source spec on it would put "AC" in the value slot and "1" past it.
         asc = self._sheet(work_dir, "res", "Vload", "1k")
         with pytest.raises(NetlistError, match="R-class"):
-            self._set(asc_state, asc, "Vload", "AC 1")
+            await self._set(asc_state, asc, "Vload", "AC 1")
 
 
 class TestSetComponentValueSplitsAsTheLexerDoes:
@@ -1600,7 +1608,7 @@ class TestSetComponentValueSplitsAsTheLexerDoes:
             ("nmos4", "M1", "NMOS1 W={2 * w} L=1u"),
         ],
     )
-    def test_the_head_is_the_value_and_each_parameter_goes_to_spiceline(
+    async def test_the_head_is_the_value_and_each_parameter_goes_to_spiceline(
         self, asc_state: SessionState, work_dir: Path, symbol: str, ref: str, value: str
     ):
         from ltspice_mcp.lib.spice_lex import TokenKind, tokenize_body
@@ -1615,18 +1623,18 @@ class TestSetComponentValueSplitsAsTheLexerDoes:
             "SYMATTR Value 1",
         )
 
-        apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
+        await apply_one(asc_state, asc, {"op": "set_component_value", "reference": ref, "value": value})
 
         assert _attributes(asc, ref) == {"Value": head, "SpiceLine": params}
 
     @pytest.mark.parametrize("value", ["1 k tc=0.001", "tc=0.001 1k", "1k tc={a * b} 2"])
-    def test_more_than_one_token_besides_the_parameters_is_still_refused(
+    async def test_more_than_one_token_besides_the_parameters_is_still_refused(
         self, asc_state: SessionState, work_dir: Path, value: str
     ):
         asc = _write_sheet(work_dir / "split.asc", "SYMBOL res 100 100 R0", "SYMATTR InstName R1")
         before = asc.read_bytes()
         with pytest.raises(NetlistError, match="whitespace"):
-            apply_one(
+            await apply_one(
                 asc_state, asc, {"op": "set_component_value", "reference": "R1", "value": value}
             )
         assert asc.read_bytes() == before
@@ -1643,8 +1651,8 @@ class TestSetComponentValueCreatesMissingValue:
     ):
         from spicelib import AscEditor
 
-        add_component(asc_state, asc_file, "R9", "res", 400, 400)
-        result = apply_one(
+        await add_component(asc_state, asc_file, "R9", "res", 400, 400)
+        result = await apply_one(
             asc_state, asc_file, {"op": "set_component_value", "reference": "R9", "value": "22k"}
         )
         assert result["reference"] == "R9"
@@ -1673,7 +1681,7 @@ class TestSetAttributeAllowlist:
 
     async def test_rejects_typo(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="Unknown attribute"):
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc_file,
                 {
@@ -1686,7 +1694,7 @@ class TestSetAttributeAllowlist:
 
     async def test_suggests_canonical_for_case_typo(self, asc_state: SessionState, asc_file: Path):
         with pytest.raises(NetlistError, match="Did you mean 'SpiceLine'"):
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc_file,
                 {
@@ -1701,7 +1709,7 @@ class TestSetAttributeAllowlist:
         # The canonical name still works, and the value reaches the sheet.
         from spicelib import AscEditor
 
-        apply_one(
+        await apply_one(
             asc_state,
             asc_file,
             {
@@ -1726,7 +1734,7 @@ class TestInstancePrefix:
     ):
         from ltspice_mcp.lib.schematic_ops import element_class
 
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc_file,
             {
@@ -1748,8 +1756,8 @@ class TestInstancePrefix:
         from ltspice_mcp.lib.schematic_ops import element_class
 
         op = {"op": "set_component_attribute", "reference": "R1", "attribute": "Prefix"}
-        apply_one(asc_state, asc_file, {**op, "value": "C"})
-        apply_one(asc_state, asc_file, {**op, "value": ""})
+        await apply_one(asc_state, asc_file, {**op, "value": "C"})
+        await apply_one(asc_state, asc_file, {**op, "value": ""})
         editor = open_editor(asc_file, asc_state.symbols.for_sheet(asc_file))
         assert "Prefix" not in editor.get_component("R1").attributes
         assert element_class(editor, "R1") == "R"
@@ -1759,7 +1767,7 @@ class TestInstancePrefix:
     ):
         original = asc_file.read_bytes()  # noqa: ASYNC240
         with pytest.raises(NetlistError, match="element letter"):
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc_file,
                 {
@@ -1776,7 +1784,7 @@ class TestInstancePrefix:
     ):
         from ltspice_mcp.lib.schematic_ops import element_class
 
-        add_component(
+        await add_component(
             asc_state,
             asc_file,
             "R9",
@@ -1797,8 +1805,8 @@ class TestInstancePrefix:
         Level.2 is a resistor's value; with its own Prefix X it is a
         subcircuit call, and the sheet says the complexity label is no value."""
         attributes = {"Prefix": prefix} if prefix else None
-        add_component(asc_state, asc_file, "X9", "res", 600, 600, attributes=attributes)
-        apply_one(
+        await add_component(asc_state, asc_file, "X9", "res", 600, 600, attributes=attributes)
+        await apply_one(
             asc_state,
             asc_file,
             {"op": "set_component_value", "reference": "X9", "value": "Level.2"},
@@ -1825,12 +1833,12 @@ class TestReferences:
             match=r"Component 'R1' already exists in Draft1\.asc\. LTspice compares "
             r"references without case, so 'r1' names it too\.",
         ):
-            apply_one(asc_state, asc_file, add)
+            await apply_one(asc_state, asc_file, add)
         assert asc_file.read_bytes() == before  # noqa: ASYNC240
 
     async def test_setting_a_parts_name_renames_it(self, asc_state: SessionState, asc_file: Path):
         rename = {"op": "set_component_attribute", "reference": "R1", "attribute": "InstName"}
-        result = apply_one(asc_state, asc_file, {**rename, "value": "R9"})
+        result = await apply_one(asc_state, asc_file, {**rename, "value": "R9"})
         assert result["changed"] == {"InstName": {"was": "R1", "now": "R9"}}
         text = asc_file.read_bytes().decode("latin-1")  # noqa: ASYNC240
         assert [line for line in text.splitlines() if "InstName" in line] == [
@@ -1849,7 +1857,7 @@ class TestReferences:
             match=r"Refused to rename R1 to c1: 'C1' already names a part\. LTspice "
             r"compares references without case, so 'c1' names it too\.",
         ):
-            apply_one(asc_state, asc_file, {**rename, "value": "c1"})
+            await apply_one(asc_state, asc_file, {**rename, "value": "c1"})
         assert asc_file.read_bytes() == before  # noqa: ASYNC240
 
 
@@ -1862,13 +1870,13 @@ class TestNetConflictInWirePins:
         # then try to wire them together.
 
         blank_sheet_file(asc_state, "net_conflict_test")
-        add_component(asc_state, _sheet("net_conflict_test.asc"), "R1", "res", 100, 100)
-        add_component(asc_state, _sheet("net_conflict_test.asc"), "R2", "res", 300, 100)
+        await add_component(asc_state, _sheet("net_conflict_test.asc"), "R1", "res", 100, 100)
+        await add_component(asc_state, _sheet("net_conflict_test.asc"), "R2", "res", 300, 100)
         # The test fixture's stripped 'res' symbol uses numeric pin names.
-        add_net_label(asc_state, _sheet("net_conflict_test.asc"), "LEFT", pin="R1.1")
-        add_net_label(asc_state, _sheet("net_conflict_test.asc"), "RIGHT", pin="R2.1")
+        await add_net_label(asc_state, _sheet("net_conflict_test.asc"), "LEFT", pin="R1.1")
+        await add_net_label(asc_state, _sheet("net_conflict_test.asc"), "RIGHT", pin="R2.1")
         with pytest.raises(NetlistError, match="Net-label conflict"):
-            wire_pins(asc_state, _sheet("net_conflict_test.asc"), "R1.1", "R2.1")
+            await wire_pins(asc_state, _sheet("net_conflict_test.asc"), "R1.1", "R2.1")
 
     async def test_the_named_remedy_is_one_add_net_label_accepts(self, asc_state: SessionState):
         # The refusal used to send the caller to add_net_label "to merge them
@@ -1876,18 +1884,18 @@ class TestNetConflictInWirePins:
         # is one the label op carries out.
         blank_sheet_file(asc_state, "net_remedy")
         sheet = _sheet("net_remedy.asc")
-        add_component(asc_state, sheet, "R1", "res", 100, 100)
-        add_component(asc_state, sheet, "R2", "res", 300, 100)
-        left = add_net_label(asc_state, sheet, "LEFT", pin="R1.1")
-        add_net_label(asc_state, sheet, "RIGHT", pin="R2.1")
+        await add_component(asc_state, sheet, "R1", "res", 100, 100)
+        await add_component(asc_state, sheet, "R2", "res", 300, 100)
+        left = await add_net_label(asc_state, sheet, "LEFT", pin="R1.1")
+        await add_net_label(asc_state, sheet, "RIGHT", pin="R2.1")
         with pytest.raises(NetlistError) as exc_info:
-            wire_pins(asc_state, sheet, "R1.1", "R2.1")
+            await wire_pins(asc_state, sheet, "R1.1", "R2.1")
         assert "add_net_label op to merge" not in str(exc_info.value)
         assert "remove_net_label" in str(exc_info.value)
         with pytest.raises(NetlistError, match="shorting them together"):
-            add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
-        apply_one(asc_state, sheet, {"op": "remove_net_label", "x": left["x"], "y": left["y"]})
-        add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
+            await add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
+        await apply_one(asc_state, sheet, {"op": "remove_net_label", "x": left["x"], "y": left["y"]})
+        await add_net_label(asc_state, sheet, "RIGHT", pin="R1.1")
         assert await _net_pins(asc_state, sheet, "R1.1") == {"R1.1", "R2.1"}
 
 
@@ -1901,8 +1909,8 @@ class TestAddNetLabelJoins:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "alias.asc", *_RAIL)
-        add_net_label(asc_state, asc, "rail", x=96, y=196)
-        add_net_label(asc_state, asc, "vdd_alias", x=288, y=196)
+        await add_net_label(asc_state, asc, "rail", x=96, y=196)
+        await add_net_label(asc_state, asc, "vdd_alias", x=288, y=196)
         (found,) = _found(asc_state, asc, "net_with_two_names")
         assert found.facts == {"names": ("rail", "vdd_alias")}
         assert await _net_pins(asc_state, asc, "R1.1") == {"R1.1", "R2.1"}
@@ -1914,11 +1922,11 @@ class TestAddNetLabelJoins:
         """In any case: names that differ only in case are one name (the
         ``node-name-case`` recording)."""
         asc = _write_sheet(work_dir / f"merge_{added}.asc", *_RAIL, _res("R3", 400, 100))
-        add_net_label(asc_state, asc, "rail", x=96, y=196)
-        add_net_label(asc_state, asc, there, pin="R3.1")
+        await add_net_label(asc_state, asc, "rail", x=96, y=196)
+        await add_net_label(asc_state, asc, there, pin="R3.1")
         before = asc.read_bytes()
         with pytest.raises(NetlistError, match="shorting them together") as exc_info:
-            add_net_label(asc_state, asc, added, x=288, y=196)
+            await add_net_label(asc_state, asc, added, x=288, y=196)
         assert f"['{there}']" in str(exc_info.value) and "['rail']" in str(exc_info.value)
         assert asc.read_bytes() == before
 
@@ -1936,7 +1944,7 @@ class TestAddNetLabelJoins:
             "FLAG 96 0 v_net",
         )
         with pytest.raises(NetlistError, match="shorting them together"):
-            add_net_label(asc_state, asc, "joined", x=96, y=96)
+            await add_net_label(asc_state, asc, "joined", x=96, y=96)
 
 
 @pytest.mark.asyncio
@@ -1950,8 +1958,8 @@ class TestNamesThatDifferOnlyInCase:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "case_alias.asc", *_RAIL)
-        add_net_label(asc_state, asc, "VOUT", x=96, y=196)
-        assert "warnings" not in add_net_label(asc_state, asc, "vout", x=288, y=196)
+        await add_net_label(asc_state, asc, "VOUT", x=96, y=196)
+        assert "warnings" not in await add_net_label(asc_state, asc, "vout", x=288, y=196)
         data = await inspect_one(asc_state, {"kind": "net", "path": str(asc), "at": "R1.1"})
         # Not shorted, so the reply leaves out the false flag.
         assert (data["labels"], "is_shorted" in data) == (["VOUT", "vout"], False)
@@ -1960,8 +1968,8 @@ class TestNamesThatDifferOnlyInCase:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "case_find.asc", _res("R1", 96, 244), _res("R2", 288, 244))
-        add_net_label(asc_state, asc, "OUT", pin="R1.1")
-        wire_pins(asc_state, asc, "net:out", "R2.1")
+        await add_net_label(asc_state, asc, "OUT", pin="R1.1")
+        await wire_pins(asc_state, asc, "net:out", "R2.1")
         assert _wire_segments(asc) == [((96, 196), (288, 196))]
         assert await _net_pins(asc_state, asc, "net:out") == {"R1.1", "R2.1"}
 
@@ -1969,9 +1977,9 @@ class TestNamesThatDifferOnlyInCase:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "case_route.asc", _res("R1", 96, 244), _res("R2", 288, 244))
-        add_net_label(asc_state, asc, "VOUT", pin="R1.1")
-        add_net_label(asc_state, asc, "Vout", pin="R2.1")
-        assert wire_pins(asc_state, asc, "R1.1", "R2.1")["wire_count"] == 1
+        await add_net_label(asc_state, asc, "VOUT", pin="R1.1")
+        await add_net_label(asc_state, asc, "Vout", pin="R2.1")
+        assert (await wire_pins(asc_state, asc, "R1.1", "R2.1"))["wire_count"] == 1
         assert _wire_segments(asc) == [((96, 196), (288, 196))]
 
 
@@ -2004,16 +2012,16 @@ class TestAGroundLabelInAnyCase:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "gnd_named.asc", *_RAIL)
-        add_net_label(asc_state, asc, "rail", x=96, y=196)
-        assert "warnings" not in add_net_label(asc_state, asc, "GND", x=288, y=196)
+        await add_net_label(asc_state, asc, "rail", x=96, y=196)
+        assert "warnings" not in await add_net_label(asc_state, asc, "GND", x=288, y=196)
 
     async def test_a_route_from_a_named_net_to_a_gnd_label_grounds_it(
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "gnd_route.asc", _res("R1", 96, 244), _res("R2", 288, 244))
-        add_net_label(asc_state, asc, "a", pin="R1.1")
-        add_net_label(asc_state, asc, "Gnd", pin="R2.1")
-        assert wire_pins(asc_state, asc, "R1.1", "R2.1")["wire_count"] == 1
+        await add_net_label(asc_state, asc, "a", pin="R1.1")
+        await add_net_label(asc_state, asc, "Gnd", pin="R2.1")
+        assert (await wire_pins(asc_state, asc, "R1.1", "R2.1"))["wire_count"] == 1
 
 
 @pytest.mark.asyncio
@@ -2054,7 +2062,7 @@ class TestATieBetweenOnePartsPinsWithSomethingOnIt:
         asc = _write_sheet(
             work_dir / "tie_ground.asc", _res("R1", 200, 200), "FLAG 200 152 0", "FLAG 200 200 0"
         )
-        drawn = wire_pins(asc_state, asc, "R1.1", "R1.2")
+        drawn = await wire_pins(asc_state, asc, "R1.1", "R1.2")
         assert drawn["wire_count"] == 1
         assert await _net_pins(asc_state, asc, "R1.2") == {"R1.1", "R1.2"}
 
@@ -2095,7 +2103,7 @@ class TestAddComponentOpEntry:
 
     async def test_add_component_result_includes_placed_geometry(self, asc_state: SessionState):
         blank_sheet_file(asc_state, "batch_geometry")
-        view = batch_view(
+        view = await batch_view(
             asc_state,
             _sheet("batch_geometry.asc"),
             [
@@ -2127,7 +2135,7 @@ class TestRemoveWireAndNetLabelOps:
         blank_sheet_file(asc_state, "rm_ops")
         # Build R1 + C1, wire R1.2 → C1.1, label R1.1 by pin, and place a
         # second label at an explicit coordinate.
-        build = batch_view(
+        build = await batch_view(
             asc_state,
             _sheet("rm_ops.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2160,7 +2168,7 @@ class TestRemoveWireAndNetLabelOps:
         # Label coordinates for the by-pin removal target.
         in_label = next(lbl for lbl in rsc["labels"] if lbl["text"] == "in")
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_ops.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2199,7 +2207,7 @@ class TestRemoveWireAndNetLabelOps:
         """R1.2 wired to C1.1 — one connection, drawn once."""
 
         blank_sheet_file(asc_state, name)
-        batch_view(
+        await batch_view(
             asc_state,
             _sheet(f"{name}.asc"),
             [  # type: ignore[arg-type]
@@ -2236,7 +2244,7 @@ class TestRemoveWireAndNetLabelOps:
             path.read_text() + f"WIRE {wire['x1']} {wire['y1']} {wire['x2']} {wire['y2']}\n"
         )
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("dup_load_bearing.asc"),
             [
@@ -2281,7 +2289,7 @@ class TestRemoveWireAndNetLabelOps:
         assert rebuilt != path.read_text(), "helper wire line not found to rewrite"
         path.write_text(rebuilt)
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("dup_bridge.asc"),
             [
@@ -2305,7 +2313,7 @@ class TestRemoveWireAndNetLabelOps:
         path = work_dir / "dup_redundant.asc"
         path.write_text(path.read_text() + "WIRE 900 900 964 900\nWIRE 964 900 900 900\n")
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("dup_redundant.asc"),
             [
@@ -2325,7 +2333,7 @@ class TestRemoveWireAndNetLabelOps:
         clean up and the connection survives."""
         wire = await self._wired_pair(asc_state, "dup_sequence")
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("dup_sequence.asc"),
             [{"op": "wire_pins", "from_pin": "R1.2", "to_pin": "C1.1"}],
@@ -2344,7 +2352,7 @@ class TestRemoveWireAndNetLabelOps:
 
         blank_sheet_file(asc_state, "rm_nomatch")
         # stop_on_error default True: a no-match remove aborts the transaction.
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_nomatch.asc"),
             [{"op": "remove_wire", "x1": 0, "y1": 0, "x2": 16, "y2": 0}],
@@ -2361,7 +2369,7 @@ class TestRemoveWireAndNetLabelOps:
     async def test_remove_net_label_no_match_raises(self, asc_state: SessionState, work_dir: Path):
 
         blank_sheet_file(asc_state, "rm_lbl_nomatch")
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_lbl_nomatch.asc"),
             [{"op": "remove_net_label", "x": 999, "y": 999}],
@@ -2380,7 +2388,7 @@ class TestRemoveWireAndNetLabelOps:
         blank_sheet_file(asc_state, "rm_dir")
         # add_directive then remove_directive is the inverse pair the closure
         # test requires — exercise it end to end so the op actually edits.
-        add = batch_view(
+        add = await batch_view(
             asc_state,
             _sheet("rm_dir.asc"),
             [{"op": "add_directive", "instruction": ".tran 1m"}],
@@ -2390,7 +2398,7 @@ class TestRemoveWireAndNetLabelOps:
         read = _sheet_facts(asc_state, "rm_dir.asc")
         assert any(".tran 1m" in d for d in read["directives"])
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_dir.asc"),
             [{"op": "remove_directive", "instruction": ".tran 1m"}],
@@ -2415,7 +2423,7 @@ class TestRemoveWireAndNetLabelOps:
         # line ending, or by the escape the file holds.
         blank_sheet_file(asc_state, "rm_multi")
         text = ".param a=1\n.param b=2" if kind == "directive" else "first line\nsecond line"
-        batch_view(
+        await batch_view(
             asc_state,
             _sheet("rm_multi.asc"),
             [{"op": "add_directive", "instruction": text, "kind": kind}],
@@ -2423,7 +2431,7 @@ class TestRemoveWireAndNetLabelOps:
         )
         assert text.replace("\n", "\\n") in _sheet("rm_multi.asc").read_text(encoding="utf-8")
 
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_multi.asc"),
             [{"op": "remove_directive", "instruction": text.replace("\n", newline)}],
@@ -2436,7 +2444,7 @@ class TestRemoveWireAndNetLabelOps:
     async def test_remove_directive_no_match_raises(self, asc_state: SessionState, work_dir: Path):
 
         blank_sheet_file(asc_state, "rm_dir_nomatch")
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_dir_nomatch.asc"),
             [{"op": "remove_directive", "instruction": ".tran 999"}],
@@ -2454,13 +2462,13 @@ class TestRemoveWireAndNetLabelOps:
         # would, silently corrupting the simulation setup).
 
         blank_sheet_file(asc_state, "rm_substr")
-        batch_view(
+        await batch_view(
             asc_state,
             _sheet("rm_substr.asc"),
             [{"op": "add_directive", "instruction": ".tran 10m"}],
             stop_on_error=True,
         )
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             _sheet("rm_substr.asc"),
             [{"op": "remove_directive", "instruction": ".tran 1"}],
@@ -2480,7 +2488,7 @@ class TestRemoveWireAndNetLabelOps:
         # reply lists each record it took.
 
         blank_sheet_file(asc_state, "rm_dup")
-        batch_view(
+        await batch_view(
             asc_state,
             _sheet("rm_dup.asc"),
             [  # type: ignore[arg-type]
@@ -2489,7 +2497,7 @@ class TestRemoveWireAndNetLabelOps:
             ],
             stop_on_error=True,
         )
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("rm_dup.asc"),
             [{"op": "remove_directive", "instruction": ".tran 1m"}],
@@ -2531,27 +2539,25 @@ _TEXTS = (
         (".TRAN 1M", []),
     ],
 )
-def test_remove_directive_removes_the_texts_move_selects(
-    work_dir: Path, instruction: str, heights: list[int]
+async def test_remove_directive_removes_the_texts_move_selects(
+    asc_state: SessionState, work_dir: Path, instruction: str, heights: list[int]
 ):
     """One rule says which directives and comments a text names, for both ops
     and for both kinds of text. Each op is applied to a sheet of its own."""
-    from ltspice_mcp.lib.schematic_ops import OpMove, OpRemoveDirective, apply_op_inplace
-
-    sheet = _write_sheet(work_dir / "texts.asc", *_TEXTS)
-    remove = OpRemoveDirective(op="remove_directive", instruction=instruction)
-    move = OpMove(op="move", dx=1000, dy=0, texts=[instruction])
+    remove = {"op": "remove_directive", "instruction": instruction}
+    move = {"op": "move", "dx": 1000, "dy": 0, "texts": [instruction]}
+    removing = _write_sheet(work_dir / "texts.asc", *_TEXTS)
+    moving = _write_sheet(work_dir / "texts_moved.asc", *_TEXTS)
     if not heights:
-        for op in (remove, move):
+        for sheet, op in ((removing, remove), (moving, move)):
             with pytest.raises(NetlistError, match="No directive or comment matched"):
-                apply_op_inplace(open_editor(sheet), op, sheet)
+                await apply_one(asc_state, sheet, op)
         return
 
-    removed = apply_op_inplace(open_editor(sheet), remove, sheet)["removed_texts"]
+    removed = (await apply_one(asc_state, removing, remove))["removed_texts"]
     assert isinstance(removed, list)
-    moving = open_editor(sheet)
-    apply_op_inplace(moving, move, sheet)
-    moved = [int(text.coord.Y) for text in moving.directives if int(text.coord.X) == 1016]
+    await apply_one(asc_state, moving, move)
+    moved = [int(text.coord.Y) for text in open_editor(moving).directives if int(text.coord.X) == 1016]
     assert [text["y"] for text in removed] == moved == heights
 
 
@@ -2559,36 +2565,34 @@ class TestReplaceDirective:
     """replace_directive changes one text and keeps its record: place, size,
     justification and kind."""
 
-    def _apply(self, sheet: Path, instruction: str, text: str, **at: Any) -> dict:
-        """Apply the op to the sheet and save it; a refusal raises before the save."""
-        from ltspice_mcp.lib.schematic_ops import OpReplaceDirective, apply_op_inplace
+    @pytest.fixture(autouse=True)
+    def _state(self, asc_state: SessionState) -> None:
+        self.state = asc_state
 
-        editor = open_editor(sheet)
-        op = OpReplaceDirective(op="replace_directive", instruction=instruction, text=text, **at)
-        result = apply_op_inplace(editor, op, sheet)
-        editor.save_netlist(sheet)
-        return result
+    async def _apply(self, sheet: Path, instruction: str, text: str, **at: Any) -> dict:
+        """Apply the op to the sheet through edit_schematic; a refusal raises,
+        and nothing is written."""
+        op = {"op": "replace_directive", "instruction": instruction, "text": text, **at}
+        return await apply_one(self.state, sheet, op)
 
-    def _refused(self, sheet: Path, instruction: str, text: str, **at: Any) -> str:
+    async def _refused(self, sheet: Path, instruction: str, text: str, **at: Any) -> str:
         """The refusal's message, after checking the editor holds the texts it
         held: a refused op changes nothing, so a dry run's later ops see none."""
-        from ltspice_mcp.lib.schematic_ops import OpReplaceDirective, apply_op_inplace
-
-        editor = open_editor(sheet)
-        before = [(text.text, text.coord.X, text.coord.Y) for text in editor.directives]
-        op = OpReplaceDirective(op="replace_directive", instruction=instruction, text=text, **at)
-        with pytest.raises(NetlistError) as refused:
-            apply_op_inplace(editor, op, sheet)
+        before = [(text.text, text.coord.X, text.coord.Y) for text in open_editor(sheet).directives]
+        op = {"op": "replace_directive", "instruction": instruction, "text": text, **at}
+        entries, _, editor = await run_ops(self.state, sheet, [op], stop_on_error=False)
         assert [(text.text, text.coord.X, text.coord.Y) for text in editor.directives] == before
-        return str(refused.value)
+        (entry,) = entries
+        assert entry["ok"] is False
+        return str(entry["error"])
 
-    def test_the_text_changes_and_its_record_stays(self, work_dir: Path):
+    async def test_the_text_changes_and_its_record_stays(self, work_dir: Path):
         sheet = _write_sheet(
             work_dir / "replace.asc",
             "TEXT 32 48 VRight 3 !.tran 1m",
             "TEXT 32 96 Left 2 ;keep me",
         )
-        result = self._apply(sheet, r"regex:^\.tran", ".tran 2m")
+        result = await self._apply(sheet, r"regex:^\.tran", ".tran 2m")
         assert result["text"] == {
             "kind": "directive",
             "x": 32,
@@ -2600,30 +2604,30 @@ class TestReplaceDirective:
         assert "TEXT 32 48 VRight 3 !.tran 2m" in lines
         assert "TEXT 32 96 Left 2 ;keep me" in lines
 
-    def test_a_comment_stays_a_comment_and_line_breaks_read_as_breaks(self, work_dir: Path):
+    async def test_a_comment_stays_a_comment_and_line_breaks_read_as_breaks(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "note.asc", "TEXT 16 16 Left 2 ;old\\nnote")
-        result = self._apply(sheet, "old\nnote", "new\nnote")
+        result = await self._apply(sheet, "old\nnote", "new\nnote")
         assert result["text"]["kind"] == "comment"
         assert (result["text"]["was"], result["text"]["now"]) == ("old\nnote", "new\nnote")
         assert "TEXT 16 16 Left 2 ;new\\nnote" in sheet.read_text(encoding="utf-8")
 
-    def test_a_name_for_two_texts_is_refused_with_the_place_of_each(self, work_dir: Path):
+    async def test_a_name_for_two_texts_is_refused_with_the_place_of_each(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "two.asc", *_TEXTS)
-        message = self._refused(sheet, ".tran 1m", ".tran 2m")
+        message = await self._refused(sheet, ".tran 1m", ".tran 2m")
         assert message.endswith(
             "names 2: '.tran 1m' at (16, 16); '.tran 1m' at (16, 112). "
             "Give the x and y of the one to change."
         )
 
-    def test_x_and_y_pick_one_of_two_identical_texts(self, work_dir: Path):
+    async def test_x_and_y_pick_one_of_two_identical_texts(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "pick.asc", *_TEXTS)
-        result = self._apply(sheet, ".tran 1m", ".tran 2m", x=16, y=112)
+        result = await self._apply(sheet, ".tran 1m", ".tran 2m", x=16, y=112)
         assert (result["text"]["x"], result["text"]["y"]) == (16, 112)
         lines = sheet.read_text(encoding="utf-8").splitlines()
         assert "TEXT 16 16 Left 2 !.tran 1m" in lines
         assert "TEXT 16 112 Left 2 !.tran 2m" in lines
 
-    def test_the_result_undoes_it_where_the_new_text_is_not_unique(self, work_dir: Path):
+    async def test_the_result_undoes_it_where_the_new_text_is_not_unique(self, work_dir: Path):
         """Applied again with its result's x and y, now as instruction and was
         as text, the op puts the sheet back, even when the new text is the same
         as another one."""
@@ -2632,85 +2636,79 @@ class TestReplaceDirective:
         )
         # Lines, not bytes: the editor's save writes the platform's line ending.
         before = sheet.read_text(encoding="utf-8").splitlines()
-        done = self._apply(sheet, ".tran 1m", ".tran 2m")["text"]
+        done = (await self._apply(sheet, ".tran 1m", ".tran 2m"))["text"]
         assert sheet.read_text(encoding="utf-8").splitlines() != before
-        self._apply(sheet, done["now"], done["was"], x=done["x"], y=done["y"])
+        await self._apply(sheet, done["now"], done["was"], x=done["x"], y=done["y"])
         assert sheet.read_text(encoding="utf-8").splitlines() == before
 
-    def test_x_and_y_where_no_named_text_is_are_refused_with_where_they_are(self, work_dir: Path):
+    async def test_x_and_y_where_no_named_text_is_are_refused_with_where_they_are(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "where.asc", *_TEXTS)
-        message = self._refused(sheet, ".tran 1m", ".tran 2m", x=16, y=48)
+        message = await self._refused(sheet, ".tran 1m", ".tran 2m", x=16, y=48)
         assert message == (
             "None of the texts '.tran 1m' names is anchored at (16, 48); they are "
             "'.tran 1m' at (16, 16); '.tran 1m' at (16, 112)."
         )
 
-    def test_x_without_y_is_refused(self, work_dir: Path):
+    async def test_x_without_y_is_refused(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "half.asc", *_TEXTS)
-        assert "x and y together" in self._refused(sheet, ".tran 1m", ".tran 2m", x=16)
+        assert "x and y together" in await self._refused(sheet, ".tran 1m", ".tran 2m", x=16)
 
-    def test_a_long_list_of_matches_says_how_many_it_leaves_out(self, work_dir: Path):
+    async def test_a_long_list_of_matches_says_how_many_it_leaves_out(self, work_dir: Path):
         lines = [f"TEXT 16 {16 + 32 * i} Left 2 ;note" for i in range(12)]
         sheet = _write_sheet(work_dir / "many.asc", *lines)
-        message = self._refused(sheet, "note", "memo")
+        message = await self._refused(sheet, "note", "memo")
         assert "names 12: " in message
         assert "'note' at (16, 304); and 2 more. Give the x and y" in message
 
-    def test_a_name_for_no_text_is_refused_as_remove_directive_refuses_it(self, work_dir: Path):
+    async def test_a_name_for_no_text_is_refused_as_remove_directive_refuses_it(self, work_dir: Path):
         sheet = _write_sheet(work_dir / "none.asc", *_TEXTS)
-        message = self._refused(sheet, ".ac", ".ac dec 10 1 1meg")
+        message = await self._refused(sheet, ".ac", ".ac dec 10 1 1meg")
         assert message.startswith("No directive or comment matched '.ac'")
 
-    def test_a_directive_the_check_refuses_is_not_written(self, work_dir: Path):
+    async def test_a_directive_the_check_refuses_is_not_written(self, work_dir: Path):
         sheet = _write_sheet(
             work_dir / "meas.asc", "TEXT 16 16 Left 2 !.meas tran vmax MAX V(out)"
         )
-        message = self._refused(sheet, "regex:vmax", ".meas tran k MAX V(out)")
+        message = await self._refused(sheet, "regex:vmax", ".meas tran k MAX V(out)")
         assert message.startswith("Refusing directive '.meas tran k MAX V(out)'")
         assert "constants" in message
 
-    def test_a_measurement_with_a_parenthesis_left_open_is_not_written(self, work_dir: Path):
+    async def test_a_measurement_with_a_parenthesis_left_open_is_not_written(self, work_dir: Path):
         # LTspice 26 refused the recorded one and ran nothing (log/meas_bad_syntax).
         sheet = _write_sheet(
             work_dir / "open.asc", "TEXT 16 16 Left 2 !.meas tran vmax MAX V(out)"
         )
         with pytest.raises(NetlistError, match=r"Refusing directive.*Add the \) that closes"):
-            self._apply(sheet, "regex:vmax", ".meas tran vmax MAX V(out")
+            await self._apply(sheet, "regex:vmax", ".meas tran vmax MAX V(out")
         assert "!.meas tran vmax MAX V(out)" in sheet.read_text(encoding="utf-8")
 
 
-def test_removed_texts_read_line_breaks_as_breaks(work_dir: Path):
+async def test_removed_texts_read_line_breaks_as_breaks(asc_state: SessionState, work_dir: Path):
     """A TEXT record holds a line break as a ``\\n`` escape; removed_texts gives
     the text as it reads, with the break."""
-    from ltspice_mcp.lib.schematic_ops import OpRemoveDirective, apply_op_inplace
-
     sheet = _write_sheet(work_dir / "multi.asc", "TEXT 16 16 Left 2 !.param a=1\\n.param b=2")
-    op = OpRemoveDirective(op="remove_directive", instruction=r"regex:a=1")
-    (removed,) = apply_op_inplace(open_editor(sheet), op, sheet)["removed_texts"]  # type: ignore[misc]
+    op = {"op": "remove_directive", "instruction": r"regex:a=1"}
+    (removed,) = (await apply_one(asc_state, sheet, op))["removed_texts"]
     assert removed["text"] == ".param a=1\n.param b=2"
 
 
-def test_a_text_reads_alike_in_the_ops_and_the_drawing(work_dir: Path):
+async def test_a_text_reads_alike_in_the_ops_and_the_drawing(
+    asc_state: SessionState, work_dir: Path
+):
     """A Windows path in a TEXT record holds each backslash escaped, ``\\\\``, so
     the ``\\n`` inside ``\\\\new_models`` is no line break. remove_directive's
     removed_texts and replace_directive's was read it as the drawing and the
     sheet findings do (``decode_text_lines``), one line."""
-    from ltspice_mcp.lib.schematic_ops import (
-        OpRemoveDirective,
-        OpReplaceDirective,
-        apply_op_inplace,
-    )
     from ltspice_mcp.lib.schematic_scene import decode_text_lines
 
     record = ".include C:\\\\new_models\\\\x.lib"
     (drawn,) = decode_text_lines(record)
     sheet = _write_sheet(work_dir / "path.asc", f"TEXT 16 16 Left 2 !{record}")
-    replace = OpReplaceDirective(
-        op="replace_directive", instruction="regex:include", text=".include y.lib"
-    )
-    was = apply_op_inplace(open_editor(sheet), replace, sheet)["text"]["was"]  # type: ignore[index]
-    remove = OpRemoveDirective(op="remove_directive", instruction="regex:include")
-    (removed,) = apply_op_inplace(open_editor(sheet), remove, sheet)["removed_texts"]  # type: ignore[misc]
+    removing = _write_sheet(work_dir / "path_removed.asc", f"TEXT 16 16 Left 2 !{record}")
+    replace = {"op": "replace_directive", "instruction": "regex:include", "text": ".include y.lib"}
+    was = (await apply_one(asc_state, sheet, replace))["text"]["was"]
+    remove = {"op": "remove_directive", "instruction": "regex:include"}
+    (removed,) = (await apply_one(asc_state, removing, remove))["removed_texts"]
     assert was == removed["text"] == drawn == ".include C:\\new_models\\x.lib"
 
 
@@ -2727,7 +2725,7 @@ class TestAddNetLabelOpValidation:
         # A label named after another net, placed on a net that already has a
         # name, merges the two at netlist time; it must be refused, not silently
         # saved. A name no other net carries only gives R1.1's net a second name.
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("lbl_short.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2763,7 +2761,7 @@ class TestAddNetLabelOpValidation:
     async def test_a_label_on_nothing_is_the_sheets_to_say(self, asc_state: SessionState):
         """The op places it and says nothing: it may be wired later in the batch."""
         blank_sheet_file(asc_state, "lbl_float")
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("lbl_float.asc"),
             [{"op": "add_net_label", "net": "x", "x": 500, "y": 500}],
@@ -2782,7 +2780,7 @@ class TestAddNetLabelOpValidation:
         # Same name on two distinct (unwired) pins: not a short (the netlist merges
         # same-name labels into one net) — the only cost is that a later wire_pins
         # can't disambiguate, which the warning states without a scare.
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("lbl_dup.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2814,7 +2812,7 @@ class TestMoveRemoveOpWarnings:
 
         blank_sheet_file(asc_state, name)
         # R1 above R2, wired R1.2 -> R2.1. Fixture res pins: 1=(x,y-48), 2=(x,y+48).
-        return batch_view(
+        return await batch_view(
             asc_state,
             _sheet(f"{name}.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2839,7 +2837,7 @@ class TestMoveRemoveOpWarnings:
 
     async def test_a_part_moved_onto_another_is_the_sheets_to_say(self, asc_state: SessionState):
         await self._build_pair(asc_state, "mv_overlap")
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("mv_overlap.asc"),
             [{"op": "move_component", "reference": "R2", "x": 200, "y": 200}],
@@ -2854,7 +2852,7 @@ class TestMoveRemoveOpWarnings:
 
     async def test_move_orphan_warning_via_op(self, asc_state: SessionState):
         await self._build_pair(asc_state, "mv_orphan")
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("mv_orphan.asc"),
             [{"op": "move_component", "reference": "R1", "x": 600, "y": 200}],
@@ -2866,7 +2864,7 @@ class TestMoveRemoveOpWarnings:
     async def test_remove_orphan_warning_then_cleanup_via_op(self, asc_state: SessionState):
         await self._build_pair(asc_state, "rm_orphan")
         # Remove without cleanup: the wire left on R1's former pin is a finding.
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("rm_orphan.asc"),
             [{"op": "remove_component", "reference": "R1"}],
@@ -2877,7 +2875,7 @@ class TestMoveRemoveOpWarnings:
 
     async def test_remove_cleanup_reports_deleted_via_op(self, asc_state: SessionState):
         await self._build_pair(asc_state, "rm_clean")
-        res = batch_view(
+        res = await batch_view(
             asc_state,
             _sheet("rm_clean.asc"),
             [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -2984,8 +2982,8 @@ class TestTJunctionGroundTruth:
         # not say LTspice will ignore it.
         asc = _copy_t_junction_sheet(stem, work_dir)
         (((x, y), name),) = [flag for flag in _flag_records(asc) if flag[1] != "0"]
-        apply_one(asc_state, asc, {"op": "remove_net_label", "x": x, "y": y})
-        placed = batch_view(asc_state, asc, [{"op": "add_net_label", "net": name, "x": x, "y": y}])
+        await apply_one(asc_state, asc, {"op": "remove_net_label", "x": x, "y": y})
+        placed = await batch_view(asc_state, asc, [{"op": "add_net_label", "net": name, "x": x, "y": y}])
         assert "warnings" not in placed["results"][0]
         assert "dangling_label" not in [
             row["kind"] for row in placed.get("validation_warnings", [])
@@ -2997,7 +2995,7 @@ class TestTJunctionGroundTruth:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _copy_t_junction_sheet("label_on_wire_interior", work_dir)
-        placed = batch_view(
+        placed = await batch_view(
             asc_state, asc, [{"op": "add_net_label", "net": "stray", "x": 192, "y": 112}]
         )
         assert [
@@ -3103,7 +3101,7 @@ class TestWirePinsTJunction:
         asc = work_dir / "t_build.asc"
         asc.write_text("\n".join(before) + "\n", encoding="utf-8", newline="\n")
 
-        result = wire_pins(asc_state, asc, "R3.1", {"x": 192, "y": 96})
+        result = await wire_pins(asc_state, asc, "R3.1", {"x": 192, "y": 96})
 
         assert result["to_pin"] == "(192,96)"
         assert result["wire_count"] == 1
@@ -3126,9 +3124,9 @@ class TestWirePinsTJunction:
     async def test_removing_the_stem_undoes_the_t(self, asc_state: SessionState, work_dir: Path):
         asc = _write_sheet(work_dir / "t_undo.asc", *_RAIL, _res("R3", 240, 100))
         before = _wire_segments(asc)
-        wire_pins(asc_state, asc, "R3.2", {"x": 240, "y": 196})
+        await wire_pins(asc_state, asc, "R3.2", {"x": 240, "y": 196})
         assert await _net_pins(asc_state, asc, "R3.2") == {"R1.1", "R2.1", "R3.2"}
-        apply_one(
+        await apply_one(
             asc_state, asc, {"op": "remove_wire", "x1": 240, "y1": 148, "x2": 240, "y2": 196}
         )
         assert _wire_segments(asc) == before
@@ -3138,7 +3136,7 @@ class TestWirePinsTJunction:
     ):
         asc = _write_sheet(work_dir / "t_nothing.asc", *_RAIL, _res("R3", 240, 326))
         with pytest.raises(NetlistError, match="touches no wire, component pin or net label"):
-            wire_pins(asc_state, asc, "R3.1", {"x": 240, "y": 230})
+            await wire_pins(asc_state, asc, "R3.1", {"x": 240, "y": 230})
 
     async def test_a_label_on_a_free_point_is_an_endpoint(
         self, asc_state: SessionState, work_dir: Path
@@ -3146,7 +3144,7 @@ class TestWirePinsTJunction:
         # A label placed on nothing, then a wire from a pin to it: how a stub
         # ends in a label. The label's point was refused as touching nothing.
         asc = _write_sheet(work_dir / "t_label_end.asc", _res("R1", 96, 244), "FLAG 240 196 vfb")
-        result = wire_pins(asc_state, asc, "R1.1", {"x": 240, "y": 196})
+        result = await wire_pins(asc_state, asc, "R1.1", {"x": 240, "y": 196})
         assert result["wire_count"] == 1
         assert await _net_pins(asc_state, asc, "net:vfb") == {"R1.1"}
 
@@ -3162,8 +3160,8 @@ class TestWirePinsTJunction:
         )
         # net:vfb names two labels, so it says how to name one.
         with pytest.raises(NetlistError, match="Give the one you mean by its point"):
-            wire_pins(asc_state, asc, "R2.1", "net:vfb")
-        wire_pins(asc_state, asc, "R2.1", {"x": 240, "y": 196})
+            await wire_pins(asc_state, asc, "R2.1", "net:vfb")
+        await wire_pins(asc_state, asc, "R2.1", {"x": 240, "y": 196})
         assert await _net_pins(asc_state, asc, "R2.1") == {"R1.1", "R2.1"}
 
     async def test_a_ground_is_reached_by_its_point(self, asc_state: SessionState, work_dir: Path):
@@ -3174,7 +3172,7 @@ class TestWirePinsTJunction:
             "FLAG 96 292 0",
             "FLAG 400 340 0",
         )
-        wire_pins(asc_state, asc, "R2.2", {"x": 400, "y": 340})
+        await wire_pins(asc_state, asc, "R2.2", {"x": 400, "y": 340})
         assert await _net_pins(asc_state, asc, "R2.2") == {"R1.2", "R2.2"}
 
     async def test_a_label_point_on_another_named_net_is_still_refused(
@@ -3184,7 +3182,7 @@ class TestWirePinsTJunction:
             work_dir / "t_label_short.asc", _res("R1", 96, 244), "FLAG 96 196 a", "FLAG 240 196 b"
         )
         with pytest.raises(NetlistError, match="would short"):
-            wire_pins(asc_state, asc, "R1.1", {"x": 240, "y": 196})
+            await wire_pins(asc_state, asc, "R1.1", {"x": 240, "y": 196})
 
     async def test_a_label_then_a_wire_to_it_in_one_batch_leaves_nothing_loose(
         self, asc_state: SessionState, work_dir: Path
@@ -3207,7 +3205,7 @@ class TestWirePinsTJunction:
         # The stub's free lower end, approached end-on: an ordinary connection,
         # not a T, so there is no junction to report.
         asc = _write_sheet(work_dir / "t_end.asc", *_RAIL, _res("R3", 192, 356))
-        result = wire_pins(asc_state, asc, "R3.1", {"x": 192, "y": 260})
+        result = await wire_pins(asc_state, asc, "R3.1", {"x": 192, "y": 260})
         assert "junctions" not in result
         assert await _net_pins(asc_state, asc, "R3.1") == {"R1.1", "R2.1", "R3.1"}
 
@@ -3217,10 +3215,10 @@ class TestWirePinsTJunction:
         # The export keeps the crossing wires on separate nets; a wire ending at
         # the crossing would touch both and join them.
         asc = _copy_t_junction_sheet("crossing_wires", work_dir)
-        add_component(asc_state, asc, "R4", "res", 400, 144)
+        await add_component(asc_state, asc, "R4", "res", 400, 144)
         before = _wire_segments(asc)
         with pytest.raises(NetlistError, match="separate nets cross"):
-            wire_pins(asc_state, asc, "R4.1", {"x": 192, "y": 96})
+            await wire_pins(asc_state, asc, "R4.1", {"x": 192, "y": 96})
         assert _wire_segments(asc) == before
 
     async def test_the_leg_may_not_run_along_the_wire_it_joins(
@@ -3228,7 +3226,7 @@ class TestWirePinsTJunction:
     ):
         asc = _write_sheet(work_dir / "t_along.asc", *_RAIL, _res("R4", 400, 244))
         with pytest.raises(NetlistError, match="runs along the wire"):
-            wire_pins(asc_state, asc, "R4.1", {"x": 240, "y": 196})
+            await wire_pins(asc_state, asc, "R4.1", {"x": 240, "y": 196})
 
     async def test_a_waypoint_on_another_nets_wire_is_refused(
         self, asc_state: SessionState, work_dir: Path
@@ -3241,7 +3239,7 @@ class TestWirePinsTJunction:
         )
         before = _wire_segments(asc)
         with pytest.raises(NetlistError) as exc_info:
-            wire_pins(asc_state, asc, "R3.2", "R6.1", waypoints=[{"x": 240, "y": 196}])
+            await wire_pins(asc_state, asc, "R3.2", "R6.1", waypoints=[{"x": 240, "y": 196}])
         message = str(exc_info.value)
         assert "waypoint (240,196)" in message
         assert "(96,196)->(288,196)" in message
@@ -3258,7 +3256,7 @@ class TestWirePinsTJunction:
         asc = _write_sheet(
             work_dir / "plain_cross.asc", *_RAIL, _res("R3", 240, 100), _res("R6", 240, 388)
         )
-        result = wire_pins(asc_state, asc, "R3.2", "R6.1")
+        result = await wire_pins(asc_state, asc, "R3.2", "R6.1")
         assert [f.points for f in _found(asc_state, asc, "unjoined_crossing")] == [((240, 196),)]
         assert "junctions" not in result
         assert await _net_pins(asc_state, asc, "R3.2") == {"R3.2", "R6.1"}
@@ -3271,7 +3269,7 @@ class TestWirePinsTJunction:
             work_dir / "through_end.asc", *_RAIL, _res("R4", 400, 308), _res("R5", 48, 308)
         )
         with pytest.raises(NetlistError, match=r"the end of the wire \(192,196\)->\(192,260\)"):
-            wire_pins(asc_state, asc, "R4.1", "R5.1")
+            await wire_pins(asc_state, asc, "R4.1", "R5.1")
 
     async def test_a_route_through_a_lone_label_is_refused(
         self, asc_state: SessionState, work_dir: Path
@@ -3283,7 +3281,7 @@ class TestWirePinsTJunction:
             "FLAG 192 260 vref",
         )
         with pytest.raises(NetlistError, match="net label 'vref'"):
-            wire_pins(asc_state, asc, "R4.1", "R5.1")
+            await wire_pins(asc_state, asc, "R4.1", "R5.1")
 
     async def test_touching_the_routes_own_net_is_reported(
         self, asc_state: SessionState, work_dir: Path
@@ -3291,7 +3289,7 @@ class TestWirePinsTJunction:
         # R1.1 is on the rail, so passing through the stub's end joins the net
         # the route already joins: allowed, and listed as a junction it made.
         asc = _write_sheet(work_dir / "own_net.asc", *_RAIL, _res("R4", 400, 308))
-        result = wire_pins(asc_state, asc, "R4.1", "R1.1", waypoints=[{"x": 96, "y": 260}])
+        result = await wire_pins(asc_state, asc, "R4.1", "R1.1", waypoints=[{"x": 96, "y": 260}])
         assert result["junctions"] == [
             {
                 "x": 192,
@@ -3311,8 +3309,8 @@ class TestWirePinsTJunction:
             _res("R1", 96, 244),
             _res("R2", 288, 244),
         )
-        add_component(asc_state, asc, "R7", "res", 0, 244)
-        result = wire_pins(asc_state, asc, "R2.1", "R7.1")
+        await add_component(asc_state, asc, "R7", "res", 0, 244)
+        result = await wire_pins(asc_state, asc, "R2.1", "R7.1")
         assert {"x": 96, "y": 196, "via": "pin", "pin": "R1.1"} in result["junctions"]
 
     async def test_a_crossing_a_route_makes_reaches_the_edit_response(
@@ -3348,7 +3346,7 @@ async def _build_name_wired_rc(name: str, state: SessionState, work_dir: Path) -
     """
     asc = work_dir / f"{name}.asc"
     asc.write_text("Version 4\nSHEET 1 880 680\n")
-    batch_view(
+    await batch_view(
         state,
         asc,
         [  # type: ignore[arg-type]  # pydantic validates dicts
@@ -3623,7 +3621,7 @@ class TestAddComponentRealSymbols:
             ("C1", "cap", 300, 100, "1n"),
             ("M1", "nmos", 500, 100, "NMOS1"),
         ]:
-            facts = add_component(real_state, _sheet("real.asc"), ref, sym, x, y, value=val)
+            facts = await add_component(real_state, _sheet("real.asc"), ref, sym, x, y, value=val)
             assert facts["reference"] == ref
             # Geometry comes from parsing the real .asy; empty pins = a broken parse.
             assert facts["pins"]
@@ -3643,7 +3641,7 @@ class TestAddComponentRealSymbols:
 
     async def test_batch_adds_a_real_symbol(self, real_state: SessionState):
         blank_sheet_file(real_state, "real2")
-        view = batch_view(
+        view = await batch_view(
             real_state,
             _sheet("real2.asc"),
             [
@@ -3717,7 +3715,7 @@ class TestSchematicReadability:
         # wired by wire_pins; only the two terminal nets (in, ground) get a
         # label. Fixture res pins: 1=(0,-48), 2=(0,48), so Rn at (200, y) has
         # pins at (200, y-48) and (200, y+48).
-        view = batch_view(
+        view = await batch_view(
             asc_state,
             blank_sheet_file(asc_state, "readable"),
             [
@@ -3880,7 +3878,7 @@ class TestMoveOp:
 
     async def test_a_dragged_part_keeps_its_wire(self, asc_state: SessionState, work_dir: Path):
         asc = _write_sheet(work_dir / "mv_drag.asc", *_PAIR)
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc,
             {"op": "move", "dx": 64, "dy": 0, "references": ["R2"], "drag": True},
@@ -3899,7 +3897,7 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "mv_nodrag.asc", *_PAIR)
-        apply_one(asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]})
+        await apply_one(asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]})
         assert "WIRE 96 196 288 196" in _records(asc)
         assert await _net_pins(asc_state, asc, "R2.1") == {"R2.1"}
 
@@ -3909,7 +3907,7 @@ class TestMoveOp:
         # A ground on R2's bottom pin, the guide's way of grounding a pin with
         # no wire: it is attached to the pin as a wire end is, so it follows.
         asc = _write_sheet(work_dir / "mv_drag_label.asc", *_PAIR, "FLAG 288 292 0")
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc,
             {"op": "move", "dx": 64, "dy": 0, "references": ["R2"], "drag": True},
@@ -3933,7 +3931,7 @@ class TestMoveOp:
             "WIRE 96 196 288 196",
             "FLAG 192 196 mid",
         )
-        apply_one(
+        await apply_one(
             asc_state,
             asc,
             {
@@ -3960,7 +3958,7 @@ class TestMoveOp:
             "WIRE 96 196 288 196",
             "WIRE 192 196 192 292",
         )
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc,
             {
@@ -3988,7 +3986,7 @@ class TestMoveOp:
             "FLAG 96 196 VDD",
             "FLAG 288 196 vdd",
         )
-        apply_one(
+        await apply_one(
             asc_state,
             asc,
             {"op": "move", "dx": -96, "dy": 0, "references": ["R2"], "drag": True},
@@ -3999,7 +3997,7 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "mv_nodrag_label.asc", *_PAIR, "FLAG 288 292 0")
-        result = apply_one(asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]})
+        result = await apply_one(asc_state, asc, {"op": "move", "dx": 64, "dy": 0, "references": ["R2"]})
         assert result["moved"]["labels"] == 0
         assert "FLAG 288 292 0" in _records(asc)
 
@@ -4007,7 +4005,7 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "mv_diag.asc", *_PAIR)
-        apply_one(
+        await apply_one(
             asc_state,
             asc,
             {"op": "move", "dx": 0, "dy": 64, "references": ["R2"], "drag": True},
@@ -4023,7 +4021,7 @@ class TestMoveOp:
         # R1's box, its label and the part of the wire at its pin are inside;
         # the wire's far end and R2 are not, so with drag the wire stretches.
         asc = _write_sheet(work_dir / "mv_region.asc", *_PAIR)
-        result = apply_one(
+        result = await apply_one(
             asc_state,
             asc,
             {
@@ -4047,8 +4045,8 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "mv_text.asc", *_PAIR, "TEXT 16 48 Left 2 ;a note")
-        apply_one(asc_state, asc, {"op": "move", "dx": 0, "dy": 400, "texts": [".op"]})
-        apply_one(asc_state, asc, {"op": "move", "dx": 32, "dy": 0, "texts": ["regex:note$"]})
+        await apply_one(asc_state, asc, {"op": "move", "dx": 0, "dy": 400, "texts": [".op"]})
+        await apply_one(asc_state, asc, {"op": "move", "dx": 32, "dy": 0, "texts": ["regex:note$"]})
         records = _records(asc)
         assert "TEXT 16 416 Left 2 !.op" in records
         assert "TEXT 48 48 Left 2 ;a note" in records
@@ -4060,7 +4058,7 @@ class TestMoveOp:
         asc = _write_sheet(work_dir / "mv_short.asc", *_PAIR, "FLAG 480 196 b")
         before = asc.read_bytes()
         with pytest.raises(NetlistError, match=r"join nets that each carry a name \['a', 'b'\]"):
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc,
                 {"op": "move", "dx": -192, "dy": 0, "labels": [{"x": 480, "y": 196}]},
@@ -4071,9 +4069,10 @@ class TestMoveOp:
         self, asc_state: SessionState, work_dir: Path
     ):
         # With stop_on_error off the batch keeps going past a refused op, so
-        # the move must refuse before it changes anything.
+        # the move must refuse before it changes anything. Such a batch is a
+        # dry run, so the sheet it leaves is read off the editor it mutated.
         asc = _write_sheet(work_dir / "mv_goes_on.asc", *_PAIR, "FLAG 480 196 b")
-        data = batch_view(
+        data = await batch_view(
             asc_state,
             asc,
             [
@@ -4083,7 +4082,12 @@ class TestMoveOp:
             stop_on_error=False,
         )
         assert [entry["ok"] for entry in data["results"]] == [False, True]
-        assert "FLAG 480 196 b" in _records(asc)
+        left = editor_text(data["editor"]).splitlines()
+        assert "FLAG 480 196 b" in left
+        assert "FLAG 600 100 c" in left
+        assert sorted(line for line in left if line.startswith(("SYMBOL ", "WIRE "))) == sorted(
+            line for line in _records(asc) if line.startswith(("SYMBOL ", "WIRE "))
+        )
 
     @pytest.mark.parametrize(
         ("op", "refusal"),
@@ -4104,7 +4108,7 @@ class TestMoveOp:
     ):
         asc = _write_sheet(work_dir / "mv_none.asc", *_PAIR)
         with pytest.raises(NetlistError, match=refusal):
-            apply_one(asc_state, asc, {"op": "move", **op})
+            await apply_one(asc_state, asc, {"op": "move", **op})
 
     async def test_the_opposite_offset_puts_everything_back(
         self, asc_state: SessionState, work_dir: Path
@@ -4116,13 +4120,13 @@ class TestMoveOp:
             "labels": [{"x": 96, "y": 196}],
             "wires": [{"x1": 96, "y1": 196, "x2": 288, "y2": 196}],
         }
-        apply_one(asc_state, asc, {"op": "move", "dx": 48, "dy": -32, **selection})
+        await apply_one(asc_state, asc, {"op": "move", "dx": 48, "dy": -32, **selection})
         moved = {
             "references": ["R1", "R2"],
             "labels": [{"x": 144, "y": 164}],
             "wires": [{"x1": 144, "y1": 164, "x2": 336, "y2": 164}],
         }
-        apply_one(asc_state, asc, {"op": "move", "dx": -48, "dy": 32, **moved})
+        await apply_one(asc_state, asc, {"op": "move", "dx": -48, "dy": 32, **moved})
         # The editor writes wires before parts; every record is where it was.
         assert sorted(_records(asc)) == sorted(before)
 
@@ -4159,7 +4163,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "rm_bus.asc", *_BUS_AT_A_PIN)
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
         assert result["removed_wires"] == [{"from": {"x": 96, "y": 292}, "to": {"x": 96, "y": 340}}]
@@ -4177,7 +4181,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "rm_along.asc", *_PIN_INSIDE_A_PINS_WIRE)
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
         assert result["removed_wires"] == [{"from": {"x": 96, "y": 196}, "to": {"x": 96, "y": 148}}]
@@ -4195,7 +4199,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         asc = _write_sheet(work_dir / "mv_half.asc", *_PAIR)
         before = asc.read_bytes()
         with pytest.raises(NetlistError) as refusal:
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc,
                 {
@@ -4211,7 +4215,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         assert "R1 is not taken" in said and "region" in said
         assert asc.read_bytes() == before
         # The way round it names: R1 in references as well.
-        apply_one(
+        await apply_one(
             asc_state,
             asc,
             {
@@ -4232,7 +4236,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         # R3.1 sits on R1.2 with no wire: dragging R1 cannot take R3 along.
         asc = _write_sheet(work_dir / "mv_pin_on_pin.asc", *_PAIR, _res("R3", 96, 340))
         with pytest.raises(NetlistError, match=r"R3\.1"):
-            apply_one(
+            await apply_one(
                 asc_state,
                 asc,
                 {"op": "move", "dx": -64, "dy": 0, "references": ["R1"], "drag": True},
@@ -4291,10 +4295,10 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         nets_before = await _net_pins(asc_state, asc, "R2.1")
         op = {"op": "move", "dx": 0, "dy": -32, "references": ["R1"], "drag": True, **moving}
         with pytest.raises(NetlistError) as refusal:
-            apply_one(asc_state, asc, op)
+            await apply_one(asc_state, asc, op)
         assert f"{stays}. Name" in str(refusal.value)
         assert asc.read_bytes() == before
-        apply_one(asc_state, asc, {**op, "references": [*op["references"], *named]})
+        await apply_one(asc_state, asc, {**op, "references": [*op["references"], *named]})
         assert await _net_pins(asc_state, asc, "R2.1") == nets_before
         assert _found(asc_state, asc, "dangling_label") == []
 
@@ -4305,7 +4309,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         asc = _write_sheet(
             work_dir / "rm_flag.asc", *_PAIR[:2], "WIRE 96 196 288 196", "FLAG 96 196 0"
         )
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
         assert "removed_wires" not in result
@@ -4325,7 +4329,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
             "FLAG 16 196 a",
             "FLAG 176 196 a",
         )
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "remove_component", "reference": "R1", "cleanup_wires": True}
         )
         assert "removed_wires" not in result and "removed_labels" not in result
@@ -4364,7 +4368,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
             "FLAG 96 100 a",
         )
         with pytest.raises(NetlistError, match=r"label 'a' disconnected from R1\.1"):
-            apply_one(
+            await apply_one(
                 asc_state, asc, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 96, "y2": 100}
             )
 
@@ -4381,7 +4385,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
             "FLAG 96 196 a",
             "FLAG 288 196 a",
         )
-        result = apply_one(
+        result = await apply_one(
             asc_state, asc, {"op": "remove_wire", "x1": 96, "y1": 196, "x2": 288, "y2": 196}
         )
         assert result["removed"] == 2
@@ -4393,7 +4397,7 @@ class TestNoEditSplitsANetItWasNotAskedTo:
         """Without ``drag`` a part moves alone: what it leaves is the finished
         sheet's to say, not a refusal."""
         asc = _write_sheet(work_dir / "mv_alone.asc", *_PAIR)
-        apply_one(asc_state, asc, {"op": "move", "dx": -64, "dy": 0, "references": ["R1"]})
+        await apply_one(asc_state, asc, {"op": "move", "dx": -64, "dy": 0, "references": ["R1"]})
         assert "SYMBOL res 32 244 R0" in _records(asc)
 
     async def test_a_part_moved_inside_a_wire_is_said_to_join_it(
@@ -4453,7 +4457,7 @@ class TestAReferenceNamesThePartLTspiceDoes:
     reference that names no part is refused with the parts there are."""
 
     @pytest.mark.parametrize("op", _NAMING_OPS, ids=lambda op: op["op"])
-    def test_every_op_reads_a_reference_in_any_case(
+    async def test_every_op_reads_a_reference_in_any_case(
         self, asc_state: SessionState, work_dir: Path, op: dict[str, Any]
     ):
         written: dict[str, bytes] = {}
@@ -4461,11 +4465,11 @@ class TestAReferenceNamesThePartLTspiceDoes:
         # differ only by case are one file.
         for spelling, name in (("R1", "upper"), ("r1", "lower")):
             asc = _write_sheet(work_dir / f"spelled_{name}.asc", *_TWO_PARTS)
-            apply_one(asc_state, asc, _naming(op, spelling))
+            await apply_one(asc_state, asc, _naming(op, spelling))
             written[spelling] = asc.read_bytes()
         assert written["r1"] == written["R1"]
 
-    def test_a_sheet_rewritten_within_one_file_time_tick_reads_as_written(
+    async def test_a_sheet_rewritten_within_one_file_time_tick_reads_as_written(
         self, asc_state: SessionState, work_dir: Path
     ):
         """An op batch saved through the test helper leaves no cached editor
@@ -4477,29 +4481,29 @@ class TestAReferenceNamesThePartLTspiceDoes:
         original = asc.read_bytes()
         before = asc.stat()
         rename = {"op": "set_component_attribute", "reference": "R1"}
-        apply_one(asc_state, asc, {**rename, "attribute": "InstName", "value": "R5"})
+        await apply_one(asc_state, asc, {**rename, "attribute": "InstName", "value": "R5"})
         asc.write_bytes(original)
         os.utime(asc, ns=(before.st_atime_ns, before.st_mtime_ns))
         assert asc.stat().st_size == before.st_size
         assert sorted(load_editor(asc_state, asc).get_components()) == ["R1", "R2"]
 
     @pytest.mark.parametrize("op", _NAMING_OPS, ids=lambda op: op["op"])
-    def test_a_reference_no_part_has_is_refused_with_the_parts_there_are(
+    async def test_a_reference_no_part_has_is_refused_with_the_parts_there_are(
         self, asc_state: SessionState, work_dir: Path, op: dict[str, Any]
     ):
         asc = _write_sheet(work_dir / "missing.asc", *_TWO_PARTS)
         before = asc.read_bytes()
         with pytest.raises(NetlistError, match=r"^Component 'R9' not found\. Available: R1, R2$"):
-            apply_one(asc_state, asc, _naming(op, "R9"))
+            await apply_one(asc_state, asc, _naming(op, "R9"))
         assert asc.read_bytes() == before
 
-    def test_adding_a_part_under_another_case_of_a_reference_is_refused(
+    async def test_adding_a_part_under_another_case_of_a_reference_is_refused(
         self, asc_state: SessionState, work_dir: Path
     ):
         asc = _write_sheet(work_dir / "taken.asc", *_TWO_PARTS)
         add = {"op": "add_component", "symbol": "res", "x": 600, "y": 96}
         with pytest.raises(NetlistError, match="'r1' names it too"):
-            apply_one(asc_state, asc, {**add, "reference": "r1"})
+            await apply_one(asc_state, asc, {**add, "reference": "r1"})
 
     @pytest.mark.parametrize("spelling", ["R1", "r1", "R9"])
     async def test_inspect_traces_the_net_of_a_pin_in_any_case(
@@ -4537,7 +4541,7 @@ _SIDE_BY_SIDE = (_res("R1", 200, 100), _res("R2", 400, 100))
         pytest.param({"R1": "0", "R2": "B"}, False, id="ground_and_a_name"),
     ],
 )
-def test_wire_pins_add_net_label_and_move_agree_on_a_short(
+async def test_wire_pins_add_net_label_and_move_agree_on_a_short(
     asc_state: SessionState, work_dir: Path, labels: dict[str, str], short: bool
 ):
     """Each op joins R1.1's net to R2.1's: a wire between them, a label of
@@ -4560,7 +4564,7 @@ def test_wire_pins_add_net_label_and_move_agree_on_a_short(
     for name, op in ops.items():
         asc = _write_sheet(work_dir / f"short_{name}.asc", *lines)
         try:
-            apply_one(asc_state, asc, op)
+            await apply_one(asc_state, asc, op)
         except NetlistError as refusal:
             refusals[name] = str(refusal)
     assert sorted(refusals) == (sorted(ops) if short else []), refusals
@@ -4587,7 +4591,7 @@ _ITS_NET = {
 
 @pytest.mark.parametrize("kind", list(_AT_THE_POINT))
 @pytest.mark.parametrize("net", list(_ITS_NET))
-def test_a_route_joins_what_is_already_on_its_net_and_nothing_else(
+async def test_a_route_joins_what_is_already_on_its_net_and_nothing_else(
     asc_state: SessionState, work_dir: Path, kind: str, net: str
 ):
     """A pin, a wire's end and a label the route passes are judged alike: on
@@ -4600,13 +4604,13 @@ def test_a_route_joins_what_is_already_on_its_net_and_nothing_else(
     asc = _write_sheet(work_dir / "route.asc", *lines)
     route = {"op": "wire_pins", "from_pin": "R1.1", "to_pin": "R3.1"}
     if net == "own":
-        result = apply_one(asc_state, asc, route)
+        result = await apply_one(asc_state, asc, route)
         junctions = result.get("junctions")
         assert isinstance(junctions, list)
         assert {(j["x"], j["y"]) for j in junctions} == {(300, 52)}, junctions
     else:
         with pytest.raises(NetlistError, match=r"Refused to connect R1\.1 to R3\.1"):
-            apply_one(asc_state, asc, route)
+            await apply_one(asc_state, asc, route)
 
 
 #: R1 with a wire straight between its pins, which LTspice drops, and a label
@@ -4625,7 +4629,7 @@ _TIED = (_res("R1", 96, 144), "WIRE 96 96 96 192", "FLAG 96 96 a", "FLAG 96 192 
     ],
     ids=lambda op: f"{op['op']}_{op.get('net', '')}",
 )
-def test_what_lands_on_a_wire_ltspice_drops_keeps_it_and_a_short_is_refused(
+async def test_what_lands_on_a_wire_ltspice_drops_keeps_it_and_a_short_is_refused(
     asc_state: SessionState, work_dir: Path, op: dict[str, Any]
 ):
     """A pin, a label or a wire's end between the ends of the dropped wire
@@ -4642,5 +4646,5 @@ def test_what_lands_on_a_wire_ltspice_drops_keeps_it_and_a_short_is_refused(
         op = {**op, "from_pin": {"x": 400, "y": 144}}
     before = asc.read_bytes()
     with pytest.raises(NetlistError, match=r"\['a'\]; \['b'\]|\['a'\] and .* \['a', 'b'\]"):
-        apply_one(asc_state, asc, op)
+        await apply_one(asc_state, asc, op)
     assert asc.read_bytes() == before

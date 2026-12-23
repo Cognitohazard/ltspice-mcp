@@ -11,7 +11,7 @@ name: Checks
 #            macOS is checked at release.
 #   pr:      static, changelog, audit, the Linux suite on Python 3.12, Windows.
 #   docs:    static, changelog, the Linux suite on Python 3.12.
-# The `macos` input adds the macOS jobs to any tier; ci.yml sets it for a pull
+# The `macos` input adds the macOS job to any tier; ci.yml sets it for a pull
 # request that changes the result parser's process containment.
 # A job a tier leaves out is skipped by its own `if`, so it still reports, as
 # skipped, under the name it has in the release tier, and a required check of
@@ -27,7 +27,7 @@ on:
         type: string
         default: release
       macos:
-        description: "Run the macOS jobs whatever the tier."
+        description: "Run the macOS job whatever the tier."
         type: boolean
         default: false
 
@@ -158,11 +158,11 @@ jobs:
       # The official Windows build of ngspice, the one users install, so the
       # real-ngspice tests run on Windows as well (docs/TESTING.md). In it,
       # ngspice.exe is the GUI program, which writes no console output, and
-      # ngspice_con.exe the console one; the tests and spicelib start
-      # `ngspice` from PATH, so the console program is copied over the GUI
-      # one. It is unpacked to C:\Spice64, where its install notes put it:
-      # started by name from another folder, as the tests and the server start
-      # it, ngspice-47 found no spinit in a tree unpacked elsewhere, so it
+      # ngspice_con.exe the console one; the tests and the server start the
+      # `ngspice` PATH finds (the server by its full path), so the console
+      # program is copied over the GUI one. It is unpacked to C:\Spice64,
+      # where its install notes put it: started by name from another folder,
+      # ngspice-47 found no spinit in a tree unpacked elsewhere, so it
       # loaded no code models and wrote binary raw files. Its spinit loads the
       # code models by paths relative to bin and sets filetype=ascii, so the
       # tree stays whole, and the step fails unless ngspice reads it. The
@@ -217,23 +217,22 @@ jobs:
         run: uv run pytest tests/ -v -n logical --durations=30
 
   check-macos-arm64:
-    # The suite on a native macOS interpreter, on the matrix's middle
-    # interpreter as on Windows, on Apple silicon here and on Intel below. The
-    # result parser runs here under its macOS containment (lib/parser_bootstrap.py);
+    # The suite on a native macOS interpreter on Apple silicon, on the
+    # matrix's middle interpreter as on Windows. The result parser runs here
+    # under its macOS containment (lib/parser_bootstrap.py);
     # tests/test_parser_darwin_containment.py has the cases only macOS runs.
     # The server refuses a recoverable ngspice run on macOS, and a test of one
     # skips (needs_controlled_startup in tests/conftest.py). Everything else
-    # must pass here. A landing is held to Linux and Windows: these jobs run at
+    # must pass here. A landing is held to Linux and Windows: this job runs at
     # the release tier, and on a pull request that sets the `macos` input.
-    # Two jobs with fixed names that share one list of steps, not a matrix,
-    # for the reason given at the top of this file.
+    # No job runs the suite on macOS on Intel (docs/TESTING.md, "Platforms
+    # and the release gate").
     name: check-macos (arm64)
     if: inputs.tier == 'release' || inputs.macos
     runs-on: macos-26
-    # The job takes about 15 minutes on Apple silicon and more than 30 on
-    # Intel today; the limit only caps a hang. Both jobs share it.
-    timeout-minutes: &macos-suite-timeout 60
-    steps: &macos-suite
+    # The job takes about 15 minutes; the limit only caps a hang.
+    timeout-minutes: 60
+    steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -261,13 +260,6 @@ jobs:
         run: |
           export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib"
           uv run pytest tests/ -v -n logical -ra
-
-  check-macos-intel:
-    name: check-macos (intel)
-    if: inputs.tier == 'release' || inputs.macos
-    runs-on: macos-26-intel
-    timeout-minutes: *macos-suite-timeout
-    steps: *macos-suite
 
   audit:
     if: inputs.tier != 'docs'

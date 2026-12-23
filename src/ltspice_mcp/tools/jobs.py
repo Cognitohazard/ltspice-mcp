@@ -34,10 +34,11 @@ from ltspice_mcp.errors import (
     JobRecordUnreadableError,
     LTSpiceMCPError,
     PathSecurityError,
+    recovery_hint,
 )
-from ltspice_mcp.lib import experiment_store, presenter, recent, response_budget, services
+from ltspice_mcp.lib import experiment_store, recent, response_budget, services
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_to_continue
+from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_to_continue, mcp_call
 from ltspice_mcp.lib.experiment_runner import (
     ExperimentCancellationError,
     IdempotencyConflictError,
@@ -56,6 +57,7 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_simulator import job_simulator
 from ltspice_mcp.lib.job_types import TERMINAL_STATUSES
 from ltspice_mcp.lib.pagination import unpaged
+from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.presenter import (
     Answer,
     ListCut,
@@ -85,20 +87,15 @@ from ltspice_mcp.tools._base import (
     SOURCE_CHANGED_SCHEMA,
     SOURCE_NOT_CHECKED_SCHEMA,
     STORED_ANSWER_SCHEMA,
-    RecordPage,
     ToolInput,
-    failure_text,
     failures_schema,
     format_response,
-    in_automatic_door,
+    in_automatic_door,  # noqa: TID251 - decides whether a page of a job's rows is capped when the call set no target
     outcome_of,
-    page_answer,
     page_schema,
     present_job_answer,
     present_pages,
     presented,
-    read_page,
-    record_page_of,
     register_page_reader,
     register_record_reader,
     registry,
@@ -118,19 +115,21 @@ from ltspice_mcp.tools.receipts import (
     JOB_SIMULATOR_SCHEMA,
     JOB_STATUS_SCHEMA,
     JOB_TYPE_SCHEMA,
+    JOBS_LIST_NAMES,
     JOBS_PAGE_LIMIT,
     OBSERVATION_SCHEMA,
     RUN_EXPERIMENTS_OUTPUT_SCHEMA,
     RUN_RECORD_SCHEMA,
+    RUN_ROWS,
     RUN_ROWS_CUT,
     RUNS_NOT_SHOWN_SCHEMA,
-    RUNS_PAGE_ROWS,
     RUNS_PAGE_SCHEMA,
     ReceiptSnapshot,
     checks_record,
     finalize_receipt,
     receipt_parts,
     render_jobs_receipt_snapshot,
+    render_receipt_snapshot,
     render_runs_envelope,
     resolve_run_fields,
     run_rows_record,
@@ -153,7 +152,7 @@ class JobsInput(ToolInput):
     action: str = Field(
         description=(
             "'status' snapshots a job; 'wait' blocks until it finishes or "
-            "timeout_s elapses; 'cancel' stops it; 'list' pages recent "
+            "wait_s elapses; 'cancel' stops it; 'list' pages recent "
             "circuits; 'runs' pages one job's runs; 'resume' retries eligible "
             "cases of a recoverable job; 'place_beside_sheet' copies a case's "
             "results beside its sheet or netlist. Each action takes only its own fields, "
@@ -238,13 +237,13 @@ class JobsWaitInput(_AddressedJobsInput):
     """Block server-side until one job finishes, then return its receipt."""
 
     action: Literal["wait"]  # pyright: ignore[reportIncompatibleVariableOverride]
-    timeout_s: float = Field(
+    wait_s: float = Field(
         default=60.0,
         ge=0.0,
         description=(
-            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s. Timing out is "
-            "not a failure: the response says timed_out and the job keeps running, so "
-            "wait again."
+            f"How long to block, held to {experiments.JOBS_WAIT_CAP_S:g}s; default 60. "
+            "Timing out is not a failure: the response says timed_out and the job keeps "
+            "running, so wait again."
         ),
     )
     wait_for: WaitFor = Field(
@@ -287,10 +286,6 @@ class JobsListInput(JobsInput):
         default=JOBS_PAGE_LIMIT,
         ge=1,
         description="Circuit groups per page, held to 50.",
-    )
-    cursor: str | None = Field(
-        default=None,
-        description="next_cursor from the previous page. Absent means the first page.",
     )
 
 
@@ -339,10 +334,6 @@ class JobsRunsInput(_AddressedJobsInput):
     """Page one job's per-run records, artifact paths included."""
 
     action: Literal["runs"]  # pyright: ignore[reportIncompatibleVariableOverride]
-    cursor: str | None = Field(
-        default=None,
-        description="next_cursor from the previous page. Absent means the first page.",
-    )
     run_fields: list[str] | None = Field(
         default=None,
         description=(
@@ -481,6 +472,10 @@ def _flat_jobs_field(name: str, entries: list[tuple[str, dict[str, Any]]]) -> di
     published = next(
         (field for field in fields if _NULL_SCHEMA in field.get("anyOf", ())), fields[0]
     )
+    if any(field.get("default") != fields[0].get("default") for field in fields[1:]):
+        # No one default holds for every action: each action's sentence of the
+        # description states its own.
+        published = {key: value for key, value in published.items() if key != "default"}
     by_description: dict[str, list[str]] = {}
     for action, field in entries:
         by_description.setdefault(field.get("description", ""), []).append(action)
@@ -493,15 +488,14 @@ def _flat_jobs_field(name: str, entries: list[tuple[str, dict[str, Any]]]) -> di
     return {**published, "description": description}
 
 
-def _value_shape(field: dict[str, Any]) -> tuple[list[dict[str, Any]], Any]:
-    """What an action accepts when given a value: its types and constraints, and
-    its default, leaving out null, a null default and prose."""
+def _value_shape(field: dict[str, Any]) -> list[dict[str, Any]]:
+    """What an action accepts when given a value: its types and constraints,
+    leaving out null, its default and prose."""
     members = [member for member in field.get("anyOf", [field]) if member != _NULL_SCHEMA]
     prose = ("description", "title", "default")
-    return (
-        [{key: value for key, value in member.items() if key not in prose} for member in members],
-        field.get("default"),
-    )
+    return [
+        {key: value for key, value in member.items() if key not in prose} for member in members
+    ]
 
 
 _JOBS_COMMON_PROPERTIES: dict[str, Any] = {
@@ -520,7 +514,6 @@ _JOBS_COMMON_REQUIRED = [
     "observations",
     "warnings",
     "failures",
-    "hint",
 ]
 
 
@@ -571,6 +564,9 @@ _KILL_RECEIPT_SCHEMA: dict[str, Any] = {
     "required": ["case_id", "run_index", "prior_status", "status"],
 }
 
+#: The call that reads one job, as a reply names it.
+_JOB_STATUS_CALL = mcp_call("jobs", {"action": "status", "job_id": Unfilled("job_id")})
+
 # A circuit group is a discovery row, not a job listing: it names enough recent
 # jobs to get back to one whose id was lost, and reports the true count so a
 # caller can tell a short list from a complete one.
@@ -596,8 +592,8 @@ _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
             CUT: rows("job_id"),
             "description": (
                 "The circuit's experiment jobs, newest activity first, capped at "
-                f"{_RECENT_JOBS_CAP}. These job_ids are what jobs(status)/"
-                "analyze_results address."
+                f"{_RECENT_JOBS_CAP}. These job_ids are what {_JOB_STATUS_CALL} "
+                "and analyze_results address."
             ),
             "items": {
                 "type": "object",
@@ -619,8 +615,8 @@ _CIRCUIT_GROUP_SCHEMA: dict[str, Any] = {
             "description": (
                 "Jobs of this circuit whose record is there and could not be read now "
                 "(another process held it open, or it cannot be parsed), with why. "
-                "They are not in recent_jobs or the counts; jobs(status) with the "
-                "job_id asks again."
+                f"They are not in recent_jobs or the counts; {_JOB_STATUS_CALL} "
+                "asks again."
             ),
             "items": {
                 "type": "object",
@@ -692,18 +688,19 @@ def _jobs_page_schema(
     *,
     addressed: bool,
 ) -> dict[str, Any]:
-    page = page_schema({"type": "array", "items": item_schema, CUT: cut})
+    name = JOBS_LIST_NAMES[action]
+    page = page_schema({"type": "array", "items": item_schema, CUT: cut}, with_cursor=False)
     properties = {
         "action": {"const": action, DELIVERY: True},
         **_JOBS_COMMON_PROPERTIES,
-        **page["properties"],
+        name: page,
     }
     if action == "list":
         properties["stored_answer"] = STORED_ANSWER_SCHEMA
         properties["page_of"] = PAGE_OF_SCHEMA
         properties["source_changed"] = SOURCE_CHANGED_SCHEMA
         properties["source_not_checked"] = SOURCE_NOT_CHECKED_SCHEMA
-    required = [*_JOBS_COMMON_REQUIRED, *page["required"]]
+    required = [*_JOBS_COMMON_REQUIRED, name]
     if addressed:
         properties.update(
             {
@@ -844,17 +841,13 @@ class _JobsActionError(Exception):
 
 
 #: What a list page held to its cap says of the groups after it.
-_LIST_PAGED = (
-    "Read the next groups with "
-    + call_to_continue("jobs", {"action": "list", "cursor": Unfilled("next_cursor")})
-    + "."
-)
+_LIST_PAGED = f"Read the next groups with {PAGE_CALL}."
 
 #: How a caller gets a fresh list when a list cursor's stored answer is gone.
-_LIST_AGAIN = 'Call jobs(action="list") again without cursor for a fresh list.'
+_LIST_AGAIN = 'Call jobs(action="list") again for a fresh list.'
 
 #: Where a list answer's circuit groups are, as the presenter names a list.
-_LIST_ROWS = "/items"
+_LIST_ROWS = f"/{JOBS_LIST_NAMES['list']}/items"
 
 
 def _say_which_groups(
@@ -868,9 +861,7 @@ def _say_which_groups(
     entry = cut.get(_LIST_ROWS)
     if entry is None:
         return
-    reply["returned"] = entry.returned
-    reply["truncated"] = entry.left_out
-    reply["next_cursor"] = entry.next
+    reply[JOBS_LIST_NAMES["list"]]["returned"] = entry.returned
     said = [
         f"Circuit groups {entry.offset + 1} to {entry.offset + entry.returned} of {entry.total}."
     ]
@@ -1252,6 +1243,7 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
         "observations": [],
         "warnings": [],
         "failures": [],
+        # Left out by the reply rule when the failure has no recovery step.
         "hint": error.hint,
         "error": {
             "code": error.code,
@@ -1292,23 +1284,19 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
                 head_job_id=evaluation.head_job_id,
             )
             if evaluation.snapshot is not None:
-                snapshot = evaluation.snapshot
-                common.update(
-                    job_id=snapshot.job_id,
-                    request_id=snapshot.request_id,
-                    job_type="experiment",
-                    status=snapshot.status,
-                    analysis_status=snapshot.analysis_status,
-                    dialect=snapshot.dialect,
-                    completeness=snapshot.completeness,
-                    **snapshot.simulator.fields(),
-                )
-                if snapshot.lineage is not None:
-                    common["lineage"] = dict(snapshot.lineage)
+                # The refusal read the job: the reply states it as read, with
+                # the refusal's own outcome, error and way on.
+                read = render_receipt_snapshot(evaluation.snapshot)
+                common = {
+                    **common,
+                    **read,
+                    **{key: common[key] for key in ("action", "outcome", "hint", "error")},
+                }
             if evaluation.resumed and evaluation.control_token is not None:
                 common["control_token"] = evaluation.control_token
         return finalize_receipt(common)
-    common.update(unpaged([]))
+    if not isinstance(args, JobsPlaceBesideSheetInput):
+        common[JOBS_LIST_NAMES[args.action]] = unpaged([])
     if addressed is not None:
         common.update(
             {
@@ -1320,8 +1308,6 @@ def _jobs_error_payload(evaluation: JobsEvaluation) -> dict[str, Any]:
     if isinstance(args, JobsRunsInput):
         common["dialect"] = None
     if isinstance(args, JobsPlaceBesideSheetInput):
-        for key in ("items", "total", "returned", "truncated", "next_cursor"):
-            common.pop(key)
         common.update(case_id=args.case_id or "", sheet="", files=[], assignments={})
     return common
 
@@ -1360,8 +1346,8 @@ class _JobsError:
     message: str
     stage: str
     retryable: bool
-    hint: str
-    """The envelope's hint: the message, with the remedy after it where one is known."""
+    hint: str | None
+    """The envelope's hint: the failure's recovery step, where it has one."""
     commit_state: Literal["not_started", "committed", "unknown"] = "not_started"
 
 
@@ -1394,6 +1380,8 @@ class JobsEvaluation:
     control_token: str | None = None
     head_job_id: str | None = None
     placed: dict[str, Any] | None = None
+    left_out: tuple[str, ...] = ()
+    """For a resume that ran nothing, the flags that left its cases out."""
 
     @property
     def is_error(self) -> bool:
@@ -1436,6 +1424,7 @@ async def evaluate_jobs(args: JobsInput, state: SessionState) -> JobsEvaluation:
                 control_token=receipt.control_token if receipt.resumed else None,
                 head_job_id=receipt.job.job_id if receipt.resumed else None,
                 warnings=() if note is None else (note,),
+                left_out=receipt.left_out,
             )
             try:
                 job = receipt.job
@@ -1503,9 +1492,7 @@ async def evaluate_jobs(args: JobsInput, state: SessionState) -> JobsEvaluation:
         timed_out: bool | None = None
         held: tuple[str, ...] = ()
         if isinstance(args, JobsWaitInput):
-            timeout_s, note = held_to_cap(
-                "timeout_s", args.timeout_s, experiments.JOBS_WAIT_CAP_S, "s"
-            )
+            timeout_s, note = held_to_cap("wait_s", args.wait_s, experiments.JOBS_WAIT_CAP_S, "s")
             held = () if note is None else (f"{note} Wait again to keep waiting.",)
             cannot_end = state.job_registry.wait_cannot_end(job, args.wait_for)
             job, timed_out = await state.job_registry.wait(job, timeout_s, wait_for=args.wait_for)
@@ -1566,15 +1553,31 @@ def failed_jobs_evaluation(
             control_token=receipt.control_token,
             head_job_id=receipt.job.job_id,
         )
+    job = getattr(exc, "job", None) if isinstance(exc, RecoveryError) else None
+    if prior is None and job is not None:
+        # The refusal read the job before it refused: its reply states it, as
+        # this session holds it where the session runs it (its record on disk
+        # can lag the session's copy until the job's last write).
+        held = state.all_jobs.get(job.job_id) if state is not None else None
+        if isinstance(held, ExperimentJob):
+            job = held
+        snapshot = snapshot_receipt(job, state)
+        prior = JobsEvaluation(
+            args=args,
+            snapshot=snapshot,
+            job_id=snapshot.job_id,
+            request_id=snapshot.request_id,
+            status=snapshot.status,
+        )
     code, stage, retryable = _jobs_error_details(exc)
     error = _JobsError(
         code=code,
         message=str(exc),
         stage=stage,
         retryable=retryable,
-        # The message, then the recovery step every surface gives this kind of
-        # failure, as run_experiments' refusals say it.
-        hint=failure_text(exc, state),
+        # The recovery step every surface gives this kind of failure; the
+        # message is the error's, said once.
+        hint=recovery_hint(exc, None if state is None else state.sandbox_guidance),
         commit_state=(
             "committed"
             if isinstance(exc, SubmissionCommitted)
@@ -1618,7 +1621,7 @@ def render_jobs_data(
         data = {
             "action": "list",
             "outcome": outcome_of(list_failures),
-            **page,
+            JOBS_LIST_NAMES["list"]: page,
             "observations": list(evaluation.observations),
             "warnings": list(evaluation.warnings),
             "failures": list_failures,
@@ -1629,7 +1632,7 @@ def render_jobs_data(
                     else f"Persisted job summary for {evaluation.circuit}."
                 )
                 + " Each group's recent_jobs names the job_ids to address with "
-                "jobs(status) or analyze_results; recent_jobs_total says how "
+                f"{_JOB_STATUS_CALL} or analyze_results; recent_jobs_total says how "
                 "many were left out."
             ),
         }
@@ -1646,7 +1649,7 @@ def render_jobs_data(
             "job_id": evaluation.job_id,
             "request_id": evaluation.request_id,
             "status": evaluation.status,
-            **unpaged(receipts),
+            JOBS_LIST_NAMES["cancel"]: unpaged(receipts),
             "observations": [],
             "warnings": [],
             "failures": cancel_failures,
@@ -1709,10 +1712,17 @@ def render_jobs_data(
             if evaluation.control_token is not None:
                 data["control_token"] = evaluation.control_token
         else:
-            data["hint"] = (
-                "No eligible cases remain; use analyze_results over this job_id "
-                "to retry or change analysis. " + data["hint"]
+            said = (
+                say(
+                    "resume_retry",
+                    job_id=evaluation.job_id,
+                    flags=evaluation.left_out,
+                    control_token=args.control_token is not None,
+                )
+                if evaluation.left_out
+                else say("resume_nothing_to_run")
             )
+            data["hint"] = f"{said} {data['hint']}"
         return data
     return _without_control_tokens(data)
 
@@ -1758,25 +1768,13 @@ async def handle_jobs(args: JobsInput, state: SessionState) -> types.CallToolRes
 
     Every reply that can be long goes through the presenter: a receipt's run
     rows and a runs page are cut as rows and read back from the job's record,
-    and a list is stored and cut as groups. A cursor is opened before any job
-    is read, so a bad one is refused first.
+    and a list is stored and cut as groups; the page call reads on.
     """
-    try:
-        if isinstance(args, JobsListInput) and args.cursor is not None:
-            reply = await _list_page(args, state)
-            return format_response(reply)
-        runs_from = (
-            await _runs_cursor(args, state)
-            if isinstance(args, JobsRunsInput) and args.cursor is not None
-            else None
-        )
-    except InvalidCursorError as exc:
-        return _failed_reply(failed_jobs_evaluation(args, exc, state))
     evaluation = await evaluate_jobs(args, state)
     if evaluation.error is not None:
         return _failed_reply(evaluation)
     try:
-        reply = await _present_jobs(args, evaluation, runs_from, state)
+        reply = await _present_jobs(args, evaluation, state)
     except Exception as exc:
         # Presentation failed over an action that already happened — a
         # cancel among them. Report it through this tool's own envelope
@@ -1793,10 +1791,7 @@ async def handle_jobs(args: JobsInput, state: SessionState) -> types.CallToolRes
 
 
 async def _present_jobs(
-    args: JobsInput,
-    evaluation: JobsEvaluation,
-    runs_from: RecordPage | None,
-    state: SessionState,
+    args: JobsInput, evaluation: JobsEvaluation, state: SessionState
 ) -> dict[str, Any]:
     """The reply to send for one evaluation that did not fail."""
     budget = resolve_response_budget(args.budget, state)
@@ -1813,7 +1808,12 @@ async def _present_jobs(
             render_jobs_data(evaluation),
             tool="jobs",
             schema=JOBS_OUTPUT_SCHEMA,
-            snapshot={"action": "list", "circuit": str(evaluation.circuit or "")},
+            snapshot={
+                "action": "list",
+                "circuit": str(evaluation.circuit or ""),
+                # Its pages hold as many groups as this call's limit.
+                "limit": page_limit,
+            },
             state=state,
             annotate=_say_which_groups,
             target=budget.tokens,
@@ -1821,10 +1821,7 @@ async def _present_jobs(
             over=say_over_target,
         )
     if isinstance(args, JobsRunsInput):
-        if runs_from is not None:
-            page = await _rows_of_cursor(args, evaluation, runs_from, state, budget.tokens)
-        else:
-            page = await _run_rows(evaluation, None, budget.tokens)
+        page = await _run_rows(evaluation, None, budget.tokens)
         return await present_pages([page], target=budget.tokens, over=say_over_target)
     if isinstance(args, (JobsStatusInput, JobsWaitInput, JobsResumeInput)):
         served = frozenset(state.tool_dispatch)
@@ -1859,61 +1856,11 @@ def _failed_reply(evaluation: JobsEvaluation) -> types.CallToolResult:
     return result
 
 
-async def _list_page(args: JobsListInput, state: SessionState) -> dict[str, Any]:
-    """The next groups of a stored list answer: nothing is listed again."""
-    assert args.cursor is not None
-    target = resolve_response_budget(args.budget, state).tokens
-    # The call's limit holds its page.
-    page_limit = held_to_cap("limit", args.limit, JOBS_PAGE_LIMIT)[0]
-    found = await read_page(args.cursor, state, target=target, cap=page_limit)
-    page = page_answer(found, args.cursor, tool="jobs")
-    assert isinstance(page.page, presenter.PageOf)
-    if page.page.stored.answer.get("action") != "list" or page.page.pointer != _LIST_ROWS:
-        raise InvalidCursorError(
-            f"{args.cursor[:40]!r} is not a cursor jobs(action='list') returned: pass a "
-            "cut entry's next unchanged."
-        )
-    return await present_pages([page], target=target, over=say_over_target)
-
-
-async def _runs_cursor(args: JobsRunsInput, state: SessionState) -> RecordPage:
-    """The run-rows record a ``runs`` cursor reads on from, with its page."""
-    assert args.cursor is not None
-    found = await read_page(
-        args.cursor, state, target=resolve_response_budget(args.budget, state).tokens
-    )
-    return record_page_of(found, args.cursor, kind=JOB_RUNS)
-
-
-async def _rows_of_cursor(
-    args: JobsRunsInput,
-    evaluation: JobsEvaluation,
-    runs_from: RecordPage,
-    state: SessionState,
-    target: int | None,
-) -> Answer:
-    """The page the old ``cursor`` argument of ``jobs(action="runs")`` reads:
-    its own checks, then the rows of the job the call already read
-    (:func:`_run_rows`, as the page call reads them). The call names the job,
-    which must be the cursor's, and its ``run_fields`` decide which fields
-    each row keeps, over those the cursor carries."""
-    assert evaluation.snapshot is not None
-    job_id = evaluation.snapshot.job_id
-    at = runs_from.at
-    if at.record.key != job_id:
-        raise InvalidCursorError(
-            f"This cursor reads the run rows of job {at.record.key!r}, not {job_id!r}: pass "
-            f"it with job_id={at.record.key!r}."
-        )
-    record = run_rows_record(job_id, args.run_fields)
-    return await _run_rows(evaluation, replace(at, record=record, carried=True), target)
-
-
 async def _read_run_rows(at: RecordAt, state: SessionState, target: int | None) -> Answer:
     """The page a run-rows cursor names, from the cursor alone: the job it
     names, read now, with the fields the cursor carries. The record reader of
-    ``job_runs``; the page it gives is :func:`_run_rows`', as for the
-    ``cursor`` argument of ``jobs(action="runs")``."""
+    ``job_runs``; the page it gives is :func:`_run_rows`', as for the first
+    page of ``jobs(action="runs")``."""
     fields = at.record.fields
     args = JobsRunsInput(
         action="runs", job_id=at.record.key, run_fields=None if fields is None else list(fields)
@@ -1948,10 +1895,11 @@ async def _run_rows(
     job_id = evaluation.snapshot.job_id
     data = render_jobs_data(evaluation)
     offset = 0 if at is None else at.offset
-    if offset and offset >= data["total"]:
+    total = data[JOBS_LIST_NAMES["runs"]]["total"]
+    if offset and offset >= total:
         raise InvalidCursorError(
             f"This cursor starts at run row {offset + 1}, and job {job_id} has "
-            f"{data['total']}: pass a cut entry's next unchanged."
+            f"{total}: pass a cut entry's next unchanged."
         )
     # The facts of every row are read off the loop: a job can hold many rows.
     annotate, apart = await asyncio.to_thread(
@@ -1967,10 +1915,10 @@ async def _run_rows(
         "jobs",
         {},
         annotate,
-        {RUNS_PAGE_ROWS: run_rows_record(job_id, run_fields)},
+        {RUN_ROWS: run_rows_record(job_id, run_fields)},
         None,
         apart,
-        page=RecordRead(reply_payload(data), RUNS_PAGE_ROWS, offset, _rows_cap(target)),
+        page=RecordRead(reply_payload(data), RUN_ROWS, offset, _rows_cap(target)),
     )
 
 
@@ -2032,6 +1980,14 @@ async def _read_circuit_findings(
     )
 
 
+def _admits(stored: StoredAnswer, state: SessionState) -> None:
+    """Refuse a page of a list ``stored`` when the sandbox now refuses the
+    circuit it was filtered by, as the list asked now would be refused."""
+    circuit = stored.snapshot.get("circuit")
+    if isinstance(circuit, str) and circuit:
+        safe_path(circuit, state)
+
+
 register_page_reader(
     "jobs",
     schema=JOBS_OUTPUT_SCHEMA,
@@ -2041,9 +1997,11 @@ register_page_reader(
     # name for a changed one.
     again=lambda stored: None,
     annotate=lambda stored: (_say_which_groups, None),
-    # A list page read with no ``limit`` holds what a call with no ``limit`` holds.
-    caps=lambda stored, target: {_LIST_ROWS: JOBS_PAGE_LIMIT},
+    # A list page holds as many groups as the call that cut it asked for; an
+    # answer stored before the limit was kept holds the default.
+    caps=lambda stored, target: {_LIST_ROWS: stored.snapshot.get("limit", JOBS_PAGE_LIMIT)},
     sources=lambda stored: SourceCheck(),
+    admits=_admits,
 )
 register_record_reader(JOB_RUNS, tool="jobs", page=_read_run_rows)
 register_record_reader(JOB_CHECKS, tool="jobs", page=_read_circuit_findings)

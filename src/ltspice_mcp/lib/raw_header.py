@@ -30,7 +30,7 @@ import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 
 from ltspice_mcp.lib.encoding import eight_bit_codec
 
@@ -62,6 +62,29 @@ class RawHoldsNoPointError(RawHeaderError):
 
     parser_code = "raw_holds_no_point"
     parser_keeps = True
+
+
+class RawCountNotWrittenError(RawHoldsNoPointError):
+    """The results file's first plot declares no point, a count LTspice
+    writes until such a plot ends, and holds bytes after its header: a run
+    stopped before the plot ended leaves it (recorded for an AC sweep on both
+    LTspice builds, ``raw/ac_killed``). What LTspice's own reader reads of it
+    is not recorded, so nothing is read; the message says what the file
+    holds.
+
+    ``parser_code`` is the code the parser worker reports it under, so the
+    caller can say where to learn whether the run ended; ``held_bytes``, the
+    bytes after the header, crosses to the caller as a field of the refusal
+    (``parser_facts``), not as text read back out of the message.
+    """
+
+    parser_code = "raw_count_not_written"
+    held_bytes: int | None = None
+
+    @property
+    def parser_facts(self) -> dict[str, int]:
+        """The numbers the parser worker reports beside the message."""
+        return {} if self.held_bytes is None else {"held_bytes": self.held_bytes}
 
 
 class RawHoldsNoSignalError(RawHoldsNoPointError):
@@ -146,6 +169,19 @@ class RawDialectError(RawHeaderError):
     """Dialect evidence is ambiguous or contradictory."""
 
 
+class RawDialectNotNamedError(RawDialectError):
+    """Nothing names the simulator that wrote the file: no ``dialect`` was
+    given, no job produced it, its header has no ``Command:`` line naming one,
+    and its layout matches no profile. ngspice writes such a header
+    (``tests/fixtures/ngspice_runs/op_device_params.raw``). A caller who names
+    the simulator with ``dialect`` reads the file.
+
+    ``parser_code`` is the code the parser worker reports it under, so the
+    caller is told the argument that makes the read work."""
+
+    parser_code = "dialect_not_named"
+
+
 class RawLayoutError(RawHeaderError):
     """A storage layout has no allowlisted byte formula."""
 
@@ -209,6 +245,19 @@ class RawPlotHeader:
     payload_end: int
     payload_bytes: int
     numeric_bytes: int
+    #: The count of points the plot's header declares, where the points read
+    #: (``point_count``) are not that count alone: bytes follow the points
+    #: read (``bytes_not_read``), or the count differs from them
+    #: (:func:`readable_points`). None where the plot is its count, whole.
+    declared_points: int | None = None
+    #: The bytes after the points read, to the end of the file, that were not
+    #: read (:func:`readable_points`); only the plot a file ends in has any.
+    bytes_not_read: int = 0
+
+    @property
+    def declared_count(self) -> int:
+        """The count of points the plot's header declares, whatever was read."""
+        return self.point_count if self.declared_points is None else self.declared_points
 
     @property
     def stepped(self) -> bool:
@@ -270,6 +319,170 @@ class RawHeader:
     header_bytes: int
     numeric_bytes: int
     plots: tuple[RawPlotHeader, ...]
+
+
+#: How a plot header may open: a byte-order mark, if any, and the encoding.
+_PLOT_OPENINGS = (
+    (b"\xff\xfe", "utf-16-le"),
+    (b"\xfe\xff", "utf-16-be"),
+    (b"\xef\xbb\xbf", "utf-8"),
+    (b"", "utf-16-le"),
+    (b"", "utf-16-be"),
+    (b"", "utf-8"),
+)
+
+
+@dataclass(frozen=True)
+class ReadablePoints:
+    """The points of a plot that are read, the bytes after them to the end
+    of the file that are not, and the offset of the plot that follows when
+    one does (:func:`readable_points`)."""
+
+    points: int
+    bytes_not_read: int
+    next_plot: int | None = None
+
+
+@dataclass(frozen=True)
+class PointsNotRead:
+    """Why a plot whose count is 0 and that holds bytes after its header is
+    not read (:func:`readable_points`): ``count_not_written`` for an LTspice
+    plot, ``writer_not_named`` for one whose writer nothing names."""
+
+    reason: Literal["count_not_written", "writer_not_named"]
+    held_bytes: int
+
+
+#: The ``Title:`` that opens a plot header, in each encoding a plot is read in.
+_TITLES = tuple(dict.fromkeys("Title:".encode(encoding) for _, encoding in _PLOT_OPENINGS))
+#: Bytes searched at a time for a plot header after a plot's points.
+_TITLE_SEARCH_BLOCK = 1 << 20
+
+
+def plot_opening_at(handle: BinaryIO, offset: int, size: int) -> tuple[int, str] | None:
+    """The byte-order mark's length and the encoding of the plot header that
+    opens at ``offset`` (its ``Title:``, in any encoding a plot is read in),
+    or None when none opens there; the handle is left where it was. The one
+    answer to where a plot starts, for the preflight and for the job's
+    progress (``raw_parser``)."""
+    resume = handle.tell()
+    handle.seek(offset)
+    prefix = handle.read(min(14, max(0, size - offset)))
+    handle.seek(resume)
+    for bom, encoding in _PLOT_OPENINGS:
+        if prefix.startswith(bom + "Title:".encode(encoding)):
+            return len(bom), encoding
+    return None
+
+
+def _plot_opens_in(handle: BinaryIO, start: int, end: int) -> bool:
+    """Whether a plot header's ``Title:``, in any encoding a plot is read in,
+    lies in the bytes from ``start`` to ``end``; the handle is left where it
+    was."""
+    resume = handle.tell()
+    overlap = max(len(title) for title in _TITLES) - 1
+    position = start
+    carry = b""
+    try:
+        while position < end:
+            handle.seek(position)
+            block = handle.read(min(_TITLE_SEARCH_BLOCK, end - position))
+            if not block:
+                return False
+            window = carry + block
+            if any(title in window for title in _TITLES):
+                return True
+            carry = window[-overlap:]
+            position += len(block)
+        return False
+    finally:
+        handle.seek(resume)
+
+
+def readable_points(
+    handle: BinaryIO,
+    *,
+    data_start: int,
+    size: int,
+    dialect: str | None,
+    storage: str,
+    order: str,
+    declared: int,
+    record_bytes: int,
+    header_names_writer: bool = False,
+    cut: bool = False,
+) -> ReadablePoints | PointsNotRead | None:
+    """Which points of a plot are read: the one answer for every read of a
+    file (``preflight_raw``) and for the job's cut of a stopped run's raw
+    (``raw_parser._progress_of_plot``). The plot's data starts at
+    ``data_start``; ``declared`` is the count its header declares and
+    ``record_bytes`` the bytes one point takes (0 when its writer is not
+    known). None when the file is not read as this rule reads it, so a read
+    refuses it as it refuses any file whose bytes do not match its count.
+
+    - The declared points end the file, or another plot's header opens right
+      after them: the declared points (with ``next_plot``).
+    - A plot header opens anywhere else in the bytes after the declared
+      points: None, so no later plot is left out with only a byte count (a
+      read; the cut does not search, as it did not before).
+    - LTspice, binary, a point at a time, with the header's own
+      ``Command:`` naming LTspice (``header_names_writer``): the declared
+      points, and the bytes after them are not read. A run stopped part way
+      leaves records past the count (recorded: ``raw/tran_killed`` on both
+      builds, each header naming its build). A count of 0 with bytes after
+      the header is ``count_not_written``: what LTspice reads of it is not
+      recorded (``raw/ac_killed``). Named LTspice by the caller alone, such
+      a file is not read so: no recording shows one whose header does not
+      name LTspice, and a file of another writer read with LTspice's widths
+      would give wrong values.
+    - ngspice, binary: ngspice writes the count only when a plot ends, so a
+      count of 0 holds every whole record after the header
+      (``ngspice_runs/tran_killed``); a count above 0, the declared points.
+    - A count of 0 with bytes after the header and no writer named:
+      ``writer_not_named``, since what such a file holds depends on its
+      writer and no recording shows an unnamed writer's.
+    - Anything else: None.
+
+    The job's cut (``cut`` true) keeps what it kept before this rule was
+    one: an LTspice plot keeps its declared points, or its whole records
+    where it holds fewer (the cut rewrites the count to them); an ngspice
+    plot keeps every whole record, past a count above 0 too; any other
+    writer, storage or order is not cut. No recording shows a stopped run of
+    another writer, nor an ngspice count above 0 with records after it
+    (``test_the_cut_of_a_file_of_another_writer_no_recording_shows_is_not_made``,
+    ``test_the_cut_of_an_ngspice_count_above_0_no_recording_shows_keeps_every_whole_record``).
+
+    Only the preflight and the job's cut call it."""
+    held = size - data_start
+    if held < 0 or declared < 0 or record_bytes < 0:
+        return None
+    following = data_start + declared * record_bytes
+    if following < size and plot_opening_at(handle, following, size) is not None:
+        return ReadablePoints(declared, 0, next_plot=following)
+    known = storage == "binary" and order == "point" and dialect in ("ltspice", "ngspice")
+    if cut and not known:
+        return None
+    if following == size and record_bytes > 0:
+        return ReadablePoints(declared, 0)
+    if not cut and _plot_opens_in(handle, min(following, size), size):
+        return None
+    if not cut and dialect == "ltspice" and not header_names_writer:
+        return None
+    if not known:
+        if not cut and dialect is None and storage == "binary" and declared == 0 and held > 0:
+            return PointsNotRead("writer_not_named", held)
+        return None
+    whole = held // record_bytes
+    if cut:
+        kept = min(declared, whole) if dialect == "ltspice" else whole
+        return ReadablePoints(kept, held - kept * record_bytes) if kept > 0 else None
+    if declared == 0:
+        if dialect == "ltspice":
+            return PointsNotRead("count_not_written", held) if held > 0 else None
+        return ReadablePoints(whole, held - whole * record_bytes) if whole > 0 else None
+    if whole < declared:
+        return None
+    return ReadablePoints(declared, held - declared * record_bytes)
 
 
 _DIALECTS = ("ltspice", "ngspice", "qspice", "xyce")
@@ -355,6 +568,10 @@ def _undecodable(encoding: str, header: bool, exc: UnicodeDecodeError) -> str:
     )
 
 
+#: How a plot header opens: a byte-order mark, if any, then ``Title:`` in
+#: the plot's encoding, tried in this order.
+
+
 class _Scanner:
     def __init__(self, handle: BinaryIO, size: int, limits: RawLimits) -> None:
         self.handle = handle
@@ -373,22 +590,14 @@ class _Scanner:
 
     def encoding(self) -> str:
         start = self.handle.tell()
-        prefix = self.handle.read(min(14, self.size - start))
-        for bom, encoding in (
-            (b"\xff\xfe", "utf-16-le"),
-            (b"\xfe\xff", "utf-16-be"),
-            (b"\xef\xbb\xbf", "utf-8"),
-            (b"", "utf-16-le"),
-            (b"", "utf-16-be"),
-            (b"", "utf-8"),
-        ):
-            if prefix.startswith(bom + "Title:".encode(encoding)):
-                self.handle.seek(start + len(bom))
-                self.header_bytes += len(bom)
-                self.check_limit("header_bytes", self.header_bytes)
-                return encoding
-        self.handle.seek(start)
-        raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
+        opening = plot_opening_at(self.handle, start, self.size)
+        if opening is None:
+            raise self.error(RawHeaderRefused, "invalid encoding or missing Title: at plot boundary")
+        bom, encoding = opening
+        self.handle.seek(start + bom)
+        self.header_bytes += bom
+        self.check_limit("header_bytes", self.header_bytes)
+        return encoding
 
     def header_text_codec(self, start: int, encoding: str) -> str:
         """The codec the text of the plot header that starts at ``start`` reads
@@ -611,7 +820,9 @@ def _resolve_dialect(
             and any(v.declared_type == "voltage-density" for v in variables[1:])
         ):
             return "ngspice", ("legacy:ngspice-noise-grid",)
-    raise scanner.error(RawDialectError, "ambiguous dialect; supply explicit or producing dialect")
+    raise scanner.error(
+        RawDialectNotNamedError, "ambiguous dialect; supply explicit or producing dialect"
+    )
 
 
 def _layout(
@@ -689,6 +900,64 @@ def _read_variables(
     return variables, marker[:-1]
 
 
+def _points_read(
+    scanner: _Scanner,
+    dialect: str | None,
+    storage: str,
+    order: str,
+    declared: int,
+    record_bytes: int,
+    header_names_writer: bool,
+) -> tuple[int, int]:
+    """The points of the binary plot whose data starts where the scanner
+    stands that are read, and the bytes after them that are not, as
+    :func:`readable_points` answers; a plot it does not read keeps its
+    declared count, which the checks after it refuse where the bytes do not
+    match it.
+
+    Raises:
+        RawCountNotWrittenError: An LTspice plot declares no point and
+            holds bytes after its header.
+        RawDialectNotNamedError: A plot declares no point and holds bytes
+            after its header, and nothing names its writer.
+    """
+    readable = readable_points(
+        scanner.handle,
+        data_start=scanner.handle.tell(),
+        size=scanner.size,
+        dialect=dialect,
+        storage=storage,
+        order=order,
+        declared=declared,
+        record_bytes=record_bytes,
+        header_names_writer=header_names_writer,
+    )
+    if isinstance(readable, ReadablePoints):
+        return readable.points, readable.bytes_not_read
+    if readable is None:
+        return declared, 0
+    held = readable.held_bytes
+    if readable.reason == "count_not_written":
+        refusal = scanner.error(
+            RawCountNotWrittenError,
+            f"the first plot declares no point (No. Points: 0) and holds {held} "
+            "bytes after its header. LTspice writes this count when such a plot "
+            "ends, and a run stopped before then leaves this file (recorded for an "
+            "AC sweep on both LTspice builds). Nothing was read",
+        )
+        assert isinstance(refusal, RawCountNotWrittenError)
+        refusal.held_bytes = held
+        raise refusal
+    raise scanner.error(
+        RawDialectNotNamedError,
+        # That nothing names the writer is said once, by the refusal's way on
+        # (``pointers`` ``dialect_not_named``).
+        f"the first plot declares no point (No. Points: 0) and holds {held} bytes "
+        "after its header; ngspice writes this count when a plot ends, so what the "
+        "bytes hold depends on the simulator that wrote them. Nothing was read",
+    )
+
+
 def _read_plot(
     scanner: _Scanner, explicit: str | None, producing: str | None, previous: str | None
 ) -> RawPlotHeader:
@@ -737,34 +1006,68 @@ def _read_plot(
         max(scanner.limits.points, scanner.limits.numeric_bytes),
         positive=scanner.plot_index > 0,
     )
-    if points == 0:
-        raise scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
-    variables, storage = _read_variables(scanner, text_codec, count)
-    resolved, evidence = _resolve_dialect(
-        scanner, header, tuple(variables), encoding, explicit, producing, previous
+    # A count of 0 is said where nothing else is read of the plot: the file
+    # holds no point at all, as far as anything can be told of it.
+    no_point = (
+        scanner.error(RawHoldsNoPointError, "the first plot declares no point (No. Points: 0)")
+        if points == 0
+        else None
     )
-    widths, order = _layout(scanner, resolved, header, storage, count)
+    storage = ""
+    try:
+        variables, storage = _read_variables(scanner, text_codec, count)
+        resolved, evidence = _resolve_dialect(
+            scanner, header, tuple(variables), encoding, explicit, producing, previous
+        )
+        widths, order = _layout(scanner, resolved, header, storage, count)
+    except RawDialectNotNamedError:
+        if no_point is None:
+            raise
+        # Read as the rule reads it: what a count of 0 holds depends on the
+        # writer, which nothing names.
+        _points_read(scanner, None, storage, "point", 0, 0, header_names_writer=False)
+        raise no_point from None
+    except RawHeaderError:
+        if no_point is not None:
+            raise no_point from None
+        raise
+    payload_offset = scanner.handle.tell()
+    declared = points
+    bytes_not_read = 0
+    if storage == "binary":
+        points, bytes_not_read = _points_read(
+            scanner,
+            resolved,
+            storage,
+            order,
+            points,
+            sum(widths),
+            header_names_writer="header:Command" in evidence,
+        )
+    if no_point is not None and points == 0:
+        raise no_point
     numeric_bytes = points * sum(widths)
     scanner.numeric_bytes += numeric_bytes
     if scanner.numeric_bytes > scanner.limits.numeric_bytes:
         raise RawTooLargeError(scanner.numeric_bytes, scanner.limits.numeric_bytes, chosen=False)
     if points > scanner.limits.points:
         raise scanner.error(RawLimitError, "No. Points / points limit exceeded")
-    payload_offset = scanner.handle.tell()
     if storage == "binary":
         end = payload_offset + numeric_bytes
         if end > scanner.size:
             raise scanner.error(
                 RawHeaderRefused, "truncated binary payload; declared layout exceeds input bytes"
             )
-        scanner.handle.seek(end)
+        # Bytes the rule leaves unread end the file: the scan goes on after them.
+        scanner.handle.seek(end + bytes_not_read)
+        payload_end = end
     else:
         # A text payload can hold a variable narrower than the header's flags
         # say (text_payload); the budget above was held at the wider width.
         widths = scanner.text_payload(encoding, points, widths, resolved, tuple(variables))
         scanner.numeric_bytes -= numeric_bytes - points * sum(widths)
         numeric_bytes = points * sum(widths)
-    payload_end = scanner.handle.tell()
+        payload_end = scanner.handle.tell()
     return RawPlotHeader(
         index=scanner.plot_index,
         header_offset=start,
@@ -785,6 +1088,8 @@ def _read_plot(
         payload_end=payload_end,
         payload_bytes=payload_end - payload_offset,
         numeric_bytes=numeric_bytes,
+        declared_points=declared if (declared != points or bytes_not_read) else None,
+        bytes_not_read=bytes_not_read,
     )
 
 

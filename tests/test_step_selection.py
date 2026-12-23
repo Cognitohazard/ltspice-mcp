@@ -21,11 +21,11 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.format import parse_spice_value, same_value
 from ltspice_mcp.lib.log_parser import parse_step_iterations
 from ltspice_mcp.lib.metrics import AT_SNAP_RTOL, snap_match
-from ltspice_mcp.lib.raw_header import RawHeaderError
 from ltspice_mcp.lib.recipes import StepSelector
 from ltspice_mcp.lib.step_values import (
     STEP_VALUE_DIGITS,
@@ -93,25 +93,13 @@ def stepped_runs() -> list[tuple[str, str]]:
     return runs
 
 
-#: The stepped runs whose steps are read: every one but those whose raw the
-#: header check refuses (``rec.HEADER_REFUSED``), which have no steps to select.
-STEPPED = [run for run in stepped_runs() if run not in rec.HEADER_REFUSED]
+#: The stepped runs whose steps are read.
+STEPPED = stepped_runs()
 
 
 def test_the_corpus_has_stepped_runs_on_every_build():
     assert {build for build, _ in STEPPED} == set(rec.BUILDS)
     assert len(STEPPED) >= 20
-
-
-@pytest.mark.parametrize(("build", "case_id"), sorted(rec.HEADER_REFUSED))
-def test_a_stepped_run_whose_raw_header_is_refused_is_still_refused(
-    build: str, case_id: str, tmp_path: Path
-):
-    """Each is a stepped run, and its raw is still refused, so a fix fails here
-    until the run leaves ``rec.HEADER_REFUSED`` and its steps are selected."""
-    assert (build, case_id) in stepped_runs()
-    with pytest.raises(RawHeaderError):
-        rec.decode(build, case_id, tmp_path)
 
 
 @pytest.mark.parametrize(("build", "case_id"), STEPPED)
@@ -763,13 +751,15 @@ def test_the_python_api_reads_a_step_value_as_the_tools_do(
     dc = api.load_raw(path=rec.stage_run(build, "raw/step_dc", work_dir / build))
     assert dc.steps == [{"r": 1000.0}, {"r": 3000.0}]
     with pytest.raises(
-        ResultError,
+        ApiCallError,
         match=(
             r"No step of the other result has this step's parameters \(r=2000\): "
             r"its steps are r=1000, r=3000; pass other_step\."
         ),
-    ):
+    ) as refused:
         stepped.compare(dc, step=1)
+    assert refused.value.code == "result_unreadable"
+    assert isinstance(refused.value.__cause__, ResultError)
 
 
 def test_a_step_held_exactly_wins_over_a_neighbour_within_the_printed_digits():

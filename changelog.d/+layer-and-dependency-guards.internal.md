@@ -1,0 +1,1 @@
+A test holds the imports between the core, the tools and the Python API to pinned lists, and Ruff refuses a new use of spicelib or of the check for the Python API's automatic mode unless it is marked with its reason.

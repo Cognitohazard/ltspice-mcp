@@ -18,6 +18,7 @@ from ltspice_mcp.lib.controlled_ngspice import (
     verify_execution_policy,
     verify_seeded_driver,
 )
+from ltspice_mcp.lib.encoding import is_reading_observation
 from ltspice_mcp.lib.experiment_inputs import (
     capture_case_inputs,
     prepare_case_startup,
@@ -92,6 +93,9 @@ class ResumeReceipt:
     replayed: bool
     control_token: str | None
     resumed: bool
+    left_out: tuple[str, ...] = ()
+    """For a resume that ran nothing, each flag it was sent without that
+    would have run a case (:func:`retries_left_out`)."""
 
 
 def _committed_failure(
@@ -122,7 +126,9 @@ def authorize_resume(job: ExperimentJob, control_token: str | None, *, owned: bo
     that runs it (``owned``, ``JobRegistry.owns``) or a holder of its token,
     as for a cancel (``experiment_store.control_authorized``)."""
     if job.recovery is None:
-        raise RecoveryError("not_recoverable", "This experiment was not submitted as recoverable")
+        raise RecoveryError(
+            "not_recoverable", "This experiment was not submitted as recoverable", job=job
+        )
     if not experiment_store.control_authorized(job, control_token, owned=owned):
         raise RecoveryError("resume_not_authorized", "The experiment control token is required")
     return job.control_token
@@ -152,7 +158,9 @@ def _current_owner() -> ProcessIdentity:
 
 def _required_recovery(job: ExperimentJob) -> JobRecovery:
     if job.recovery is None:
-        raise RecoveryError("not_recoverable", "This experiment has no recovery contract")
+        raise RecoveryError(
+            "not_recoverable", "This experiment was not submitted as recoverable", job=job
+        )
     return job.recovery
 
 
@@ -587,7 +595,10 @@ def _make_child(
     )
     child.status, child.started_at, child.completed_at = "queued", now(), None
     child.error, child.restart_reconciled = None, False
-    child.observations, child.artifacts = [], []
+    # The reading of the circuit files is the parent's: the child runs the
+    # decks the parent staged, so its names were read the same way.
+    child.observations = [note for note in parent.observations if is_reading_observation(note)]
+    child.artifacts = []
     child.analysis = AnalysisStage(
         status="pending" if parent.analysis.request is not None else "not_requested",
         request=parent.analysis.request,
@@ -688,6 +699,30 @@ async def _start_attempt(
     return ready.result()
 
 
+def retries_left_out(
+    job: ExperimentJob,
+    *,
+    case_ids: list[str] | None,
+    retry_failed: bool,
+    retry_cancelled: bool,
+) -> tuple[str, ...]:
+    """Each of ``retry_failed`` and ``retry_cancelled`` that a resume of
+    ``job`` was sent without and that would have selected a case of it, in
+    that order: what a resume that ran nothing was left out by
+    (:func:`_eligible`)."""
+    cases = [case for case in job.cases if case_ids is None or case.case_id in case_ids]
+    left_out: list[str] = []
+    if not retry_failed and any(
+        _eligible(case, retry_failed=True, retry_cancelled=retry_cancelled) for case in cases
+    ):
+        left_out.append("retry_failed")
+    if not retry_cancelled and any(
+        _eligible(case, retry_failed=retry_failed, retry_cancelled=True) for case in cases
+    ):
+        left_out.append("retry_cancelled")
+    return tuple(left_out)
+
+
 async def resume_experiment(
     state: SessionState,
     *,
@@ -724,6 +759,12 @@ async def resume_experiment(
     )
     if not resume_request_id:
         raise RecoveryError("invalid_resume_request", "resume_request_id is required")
+
+    def left_out(job: ExperimentJob) -> tuple[str, ...]:
+        return retries_left_out(
+            job, case_ids=case_ids, retry_failed=retry_failed, retry_cancelled=retry_cancelled
+        )
+
     async with async_file_lock(store.recovery_lock(recovery.root_request_id)):
         journal = await asyncio.to_thread(_required_journal, store, recovery.root_request_id)
         parent = await asyncio.to_thread(
@@ -735,7 +776,7 @@ async def resume_experiment(
             if entry.fingerprint != fingerprint:
                 raise _resume_conflict(resume_request_id, entry)
             if entry.phase == "noop":
-                return ResumeReceipt(parent, True, None, False)
+                return ResumeReceipt(parent, True, None, False, left_out(parent))
             simulator = await asyncio.to_thread(_simulator_for, parent, state)
             barrier = await _replay_attempt(state, store, journal, entry, simulator)
         else:
@@ -766,7 +807,7 @@ async def resume_experiment(
                 await asyncio.to_thread(
                     save_journal, store, add_noop(journal, resume_request_id, fingerprint, parent)
                 )
-                return ResumeReceipt(parent, False, None, False)
+                return ResumeReceipt(parent, False, None, False, left_out(parent))
             child = await asyncio.to_thread(
                 _make_child,
                 parent,

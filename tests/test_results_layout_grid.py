@@ -35,6 +35,7 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.errors import LTSpiceMCPError
 from ltspice_mcp.lib.raw_header import RawHeaderError, preflight_raw
 from ltspice_mcp.lib.raw_parser import read_partial_raw_progress
@@ -62,7 +63,7 @@ GRID = grid("results-layout")
 #: source is read as a stepped run's .op (``stepped_run_op``),
 #: which names no step. The last on each build is plot_waveform's on the AC
 #: deck.
-KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 63}
+KNOWN_DIFFERENCES: dict[str, int] = {"ltspice26": 37, "ltspice17": 45}
 
 #: What a route answers when the reader behind it refuses the file.
 REFUSED = "refused"
@@ -400,12 +401,18 @@ async def _every_route(
     api = SyncApi(state)
     try:
         loaded = await asyncio.to_thread(lambda: api.load_raw(staged))
-    except (RawHeaderError, LTSpiceMCPError) as exc:  # load_raw's refusal is its answer
+    except ApiCallError as exc:  # load_raw's refusal is its answer
+        api_refusal: ApiCallError | None = exc
         not_run["api"] = f"refused: {exc}"
         routes["api analysis"] = routes["api stepped kind"] = REFUSED
     else:
+        api_refusal = None
         routes["api analysis"] = loaded.analysis_type
         routes["api stepped kind"] = loaded.descriptor["stepped_kind"]
+    if api_refusal is not None:
+        # A refusal is an answer; a crash inside the call is not.
+        assert api_refusal.code != "internal_error", api_refusal
+        assert isinstance(api_refusal.__cause__, LTSpiceMCPError), api_refusal
     if descriptor is None:
         return routes
     axis = descriptor.axis.name if descriptor.axis is not None else None

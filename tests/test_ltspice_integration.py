@@ -180,8 +180,8 @@ class TestEndToEndSimulation:
             include={"provenance": True},
         )
         (hashes,) = data["source_hashes"]
-        assert Path(hashes["raw_path"]).exists()  # noqa: ASYNC240
-        assert Path(hashes["log_path"]).exists()  # noqa: ASYNC240
+        assert Path(hashes["raw"]).exists()  # noqa: ASYNC240
+        assert Path(hashes["log"]).exists()  # noqa: ASYNC240
 
 
 @pytest.mark.asyncio

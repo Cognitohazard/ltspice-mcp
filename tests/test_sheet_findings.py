@@ -14,6 +14,7 @@ import pytest
 
 from ltspice_mcp.lib.connectivity import named_nets
 from ltspice_mcp.lib.geometry import BBox
+from ltspice_mcp.lib.sheet import UnresolvedSymbol
 from ltspice_mcp.lib.sheet_findings import (
     RULES,
     Finding,
@@ -31,6 +32,13 @@ _RECORD = Path(__file__).parent / "fixtures" / "sheet_findings.json"
 def only(view: SheetView, rule: str) -> list[Finding]:
     return findings(view, [rule])
 
+
+
+def _opamp_of_u1(at: tuple[int, int]) -> UnresolvedSymbol:
+    """Symbol 'opamp', not found beside a sheet, placed by U1 at ``at``."""
+    return UnresolvedSymbol.of(
+        "opamp", None, ((Path("sheets"), "schematic-local"),), parts=(("U1", at),)
+    )
 
 class TestTheRegistry:
     def test_every_rule_either_tool_reports_is_in_it(self) -> None:
@@ -145,6 +153,7 @@ class TestTheRegistry:
             wires=((300, 0, 364, 0),),
             labels=((16, 48, "inside"),),
             texts=((400, 0, ".op"), (400, 0, ".tran 1")),
+            unresolved=(_opamp_of_u1((200, 0)),),
         )
         order = list(RULES)
         found = [one.rule for one in findings(view)]
@@ -214,7 +223,7 @@ class TestAFloatingPin:
     """What LTspice was recorded doing."""
 
     def floating(self, view: SheetView) -> list[str]:
-        return [f"{one.refs[0]}.{one.facts['pin']}" for one in findings(view, ["floating_pin"])]
+        return [one.facts["pin"] for one in findings(view, ["floating_pin"])]
 
     def test_a_pin_on_nothing(self) -> None:
         view = SheetView(parts=(Part("R1", pins=(("1", 0, 0), ("2", 0, 96)), element="R"),))
@@ -263,14 +272,14 @@ class TestAFloatingPin:
                 "Floating pin: R1.A at (16,0)",
                 refs=("R1",),
                 points=((16, 0),),
-                facts={"pin": "A"},
+                facts={"pin": "R1.A"},
             ),
             Finding(
                 "floating_pin",
                 "Floating pin: R1 at (16,96)",
                 refs=("R1",),
                 points=((16, 96),),
-                facts={"pin": ""},
+                facts={"pin": "R1"},
             ),
         ]
 
@@ -326,19 +335,23 @@ class TestWhatIsLeftUndone:
         assert (found.points, found.facts) == (((0, 0), (64, 0)), {"count": 2})
 
     def test_a_part_whose_symbol_was_not_found(self) -> None:
+        symbol = _opamp_of_u1((96, 64))
         view = SheetView(
-            parts=(Part("U1", symbol="opamp", at=(96, 64), missing=True, element="X"),)
+            parts=(Part("U1", symbol="opamp", at=(96, 64), missing=True, element="X"),),
+            unresolved=(symbol,),
         )
+        searched = tuple(str(folder) for folder, _tier in symbol.searched)
         assert findings(view) == [
             Finding(
                 "unresolved_symbol",
-                "Symbol 'opamp' of U1 was not found: the part has no pins and no "
-                "extent here, so nothing about them is checked",
+                symbol.detail,
                 refs=("U1",),
                 points=((96, 64),),
-                facts={"symbol": "opamp"},
+                facts={"symbol": "opamp", "searched": searched},
             )
         ]
+        assert symbol.detail.startswith("Symbol 'opamp' of U1 at (96,64) was not found: searched ")
+        assert symbol.detail.endswith("U1 has no known pins, so what they join is not checked.")
 
     def test_nothing_is_said_of_the_extent_of_a_part_that_was_not_found(self) -> None:
         """It is drawn as a placeholder, and a placeholder's box is not the part's."""
@@ -357,6 +370,7 @@ class TestWhatIsLeftUndone:
             wires=((-16, 24, 80, 24),),
             labels=((8, 8, "inside"), (-16, 24, "a"), (80, 24, "b")),
             texts=((32, 40, ".op"),),
+            unresolved=(_opamp_of_u1((0, 0)),),
         )
         found = findings(view)
         assert [one.refs for one in found if "U1" in one.refs] == [("U1",)]

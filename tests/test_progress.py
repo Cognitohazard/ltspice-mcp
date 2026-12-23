@@ -62,7 +62,7 @@ async def _waited(
     return asyncio.create_task(
         client.call_tool(
             "jobs",
-            {"action": "wait", "job_id": job_id, "timeout_s": LIVENESS_S},
+            {"action": "wait", "job_id": job_id, "wait_s": LIVENESS_S},
             progress_callback=on_progress,
         )
     )

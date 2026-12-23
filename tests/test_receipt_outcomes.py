@@ -14,8 +14,10 @@ from typing import get_args
 
 import pytest
 
-from ltspice_mcp.lib import experiment_store
+from ltspice_mcp.lib import experiment_store, now
 from ltspice_mcp.lib.experiment_types import AnalysisStage, ExperimentStatus
+from ltspice_mcp.lib.run_end import write_run_end
+from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.jobs import handle_jobs
 from ltspice_mcp.tools.receipts import (
@@ -74,9 +76,10 @@ def test_every_renderer_reports_one_outcome(
 async def test_an_interrupted_job_whose_runs_were_written_reads_complete(
     state_no_sim: SessionState, work_dir: Path
 ):
-    """A server stopped after both runs wrote their results, before it recorded
-    the second: the next reader finds the results on disk, promotes the case,
-    and calls the job interrupted. Its runs are all there, on every page."""
+    """A server stopped after both runs ended, before it recorded the second
+    case: the next reader finds the end it recorded for the run, promotes the
+    case, and calls the job interrupted. Its runs are all there, on every
+    page."""
     job = _experiment(
         work_dir,
         _circuit(work_dir),
@@ -92,8 +95,12 @@ async def test_an_interrupted_job_whose_runs_were_written_reads_complete(
     unrecorded.status = "running"
     unrecorded.raw_file = unrecorded.log_file = None
     unrecorded.run_token = f"{job.job_id}_case_1"
-    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.raw", output / f"{unrecorded.run_token}.raw")
-    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.log", output / f"{unrecorded.run_token}.log")
+    unrecorded.submitted_at = now()
+    raw = output / f"{unrecorded.run_token}.raw"
+    log = output / f"{unrecorded.run_token}.log"
+    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.raw", raw)
+    shutil.copy(FIXTURES_DIR / "ltspice_tran_rc.log", log)
+    write_run_end(output, unrecorded.run_token, RunOutcome(str(raw), str(log), raw.stat().st_size, None))
     job.completeness.recount(job.cases)
     job.owner_pid = exited_pid()
     experiment_store.save_job(job)
@@ -104,7 +111,7 @@ async def test_an_interrupted_job_whose_runs_were_written_reads_complete(
     runs = _assert_jobs_schema(await handle_jobs(_args("runs", job_id=job.job_id), state_no_sim))
 
     assert status["status"] == runs["status"] == "interrupted"
-    assert [item["status"] for item in runs["items"]] == ["produced", "produced"]
+    assert [item["status"] for item in runs["runs"]["items"]] == ["produced", "produced"]
     assert status["outcome"] == runs["outcome"] == "complete"
     await state_no_sim.job_registry.drain_pending()
     record = json.loads(job.store_path.read_text(encoding="utf-8"))

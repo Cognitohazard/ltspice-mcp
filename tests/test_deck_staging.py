@@ -223,14 +223,14 @@ class TestManifestWalk:
             '.include "C:\\vendor\\windows.lib"\n'
             ".op\n.end\n",
         )
-        original = deck_staging.resolve_reference
+        original = deck_staging._join_reference
 
         def resolve(parent: Path, raw: str) -> Path:
             if raw.startswith("C:\\"):
                 return windows
             return original(parent, raw)
 
-        monkeypatch.setattr(deck_staging, "resolve_reference", resolve)
+        monkeypatch.setattr(deck_staging, "_join_reference", resolve)
 
         staged = stage_deck(deck, tmp_path / "stage", [root], origin=deck, dialect=None)
 
@@ -509,14 +509,14 @@ class TestSimulatorLibraryRoots:
         Anywhere else the reference is the path it names.
         """
         raw = r"C:\Users\me\AppData\Local\LTspice\lib\cmp\standard.mos"
+        deck = Path("/work/deck.cir")
+        reader = deck_staging.UNDECIDED_READER
         monkeypatch.setattr(wsl, "is_wsl", lambda: True)
-        assert deck_staging.resolve_reference(Path("/work"), raw) == Path(
-            "/mnt/c/Users/me/AppData/Local/LTspice/lib/cmp/standard.mos"
-        )
+        located = deck_staging.locate_reference(deck, raw, reader, head=".include")
+        assert located.first == Path("/mnt/c/Users/me/AppData/Local/LTspice/lib/cmp/standard.mos")
         monkeypatch.setattr(wsl, "is_wsl", lambda: False)
-        assert deck_staging.resolve_reference(Path("/work"), raw) == Path("/work") / Path(
-            raw.replace("\\", "/")
-        )
+        located = deck_staging.locate_reference(deck, raw, reader, head=".include")
+        assert located.first == Path("/work") / Path(raw.replace("\\", "/"))
 
     def test_a_reference_outside_both_still_refuses_and_names_the_remedies(self, tmp_path: Path):
         root = tmp_path / "root"
@@ -549,7 +549,7 @@ class TestSimulatorLibraryRoots:
             stage_deck(deck, tmp_path / "stage", [root], origin=deck, dialect=None)
 
         message = str(excinfo.value)
-        assert "does not exist" in message
+        assert "no file 'absent.inc' exists" in message
         assert "allowed_paths" not in message
 
     def test_the_simulator_library_is_not_a_place_a_deck_may_run_from(self, tmp_path: Path):
