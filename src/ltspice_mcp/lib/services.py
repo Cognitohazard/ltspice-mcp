@@ -315,7 +315,7 @@ def source_for_path(
     named = state.resolve_path(path)
     if not os.path.isfile(named):
         raise ResultFileNotFoundError(f"No result file at {named}")
-    if not names_a_log(named):
+    if not names_a_log(path):  # as given: a link's target can have any name
         return source_for_raw_path(named, state, plot_index=plot_index, dialect=dialect)
     return AnalysisSource(
         raw=None,

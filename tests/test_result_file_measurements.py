@@ -26,7 +26,7 @@ from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._source_scan import modules, scopes
-from tests.conftest import FIXTURES_DIR, dispatched, make_experiment_job
+from tests.conftest import FIXTURES_DIR, dispatched, make_experiment_job, symlink_or_skip
 from tests.ltspice_recorder import INPUTS
 from tests.test_killed_result_files import _stage
 from tests.test_result_run_end import _api
@@ -210,6 +210,19 @@ async def test_the_log_a_failed_run_leaves_as_fail_is_read_alone_on_every_route(
     assert dict(_rows(given["measurements"])) == _TRAN[build]
 
 
+async def test_a_link_named_log_is_read_as_a_log_whatever_its_target_is_named(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The suffix is that of the path the caller gave, not of the file a link
+    leads to, on every route."""
+    stored = _alone(work_dir / "store", "blob", rec.recorded(LT26, "raw/tran.log"))
+    link = work_dir / "x.log"
+    symlink_or_skip(link, stored)
+    found = await _each(state_no_sim, path=str(link))
+    assert all(answer.refusal is None for answer in found.values()), found
+    assert dict(_rows(found["measurements"])) == _TRAN[LT26]
+
+
 # --------------------------------------------------------------------------
 # The log beside the results file is another run's
 # --------------------------------------------------------------------------
@@ -352,12 +365,12 @@ def _alone(folder: Path, name: str, source: Path) -> Path:
         pytest.param("run.out", rec.recorded(LT26, "raw/tran.log"), "run.log", id="log-as-out"),
     ],
 )
-async def test_a_results_file_with_no_log_is_refused_and_each_way_on_answers(
+async def test_a_results_file_with_no_log_is_refused_and_its_log_given_by_path_answers(
     state_no_sim: SessionState, work_dir: Path, name: str, recorded: Path, looked_for: str
 ):
     """No route answers with an empty table: each names the log looked for, says
-    the suffix rule, and names two ways on. Each is sent as written, with
-    and, in the recipe, without a chosen plot."""
+    the suffix rule, and names two ways on. The second, the log given by its
+    own path, is sent here."""
     named = _alone(work_dir / "alone", name, recorded)
     log = named.with_name(looked_for)
     for route, answer in (await _each(state_no_sim, path=str(named))).items():
@@ -422,7 +435,7 @@ async def test_a_jobs_case_with_no_log_is_refused_not_answered_with_an_empty_tab
     job = make_experiment_job(state_no_sim, job_id="exp_nolog", raw=raw)
     if not recorded:
         job.cases[0].log_file = None
-    for route in _VIEWS:
+    for route in _LOG_READERS:
         answer = await _read(state_no_sim, route, job_id="exp_nolog")
         assert answer.refusal is not None, route
         expected = (

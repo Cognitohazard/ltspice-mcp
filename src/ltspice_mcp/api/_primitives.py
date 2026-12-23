@@ -552,21 +552,14 @@ async def _log_source(
     run_index: int,
     case_id: str | None,
     log_path: str | Path | None,
-    *,
-    require_log: bool = True,
 ) -> services.AnalysisSource:
     """The source whose log a section is read from: the log or results file at
-    ``log_path`` (``services.source_for_path``), or one experiment case's.
-    Without ``require_log`` a case with no log is returned, for a reader that
-    says why itself (``services.read_measurements``)."""
+    ``log_path`` (``services.source_for_path``), or one experiment case's. A
+    source with no log is refused by the read of its section."""
     if log_path is not None:
         return await asyncio.to_thread(services.source_for_path, state, str(log_path))
     assert job_id is not None
-    source = await _case_source(state, job_id, run_index, case_id, require_raw=False)
-    if source.log is None and require_log:
-        case = (source.identity or {}).get("case_id")
-        raise ResultError(f"Experiment case {case!r} has no log file")
-    return source
+    return await _case_source(state, job_id, run_index, case_id, require_raw=False)
 
 
 async def _case_source(
@@ -617,9 +610,7 @@ async def load_log_section(
     results file at ``log_path``, or of one experiment case's, and what the
     read says of it (``services.log_read_observations``). The section is None
     when the log has no such section."""
-    source = await _log_source(
-        state, job_id, run_index, case_id, log_path, require_log=name != "measurements"
-    )
+    source = await _log_source(state, job_id, run_index, case_id, log_path)
     logs = await services.load_logs(source, state)
     if name == "measurements":
         # Refused with the run row's reason where the measurements were not
