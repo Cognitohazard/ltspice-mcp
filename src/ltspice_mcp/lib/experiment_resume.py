@@ -421,6 +421,18 @@ def recorded_ngbehavior(simulator: type) -> str | None:
     return run_ngbehavior(simulator) if is_ngspice(simulator) else None
 
 
+#: The way on from ``recovery_input_unavailable``: nothing was submitted, so the
+#: same request without the option reports each case's own failure. A seed is
+#: taken only with the option. That request is a submission of its own: it runs
+#: the cases that can run, and its job holds the request_id from then on.
+SEE_EACH_CAUSE = (
+    "Nothing was submitted. To see each case's own cause, submit the same request without "
+    "`execution.recoverable` (and without `execution.simulator_seed`, which needs it). That "
+    "runs the other cases now and uses the request_id, so submit the repaired recoverable "
+    "request under a new `request_id`."
+)
+
+
 def _capture_execution(
     runner: ExperimentRunner, request: ExperimentRunRequest, job: ExperimentJob
 ) -> None:
@@ -434,12 +446,14 @@ def _capture_execution(
         )
     if any(case.status != "queued" or case.recovery is None for case in job.cases):
         raise RecoveryError(
-            "recovery_input_unavailable", "Every recoverable case needs validated frozen inputs"
+            "recovery_input_unavailable",
+            f"Every recoverable case needs validated frozen inputs. {SEE_EACH_CAUSE}",
         )
     prepare_native_cases(job, request.state.working_dir, simulator)
     if any(case.status != "queued" for case in job.cases):
         raise RecoveryError(
-            "recovery_input_unavailable", "Native preparation failed before admission"
+            "recovery_input_unavailable",
+            f"Native preparation failed before admission. {SEE_EACH_CAUSE}",
         )
     executable = request.simulator_executable
     if executable is None:

@@ -23,6 +23,7 @@ from ltspice_mcp.tools.reference_index import (
     table_of_contents,
     validation_error_detail,
 )
+from tests.test_rule_remedies import DECK_CHECK_RULES
 
 
 def _entries():
@@ -139,6 +140,7 @@ class TestIndexCompleteness:
             | {("verify_circuit", check) for check in CHECK_ORDER}
             | {("run_experiments", rule.rule_id) for rule in lint_rules.RULES}
             | {("verify_circuit", rule_id) for rule_id in sheet_findings.RULES}
+            | {("verify_circuit", rule_id) for rule_id in DECK_CHECK_RULES}
             | {
                 ("edit_schematic", values[0])
                 for model in model_union(SchematicOp)
@@ -237,7 +239,9 @@ class TestTableOfContents:
         listed = sum(len(group["branches"]) for group in toc)
         # Every entry but the rules, which a query finds by their id.
         rules = [e for e in _entries() if e.family == reference_index.RULE_FAMILY]
-        assert len(rules) == len(lint_rules.RULES) + len(sheet_findings.RULES)
+        assert len(rules) == (
+            len(lint_rules.RULES) + len(sheet_findings.RULES) + len(DECK_CHECK_RULES)
+        )
         assert listed == len(_entries()) - len(rules)
         assert reference_index.RULE_FAMILY not in {group["family"] for group in toc}
         for group in toc:

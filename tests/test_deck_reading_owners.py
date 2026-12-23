@@ -225,7 +225,10 @@ _CARD_TEXT_READERS: dict[str, str] = {
     "errors.py:UnreadableCardError.__init__": "the refusal keeps the tokenizer error's fields",
     "lib/asc_document.py:Text.format": "not a deck card: a schematic TEXT line",
     "lib/guide.py:headings": "not a deck card: a guide section's Markdown body",
-    "lib/run_preflight.py:_CardQuotes._read_quotes": (
+    "lib/deck_staging.py:_replace_path": (
+        "display: the path a card had before staging, kept to quote the card in a finding"
+    ),
+    "lib/run_preflight.py:_Quotes._read_cards": (
         "display: the card's text shown in a finding, message or record, not read for a fact"
     ),
     "lib/stored_values.py:_sheet_texts": "not a deck card: a parsed sheet's TEXT directive",

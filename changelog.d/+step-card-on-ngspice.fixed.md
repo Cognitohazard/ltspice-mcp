@@ -1,0 +1,1 @@
+The text about a `.step` card on ngspice (the `step-ngspice` warning, the guide and the capability table) says what the card does: ngspice-42, ngspice-45 and ngspice-47 stop on it with "unimplemented dot command '.step'" and the run fails with no results. It said that ngspice ignores the card and runs the deck once at the base value. Other builds are not checked.

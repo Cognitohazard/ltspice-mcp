@@ -45,7 +45,7 @@ if TYPE_CHECKING:
         compute_return_loss,
         compute_roll_off,
         compute_stability_metrics,  # noqa: TID251 - the Python API exports it
-        detect_crossings,
+        detect_crossings,  # noqa: TID251 - the Python API exports it
         find_crossings_any_quantity,
         gain_at_frequencies,
         integrate_noise,

@@ -204,7 +204,7 @@ once in its `observations`, by the same rule: each warning
 that limits or qualifies the value (`fra_margin_differs` and the like, its
 evidence naming the mark and its rows), which each such row names in
 `observation_codes`. `marks_not_drawn` names each element a recipe returned no
-value for, with the recipe's reason (`always_below_unity`,
+value for, with the recipe's reason (`no_unity_crossing`,
 `not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
 value lies outside the x range drawn (`outside_window`); a legend cell with no
 value shows `—`. A `transient_response` mark with no `window` of its own reads
@@ -517,8 +517,11 @@ A circuit absent from `lint` had no findings; findings themselves are always
 emitted. In a reply about a job a `lint` entry whose findings are all in one
 file names that file once, as the entry's `file`, and its findings leave
 `at.file` out; the Python API's automatic mode gives each finding its file.
-A lint finding names the file the user wrote, never the run's staged copy, and
-quotes its card as that file spells it; a finding of a sheet's export is at
+A finding of a run or of `verify_circuit` names the file the user wrote, never
+a staged copy, in every field (`at`, `subject`, `evidence` and the advice in
+it), and quotes its card and the paths on it as that file spells them
+(`run_preflight.Preflight.as_written`), so a card the advice gives can be
+written in the deck as it stands; a finding of a sheet's export is at
 the sheet, with the export's line as `evidence.export_line` and the card's
 reference in `evidence.refs`. Pages and run rows follow "Fields left out" below like every other
 part of a reply, so a row that produced no raw has no `raw`. Use `run_fields`
@@ -1026,7 +1029,12 @@ analyze              {recipes: list[Recipe], group_by?, step?, all_steps?,
                                         names; `analyze_results` documents
                                         each metric's fields.
 lint                 "block"|"warn"|"off"  (default "block")
-suppress             list[rule_id]
+suppress             list[rule_id]      as a reply reports the rule; any
+                                        other text is refused before the run,
+                                        with the closest rule id when one is
+                                        close. A request a recorded job
+                                        already answers is replayed whatever
+                                        ids it holds
 allow_live_includes  bool (default false)
 provenance           bool (default false)
 run_fields           list[dotted row path] | null
@@ -1129,7 +1137,12 @@ then up to five more places and a count of the rest. The error's `code` is that
 of the first construct listed. On ngspice, where a seed would admit a refused
 random function, the refusal names the two ways to set one, and lists any seed
 option of the deck's own that leaves the draws unfixed, since that option
-blocks both. An include read in place is named with the
+blocks both. A request with a case that failed before its inputs could be
+saved is refused whole with `recovery_input_unavailable`, whose message gives
+the way on: the same request without `recoverable` (and `simulator_seed`)
+reports each case's own cause. That request runs the other cases and its job
+holds the `request_id`, so the repaired recoverable request needs a new one. An
+include read in place is named with the
 reason it was not copied. ngspice runs with `-n` (no user `.spiceinit`) and
 with `SPICE_SCRIPTS`, set only for that subprocess, pointing at a system
 startup file in the job's folder that contains only a comment, so the
@@ -1337,7 +1350,8 @@ recorded. A file found in the library or a Library Search Path folder is
 staged exactly as if the deck had named it by its full path, and one
 `library_file_read` observation per circuit lists each such card, the file
 read, the folders looked in and any other file of the name, which the build
-does not read.
+does not read. `verify_circuit`'s `preflight` gives the same record as
+`library_files_read`.
 
 By default, a reference that cannot be staged fails that circuit's submission
 with an `include_unstaged` error naming the reference. A refused name with a
@@ -1398,10 +1412,12 @@ an instance name that does not start with its element letter (`R§Load`) is
 removed. Without an exporter, that circuit's cases fail with
 `asc_export_unavailable`.
 
-**Deck-native settings.** Temperature (`.step temp`), `.lib` section selection
+**Deck-native settings.** Temperature (`.temp`, `.step temp` on LTspice), `.lib` section selection
 and `.nodeset`/`.ic` are written in the deck; no tool parameter sets them. The
 linter's `temp-as-param` rule blocks a deck that sweeps temperature as a
-parameter and gives the `.step temp` form. Model-swap corners are a variation
+parameter and gives the form that works on each simulator: `.step temp` on
+LTspice, and on ngspice, which has no `.step` and reads no list on `.temp`, a
+`.temp {tc}` whose parameter `variations` vary. Model-swap corners are a variation
 (Appendix A.1).
 
 **Completeness.** Every case gets a stable `case_id`. The counters are
@@ -1722,7 +1738,11 @@ reference in `refs`, when no pin of the sheet is on the node). A
 fact and is left out. A case whose deck changes an instance's model token or an
 include card, and every `pdk_native` case, is checked on its own; a finding
 only it has names it in `evidence.cases`. `suppress` drops a rule of either
-kind. The checks never stop a run. What a check could not read is a
+kind: which rule an id names is decided in one place (`rule_ids.rules_named`),
+which the lint, these checks, `verify_circuit` and `inspect` with kind
+`reference` all ask, and an id `verify_circuit` reports a lint rule's fact under
+(`duplicate_parameter` for `duplicate-param`) names that rule too. The checks
+never stop a run. What a check could not read is a
 `not_checked` row `{circuit, check, reason, detail, parts?, symbols?,
 subcircuits?}` (a `symbol_not_found` row of a job recorded by an earlier
 version also has the `remedy` it was stored with):
@@ -3070,7 +3090,8 @@ sandbox, a card no reader can split) is an error finding at the card that
 names it, with the refusal's message in `evidence.detail`, and an
 observation says that no lint rule ran. Each lint finding is reported at the
 error, warning or observation severity of its rule's disposition (blocking,
-warning, observation), under the rule id spelled with `_`, at the file the
+warning, observation), under the rule id spelled with `_` (which `suppress`
+takes as it takes the rule's own spelling), at the file the
 user wrote, and on a sheet at the sheet with `export_line`. A finding another
 check of the call already reports at the same file and line under the same
 rule is left out. A sheet that no LTspice of the session can export is the
@@ -3626,7 +3647,7 @@ does not change them.
 | `meas-ngspice-batch` | warning | ngspice: the deck runs and only the top-level `.meas` is skipped, which the run reports when it is read |
 | `meas-trig-degrees` | blocking | LTspice: a `.meas` that calls `sin`, `cos`, `tan`, `asin`, `acos`, `atan` or `atan2`, whose angle LTspice 26 and XVII read in degrees on their default settings where a B source reads radians; `verify_circuit`'s `syntax` check reports the same as `meas_trig_degrees` |
 | `lib-section-ngspice` | blocking | ngspice in a mode it reads with its `lt`, `ps` or `s3` flag set, `kiltpsa` (the default) among them: a `.lib <file> <section>` in the deck or any file it reaches |
-| `lib-without-section-ngspice` | blocking | ngspice in a mode that does not read `.lib` as an include (native, `hsa`, any mode with `s3`): a `.lib <file>` that names no section, which ngspice stops on ("unimplemented dot command '.lib'"), or an `.include` of a file that declares sections, whose own section line it stops on. The finding names the fix: a section the file declares, or `.include` for a file with none |
+| `lib-without-section-ngspice` | blocking | ngspice in a mode that does not read `.lib` as an include (native, `hsa`, any mode with `s3`): a `.lib <file>` that names no section, which ngspice stops on ("unimplemented dot command '.lib'"), or an `.include` of a file that declares sections, whose own section line it stops on. The finding names the fix: a section the file declares, or `.include` for a file with none. ngspice-42 reads, on a card that names a section, no path with a space and no path relative to an included file, and the fix says so where one applies |
 | `lib-sections-dropped-ngspice` | blocking | ngspice in a mode that reads `.lib` as an include (`lt` or `ps` set, `kiltpsa` among them): a `.lib <file>` with no section, or an `.include`, of a file that declares sections. ngspice reads the file's own `.lib <section>` line as an include of a missing file and reads none of the file's cards; ngspice-42 then runs on without them (a wrong number), ngspice-45 stops. In the deck or any file it reaches |
 | `analysis-count-ltspice` | blocking | refused by LTspice 26 and XVII: two of `.tran`/`.ac`/`.dc`/`.noise` (`.op` may appear with one) |
 | `meas-function-ltspice` | blocking | refused by LTspice 26 and XVII: `vdb()`, `phase()` or `group_delay()` in a `.meas` |
@@ -3644,7 +3665,7 @@ does not change them.
 | `include-relative` | warning | an include or library reference with a relative path, which depends on where the deck is placed |
 | `include-not-read` | warning | an include or library card whose file the server did not read (a live include whose file it did not find), so the model check did not cover what it holds; `model-missing` then says nothing for the deck, and a wrong model name is reported by the simulator when it runs |
 | `suffix-mega-milli` | warning | a number followed by an upper-case `M` that does not start `Meg` or `Mil`, which SPICE reads as milli |
-| `step-ngspice` | warning | ngspice: a `.step`, which ngspice ignores in batch mode, so the deck runs once at the base value |
+| `step-ngspice` | warning | ngspice: a `.step`, on which ngspice-42, ngspice-45 and ngspice-47 stop ("unimplemented dot command '.step'"), so the run fails; other builds are not checked |
 | `node-non-ascii-ngspice` | warning | ngspice: a node name holding a character beyond ASCII, each byte of which ngspice-42 replaces with `_`, so two names that differ only there are one node, shorted with no word in its output |
 | `temp-as-param` | blocking | a deck that sweeps temperature as a parameter (§3.1) |
 | `duplicate-param` | warning | an instance, `.model` or `.subckt` card giving one parameter more than once, in any case; which copy the simulator reads is not known, and `verify_circuit` reports the same as `duplicate_parameter` |
@@ -3924,9 +3945,9 @@ it, and reported when the caller names it.
 | `time_steps` | tran | — | reads the time axis, so no `signal`; `threshold_s?`, `window?`. Per run and per step: `points`, `min_step` and `min_step_at` (where it starts), `max_step`, `median_step`, `zero_steps` (pairs of stored points at one time, never a step), `t_start`, `t_end`; with `threshold_s`, `steps_below`, `first_below_at`, `last_below_at`. `stored` is `services.stored_time_points`' answer: `accepted`, `reduced` (LTspice XVII under waveform compression), `print_step` (ngspice under `.options interp`, read from the deck and the option cards ngspice reads, `ngspice_driver.read_option_cards`) or `not_checked` (LTspice 26, an unknown build or simulator, an unread card, or a run saved from a `.tran` start time), and every answer but `accepted` adds a `time_steps_coverage` observation (kind `coverage`) to the reply. ngspice stores no step it rejected (measured with `.options acct`); for LTspice that is not established. Reducible leaves: `min_step`, `median_step`, `max_step`, `points`, `zero_steps`, and `steps_below` with `threshold_s` |
 | `bode_filter` | ac | `signal` | filter characteristics: fc, bw, Q, type; a cutoff is read at the half-power level (-3.0103 dB) below the passband |
 | `bode_point` | ac | `signal`, `at_hz` | gain and phase at a frequency |
-| `bode_crossing` | ac | `signal`, exactly one of `level_db` / `level_deg`; `ref_hz` with `level_db` | `level_deg` scans the unwrapped phase, so a crossing past 180 degrees is found once rather than at every wrap; `phase_deg` remains accepted as an alias. `ref_hz` measures `level_db` from the gain at that frequency, read as `bode_point` reads it, so the half-power point below a reference is one call; the value's `level` is then the absolute level crossed, and its `reference` gives `frequency_hz`, `magnitude_db` and the relative `level_db`. A `ref_hz` outside the sweep is refused |
+| `bode_crossing` | ac | `signal`, exactly one of `level_db` / `level_deg`; `ref_hz` with `level_db` | `level_deg` is an angle, and a whole turn away is the same angle: every place where the unwrapped phase passes it on any turn is found, each with the `level` it passed there (`ac_analysis.phase_angle_crossings`), and a sweep that starts on the angle, or a phase that touches it and turns back, has not passed it: a warning says so; `phase_deg` remains accepted as an alias. `ref_hz` measures `level_db` from the gain at that frequency, read as `bode_point` reads it, so the half-power point below a reference is one call; the value's `level` is then the absolute level crossed, and its `reference` gives `frequency_hz`, `magnitude_db` and the relative `level_db`. A `ref_hz` outside the sweep is refused |
 | `bode_slope` | ac | `signal`, `from_hz`, `to_hz` | dB per decade |
-| `stability` | ac | `signal` | phase margin = 180 degrees + phase at unity gain, positive being stable. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none, printed it as inf, or printed it in a form no recording shows, which it quotes (the first 200 characters); nothing when they agree |
+| `stability` | ac | `signal` | phase margin = 180 degrees + phase at each 0 dB crossing; gain margin = the gain below 0 dB at each place where the phase passes 180 degrees, on any turn; the worst of each is the smallest signed one. `stability` states the signs of the margins found, not whether the closed loop is stable: `margin_not_positive` (at least one is zero or negative), `no_unity_crossing` (the gain does not cross 0 dB by the rule below, and no gain margin found is zero or negative) or `margins_positive` (the gain crosses 0 dB, and every margin found is positive). `sweep_start_hz` and `sweep_stop_hz` say where the crossings were looked for, so a null `gain_margin_worst_db` means that none lies between them. The gain crosses 0 dB when it goes from one side of it to at least 0.3 dB on the other; at the start of the sweep any side beyond rounding (1e-6 dB) counts. A warning counts the places where it does not get that far past, another says that the gain starts at 0 dB, which is no crossing, and another gives the phase and gain of a sweep that starts within 10 degrees of 180, which is none either. `unity_gain_hz` is the crossover of the worst phase margin, the one `summary` gives as `unity_gain_freq` (`ac_analysis.worst_phase_margin`); `phase_margins` holds every crossover with its frequency. Reducible leaves: `phase_margin_deg`, `gain_margin_db`, `unity_gain_hz`, `dc_gain_db`. On FRA results the crossover and phase margin are compared with the ones LTspice printed for the same analyzer and step: the reply's `observations` carry `fra_margin_differs` (kind `reconciliation`, both values and the forms of the signal whose margin agrees) when they differ beyond the printed digits, or `fra_margin_not_checked` (kind `coverage`, with why) when the log printed none, printed it as inf, or printed it in a form no recording shows, which it quotes (the first 200 characters); nothing when they agree |
 | `ac_structure` | ac | `signal` | structural poles and zeros |
 | `resonance` | ac | `signal` | resonant frequency, Q, peak; the bandwidth Q is taken from is read at the half-power level below the peak |
 | `return_loss` | ac | `signal` | `z0?` (default 50); return loss in dB, VSWR, reflection coefficient |

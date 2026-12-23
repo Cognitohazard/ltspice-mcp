@@ -54,6 +54,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
+from ltspice_mcp.lib.ac_analysis import worst_phase_margin
 from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
@@ -2668,15 +2669,16 @@ def _crossing_sample(value: dict[str, Any]) -> tuple[str, Any]:
 
 
 def _unity_gain_sample(value: dict[str, Any]) -> tuple[str, Any]:
-    """The unity-gain crossover frequency — the bandwidth half of "UGBW and PM".
+    """The unity-gain crossover the worst phase margin belongs to — the bandwidth
+    half of "UGBW and PM", and the crossover ``summary`` names too.
 
     An engineer's prior for stability metrics is gain margin, phase margin, AND
     the crossover frequency; only the first two shipped flat, so the very first
     stability question a caller asks got half an answer and paid a second call
-    for the rest. None when the loop never reaches unity, which is what
-    ``stability`` already says in words."""
-    crossovers = value.get("unity_gain_crossovers") or []
-    return "unity_gain_hz", (crossovers[0].get("frequency_hz") if crossovers else None)
+    for the rest. None when the gain does not cross 0 dB. ``phase_margins`` lists
+    every crossover with its margin."""
+    worst = worst_phase_margin(value.get("phase_margins") or [])
+    return "unity_gain_hz", (worst["frequency_hz"] if worst else None)
 
 
 # Scalar metrics whose sample lives in a nested structure rather than a flat
