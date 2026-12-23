@@ -1480,7 +1480,7 @@ shown not to have ended, and is still read (`services.result_run_end`):
 |`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point; or a raw of a writer that is not known, refused with `raw_count_not_written`|
 |`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice ended an analysis (a time step too small, an iteration limit); it quotes the first such line, and for a job's case its job did not count as produced it names the case and its failure|
 |`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed)|
-|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that is not known or has no recordings, or an ngspice raw not read|
+|`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that has no recordings (Xyce, QSPICE), one that is not known (but a raw of such a writer refused with `raw_count_not_written` says `run_not_ended`), or an ngspice raw not read|
 
 For a file at the path of a job's case that its job did not count as
 produced, the first that applies is said, in the order `run_not_ended` (the

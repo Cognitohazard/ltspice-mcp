@@ -271,7 +271,8 @@ def logged_run_end(
     it. A file of no known writer that declares no point is answered so too:
     only one that holds content after its header is asked about
     (``ResultCountNotWrittenError``), and every recorded plot that ended
-    declares its points. LTspice: a log that holds a
+    declares its points. A simulator with no recordings (Xyce, QSPICE) is not:
+    what its count says is not known. LTspice: a log that holds a
     line after which the simulator wrote no later point of an analysis
     (``log_conditions.analysis_end_lines``, recorded for 26 and XVII) says the
     run was stopped on a failure; else the end line says it ended, for any
@@ -282,7 +283,7 @@ def logged_run_end(
     (``services._ended_without_a_point``)."""
     from ltspice_mcp.lib.log_conditions import analysis_end_lines, rules_for
 
-    if declared_points == 0 and producer.family != "ltspice":
+    if declared_points == 0 and producer.family in (None, "ngspice"):
         return LoggedRunEnd("not_ended", "raw_declares_no_point")
     if producer.family is None:
         return LoggedRunEnd("unknown", "simulator_not_known")

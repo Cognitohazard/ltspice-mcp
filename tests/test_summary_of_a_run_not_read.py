@@ -517,6 +517,27 @@ async def test_the_call_a_text_file_refusal_names_says_the_run_did_not_end(
     await _follow_the_refusal(state_no_sim, _text_file(work_dir))
 
 
+@pytest.mark.parametrize(
+    ("dialect", "said"),
+    [
+        (None, ("run_not_ended", "raw_declares_no_point")),
+        ("ngspice", ("run_not_ended", "raw_declares_no_point")),
+        ("xyce", ("run_end_unknown", "simulator_not_covered")),
+        ("qspice", ("run_end_unknown", "simulator_not_covered")),
+    ],
+)
+async def test_the_count_ngspice_writes_says_nothing_of_a_run_of_another_simulator(
+    dialect: str | None, said: tuple[str, str], state_no_sim: SessionState, work_dir: Path
+):
+    """Beside a file of no known writer, which takes ngspice's rule."""
+    source = {"path": str(_text_file(work_dir)), **({"dialect": dialect} if dialect else {})}
+    for recipes in ([_SUMMARY], [_STATS], [_SUMMARY, _STATS]):
+        for reply in await _through_both_doors(state_no_sim, source, recipes):
+            assert _said_of_the_end(reply) == [said], reply
+            if dialect in ("xyce", "qspice"):
+                assert "ngspice writes" not in json.dumps(reply["observations"]), reply
+
+
 def _text_run(work_dir: Path, deck: str) -> tuple[list[str], Path]:
     """The ngspice command that writes a text results file for ``deck``,
     outside any job, and that file."""
@@ -580,7 +601,7 @@ async def test_the_text_file_of_a_run_ngspice_finished_declares_its_points(
         ), reply
 
 
-@pytest.mark.parametrize("dialect", [None, "ngspice"])
+@pytest.mark.parametrize("dialect", [None, "ngspice", "xyce", "qspice"])
 async def test_every_reader_of_a_text_file_with_points_undeclared_refuses_it_alike(
     dialect: str | None, state_no_sim: SessionState, work_dir: Path
 ):
