@@ -322,7 +322,7 @@ def test_dampinductors_changes_nothing_in_a_transient_of_an_inductor_on_a_source
         for end in ("", "_off")
     ]
     times = [np.abs(np.real(raw.get_axis(0))) for raw in raws]
-    assert np.array_equal(*times)
+    assert np.array_equal(times[0], times[1])
     omega = 2 * np.pi * 1e3
     for name, henries in {"L1": 1.0, "L2": 1e6, "L3": 1e12}.items():
         with_damping, without = (np.real(raw.get_wave(f"I({name})", 0)) for raw in raws)
