@@ -265,6 +265,12 @@ class RawPlotHeader:
         return self.point_count if self.declared_points is None else self.declared_points
 
     @property
+    def names_writer(self) -> bool:
+        """Whether the plot has a ``Command:`` line, as one LTspice XVII or
+        ngspice 44 or later wrote has."""
+        return any(name.casefold() == "command" for name, _ in self.fields)
+
+    @property
     def stepped(self) -> bool:
         """The writer marked the plot as holding a ``.step`` run's steps."""
         return any(flag.casefold() == "stepped" for flag in self.flags)

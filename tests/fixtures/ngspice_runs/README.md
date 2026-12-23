@@ -4,7 +4,7 @@
 
 ## Runs that fail part way
 
-`42/` holds what ngspice 42 on Linux (the Ubuntu package) wrote, and `47/` what ngspice 47 did, built from the official source archive on Linux (`./configure --disable-debug --without-x --with-readline=no`). Each file is `<deck>.<form>.raw` or `.log`, of the deck beside this README, run as `ngspice -n -D ngbehavior=kiltpsa -b -o <deck>.<form>.log -r <deck>.<form>.raw <deck>.cir`; `ascii` was run with `SPICE_ASCIIRAWFILE=1`. Every deck but `whole`, `retry` and `failedlater` exits with status 1.
+`42/` holds what ngspice 42 on Linux (the Ubuntu package) wrote, and `47/` what ngspice 47 did, built from the official source archive on Linux (`./configure --disable-debug --without-x --with-readline=no`). Each file is `<deck>.<form>.raw` or `.log`, of the deck beside this README, run as `ngspice -n -D ngbehavior=kiltpsa -b -o <deck>.<form>.log -r <deck>.<form>.raw <deck>.cir`; `ascii` was run with `SPICE_ASCIIRAWFILE=1`. Every deck exits with status 1 but `whole`, `retry`, `failedlater` and those that end with `quit 0`.
 
 | Deck | What it does | What the two versions left |
 |-|-|-|
@@ -17,6 +17,12 @@
 | `retry.cir` | a `.control` script: the transient of `tranfail`, then the same deck with the cause removed | 2008 points, declared, of a run without the cause; the log names the failure of the first run |
 | `failedlater.cir` | the deck run whole, then again so that it fails, and the first results written | 2008 points, declared; the log names the failure of the later run |
 | `quit1.cir` | a transient that finishes, then `quit 1` | 2008 points, declared |
+| `opthenfail.cir` | `op`, then the transient that fails, written, then `quit 0` | 1037 points, declared |
+| `lastfails.cir` | the deck run three times: it fails at 1 ms, finishes, and fails at 0.5 ms; the last results written, then `quit 0` | 538 points, declared |
+| `failthenac.cir` | the transient that fails, then a sweep of 10 frequencies; the transient written, then `quit 0` | 1037 points, declared |
+| `failthenaslong.cir` | the same with a sweep of 1037 frequencies | 1037 points, declared |
+| `bothfail.cir` | the deck run twice: it fails at 1 ms, then at 0.5 ms; the last results written, then `quit 0` | 538 points, declared |
+| `opthenempty.cir` | `op`, then the deck's transient, which fails before its first solution | no point; the header stops after `Variables:` |
 
 A log opens each run with `Doing analysis at TEMP`, writes `No. of Data Rows` as each plot ends, and names a failure once, after the run's analyses. 47 writes that count for the failed transient too, right before the failure; 42 does not.
 

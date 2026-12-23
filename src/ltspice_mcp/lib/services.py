@@ -70,6 +70,7 @@ from ltspice_mcp.lib.parser_service import load_raw_sync as _parse_raw_sync
 from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.raw_parser import (
     OtherRawKind,
+    first_plot_shape,
     first_plot_traces,
     get_step_count,
     other_raw_path,
@@ -826,7 +827,10 @@ async def result_run_end(
     point of an analysis says the run was stopped on a failure. ``raw`` is
     the results the read decoded, None for a read of the log alone;
     ``count_not_written``: the read refused them because their plot declares
-    no point and holds content (``ResultCountNotWrittenError``)."""
+    no point and holds content (``ResultCountNotWrittenError``). Where the log
+    holds several runs and no ``raw`` is given, the header of the results file
+    says which of them wrote it (:func:`_logged_end`), so every read, one of a
+    log or a summary included, gives the one answer."""
     plot = raw.header if raw is not None else None
     declared = plot.declared_count if plot is not None else None
     if count_not_written:
@@ -843,20 +847,40 @@ async def result_run_end(
                 return RunEndRead("ended")
             return RunEndRead("ended", said=partial_raw_observation(case, held))
         producer = run_producer(job, case)
+        written = source.raw or case_raw_path(job, case)
         return _stopped_or_ended(
-            logged_run_end(logs, producer, declared_points=declared, plot=plot), log
+            await _logged_end(source, logs, producer, declared, plot, written), log
         )
     if source.trusted_job_artifact:
         if any(item.get("code") == "partial_raw" for item in source.observations):
             return RunEndRead("ended")
         producer = source_producer(source)
         return _stopped_or_ended(
-            logged_run_end(logs, producer, declared_points=declared, plot=plot), log
+            await _logged_end(source, logs, producer, declared, plot, source.raw), log
         )
     producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
-    return _as_read(
-        logged_run_end(logs, producer, declared_points=declared, plot=plot), log
-    )
+    return _as_read(await _logged_end(source, logs, producer, declared, plot, source.raw), log)
+
+
+async def _logged_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    producer: Producer,
+    declared: int | None,
+    plot: RawPlotHeader | None,
+    written: Path | None,
+) -> LoggedRunEnd:
+    """:func:`logged_run_end` of the results a read of ``source`` takes. Where
+    its answer turns on the count they declare and the read decoded none, the
+    header of ``written``, the results file, gives it. Only a file's first
+    plot is read so: a read of a later one is answered when it is decoded."""
+    read = logged_run_end(logs, producer, declared_points=declared, plot=plot)
+    if not read.by_count or written is None or source.plot_index:
+        return read
+    shape = await asyncio.to_thread(first_plot_shape, written)
+    if shape is None or shape.points is None:
+        return read
+    return logged_run_end(logs, producer, declared_points=shape.points, plot=shape)
 
 
 #: The failure codes of a case whose job stopped its run before the run ended
@@ -909,7 +933,7 @@ async def _unproduced_case_run_end(
     producer = await _case_producer(job, case, named, logs, raw)
     plot = raw.header if raw is not None else None
     declared = plot.declared_count if plot is not None else None
-    read = logged_run_end(logs, producer, declared_points=declared, plot=plot)
+    read = await _logged_end(named, logs, producer, declared, plot, named.raw)
     if read.status == "stopped_on_failure":
         name = own_log.name if own_log is not None else None
         return RunEndRead(
@@ -960,7 +984,11 @@ def _as_read(read: LoggedRunEnd, log: str | None) -> RunEndRead:
 
 
 def _stopped_or_ended(read: LoggedRunEnd, log: str | None) -> RunEndRead:
-    """A job's run, which ended: stopped on a failure where its log says so."""
+    """A job's run, which exited by itself: stopped on a failure where its log
+    says so, and not known where its log holds a run that failed and does not
+    tell whether this is it. Any other answer is the job's, that it ended."""
+    if read.may_have_failed:
+        return RunEndRead("unknown", reason=read.reason, log=log)
     if read.status == "stopped_on_failure":
         return RunEndRead(
             "stopped_on_failure", line=read.line, log=log, simulator=read.simulator
@@ -1433,7 +1461,8 @@ async def _ended_without_a_point(
     try:
         logs = await load_logs(source, state)
         producer = await _case_producer(job, case, replace(source, raw=raw), logs, None)
-        if not logged_run_end(logs, producer, declared_points=None).by_its_simulator:
+        # Asked of a file with no point, which the read below shows it to be.
+        if not logged_run_end(logs, producer, declared_points=0).by_its_simulator:
             return False
         await load_raw(source_for_run(_case_context(job, case, state, raw=raw)), state)
         return False

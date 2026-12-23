@@ -716,7 +716,10 @@ def _failure_first(log: bytes) -> bytes:
     """``log`` as a C library that buffers the standard output by the block
     leaves it: what was written of the failed run comes after its failure."""
     (failure,) = re.findall(rb"doAnalyses: .*\n", log)
-    return log.replace(failure, b"").replace(_ROWS % 1037, failure + _ROWS % 1037)
+    log = log.replace(failure, b"")
+    if _ROWS % 1037 in log:
+        return log.replace(_ROWS % 1037, failure + _ROWS % 1037)
+    return failure + log
 
 
 @pytest.mark.parametrize(
@@ -773,6 +776,140 @@ async def test_a_log_of_a_failed_run_and_a_finished_one_is_said_of_the_run_that_
         assert entry["evidence"].get("reason") == reason, (route, entry)
         if code == "run_stopped_on_failure":
             assert entry["evidence"]["log"].startswith(_LINE["retry"]), (route, entry)
+
+
+#: A script that runs several analyses, by its deck, and what every read says
+#: of the run that wrote the file: the time its quoted line names, or None
+#: where the log does not tell which run that was. 42 logs no count for a
+#: transient that failed.
+_AMONG_OTHERS = {
+    (42, "opthenfail"): None,
+    (47, "opthenfail"): "0.001",
+    (42, "lastfails"): None,
+    (47, "lastfails"): "0.0005",
+    (42, "failthenac"): None,
+    (47, "failthenac"): "0.001",
+    # Both runs logged, or hold, as many points.
+    (42, "failthenaslong"): None,
+    (47, "failthenaslong"): None,
+    # Every run failed, so this one did; the first line is quoted where the
+    # log does not tell which.
+    (42, "bothfail"): "0.001",
+    (47, "bothfail"): "0.0005",
+}
+
+
+@pytest.mark.parametrize(("version", "name"), sorted(_AMONG_OTHERS))
+async def test_a_job_and_a_path_say_the_same_of_a_failed_run_among_others(
+    work_dir: Path, version: int, name: str
+):
+    """The script ends with ``quit 0``, so the job counts the case as
+    produced: its reads answer from the log, as those of the file do."""
+    at = _AMONG_OTHERS[version, name]
+    code = "run_end_unknown" if at is None else "run_stopped_on_failure"
+    ran = await replayed(work_dir, version, name, exit_code=0)
+    assert ran.case.status == "produced"
+    assert ran.case.log_file is not None
+    job: dict[str, Any] = {"job_id": ran.job.job_id, "case_id": ran.case.case_id}
+    copy = _copied(work_dir, version, name)
+    measured = await _api(ran.state, "measurements", **job)
+    for found in (
+        await _routes(ran.state, "V(out)", **job),
+        await _routes(ran.state, "V(out)", path=ran.raw, dialect="ngspice"),
+        await _routes(ran.state, "V(out)", path=copy, dialect="ngspice"),
+        # The log alone, whose job knows the results file it was written with.
+        {"measurements": _run_end(measured.observations)},
+        await _log_routes(ran.state, ran.case.log_file),
+    ):
+        for route, entry in _each_says(found, code).items():
+            if at is None:
+                assert entry["evidence"] == {"reason": "analysis_not_told"}, (route, entry)
+            else:
+                assert f"time = {at}," in entry["evidence"]["log"], (route, entry)
+
+
+@pytest.mark.parametrize("version", [42, 47])
+@pytest.mark.parametrize("exit_code", [0, 1])
+async def test_a_run_that_left_no_point_after_another_analysis_is_summarised_as_one_alone_is(
+    work_dir: Path, version: int, exit_code: int
+):
+    ran = await replayed(work_dir, version, "opthenempty", exit_code=exit_code)
+    copy = _copied(work_dir, version, "opthenempty")
+    by_path = await dispatched(
+        ran.state,
+        "analyze_results",
+        sources=[{"path": str(copy), "dialect": "ngspice"}],
+        recipes=[_SUMMARY],
+    )
+    for reply in (await ran.summary(), by_path):
+        (value,) = reply["results"]["s"]["values"]
+        assert value["value"]["results_hold_no_point"] is True, reply
+        (said,) = _run_end(reply["observations"])
+        assert said["code"] == "run_stopped_on_failure", said
+        assert "initial timepoint" in said["evidence"]["log"], said
+
+
+@pytest.mark.parametrize(
+    ("version", "when", "code"),
+    [
+        (47, "before its run ended", "run_stopped_on_failure"),
+        # Which run wrote the points is not known, so neither is its end.
+        (42, "after its simulator had written results", "case_not_produced"),
+    ],
+)
+async def test_the_failure_of_a_script_of_several_runs_says_what_its_log_tells(
+    work_dir: Path, version: int, when: str, code: str
+):
+    ran = await replayed(work_dir, version, "opthenfail")
+    row = await ran.failure()
+    _says_points_read(row["message"], ran.raw, "1037 points, the last at time = 0.001", when=when)
+    (said,) = _run_end((await ran.summary())["observations"])
+    assert said["code"] == code, said
+
+
+def _failure_before_its_run(log: bytes) -> bytes:
+    """The failure of a log's second run before that run opens, after a line
+    the script echoed."""
+    (failure,) = re.findall(rb"doAnalyses: .*\n", log)
+    head, opens, rest = log.replace(failure, b"").rpartition(b"Doing analysis at TEMP")
+    return head + b"echoed\n" + failure + opens + rest
+
+
+@pytest.mark.parametrize(
+    ("version", "name", "changed", "code"),
+    [
+        # A failure before any run: 42 logs no count for it in any order.
+        (42, "retry", _failure_first, "run_end_unknown"),
+        # 47 logs one right before each failed transient's line.
+        (47, "failedlater", _failure_before_its_run, "run_end_unknown"),
+        # A transient that starts from its initial conditions says so instead.
+        (
+            42,
+            "retry",
+            lambda log: log.replace(
+                b"Initial Transient Solution", b"Operating point simulation skipped by 'uic',"
+            ),
+            None,
+        ),
+    ],
+)
+async def test_a_log_whose_lines_are_out_of_order_does_not_tell_its_runs_apart(
+    state_no_sim: SessionState,
+    work_dir: Path,
+    version: int,
+    name: str,
+    changed: Callable[[bytes], bytes],
+    code: str | None,
+):
+    raw = _copied(work_dir, version, name)
+    log = raw.with_suffix(".log")
+    written = log.read_bytes()
+    assert changed(written) != written
+    log.write_bytes(changed(written))
+    found = await _routes(state_no_sim, "V(out)", path=raw, dialect="ngspice")
+    for route, observations in found.items():
+        assert isinstance(observations, list), (route, observations)
+        assert [item["code"] for item in _run_end(observations)] == ([code] if code else []), route
 
 
 async def test_the_log_of_a_failed_run_and_a_finished_one_read_alone_does_not_say_which(
@@ -965,27 +1102,27 @@ async def test_the_installed_ngspice_says_a_failed_operating_point_left_no_point
 async def test_the_installed_ngspice_running_a_deck_again_says_nothing_of_the_run_that_failed(
     live: SessionState,
 ):
-    """By its job. By its path, a log whose lines the platform kept in order
-    says nothing either, and any other says the end is not known."""
+    """By its job and by its path, where the platform kept the log's lines in
+    order; any other log says the end is not known, both ways."""
     ran = await _submitted(live, "retry")
     assert ran.case.status == "produced", ran.receipt
     by_job = await _routes(live, "V(out)", job_id=ran.job.job_id, case_id=ran.case.case_id)
-    for route, observations in by_job.items():
-        assert isinstance(observations, list), (route, observations)
-        assert _run_end(observations) == [], (route, observations)
     raw = ran.raw.parent / "copy" / "x.raw"
     raw.parent.mkdir()
     shutil.copyfile(ran.raw, raw)
     assert ran.case.log_file is not None
     shutil.copyfile(ran.case.log_file, raw.with_suffix(".log"))
     by_path = await _routes(live, "V(out)", path=raw, dialect="ngspice")
-    for route, observations in by_path.items():
+    answers = []
+    for route, observations in [*by_job.items(), *by_path.items()]:
         assert isinstance(observations, list), (route, observations)
         said = [(item["code"], item["evidence"]["reason"]) for item in _run_end(observations)]
         if os.name == "nt":
             assert said in ([], [("run_end_unknown", "analysis_not_told")]), (route, said)
         else:
             assert said == [], (route, said)
+        answers.append(said)
+    assert all(said == answers[0] for said in answers), answers
 
 
 async def test_the_installed_ngspice_refusing_a_deck_leaves_no_results_file(

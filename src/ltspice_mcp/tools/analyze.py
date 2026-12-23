@@ -1382,9 +1382,9 @@ async def _run_end_observations(
                 if read.reason == "raw_not_read":
                     continue
             else:
-                if read.status in ("unknown", "not_produced"):
-                    # ngspice says it in the raw's point count.
-                    read = await services.result_run_end(run.source, logs, state, raw=raw)
+                # ngspice says it in the raw's point count, and which of a
+                # log's runs it was.
+                read = await services.result_run_end(run.source, logs, state, raw=raw)
                 held = await asyncio.to_thread(services.results_held, run.source, raw)
         if read.said is not None:
             said = Observation.of(read.said)

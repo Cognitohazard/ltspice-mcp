@@ -1261,19 +1261,22 @@ _SHAPE_HEADER_CAP = 256 * 1024
 class FirstPlotShape:
     """What the header of a raw's first plot says of its size, read from the
     header alone: its plot name, its first variable's declared type, its
-    variables' names in order and its declared number of points (None where
-    the header gives none)."""
+    variables' names in order, its declared number of points (None where
+    the header gives none) and whether it has a ``Command:`` line."""
 
     plot_name: str
     first_type: str
     variables: tuple[str, ...]
     points: int | None
+    names_writer: bool
 
 
 def first_plot_shape(path: Path) -> FirstPlotShape | None:
     """:class:`FirstPlotShape` of the raw at ``path``, read from its first
     plot's header (at most ``_SHAPE_HEADER_CAP`` bytes); None when the file
-    is not a raw, cannot be read, or its header does not end there."""
+    is not a raw, cannot be read, or its header does not end there. The header
+    of a plot with no point is read to the end of the file: ngspice stops it
+    after ``Variables:``, naming none (``ngspice_runs/opthenempty``)."""
     try:
         with path.open("rb") as handle:
             magic = handle.read(len(_RAW_HEADER_UTF16[0]))
@@ -1286,17 +1289,18 @@ def first_plot_shape(path: Path) -> FirstPlotShape | None:
             header = _read_plot_header(handle, 0, width, _SHAPE_HEADER_CAP)
     except OSError:
         return None
-    if header.data_start is None:
-        return None
     try:
         points: int | None = int(header.fields.get("no. points", ""))
     except ValueError:
         points = None
+    if header.data_start is None and points != 0:
+        return None
     return FirstPlotShape(
         plot_name=header.fields.get("plotname", ""),
         first_type=header.first_type,
         variables=tuple(header.variables),
         points=points,
+        names_writer="command" in header.fields,
     )
 
 

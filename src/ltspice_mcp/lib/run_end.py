@@ -48,6 +48,7 @@ from ltspice_mcp.lib.experiment_store import case_raw_path
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
 from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.raw_parser import (
+    FirstPlotShape,
     other_raw_path,
     points_reached,
     read_partial_raw_progress,
@@ -418,12 +419,24 @@ class LoggedRunEnd:
     simulator ``simulator`` ended an analysis on a failure, at ``line`` of its log.
     ngspice's plot that declares no point did not end (``reason``
     ``raw_declares_no_point``). ``unknown``: the files do not say, for ``reason`` (:data:`RUN_END_UNKNOWN`).
+    ``by_count``: the log holds several runs, one that failed among them, and
+    the count the plot declares, which was not given, says which of them this
+    is.
     """
 
     status: Literal["ended", "not_ended", "stopped_on_failure", "unknown"]
     reason: str | None = None
     line: str | None = None
     simulator: str | None = None
+    by_count: bool = False
+
+    @property
+    def may_have_failed(self) -> bool:
+        """Whether it is not known which of a log's runs this is, and one of
+        them failed: never the answer of a run that ended."""
+        return self.status == "unknown" and (
+            self.by_count or self.reason == "analysis_not_told"
+        )
 
     @property
     def by_its_simulator(self) -> bool:
@@ -447,47 +460,66 @@ def _log_not_read(logs: DecodedLog | None) -> str | None:
     return None
 
 
-def _names_its_version(plot: RawPlotHeader) -> bool:
-    """Whether ngspice wrote ``plot``'s ``Command:`` line, as it does from 44 on."""
-    return any(name.casefold() == "command" for name, _ in plot.fields)
-
-
 def _of_a_failed_run(
-    runs: FailedRuns, declared: int | None, plot: RawPlotHeader | None
+    runs: FailedRuns, declared: int | None, plot: RawPlotHeader | FirstPlotShape | None
 ) -> LoggedRunEnd:
     """How the ngspice run that wrote a plot ended, by a log that holds a run
-    ngspice ended on a failure and another it did not (a ``.control`` script
-    that runs the deck again): the run that logged the count the plot
-    declares. A plot that declares none is the failed run's, unless a run was
-    cut short. Where that does not tell the runs apart, it is not known."""
+    ngspice ended on a failure and another (a ``.control`` script that runs
+    the deck again): the run that logged the count the plot declares. A plot
+    that declares none is the failed run's, unless a run was cut short. Where
+    that does not tell the runs apart, it is not known; where every run
+    failed, only which failure is not, and the first is quoted."""
+    every_failed = not runs["counts"] and not runs["unfinished"]
     if declared is None:
-        return LoggedRunEnd("unknown", "raw_not_read")
+        if every_failed:
+            return LoggedRunEnd(
+                "stopped_on_failure",
+                line=runs["failed"][0]["line"],
+                simulator="ngspice",
+                by_count=True,
+            )
+        return LoggedRunEnd("unknown", "raw_not_read", by_count=True)
     # From version 44 on a transient that fails logs its count just before the
     # failure, so one that does not shows a log out of order.
     told = runs["in_order"] and not (
-        runs["transient_uncounted"] and plot is not None and _names_its_version(plot)
+        runs["transient_uncounted"] and plot is not None and plot.names_writer
     )
-    failed = [run for run in runs["failed"] if declared == 0 or declared in run["counts"]]
-    if declared == 0:
+    failed = [run for run in runs["failed"] if declared in run["counts"]]
+    if every_failed:
+        failed = failed if failed and told else runs["failed"]
+    elif declared == 0:
         if not told or runs["unfinished"]:
             return LoggedRunEnd("not_ended", "raw_declares_no_point")
+        # A transient before 44 that logged no count declares none either.
+        failed = runs["failed"] if runs["transient_uncounted"] else failed or runs["failed"]
     elif told and not failed and declared in runs["counts"]:
+        # Before 44 a transient that fails logs no count: another analysis
+        # that logged as many points does not show that this is not it.
+        if (
+            runs["transient_uncounted"]
+            and plot is not None
+            and declared not in runs["transient_counts"]
+            and _holds_a_transient(plot)
+        ):
+            return LoggedRunEnd("unknown", "analysis_not_told")
         return LoggedRunEnd("ended")
     elif not told or not failed or declared in runs["counts"]:
         return LoggedRunEnd("unknown", "analysis_not_told")
     return LoggedRunEnd("stopped_on_failure", line=failed[0]["line"], simulator="ngspice")
 
 
-def _counted_on_a_failure(plot: RawPlotHeader) -> bool:
+def _holds_a_transient(plot: RawPlotHeader | FirstPlotShape) -> bool:
+    return plot_analysis(plot.plot_name, plot.first_type) == "transient"
+
+
+def _counted_on_a_failure(plot: RawPlotHeader | FirstPlotShape) -> bool:
     """Whether ngspice may have written ``plot``'s count when it ended the
     analysis on a failure: a transient of a version that writes ``Command:``.
     The runs of ngspice 47 (``tests/fixtures/ngspice_runs/47``) show it of a
     transient and not of a ``.dc``; those of 42, which writes no
     ``Command:``, of neither. 44 is the first version that does either, by
     its source."""
-    return plot_analysis(
-        plot.plot_name, plot.first_type
-    ) == "transient" and _names_its_version(plot)
+    return _holds_a_transient(plot) and plot.names_writer
 
 
 def logged_run_end(
@@ -495,7 +527,7 @@ def logged_run_end(
     producer: Producer,
     *,
     declared_points: int | None,
-    plot: RawPlotHeader | None = None,
+    plot: RawPlotHeader | FirstPlotShape | None = None,
 ) -> LoggedRunEnd:
     """Whether the run that wrote ``logs`` (and the plot whose header declares
     ``declared_points`` points, when its raw was read) ended, from what its

@@ -979,12 +979,17 @@ def save_refused(text: str) -> bool:
 #: writes in it as a plot ends.
 _NGSPICE_RUN_OPENS = _re(r"^Doing analysis at TEMP\b")
 _NGSPICE_ROWS = _re(r"^No\. of Data Rows\s*:\s*(\d+)$")
+#: What ngspice writes as a transient starts from its first solution, or from
+#: the initial conditions with ``uic``; no other analysis writes either.
+_NGSPICE_TRANSIENT_STARTS = _re(
+    r"^(?:Initial Transient Solution$|Operating point simulation skipped by 'uic')"
+)
 
 
 def runs_beside_a_failed_one(text: str) -> FailedRuns | None:
-    """The runs an ngspice log holds, when at least one failed and at least
-    one did not; None for any other log. In a log of one run, or of runs that
-    all failed, the failure is that of whatever results are beside it.
+    """The runs an ngspice log holds, when at least one failed and another did
+    not, or failed on another line; None for any other log, whose one failure
+    is that of whatever results are beside it.
 
     ngspice opens each ``run`` with ``Doing analysis at TEMP``, writes ``No.
     of Data Rows`` as each plot ends, and names a failure once, after all the
@@ -998,17 +1003,25 @@ def runs_beside_a_failed_one(text: str) -> FailedRuns | None:
     in_order = True
     transient_uncounted = False
     counted_before = False
+    transient_counts: set[int] = set()
+    in_transient = False
     for line in map(str.strip, log_lines(text)):
         if not line:
             continue
         rows = _NGSPICE_ROWS.match(line)
         if _NGSPICE_RUN_OPENS.match(line):
             runs.append(([], None))
+            in_transient = False
         elif rows:
             if not runs or runs[-1][1] is not None:
                 in_order = False
             else:
                 runs[-1][0].append(int(rows[1]))
+                if in_transient:
+                    transient_counts.add(int(rows[1]))
+            in_transient = False
+        elif _NGSPICE_TRANSIENT_STARTS.match(line):
+            in_transient = True
         elif _NGSPICE_ANALYSIS_ENDED.match(line):
             failures += 1
             if line.startswith("doAnalyses: TRAN:") and not counted_before:
@@ -1018,16 +1031,21 @@ def runs_beside_a_failed_one(text: str) -> FailedRuns | None:
             else:
                 runs[-1] = (runs[-1][0], line)
         counted_before = rows is not None
-    if not failures or len(runs) <= failures:
-        return None
     # A script can run a deck thousands of times: what is alike is kept once.
     failed: list[FailedRun] = []
     for counts, line in runs:
         if line is not None and (one := FailedRun(line=line, counts=counts)) not in failed:
             failed.append(one)
     others = [counts for counts, line in runs if line is None]
+    beside_another = len(runs) > failures or (
+        in_order and len({run["line"] for run in failed}) > 1
+    )
+    if not failures or not beside_another:
+        return None
+    counts = {count for counts in others for count in counts}
     return {
-        "counts": sorted({count for counts in others for count in counts}),
+        "counts": sorted(counts),
+        "transient_counts": sorted(counts & transient_counts),
         "failed": failed,
         "unfinished": any(not counts for counts in others),
         "in_order": in_order,

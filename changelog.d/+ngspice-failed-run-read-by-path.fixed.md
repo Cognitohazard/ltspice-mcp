@@ -7,5 +7,6 @@ of its run, a transient of those versions now says `run_end_unknown`, whether
 it finished or failed. Where a `.control` script runs the deck again, so that
 the log holds a failed run and a finished one, the results are those of the run
 that logged as many points; where that does not tell them apart, the read says
-`run_end_unknown`. A results file whose first plot declares no point, and which
+`run_end_unknown`. A read by job says the same, also where the script ended with
+`quit 0` and the job counts the case as produced. A results file whose first plot declares no point, and which
 holds points all the same, is no longer summarised as one that holds none.

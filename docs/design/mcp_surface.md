@@ -1495,7 +1495,7 @@ shown not to have ended, and is still read (`services.result_run_end`):
 |code|kind|when|
 |-|-|-|
 |`run_not_ended`|`coverage`|a job's case its job stopped (`cancelled`, `job_deadline`, `run_timeout`, `kill_unconfirmed`) or that still runs; or a run whose files show no end: an LTspice log of a recorded build (LTspice 26, XVII) with no `Total elapsed time: … seconds.` line, or an ngspice raw whose header counts no point and whose log names no failure; or a raw of a writer that is not known, refused with `raw_count_not_written`|
-|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice or ngspice ended an analysis (a time step too small, an iteration limit; ngspice's opens with `doAnalyses:`), and, where an ngspice log holds several runs of the deck, the run that wrote the file is the one it ended so; it quotes the first such line of that run, and for a job's case its job did not count as produced it names the case and its failure|
+|`run_stopped_on_failure`|`relay`|the log holds a line on which LTspice or ngspice ended an analysis (a time step too small, an iteration limit; ngspice's opens with `doAnalyses:`), and, where an ngspice log holds several runs of the deck, the run that wrote the file is the one it ended so; it quotes that run's line, or, where every run of the log failed and it does not tell which wrote the file, the first of them, and for a job's case its job did not count as produced it names the case and its failure|
 |`case_not_produced`|`coverage`|a job's case its job did not count as produced, of whose run's end neither the record nor its files say anything (`ngspice_mode_mismatch`, a run its process left with its end line, a case whose files changed, a deck its simulator refused, which left no results file, as the entry then says)|
 |`run_end_unknown`|`coverage`|it cannot be told: no log beside the file, a log of another run, an unread log, an LTspice build with no recordings, a simulator that has no recordings (Xyce, QSPICE), one that is not known (but a raw of such a writer refused with `raw_count_not_written` says `run_not_ended`), an ngspice raw not read, an ngspice log that holds a run that failed and another that did not and does not tell which wrote the file, or an ngspice transient whose header has a `Command:` line, with no log of its run|
 
@@ -1527,8 +1527,13 @@ runs, each opened by `Doing analysis at TEMP`. The file is of the run that
 logged as many points (`No. of Data Rows`) as its header declares
 (`tests/fixtures/ngspice_runs`, `retry` and `failedlater`): one that finished
 says nothing, whatever another run did. Where a failed run and another logged
-that count, or none did, or the log's lines are out of the order they were
-written in, it says `run_end_unknown`. A file that declares no point is the
+that count, or none did (before version 44 ngspice logs none for a transient
+that failed), or the log's lines are out of the order they were written in, it
+says `run_end_unknown`. So does a transient of a version before 44 whose count
+only an analysis of another kind logged. A read by job says the same, also of a
+case its job counts as produced: a script that ends with `quit 0` exits with no
+error whatever its runs did. A read of the log or a summary takes the count from
+the header of the job's results file. A file that declares no point is the
 failed run's, or, where a run logged neither a count nor a failure, says
 `run_not_ended`.
 Without such a line, an ngspice raw has ended when its header counts a point,
