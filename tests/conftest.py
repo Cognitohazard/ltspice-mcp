@@ -24,6 +24,7 @@ import psutil
 import pytest
 import pytest_asyncio
 from spicelib import AscEditor
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.api import RawResult, _detach
 from ltspice_mcp.api import _session as _api_session
@@ -1558,6 +1559,29 @@ def _close_hidden_desktop() -> Iterator[None]:
     yield
     hidden_desktop.configure(enabled=True)
     hidden_desktop.close_shared()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol() -> Iterator[object]:
+    """Put ngspice's compatibility mode back to what it was before the test.
+
+    spicelib keeps the mode on its ngspice class, for the whole process, and
+    detection sets it from whatever configuration a test loaded; closing the
+    session does not put it back. A later test that builds a session without
+    detection would then have its deck read in the earlier test's mode. A test
+    that needs a mode sets it and need not restore it.
+
+    It wraps the whole run of the test and is not a fixture. ``monkeypatch``
+    puts back the value it found, which is a session's mode when the test
+    patched the attribute after detection, and it can be undone after a
+    fixture's teardown. A fixture of a wider scope can set the mode before a
+    fixture of the test reads it.
+    """
+    mode = NGspiceSimulator._compatibility_mode
+    try:
+        return (yield)
+    finally:
+        NGspiceSimulator._compatibility_mode = mode
 
 
 @pytest.fixture
