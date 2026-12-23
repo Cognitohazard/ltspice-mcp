@@ -185,7 +185,7 @@ def _followed(pairs: list[tuple[str, str]]) -> list[Any]:
 
 
 @pytest.mark.parametrize(
-    ("build", "case_id"), rec.per_build(list(SEARCH_THE_SERVER_CALLS_NOT_RECORDED))
+    ("build", "case_id"), list(rec.per_build(list(SEARCH_THE_SERVER_CALLS_NOT_RECORDED)))
 )
 def test_which_file_a_build_read_where_the_server_calls_its_search_not_recorded(
     build: str, case_id: str, tmp_path: Path
