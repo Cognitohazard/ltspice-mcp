@@ -416,6 +416,22 @@ async def test_the_dialect_the_observation_asks_for_has_the_pairing_checked_on_e
         assert "Read the log that is there on its own" in (answer.refusal or ""), (route, answer)
 
 
+async def test_the_dialect_given_beside_a_job_has_its_log_checked_on_every_route(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A job that recorded no simulator, whose ngspice raw names none either,
+    with another run's log in the place of its own: ``dialect`` tells."""
+    raw = _alone(work_dir / "ng", "x.raw", FIXTURES_DIR / "ngspice_runs/tran_killed.raw")
+    shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), raw.with_suffix(".log"))
+    job = make_experiment_job(state_no_sim, job_id="exp_ng", raw=raw)
+    job.simulator = ""
+    for route, answer in (await _each(state_no_sim, job_id="exp_ng")).items():
+        assert answer.refusal is None, (route, answer.refusal)
+    found = await _each(state_no_sim, job_id="exp_ng", dialect="ngspice")
+    for route, answer in found.items():
+        assert "Read the log that is there on its own" in (answer.refusal or ""), (route, answer)
+
+
 async def test_the_python_log_readers_refuse_a_dialect_that_names_no_simulator(
     state_no_sim: SessionState, work_dir: Path
 ):
