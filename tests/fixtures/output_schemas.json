@@ -18279,6 +18279,68 @@
    "kind": {
     "type": "string"
    },
+   "library_files_read": {
+    "properties": {
+     "build": {
+      "type": "string"
+     },
+     "not_searched": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "x-cut": "never"
+     },
+     "read": {
+      "items": {
+       "properties": {
+        "file": {
+         "type": "string"
+        },
+        "line": {
+         "type": "integer"
+        },
+        "looked": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array",
+         "x-cut": "never"
+        },
+        "others": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array",
+         "x-cut": "never"
+        },
+        "path": {
+         "type": "string"
+        },
+        "reference": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "reference",
+        "path"
+       ],
+       "type": "object"
+      },
+      "type": "array",
+      "x-cut": "items"
+     }
+    },
+    "required": [
+     "build"
+    ],
+    "type": [
+     "object",
+     "null"
+    ]
+   },
    "ltspice": {
     "properties": {
      "already_open": {

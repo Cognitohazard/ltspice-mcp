@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -18,7 +19,11 @@ from ltspice_mcp.lib.encoding import (
     rewrite_codec,
 )
 from ltspice_mcp.lib.experiment_types import ManifestEntry
-from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes, rejects_lib
+from ltspice_mcp.lib.ngspice_compat import (
+    drops_lib_sections,
+    reads_lib_as_includes,
+    rejects_lib,
+)
 from ltspice_mcp.lib.pathutil import resolve_safe_path
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
@@ -118,6 +123,19 @@ class StagedFile:
     codec: str = "utf-8"
 
 
+@dataclass(frozen=True)
+class PathRewrite:
+    """A path staging replaced on a card of a staged copy: the line the card
+    starts on, in the source and in the copy alike, and the path as each
+    spells it, quotes included. ``copied`` says the copy names a staged copy;
+    otherwise it names the place the simulator reads a live file from."""
+
+    line: int
+    written: str
+    staged: str
+    copied: bool
+
+
 @dataclass
 class StagedDeck:
     """One staged primary deck plus its dependency manifest."""
@@ -147,6 +165,8 @@ class StagedDeck:
     # Where the primary deck's own names are read from: the deck, or for an
     # export the place of the schematic it was exported from.
     stands_at: Path | None = None
+    # The paths staging replaced in each staged copy that has any.
+    rewrites: dict[Path, list[PathRewrite]] = field(default_factory=dict)
 
     @property
     def authored_files(self) -> dict[Path, Path]:
@@ -167,13 +187,15 @@ class IncludeReference:
     card's head, folded (``.lib``, ``.include``). ``first_word`` is, for such
     an LTspice path of more than one word, its first word when that alone
     names a file: what a reader that splits off a section would have read,
-    and ``first_word_file`` the file it names.
+    and ``first_word_file`` the file it names. ``source`` is the file that
+    holds the card.
     """
 
     card: SpiceCard
     token: Token
     raw_path: str
     section: str | None
+    source: Path
     head: str = ".include"
     first_word: str | None = None
     first_word_file: Path | None = None
@@ -268,6 +290,10 @@ def _passed_as_written(raw_path: str, located: Located) -> str:
     )
 
 
+#: The code of the observation that lists the library files staged for a card.
+LIBRARY_FILE_READ = "library_file_read"
+
+
 def _library_file_read(
     read: list[dict[str, Any]], not_searched: list[str], library: LtspiceLibrary | None
 ) -> dict[str, Any]:
@@ -276,7 +302,7 @@ def _library_file_read(
     which were staged from there."""
     build = (library.build if library is not None else None) or "LTspice"
     return {
-        "code": "library_file_read",
+        "code": LIBRARY_FILE_READ,
         "kind": "provenance",
         "detail": (
             f"{len(read)} card(s) name a file by a bare name that is not beside the file "
@@ -469,6 +495,7 @@ def stage_deck(
     staged_texts: dict[Path, str] = {}
     staged_digests: dict[Path, str] = {}
     staged_codecs: dict[Path, str] = {}
+    rewrites: dict[Path, list[PathRewrite]] = {}
     processed_depths: dict[Path, int] = {}
     processing: set[Path] = set()
     observations: list[dict[str, Any]] = []
@@ -548,7 +575,8 @@ def stage_deck(
             # include named in its title or after its .END is not staged, and
             # those cards are copied as they are.
             parsed = lex_for_edit(text, deck=depth == 0)
-            changed = False
+            # Each file is copied from its source anew, so its list is too.
+            replaced = rewrites[destination] = []
             anchor = stands_at if resolved == source else resolved
             for card, error in unreadable_references(parsed.read):
                 raise DeckStagingError(
@@ -647,8 +675,9 @@ def stage_deck(
                         )
                     )
                     if not searched_by_simulator:
-                        _replace_reference(reference, str(live_path))
-                        changed = True
+                        replaced.append(
+                            _replace_reference(reference, str(live_path), copied=False)
+                        )
                     observations.append(
                         {
                             "code": "live_include",
@@ -725,8 +754,11 @@ def stage_deck(
                     # ".include core.inc": that one needs no rewrite to be
                     # correct in the staging tree, which is exactly why it used
                     # to survive staging and then die at run time.
-                    _replace_reference(reference, _render_absolute(actual_destination))
-                    changed = True
+                    replaced.append(
+                        _replace_reference(
+                            reference, _render_absolute(actual_destination), copied=True
+                        )
+                    )
                 else:
                     # Deeper files never move relative to each other, so they
                     # stay relative and the bundle stays relocatable.
@@ -741,24 +773,34 @@ def stage_deck(
                         # one path (``scan_include_references``).
                         or _unquoted_words(reference)
                     ):
-                        _replace_reference(
-                            reference,
-                            Path(
-                                os.path.relpath(actual_destination, destination.parent)
-                            ).as_posix(),
+                        replaced.append(
+                            _replace_reference(
+                                reference,
+                                Path(
+                                    os.path.relpath(actual_destination, destination.parent)
+                                ).as_posix(),
+                                copied=True,
+                            )
                         )
-                        changed = True
 
-            rewrites = [
+            data_paths = [
                 (named, rewritten)
                 for named in scan_data_references(parsed.read, dialect)
                 if (rewritten := stage_data_file(named, resolved, depth)) is not None
             ]
             # Last first, so a rewrite never moves a span still to be rewritten
             # on the same card.
-            for named, rewritten in sorted(rewrites, key=lambda item: -item[0].start):
+            for named, rewritten in sorted(data_paths, key=lambda item: -item[0].start):
                 try:
-                    named.card.replace_span(named.start, named.end, rewritten)
+                    replaced.append(
+                        _replace_path(
+                            named.card,
+                            named.start,
+                            named.end,
+                            rewritten,
+                            copied=not is_absolute_reference(named.raw_path),
+                        )
+                    )
                 except SpiceLexError as exc:
                     raise DeckStagingError(
                         "data_file_unstaged",
@@ -769,7 +811,6 @@ def stage_deck(
                         file=resolved,
                         line=named.card.line_start,
                     ) from exc
-                changed = True
 
             destination.parent.mkdir(parents=True, exist_ok=True)
             # Every staged SPICE file is a simulator input. A micro-sign suffix
@@ -791,15 +832,16 @@ def stage_deck(
             else:
                 stated.extend(readings)
             folded = fold_micro_suffix_cards(parsed.read)
-            if folded:
-                changed = True
-                # The fold changes what a value means only where the cp1252
-                # reader reads the file's sign otherwise (stored_values).
-                if cp1252_reader is not None and any(
-                    reading.build == CP1252_BUILD for reading in readings
-                ):
-                    observations.append(_micro_fold_observation(resolved, folded, cp1252_reader))
+            # The fold changes what a value means only where the cp1252 reader
+            # reads the file's sign otherwise (stored_values).
+            if (
+                folded
+                and cp1252_reader is not None
+                and any(reading.build == CP1252_BUILD for reading in readings)
+            ):
+                observations.append(_micro_fold_observation(resolved, folded, cp1252_reader))
             codec = rewrite_codec(encoding)
+            changed = bool(folded or replaced)
             staged_text = emit(parsed.cards) if changed else text
             staged_bytes = encode_spice_text(staged_text, codec) if changed else data
             atomic_write_bytes(destination, staged_bytes, durable=True)
@@ -884,7 +926,7 @@ def stage_deck(
             if windows_paths and not (
                 _WINDOWS_DRIVE_RE.match(data.raw_path) or data.raw_path.startswith("\\\\")
             ):
-                return _render_data_path(wsl.to_windows_path(located), data.quoted)
+                return _render_path(wsl.to_windows_path(located), data.quoted)
             return None
         root = _containing_root(located, roots)
         if root is None:
@@ -893,7 +935,7 @@ def stage_deck(
         copied = snapshot_file(
             located, _destination_for(located, staging_root, roots, root), depth + 1, walk=False
         )
-        return _render_data_path(_render_absolute(copied), data.quoted)
+        return _render_path(_render_absolute(copied), data.quoted)
 
     def _snapshot_origin(resolved: Path) -> str:
         """Snapshot the file the primary deck was generated from; return its digest.
@@ -953,6 +995,7 @@ def stage_deck(
             if path != source
         ],
         codec=staged_codecs[source],
+        rewrites={path: found for path, found in rewrites.items() if found},
     )
 
 
@@ -1030,7 +1073,7 @@ def rewrite_staged_reference_cards(
         name = renames.get(target)
         if name is None:
             continue
-        _replace_reference(reference, _replace_last_segment(reference.raw_path, name))
+        _replace_reference(reference, _replace_last_segment(reference.raw_path, name), copied=True)
         changed = True
     return changed
 
@@ -1206,6 +1249,7 @@ def scan_include_references(
                 token=path_token,
                 raw_path=raw_path,
                 section=section,
+                source=source,
                 head=head,
                 first_word=first_word,
                 first_word_file=first_word_file,
@@ -1578,7 +1622,7 @@ def library_read(
         if sections is None:
             return missing
         if reader.family == "ltspice" and reference.head == ".lib":
-            named = sorted({owner for owner in sections if owner is not None}, key=str.casefold)
+            named = _sections_named(sections)
             if named:
                 return LibraryRead(
                     unread=(
@@ -1598,20 +1642,18 @@ def library_read(
         # file, and any other stops on the line (measured on ngspice-42).
         if sections is None:
             return missing
-        named = sorted({owner for owner in sections if owner is not None}, key=str.casefold)
+        named = _sections_named(sections)
         if not named:
             return WHOLE_FILE
         mode = reader.mode or ""
-        fix = f"Read one section with .lib {reference.raw_path} {named[0]} (sections: " + (
-            f"{', '.join(named)})"
-        )
+        fix = f"Read one section with {_section_card(reference, named, mode)}"
         if reads_lib_as_includes(mode):
             return LibraryRead(
                 unread=(
                     f"ngspice in mode {mode!r} reads the section line of {reference.raw_path} "
                     f"(.lib {named[0]}) as an include of a file that does not exist, so it "
                     f"drops every card of the file: {AFTER_A_MISSING_INCLUDE}. "
-                    f'{fix}, in a mode that reads sections ([simulator] ngbehavior = "hsa")'
+                    f"{fix}"
                 ),
                 rule_id="lib-sections-dropped-ngspice",
             )
@@ -1629,7 +1671,7 @@ def library_read(
         if reads_lib_as_includes(mode):
             return LibraryRead(
                 unread=(
-                    f"ngspice in mode {mode!r} reads .lib {reference.raw_path} "
+                    f"ngspice in mode {mode!r} reads .lib {_path_on_card(reference)} "
                     f"{reference.section} as two plain includes: it finds no file "
                     f"{reference.section!r} and reads none of the library's cards: "
                     f"{AFTER_A_MISSING_INCLUDE}"
@@ -1645,13 +1687,13 @@ def library_read(
             return missing
         return LibraryRead(selected=reference.section, outside=False)
     if not reads_lib_as_includes(mode):
-        declares = sections is not None and any(owner is not None for owner in sections)
+        named = _sections_named(sections or ())
         fix = (
-            f"Name the section the file declares: .lib {reference.raw_path} <section>"
-            if declares
-            else f"Use .include {reference.raw_path} for a file with no sections"
+            f"Name the section to read: {_section_card(reference, named, mode)}"
+            if named
+            else f"Use .include {_path_on_card(reference)} for a file with no sections"
             if sections is not None
-            else f"Name the section to read (.lib {reference.raw_path} <section>), or use "
+            else f"Name the section to read (.lib {_path_on_card(reference)} <section>), or use "
             ".include for a file with no sections"
         )
         return LibraryRead(
@@ -1663,20 +1705,55 @@ def library_read(
         )
     if sections is None:
         return missing
-    named = sorted({owner for owner in sections if owner is not None}, key=str.casefold)
+    named = _sections_named(sections)
     if not named:
         return WHOLE_FILE
     return LibraryRead(
         unread=(
-            f"ngspice in mode {mode!r} reads .lib {reference.raw_path} as an include, "
+            f"ngspice in mode {mode!r} reads .lib {_path_on_card(reference)} as an include, "
             f"and the file's own section line (.lib {named[0]}) as an include of a "
             f"file that does not exist, so it drops every card of the file: "
-            f"{AFTER_A_MISSING_INCLUDE}. Name the section: .lib {reference.raw_path} {named[0]} "
-            f"(sections: {', '.join(named)}), in a mode that reads sections "
-            '([simulator] ngbehavior = "hsa")'
+            f"{AFTER_A_MISSING_INCLUDE}. Name the section: "
+            f"{_section_card(reference, named, mode)}"
         ),
         rule_id="lib-sections-dropped-ngspice",
     )
+
+
+def _sections_named(sections: Sequence[str | None]) -> list[str]:
+    """The sections a file declares, each once, in alphabetical order."""
+    return sorted({owner for owner in sections if owner is not None}, key=str.casefold)
+
+
+def _spaced(parts: Sequence[str]) -> bool:
+    return any(char.isspace() for part in parts for char in part)
+
+
+def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) -> str:
+    """The card that reads the first section of ``named`` from the file of
+    ``reference``, ready to write in the deck, with every section it could
+    name, and what else has to change for it: the mode when ngspice in
+    ``mode`` reads no section, and a path with a space, quoted or not, which
+    ngspice-42 reads up to the space on a card that names a section."""
+    path, needs = _path_on_card(reference), []
+    if drops_lib_sections(mode):
+        needs.append('in a mode that reads sections ([simulator] ngbehavior = "hsa")')
+    parts = Path(reference.raw_path).parts
+    # A staged card names its library by a full path, whose first parts are
+    # the folder the deck is staged in, not a name the user's card holds.
+    folder = reference.source.parent.parts
+    pairs = zip(parts, folder, strict=False)
+    shared = sum(1 for _ in itertools.takewhile(lambda pair: pair[0] == pair[1], pairs))
+    if _spaced(parts[shared:]):
+        path = "_".join(Path(reference.raw_path).name.split())
+        needs.append(f"with the library copied to {path} beside the file that holds the card")
+    if _spaced(parts[:shared]):
+        needs.append("with the deck and the server's working folder at paths with no space")
+    if _spaced(parts):
+        needs.append(
+            "since ngspice-42 stops on a path with a space in a .lib card that names a section"
+        )
+    return ", ".join([f".lib {path} {named[0]} (sections: {', '.join(named)})", *needs])
 
 
 def _no_file(reference: IncludeReference, reader: LibraryReader, located: Located | None) -> str:
@@ -1752,8 +1829,8 @@ def unquote(value: str) -> str:
     return value
 
 
-def _render_data_path(path: str, quoted: bool) -> str:
-    """A data path as a card names it: in quotes when it was, or when it holds a space."""
+def _render_path(path: str, quoted: bool) -> str:
+    """A path as a card names it: in quotes when it was, or when it holds a space."""
     return f'"{path}"' if quoted or any(char.isspace() for char in path) else path
 
 
@@ -1764,13 +1841,32 @@ def _unquoted_words(reference: IncludeReference) -> bool:
     )
 
 
-def _replace_reference(reference: IncludeReference, path: str) -> None:
-    rendered = f'"{path}"' if any(char.isspace() for char in path) else path
-    reference.card.replace_span(
+def _replace_reference(reference: IncludeReference, path: str, *, copied: bool) -> PathRewrite:
+    """Name ``path`` on the card of ``reference`` (:func:`_replace_path`)."""
+    return _replace_path(
+        reference.card,
         reference.token.body_offset,
         reference.token.body_end,
-        rendered,
+        _render_path(path, quoted=False),
+        copied=copied,
     )
+
+
+def _replace_path(
+    card: SpiceCard, start: int, end: int, rendered: str, *, copied: bool
+) -> PathRewrite:
+    """Write ``rendered`` over the path at ``card.body[start:end]`` of a card
+    being staged, and say what was replaced: the one writer of a path on a
+    staged copy, so a finding can quote the card as its source spells it."""
+    written = card.body[start:end]
+    card.replace_span(start, end, rendered)
+    return PathRewrite(card.line_start, written, rendered, copied)
+
+
+def _path_on_card(reference: IncludeReference) -> str:
+    """The path of ``reference`` as a card has to spell it to name the file:
+    in quotes when the card quotes it, or when it holds a space."""
+    return _render_path(reference.raw_path, reference.token.kind == TokenKind.QUOTED)
 
 
 def is_absolute_reference(raw_path: str) -> bool:

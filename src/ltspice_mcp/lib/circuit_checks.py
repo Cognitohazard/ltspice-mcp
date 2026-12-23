@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePath
 from typing import Any
 
@@ -32,6 +32,7 @@ from ltspice_mcp.lib.deck_staging import scan_include_references
 from ltspice_mcp.lib.export_nets import ExportedPin, exported_pins
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.nets import qualified_pin
+from ltspice_mcp.lib.rule_ids import rules_suppressed
 from ltspice_mcp.lib.schematic_scene import Scene, build_scene, scene_of_text, sheet_view
 from ltspice_mcp.lib.sheet_findings import RULES, Finding, SheetView, not_compared, open_pins
 from ltspice_mcp.lib.sheet_findings import (
@@ -644,16 +645,24 @@ def _block_rows(view: SheetView, resolver: SymbolResolver) -> list[dict[str, Any
     ]
 
 
+#: What a run says of the card at a line of a staged deck, as the file the
+#: user wrote says it.
+AsWritten = Callable[[int | None, Any], Any]
+
+
 @dataclass(frozen=True)
 class DeckReading:
     """How a run's deck checks read a deck of one circuit: by ``reader``,
     placed on the sheet by ``places`` (None for a netlist at ``source``),
-    less the rules the request suppresses."""
+    less the rules the request suppresses. ``as_written`` gives what is said
+    of the card at a line of the staged deck as the source says it
+    (``Preflight.as_written``)."""
 
     source: Path
     reader: SemanticProfile
     places: SheetPlaces | None
     suppress: frozenset[str]
+    as_written: AsWritten
 
     def rows(
         self, text: str, includes: Sequence[IncludeSnapshot]
@@ -661,6 +670,17 @@ class DeckReading:
         """The deck checks' findings of ``text``, placed and suppressed, and
         the subcircuits whose body they did not read."""
         check = deck_findings(lex_deck(text).cards, self.reader, DECK_RULES, includes)
+        # Before a finding is built of it, since its subject is made of the card.
+        check = replace(
+            check,
+            issues=[
+                replace(
+                    one, issue=self.as_written(line if isinstance(line, int) else None, one.issue)
+                )
+                for one in check.issues
+                for line in (one.issue.get("line"),)
+            ],
+        )
         rows = (
             sheet_deck_findings(self.places, check)
             if self.places is not None
@@ -812,6 +832,7 @@ def run_checks(
     includes: Sequence[IncludeSnapshot],
     reader: SemanticProfile | None,
     resolver: SymbolResolver | None,
+    as_written: AsWritten | None,
     suppress: Collection[str] = (),
     deck_missing: tuple[str, str] | None = None,
 ) -> CircuitChecks:
@@ -821,10 +842,12 @@ def run_checks(
     with ``resolver`` the session's for it; ``deck`` the staged deck's text
     (for a sheet, its export) with its staged ``includes``, read by
     ``reader``. When there is no deck, ``deck_missing`` is the reason code
-    and detail of the row saying so. A ``reader`` that stands in for a
+    and detail of the row saying so. ``as_written`` gives what is said of a
+    card of the staged deck as the file the user wrote says it, None with no
+    deck. A ``reader`` that stands in for a
     simulator whose reading is not recorded (QSPICE, Xyce) is said to.
     """
-    suppressed = frozenset(suppress)
+    suppressed = rules_suppressed(suppress)
     checks = CircuitChecks()
     found: list[Finding] = []
     view: SheetView | None = None
@@ -855,9 +878,9 @@ def run_checks(
             reason, detail = deck_missing
             checks.not_checked.append(_not_checked("deck_checks", reason, detail))
         return checks
-    assert reader is not None
+    assert reader is not None and as_written is not None
     places = SheetPlaces.of(source, deck, view, found) if sheet is not None else None
-    checks.deck = DeckReading(source, reader, places, suppressed)
+    checks.deck = DeckReading(source, reader, places, suppressed, as_written)
     checks.base, not_read = checks.deck.rows(deck, includes)
     checks.leave_unread(not_read)
     checks.findings.extend(checks.base)

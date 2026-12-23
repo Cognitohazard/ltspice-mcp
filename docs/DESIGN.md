@@ -16,7 +16,7 @@ ltspice-mcp is an MCP server that runs SPICE simulations and edits LTspice schem
 - a node at 1e30 V, or a value that is not finite
 - a measurement that failed in every run of a sweep
 - a waveform that LTspice stored in compressed form, with few points
-- a `.step` card that ngspice ignores, so the netlist ran one time only
+- a `.step` card, on which ngspice-42 and ngspice-47 stop with no results (other builds are not checked)
 - a number with an upper-case `M`, which SPICE reads as milli
 - two net names on one net, or two wires that cross and join
 - a node name that ngspice changes, which connects two nodes with no warning

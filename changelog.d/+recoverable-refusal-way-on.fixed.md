@@ -1,0 +1,1 @@
+The refusal `recovery_input_unavailable` of a recoverable submission says how to go on: submit the same request without `execution.recoverable` to see each case's own cause. It gave no way on, and no cause.

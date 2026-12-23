@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import functools
 import secrets
 import sys
 from collections.abc import Callable, Sequence
@@ -103,7 +104,8 @@ from ltspice_mcp.lib.recipes import (
     dormant_pointer,
 )
 from ltspice_mcp.lib.recovery_records import CaseAttempt, CaseRecovery, RecoveryError
-from ltspice_mcp.lib.run_preflight import include_snapshots, preflight_deck
+from ltspice_mcp.lib.rule_ids import rules_named, unknown_rule
+from ltspice_mcp.lib.run_preflight import Preflight, include_snapshots, preflight_deck
 from ltspice_mcp.lib.said_once import Delivery
 from ltspice_mcp.lib.services import (
     deck_producer,
@@ -624,8 +626,8 @@ class RunExperimentsInput(ToolInput):
     suppress: list[str] = Field(
         default_factory=list,
         description=(
-            "Lint or circuit-check rule_ids to drop, taken from the rule_id of a "
-            "finding already reported. Narrower than lint:'warn': every other "
+            "Lint or circuit-check rule_ids to drop, each as any reply spells it; "
+            "an id that names no rule is refused. Narrower than lint:'warn': every other "
             "blocking lint finding still blocks; a circuit check never blocks."
         ),
     )
@@ -659,6 +661,14 @@ class RunExperimentsInput(ToolInput):
         ge=response_budget.BUDGET_MIN_TOKENS,
         description=response_budget.BUDGET_DESCRIPTION,
     )
+
+    @field_validator("suppress")
+    @classmethod
+    def _suppress_names_rules(cls, value: list[str]) -> list[str]:
+        unknown = [code for code in value if not rules_named(code)]
+        if unknown:
+            raise ValueError("; ".join(map(unknown_rule, unknown)))
+        return value
 
     @field_validator("run_fields")
     @classmethod
@@ -1265,7 +1275,7 @@ async def _prepare_circuit(
             state,
             source_path,
             sheet,
-            staged,
+            preflight,
             deck.semantic_profile,
             args.suppress,
             None,  # deck_missing: a deck was staged
@@ -1521,17 +1531,19 @@ def _run_checks(
     state: SessionState,
     source_path: Path,
     sheet: bytes | None,
-    staged: Any,
+    preflight: Preflight | None,
     reader: SemanticProfile | None,
     suppress: list[str],
     deck_missing: tuple[str, str] | None = None,
     stands_in_for: Producer | None = None,
 ) -> CircuitChecks:
-    """``circuit_checks.run_checks`` on one circuit of a run, read by
+    """``circuit_checks.run_checks`` on one circuit of a run, whose staged
+    deck ``preflight`` holds (None when none was staged), read by
     ``reader``, or, when there is none, as LTspice stands in for
     ``stands_in_for`` (``stand_in_reader``). Blocking."""
     if reader is None and stands_in_for is not None:
         reader = stand_in_reader(state, stands_in_for)
+    staged = preflight.staged if preflight is not None else None
     return run_checks(
         source=source_path,
         sheet=sheet,
@@ -1539,6 +1551,11 @@ def _run_checks(
         includes=include_snapshots(staged) if staged is not None else [],
         reader=reader,
         resolver=state.symbols.for_sheet(source_path) if sheet is not None else None,
+        as_written=(
+            functools.partial(preflight.as_written, staged.staged_deck)
+            if preflight is not None and staged is not None
+            else None
+        ),
         suppress=suppress,
         deck_missing=deck_missing,
     )

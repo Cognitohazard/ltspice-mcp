@@ -1133,7 +1133,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "recovery_external_module": _own("submit without recoverable, or drop the module"),
     "recovery_external_reader": _own("submit without recoverable, or drop the construct"),
     "recovery_input_drift": _ends(_LINEAGE),
-    "recovery_input_unavailable": _ends(_LINEAGE),
+    "recovery_input_unavailable": _own(
+        "submit the same request without recoverable to see each case's own cause"
+    ),
     "recovery_journal_invalid": _ends(_LINEAGE),
     "recovery_journal_missing": _ends(_LINEAGE),
     "recovery_journal_write_failed": _ends(_LINEAGE),

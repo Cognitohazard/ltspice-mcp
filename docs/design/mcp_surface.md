@@ -517,8 +517,11 @@ A circuit absent from `lint` had no findings; findings themselves are always
 emitted. In a reply about a job a `lint` entry whose findings are all in one
 file names that file once, as the entry's `file`, and its findings leave
 `at.file` out; the Python API's automatic mode gives each finding its file.
-A lint finding names the file the user wrote, never the run's staged copy, and
-quotes its card as that file spells it; a finding of a sheet's export is at
+A finding of a run or of `verify_circuit` names the file the user wrote, never
+a staged copy, in every field (`at`, `subject`, `evidence` and the advice in
+it), and quotes its card and the paths on it as that file spells them
+(`run_preflight.Preflight.as_written`), so a card the advice gives can be
+written in the deck as it stands; a finding of a sheet's export is at
 the sheet, with the export's line as `evidence.export_line` and the card's
 reference in `evidence.refs`. Pages and run rows follow "Fields left out" below like every other
 part of a reply, so a row that produced no raw has no `raw`. Use `run_fields`
@@ -1026,7 +1029,10 @@ analyze              {recipes: list[Recipe], group_by?, step?, all_steps?,
                                         names; `analyze_results` documents
                                         each metric's fields.
 lint                 "block"|"warn"|"off"  (default "block")
-suppress             list[rule_id]
+suppress             list[rule_id]      in any spelling a reply reports the
+                                        rule by; an id that names no rule is
+                                        refused before the run, with the
+                                        closest rule id
 allow_live_includes  bool (default false)
 provenance           bool (default false)
 run_fields           list[dotted row path] | null
@@ -1129,7 +1135,10 @@ then up to five more places and a count of the rest. The error's `code` is that
 of the first construct listed. On ngspice, where a seed would admit a refused
 random function, the refusal names the two ways to set one, and lists any seed
 option of the deck's own that leaves the draws unfixed, since that option
-blocks both. An include read in place is named with the
+blocks both. A request with a case that failed before its inputs could be
+saved is refused whole with `recovery_input_unavailable`, whose message gives
+the way on: the same request without `recoverable` (and `simulator_seed`)
+reports each case's own cause. An include read in place is named with the
 reason it was not copied. ngspice runs with `-n` (no user `.spiceinit`) and
 with `SPICE_SCRIPTS`, set only for that subprocess, pointing at a system
 startup file in the job's folder that contains only a comment, so the
@@ -1337,7 +1346,8 @@ recorded. A file found in the library or a Library Search Path folder is
 staged exactly as if the deck had named it by its full path, and one
 `library_file_read` observation per circuit lists each such card, the file
 read, the folders looked in and any other file of the name, which the build
-does not read.
+does not read. `verify_circuit`'s `preflight` gives the same record as
+`library_files_read`.
 
 By default, a reference that cannot be staged fails that circuit's submission
 with an `include_unstaged` error naming the reference. A refused name with a
@@ -1722,7 +1732,11 @@ reference in `refs`, when no pin of the sheet is on the node). A
 fact and is left out. A case whose deck changes an instance's model token or an
 include card, and every `pdk_native` case, is checked on its own; a finding
 only it has names it in `evidence.cases`. `suppress` drops a rule of either
-kind. The checks never stop a run. What a check could not read is a
+kind: which rule an id names is decided in one place (`rule_ids.rules_named`),
+which the lint, these checks, `verify_circuit` and `inspect(kind="reference")`
+all ask, and an id `verify_circuit` reports a lint rule's fact under
+(`duplicate_parameter` for `duplicate-param`) names that rule too. The checks
+never stop a run. What a check could not read is a
 `not_checked` row `{circuit, check, reason, detail, parts?, symbols?,
 subcircuits?}` (a `symbol_not_found` row of a job recorded by an earlier
 version also has the `remedy` it was stored with):
@@ -3070,7 +3084,8 @@ sandbox, a card no reader can split) is an error finding at the card that
 names it, with the refusal's message in `evidence.detail`, and an
 observation says that no lint rule ran. Each lint finding is reported at the
 error, warning or observation severity of its rule's disposition (blocking,
-warning, observation), under the rule id spelled with `_`, at the file the
+warning, observation), under the rule id spelled with `_` (which `suppress`
+takes as it takes the rule's own spelling), at the file the
 user wrote, and on a sheet at the sheet with `export_line`. A finding another
 check of the call already reports at the same file and line under the same
 rule is left out. A sheet that no LTspice of the session can export is the
@@ -3626,7 +3641,7 @@ does not change them.
 | `meas-ngspice-batch` | warning | ngspice: the deck runs and only the top-level `.meas` is skipped, which the run reports when it is read |
 | `meas-trig-degrees` | blocking | LTspice: a `.meas` that calls `sin`, `cos`, `tan`, `asin`, `acos`, `atan` or `atan2`, whose angle LTspice 26 and XVII read in degrees on their default settings where a B source reads radians; `verify_circuit`'s `syntax` check reports the same as `meas_trig_degrees` |
 | `lib-section-ngspice` | blocking | ngspice in a mode it reads with its `lt`, `ps` or `s3` flag set, `kiltpsa` (the default) among them: a `.lib <file> <section>` in the deck or any file it reaches |
-| `lib-without-section-ngspice` | blocking | ngspice in a mode that does not read `.lib` as an include (native, `hsa`, any mode with `s3`): a `.lib <file>` that names no section, which ngspice stops on ("unimplemented dot command '.lib'"), or an `.include` of a file that declares sections, whose own section line it stops on. The finding names the fix: a section the file declares, or `.include` for a file with none |
+| `lib-without-section-ngspice` | blocking | ngspice in a mode that does not read `.lib` as an include (native, `hsa`, any mode with `s3`): a `.lib <file>` that names no section, which ngspice stops on ("unimplemented dot command '.lib'"), or an `.include` of a file that declares sections, whose own section line it stops on. The finding names the fix: a section the file declares, or `.include` for a file with none. A path with a space is not read on a card that names a section (ngspice-42), so for one the fix copies the library first |
 | `lib-sections-dropped-ngspice` | blocking | ngspice in a mode that reads `.lib` as an include (`lt` or `ps` set, `kiltpsa` among them): a `.lib <file>` with no section, or an `.include`, of a file that declares sections. ngspice reads the file's own `.lib <section>` line as an include of a missing file and reads none of the file's cards; ngspice-42 then runs on without them (a wrong number), ngspice-45 stops. In the deck or any file it reaches |
 | `analysis-count-ltspice` | blocking | refused by LTspice 26 and XVII: two of `.tran`/`.ac`/`.dc`/`.noise` (`.op` may appear with one) |
 | `meas-function-ltspice` | blocking | refused by LTspice 26 and XVII: `vdb()`, `phase()` or `group_delay()` in a `.meas` |
@@ -3644,7 +3659,7 @@ does not change them.
 | `include-relative` | warning | an include or library reference with a relative path, which depends on where the deck is placed |
 | `include-not-read` | warning | an include or library card whose file the server did not read (a live include whose file it did not find), so the model check did not cover what it holds; `model-missing` then says nothing for the deck, and a wrong model name is reported by the simulator when it runs |
 | `suffix-mega-milli` | warning | a number followed by an upper-case `M` that does not start `Meg` or `Mil`, which SPICE reads as milli |
-| `step-ngspice` | warning | ngspice: a `.step`, which ngspice ignores in batch mode, so the deck runs once at the base value |
+| `step-ngspice` | warning | ngspice: a `.step`, on which ngspice-42 and ngspice-47 stop ("unimplemented dot command '.step'"), so the run fails; other builds are not checked |
 | `node-non-ascii-ngspice` | warning | ngspice: a node name holding a character beyond ASCII, each byte of which ngspice-42 replaces with `_`, so two names that differ only there are one node, shorted with no word in its output |
 | `temp-as-param` | blocking | a deck that sweeps temperature as a parameter (§3.1) |
 | `duplicate-param` | warning | an instance, `.model` or `.subckt` card giving one parameter more than once, in any case; which copy the simulator reads is not known, and `verify_circuit` reports the same as `duplicate_parameter` |

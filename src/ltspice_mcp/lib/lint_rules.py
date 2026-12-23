@@ -944,8 +944,7 @@ def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding
             context,
             rule,
             line=reference.card.line_start,
-            # The user's file, whose folder the reason names.
-            file=context.authored_file(reference.path),
+            file=reference.path,
             subject=reference.raw_path,
             evidence={
                 "directive": reference.card.body,
@@ -1880,20 +1879,20 @@ RULES: tuple[LintRule, ...] = (
         LintRule(check, _ARITY_DISPOSITION[severity], _arity_check)
         for check, severity in ARITY_CHECKS.items()
     ),
-    # A warning, not blocking: the run still answers a real question at the base
-    # value. What matters is that the caller learns the sweep did not happen,
-    # since ngspice itself says nothing.
+    # A warning, not blocking: the builds measured stop on the card, so the run
+    # fails with ngspice's own error (tests/test_ngspice_step.py), and what
+    # another build does is not checked.
     LintRule(
         "step-ngspice",
         "warning",
         _step_ngspice,
         family="ngspice",
         remedy=(
-            "ngspice has no .step: in batch mode it ignores the line, so "
-            "the deck runs once at the base value and reports no error — "
-            "the sweep never happens. Run the sweep as run_experiments "
-            "variations (one deck per value) instead, or set the parameter "
-            "to a fixed value."
+            "ngspice has no .step: ngspice-42 and ngspice-47 stop on the card "
+            "(\"unimplemented dot command '.step'\"), so the run fails and "
+            "holds no results; other builds are not checked. Take the card out "
+            "and run the sweep as run_experiments variations (one deck per "
+            "value) instead."
         ),
     ),
     LintRule(
@@ -1985,15 +1984,6 @@ REPORTED_ELSEWHERE_AS: dict[str, str] = {
 }
 
 
-def reported_as(rule_id: str) -> str:
-    """The id a check of ``verify_circuit`` other than ``preflight`` reports
-    the fact of lint rule ``rule_id`` under, if it reports it. ``rule_id`` is
-    the rule's own spelling or the one ``verify_circuit`` writes
-    (:func:`finding_rule_id`)."""
-    rule = lint_rule_of(rule_id) or rule_id
-    return REPORTED_ELSEWHERE_AS.get(rule, finding_rule_id(rule))
-
-
 def lint_rule_of(code: str) -> str | None:
     """The lint rule a code names, in the rule's own spelling or in the one
     ``verify_circuit`` writes (:func:`finding_rule_id`); None for a code that
@@ -2075,6 +2065,9 @@ def lint_deck(
 ) -> list[LintFinding]:
     """Run all unsuppressed rules and return fixable findings only.
 
+    ``suppress`` holds rule ids in any spelling a reply reports them by
+    (``rule_ids.rules_named``).
+
     ``includes`` carries the staged include closure as (staged path, staged
     text, codec) snapshots so rules resolve declarations through the snapshot
     instead of re-reading the deck's rewritten references from disk. ``codec``
@@ -2088,7 +2081,10 @@ def lint_deck(
     file to the file the user wrote (``StagedDeck.authored_files``), so a
     name left as written is looked for where the user's file is.
     """
-    suppressed = set(suppress)
+    # Imported here, since the table of rule ids reads this module's rules.
+    from ltspice_mcp.lib.rule_ids import rules_suppressed
+
+    suppressed = rules_suppressed(suppress)
     family = family_for(dialect, simulator) or DEFAULT_FAMILY
     context = _LintContext(
         text=deck_text,

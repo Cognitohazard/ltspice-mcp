@@ -5,7 +5,8 @@ it (``deck_staging.stage_deck``: its include and ``.lib`` closure, the data
 files it reads, the sandbox) and lints the staged deck for the run's
 simulator and mode (``lint_rules.lint_deck``). It returns the staging refusal,
 or the lint findings, each placed at the file the user wrote
-(:meth:`Preflight.place`). ``run_experiments`` stages and lints every circuit
+(:meth:`Preflight.place`) and saying what that file says
+(:meth:`Preflight.as_written`). ``run_experiments`` stages and lints every circuit
 through it, and ``verify_circuit``'s ``preflight`` check asks it as a run with
 no ``execution`` and default options does, so the two answer one question
 with one function: no other code stages or lints a deck before a run
@@ -23,6 +24,8 @@ facts of a run request (its variations, its cases, ``suppress``, ``lint``,
 
 from __future__ import annotations
 
+import functools
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,6 +36,7 @@ from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     StagedDeck,
     stage_deck,  # noqa: TID251 - the one stager of a deck before a run
+    unquote,
     verify_staged_manifest,
 )
 from ltspice_mcp.lib.encoding import decode_circuit_bytes, read_spice_text
@@ -41,7 +45,7 @@ from ltspice_mcp.lib.lint_rules import (
     lint_deck,  # noqa: TID251 - the one linter of a deck before a run
 )
 from ltspice_mcp.lib.redirect import canonical, same_location
-from ltspice_mcp.lib.spice_lex import lex, lex_deck
+from ltspice_mcp.lib.spice_lex import SpiceCard, lex, lex_deck
 from ltspice_mcp.lib.spice_lex_views import card_as_written
 
 if TYPE_CHECKING:
@@ -114,6 +118,19 @@ class Preflight:
         if (ref := self.export_refs.get(line)) is not None:
             extra["refs"] = [ref]
         return {"file": str(self.origin)}, extra
+
+    def as_written(self, file: Path | str, line: int | None, value: Any) -> Any:
+        """``value``, what a finding of the staged closure says of the card at
+        ``line`` of ``file``, as the file the user wrote says it: with no path
+        of a staged copy in any text of it, and each card quoted as that file
+        spells it. Every finding of a staged deck goes through here, a lint
+        finding (:func:`_placed`) and a run's own check of the staged deck
+        (``circuit_checks.run_checks``)."""
+        return value if self._quotes is None else self._quotes.of(Path(file), line, value)
+
+    @functools.cached_property
+    def _quotes(self) -> _Quotes | None:
+        return _Quotes(self.staged) if self.staged is not None else None
 
     def _written(self, file: Path) -> Path | None:
         """The file the user wrote that ``file`` is: itself, or the source of
@@ -238,7 +255,7 @@ def preflight_deck(
         )
     except UnreadableCardError as exc:
         return _replace(found, refusal=exc)
-    return _replace(found, findings=_placed(found, staged, [dict(f) for f in findings]))
+    return _replace(found, findings=_placed(found, [dict(f) for f in findings]))
 
 
 def include_snapshots(staged: StagedDeck) -> list[tuple[Path, str, str]]:
@@ -264,33 +281,72 @@ def _replace(found: Preflight, **changes: Any) -> Preflight:
     return replace(found, **changes)
 
 
-def _placed(
-    found: Preflight, staged: StagedDeck, findings: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
+def _placed(found: Preflight, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each lint finding at the file the user wrote (:meth:`Preflight.place`),
-    with each card it quotes as that file has it: a staged copy names its
-    references by their staged paths and spells a micro sign ``u``."""
-    quotes = _CardQuotes(staged)
+    saying what that file says (:meth:`Preflight.as_written`)."""
     placed: list[dict[str, Any]] = []
     for finding in findings:
-        at = finding.get("at") or {}
-        file = at.get("file")
-        if not isinstance(file, str):
-            placed.append(finding)
-            continue
-        where, extra = found.place(file, at.get("line"))
-        evidence = finding.get("evidence")
-        if isinstance(evidence, dict):
-            evidence = {**quotes.requoted(Path(file), evidence), **extra}
-        elif extra:
-            evidence = extra
-        placed.append({**finding, "at": where, "evidence": evidence})
+        at = finding["at"]
+        file, line = at["file"], at.get("line")
+        where, extra = found.place(file, line)
+        evidence = found.as_written(file, line, finding["evidence"])
+        placed.append(
+            {
+                **finding,
+                "at": where,
+                "subject": found.as_written(file, line, finding["subject"]),
+                "evidence": {**evidence, **extra} if extra else evidence,
+            }
+        )
     return placed
 
 
-class _CardQuotes:
-    """The cards of each staged file as its source spells them, read once
-    per file, for a finding that quotes a card of the staged copy."""
+#: What may stand beside a path in a text: no part of a longer path or name.
+#: After a folder, a path in it may go on.
+_BEFORE_A_PATH = r"(?<![\w./\\-])"
+_AFTER_A_PATH = r"(?![\w/\\-]|\.\w)"
+_AFTER_A_FOLDER = r"(?![\w-]|\.\w)"
+
+
+def _replaced(text: str, spellings: Mapping[str, str], after: str = _AFTER_A_PATH) -> str:
+    """``text`` with each path of ``spellings`` in it replaced, the longest
+    first, in one pass, so no replacement is itself replaced."""
+    held = sorted((path for path in spellings if path in text), key=len, reverse=True)
+    if not held:
+        return text
+    pattern = _BEFORE_A_PATH + "(?:" + "|".join(map(re.escape, held)) + ")" + after
+    return re.sub(pattern, lambda match: spellings[match[0]], text)
+
+
+def _with_escapes(spellings: Mapping[str, str]) -> dict[str, str]:
+    """``spellings``, and each path as ``repr`` quotes it, which doubles the
+    backslashes of a Windows path."""
+    return {**spellings, **{repr(path): repr(written) for path, written in spellings.items()}}
+
+
+def _spellings(path: Path) -> tuple[str, str]:
+    """The ways the server spells the path of a staged copy: as staging was
+    given its folder, and resolved."""
+    return str(path), str(canonical(path))
+
+
+@dataclass
+class _Card:
+    """One card of a staged file: the texts that quote it whole, and the
+    paths of staged copies on it, each mapped to its source's spelling."""
+
+    whole: dict[str, str] = field(default_factory=dict)
+    paths: dict[str, str] = field(default_factory=dict)
+
+
+class _Quotes:
+    """What a staged copy says, as the file it copies says it.
+
+    Staging changes two things on a card: a path, which it points at the
+    staged copy (``StagedDeck.rewrites``), and a micro-sign suffix, which it
+    spells ``u``. A text that quotes a whole card, or the path on it, becomes
+    the source's; a staged copy named inside any other text becomes the path
+    as the card spells it, or, on another card, the file it copies."""
 
     def __init__(self, staged: StagedDeck) -> None:
         self._staged = staged
@@ -303,52 +359,107 @@ class _CardQuotes:
             },
         }
         self._sources = _authored(staged)
-        self._read: dict[Path, Mapping[str, str]] = {}
+        self._rewrites = {canonical(path): found for path, found in staged.rewrites.items()}
+        self._read: dict[Path, dict[int, _Card]] = {}
 
-    def requoted(self, file: Path, evidence: dict[str, Any]) -> dict[str, Any]:
-        quotes = self._quotes(canonical(file))
-        if not quotes:
-            return evidence
-        return {name: _requote(value, quotes) for name, value in evidence.items()}
+    def of(self, file: Path, line: int | None, value: Any) -> Any:
+        """``value``, said of the card at ``line`` of the staged ``file``, with
+        every text in it as the source has it."""
+        if isinstance(value, Mapping):
+            return {name: self.of(file, line, item) for name, item in value.items()}
+        if isinstance(value, list):
+            return [self.of(file, line, item) for item in value]
+        return self._text(canonical(file), line, value) if isinstance(value, str) else value
 
-    def _quotes(self, file: Path) -> Mapping[str, str]:
+    def _text(self, file: Path, line: int | None, text: str) -> str:
+        cards = self._cards(file)
+        # A finding of a physical line is of the card that line is part of.
+        own = max((start for start in cards if line is not None and start <= line), default=None)
+        card = cards[own] if own is not None else _Card()
+        for whole in (card.whole, self._whole):
+            if text in whole:
+                return whole[text]
+        text = _replaced(_replaced(text, card.paths), self._copies)
+        return _replaced(text, self._folders, _AFTER_A_FOLDER)
+
+    @functools.cached_property
+    def _whole(self) -> dict[str, str]:
+        """The whole-card quotes of every card, for a finding that quotes a
+        card at another place than its own."""
+        return {
+            copy: written
+            for file in self._files
+            for card in self._cards(file).values()
+            for copy, written in card.whole.items()
+        }
+
+    @functools.cached_property
+    def _copies(self) -> dict[str, str]:
+        """Every staged copy, in each way the server spells its path, mapped
+        to the file it copies."""
+        return _with_escapes(
+            {copy: str(source) for path, source in self._copied for copy in _spellings(path)}
+        )
+
+    @functools.cached_property
+    def _folders(self) -> dict[str, str]:
+        """The folder of every staged copy mapped to the folder of the file it
+        copies, for a text that names a file no copy was made of, or where
+        the lint looked for one."""
+        return {
+            copy: str(source.parent)
+            for path, source in self._copied
+            for copy in _spellings(path.parent)
+        }
+
+    @property
+    def _copied(self) -> list[tuple[Path, Path]]:
+        return [
+            (entry.staged_path, entry.path)
+            for entry in self._staged.manifest
+            if entry.staged_path is not None
+        ]
+
+    def _cards(self, file: Path) -> dict[int, _Card]:
         if file not in self._read:
-            self._read[file] = self._read_quotes(file)
+            self._read[file] = self._read_cards(file)
         return self._read[file]
 
-    def _read_quotes(self, file: Path) -> Mapping[str, str]:
-        """Each card body of the staged file mapped to the source's card at
-        the same line, where the two differ. Staging rewrites a card in
-        place, so both hold their cards at the same lines; a file whose cards
-        do not line up is not requoted."""
-        held = self._files.get(file)
-        source = self._sources.get(file)
-        if held is None or source is None:
-            return {}
-        data = self._staged.source_contents.get(canonical(source))
-        if data is None:
+    def _read_cards(self, file: Path) -> dict[int, _Card]:
+        """Each card of the staged file by the line it starts on; none of a
+        file staging copied as it is. Staging rewrites a card in place, so
+        the copy and its source hold their cards at the same lines; of a file
+        whose cards do not line up, only the paths are known."""
+        held, source = self._files.get(file), self._sources.get(file)
+        data = self._staged.source_contents.get(canonical(source)) if source else None
+        if held is None or source is None or data is None:
             return {}
         staged_text, is_deck = held
         source_text, _encoding = decode_circuit_bytes(
             data, "deck" if is_deck else "include", source
         )
-        read = lex_deck if is_deck else lex
-        staged_cards = read(staged_text).cards
-        source_cards = read(source_text).cards
-        if [card.line_start for card in staged_cards] != [
-            card.line_start for card in source_cards
-        ]:
+        if source_text == staged_text:
             return {}
-        return {
-            copy.body: written.body
-            for copy, written in zip(staged_cards, source_cards, strict=True)
-            if copy.body != written.body
-        }
+        read = lex_deck if is_deck else lex
+        copies, sources = read(staged_text).cards, read(source_text).cards
+        cards = {card.line_start: _Card() for card in copies}
+        if [card.line_start for card in copies] == [card.line_start for card in sources]:
+            for copy, written in zip(copies, sources, strict=True):
+                if copy.body != written.body:
+                    cards[copy.line_start].whole.update(
+                        zip(_card_texts(copy), _card_texts(written), strict=True)
+                    )
+        for rewrite in self._rewrites.get(file, ()):
+            card = cards.setdefault(rewrite.line, _Card())
+            staged_path, written_path = unquote(rewrite.staged), unquote(rewrite.written)
+            card.whole[staged_path] = written_path
+            if rewrite.copied:
+                card.paths |= _with_escapes({staged_path: written_path})
+                card.paths[rewrite.staged] = rewrite.written
+        return cards
 
 
-def _requote(value: Any, quotes: Mapping[str, str]) -> Any:
-    if isinstance(value, str):
-        return quotes.get(value, value)
-    if isinstance(value, list):
-        return [_requote(item, quotes) for item in value]
-    return value
+def _card_texts(card: SpiceCard) -> tuple[str, str, str]:
+    """The texts a finding quotes a card by: its body, the body with single
+    spaces, and its first line (``spice_validator``'s ``directive``)."""
+    return card.body, " ".join(card.body.split()), card.raw_lines[0].rstrip()

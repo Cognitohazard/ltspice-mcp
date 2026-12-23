@@ -18,9 +18,10 @@ Guide section 'fundamentals' applies to ngspice, with these differences:
   soft-start; a supply ramp needs an `XSPICE_EXP` build. Ramp a source by hand
   with a PWL/PULSE rise instead.)
 - No native `.step`. Run parametric sweeps as `run_experiments` `variations`
-  (one netlist per value). ngspice ignores a `.step` line in batch mode, so a
-  deck that contains one runs once at the base value with no error; the lint
-  warns (`step-ngspice`).
+  (one netlist per value). ngspice-42 and ngspice-47 stop on a `.step` line
+  ("unimplemented dot command '.step'"), so the run of a deck that contains
+  one fails with no results; other builds are not checked. The lint warns
+  (`step-ngspice`).
 - `gnd` is auto-converted to ground (node `0`) by default; disable with
   `set no_auto_gnd` if you need `gnd` to be a distinct net.
 - Extra `.meas` types: `MIN_AT`/`MAX_AT` return where the minimum or maximum

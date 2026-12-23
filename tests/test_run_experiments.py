@@ -2391,10 +2391,8 @@ class TestLintModes:
         work_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ):
-        """ngspice ignores .step in batch mode and reports no error, so the run
-        comes back complete having swept nothing. The default lint mode has to
-        say so — this is the deck's only warning that the answer is one point,
-        not a curve."""
+        """ngspice has no .step (``tests/test_ngspice_step.py``). The default
+        lint mode says so before the run and names what sweeps instead."""
         from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
         state_with_sim.available_simulators["ngspice"] = NGspiceSimulator
