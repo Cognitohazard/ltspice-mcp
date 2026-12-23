@@ -250,6 +250,12 @@ class LoggedRunEnd:
     reason: str | None = None
     line: str | None = None
 
+    @property
+    def by_its_simulator(self) -> bool:
+        """Whether the files show that the simulator itself ended the run, to
+        its end or on a failure, which those of a killed run do not."""
+        return self.status in ("ended", "stopped_on_failure")
+
 
 def logged_run_end(
     logs: DecodedLog | None, producer: Producer, *, declared_points: int | None
@@ -262,22 +268,28 @@ def logged_run_end(
 
     ngspice: a plot that declares a point ended, and one that declares none
     did not (it writes the count when the plot ends); its log is not read for
-    it. LTspice: a log that holds a
+    it. A file of no known writer that declares no point is answered so too:
+    only one that holds content after its header is asked about
+    (``ResultCountNotWrittenError``), and every recorded plot that ended
+    declares its points. A simulator with no recordings (Xyce, QSPICE) is not:
+    what its count says is not known. LTspice: a log that holds a
     line after which the simulator wrote no later point of an analysis
     (``log_conditions.analysis_end_lines``, recorded for 26 and XVII) says the
     run was stopped on a failure; else the end line says it ended, for any
     build; else, for a recorded build, it did not end. Only
-    ``services.result_run_end`` asks this: a job's file is answered by its job
-    (:func:`recorded_run_end`)."""
+    ``services.result_run_end`` answers a read with this: a job's file is
+    answered by its job (:func:`recorded_run_end`). The one other question put
+    to it is whether a failed run's simulator ended it
+    (``services._ended_without_a_point``)."""
     from ltspice_mcp.lib.log_conditions import analysis_end_lines, rules_for
 
+    if declared_points == 0 and producer.family in (None, "ngspice"):
+        return LoggedRunEnd("not_ended", "raw_declares_no_point")
     if producer.family is None:
         return LoggedRunEnd("unknown", "simulator_not_known")
     if producer.family == "ngspice":
         if declared_points is None:
             return LoggedRunEnd("unknown", "raw_not_read")
-        if declared_points == 0:
-            return LoggedRunEnd("not_ended", "raw_declares_no_point")
         return LoggedRunEnd("ended")
     if producer.family != "ltspice":
         return LoggedRunEnd("unknown", "simulator_not_covered")

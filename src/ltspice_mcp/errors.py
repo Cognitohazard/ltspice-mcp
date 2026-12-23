@@ -517,7 +517,8 @@ class ResultHoldsNoSignalError(ResultHoldsNoPointError):
 class ResultCountNotWrittenError(ResultHoldsNoPointError):
     """An LTspice results file whose first plot declares no point but holds
     records after its header: the count LTspice writes when such a plot ends
-    was never written, as a run stopped before then leaves it. A kind of
+    was never written, as a run stopped before then leaves it; or a text file
+    of any simulator whose first plot does the same. A kind of
     holding no point, so a reader that answers from the run's log alone does
     so for this file too, and says that the points were not read and how many
     bytes the file holds after its header (``held_bytes``)."""
