@@ -1,0 +1,10 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -32 -32 32 32
+LINE Normal 0 32 0 64
+PIN 0 0 NONE 8
+PINATTR PinName in
+PINATTR SpiceOrder 1
+PIN 0 64 NONE 8
+PINATTR PinName out
+PINATTR SpiceOrder 2

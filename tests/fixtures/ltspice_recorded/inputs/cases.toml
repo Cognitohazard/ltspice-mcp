@@ -59,7 +59,6 @@ model = [
 # case export/crlf_divider below is the CRLF divider of save/crlf.
 inputs = ["connectivity/zero_length_wire.asc", "export/orientation_block4.asc"]
 extra = ["connectivity/res.asy", "export/block4.asy", "export/block4.asc"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.stock-symbol-pins]
 summary = "The pin names, order and offsets of the stock symbols the suite's stand-in symbols are written to match."
@@ -394,7 +393,7 @@ summary = "The bytes a build writes when it saves a sheet from its window: its e
 model = ["lib/asc_document.py", "lib/encoding.py", "lib/schematic_scene.py"]
 
 [behaviour.sheet-drawing]
-summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. A label or a ground at any other junction of wires is pending (draw/label_junctions). The text and the triangle both follow the SchFontSize setting."
+summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. At other junctions of wires (draw/label_junctions): a label is centred above a level wire with a stub below and on a diagonal wire, its end included, and below a level wire with a stub above and a corner of wires to its right and above; it lies beside an upright wire with a stub, opposite the stub, and above and to the right of a point wires leave on all four sides; and a ground points down. A port on a part's pin is drawn level, whichever way the pin faces. A pin inside its symbol's box faces no side. The text and the triangle both follow the SchFontSize setting."
 model = ["lib/schematic_scene.py", "lib/sheet_findings.py", "lib/schematic_renderer.py"]
 # Each [[case]] of kind "draw" opens its sheet in the window and has the window
 # write an image of it; see drive_draw. Each sheet starts with the two longest
@@ -803,87 +802,6 @@ model = [
 ]
 inputs = ["deck/lib_section.cir", "deck/include_relative.cir"]
 extra = ["deck/corners.lib", "deck/models.inc"]
-
-[behaviour.bare-library-name]
-summary = "Where a build looks for a library that .lib or .include names with no folder: beside the deck, in its own lib/sub and lib/cmp, which of those comes first, from an included file in another folder, and how a sheet's export names the library of a part from lib/sub."
-model = [
-    "lib/deck_staging.py",
-    "lib/deck_staging.py:resolve_reference",
-    "lib/simulator.py",
-    "lib/simulator.py:simulator_library_roots",
-]
-# Each deck's "Files loaded" lines say which file the build read. The op-amp
-# decks follow a 1 V input: v(out) is 1 with the build's UniversalOpAmp2.lib,
-# 2 with the stand-in beside the deck and 4 with the one beside the included
-# file. The probe decks name a library of a made-up name that the case puts in
-# both lib/sub (gain 3) and lib/cmp (gain 5) of the build's own library for
-# the time of the case. The sheet places the library op-amp, whose symbol
-# names UniversalOpAmp2.lib as its model file, and is exported.
-inputs = [
-    "libsearch/lib_sub.cir",
-    "libsearch/include_sub.cir",
-    "libsearch/lib_cmp.cir",
-    "libsearch/include_cmp.cir",
-    "libsearch/lib_folder_spelled.cir",
-    "libsearch/include_folder_spelled.cir",
-    "libsearch/lib_missing.cir",
-    "libsearch/include_missing.cir",
-    "libsearch/lib_other_case.cir",
-    "libsearch/include_other_case.cir",
-    "libsearch/opamp_sheet.asc",
-]
-
-# A bare library name: a copy beside the deck; an included file in another
-# folder that names it, with copies beside neither file, beside the included
-# file, beside the deck, or beside both; and a made-up name in both lib/sub
-# and lib/cmp.
-[[case]]
-id = "libsearch/lib_beside"
-behaviour = "bare-library-name"
-source = "libsearch/lib_beside.cir"
-extra = ["libsearch/UniversalOpAmp2.lib"]
-
-[[case]]
-id = "libsearch/include_beside"
-behaviour = "bare-library-name"
-source = "libsearch/include_beside.cir"
-extra = ["libsearch/UniversalOpAmp2.lib"]
-
-[[case]]
-id = "libsearch/nested_bare"
-behaviour = "bare-library-name"
-source = "libsearch/nested_bare.cir"
-extra = ["libsearch/nested/wrapper.lib"]
-
-[[case]]
-id = "libsearch/nested_bare_beside_included"
-behaviour = "bare-library-name"
-source = "libsearch/nested_bare.cir"
-extra = ["libsearch/nested/wrapper.lib", "libsearch/nested/UniversalOpAmp2.lib"]
-
-[[case]]
-id = "libsearch/nested_bare_beside_deck"
-behaviour = "bare-library-name"
-source = "libsearch/nested_bare.cir"
-extra = ["libsearch/nested/wrapper.lib", "libsearch/UniversalOpAmp2.lib"]
-
-[[case]]
-id = "libsearch/nested_bare_beside_both"
-behaviour = "bare-library-name"
-source = "libsearch/nested_bare.cir"
-extra = ["libsearch/nested/wrapper.lib", "libsearch/nested/UniversalOpAmp2.lib", "libsearch/UniversalOpAmp2.lib"]
-
-[[case]]
-id = "libsearch/lib_sub_and_cmp"
-behaviour = "bare-library-name"
-source = "libsearch/lib_sub_and_cmp.cir"
-library = { "sub/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_sub.lib", "cmp/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_cmp.lib" }
-
-[[case]]
-id = "libsearch/include_sub_and_cmp"
-behaviour = "bare-library-name"
-source = "libsearch/include_sub_and_cmp.cir"
-library = { "sub/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_sub.lib", "cmp/ltspice_mcp_lookup_probe.lib" = "libsearch/probe_cmp.lib" }
 
 [behaviour.include-end]
 summary = "What an included file's .end ends: whether a card after it in the file is read, whether the deck's own cards after the .include line are, and whether the file's first line is a card or a title."
@@ -1341,14 +1259,14 @@ model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26: conversation.json, the facts noted after 'a results file that is not there', made by asking the frame of a window on a desktop of its own; manifest.json, sheet_commands. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-beside-a-netlist-in-window]
-summary = "What LTspice's window does with results beside a netlist: a netlist opened with results already beside it (which commands are enabled and what they open); results put beside a netlist that is already open; whether a plot opened from a netlist is tied to it; and the plot settings file beside it. And sheet-results-command on LTspice XVII. Until recorded, a reply that put results beside a netlist says these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED), and no code assumes them."
+summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist still says that these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED)."
 model = ["lib/sheet_results.py"]
-pending = "Needs a window: tests/ltspice_bridge_recorder.py records it once it asks these questions of a netlist on LTspice 26. LTspice XVII has no bridge to find the window through, so its part needs another way to ask its window."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted from 'Visible Traces is enabled for a netlist with no results' to 'that plot plots what a click on the netlist lands on', made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-of-another-run-beside-a-circuit]
-summary = "What LTspice's window does with a circuit's result file that a placement left beside it from another run, next to a newer run's results and log: an .op.raw or .fra_1.raw an earlier run left beside a sheet whose newer run wrote none (whether the sheet's commands open it, and as which run's), and the same beside a netlist. Until recorded, a reply that left such a file names it and says this is not recorded (sheet_results.place_case, left_in_place), and no code assumes it."
+summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and still says that this is not recorded (sheet_results.place_case, left_in_place)."
 model = ["lib/sheet_results.py"]
-pending = "Needs a window: tests/ltspice_bridge_recorder.py records it once it opens a sheet with an earlier run's .op.raw beside a newer run's results on LTspice 26. LTspice XVII has no bridge to find the window through, so its part needs another way to ask its window."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts that name another run's .op.raw or .fra_1.raw, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.sheet-closed-from-outside]
 summary = "What a sheet does when its pane is told to close: one nobody changed closes without a question, with the plot opened from it, and opened again opens results put beside it while it was open; one the bridge handed new text is asked about in a box (its words recorded) even when the text is back to the file's, the frame takes no input while it asks, the bridge still reads the sheet, Cancel leaves it open as it was, and No closes it without writing the file. One whose window copy differs from the file is asked about the same way, No closes it with the file as it was, and opened again the window holds the file."
@@ -2066,7 +1984,7 @@ extra = ["deck/twice_first.lib", "deck/twice_second.lib", "deck/twice_both.lib",
 
 [behaviour.include-relative-in-other-folder]
 summary = "Which folder a relative .include inside an included file in another folder is read from: the deck includes other/outer.lib, which includes part.inc; part.inc beside the deck holds 1k and beside outer.lib 2k, so 1 A gives v(in) in volts of the one read."
-model = ["lib/deck_staging.py", "lib/deck_staging.py:resolve_reference"]
+model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference"]
 inputs = ["deck/include_relative_in_other_folder.cir"]
 extra = ["deck/part.inc", "deck/other/outer.lib", "deck/other/part.inc"]
 
@@ -2098,9 +2016,9 @@ model = ["lib/log_parser.py", "lib/raw_parser.py"]
 inputs = ["log/pmos_op_level1.cir", "log/pmos_op_level1_plain.cir", "log/pmos_op_bsim3.cir", "log/pmos_op_bsim3_plain.cir"]
 
 [behaviour.long-title-and-path]
-summary = "The raw Title: and the log Circuit: lines of a deck whose title is over 120 characters, and of one whose path is."
+summary = "The raw Title: and the log Circuit: lines of a deck whose title is over 120 characters, and of one whose path is (the recorder writes a shorter folder in place of the one the build ran in, so the name of the file shows whether a line is cut)."
 model = ["lib/log_parser.py", "lib/raw_parser.py"]
-inputs = ["log/title_over_120.cir", "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.cir"]
+inputs = ["log/title_over_120.cir", "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.cir"]
 
 [behaviour.models-named-for-their-type]
 summary = "Whether a build runs a deck whose models are named NMOS and PMOS, the names of their own types, with and without .options ALLOW_AMBIGUOUS_MODELS."
@@ -2140,9 +2058,9 @@ model = ["lib/log_decode.py", "lib/ac_analysis.py"]
 inputs = ["raw/fra_flist.cir", "raw/fra_crossover_mhz.cir", "raw/fra_crossover_hz.cir"]
 
 [behaviour.micro-utf8-sheet-run]
-summary = "The number LTspice 26 takes for a resistor's value 1µ in a sheet stored as UTF-8, when the sheet is run: R1 across 1 V draws 1 A for 1 and a million for a micro."
+summary = "The number each build takes for a resistor's value 1µ in a sheet stored as UTF-8, when the sheet is run: R1 across 1 V draws 1 A for 1 and a million for a micro."
 model = ["lib/encoding.py", "lib/component_value.py"]
-# The [[case]] table at the end runs the sheet on LTspice 26.
+# The [[case]] table at the end runs the sheet.
 
 [behaviour.diode-named-rx]
 summary = "What a run of a sheet prints for a diode whose reference is Rx."
@@ -3108,22 +3026,45 @@ behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_mid_span_and_corner.asc"
 
-# A net label at each junction of wires no recording shows yet: a corner of
+# A net label at each junction of wires no other sheet shows: a corner of
 # wires to its right and above (ru); a level or upright wire passing with a
 # stub off it below, above, to the left and to the right (t_down, t_up,
 # t_left, t_right); four wires ending at one point (four_way); two wires
 # passing through it (crossing); the right end of a level wire (wire_left);
 # the end and the middle of a diagonal wire (diag_end, diag_mid). And a ground
 # at a corner of wires to its right and above, left and above, right and
-# below, left and below, and on a level wire with a stub above. Until it is
-# recorded, the checks compare nothing with a label or ground placed so
+# below, left and below, and on a level wire with a stub above. The checks
+# compare nothing with a label or ground placed so yet
 # (schematic_scene.resolve_flag_placement).
 [[case]]
 id = "draw/label_junctions"
 behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_junctions.asc"
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
+# Ports on a resistor's pins with no wire.
+[[case]]
+id = "draw/port_on_pin"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/port_on_pin.asc"
+extra = ["export/res.asy"]
+
+# A net label and a ground on a pin that lies inside its symbol's box.
+[[case]]
+id = "draw/pin_inside_box"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/pin_inside_box.asc"
+extra = ["draw/pin_inside.asy"]
+
+# A symbol drawn as one line, with a net label at each end, upright and level.
+[[case]]
+id = "draw/single_line_symbol"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/single_line_symbol.asc"
+extra = ["draw/single_line.asy"]
 
 # A block placed as U1, run from the sheet, with and without logopinfo.
 [[case]]
@@ -3776,6 +3717,80 @@ source = "deck/libname/probe/probe_i.cir"
 library = { "sub/ltmcp_probe_i.lib" = "deck/libname/probe/load_1k.lib" }
 note = "A probe in lib/sub named in another letter case."
 
+# A stepped .op's results file, beside its log (log/meas_step_op keeps the
+# log only).
+[[case]]
+id = "log/meas_step_op_raw"
+behaviour = "log-meas"
+source = "log/meas_step_op.cir"
+keep = ["log", "raw"]
+builds = ["current"]
+
+[[case]]
+id = "export/micro_utf8_run"
+behaviour = "micro-utf8-sheet-run"
+kind = "run"
+source = "export/micro_utf8_run.asc"
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/diode_named_rx"
+behaviour = "diode-named-rx"
+kind = "run"
+source = "export/diode_named_rx.asc"
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/hier_gnd_port_top"
+behaviour = "block-gnd-port"
+kind = "run"
+source = "export/hier_gnd_port_top.asc"
+extra = ["export/hier_gnd_port.asc", "export/hier_gnd_port.asy"]
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/block_and_card_x1"
+behaviour = "block-and-card-x1"
+kind = "run"
+source = "export/block_and_card_x1.asc"
+extra = ["export/hier_x1_block.asc", "export/hier_x1_block.asy"]
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "deck/libname/beside/beside_sub_include"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_sub_include.cir"
+extra = ["deck/libname/beside/UniversalOpAmp2.lib"]
+note = "beside_sub with .include: the file beside the deck (gain 2) and in the build's lib/sub (gain 1)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc"]
+note = "A bare UniversalOpAmp2.lib on a .lib card in inc/outer.inc, found only in the build's lib/sub (gain 1)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/UniversalOpAmp2.lib"]
+note = "The same, with a file of that name beside the deck (gain 2)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/inc/UniversalOpAmp2.lib"]
+note = "The same, with one beside the included file (gain 4)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/UniversalOpAmp2.lib", "deck/libname/nested_sub/inc/UniversalOpAmp2.lib"]
+note = "The same, with both."
+
 # ---------------------------------------------------------------------- grids
 #
 # A grid is an index over the cases above for one question that a short list
@@ -3963,7 +3978,7 @@ s_param = "param"
 # -0.2m, -0.4m and -0.6m; the log printed 0.800000011921 and -0.000199999994948
 # (test_the_line_a_stepped_op_prints_holds_its_first_steps_value).
 [[grid.printed-measurement.cell]]
-cases = ["log/meas_step_op"]
+cases = ["log/meas_step_op", "log/meas_step_op_raw"]
 at = { analysis = "op", stepped = "yes", outcome = "value", printed = "line" }
 [grid.printed-measurement.cell.items]
 vout = { form = "find", printed_once = { step = 1, of = 3 }, refused = { ltspice17 = "XVII prints no measurement of a stepped .op." } }
@@ -4355,6 +4370,20 @@ m08 = { form = "find", printed_once = { step = 1, of = 2 } }
 # that tells which file a build read. LTspice 26 prints it; XVII refuses the
 # card, or stops earlier at a card naming a file it does not find. A deck that
 # prints no measurement on either build has no cell.
+[[grid.printed-measurement.cell]]
+cases = ["deck/option_singular", "deck/options_plural_meascplxfmt"]
+at = { analysis = "ac", stepped = "no", outcome = "value", printed = "line", complex_format = "cartesian" }
+[grid.printed-measurement.cell.items]
+vout = "find_at"
+
+[[grid.printed-measurement.cell]]
+cases = ["log/meas_one_fails_among_others", "log/meas_one_fails_first"]
+at = { analysis = "tran", stepped = "no", outcome = "value", printed = "line" }
+[grid.printed-measurement.cell.items]
+first = "max"
+bad = { form = "find_at", outcome = "failed", printed = "failed" }
+last = "min"
+
 [[grid.printed-measurement.cell]]
 cases = [
     "deck/libname/beside/beside_cmp",

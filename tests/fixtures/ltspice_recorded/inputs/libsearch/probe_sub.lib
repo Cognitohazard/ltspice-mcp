@@ -1,4 +1,0 @@
-* a library of a made-up name, put in lib/sub for the time of a case: gain 3
-.subckt lookup_probe 1 2
-E1 2 0 1 0 3
-.ends

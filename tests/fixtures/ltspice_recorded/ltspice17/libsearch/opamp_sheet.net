@@ -1,9 +1,0 @@
-* C:\recording\opamp_sheet.asc
-XU1 in out vcc vee out level2 Avol=1Meg GBW=10Meg Slew=10Meg Ilimit=25m Rail=0 Vos=0 En=0 Enk=0 In=0 Ink=0 Rin=500Meg
-V1 in 0 1
-Vcc vcc 0 15
-Vee vee 0 -15
-.op
-.lib UniversalOpAmp2.lib
-.backanno
-.end

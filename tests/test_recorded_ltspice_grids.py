@@ -74,8 +74,7 @@ GRIDS = grids()
 #: encoding but UTF-8, the ohm sign in UTF-8 with a byte order mark and in
 #: UTF-16 with none, the micro sign in cp1253, and every form inside braces.
 #:
-#: sheet-net: of each build, joint zero_length_wire and sheet_text crlf,
-#: whose sheets (behaviour sheet-grid-cells) wait for a recording run.
+#: sheet-net: every coordinate has a recorded cell on both builds.
 #:
 #: pin-place: every coordinate has a recorded cell on both builds.
 #:
@@ -96,7 +95,7 @@ UNRECORDED: dict[str, dict[str, int]] = {
     "step-value": {"ltspice26": 0, "ltspice17": 0},
     "results-layout": {"ltspice26": 0, "ltspice17": 2},
     "trace-name": {"ltspice26": 0, "ltspice17": 0},
-    "sheet-net": {"ltspice26": 2, "ltspice17": 2},
+    "sheet-net": {"ltspice26": 0, "ltspice17": 0},
     "pin-place": {"ltspice26": 0, "ltspice17": 0},
 }
 

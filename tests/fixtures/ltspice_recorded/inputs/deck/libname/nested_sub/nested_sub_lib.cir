@@ -1,0 +1,8 @@
+* an included file in another folder names a library bare
+.include inc/outer.inc
+V1 in 0 1
+Vcc vcc 0 15
+Vee vee 0 -15
+X1 in out vcc vee out level2
+.op
+.end

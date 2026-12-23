@@ -97,6 +97,7 @@ from tests.ltspice_recorder import (
     add_trace_by_hand,
     assert_private,
     click_all_over,
+    decline_update,
     discover_builds,
     drawn_traces,
     neutral_settings,
@@ -220,8 +221,16 @@ class _Recording:
         self.steps.append({"note": note, "observed": value})
 
 
-def wait_for_window(command: Sequence[str], pid: int, sheet: Path) -> int:
-    """The port of the window ``pid`` once it has ``sheet`` open.
+def _decline_update(desktop: HiddenDesktop, pid: int) -> None:
+    """Answer No to the question whether to update the build now, which one
+    whose last update check is old asks as it starts. Until it is answered,
+    LTspice does not offer its window to the bridge."""
+    with contextlib.suppress(OSError):  # the box closed between the look and the answer
+        decline_update(desktop.windows(pid))
+
+
+def wait_for_window(command: Sequence[str], desktop: HiddenDesktop, pid: int, sheet: Path) -> int:
+    """The port of the window ``pid`` on ``desktop`` once it has ``sheet`` open.
 
     LTspice offers a window to the bridge before it has finished opening the
     sheet it was started with, and says so nowhere but to the bridge, so this
@@ -229,6 +238,7 @@ def wait_for_window(command: Sequence[str], pid: int, sheet: Path) -> int:
     """
     deadline = time.monotonic() + _STARTED_S
     while time.monotonic() < deadline:
+        _decline_update(desktop, pid)
         with contextlib.suppress(BridgeError), BridgeSession(command) as session:
             for row in session.call("status").get("instances", []):
                 if row.get("pid") != pid or row.get("mode") != "gui":
@@ -293,8 +303,12 @@ def _started_with_no_document(
             ]
         return [started.pid]  # not answered: no word on whether it is there
 
+    def offered() -> bool:
+        _decline_update(desktop, started.pid)
+        return started.pid in windows()
+
     try:
-        _until(lambda: started.pid in windows(), "offering a window with no document")
+        _until(offered, "offering a window with no document")
         recording.fact(
             "an LTspice started with no document is offered to the bridge as a window", True
         )
@@ -783,6 +797,42 @@ def _sheet_close_facts(
     _close_all(frame, pid, sheet.name)
 
 
+def _with_results(circuit: Path, results: Path) -> None:
+    """Put a copy of ``results`` beside ``circuit`` as its own, with plot
+    settings naming one trace that clicks will not have drawn, whatever they
+    land on first."""
+    plot = circuit.with_suffix(".raw")
+    shutil.copyfile(results, plot)
+    plot_settings.plot_settings_path(plot).unlink(missing_ok=True)
+    transient = plot_settings.SECTION_NAMES["tran"]
+    if plot_settings.write_beside(plot, transient, [["I(R1)"]]) is not None:
+        raise RecorderError("the plot settings were not written")
+
+
+def _drawn_beside(
+    session: BridgeSession, frame: LtspiceFrame, build: Build, pid: int, circuit: Path
+) -> list[list[str]]:
+    """The traces the open plot of the results beside ``circuit`` draws."""
+    plot = circuit.with_suffix(".raw")
+    session.bring_to_front(str(plot))
+    pane = _until(lambda: frame.pane(pid, plot.name), "finding the plot")
+    return drawn_traces(
+        pane, build.exe, plot, functools.partial(_until, doing="saving plot settings")
+    )
+
+
+def _follows_clicks(
+    session: BridgeSession, frame: LtspiceFrame, build: Build, pid: int, circuit: Path
+) -> bool:
+    """Whether the plot of the results beside ``circuit`` changes when the circuit is clicked."""
+    before = _drawn_beside(session, frame, build, pid, circuit)
+    session.bring_to_front(str(circuit))
+    pane = _until(lambda: frame.pane(pid, circuit.name), "finding the circuit")
+    (view,) = child_windows(pane)[:1]
+    click_all_over(view)
+    return _drawn_beside(session, frame, build, pid, circuit) != before
+
+
 def _tie_and_menu_facts(
     recording: _Recording,
     session: BridgeSession,
@@ -803,35 +853,12 @@ def _tie_and_menu_facts(
     frame = LtspiceFrame(desktop.windows)
     sheets = {name: work / f"tie_{name}.asc" for name in ("none", "late", "known", "alone")}
 
-    def with_results(sheet: Path) -> None:
-        plot = sheet.with_suffix(".raw")
-        shutil.copyfile(results, plot)
-        # One trace the clicks will not have drawn, whatever they land on first.
-        plot_settings.plot_settings_path(plot).unlink(missing_ok=True)
-        transient = plot_settings.SECTION_NAMES["tran"]
-        if plot_settings.write_beside(plot, transient, [["I(R1)"]]) is not None:
-            raise RecorderError("the plot settings were not written")
+    with_results = functools.partial(_with_results, results=results)
+    follows_clicks = functools.partial(_follows_clicks, session, frame, build, pid)
 
     def enabled(sheet: Path) -> bool | None:
         session.bring_to_front(str(sheet))
         return frame.command_enabled(pid, VISIBLE_TRACES)
-
-    def follows_clicks(sheet: Path) -> bool:
-        """Whether the plot of the results beside ``sheet`` changes when the sheet is clicked."""
-        plot = sheet.with_suffix(".raw")
-        until = functools.partial(_until, doing="saving plot settings")
-
-        def drawn() -> list[list[str]]:
-            session.bring_to_front(str(plot))
-            pane = _until(lambda: frame.pane(pid, plot.name), "finding the plot")
-            return drawn_traces(pane, build.exe, plot, until)
-
-        before = drawn()
-        session.bring_to_front(str(sheet))
-        pane = _until(lambda: frame.pane(pid, sheet.name), "finding the sheet")
-        (view,) = child_windows(pane)[:1]
-        click_all_over(view)
-        return drawn() != before
 
     for sheet in sheets.values():
         shutil.copyfile(INPUTS / f"{EDITED}.asc", sheet)
@@ -878,6 +905,159 @@ def _tie_and_menu_facts(
         "that plot does, for a sheet that knows of none and for one that knows of its results",
         [follows_clicks(sheets["late"]), follows_clicks(sheets["known"])],
     )
+
+
+def _beside_a_circuit_facts(
+    recording: _Recording,
+    session: BridgeSession,
+    desktop: HiddenDesktop,
+    build: Build,
+    pid: int,
+    work: Path,
+    results: Path,
+) -> None:
+    """What Visible Traces does with results beside a netlist, and with an
+    operating point or a frequency response another run left beside a circuit.
+
+    Each netlist is a copy of the one the run that wrote ``results`` left, and
+    each sheet a copy of the input it ran, named for the state it is in. What
+    the command opened is told by the panes that were not there before it, and
+    not by their titles: a plot opened from a netlist has the netlist's own.
+    The panes are looked at a few seconds after the command was sent, because
+    a command that opens nothing says nothing.
+    """
+    frame = LtspiceFrame(desktop.windows)
+    of_kind = {".asc": INPUTS / f"{EDITED}.asc", ".net": results.with_suffix(".net")}
+    recorded = ltspice_recorder.FIXTURES / build.label / "raw"
+    another_runs = {
+        ".op.raw": recorded / "layout_grid_step_temp_op_raw.op.raw",
+        ".fra_1.raw": recorded / "fra.fra_1.raw",
+    }
+
+    def circuit(state: str, kind: str) -> Path:
+        copy = work / f"beside_{state}{kind}"
+        shutil.copyfile(of_kind[kind], copy)
+        return copy
+
+    def panes() -> dict[int, str]:
+        """Every pane of this function's own documents, and its title."""
+        titles = [title for title in frame.panes(pid) if title.startswith("beside_")]
+        return {pane: title for title in titles for pane in frame.panes_titled(pid, title)}
+
+    def close_all() -> None:
+        for pane in panes():
+            if frame.is_open(pane):
+                _close_and_wait(frame, pane, "closing a pane")
+
+    def enabled(path: Path) -> bool | None:
+        session.bring_to_front(str(path))
+        return frame.command_enabled(pid, VISIBLE_TRACES)
+
+    def sent(path: Path) -> tuple[dict[int, str], list[str]]:
+        """The panes and the boxes the command brought up with ``path`` in
+        front; a box is cancelled again."""
+        before = panes()
+        session.bring_to_front(str(path))
+        frame.send(pid, VISIBLE_TRACES)
+        time.sleep(3.0)  # timing: nothing is waited for; nothing at all may come
+        boxes = _dialogs(desktop, pid)
+        titles = [window_text(box) for box in boxes]
+        opened = {pane: title for pane, title in panes().items() if pane not in before}
+        for box in boxes:
+            post_command(box, _IDCANCEL)
+        _until(lambda: not _dialogs(desktop, pid), "closing a box")
+        return opened, titles
+
+    def drawn(plot: int, netlist: Path) -> list[list[str]]:
+        until = functools.partial(_until, doing="saving plot settings")
+        return drawn_traces(plot, build.exe, netlist.with_suffix(".raw"), until)
+
+    def click(netlist: int) -> None:
+        (view,) = child_windows(netlist)[:1]
+        click_all_over(view)
+
+    none, late, known, alone = (
+        circuit(state, ".net") for state in ("none", "late", "known", "alone")
+    )
+    _with_results(known, results)
+    for netlist in (none, late, known, alone):
+        session.open_design(str(netlist))
+    text_of = {title: pane for pane, title in panes().items()}
+    _with_results(late, results)
+    _with_results(alone, results)
+    recording.fact(
+        "Visible Traces is enabled for a netlist with no results, one with results put "
+        "beside it after it was opened, and one with results beside it when it was opened",
+        [enabled(netlist) for netlist in (none, late, known)],
+    )
+    answers = [sent(netlist) for netlist in (none, late, known)]
+    recording.fact(
+        "the title of each pane the command opens for each of those three, and of each box",
+        [[sorted(opened.values()), boxes] for opened, boxes in answers],
+    )
+    (plot,) = answers[-1][0]
+    recording.fact(
+        "the plot opened from the netlist draws the traces the plot settings beside the "
+        "results name",
+        before := drawn(plot, known),
+    )
+    again, boxes = sent(known)
+    recording.fact(
+        "with it open, the title of each pane the same command opens, and of each box",
+        [sorted(again.values()), boxes],
+    )
+    click(text_of[known.name])
+    recording.fact(
+        "the plot opened from the netlist plots what a click on the netlist lands on",
+        drawn(plot, known) != before,
+    )
+    frame.close(plot)
+    _until(lambda: not frame.is_open(plot) or _dialogs(desktop, pid), "closing the plot")
+    recording.fact(
+        "that plot told to close is closed, nothing is asked, and the netlist stays open",
+        [
+            not frame.is_open(plot),
+            not _dialogs(desktop, pid),
+            frame.is_open(text_of[known.name]),
+        ],
+    )
+    session.show_results(str(alone.with_suffix(".raw")))
+    (plot,) = [pane for pane, title in panes().items() if title == f"{alone.stem}.raw"]
+    recording.fact(
+        "a plot of results opened by their own path, beside a netlist, draws the traces the "
+        "plot settings beside them name",
+        before := drawn(plot, alone),
+    )
+    click(text_of[alone.name])
+    recording.fact(
+        "that plot plots what a click on the netlist lands on", drawn(plot, alone) != before
+    )
+    close_all()
+
+    for kind, called in ((".asc", "a sheet"), (".net", "a netlist")):
+        for suffix, left in another_runs.items():
+            only, both = (
+                circuit(f"{suffix.split('.')[1]}_{state}", kind) for state in ("only", "both")
+            )
+            for path in (only, both):
+                shutil.copyfile(left, path.with_name(path.stem + suffix))
+            shutil.copyfile(results, both.with_suffix(".raw"))
+            for path in (only, both):
+                session.open_design(str(path))
+            recording.fact(
+                f"Visible Traces is enabled for {called} opened with only another run's "
+                f"{suffix} beside it, and for one with a .raw beside that",
+                [enabled(only), enabled(both)],
+            )
+            answers = [sent(path) for path in (only, both)]
+            recording.fact(
+                f"the title of each pane the command opens for each, with another run's "
+                f"{suffix} beside {called}, and of each box",
+                [[sorted(opened.values()), boxes] for opened, boxes in answers],
+            )
+            close_all()
+            for path in work.glob(f"{only.stem[:-5]}_*"):
+                path.unlink()
 
 
 def _save_facts(
@@ -1025,7 +1205,7 @@ def _two_windows_facts(
         return any(Path(spelled) == sheet for spelled in session.open_designs())
 
     with desktop.start([str(exe), str(sheet), "-ini", str(ini)]) as second:
-        wait_for_window(command, second.pid, sheet)
+        wait_for_window(command, desktop, second.pid, sheet)
         windows = sorted(each.pid for each in session.instances() if each.mode == "gui")
         recording.fact(
             "a second LTspice started with a sheet the first has open is a window of "
@@ -1089,13 +1269,15 @@ def reader_reply(build: str, written_by: str, name: str) -> dict[str, Any]:
 
 
 def _reader_replies(
-    session: BridgeSession, work: Path, scrub: _Scrub
+    session: BridgeSession, frame: LtspiceFrame, pid: int, work: Path, scrub: _Scrub
 ) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
     """What LTspice's own reader says of each results file in the main recordings.
 
     Each is copied with its log beside it, which is where the reader finds a
-    stepped run's parameter values, and read whole. Returns the files to
-    record and the digest of each results file read.
+    stepped run's parameter values, and read whole. The pane a reading opens
+    is closed after it: a window with a few hundred open opens no more
+    ("Failed to create empty document"). Returns the files to record and the
+    digest of each results file read.
     """
     files: dict[str, bytes] = {}
     digests: dict[str, dict[str, str]] = {}
@@ -1122,6 +1304,8 @@ def _reader_replies(
                 }
             except BridgeError as error:
                 said = {"refused": scrub.text(str(error))}
+            for pane in frame.panes_titled(pid, copy.name):
+                _close_and_wait(frame, pane, "closing the results that were read")
             reply = json.dumps(scrub(said), separators=(",", ":"), ensure_ascii=False)
             files[f"{READER}/{label}/{name}.json"] = reply.encode("utf-8") + b"\n"
             digests.setdefault(label, {})[name] = sha256_bytes(copy.read_bytes())
@@ -1179,7 +1363,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
         window = desktop.start([str(build.exe), str(first), "-ini", str(ini)])
         try:
             scrub.pid = window.pid
-            scrub.port = wait_for_window(command, window.pid, first)
+            scrub.port = wait_for_window(command, desktop, window.pid, first)
             with BridgeSession(command, timeout=_RECORDING_S) as session:
                 recording.call(session, "one window is open", "status")
                 recording.call(session, "attach to the window", "attach", pid=window.pid)
@@ -1293,12 +1477,17 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
                 )
                 _sheet_close_facts(recording, session, desktop, scrub, window.pid, work, results)
                 _tie_and_menu_facts(recording, session, desktop, build, window.pid, work, results)
+                _beside_a_circuit_facts(
+                    recording, session, desktop, build, window.pid, work, results
+                )
                 _save_facts(recording, session, desktop, scrub, window.pid, work)
                 _discard_facts(recording, session, desktop, window.pid, work)
                 _two_windows_facts(
                     recording, session, desktop, command, build.exe, ini, window.pid, work
                 )
-                reader_files, results_read = _reader_replies(session, work, scrub)
+                reader_files, results_read = _reader_replies(
+                    session, LtspiceFrame(desktop.windows), window.pid, work, scrub
+                )
 
                 window.kill()
                 window.wait(timeout=30)

@@ -589,12 +589,6 @@ def load_cases(inputs: Path = INPUTS) -> CaseFile:
             library_destination(case.case_id, destination)
             if not (inputs / name).is_file():
                 raise RecorderError(f"{case.case_id}: missing input {name}")
-        for place in case.library:
-            path = PurePosixPath(place)
-            if path.is_absolute() or ".." in path.parts or len(path.parts) < 2:
-                raise RecorderError(
-                    f"{case.case_id}: a library file goes in a folder of the build's library"
-                )
     return CaseFile(behaviours=behaviours, cases=tuple(cases))
 
 
@@ -1260,6 +1254,29 @@ def _top(window: int) -> int:
     return int(rect.top)
 
 
+def update_prompt(top_level: Sequence[int]) -> int | None:
+    """The box asking whether to update the build now, among a process's
+    ``top_level`` windows, when it is the one box up; None otherwise.
+
+    A box has a title; a waveform window keeps untitled dialogs of its own
+    for its cursors (``LtspiceFrame._boxes``).
+    """
+    boxes = [w for w in top_level if window_class(w) == DIALOG_CLASS and window_text(w)]
+    if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
+        return None
+    return boxes[0] if _user32().GetDlgItem(boxes[0], _IDNO) else None
+
+
+def decline_update(top_level: Sequence[int]) -> None:
+    """Answer No to the update box among ``top_level``, if there is one that
+    asks the update question. A caller waits for what the box was in the way of."""
+    prompt = update_prompt(top_level)
+    if prompt is None:
+        return
+    if any(_UPDATE_QUESTION in window_text(part) for part in child_windows(prompt)):
+        post_command(prompt, _IDNO)
+
+
 class _Windows:
     """One LTspice process's windows, as a plot or save case drives them."""
 
@@ -1373,13 +1390,8 @@ class _Waits:
         """
         if _UPDATE_QUESTION not in box:
             return False
-        # A box has a title; a waveform window keeps untitled dialogs of its
-        # own for its cursors (``LtspiceFrame._boxes``).
-        boxes = [w for w in self.top_level() if window_class(w) == DIALOG_CLASS and window_text(w)]
-        if len(boxes) != 1 or window_text(boxes[0]) != _UPDATE_PROMPT:
-            return False
-        prompt = boxes[0]
-        if not _user32().GetDlgItem(prompt, _IDNO):
+        prompt = update_prompt(self.top_level())
+        if prompt is None:
             return False
         try:
             post_command(prompt, _IDNO)
@@ -1990,8 +2002,6 @@ def run_case(
         entry["first_run"] = first
     if case.cwd:
         entry["cwd"] = case.cwd
-    if case.library:
-        entry["library"] = dict(case.library)
     if case.ini:
         entry["settings"] = dict(case.ini)
     if not case.settings:
@@ -2004,39 +2014,6 @@ def run_case(
     if host is not None:
         entry["host"] = host
     return CaseResult(entry=entry, files=files, defaults=defaults, dismissed=ended.dismissed)
-
-
-@contextlib.contextmanager
-def _library_files(build: Build, case: Case, inputs: Path) -> Iterator[None]:
-    """Write ``case.library`` into the build's own library folder for the
-    time of the case, and remove what was written when it ends."""
-    if not case.library:
-        yield
-        return
-    root = build.library_root
-    if root is None:
-        raise RecorderError(f"{build.label}: {case.case_id} needs the build's library folder")
-    targets = [(root / PurePosixPath(place), name) for place, name in case.library.items()]
-    for target, _ in targets:
-        if target.exists():
-            raise RecorderError(
-                f"{build.label}: {case.case_id}: {target.name} is already in the build's "
-                "library, so the case would read that file and remove it afterwards"
-            )
-    written: list[Path] = []
-    try:
-        for target, name in targets:
-            if not target.parent.is_dir():
-                raise RecorderError(
-                    f"{build.label}: {case.case_id}: the build's library has no "
-                    f"{target.parent.name} folder"
-                )
-            target.write_bytes((inputs / name).read_bytes())
-            written.append(target)
-        yield
-    finally:
-        for target in written:
-            target.unlink(missing_ok=True)
 
 
 def _reported_build(work: Path, case: Case) -> str | None:

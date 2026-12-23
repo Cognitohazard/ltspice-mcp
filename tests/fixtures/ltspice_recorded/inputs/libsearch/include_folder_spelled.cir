@@ -1,8 +1,0 @@
-* an .include name that says the library folder it is in
-.include sub/UniversalOpAmp2.lib
-V1 in 0 1
-Vcc vcc 0 15
-Vee vee 0 -15
-X1 in out vcc vee out level2
-.op
-.end
