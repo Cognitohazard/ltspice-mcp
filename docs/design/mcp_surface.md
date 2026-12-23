@@ -1490,7 +1490,7 @@ job's `run_end` where it holds one, and points at
 `jobs(action="status", job_id=<job_id>)`. `run_not_ended` from the files
 first says what they say, as a copy of them does, with their reason as
 `file_reason` (`reason` is the case's failure). The log read for it is the case's
-own: an LTspice run that exited with a failure leaves it as `.fail`. The file
+own: a run that exited with a failure leaves it as `.fail`. The file
 of a case of an attempt that resumed a job, written in the first job's
 folder, is that attempt's case. A file copied out of the job's folder says the
 same of the run's end without the job's facts.
@@ -1651,7 +1651,9 @@ its log; `LogPairing.other_run_facts` and `other_run_way_on` are the one
 wording of both reasons, in every text that says why. A pair that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
-the reply takes something from that log, except for a job's own files.
+the reply takes something from that log, a `measurements` recipe that found no
+value in it included. Of a job's own files it is said only when the check is
+turned off.
 
 A `.raw` is read up to the points its header declares
 (`raw_header.readable_points`, the one rule, called by the preflight and by the

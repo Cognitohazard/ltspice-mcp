@@ -293,7 +293,7 @@ def names_a_log(path: str | PurePath) -> bool:
     file, read with the log of its run. The one answer for every reader that
     takes either (:func:`source_for_path`).
 
-    ``.fail`` is the log of an LTspice run that exited with a failure: spicelib
+    ``.fail`` is the log of a run that exited with a failure: spicelib
     1.5.1 renames it (``sim/run_task.py:156``, in ``RunTask.run``), and the
     job's case names that file as its log."""
     return PurePath(path).suffix.casefold() in {".log", ".fail"}
@@ -856,8 +856,8 @@ async def _unproduced_case_run_end(
     LTspice wrote no later point of an analysis was stopped on that failure;
     a run whose files show no end did not end; any other is the job's
     unproduced case, of whose end nothing is said. The log is the case's own
-    (``case.log_file``): a run LTspice ended with a nonzero status leaves it
-    under another name than the raw's. A run that recorded no build (its
+    (``case.log_file``): a run that exited with a failure leaves it under
+    another name than the raw's. A run that recorded no build (its
     process went away before it ended) is of the build its files name."""
     evidence = case.failure_evidence or {}
     run_end = evidence.get("run_end")

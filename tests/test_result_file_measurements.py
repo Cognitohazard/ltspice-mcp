@@ -12,6 +12,7 @@ has one answer.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -333,14 +334,74 @@ async def test_with_the_pairing_check_off_the_refused_runs_log_is_read_and_said_
         assert said["log_pairing_not_checked"] == "check_off", (route, said)
         assert said["run_end_unknown"] == "log_not_paired", (route, said)
     assert _rows(found["measurements"]) == []
-    # The recipe takes no value from this log, and fails.
+    # The recipe takes no value from this log, and fails; it says the same.
     assert (found["recipe"].refusal or "").startswith("No .MEAS results in log:")
-    assert found["recipe"].said()["run_end_unknown"] == "log_not_paired"
+    assert found["recipe"].said() == found["measurements"].said()
     # Where the log gives values, every route says so beside them.
     whole = await _each(unpaired_state_no_sim, path=str(_stage(work_dir, LT26, "raw/tran")))
     for route, answer in whole.items():
         assert answer.refusal is None, (route, answer.refusal)
         assert answer.said()["log_pairing_not_checked"] == "check_off", (route, answer.said())
+
+
+async def test_with_the_pairing_check_off_a_jobs_case_read_from_another_runs_log_says_it_was_not_checked(
+    unpaired_state_no_sim: SessionState, work_dir: Path
+):
+    """The switch is no more silent by job than by path: a log of another run
+    in the place of a case's own gives its values, with what was not checked."""
+    raw = _stage(work_dir, LT26, "raw/rerun_refused")
+    shutil.copyfile(rec.recorded(LT26, "raw/step_tran.log"), raw.with_suffix(".log"))
+    make_experiment_job(unpaired_state_no_sim, job_id="exp_off", raw=raw)
+    by_job = await _each(unpaired_state_no_sim, job_id="exp_off")
+    by_path = await _each(unpaired_state_no_sim, path=str(raw))
+    for route in _ROUTES:
+        for answer in (by_job[route], by_path[route]):
+            assert answer.refusal is None, (route, answer.refusal)
+            assert answer.said()["log_pairing_not_checked"] == "check_off", route
+    assert _rows(by_job["measurements"]) == _rows(by_path["measurements"]) != []
+
+
+# --------------------------------------------------------------------------
+# A results file that does not name its simulator
+# --------------------------------------------------------------------------
+
+#: The way on, as the observation words it, in the form each route takes it.
+_GIVE_DIALECT = "give dialect to have the pairing checked"
+
+
+@pytest.mark.parametrize("name", ["op_device_params", "tran_killed"])
+async def test_the_dialect_the_observation_asks_for_has_the_pairing_checked_on_every_route(
+    state_no_sim: SessionState, work_dir: Path, name: str
+):
+    """An ngspice raw names no simulator. Each reader's advice is followed on
+    that reader: with its own log beside it, nothing is left unchecked; with
+    another run's, that log is refused, where without ``dialect`` its values
+    are given."""
+    raw = _alone(work_dir / "ng", f"{name}.raw", FIXTURES_DIR / f"ngspice_runs/{name}.raw")
+    log = raw.with_suffix(".log")
+    shutil.copyfile(FIXTURES_DIR / f"ngspice_runs/{name}.log", log)
+    for route, answer in (await _each(state_no_sim, path=str(raw))).items():
+        (said,) = [o for o in answer.observations if o["code"] == "log_pairing_not_checked"]
+        assert _GIVE_DIALECT in said["detail"], route
+    for route, answer in (await _each(state_no_sim, path=str(raw), dialect="ngspice")).items():
+        assert "log_pairing_not_checked" not in answer.said(), (route, answer.said())
+        assert "simulator_not_known" not in answer.said().values(), (route, answer.said())
+        if route != "recipe":  # The log holds no measurement.
+            assert answer.refusal is None, (route, answer.refusal)
+    shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), log)
+    unchecked = await _each(state_no_sim, path=str(raw))
+    assert dict(_rows(unchecked["measurements"])) == _TRAN[LT26]
+    for route, answer in (await _each(state_no_sim, path=str(raw), dialect="ngspice")).items():
+        assert "Read the log that is there on its own" in (answer.refusal or ""), (route, answer)
+
+
+async def test_the_python_log_readers_refuse_a_dialect_that_names_no_simulator(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = _stage(work_dir, LT26, "raw/tran")
+    for route in _CALLS:
+        answer = await _read(state_no_sim, route, path=str(raw), dialect="spice3")
+        assert answer.refusal == "dialect must be ltspice, ngspice, qspice, xyce or None", route
 
 
 # --------------------------------------------------------------------------
@@ -478,6 +539,70 @@ async def test_a_named_file_that_is_not_there_is_refused_even_when_its_log_is(
         assert answer.code == "result_file_not_found", (route, answer)
         assert answer.refusal == f"No result file at {raw}", route
         assert answer.hint, route
+
+
+# --------------------------------------------------------------------------
+# Links beside the named file, with a sandbox
+# --------------------------------------------------------------------------
+
+
+def _sandboxed(state: SessionState, folder: Path) -> SessionState:
+    config = dataclasses.replace(state.config, allowed_paths=[folder])
+    return SessionState.create(config, available={})
+
+
+async def test_no_answer_tells_whether_a_log_linked_outside_the_allowed_paths_exists(
+    state_no_sim: SessionState, work_dir: Path, tmp_path_factory: pytest.TempPathFactory
+):
+    """``c.fra_1.log`` beside ``c.fra_1.raw`` is a link out of the sandbox.
+    Every route refuses it the same way with and without its target."""
+    inside = work_dir / "inside"
+    raw = _alone(inside, "c.fra_1.raw", rec.recorded(LT26, "raw/fra.fra_1.raw"))
+    target = tmp_path_factory.mktemp("outside") / "private.log"
+    symlink_or_skip(raw.with_suffix(".log"), target)
+    state = _sandboxed(state_no_sim, inside)
+    absent = await _each(state, path=str(raw))
+    shutil.copyfile(rec.recorded(LT26, "raw/fra.log"), target)
+    present = await _each(state, path=str(raw))
+    assert present == absent
+    for route, answer in present.items():
+        assert "is outside allowed directories" in (answer.refusal or ""), (route, answer)
+
+
+async def test_no_answer_tells_whether_a_results_file_linked_outside_the_allowed_paths_exists(
+    state_no_sim: SessionState, work_dir: Path, tmp_path_factory: pytest.TempPathFactory
+):
+    """An XVII log read alone takes its build from the raw beside it. A link
+    out of the sandbox is not read for it."""
+    inside = work_dir / "inside"
+    log = _alone(inside, "c.log", rec.recorded(XVII, "raw/tran.log"))
+    target = tmp_path_factory.mktemp("outside") / "private.raw"
+    symlink_or_skip(log.with_suffix(".raw"), target)
+    state = _sandboxed(state_no_sim, inside)
+    absent = await _each(state, path=str(log))
+    shutil.copyfile(rec.recorded(XVII, "raw/tran.raw"), target)
+    present = await _each(state, path=str(log))
+    for route in _ROUTES:
+        assert present[route].said() == absent[route].said(), route
+        assert present[route].refusal is None, (route, present[route].refusal)
+
+
+async def test_a_log_of_the_results_files_own_name_can_be_a_link_inside_the_allowed_paths(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """A link to a file there is read; one to a file that is not is the log
+    looked for, and ``c.log``, another circuit's, is not read in its place."""
+    inside = work_dir / "inside"
+    raw = _alone(inside, "c.op.raw", rec.recorded(LT26, "raw/tran.raw"))
+    shutil.copyfile(rec.recorded(LT26, "raw/step_tran.log"), inside / "c.log")
+    symlink_or_skip(raw.with_suffix(".log"), inside / "kept.txt")
+    state = _sandboxed(state_no_sim, inside)
+    for route, answer in (await _each(state, path=str(raw))).items():
+        assert f"No log is at {raw.with_suffix('.log')}." in (answer.refusal or ""), route
+    shutil.copyfile(rec.recorded(LT26, "raw/tran.log"), inside / "kept.txt")
+    found = await _each(state, path=str(raw))
+    assert all(answer.refusal is None for answer in found.values()), found
+    assert dict(_rows(found["measurements"])) == _TRAN[LT26]
 
 
 # --------------------------------------------------------------------------

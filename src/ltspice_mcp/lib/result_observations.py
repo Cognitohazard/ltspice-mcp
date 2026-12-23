@@ -1469,8 +1469,10 @@ def log_pairing_observation(
     A log of another run is said wherever it lies, a job's included
     (``log_of_another_run``): nothing was read from it. A pairing that was not
     checked is said only by a read that takes something from the log
-    (``reads_log``), and never of a job's own files (``trusted``), whose log is
-    its run's by how they were written. The one wording of both."""
+    (``reads_log``). Of a job's own files (``trusted``), whose log is its run's
+    by how they were written, it is said only when the check is turned off: a
+    file put in a job's folder later is then read unchecked too. The one
+    wording of both."""
     name = log.name if log is not None else "the log"
     if pairing.other_run is not None:
         raw_names, log_names = pairing.other_run
@@ -1490,9 +1492,11 @@ def log_pairing_observation(
                 "log_names": log_names,
             },
         }
-    if pairing.status != "not_checked" or not reads_log or trusted:
+    if pairing.status != "not_checked" or not reads_log:
         return None
     reason = pairing.reason or "raw_names_no_run"
+    if trusted and reason != "check_off":
+        return None
     return {
         "code": "log_pairing_not_checked",
         "kind": "coverage",

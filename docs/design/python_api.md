@@ -604,6 +604,7 @@ api.measurements(job_id=..., run_index=0, case_id=None)
 api.measurements("result.raw")  # with its run's .log; XOR: path | job_id
 api.measurements("result.log")  # that log alone; the RAW is optional
 api.device_op_points(job_id=..., case_id=None)  # {"m1": {"gm": ...}}; same sources
+api.measurements("result.raw", dialect="ngspice")  # both; as load_raw's dialect
 ops.observations               # a log reader's dict (LogResult) says the same of its log
 ```
 
@@ -667,7 +668,9 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   the reason its run row gives (`simulator_unsupported`, `log_unread`,
   `log_of_another_run`), and `device_op_points` one whose log is missing or
   another run's. Their `path` is a log when it ends in `.log` or `.fail`,
-  in any case, and otherwise a results file, read with its run's log.
+  in any case, and otherwise a results file, read with its run's log. Their
+  `dialect` is `load_raw`'s: with it, the log beside a results file whose
+  header does not name its simulator is checked to be its run's.
 - `step_count` counts a plot's steps as the tools count them, 1 for a run that
   is not stepped, and `steps` holds one parameter dict a step. A plot whose
   steps cannot be told apart is loaded, so its `signals`, `descriptor` (with

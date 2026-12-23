@@ -552,14 +552,19 @@ async def _log_source(
     run_index: int,
     case_id: str | None,
     log_path: str | Path | None,
+    dialect: str | None,
 ) -> services.AnalysisSource:
     """The source whose log a section is read from: the log or results file at
     ``log_path`` (``services.source_for_path``), or one experiment case's. A
     source with no log is refused by the read of its section."""
     if log_path is not None:
-        return await asyncio.to_thread(services.source_for_path, state, str(log_path))
+        return await asyncio.to_thread(
+            services.source_for_path, state, str(log_path), dialect=dialect
+        )
     assert job_id is not None
-    return await _case_source(state, job_id, run_index, case_id, require_raw=False)
+    return await _case_source(
+        state, job_id, run_index, case_id, require_raw=False, dialect=dialect
+    )
 
 
 async def _case_source(
@@ -605,12 +610,13 @@ async def load_log_section(
     run_index: int,
     case_id: str | None,
     log_path: str | Path | None,
+    dialect: str | None,
 ) -> tuple[Any, tuple[dict[str, Any], ...]]:
     """One section of a log, read through the shared log capture: of the log or
     results file at ``log_path``, or of one experiment case's, and what the
     read says of it (``services.log_read_observations``). The section is None
     when the log has no such section."""
-    source = await _log_source(state, job_id, run_index, case_id, log_path)
+    source = await _log_source(state, job_id, run_index, case_id, log_path, dialect)
     logs = await services.load_logs(source, state)
     if name == "measurements":
         # Refused with the run row's reason where the measurements were not
@@ -630,12 +636,13 @@ async def load_device_op_points(
     run_index: int,
     case_id: str | None,
     log_path: str | Path | None,
+    dialect: str | None,
 ) -> DeviceOpPoints:
     """The log's device table as ``Api.device_op_points`` returns it, its
     names read as the build that wrote the log spells them
     (``device_names.table_naming``): the one the source names, else the one
     the log's first line names (``simulator_build.log_head_build``)."""
-    source = await _log_source(state, job_id, run_index, case_id, log_path)
+    source = await _log_source(state, job_id, run_index, case_id, log_path, dialect)
     logs = await services.load_logs(source, state)
     section = services.read_log_section(source, logs, "device_op")
     # A log has no raw to name its writer, as the operating-point recipe

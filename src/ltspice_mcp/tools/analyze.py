@@ -1717,6 +1717,7 @@ def _relays_solve_failures(logs: DecodedLog) -> bool:
 
 
 async def _log_pairing_of_rows(
+    recipe: Recipe,
     runs: list[_ResolvedRun],
     records: list[Record],
     captures: Mapping[_CaptureKey, ParsedArtifacts],
@@ -1724,11 +1725,13 @@ async def _log_pairing_of_rows(
 ) -> list[Observation]:
     """Whether the log of each run a recipe gave rows for is that run's: a
     row takes the run's log warnings, and its steps' values, from the log. A
-    run the recipe gave no row for says nothing of a log it did not use."""
+    run the recipe gave no row for says nothing of a log it did not use, but
+    for a ``measurements`` recipe, which read the log to find no value in it."""
+    reads_every_log = isinstance(recipe, MeasurementsRecipe)
     with_rows = {record.manifest_id for record in records}
     observations: list[Observation] = []
     for run in runs:
-        if run.manifest_id not in with_rows:
+        if run.manifest_id not in with_rows and not reads_every_log:
             continue
         artifacts = captures.get(_capture_key(run.source))
         if artifacts is not None:
@@ -4634,7 +4637,7 @@ async def _evaluate_unit(
         )
         await asyncio.to_thread(_remove_pending, pending)
         records, pending = [], []
-    observations.extend(await _log_pairing_of_rows(eligible_runs, records, captures, state))
+    observations.extend(await _log_pairing_of_rows(recipe, eligible_runs, records, captures, state))
     observations.extend(_absence_observations(recipe, key, records))
     observations.extend(_value_observations(key, records))
     observations.extend(_log_precision_observations(records))
