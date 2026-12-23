@@ -958,18 +958,18 @@ async def summary(
 ) -> MetricValue:
     """Sim type, axis range, trace list, .MEAS results and run diagnostics.
 
-    A run whose results hold no point (the simulator stopped before its first
-    solution, and wrote a results file with none or, by job, kept none) has no
-    plot to summarize, so the summary is what the run's log says, with
-    ``results_hold_no_point`` and, when no log is beside the file,
-    ``log_not_found``. A results file whose plot declares no variable holds no
-    signal and is summarized the same way, with ``results_hold_no_signal``;
-    an LTspice file whose plot declares no point but holds bytes after its
-    header is too, with ``results_not_read`` giving the refusal's code and
-    those bytes.
+    A run whose results file holds no point (the simulator stopped before its
+    first solution) has no plot to summarize, so the summary is what the run's
+    log says, with ``results_hold_no_point`` and, when no log is beside the
+    file, ``log_not_found``. A source with no results file (a log read alone)
+    is summarized from its log too, and nothing is said of a results file. A
+    results file whose plot declares no variable holds no signal and is
+    summarized the same way, with ``results_hold_no_signal``; an LTspice file
+    whose plot declares no point but holds bytes after its header is too, with
+    ``results_not_read`` giving the refusal's code and those bytes.
     """
     raw: DecodedRaw | None = None
-    holds_no_signal = False
+    holds_no_signal = holds_no_point = False
     count_not_written: ResultCountNotWrittenError | None = None
     if source.raw is not None:
         try:
@@ -979,7 +979,7 @@ async def summary(
         except ResultCountNotWrittenError as exc:
             count_not_written = exc
         except ResultHoldsNoPointError:
-            pass
+            holds_no_point = True
     # Honor ``step`` for the summary itself (range/point_count), not just for
     # ac_bandwidth_metrics. Validate up front so an out-of-range step errors
     # clearly instead of being silently ignored.
@@ -1021,7 +1021,7 @@ async def summary(
     said = reply_fields(decoded_run_diagnostics(logs, producer))
     cards = await asyncio.to_thread(measurement_cards, source.netlist)
     read = source.raw or source.log
-    # A job's case without a results file is read only when it kept its log.
+    # A source without a results file is read for its log.
     assert read is not None
     try:
         # The worker has materialized every array and companion section. This
@@ -1063,8 +1063,10 @@ async def summary(
                 "code": count_not_written.code,
                 "bytes_after_header": count_not_written.held_bytes,
             }
-        else:
-            facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
+        elif holds_no_signal:
+            facts["results_hold_no_signal"] = True
+        elif holds_no_point:
+            facts["results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
         return {**facts, **said}

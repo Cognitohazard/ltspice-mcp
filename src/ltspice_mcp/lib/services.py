@@ -29,6 +29,7 @@ from ltspice_mcp.errors import (
     OtherRawNotWritten,
     ResultError,
     ResultFileNotFoundError,
+    ResultHoldsNoPointError,
     RunNotFinishedError,
 )
 from ltspice_mcp.lib import recent, stored_values
@@ -53,6 +54,7 @@ from ltspice_mcp.lib.experiment_types import (
     failure_summary,
     partial_raw,
 )
+from ltspice_mcp.lib.log_conditions import UNCLASSIFIED, said_as
 from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.log_parser import (
     LogDiagnostics,
@@ -73,6 +75,7 @@ from ltspice_mcp.lib.raw_parser import (
     get_step_count,
     other_raw_path,
     points_reached,
+    read_partial_raw_progress,
     run_log_path,
     run_raw_path,
     trace_unit,
@@ -1263,7 +1266,7 @@ def case_unreadable(
     case: ExperimentCase,
     *,
     require_raw: bool = False,
-    reads_why_it_ended: bool = False,
+    raw_without_point: Path | None = None,
 ) -> CaseUnreadable | None:
     """Why ``case`` of ``job`` cannot be read now, or None when it can.
 
@@ -1294,10 +1297,14 @@ def case_unreadable(
     case that has none is not read, as one that produced none is not; a read
     of its log alone (False) takes it.
 
-    ``reads_why_it_ended``: the read is a summary, which says what a run's log
-    says of why it ended, so it also takes a case whose run ended without
-    results and kept its log. Every other read leaves such a case out, with
-    its failure, because nothing it reads is there.
+    ``raw_without_point``: the results file the case's run left, which a
+    summary's read found to hold no point (:func:`_raw_without_point`). A
+    summary takes such a case where its simulator stopped the run before its
+    first solution: the job did not stop it, and its log says what failed
+    (:func:`_log_says_what_failed`), which a run whose simulator was killed
+    leaves out. Every other read leaves the case out, with its failure, and so
+    does a summary of a case that failed any other way: its run may have left
+    points, which no read of the job takes.
     """
     if case.status not in TERMINAL_CASE_STATUSES:
         return CaseUnreadable(
@@ -1307,11 +1314,28 @@ def case_unreadable(
         if not require_raw or case.raw_file is not None:
             return None
         detail = _no_raw_result(job.job_id, case)
-    elif reads_why_it_ended and not require_raw and case.log_file is not None:
+    elif (
+        raw_without_point is not None
+        and not require_raw
+        and case.failure_code not in _STOPPED_BY_JOB
+        and _log_says_what_failed(case)
+    ):
         return None
     else:
         detail = _failure_detail(case)
     return CaseUnreadable(code="raw_not_produced", detail=detail)
+
+
+def _log_says_what_failed(case: ExperimentCase) -> bool:
+    """Whether the log ``case`` kept names a condition of its run, as the run's
+    row was classified when it ended, other than a warning and a line no rule
+    knows. False for a case that kept no log or whose log was not classified."""
+    if case.log_file is None:
+        return False
+    return any(
+        item["code"] != UNCLASSIFIED and said_as(item) != "warning"
+        for item in (case.log_diagnostics or {}).get("diagnostics", ())
+    )
 
 
 def _failure_detail(case: ExperimentCase) -> str:
@@ -1335,15 +1359,12 @@ async def case_refusal(
     case: ExperimentCase,
     *,
     require_raw: bool = False,
-    reads_why_it_ended: bool = False,
 ) -> CaseUnreadable | None:
     """``case_unreadable``, with what a running case's simulator has written so
     far (``experiment_runner.live_run_progress``), read off the loop. The
     answer is ``case_unreadable``'s; only the refusal's wording gains the
     facts."""
-    refusal = case_unreadable(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
-    )
+    refusal = case_unreadable(job, case, require_raw=require_raw)
     if refusal is None or refusal.code != "run_not_finished" or case.status == "queued":
         return refusal
     from ltspice_mcp.lib.experiment_runner import live_run_progress
@@ -1499,18 +1520,20 @@ def case_run_context(
     *,
     require_raw: bool = True,
     other_raw: OtherRawKind | None = None,
-    reads_why_it_ended: bool = False,
+    raw_without_point: Path | None = None,
 ) -> RunContext:
     """``experiment_run_context`` for a caller already holding the case, which
     it has asked can be read (``case_refusal``). A caller reading every case of
-    a job takes each this way rather than finding it again by its id."""
+    a job takes each this way rather than finding it again by its id.
+    ``raw_without_point`` is :func:`case_unreadable`'s; it is the raw the read
+    takes, so the read finds in it what let the case be read."""
     job_id = job.job_id
     refusal = case_unreadable(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
+        job, case, require_raw=require_raw, raw_without_point=raw_without_point
     )
     if refusal is not None:
         raise refusal.error(job, case)
-    raw = case.raw_file
+    raw = case.raw_file or raw_without_point
     if other_raw is not None:
         if raw is None or other_raw not in case.other_raws:
             raise OtherRawNotWritten(
@@ -1572,6 +1595,51 @@ class CaseUnread:
     evidence: dict[str, Any] | None = None
 
 
+async def _raw_without_point(
+    job: ExperimentJob, case: ExperimentCase, state: SessionState
+) -> Path | None:
+    """The results file ``case``'s run left, when a read of it finds that it
+    holds no point; None where there is none, and for a file that holds points,
+    holds bytes that are not read as points, or does not read. Whether the
+    case is then read is ``case_unreadable``'s answer.
+
+    The file is counted from its header and its size first
+    (``read_partial_raw_progress``), so the points a failed run left are not
+    decoded to learn that they are there."""
+    raw = case_raw_path(job, case)
+    if (
+        raw is None
+        or case_unreadable(job, case, raw_without_point=raw) is not None
+        or not await asyncio.to_thread(_may_hold_no_point, raw, job.simulator)
+    ):
+        return None
+    context = case_run_context(job, case, state, require_raw=False, raw_without_point=raw)
+    try:
+        await load_raw(source_for_run(context), state)
+    except (AnalysisDeadlineExceeded, ParserCleanupError):
+        # Neither says anything of the file.
+        raise
+    except (ResultError, OSError) as exc:
+        # Not a subclass of it: those say of the file that it holds bytes
+        # after its header, or no signal.
+        return raw if type(exc) is ResultHoldsNoPointError else None
+    return None
+
+
+def _may_hold_no_point(raw: Path, simulator: str | None) -> bool:
+    """Whether the file at ``raw`` is empty or ends in a plot with no complete
+    point. Blocking: it reads a header and the file's size."""
+    try:
+        if raw.stat().st_size == 0:
+            return True
+        progress = read_partial_raw_progress(
+            raw, dialect_for_simulator_name(simulator) if simulator else None
+        )
+    except OSError:
+        return False
+    return progress is not None and progress.points == 0
+
+
 async def read_selected_case(
     job: ExperimentJob,
     case: ExperimentCase,
@@ -1590,11 +1658,16 @@ async def read_selected_case(
     ``require_raw`` is where the two differ: analyze_results reads a case
     without a raw (False), because a log recipe reads its log alone, and a
     chart draws only a raw (True), so a case without one is not drawn.
-    ``reads_why_it_ended`` is :func:`case_unreadable`'s.
+    ``reads_why_it_ended``: the read is a summary, which also takes a case
+    whose run its simulator stopped before its first solution
+    (:func:`case_unreadable`'s ``raw_without_point``).
     """
-    refusal = await case_refusal(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
-    )
+    raw_without_point = None
+    refusal = await case_refusal(job, case, require_raw=require_raw)
+    if refusal is not None and reads_why_it_ended:
+        raw_without_point = await _raw_without_point(job, case, state)
+        if raw_without_point is not None:
+            refusal = None
     if refusal is not None:
         return CaseUnread(code=refusal.code, detail=refusal.detail, evidence=refusal.evidence)
     try:
@@ -1604,7 +1677,7 @@ async def read_selected_case(
             state,
             require_raw=require_raw,
             other_raw=other_raw,
-            reads_why_it_ended=reads_why_it_ended,
+            raw_without_point=raw_without_point,
         )
     except OtherRawNotWritten as exc:
         return CaseUnread(code=exc.code, detail=str(exc))

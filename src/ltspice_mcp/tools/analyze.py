@@ -1149,8 +1149,9 @@ async def _resolve_sources(
             for run in unmatched
         )
         for case in selected:
-            # A call of summaries alone reads what a failed run's log says of
-            # why it ended; any other recipe has nothing of such a run to read.
+            # A call of summaries alone reads what the log says of a run whose
+            # results file holds no point; any other recipe has nothing of
+            # such a run to read.
             ctx = await services.read_selected_case(
                 job,
                 case,
@@ -1589,16 +1590,28 @@ def _include_of(inputs: Mapping[str, Any]) -> AnalyzeInclude:
     return AnalyzeInclude.model_validate(include)
 
 
+_INITIALIZATION_EXCEEDED = (
+    "Analysis initialization exceeded its deadline; no result set was created. "
+    "Retry the original request with fewer sources or a larger "
+    "[analysis] analysis_budget_s."
+)
+
+
 async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, deadline: float):
     assert args.sources is not None and args.recipes is not None
     loop = asyncio.get_running_loop()
     initialization_deadline = max(deadline, loop.time() + _MIN_ITEM_DEADLINE_S)
     work = _work_items(args.recipes)
-    runs, missing, source_jobs, observations = await _resolve_sources(
-        args.sources,
-        state,
-        summary_only=all(item["recipe"].get("metric") == "summary" for item in work),
-    )
+    try:
+        # Selecting a failed case for a summary can read its results file.
+        with services.analysis_deadline(initialization_deadline):
+            runs, missing, source_jobs, observations = await _resolve_sources(
+                args.sources,
+                state,
+                summary_only=all(item["recipe"].get("metric") == "summary" for item in work),
+            )
+    except AnalysisDeadlineExceeded as exc:
+        raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
     manifests: list[dict[str, Any]] = []
     captured_logs: dict[str, DecodedLog] = {}
     captures: dict[_CaptureKey, ParsedArtifacts] = {}
@@ -1642,11 +1655,7 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                 ),
             )
         except AnalysisDeadlineExceeded as exc:
-            raise AnalysisDeadlineExceeded(
-                "Analysis initialization exceeded its deadline; no result set was created. "
-                "Retry the original request with fewer sources or a larger "
-                "[analysis] analysis_budget_s."
-            ) from exc
+            raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
         except (LTSpiceMCPError, OSError) as exc:
             manifests.append(
                 {
@@ -3076,8 +3085,8 @@ async def _evaluate_item(
                             run.source, state, captures, require_raw=True
                         )
                 if captured is None:
-                    # No point to step through, in a results file or in a job's
-                    # case that kept none: the summary is what the run's log
+                    # No point to step through, in a results file or in a log
+                    # read without one: the summary is what the run's log
                     # says, once for the run (``metrics.summary``).
                     held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(

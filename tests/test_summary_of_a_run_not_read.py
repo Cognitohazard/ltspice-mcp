@@ -1,0 +1,318 @@
+"""The ``summary`` of a run whose results file no read takes.
+
+A run that failed part way, whose simulator was killed, or that met its time
+limit produced no results: its job counts it as failed and no recipe reads
+the file it may have left, so ``summary`` lists the case as missing, as every
+recipe does (``services.case_unreadable``). ``results_hold_no_point`` is said
+of a results file that was read and holds none
+(``test_summary_of_a_run_without_points.py``), never of one that was not, and
+a log read alone says nothing of a results file.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import experiment_store
+from ltspice_mcp.lib.log_conditions import run_diagnostics
+from ltspice_mcp.lib.log_parser import extract_log_diagnostics
+from ltspice_mcp.lib.proc_kill import kill_simulator_by_token, simulator_executable_names
+from ltspice_mcp.lib.raw_parser import read_partial_raw_progress
+from ltspice_mcp.lib.services import run_producer
+from ltspice_mcp.lib.simulator import detect_simulators
+from ltspice_mcp.state import SessionState
+from tests import _ltspice_recorded as rec
+from tests.conftest import (
+    FIXTURES_DIR,
+    SyncApi,
+    await_until,
+    dispatched,
+    ngspice_binary_raw,
+    terminal_experiment,
+)
+from tests.test_run_end import _files_of, _stopped_job
+
+_SUMMARY = {"key": "s", "metric": "summary"}
+_STATS = {"key": "g", "metric": "signal_stats", "signal": "V(in)"}
+
+#: ngspice stops on a time step failure at 1 ms of 5 ms.
+_FAILS_PART_WAY = """* part way
+V1 in 0 PULSE(0 1 1m 1n 1n 1m 2m)
+R1 in a 1k
+C1 a 0 1n
+B1 b 0 V=sqrt(1e-3-time)*ln(1e-3-time)/(1.0001e-3-time)
+R2 b 0 1k
+.tran 1u 5m
+.end
+"""
+#: 200 million points: it runs until something stops it.
+_RUNS_ON = """* runs on
+V1 in 0 SIN(0 1 1meg)
+R1 in out 1k
+C1 out 0 1n
+.tran 0.1n 20m 0 0.1n
+.end
+"""
+#: ngspice refuses the deck and writes no results file.
+_REFUSED = """* refused
+V1 in 0 1
+R1 in out 1k
+Q1 out in 0 nomodel
+.tran 1u 1m
+.end
+"""
+
+
+async def _through_both_doors(
+    state: SessionState, source: dict[str, Any], recipes: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The reply of one ``analyze_results`` call as a tool, then in Python."""
+    api = SyncApi(state)
+    return [
+        await dispatched(state, "analyze_results", sources=[source], recipes=recipes),
+        await asyncio.to_thread(lambda: api.analyze_results(sources=[source], recipes=recipes)),
+    ]
+
+
+async def _says_the_case_is_missing(state: SessionState, job_id: str, failure: str) -> None:
+    """Each recipe, and both in one call, at both doors: the case is not
+    analyzed, and its row names ``failure``, the code its job gave it."""
+    source = {"job_id": job_id, "label": "j"}
+    for recipes in ([_SUMMARY], [_STATS], [_SUMMARY, _STATS]):
+        for reply in await _through_both_doors(state, source, recipes):
+            assert "results_hold_no_point" not in json.dumps(reply), reply
+            assert reply["outcome"] == "partial", reply
+            assert reply["coverage"]["runs_analyzed"] == 0, reply
+            (row,) = reply["coverage"]["missing_cases"]["items"]
+            assert row["code"] == "raw_not_produced", row
+            assert f"({failure})" in row["detail"], row
+
+
+# --------------------------------------------------------------------------
+# Runs of ngspice
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ngspice_state(work_dir: Path) -> SessionState:
+    if shutil.which("ngspice") is None:
+        pytest.skip("ngspice is not on PATH")
+    config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
+    return SessionState.create(config, available=detect_simulators(config))
+
+
+def _payload(work_dir: Path, deck: str, **execution: Any) -> dict[str, Any]:
+    path = work_dir / "deck.cir"
+    path.write_text(deck, encoding="utf-8")
+    return {
+        "request_id": "not-read",
+        "circuits": [{"path": str(path), "id": "dut"}],
+        "execution": execution,
+        "lint": "off",
+    }
+
+
+def _points_left(state: SessionState, job_id: str) -> int | None:
+    """The points of the results file at the job's one case's path."""
+    job = state.job_registry.live[job_id].job
+    raw = experiment_store.case_raw_path(job, job.cases[0])
+    assert raw is not None
+    try:
+        progress = read_partial_raw_progress(raw, "ngspice")
+    except FileNotFoundError:
+        return None
+    return progress.points if progress is not None else None
+
+
+async def test_a_run_that_failed_part_way_is_missing_from_its_summary(
+    ngspice_state: SessionState, work_dir: Path
+):
+    receipt = await terminal_experiment(
+        ngspice_state, _payload(work_dir, _FAILS_PART_WAY, wait_s=30)
+    )
+    assert _points_left(ngspice_state, receipt["job_id"]), "the run left no point"
+    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "execution_failed")
+
+
+async def test_a_run_whose_simulator_was_killed_is_missing_from_its_summary(
+    ngspice_state: SessionState, work_dir: Path
+):
+    submitted = await dispatched(
+        ngspice_state, "run_experiments", **_payload(work_dir, _RUNS_ON, wait_s=0)
+    )
+    job_id = submitted["job_id"]
+    await await_until(
+        lambda: _points_left(ngspice_state, job_id), what="the running simulator to write a point"
+    )
+    case = ngspice_state.job_registry.live[job_id].job.cases[0]
+    names = simulator_executable_names(ngspice_state.available_simulators["ngspice"])
+    assert kill_simulator_by_token(case.run_token, names) >= 1
+    ended = await dispatched(ngspice_state, "jobs", action="wait", job_id=job_id, wait_s=30)
+    assert ended["status"] == "completed_with_failures", ended
+    assert _points_left(ngspice_state, job_id), "the run left no point"
+    await _says_the_case_is_missing(ngspice_state, job_id, "execution_failed")
+
+
+async def test_a_run_that_met_its_time_limit_is_missing_from_its_summary(
+    ngspice_state: SessionState, work_dir: Path
+):
+    receipt = await terminal_experiment(
+        ngspice_state,
+        _payload(
+            work_dir, _RUNS_ON, wait_s=30, run_timeout_s=1
+        ),  # timing: the limit the run must meet
+    )
+    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "run_timeout")
+
+
+async def test_a_run_that_wrote_no_results_file_is_missing_from_its_summary(
+    ngspice_state: SessionState, work_dir: Path
+):
+    receipt = await terminal_experiment(ngspice_state, _payload(work_dir, _REFUSED, wait_s=30))
+    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "execution_failed")
+
+
+# --------------------------------------------------------------------------
+# What the file a failed run left has to hold
+# --------------------------------------------------------------------------
+
+
+#: XVII's log of a run it stopped on a time step failure.
+_STEP_FAILURE = rec.recorded("ltspice17", "log/err_timestep.log")
+
+
+def _failed_job(
+    state: SessionState,
+    simulator: str,
+    failure: str,
+    raw: bytes,
+    *,
+    log: Path | None = _STEP_FAILURE,
+) -> str:
+    """A job whose one case failed with ``failure``, left ``raw`` at its
+    results path and kept a copy of ``log``, classified as its runner does."""
+    job = _stopped_job(state.working_dir, "exp_failed", simulator, ["failed"])
+    (case,) = job.cases
+    left, case.log_file = _files_of(job, case, _STEP_FAILURE, log or _STEP_FAILURE)
+    left.write_bytes(raw)
+    case.log_diagnostics = dict(
+        run_diagnostics(
+            extract_log_diagnostics(case.log_file)["conditions"], run_producer(job, case)
+        )
+    )
+    if log is None:
+        case.log_file = None
+    case.failure_code = failure
+    case.error = "the run failed"
+    job.status = "completed_with_failures"
+    experiment_store.save_job(job)
+    return job.job_id
+
+
+def _without_a_point() -> bytes:
+    return rec.recorded("ltspice17", "log/err_timestep.raw").read_bytes()
+
+
+async def test_a_failed_run_whose_results_file_holds_no_point_is_summarised(
+    state_no_sim: SessionState,
+):
+    """Guards the job record the refusals below are built from: unchanged but
+    for one fact each, it is summarised from its log, so each refusal is for
+    that fact."""
+    job_id = _failed_job(state_no_sim, "LTspice", "convergence_failed", _without_a_point())
+    for reply in await _through_both_doors(state_no_sim, {"job_id": job_id}, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["results_hold_no_point"] is True, reply
+
+
+async def test_a_stopped_run_whose_results_file_holds_no_point_is_missing(
+    state_no_sim: SessionState,
+):
+    """The job stopped it, which its log does not say and its failure does."""
+    job_id = _failed_job(state_no_sim, "LTspice", "run_timeout", _without_a_point())
+    await _says_the_case_is_missing(state_no_sim, job_id, "run_timeout")
+
+
+async def test_a_run_killed_before_its_first_point_is_missing(state_no_sim: SessionState):
+    """The files of the recorded killed run, its results file cut after the
+    header, as a kill before the first point leaves it. Its log says nothing
+    of why it ended, so a summary of the log would read as a whole run's."""
+    raw = FIXTURES_DIR / "ngspice_runs" / "tran_killed.raw"
+    header, data, _ = raw.read_bytes().partition(b"Binary:\n")
+    job_id = _failed_job(
+        state_no_sim,
+        "NGspiceSimulator",
+        "execution_failed",
+        header + data,
+        log=raw.with_suffix(".log"),
+    )
+    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+
+
+async def test_a_failed_run_whose_file_holds_part_of_a_point_is_missing(
+    state_no_sim: SessionState,
+):
+    """LTspice's count is 0 and bytes follow the header: a read says that the
+    points were not read, not that there is none. The recorded killed sweep,
+    cut inside its first point."""
+    killed = rec.recorded("ltspice17", "raw/ac_killed.raw").read_bytes()
+    data = "Binary:\n".encode("utf-16-le")
+    cut = killed[: killed.index(data) + len(data) + 8]
+    job_id = _failed_job(state_no_sim, "LTspice", "convergence_failed", cut)
+    await _says_the_case_is_missing(state_no_sim, job_id, "convergence_failed")
+
+
+async def test_a_failed_run_whose_first_plot_ended_is_missing(state_no_sim: SessionState):
+    """The plot the file ends in holds no point, and the one before it does."""
+    raw = ngspice_binary_raw([(1.0,)], ["V(in)"], plot="Operating Point", declared=1)
+    raw += ngspice_binary_raw([], ["time", "V(in)"])
+    job_id = _failed_job(state_no_sim, "NGspiceSimulator", "convergence_failed", raw)
+    await _says_the_case_is_missing(state_no_sim, job_id, "convergence_failed")
+
+
+async def test_a_failed_run_whose_text_file_holds_points_is_missing(state_no_sim: SessionState):
+    """ngspice writes text when its startup file asks for it, as the Windows
+    build's does, and the count of an unfinished plot is 0 there too, with
+    its points after it."""
+    header = ngspice_binary_raw([], ["time", "V(in)"]).replace(b"Binary:", b"Values:")
+    points = b" 0\t0.0e+00\n\t1.0e+00\n\n 1\t1.0e-06\n\t2.0e+00\n\n"
+    job_id = _failed_job(state_no_sim, "NGspiceSimulator", "execution_failed", header + points)
+    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+
+
+async def test_a_failed_run_that_left_no_log_is_missing(state_no_sim: SessionState):
+    """Guards that a case whose summary would have nothing to say keeps its
+    failure: its results file holds no point, and there is no log."""
+    job_id = _failed_job(state_no_sim, "LTspice", "execution_failed", _without_a_point(), log=None)
+    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+
+
+# --------------------------------------------------------------------------
+# A log read alone
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("build", "suffix", "points"),
+    [("ltspice17", ".log", "203"), ("ltspice26", ".log", "377"), ("ltspice26", ".fail", "377")],
+)
+async def test_the_summary_of_a_log_read_alone_says_nothing_of_a_results_file(
+    build: str, suffix: str, points: str, state_no_sim: SessionState, work_dir: Path
+):
+    """The recorded run left a results file that holds points, which this read
+    does not take."""
+    assert rec.header_fields(build, "log/meas_trig")["No. Points"] == [points]
+    log = work_dir / f"run{suffix}"
+    shutil.copyfile(rec.recorded(build, "log/meas_trig.log"), log)
+    for reply in await _through_both_doors(state_no_sim, {"path": str(log)}, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        # What the log says is still given: LTspice's default temperature.
+        assert row["value"]["temp_c"] == 27.0, reply
+        assert "results_hold_no_point" not in json.dumps(reply), reply
