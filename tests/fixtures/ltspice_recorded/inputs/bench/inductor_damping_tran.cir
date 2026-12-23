@@ -1,0 +1,9 @@
+* an inductor fed a 1 kHz sine in a transient, by inductance
+V1 l1 0 SINE(0 1 1k)
+L1 l1 0 1
+V2 l2 0 SINE(0 1 1k)
+L2 l2 0 1Meg
+V3 l3 0 SINE(0 1 1k)
+L3 l3 0 1T
+.tran 0 5m 0 1u
+.end

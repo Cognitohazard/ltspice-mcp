@@ -59,7 +59,6 @@ model = [
 # case export/crlf_divider below is the CRLF divider of save/crlf.
 inputs = ["connectivity/zero_length_wire.asc", "export/orientation_block4.asc"]
 extra = ["connectivity/res.asy", "export/block4.asy", "export/block4.asc"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.stock-symbol-pins]
 summary = "The pin names, order and offsets of the stock symbols the suite's stand-in symbols are written to match."
@@ -247,7 +246,6 @@ extra = [
     "run_checks/res.asy",
     "run_checks/voltage.asy",
 ]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.export-boilerplate]
 summary = "The lines the netlister adds to every export: the header comments, .backanno, a parameterless default model per device class, and the .lib of the build's own standard.* files."
@@ -404,7 +402,7 @@ summary = "The bytes a build writes when it saves a sheet from its window: its e
 model = ["lib/asc_document.py", "lib/encoding.py", "lib/schematic_scene.py"]
 
 [behaviour.sheet-drawing]
-summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. A label or a ground at any other junction of wires is pending (draw/label_junctions). The text and the triangle both follow the SchFontSize setting."
+summary = "What a build draws for a sheet: the triangle of a ground flag in each orientation and alone, where a part's name and value land at each of the eight placements and how big they are, that a Value2 attribute is drawn only with a visible WINDOW 123 line, and that a value's u is drawn as a micro sign, a window justified Invisible and one moved, a flag named GND drawn as a ground with no text, a net label in the middle of a level wire and an upright one (turned along it, on its left) and at a corner of wires below and to the right, and a port drawn as an outline around its name. At other junctions of wires (draw/label_junctions): a label is centred above a level wire with a stub below and on a diagonal wire, its end included, and below a level wire with a stub above and a corner of wires to its right and above; it lies beside an upright wire with a stub, opposite the stub, and above and to the right of a point wires leave on all four sides; and a ground points down. A port on a part's pin is drawn level, whichever way the pin faces. A pin inside its symbol's box faces no side. The text and the triangle both follow the SchFontSize setting."
 model = ["lib/schematic_scene.py", "lib/sheet_findings.py", "lib/schematic_renderer.py"]
 # Each [[case]] of kind "draw" opens its sheet in the window and has the window
 # write an image of it; see drive_draw. Each sheet starts with the two longest
@@ -883,7 +881,7 @@ inputs = ["raw/tran.cir", "raw/tran_uncompressed.cir", "raw/tran_double.cir"]
 
 [behaviour.results-beside-a-netlist]
 summary = "That a netlist's batch run leaves its results and log beside it, under its name: <name>.raw and <name>.log, and <name>.op.raw or <name>.fra_1.raw where the run wrote one."
-model = ["lib/sheet_results.py"]
+model = ["lib/sheet_results.py", "lib/raw_parser.py", "lib/raw_parser.py:run_log_path", "lib/services.py", "lib/services.py:source_for_path"]
 evidence = "the written list of every case under raw/ in ltspice26/manifest.json and ltspice17/manifest.json: each netlist is run with -Run -b in a folder of its own, and what it wrote stands beside it under its name"
 
 [behaviour.results-beside-a-netlist-two-dots]
@@ -995,7 +993,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1270,14 +1268,14 @@ model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26: conversation.json, the facts noted after 'a results file that is not there', made by asking the frame of a window on a desktop of its own; manifest.json, sheet_commands. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-beside-a-netlist-in-window]
-summary = "What LTspice's window does with results beside a netlist: a netlist opened with results already beside it (which commands are enabled and what they open); results put beside a netlist that is already open; whether a plot opened from a netlist is tied to it; and the plot settings file beside it. And sheet-results-command on LTspice XVII. Until recorded, a reply that put results beside a netlist says these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED), and no code assumes them."
+summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist still says that these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED)."
 model = ["lib/sheet_results.py"]
-pending = "Needs a window: tests/ltspice_bridge_recorder.py records it once it asks these questions of a netlist on LTspice 26. LTspice XVII has no bridge to find the window through, so its part needs another way to ask its window."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted from 'Visible Traces is enabled for a netlist with no results' to 'that plot plots what a click on the netlist lands on', made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-of-another-run-beside-a-circuit]
-summary = "What LTspice's window does with a circuit's result file that a placement left beside it from another run, next to a newer run's results and log: an .op.raw or .fra_1.raw an earlier run left beside a sheet whose newer run wrote none (whether the sheet's commands open it, and as which run's), and the same beside a netlist. Until recorded, a reply that left such a file names it and says this is not recorded (sheet_results.place_case, left_in_place), and no code assumes it."
+summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and still says that this is not recorded (sheet_results.place_case, left_in_place)."
 model = ["lib/sheet_results.py"]
-pending = "Needs a window: tests/ltspice_bridge_recorder.py records it once it opens a sheet with an earlier run's .op.raw beside a newer run's results on LTspice 26. LTspice XVII has no bridge to find the window through, so its part needs another way to ask its window."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts that name another run's .op.raw or .fra_1.raw, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.sheet-closed-from-outside]
 summary = "What a sheet does when its pane is told to close: one nobody changed closes without a question, with the plot opened from it, and opened again opens results put beside it while it was open; one the bridge handed new text is asked about in a box (its words recorded) even when the text is back to the file's, the frame takes no input while it asks, the bridge still reads the sheet, Cancel leaves it open as it was, and No closes it without writing the file. One whose window copy differs from the file is asked about the same way, No closes it with the file as it was, and opened again the window holds the file."
@@ -1532,11 +1530,10 @@ inputs = [
 keep = ["log", "raw"]
 
 [behaviour.log-line-error]
-summary = "Two faults of a deck that XVII should report as an error on a line followed by an explanation that names no unknown parameter or directive, which only the last of XVII's line-error rules takes: a model of a type LTspice does not have, and a behavioural source whose expression has an operator with no operand. Each fault has a deck of its own, since a fault may stop the run. What the cells declare is a prediction, which the recording settles."
+summary = "Faults of a deck for the last of XVII's line-error rules, which takes an error on a line whose explanation names no unknown parameter or directive: a model of a type LTspice does not have, a behavioural source whose expression has an operator with no operand, and an initial condition with no node or with no value. Each fault has a deck of its own, since a fault may stop the run. Of these, XVII writes an error on a line only for the initial condition with no node; it ignores the model's type and stops at the other two with a fatal error."
 model = ["lib/log_conditions.py", "lib/log_parser.py", "lib/log_conditions.py:_RULES", "lib/log_conditions.py:log_lines", "lib/log_conditions.py:classify", "lib/log_conditions.py:rules_for", "lib/log_conditions.py:run_diagnostics", "lib/log_conditions.py:decoded_run_diagnostics", "lib/log_parser.py:classify_line"]
-inputs = ["log/cond_grid_line_error_expression.cir", "log/cond_grid_line_error_model_type.cir"]
+inputs = ["log/cond_grid_line_error_expression.cir", "log/cond_grid_line_error_ic_no_node.cir", "log/cond_grid_line_error_ic_no_value.cir", "log/cond_grid_line_error_model_type.cir"]
 keep = ["log"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.step-value-grid]
 summary = "The cells of the step-value grid (at the end of this file) that no other recording fills: a .step of each sweep (list, linear, decade, octave) over each thing a deck steps (a parameter, the temperature, a model parameter, a source), alone, two nested and three nested, with the names spelled in each case; and a negative value, zero and a value of more than six digits, in a run that keeps its step values in its log and in one that keeps them in its raw. Each cell is what the recording of each build shows."
@@ -1689,7 +1686,6 @@ inputs = [
     "log/meas_grid_tran_step_find_value.cir",
 ]
 keep = ["log"]
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
 
 [behaviour.step-temp-upper-case]
 summary = "How the log and the raw name a temperature stepped as TEMP in upper case, beside raw/step_temp, which writes temp."
@@ -1798,7 +1794,7 @@ inputs = ["log/dc_sweep_fails_part_way.cir"]
 
 [behaviour.run-end-rerun-refused]
 summary = "What stands in a folder after a deck that ran whole there is run again, changed so the build refuses it: whether the first run's raw is left beside the second run's log, and what that log holds."
-model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end"]
+model = ["lib/run_end.py", "lib/services.py", "lib/raw_parser.py", "lib/run_end.py:logged_run_end", "lib/services.py:result_run_end", "lib/log_pairing.py", "lib/log_pairing.py:pair_log", "lib/log_conditions.py"]
 
 [behaviour.log-transient-convergence-progress]
 summary = "What each build writes to the log while a transient fights for convergence at an edge and then finishes. Neither build writes a line while it fights: LTspice 26 logs only the operating point and its iteration total, and XVII its operating point and its counts (3 time points rejected of 5089), so there is no repeated Heightened Def Con line or tolerance warning for a count to read."
@@ -1862,7 +1858,7 @@ evidence = "every recording: re-recording a case with --check compares the new f
 [behaviour.recovery-startup-profile]
 summary = "What a build does at startup with the settings file a recoverable run gives it: whether an identifier, an analytics choice and a recent update check let it run the deck without a prompt, and how old the check may be. lib/controlled_ltspice.py takes this from an audit of one LTspice 26 executable and checks the keys UUID, CaptureAnalytics and LastWebUpdateQuery."
 model = ["lib/controlled_ltspice.py"]
-unrecordable = "A recording would start each build with an old or missing update check, on which a build may start its updater, and XVII has updated itself that way on this machine; a recording must not change the build it records. It was looked at instead. The LTspice 26.1.1 recorded here (its digest is in the manifest) is not the audited executable, so recovery refuses it by digest. Its settings file holds UUID (20 digits), CaptureAnalytics and LastWebUpdateTime, and no LastWebUpdateQuery, the key the server checks, so recovery would refuse its profile too. XVII 17.0.37's file holds both LastWebUpdateQuery and LastWebUpdateTime. Every case here ran on a copy of the recording user's settings whose update time was about 40 days old, with -ini after the deck, and no build stopped on a prompt. Adopting 26.1.1 needs its startup audited as the earlier build's was: which update key it reads, in what form, and after how long it prompts or starts its updater, found by reading the executable or on a machine where its updater can do no harm."
+unrecordable = "A recording would start each build with an old or missing update check, on which a build may start its updater, and XVII has updated itself that way; a recording must not change the build it records. It was looked at instead. The LTspice 26.1.1 recorded here (its digest is in the manifest) is not the audited executable, so recovery refuses it by digest. Its settings file holds UUID (20 digits), CaptureAnalytics and LastWebUpdateTime, and no LastWebUpdateQuery, the key the server checks, so recovery would refuse its profile too. XVII 17.0.37's file holds both LastWebUpdateQuery and LastWebUpdateTime. Every case here ran on a copy of the recording user's settings whose update time was about 40 days old, with -ini after the deck. No batch run stopped on a prompt, but a case that opens the build's window does meet one: the build puts up a box titled Web Sync that asks \"Do you want to update now?\", and the recorder answers it No. Adopting 26.1.1 needs its startup audited as the earlier build's was: which update key it reads, in what form, and after how long it prompts or starts its updater, found by reading the executable or on a machine where its updater can do no harm."
 
 [behaviour.export-label-on-nothing]
 summary = "Whether a net label that touches no wire and no pin changes what a sheet exports."
@@ -1919,6 +1915,191 @@ summary = "Whether the build's own AND gate, run from a sheet, treats an input o
 model = ["assets/guide/ltspice.md"]
 # Each run keeps its netlist, log and raw; V(y) is 1 V when b is taken as not
 # used and 0 when it is taken as low.
+
+[behaviour.noise-output-spaced]
+summary = "Whether a build reads a .noise output of two nodes written with a space after the comma, V(a, b), as it reads V(a,b)."
+model = ["lib/spice_lex.py", "lib/ac_analysis.py"]
+inputs = ["deck/noise_spaced_output.cir", "deck/noise_unspaced_output.cir"]
+
+[behaviour.pwl-file-parenthesised]
+summary = "Whether a build reads a PWL source whose file is named inside the parentheses, PWL(file=name): the file holds 2 V from 0 to 1 s."
+model = ["lib/component_value.py", "lib/deck_staging.py"]
+inputs = ["deck/pwl_file_parenthesised.cir"]
+extra = ["deck/pwl_paren.txt"]
+
+[behaviour.pwl-number-before-paren]
+summary = "What an operating point makes of V1 n 0 PWL(0 2.5e3), a PWL list of one time and one value."
+model = ["lib/component_value.py"]
+inputs = ["deck/pwl_number_before_paren.cir"]
+
+[behaviour.value-two-closers]
+summary = "Whether a build runs a deck whose resistor value is followed by two closing parentheses, 1e3))."
+model = ["lib/spice_lex.py", "lib/component_value.py"]
+inputs = ["deck/value_two_closers.cir"]
+
+[behaviour.option-singular]
+summary = "Whether a build reads .option, singular, as it reads .options: each deck sets meascplxfmt=cartesian and prints a complex AC measurement."
+model = ["lib/spice_lex.py", "lib/hierarchy.py"]
+inputs = ["deck/option_singular.cir", "deck/options_plural_meascplxfmt.cir"]
+keep = ["log"]
+
+[behaviour.card-value-and-keyed]
+summary = "Which value a build takes from a card that gives both a positional value and a keyed one: R1 a 0 1k R=2k, C1 a 0 1n C=2n and L1 a 0 1u L=2u."
+model = ["lib/component_value.py", "lib/lint_rules.py"]
+inputs = ["deck/card_r_value_and_keyed.cir", "deck/card_c_value_and_keyed.cir", "deck/card_l_value_and_keyed.cir"]
+
+[behaviour.bsource-v-and-i]
+summary = "What a build does with a behavioural source given both V= and I=."
+model = ["lib/lint_rules.py"]
+inputs = ["deck/bsource_v_and_i.cir"]
+
+[behaviour.value-area-forms]
+summary = "How a build reads what follows a model name on a device card: off after a diode's model, a JFET's area factor plain and in braces, an area factor followed by KEY=VALUE, and the same JFET with no area."
+model = ["lib/spice_lex.py", "lib/spice_lex_views.py", "lib/variations.py"]
+inputs = [
+    "deck/diode_off_after_model.cir",
+    "deck/jfet_no_area.cir",
+    "deck/jfet_area.cir",
+    "deck/jfet_area_braced.cir",
+    "deck/jfet_area_then_key.cir",
+]
+
+[behaviour.repeated-reference-more]
+summary = "What a build does with a reference repeated inside a subcircuit body (R1 twice, 1k and 2k), and with two references that differ only in case at the top level (R1 1k and r1 2k), each fed 1 A."
+model = ["lib/spice_lex.py", "lib/lint_rules.py"]
+inputs = ["deck/repeat_in_subckt_body.cir", "deck/repeat_differs_in_case.cir"]
+
+[behaviour.subckt-defined-twice-layouts]
+summary = "Which body runs, or whether the build refuses the deck, when one subcircuit is defined twice in other layouts than subckt-defined-twice: both inside one subcircuit, one in the deck and one in an included file in either order, both in one included file, three at the top level, and the second in a file an included file includes."
+model = [
+    "lib/spice_lex.py",
+    "lib/netlist_graph.py",
+    "tools/inspect_tools.py",
+    "lib/spice_validator.py",
+    "lib/hierarchy.py",
+    "lib/lint_rules.py",
+    "tools/verify.py",
+]
+# Each body's R1 is 1k, 2k or 3k; 1 A into in gives v(in) in volts of that.
+inputs = [
+    "deck/subckt_twice_inside_body.cir",
+    "deck/subckt_twice_deck_then_include.cir",
+    "deck/subckt_twice_include_then_deck.cir",
+    "deck/subckt_twice_in_library.cir",
+    "deck/subckt_three_times.cir",
+    "deck/subckt_twice_nested_include.cir",
+]
+extra = ["deck/twice_first.lib", "deck/twice_second.lib", "deck/twice_both.lib", "deck/twice_outer.lib"]
+
+[behaviour.include-relative-in-other-folder]
+summary = "Which folder a relative .include inside an included file in another folder is read from: the deck includes other/outer.lib, which includes part.inc; part.inc beside the deck holds 1k and beside outer.lib 2k, so 1 A gives v(in) in volts of the one read."
+model = ["lib/deck_staging.py", "lib/deck_staging.py:locate_reference"]
+inputs = ["deck/include_relative_in_other_folder.cir"]
+extra = ["deck/part.inc", "deck/other/outer.lib", "deck/other/part.inc"]
+
+[behaviour.save-subckt-wildcard]
+summary = "What a build stores for .save V(x1:*), beside a second instance of the same subcircuit."
+model = ["lib/trace_names.py"]
+inputs = ["raw/save_subckt_wildcard.cir"]
+
+[behaviour.save-several-one-dotted]
+summary = "What a build stores from three .save cards when the second names a node inside a subcircuit with a dot, V(x1.mid)."
+model = ["lib/trace_names.py", "lib/result_observations.py"]
+inputs = ["raw/save_several_one_dotted.cir"]
+
+[behaviour.dc-logopinfo]
+summary = "Whether a .dc sweep of a diode under .options logopinfo prints the semiconductor device table."
+model = ["lib/log_parser.py"]
+inputs = ["log/dc_logopinfo.cir"]
+keep = ["log"]
+
+[behaviour.meas-batch-one-fails]
+summary = "Whether a build prints the other measurements of a deck when one .meas fails: the failing one between two that would measure, and first."
+model = ["lib/log_parser.py", "lib/result_observations.py"]
+inputs = ["log/meas_one_fails_among_others.cir", "log/meas_one_fails_first.cir"]
+keep = ["log"]
+
+[behaviour.pmos-op-signs]
+summary = "The signs of a PMOS transistor's vgs, vds, vth and id that each build writes at the operating point, in the log's device table and in the results file, for a level 1 and a BSIM3 model, with .options logopinfo and without it."
+model = ["lib/log_parser.py", "lib/raw_parser.py"]
+inputs = ["log/pmos_op_level1.cir", "log/pmos_op_level1_plain.cir", "log/pmos_op_bsim3.cir", "log/pmos_op_bsim3_plain.cir"]
+
+[behaviour.long-title-and-path]
+summary = "The raw Title: and the log Circuit: lines of a deck whose title is over 120 characters, and of one whose path is (the recorder writes a shorter folder in place of the one the build ran in, so the name of the file shows whether a line is cut)."
+model = ["lib/log_parser.py", "lib/raw_parser.py"]
+inputs = ["log/title_over_120.cir", "log/path_over_120_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.cir"]
+
+[behaviour.models-named-for-their-type]
+summary = "Whether a build runs a deck whose models are named NMOS and PMOS, the names of their own types, with and without .options ALLOW_AMBIGUOUS_MODELS."
+model = ["lib/spice_lex.py"]
+inputs = ["log/models_named_nmos_pmos.cir", "log/models_named_nmos_pmos_allowed.cir"]
+
+[behaviour.a-device-kinds-input-on-ground]
+summary = "Whether an input on node 0 counts as low for the build's other gates than AND: OR, XOR, BUF, INV and the D and SR flip-flops, each with its first input at 1 V and every other input on 0. Nothing in the server models this yet."
+model = ["assets/guide/ltspice.md"]
+inputs = [
+    "deck/adevice_or_input_on_ground.cir",
+    "deck/adevice_xor_input_on_ground.cir",
+    "deck/adevice_buf_input_on_ground.cir",
+    "deck/adevice_inv_input_on_ground.cir",
+    "deck/adevice_dflop_input_on_ground.cir",
+    "deck/adevice_srflop_input_on_ground.cir",
+]
+
+[behaviour.loop-break-bench]
+summary = "The guide's loop-break elements, LFB and CFB of 1T, around an amplifier of gain 1000: the loop gain an AC run shows, under each build's defaults and under .options gfarad=0."
+model = ["assets/guide/bench-craft.md"]
+inputs = ["bench/loop_break_lfb_cfb.cir", "bench/loop_break_lfb_cfb_gfarad0.cir"]
+
+[behaviour.reactive-leak-transient]
+summary = "The conductance a build puts across a capacitor and an inductor in a transient, by value, under its defaults and under .options gfarad=0 and DampInductors=0."
+model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
+inputs = [
+    "bench/capacitor_leak_tran.cir",
+    "bench/capacitor_leak_tran_gfarad0.cir",
+    "bench/inductor_damping_tran.cir",
+    "bench/inductor_damping_tran_off.cir",
+]
+
+[behaviour.fra-other-forms]
+summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range."
+model = ["lib/log_decode.py", "lib/ac_analysis.py"]
+inputs = ["raw/fra_flist.cir", "raw/fra_crossover_mhz.cir", "raw/fra_crossover_hz.cir"]
+
+[behaviour.micro-utf8-sheet-run]
+summary = "The number each build takes for a resistor's value 1µ in a sheet stored as UTF-8, when the sheet is run: R1 across 1 V draws 1 A for 1 and a million for a micro."
+model = ["lib/encoding.py", "lib/component_value.py"]
+# The [[case]] table at the end runs the sheet.
+
+[behaviour.diode-named-rx]
+summary = "What a run of a sheet prints for a diode whose reference is Rx."
+model = ["lib/device_names.py", "lib/log_parser.py"]
+# The [[case]] table at the end runs the sheet and keeps its netlist.
+
+[behaviour.symbol-name-case]
+summary = "What each build exports for a part whose symbol name differs in letter case from the symbol file: RES and Res for res.asy."
+model = ["lib/symbol_library.py"]
+inputs = ["export/symbol_case_upper.asc", "export/symbol_case_mixed.asc"]
+
+[behaviour.net-numbering-anew]
+summary = "Whether an export numbers unlabelled nets anew: one sheet with an unlabelled net between R1 and R2, and the same sheet with a second unlabelled net, of R3 and R4, written before it."
+model = ["lib/export_nets.py", "lib/nets.py"]
+inputs = ["export/net_numbering_before.asc", "export/net_numbering_after.asc"]
+
+[behaviour.sheet-8bit-flag-e0]
+summary = "How each build decodes an 8-bit sheet with a net label of the byte 0xE0 and a comment holding the byte 0x8D, which cp1252 leaves undefined."
+model = ["lib/encoding.py", "lib/asc_document.py"]
+inputs = ["export/flag_e0_byte_8d.asc"]
+
+[behaviour.block-gnd-port]
+summary = "Whether a build reads a block sheet's port named GND as ground: the block holds R1 between its IN and GND ports, and the top sheet puts GND on a node of its own loaded by 1k."
+model = ["lib/export_nets.py", "lib/connectivity.py"]
+# The [[case]] table at the end runs the top sheet and keeps its netlist.
+
+[behaviour.block-and-card-x1]
+summary = "Which names each build writes for a block placed as X1 beside a directive's own card named X1."
+model = ["lib/device_names.py", "lib/trace_names.py"]
+# The [[case]] table at the end runs the sheet and keeps its netlist.
 
 # ---------------------------------------------------------------- cases an input path cannot describe
 
@@ -2854,22 +3035,45 @@ behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_mid_span_and_corner.asc"
 
-# A net label at each junction of wires no recording shows yet: a corner of
+# A net label at each junction of wires no other sheet shows: a corner of
 # wires to its right and above (ru); a level or upright wire passing with a
 # stub off it below, above, to the left and to the right (t_down, t_up,
 # t_left, t_right); four wires ending at one point (four_way); two wires
 # passing through it (crossing); the right end of a level wire (wire_left);
 # the end and the middle of a diagonal wire (diag_end, diag_mid). And a ground
 # at a corner of wires to its right and above, left and above, right and
-# below, left and below, and on a level wire with a stub above. Until it is
-# recorded, the checks compare nothing with a label or ground placed so
+# below, left and below, and on a level wire with a stub above. The checks
+# compare nothing with a label or ground placed so yet
 # (schematic_scene.resolve_flag_placement).
 [[case]]
 id = "draw/label_junctions"
 behaviour = "sheet-drawing"
 kind = "draw"
 source = "draw/label_junctions.asc"
-pending = "Written where no LTspice runs: record on Windows with scripts/record_ltspice_fixtures.py, then remove this key."
+
+# Ports on a resistor's pins with no wire.
+[[case]]
+id = "draw/port_on_pin"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/port_on_pin.asc"
+extra = ["export/res.asy"]
+
+# A net label and a ground on a pin that lies inside its symbol's box.
+[[case]]
+id = "draw/pin_inside_box"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/pin_inside_box.asc"
+extra = ["draw/pin_inside.asy"]
+
+# A symbol drawn as one line, with a net label at each end, upright and level.
+[[case]]
+id = "draw/single_line_symbol"
+behaviour = "sheet-drawing"
+kind = "draw"
+source = "draw/single_line_symbol.asc"
+extra = ["draw/single_line.asy"]
 
 # A block placed as U1, run from the sheet, with and without logopinfo.
 [[case]]
@@ -3522,6 +3726,80 @@ source = "deck/libname/probe/probe_i.cir"
 library = { "sub/ltmcp_probe_i.lib" = "deck/libname/probe/load_1k.lib" }
 note = "A probe in lib/sub named in another letter case."
 
+# A stepped .op's results file, beside its log (log/meas_step_op keeps the
+# log only).
+[[case]]
+id = "log/meas_step_op_raw"
+behaviour = "log-meas"
+source = "log/meas_step_op.cir"
+keep = ["log", "raw"]
+builds = ["current"]
+
+[[case]]
+id = "export/micro_utf8_run"
+behaviour = "micro-utf8-sheet-run"
+kind = "run"
+source = "export/micro_utf8_run.asc"
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/diode_named_rx"
+behaviour = "diode-named-rx"
+kind = "run"
+source = "export/diode_named_rx.asc"
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/hier_gnd_port_top"
+behaviour = "block-gnd-port"
+kind = "run"
+source = "export/hier_gnd_port_top.asc"
+extra = ["export/hier_gnd_port.asc", "export/hier_gnd_port.asy"]
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "export/block_and_card_x1"
+behaviour = "block-and-card-x1"
+kind = "run"
+source = "export/block_and_card_x1.asc"
+extra = ["export/hier_x1_block.asc", "export/hier_x1_block.asy"]
+keep = ["net", "log", "raw"]
+
+[[case]]
+id = "deck/libname/beside/beside_sub_include"
+behaviour = "deck-library-names"
+source = "deck/libname/beside/beside_sub_include.cir"
+extra = ["deck/libname/beside/UniversalOpAmp2.lib"]
+note = "beside_sub with .include: the file beside the deck (gain 2) and in the build's lib/sub (gain 1)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc"]
+note = "A bare UniversalOpAmp2.lib on a .lib card in inc/outer.inc, found only in the build's lib/sub (gain 1)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_deck"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/UniversalOpAmp2.lib"]
+note = "The same, with a file of that name beside the deck (gain 2)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_inc"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/inc/UniversalOpAmp2.lib"]
+note = "The same, with one beside the included file (gain 4)."
+
+[[case]]
+id = "deck/libname/nested_sub/nested_sub_lib_both"
+behaviour = "deck-library-names"
+source = "deck/libname/nested_sub/nested_sub_lib.cir"
+extra = ["deck/libname/nested_sub/inc/outer.inc", "deck/libname/nested_sub/UniversalOpAmp2.lib", "deck/libname/nested_sub/inc/UniversalOpAmp2.lib"]
+note = "The same, with both."
+
 # ---------------------------------------------------------------------- grids
 #
 # A grid is an index over the cases above for one question that a short list
@@ -3709,7 +3987,7 @@ s_param = "param"
 # -0.2m, -0.4m and -0.6m; the log printed 0.800000011921 and -0.000199999994948
 # (test_the_line_a_stepped_op_prints_holds_its_first_steps_value).
 [[grid.printed-measurement.cell]]
-cases = ["log/meas_step_op"]
+cases = ["log/meas_step_op", "log/meas_step_op_raw"]
 at = { analysis = "op", stepped = "yes", outcome = "value", printed = "line" }
 [grid.printed-measurement.cell.items]
 vout = { form = "find", printed_once = { step = 1, of = 3 }, refused = { ltspice17 = "XVII prints no measurement of a stepped .op." } }
@@ -4101,6 +4379,20 @@ m08 = { form = "find", printed_once = { step = 1, of = 2 } }
 # that tells which file a build read. LTspice 26 prints it; XVII refuses the
 # card, or stops earlier at a card naming a file it does not find. A deck that
 # prints no measurement on either build has no cell.
+[[grid.printed-measurement.cell]]
+cases = ["deck/option_singular", "deck/options_plural_meascplxfmt"]
+at = { analysis = "ac", stepped = "no", outcome = "value", printed = "line", complex_format = "cartesian" }
+[grid.printed-measurement.cell.items]
+vout = "find_at"
+
+[[grid.printed-measurement.cell]]
+cases = ["log/meas_one_fails_among_others", "log/meas_one_fails_first"]
+at = { analysis = "tran", stepped = "no", outcome = "value", printed = "line" }
+[grid.printed-measurement.cell.items]
+first = "max"
+bad = { form = "find_at", outcome = "failed", printed = "failed" }
+last = "min"
+
 [[grid.printed-measurement.cell]]
 cases = [
     "deck/libname/beside/beside_cmp",
@@ -5682,12 +5974,25 @@ model = { states = "missing_model", text = { ltspice26 = 'Undefined model "dx"' 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_line_error_model_type"]
 [grid.log-condition.cell.items]
-model_type = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "mq", ltspice17 = "Error on line 4 : .model mq" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows a model of a type LTspice does not have; the recording settles the line each build writes and the rule that takes it." }
+model_type = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "Expected model definition here." }, refused = { ltspice17 = 'XVII writes Unknown model type "frobnitz" -- ignored, which no rule takes, and runs the deck.' }, on = { ltspice26 = { rule = "deck_error.lt26.1" } } }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_ic_no_node"]
+[grid.log-condition.cell.items]
+line = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "syntax error", ltspice17 = "Error on line 4 : .ic 1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } } }
+explanation = { states = "simulator_error", text = { ltspice17 = "Error: .ic syntax error." }, refused = { ltspice26 = "LTspice 26 writes the card and a caret under the error." }, on = { ltspice17 = { rule = "simulator_error.lt-ng" } } }
+
+[[grid.log-condition.cell]]
+cases = ["log/cond_grid_line_error_ic_no_value"]
+[grid.log-condition.cell.items]
+value = { form = "deck_error", phase = "deck", text = { ltspice26 = "Expected expression here.", ltspice17 = "Trouble parsing initial condition value for V(a)" }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } } }
+syntax = { states = "deck_error", text = { ltspice26 = "syntax error" }, refused = { ltspice17 = "XVII stops at the value." }, on = { ltspice26 = { rule = "deck_error.lt26.1" } } }
 
 [[grid.log-condition.cell]]
 cases = ["log/cond_grid_line_error_expression"]
 [grid.log-condition.cell.items]
-expression = { form = "deck_error", phase = "deck", states = "deck_error", text = { ltspice26 = "b1", ltspice17 = "Error on line 4 : b1" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "deck_error.xvii.1" } }, not_established = "No recording shows an expression with an operator and no operand; the recording settles the line each build writes and the rule that takes it." }
+expression = { form = "deck_error", phase = "deck", text = { ltspice26 = "Expected expression here.", ltspice17 = "Fatal Error: -- Grammatical Error --" }, states = { ltspice26 = "deck_error", ltspice17 = "simulator_error" }, on = { ltspice26 = { rule = "deck_error.lt26.1" }, ltspice17 = { rule = "simulator_error.lt-ng" } } }
+unknown_parameter = { form = "unknown_instance_parameter", phase = "deck", states = "unknown_instance_parameter", text = { ltspice26 = "Unknown parameter" }, refused = { ltspice17 = "XVII stops at the expression." }, on = { ltspice26 = { rule = "unknown_instance_parameter.lt26" } } }
 
 [[grid.log-condition.cell]]
 cases = ["deck/element_grid_nothing_v"]
@@ -6594,26 +6899,8 @@ cases = ["raw/layout_grid_noise_one_model"]
 at = { stepped = "model", points = "one" }
 [grid.results-layout.cell.items]
 raw = { analysis = "noise", steps = 2, differs = [
-    { build = "ltspice17", route = "header analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header dialect", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header double", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header order", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header storage", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "header widths", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
+    { build = "ltspice17", route = "header payload ends the file", reason = "XVII declares 2 points and writes 3 records, the last all zero; the 2 declared points are read and the 40 bytes of the third are left unread and said (results_tail_not_read)" },
     { build = "ltspice17", route = "run row points", reason = "the run row counts the records in the file (3, the last all zero), not the 2 points the header declares" },
-    { build = "ltspice17", route = "decoded analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded axis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "decoded steps", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "inspect stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api analysis", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "api stepped kind", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "analyze_results rows", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
-    { build = "ltspice17", route = "plot_waveform charted", reason = "XVII declares 2 points and writes 3 records, the last all zero; the header reader takes the bytes after the declared payload for a second plot and refuses the file, and every reader of the file goes through the header reader" },
 ] }
 
 [[grid.results-layout.cell]]
@@ -9371,15 +9658,15 @@ cases = ["connectivity/shared_reference_case"]
 [[grid.sheet-net.cell]]
 cases = ["connectivity/zero_length_wire"]
 [grid.sheet-net.cell.items]
-"R1.1" = { joint = "zero_length_wire", name = "one_label", node = "z", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length under a label on a pin is read as the pin's wire." }
-"R2.2" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "connectivity/zero_length_wire is not recorded: whether a wire of no length on two parts' touching pins makes their node a wire's (N001) rather than the node of pins that only touch (P001)." }
-"R3.1" = { joint = "zero_length_wire", name = "none", node = "N001", not_established = "As R2.2, from the other part." }
+"R1.1" = { joint = "zero_length_wire", name = "one_label", node = "z" }
+"R2.2" = { joint = "zero_length_wire", name = "none", node = "P001" }
+"R3.1" = { joint = "zero_length_wire", name = "none", node = "P001" }
 
 [[grid.sheet-net.cell]]
 cases = ["export/crlf_divider"]
 [grid.sheet-net.cell.items]
-"R1.1" = { sheet_text = "crlf", node = "out", not_established = "No sheet with CRLF line endings has a recorded export: whether both builds read its wires and labels as the routes do." }
-"R2.1" = { sheet_text = "crlf", node = "N001", not_established = "As R1.1." }
+"R1.1" = { sheet_text = "crlf", node = "out" }
+"R2.1" = { sheet_text = "crlf", node = "N001" }
 
 [[grid.sheet-net.cell]]
 cases = ["blocks/sheet_beside_placer"]
@@ -9632,36 +9919,36 @@ cases = ["export/orientation_npn"]
 [[grid.pin-place.cell]]
 cases = ["export/orientation_block4"]
 [grid.pin-place.cell.items]
-"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
-"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784], not_established = "export/orientation_block4 is not recorded: block4.asy is cell4.asy as a BLOCK, so its pins are predicted where LTspice put cell4's." }
+"XR0.a" = { placement = "R0", pin_order = "reversed", pos = [336, 352] }
+"XR0.b" = { placement = "R0", pin_order = "reversed", pos = [368, 304] }
+"XR0.c" = { placement = "R0", pin_order = "reversed", pos = [288, 384] }
+"XR0.d" = { placement = "R0", pin_order = "reversed", pos = [256, 272] }
+"XR90.a" = { placement = "R90", pin_order = "reversed", pos = [688, 336] }
+"XR90.b" = { placement = "R90", pin_order = "reversed", pos = [736, 368] }
+"XR90.c" = { placement = "R90", pin_order = "reversed", pos = [656, 288] }
+"XR90.d" = { placement = "R90", pin_order = "reversed", pos = [768, 256] }
+"XR180.a" = { placement = "R180", pin_order = "reversed", pos = [1104, 288] }
+"XR180.b" = { placement = "R180", pin_order = "reversed", pos = [1072, 336] }
+"XR180.c" = { placement = "R180", pin_order = "reversed", pos = [1152, 256] }
+"XR180.d" = { placement = "R180", pin_order = "reversed", pos = [1184, 368] }
+"XR270.a" = { placement = "R270", pin_order = "reversed", pos = [1552, 304] }
+"XR270.b" = { placement = "R270", pin_order = "reversed", pos = [1504, 272] }
+"XR270.c" = { placement = "R270", pin_order = "reversed", pos = [1584, 352] }
+"XR270.d" = { placement = "R270", pin_order = "reversed", pos = [1472, 384] }
+"XM0.a" = { placement = "M0", pin_order = "reversed", pos = [304, 752] }
+"XM0.b" = { placement = "M0", pin_order = "reversed", pos = [272, 704] }
+"XM0.c" = { placement = "M0", pin_order = "reversed", pos = [352, 784] }
+"XM0.d" = { placement = "M0", pin_order = "reversed", pos = [384, 672] }
+"XM90.a" = { placement = "M90", pin_order = "reversed", pos = [752, 736] }
+"XM90.b" = { placement = "M90", pin_order = "reversed", pos = [704, 768] }
+"XM90.c" = { placement = "M90", pin_order = "reversed", pos = [784, 688] }
+"XM90.d" = { placement = "M90", pin_order = "reversed", pos = [672, 656] }
+"XM180.a" = { placement = "M180", pin_order = "reversed", pos = [1136, 688] }
+"XM180.b" = { placement = "M180", pin_order = "reversed", pos = [1168, 736] }
+"XM180.c" = { placement = "M180", pin_order = "reversed", pos = [1088, 656] }
+"XM180.d" = { placement = "M180", pin_order = "reversed", pos = [1056, 768] }
+"XM270.a" = { placement = "M270", pin_order = "reversed", pos = [1488, 704] }
+"XM270.b" = { placement = "M270", pin_order = "reversed", pos = [1536, 672] }
+"XM270.c" = { placement = "M270", pin_order = "reversed", pos = [1456, 752] }
+"XM270.d" = { placement = "M270", pin_order = "reversed", pos = [1568, 784] }
 

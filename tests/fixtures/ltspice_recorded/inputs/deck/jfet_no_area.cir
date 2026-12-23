@@ -1,0 +1,7 @@
+* the same JFET with no area factor, for comparison
+Vd d 0 5
+Vg g 0 0
+J1 d g 0 jmod
+.model jmod NJF(Vto=-2 Beta=1m)
+.op
+.end

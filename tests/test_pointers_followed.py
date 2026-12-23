@@ -929,6 +929,27 @@ async def _follow_job_case_status(
     assert (failure["case_id"], failure["code"]) == ("case_0", said["evidence"]["reason"])
 
 
+async def _follow_raw_count_not_written(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refusal of a killed LTspice AC sweep's raw, whose plot declares no
+    point, writes an analyze_results call with the path; that call reads the
+    log beside it and says whether the run ended: here not known, for
+    ``log_not_paired``, since this module's config turns the log pairing
+    check off."""
+    del monkeypatch
+    raw = work_dir / "x.raw"
+    shutil.copyfile(rec.recorded("ltspice26", "raw/ac_killed.raw"), raw)
+    shutil.copyfile(rec.recorded("ltspice26", "raw/ac_killed.log"), raw.with_suffix(".log"))
+    query = [{"kind": "results", "view": "signals", "path": str(raw)}]
+    (entry,) = (await dispatched(state, "inspect", queries=query))["results"]
+    (call,) = calls_named(entry["error"]["message"])
+    reply = await _follow(state, call)
+    said = {item["code"]: item for item in reply.get("observations", [])}
+    assert "run_not_ended" not in said, reply
+    assert said["run_end_unknown"]["evidence"]["reason"] == "log_not_paired", reply
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -939,6 +960,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "guide_reminder": _follow_guide_reminder,
     "page_call": _follow_page_call,
     "dialect_not_named": _follow_dialect_not_named,
+    "raw_count_not_written": _follow_raw_count_not_written,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,
@@ -1000,3 +1022,64 @@ async def test_an_ngspice_run_that_printed_no_measurement_gets_its_lint_finding_
     ]
     assert '"metric": "measurements"' not in receipt["hint"]
     assert say("measurements_not_printed", job_id=receipt["job_id"]) in receipt["hint"]
+
+
+async def test_the_way_on_from_a_killed_ngspice_raw_with_no_writer_named_reads_its_records(
+    state_with_sim: SessionState, work_dir: Path
+):
+    """The refusal of the killed ngspice run's raw, read with no ``dialect``,
+    names the read with ``dialect``; followed with ngspice filled in, it
+    reads the file's 1280 whole records."""
+    from tests.test_refusal_ways_on import _filled, _says_dialect
+
+    raw = work_dir / "x.raw"
+    runs = Path(__file__).parent / "fixtures" / "ngspice_runs"
+    shutil.copyfile(runs / "tran_killed.raw", raw)
+    shutil.copyfile(runs / "tran_killed.log", raw.with_suffix(".log"))
+    query = [{"kind": "results", "view": "signals", "path": str(raw)}]
+    (entry,) = (await dispatched(state_with_sim, "inspect", queries=query))["results"]
+    message = entry["error"]["message"]
+    assert "holds 20480 bytes after its header" in message
+    (call,) = [c for c in _says_dialect(message, raw) if c.startswith("inspect(")]
+    arguments = _filled(call, **{"the simulator that wrote it": "ngspice"})
+    (read,) = (await dispatched(state_with_sim, "inspect", **arguments))["results"]
+    assert read["ok"], read
+    (ended,) = [o for o in read["data"]["observations"] if o["code"] == "run_not_ended"]
+    assert ended["evidence"]["points"] == 1280
+
+
+@pytest.mark.parametrize("chosen", [False, True], ids=["no-plot-chosen", "plot-chosen"])
+@pytest.mark.parametrize("code", ["results_log_missing", "log_read_anyway"])
+async def test_the_ways_on_from_a_results_file_whose_log_gives_nothing_answer_as_sent(
+    state_no_sim: SessionState, work_dir: Path, code: str, chosen: bool
+):
+    """Two pointers that write no call: a results file with no log beside it,
+    and one beside another run's log. The recipe's refusal ends with the
+    pointer in the form of the request, with or without ``plot_index``, and
+    each way it names is sent: a copy of the log at the name looked for, the
+    log by its own path, without the plot where one was chosen."""
+    raw, log = work_dir / "x.raw", work_dir / "x.log"
+    recipes = [{"key": "m", "metric": "measurements"}]
+    plot = {"plot_index": 0} if chosen else {}
+    own = rec.recorded("ltspice26", "raw/tran.log")
+    shutil.copyfile(rec.recorded("ltspice26", "raw/tran.raw"), raw)
+    if code == "log_read_anyway":
+        shutil.copyfile(rec.recorded("ltspice26", "raw/step_tran.log"), log)
+    # This module turns the pairing check off; here it is on.
+    config = dataclasses.replace(state_no_sim.config, check_log_pairing=True)
+    paired = SessionState.create(config, available={})
+
+    async def ask(state: SessionState, path: Path, **extra: Any) -> dict[str, Any]:
+        sources = [{"path": str(path), "label": "run", **extra}]
+        return await dispatched(state, "analyze_results", sources=sources, recipes=recipes)
+
+    (failure,) = (await ask(paired, raw, **plot))["failures"]
+    assert failure["message"].endswith(say(code, plot_chosen=chosen)), failure
+    if code == "results_log_missing":
+        shutil.copyfile(own, log)
+        answered = [await ask(paired, raw, **plot), await ask(paired, log)]
+    else:
+        answered = [await ask(state_no_sim, raw, **plot), await ask(paired, log)]
+    for reply in answered:
+        assert "failures" not in reply, reply
+        assert reply["results"]["m"]["values"], reply

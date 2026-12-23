@@ -1,0 +1,47 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\recording\pmos_op_bsim3.cir
+Start Time: Thu Jan 15 00:00:00 2026
+Options:logopinfo
+solver = Normal
+Maximum thread count: 1
+tnom = 27
+temp = 27
+method = trap
+Warning: Pd = 0 is less than W.
+Warning: Ps = 0 is less than W.
+Direct Newton iteration succeeded in finding operating point.
+Semiconductor Device Operating Points:
+                        --- BSIM3 MOSFETS ---
+Name:         M1
+Model:       pmod
+Id:       -1.29e-04
+Vgs:      -2.00e+00
+Vds:      -1.71e+00
+Vbs:       0.00e+00
+Vth:      -9.21e-01
+Vdsat:    -5.73e-01
+Gm:        2.10e-04
+Gds:       4.14e-06
+Gmb        1.27e-04
+Cbd:       0.00e+00
+Cbs:       0.00e+00
+Cgsov:     2.80e-15
+Cgdov:     2.80e-15
+Cgbov:     0.00e+00
+dQgdVgb:   2.46e-14
+dQgdVdb:  -2.80e-15
+dQgdVsb:  -1.77e-14
+dQddVgb:  -8.73e-15
+dQddVdb:   2.80e-15
+dQddVsb:   1.01e-14
+dQbdVgb:  -4.23e-15
+dQbdVdb:   1.92e-18
+dQbdVsb:  -1.03e-14
+
+
+Total elapsed time: 0.000 seconds.
+Total iterations: 5
+
+Files loaded:
+C:\recording\pmos_op_bsim3.cir
+

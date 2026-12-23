@@ -1,0 +1,11 @@
+* .save V(x1:*) of one subcircuit instance's nodes, beside a second instance
+V1 in 0 1
+X1 in sub
+X2 in sub
+.subckt sub 1
+R1 1 mid 1k
+R2 mid 0 1k
+.ends sub
+.save V(x1:*)
+.op
+.end

@@ -44,6 +44,7 @@ from ltspice_mcp.lib.continuation import (
     inspect_call,
     mcp_call,
 )
+from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
 
 #: The scope a session pointer is remembered under, in place of a job id.
@@ -208,6 +209,33 @@ def _dialect_not_named(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
         "The file's header does not name the simulator that wrote it: name it with "
         f"`dialect`, as in {_dialect_call(path)}; an analyze_results source and "
         "plot_waveform take `dialect` the same way."
+    )
+
+
+def _results_log_missing(plot_chosen: bool = False, **_facts: Any) -> str:
+    """The way on where no log is at the name a results file's log is read
+    under. A copy, not a move: the path the caller named may be the log."""
+    alone = ", without plot_index" if plot_chosen else ""
+    return (
+        "A path that does not end in .log or .fail is read as a results file, with "
+        "the log of its run: put a copy of the run's log at that name, or give the log "
+        f"by a path that ends in .log or .fail{alone}."
+    )
+
+
+def _run_end_call(path: str | Unfilled) -> str:
+    """The read of a result file by path that says whether its run ended,
+    from its log where its results cannot be read."""
+    return mcp_call(
+        "analyze_results",
+        {"sources": [{"path": path}], "recipes": [{"key": "summary", "metric": "summary"}]},
+    )
+
+
+def _count_not_written(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
+    return (
+        "analyze_results with this path says whether its log shows the run ended: "
+        f"{_run_end_call(path)}."
     )
 
 
@@ -579,6 +607,27 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "reply",
             _dialect_not_named,
             calls=lambda path=_THE_PATH, **_: (_dialect_call(path),),
+        ),
+        # A results file read by its path for what its run's log holds, with no
+        # log at the name looked for, which the refusal names before this
+        # (``services._absent_log_detail``).
+        Pointer("results_log_missing", "reply", _results_log_missing),
+        # A log that is another run's than the raw beside it. The worker that
+        # decodes the log writes the same sentence into its sections, so the
+        # pairing holds the wording.
+        Pointer(
+            "log_read_anyway",
+            "reply",
+            lambda plot_chosen=False, **_: LogPairing.read_anyway(plot_chosen=plot_chosen),
+        ),
+        # A results file whose plot declares no point and holds bytes after
+        # its header (``raw_header.RawCountNotWrittenError``), read by path or
+        # by job: its log, read by its path, says whether its run ended.
+        Pointer(
+            "raw_count_not_written",
+            "reply",
+            _count_not_written,
+            calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
         ),
         # A resume that ran nothing because cases were left out by default
         # (``experiment_resume.retries_left_out``).
@@ -1054,6 +1103,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "random_nominal_unavailable": _own("vary a .param the target reads instead"),
     "raster_unavailable": _own("install the renderer the message names"),
     "rational_fit": _ends(_METHOD),
+    # The message names the call with the file's path filled in, so the
+    # refusal carries no hint that says it again.
+    "raw_count_not_written": _own("follow the analyze_results call the message names"),
     "raw_holds_no_point": _ends("The results file holds no point; nothing is left to read."),
     "raw_holds_no_signal": _ends("The results file holds no signal; nothing is left to read."),
     "raw_names_disagree": _ends(_PROVENANCE),
@@ -1125,6 +1177,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "results_not_beside_sheet": _ends(_PROVENANCE),
     "results_not_placed": _own("place the results beside the sheet with place_beside_sheet"),
     "results_placed_beside_sheet": _ends(_PROVENANCE),
+    "results_tail_not_read": _ends(_COVERAGE),
     "resume_not_authorized": _own("resume with the job's control token"),
     "review_against_plot": _own("review the value against the Bode plot"),
     "revision_conflict": _own("read the file again and pass its expected_sha256"),

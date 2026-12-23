@@ -437,28 +437,6 @@ async def test_a_finished_run_by_path_says_nothing_of_its_end(
     assert "completeness" not in loaded.descriptor
 
 
-async def test_a_killed_ngspice_raw_by_path_is_refused_as_before_and_says_nothing_of_its_end(
-    state_no_sim: SessionState, work_dir: Path
-):
-    """A guard: ngspice writes the point count when a plot ends, and the
-    killed run's raw declares 0, which the reads refuse or report as before."""
-    folder = work_dir / "ng"
-    folder.mkdir()
-    raw = folder / "tran_killed.raw"
-    shutil.copyfile(FIXTURES_DIR / "ngspice_runs" / "tran_killed.raw", raw)
-    shutil.copyfile(FIXTURES_DIR / "ngspice_runs" / "tran_killed.log", raw.with_suffix(".log"))
-    summary = await dispatched(
-        state_no_sim,
-        "analyze_results",
-        sources=[{"path": str(raw), "label": "run", "dialect": "ngspice"}],
-        recipes=[{"key": "s", "metric": "summary"}],
-    )
-    assert "results_hold_no_point" in json.dumps(summary), summary
-    assert not _run_end(summary.get("observations", []))
-    with pytest.raises(Exception, match="declares no point"):
-        await _api(state_no_sim, "load_raw", str(raw), dialect="ngspice")
-
-
 @pytest.mark.parametrize("with_log", [False, True])
 async def test_an_ngspice_raw_that_ended_says_nothing_with_or_without_its_log(
     state_no_sim: SessionState, work_dir: Path, with_log: bool
@@ -492,15 +470,6 @@ async def test_a_qspice_raw_says_whether_it_ended_is_not_known(
     (entry,) = _run_end(loaded.observations)
     assert entry["code"] == "run_end_unknown"
     assert entry["evidence"] == {"reason": "simulator_not_covered"}
-
-
-def test_a_killed_ltspice_xvii_raw_by_path_is_refused_as_before(
-    state_no_sim: SessionState, work_dir: Path
-):
-    """Pins the refusal of the killed XVII file, which this change leaves."""
-    raw = _stage(work_dir, "ltspice17", "raw/tran_killed")
-    with pytest.raises(Exception, match="missing Title"):
-        SyncApi(state_no_sim).load_raw(str(raw))
 
 
 # --------------------------------------------------------------------------
@@ -865,8 +834,8 @@ async def test_an_ngspice_run_that_finished_keeps_its_solve_failure(
 #: ``refused``, and the names of the rest.
 _EVERY_LOG: dict[str, dict[str, Any]] = {
     "ltspice26": {
-        "ended": 520,
-        "refused": 39,
+        "ended": 572,
+        "refused": 48,
         "killed": {
             "raw/ac_killed",
             "raw/op_killed",
@@ -882,10 +851,10 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         },
         # A refused deck whose log LTspice 26 began with no banner, and which
         # left no raw, names no build.
-        "not known": 64,
+        "not known": 73,
     },
     "ltspice17": {
-        "ended": 532,
+        "ended": 588,
         # The log of raw/rerun_refused, which XVII refused, beside a raw that
         # names the build.
         "refused": 1,
@@ -906,7 +875,7 @@ _EVERY_LOG: dict[str, dict[str, Any]] = {
         # whose raw header names none; a run without the end line of a build
         # not named is not said to have not ended. The empty log of the
         # killed raw/op_killed, which left no raw, is one of them.
-        "not known": 88,
+        "not known": 101,
     },
 }
 
@@ -935,7 +904,7 @@ def test_every_recorded_log_says_whether_its_run_ended_by_kind(build: str, work_
             trusted_job_artifact=False,
         )
         reported = source_reported_build(source, logs, decoded=True)
-        read = logged_run_end(logs, Producer("ltspice", reported, None), points=None)
+        read = logged_run_end(logs, Producer("ltspice", reported, None), declared_points=None)
         entry = rec.entry(build, name)
         if read.status == "ended":
             kinds["ended"].add(name)
@@ -1050,5 +1019,5 @@ async def test_an_unrecorded_form_of_the_end_lines_number_still_ends_the_run(
 
     for raw in (changed, recorded):
         decoded = rec.decode_file(raw, raw.parent.parent, log=raw.with_suffix(".log"))
-        read = logged_run_end(decoded.logs, rec.producer(build), points=None)
+        read = logged_run_end(decoded.logs, rec.producer(build), declared_points=None)
         assert (read.status, read.reason) == ("ended", None), (raw, read)

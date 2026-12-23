@@ -1,0 +1,6 @@
+* includes other/outer.lib, which includes part.inc; part.inc beside the deck is 1k, beside outer.lib 2k
+I1 0 in 1
+X1 in part
+.include other/outer.lib
+.op
+.end

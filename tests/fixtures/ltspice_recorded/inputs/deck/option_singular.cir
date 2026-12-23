@@ -1,0 +1,8 @@
+* .option, singular, setting the complex format of a printed AC measurement
+V1 in 0 AC 1
+R1 in out 1k
+C1 out 0 159n
+.option meascplxfmt=cartesian
+.ac list 1k
+.meas ac vout find V(out) at 1k
+.end

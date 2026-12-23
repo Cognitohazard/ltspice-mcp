@@ -773,8 +773,9 @@ class ServerConfig:
 
     check_log_pairing: bool = True
     """Whether a results file read by path is checked against the log of its
-    name: when the two name different runs, nothing is read from the log and
-    the reply says so. Set false to read such a log as before.
+    name: when the log is another run's (the two name different runs, or the
+    log's LTspice run wrote no results file), nothing is read from it and the
+    reply says so. Set false to read such a log as before.
     ``[analysis] check_log_pairing``."""
 
     attach_plot: bool = False
@@ -1129,7 +1130,7 @@ def generate_default_config(path: Path) -> None:
         comment("Open plot_waveform's chart in a local browser window (a call's open wins)")
     )
     _shown_default(analysis, "open_plot")
-    analysis.add(comment("Read nothing from a log that names another run than the raw beside it"))
+    analysis.add(comment("Read nothing from a log of another run than the raw beside it"))
     _shown_default(analysis, "check_log_pairing")
     analysis.add(comment("Attach a PNG of plot_waveform's chart for a vision model (needs the"))
     analysis.add(comment("raster extra; a call's attach_plot wins)"))

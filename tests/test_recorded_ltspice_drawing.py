@@ -516,19 +516,171 @@ def test_where_a_net_labels_text_goes_mid_span_and_at_a_corner(build: str, tmp_p
     assert view.unplaced_labels == ()
 
 
-def test_no_flag_on_the_pending_junctions_sheet_is_placed_as_recorded():
-    """``draw/label_junctions`` holds the junctions no recording shows yet, so
-    the checks compare nothing with a flag on any of them. The label at the
-    right end of a level wire is the one exception: both builds draw a label
-    on a part's pin facing that way to its right (``draw/suite_*``), and the
-    scene reads a pin and a wire alike."""
-    case = rec.CASES.case("draw/label_junctions")
-    assert rec.CASES.pending(case)
-    sheet = INPUTS / case.source
+#: Where both builds draw a net label at each junction of ``draw/label_junctions``,
+#: always level: "above" and "below" centred on the point, "left" and "right"
+#: beside it at its height, and "above right" up and to the right of it, which
+#: is where a label goes when wires run off its point on all four sides.
+LABEL_AT_A_JUNCTION = {
+    "ru": "below",
+    "t_down": "above",
+    "t_up": "below",
+    "t_left": "right",
+    "t_right": "left",
+    "four_way": "above right",
+    "crossing": "above right",
+    "wire_left": "right",
+    "diag_end": "above",
+    "diag_mid": "above",
+}
+#: The junctions where the scene draws the label on another side.
+LABEL_THE_SCENE_DRAWS_ELSEWHERE = {
+    "ru": "at a corner of wires to its right and above, both builds centre a label below it",
+    "four_way": "where wires run off on four sides, both builds draw a label above and to the right",
+    "crossing": "where two wires cross, both builds draw a label above and to the right",
+    "diag_end": "at the end of a diagonal wire, both builds centre a label above it",
+}
+#: The same of a ground, by its point: at any two or three wires it points down.
+GROUND_AT_A_JUNCTION = [(0, 480), (192, 480), (384, 480), (576, 480), (768, 480)]
+GROUND_THE_SCENE_TURNS_UP = {
+    (384, 480): "at a corner of wires to its right and below, both builds point a ground down",
+    (576, 480): "at a corner of wires to its left and below, both builds point a ground down",
+}
+_SIDE_OF = {"up": "above", "down": "below", "left": "left", "right": "right"}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_where_a_flag_at_a_junction_of_wires_is_drawn(build: str, tmp_path: Path):
+    """The place of each label and each ground on ``draw/label_junctions``."""
+    case_id = "draw/label_junctions"
+    drawn = _drawn_boxes(build, case_id)
+    scene = _scene(build, case_id, tmp_path)
+    points = {flag.text: (flag.x, flag.y) for flag in scene.flags if not flag.is_ground}
+    assert set(points) == set(LABEL_AT_A_JUNCTION)
+    for name, side in LABEL_AT_A_JUNCTION.items():
+        x, y = points[name]
+        x0, y0, x1, y1, escapement = drawn[name]
+        assert escapement == 0, name
+        centred = (x0 + x1) / 2 == pytest.approx(x, abs=NEAR + 1)
+        # A label beside an upright wire stands a few units off it.
+        level = (y0 + y1) / 2 == pytest.approx(y, abs=NEAR)
+        found = {
+            "above": centred and y1 == pytest.approx(y, abs=NEAR + 1),
+            "below": centred and y0 == pytest.approx(y, abs=NEAR + 1),
+            "left": level and x1 == pytest.approx(x, abs=7),
+            "right": level and x0 == pytest.approx(x, abs=7),
+            "above right": x0 == pytest.approx(x, abs=3) and y1 == pytest.approx(y, abs=NEAR + 1),
+        }
+        assert [place for place, there in found.items() if there] == [side], name
+    recorded = rec.drawing(build, case_id)
+    scale = _scale(case_id, recorded)
+    grounds = [flag for flag in scene.flags if flag.is_ground]
+    assert [(flag.x, flag.y) for flag in grounds] == GROUND_AT_A_JUNCTION
+    for flag in grounds:
+        tip = max(_triangle(recorded, scale, flag), key=lambda corner: corner[1])
+        assert tip == pytest.approx((0, GROUND_TRIANGLE[1]), abs=NEAR), flag
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(
+            name,
+            marks=pytest.mark.xfail(strict=True, reason=LABEL_THE_SCENE_DRAWS_ELSEWHERE[name])
+            if name in LABEL_THE_SCENE_DRAWS_ELSEWHERE
+            else (),
+        )
+        for name in LABEL_AT_A_JUNCTION
+    ],
+)
+def test_the_scene_draws_a_label_at_a_junction_on_the_side_ltspice_does(
+    build: str, name: str, tmp_path: Path
+):
+    scene = _scene(build, "draw/label_junctions", tmp_path)
+    (flag,) = [flag for flag in scene.flags if flag.text == name]
+    assert (_SIDE_OF[flag.orientation], flag.text_vertical) == (LABEL_AT_A_JUNCTION[name], False)
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize(
+    "point",
+    [
+        pytest.param(
+            point,
+            marks=pytest.mark.xfail(strict=True, reason=GROUND_THE_SCENE_TURNS_UP[point])
+            if point in GROUND_THE_SCENE_TURNS_UP
+            else (),
+        )
+        for point in GROUND_AT_A_JUNCTION
+    ],
+)
+def test_the_scene_points_a_ground_at_a_junction_down_as_ltspice_does(
+    build: str, point: tuple[int, int], tmp_path: Path
+):
+    scene = _scene(build, "draw/label_junctions", tmp_path)
+    (flag,) = [flag for flag in scene.flags if (flag.x, flag.y) == point]
+    assert flag.orientation == "down"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "both builds draw the flag at each of these junctions, and the scene marks its place "
+        "there as not recorded, so the checks compare nothing with it"
+    ),
+)
+def test_the_checks_compare_a_flag_at_a_junction_of_wires():
+    sheet = INPUTS / rec.CASES.case("draw/label_junctions").source
     view = sheet_view(build_scene(sheet, SymbolResolver(local_dir=sheet.parent)))
-    flags = {(x, y, text) for x, y, text in view.labels}
-    unplaced = {(label.x, label.y, label.text) for label in view.unplaced_labels}
-    assert flags - unplaced == {(384, 288, "wire_left")}
+    assert view.unplaced_labels == ()
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_port_on_a_parts_pin_is_drawn_level_whichever_way_the_pin_faces(
+    build: str, tmp_path: Path
+):
+    """On the pins of an upright resistor with no wire, as on no pin at all
+    (``draw/port_outlines``): an input's name lies to the left of its point, an
+    output's and a two-way port's to the right, each at the point's height.
+    The scene holds each as a net label centred above its point."""
+    case_id = "draw/port_on_pin"
+    drawn = _drawn_boxes(build, case_id)
+    view = sheet_view(_scene(build, case_id, tmp_path))
+    laid_out = {text: (x, y, box) for x, y, text, box in view.text_extents}
+    for name, side in (("p_in", "left"), ("p_out", "right"), ("p_bidir", "right")):
+        x, y, box = laid_out[name]
+        x0, y0, x1, y1, escapement = drawn[name]
+        assert escapement == 0 and (y0 + y1) / 2 == pytest.approx(y, abs=NEAR + 1), name
+        assert x1 < x if side == "left" else x0 > x, name
+        assert box.y2 == y and box.x1 < x < box.x2, name
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize("case_id", ["draw/pin_inside_box", "draw/single_line_symbol"])
+def test_a_label_on_a_pin_of_an_unusual_symbol_lies_where_the_scene_lays_it_out(
+    build: str, case_id: str, tmp_path: Path
+):
+    """A pin that lies inside its symbol's box faces no side, so its label is
+    centred above it and its ground points down; and a symbol drawn as one line
+    has a box of no width, whose labels continue the line."""
+    drawn = rec.drawing(build, case_id)
+    scale = _scale(case_id, drawn)
+    scene = _scene(build, case_id, tmp_path)
+    boxes = {
+        text["text"]: BBox(*map(round, _cell(text, scale)))
+        for text in drawn["texts"]
+        if text["text"]
+    }
+    view = sheet_view(scene)
+    assert view.unplaced_labels == ()
+    assert {text for *_, text, _box in view.text_extents} == set(boxes)
+    for *_, text, ours in view.text_extents:
+        assert _shared(ours, _glyphs(boxes[text], ours)) > SHARED_AREA, text
+    for flag in scene.flags:
+        if flag.is_ground:
+            tip = max(_triangle(drawn, scale, flag), key=lambda corner: corner[1])
+            assert flag.orientation == "down"
+            assert tip == pytest.approx((0, GROUND_TRIANGLE[1]), abs=NEAR)
 
 
 #: Eight of the suite's own sheets drawn by both builds with the suite's

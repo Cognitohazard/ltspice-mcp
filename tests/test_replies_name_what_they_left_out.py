@@ -771,14 +771,16 @@ def test_every_read_of_a_logs_measurements_asks_why_they_may_not_be_read():
                 isinstance(node, ast.Constant) and node.value == "measurements" for node in nodes
             )
             for node in nodes:
-                if not (
-                    isinstance(node, ast.Call)
-                    and getattr(node.func, "attr", getattr(node.func, "id", None))
-                    in {"value", "section", "section_value"}
-                    and node.args
-                ):
+                if not (isinstance(node, ast.Call) and node.args):
                     continue
-                first = node.args[0]
+                called = getattr(node.func, "attr", getattr(node.func, "id", None))
+                if called == "read_log_section":
+                    # services.read_log_section(source, logs, name)
+                    first = node.args[2]
+                elif called in {"value", "section", "section_value"}:
+                    first = node.args[0]
+                else:
+                    continue
                 if (isinstance(first, ast.Constant) and first.value == "measurements") or (
                     isinstance(first, ast.Name) and names_it
                 ):

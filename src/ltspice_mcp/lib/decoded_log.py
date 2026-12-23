@@ -12,12 +12,12 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Generic, Literal, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ltspice_mcp.errors import ResultError
-from ltspice_mcp.lib.log_pairing import NO_RAW, LogPairing
+from ltspice_mcp.lib.log_pairing import NO_RAW, LogPairing, NotCheckedReason, OtherRunReason
 from ltspice_mcp.lib.log_types import (
     LOG_OF_ANOTHER_RUN,
     LOG_SECTIONS,
@@ -90,16 +90,7 @@ class _FraMargin(_Record):
 
 class _Pairing(_Record):
     status: Literal["agrees", "other_run", "not_checked"]
-    reason: (
-        Literal[
-            "check_off",
-            "simulator_not_covered",
-            "simulator_unknown",
-            "raw_names_no_run",
-            "log_names_no_run",
-        ]
-        | None
-    ) = None
+    reason: NotCheckedReason | OtherRunReason | None = None
     raw_names: str | None = None
     log_names: str | None = None
 
@@ -384,9 +375,14 @@ class DecodedLog:
         facts = validated.model_dump(mode="json")
         pairing = facts.pop("log_pairing")
         if pairing is not None:
-            if (pairing["reason"] is None) == (pairing["status"] == "not_checked") or (
-                pairing["log_names"] is None
-            ) == (pairing["status"] == "other_run"):
+            reasons = {
+                "not_checked": get_args(NotCheckedReason),
+                "other_run": get_args(OtherRunReason),
+            }
+            allowed = reasons.get(pairing["status"], (None,))
+            if pairing["reason"] not in allowed or (pairing["log_names"] is None) == (
+                pairing["status"] == "other_run"
+            ):
                 raise ValueError("Log pairing fields contradict its status")
             if "log" in captured.absent:
                 raise ValueError("Only a captured log can be paired with a raw")

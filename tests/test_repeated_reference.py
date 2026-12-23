@@ -8,9 +8,10 @@ Python API), ``verify_circuit``'s quality check and both comparison modes, the
 ``run_experiments`` lint, and the Monte Carlo reader and rewriter of
 transistors.
 
-What a simulator does with such a deck is recorded only for two top-level
-cards of one spelling (``log/err_duplicate_name``), so nothing here asserts a
-claim about it.
+LTspice 26 and XVII each refuse such a deck: two top-level cards of one
+spelling (``log/err_duplicate_name``), two whose names differ only in letter
+case and two in one subcircuit body (``deck/repeat_*``, held in
+``tests/test_recorded_ltspice_not_followed.py``).
 """
 
 from __future__ import annotations
@@ -34,9 +35,7 @@ ROUTES = pytest.mark.parametrize("route", ["mcp", "api"])
 TWO_TOP = "* t\nV1 a 0 1\nR1 a 0 1k\nR1 a b 2k\n.op\n.end\n"
 ONE_TOP = "* t\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n"
 TOP_AND_BODY = "* t\nV1 a 0 1\nR1 a 0 1k\n.subckt A p\nR1 p 0 2k\n.ends\nX1 a A\n.op\n.end\n"
-TWICE_IN_BODY = (
-    "* t\nV1 a 0 1\n.subckt A p\nR1 p 0 1k\nR1 p 0 2k\n.ends\nX1 a A\n.op\n.end\n"
-)
+TWICE_IN_BODY = "* t\nV1 a 0 1\n.subckt A p\nR1 p 0 1k\nR1 p 0 2k\n.ends\nX1 a A\n.op\n.end\n"
 TWO_SPELLINGS = "* t\nV1 a 0 1\nR1 a 0 1k\nr1 a b 2k\n.op\n.end\n"
 CONTINUED = "* t\nV1 a 0 1\nR1 a 0\n+ 1k\nR2 a b 2k\n.op\n.end\n"
 

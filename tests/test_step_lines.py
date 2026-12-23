@@ -15,7 +15,6 @@ import pytest
 
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import StepParameter, parse_step_iterations, read_step_line
-from ltspice_mcp.lib.raw_header import RawHeaderError
 from tests import _ltspice_recorded as rec
 from tests._source_scan import PACKAGE, parsed
 
@@ -69,10 +68,6 @@ def _stepped_sweeps() -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize(("build", "case_id"), _stepped_sweeps())
 def test_the_raws_steps_are_the_logs_step_lines(build: str, case_id: str, tmp_path: Path):
-    if (build, case_id) in rec.HEADER_REFUSED:
-        with pytest.raises(RawHeaderError):
-            rec.decode(build, case_id, tmp_path)
-        return
     parsed = rec.decode(build, case_id, tmp_path)
     rows = parsed.logs.value("steps")
     assert rows == parse_step_iterations(rec.recorded(build, f"{case_id}.log"))

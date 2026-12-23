@@ -581,6 +581,49 @@ def eight_bit_names_observation(
     )
 
 
+def _counted(count: int, noun: str) -> str:
+    """``count`` and ``noun``, the noun plural unless the count is 1."""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def results_tail_not_read_observation(
+    plots: Sequence[tuple[str, RawPlotHeader]], *, run_cap: int
+) -> Observation | None:
+    """The observation for the results files, each by its file name with the
+    header of a plot a read took from it, whose last plot holds bytes that
+    were not read (``raw_header.readable_points``): what the first such file
+    holds after the points read, and up to ``run_cap`` file names. None when
+    no file holds any. A read of part of the axis or of some signals says it
+    too: the bytes are a fact of the file, not of the points a read keeps."""
+    found = [(name, header) for name, header in plots if header.bytes_not_read > 0]
+    if not found:
+        return None
+    name, header = found[0]
+    declared = header.declared_points if header.declared_points is not None else 0
+    unread = header.bytes_not_read
+    evidence: dict[str, Any] = {"declared_points": declared, "bytes_not_read": unread}
+    if declared == 0:
+        evidence["points_read"] = header.point_count
+        read = header.point_count
+        detail = (
+            f"{name}'s plot declares no point; {_counted(read, 'whole point')} after its "
+            f"header {'was' if read == 1 else 'were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if read == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
+        )
+    else:
+        detail = (
+            f"{name}'s plot declares {_counted(declared, 'point')}; "
+            f"{'it was' if declared == 1 else 'they were'} read, and the "
+            f"{_counted(unread, 'byte')} after {'it' if declared == 1 else 'them'} "
+            f"{'was' if unread == 1 else 'were'} not."
+        )
+    if len(found) > 1:
+        evidence["files"] = [file for file, _ in found[:run_cap]]
+        evidence["file_count"] = len(found)
+    return Observation(code="results_tail_not_read", kind="coverage", detail=detail, evidence=evidence)
+
+
 def compressed_xvii_observation(labels: Sequence[str], *, run_cap: int) -> Observation:
     """The observation for LTspice XVII transient runs, each by its label,
     whose samples a read took from a raw saved with waveform compression on
@@ -1426,25 +1469,45 @@ def log_pairing_observation(
     A log of another run is said wherever it lies, a job's included
     (``log_of_another_run``): nothing was read from it. A pairing that was not
     checked is said only by a read that takes something from the log
-    (``reads_log``), and never of a job's own files (``trusted``), whose log is
-    its run's by how they were written. The one wording of both."""
+    (``reads_log``). Of a job's own files (``trusted``), whose log is its run's
+    by how they were written, it is said only when the check is turned off: a
+    file put in a job's folder later is then read unchecked too. That names no
+    log, so a reply over a job's many runs says it once. The one wording of
+    both."""
     name = log.name if log is not None else "the log"
     if pairing.other_run is not None:
         raw_names, log_names = pairing.other_run
+        reason = pairing.reason or "names_differ"
+        why, way_on = pairing.other_run_said(name)
         return {
             "code": "log_of_another_run",
             "kind": "provenance",
             "detail": (
-                f"{name} is another run's log: the raw names {raw_names!r}, the log "
-                f"{log_names!r}. Nothing was read from it, so no measurement, step "
-                "value, condition, error or build is given from it: put this run's "
-                "log beside the raw, under the raw's name."
+                f"{why} Nothing was read from it, so no measurement, step value, "
+                f"condition, error or build is given from it: {way_on}."
             ),
-            "evidence": {"log": name, "raw_names": raw_names, "log_names": log_names},
+            "evidence": {
+                "log": name,
+                "reason": reason,
+                "raw_names": raw_names,
+                "log_names": log_names,
+            },
         }
-    if pairing.status != "not_checked" or not reads_log or trusted:
+    if pairing.status != "not_checked" or not reads_log:
         return None
     reason = pairing.reason or "raw_names_no_run"
+    if trusted:
+        if reason != "check_off":
+            return None
+        return {
+            "code": "log_pairing_not_checked",
+            "kind": "coverage",
+            "detail": (
+                "Whether the log beside a job's results is that run's was not checked: "
+                f"{NOT_CHECKED_BECAUSE[reason]}. What is read from it is given as the run's."
+            ),
+            "evidence": {"reason": reason},
+        }
     return {
         "code": "log_pairing_not_checked",
         "kind": "coverage",

@@ -1,0 +1,8 @@
+* an analyzer line with a list of frequencies
+V1 ref 0 1
+E1 a 0 ref c 100
+@1 a b flist=4k,8k,16k,32k tsettle=50u
+R1 b c 1k
+C1 c 0 1u
+.fra
+.end

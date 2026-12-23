@@ -520,8 +520,9 @@ MEASUREMENTS_UNREAD: dict[str, str] = {
         "the run's log was not captured, or its measurements section could not be decoded"
     ),
     "log_of_another_run": (
-        "the log beside the results file is the log of another run (the raw and the "
-        "log name different circuits), so nothing is read from it"
+        # Why it is another run's is said beside this, by the one wording
+        # (``LogPairing.other_run_facts``): the names can differ or agree.
+        "the log beside the results file is another run's, so nothing is read from it"
     ),
 }
 

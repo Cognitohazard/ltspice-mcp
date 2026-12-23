@@ -1,0 +1,9 @@
+* the guide's loop break: LFB from out to the fed-back node, CFB from there to an AC source
+E1 out 0 0 fb 1000
+Rload out 0 10k
+LFB out fb 1T
+CFB fb ac 1T
+Vac ac 0 0 AC 1
+Rfb fb 0 1Meg
+.ac dec 2 1 1Meg
+.end

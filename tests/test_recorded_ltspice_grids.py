@@ -38,21 +38,15 @@ GRIDS = grids()
 #: below saying why.
 #:
 #: printed-measurement: of LTspice 26, a stepped .op or .tf range that
-#: prints a value, a stepped .tran or .dc FIND that prints one at every step
-#: (the stepped FIND decks read 0 at the sweep's start), and a stepped .dc
-#: TRIG/TARG that does (log/meas_grid_dc_step_value fails at its second
-#: step). Of XVII, the coordinates whose outcome its recordings do not show
+#: prints a value. Of XVII, the coordinates whose outcome its recordings do not show
 #: (most of them stepped .ac, noise, .dc and .tran forms), the .param of an
 #: .op or a .tf, and the .fra margins (raw/fra_step is recorded on LTspice 26
 #: only). A coordinate a build fills only by refusing the deck for another
 #: card is not recorded.
 #:
-#: log-condition: of the rules, simulator_error has no line on LTspice 26,
-#: and deck_error.xvii.1 none on XVII: no recording shows a build write a
-#: line that only they take, so they claim the build on no evidence. The deck
-#: written for the last (log/cond_grid_model_value_word)
-#: gives XVII an unrecognized model parameter instead; two decks of behaviour
-#: log-line-error wait for a recording run to give it the line.
+#: log-condition: of the rules, simulator_error has no line on LTspice 26:
+#: no recording shows LTspice 26 write a line that only it takes, so it
+#: claims the build on no evidence.
 #:
 #: step-value: every coordinate has a recorded cell on both builds.
 #:
@@ -80,8 +74,7 @@ GRIDS = grids()
 #: encoding but UTF-8, the ohm sign in UTF-8 with a byte order mark and in
 #: UTF-16 with none, the micro sign in cp1253, and every form inside braces.
 #:
-#: sheet-net: of each build, joint zero_length_wire and sheet_text crlf,
-#: whose sheets (behaviour sheet-grid-cells) wait for a recording run.
+#: sheet-net: every coordinate has a recorded cell on both builds.
 #:
 #: pin-place: every coordinate has a recorded cell on both builds.
 #:
@@ -97,12 +90,12 @@ UNRECORDED: dict[str, dict[str, int]] = {
     "declaration": {"ltspice26": 0, "ltspice17": 0},
     "value-number": {"ltspice26": 0, "ltspice17": 0},
     "expression-value": {"ltspice26": 0, "ltspice17": 0},
-    "printed-measurement": {"ltspice26": 15, "ltspice17": 112},
-    "log-condition": {"ltspice26": 1, "ltspice17": 1},
+    "printed-measurement": {"ltspice26": 12, "ltspice17": 111},
+    "log-condition": {"ltspice26": 1, "ltspice17": 0},
     "step-value": {"ltspice26": 0, "ltspice17": 0},
     "results-layout": {"ltspice26": 0, "ltspice17": 2},
     "trace-name": {"ltspice26": 0, "ltspice17": 0},
-    "sheet-net": {"ltspice26": 2, "ltspice17": 2},
+    "sheet-net": {"ltspice26": 0, "ltspice17": 0},
     "pin-place": {"ltspice26": 0, "ltspice17": 0},
 }
 

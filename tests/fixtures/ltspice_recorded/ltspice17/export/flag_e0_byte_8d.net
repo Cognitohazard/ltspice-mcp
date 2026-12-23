@@ -1,0 +1,8 @@
+* C:\recording\flag_e0_byte_8d.asc
+V1 a 0 1
+R1 a ‡ 1k
+R2 ‡ 0 1k
+* a comment with the byte ç in it
+.op
+.backanno
+.end

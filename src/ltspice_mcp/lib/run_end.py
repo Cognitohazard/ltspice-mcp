@@ -216,7 +216,9 @@ def recorded_run_end(job: ExperimentJob, case: ExperimentCase) -> RunEnded | Run
 #: (``LoggedRunEnd.reason`` of ``unknown``), each a fact a reply states.
 RUN_END_UNKNOWN: dict[str, str] = {
     "no_log": "no log of the run was found beside the results",
-    "log_of_another_run": "the log beside the results names another run",
+    # Why it is another run's is said by ``log_of_another_run``, in the
+    # words of ``LogPairing.other_run_facts``: the names can differ or agree.
+    "log_of_another_run": "the log beside the results is another run's",
     "log_not_paired": "it is not known whether the log beside the results is their run's",
     "log_unread": "the run's log could not be read",
     "simulator_not_known": "the simulator that wrote the files is not known",
@@ -250,10 +252,13 @@ class LoggedRunEnd:
 
 
 def logged_run_end(
-    logs: DecodedLog | None, producer: Producer, *, points: int | None
+    logs: DecodedLog | None, producer: Producer, *, declared_points: int | None
 ) -> LoggedRunEnd:
-    """Whether the run that wrote ``logs`` (and the plot of ``points`` points,
-    when its raw was read) ended, from what its simulator wrote.
+    """Whether the run that wrote ``logs`` (and the plot whose header declares
+    ``declared_points`` points, when its raw was read) ended, from what its
+    simulator wrote. It is the declared count, not the points a read took: a
+    killed ngspice file declares 0 and its whole records are read
+    (``raw_header.readable_points``).
 
     ngspice: a plot that declares a point ended, and one that declares none
     did not (it writes the count when the plot ends); its log is not read for
@@ -269,9 +274,9 @@ def logged_run_end(
     if producer.family is None:
         return LoggedRunEnd("unknown", "simulator_not_known")
     if producer.family == "ngspice":
-        if points is None:
+        if declared_points is None:
             return LoggedRunEnd("unknown", "raw_not_read")
-        if points == 0:
+        if declared_points == 0:
             return LoggedRunEnd("not_ended", "raw_declares_no_point")
         return LoggedRunEnd("ended")
     if producer.family != "ltspice":

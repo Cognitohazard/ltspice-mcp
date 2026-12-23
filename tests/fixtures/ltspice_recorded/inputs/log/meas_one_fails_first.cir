@@ -1,0 +1,8 @@
+* a failing .meas before two that would measure
+V1 a 0 PULSE(0 1 0 1u 1u 0.5m 1m)
+R1 a 0 1k
+.meas tran bad find V(a) at 5
+.meas tran first max V(a)
+.meas tran last min V(a)
+.tran 2m
+.end

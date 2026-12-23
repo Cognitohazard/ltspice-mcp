@@ -1,0 +1,8 @@
+* a bare .include name of a file in lib/sub and beside the deck (gain 2)
+.include UniversalOpAmp2.lib
+V1 in 0 1
+Vcc vcc 0 15
+Vee vee 0 -15
+X1 in out vcc vee out level2
+.op
+.end

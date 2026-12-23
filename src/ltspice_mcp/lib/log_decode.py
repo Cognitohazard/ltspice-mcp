@@ -189,13 +189,8 @@ def _error_context(log_path: Path) -> str:
 def _other_run(captured: CapturedInputs, pairing: LogPairing) -> dict[str, Any]:
     """The decoded log of another run's log: every section refused, naming
     both runs and the fix, and nothing read from it."""
-    raw_names, log_names = pairing.other_run or ("", "")
-    message = (
-        f"The log beside this raw is the log of another run: the raw names "
-        f"{raw_names!r}, the log {log_names!r}, so nothing is read "
-        "from it. Put this run's log beside the raw, or read that log on its own; "
-        "[analysis] check_log_pairing = false turns this check off."
-    )
+    why, way_on = pairing.other_run_said("The log beside this raw")
+    message = f"{why} Nothing is read from it: {way_on}. {pairing.read_anyway()}"
     section = {
         "status": "error",
         "value": None,

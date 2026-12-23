@@ -1,0 +1,20 @@
+{
+"ellipses": [
+
+],
+"other": [
+
+],
+"strokes": [
+[587, 215, 587, 339],
+[1039, 215, 916, 215],
+[1511, 10, 382, 10],
+[382, 1037, 382, 10]
+],
+"texts": [
+{"advances": [12, 18, 18], "align": 8, "at": [604, 215], "bounds": [567, 167, 603, 215], "escapement": 900, "font": "Tahoma", "height": 35, "text": "top", "weight": 700},
+{"advances": [18, 18, 12, 12, 18, 28], "align": 10, "at": [604, 339], "bounds": [567, 339, 603, 445], "escapement": 900, "font": "Tahoma", "height": 35, "text": "bottom", "weight": 700},
+{"advances": [13, 9, 18, 19, 12], "align": 0, "at": [1039, 198], "bounds": [1039, 198, 1109, 232], "escapement": 0, "font": "Tahoma", "height": 35, "text": "right", "weight": 700},
+{"advances": [9, 17, 11, 12], "align": 2, "at": [916, 198], "bounds": [867, 198, 915, 232], "escapement": 0, "font": "Tahoma", "height": 35, "text": "left", "weight": 700}
+]
+}

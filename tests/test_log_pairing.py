@@ -225,6 +225,49 @@ async def test_a_step_named_by_value_is_refused_when_its_log_is_another_runs(
 
 
 @pytest.mark.asyncio
+async def test_a_step_named_by_value_beside_a_later_refused_runs_log_names_only_what_can_be_done(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Built from the recordings, not recorded: LTspice 26's ``raw/step_tran``
+    beside the log of ``raw/rerun_refused`` with its ``Circuit:`` line set to
+    the raw's deck, as a rerun refused under the same deck leaves it. That log
+    replaced the raw's own, so the refusal of a step named by value names only
+    reading every step, on both routes that take a step by value, and never
+    a log to put beside the raw."""
+    raw = _stage(
+        work_dir, ("ltspice26", "raw/step_tran.raw"), ("ltspice26", "raw/rerun_refused.log")
+    )
+    log = raw.with_suffix(".log")
+    text = log.read_bytes()
+    codec = "utf-16-le" if text[1:2] == b"\x00" else "cp1252"
+    lines = text.decode(codec).splitlines(keepends=True)
+    lines = [
+        f"Circuit: {_STEP_TRAN_26}\r\n" if line.startswith("Circuit:") else line for line in lines
+    ]
+    log.write_bytes("".join(lines).encode(codec))
+    step = {"axis": "r", "value": 1000}
+    reply = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"path": str(raw), "label": "run"}],
+        recipes=[{"key": "v", "metric": "value", "expr": "V(out)", "at": 5e-4}],
+        step=step,
+    )
+    assert _codes(reply)["log_of_another_run"]["evidence"]["reason"] == "log_run_wrote_no_results"
+    [failure] = reply["failures"]
+    plotted = json.dumps(
+        await dispatched(
+            state_no_sim, "plot_waveform", path=str(raw), signals=["V(out)"], step=step
+        )
+    )
+    for said in (failure["message"], plotted):
+        assert "No step can be named by r = " in said, said
+        assert "a later run that LTspice refused" in said, said
+        assert "Read every step (all_steps)." in said, said
+        assert "beside the raw" not in said, said
+
+
+@pytest.mark.asyncio
 async def test_inspect_results_says_the_log_is_another_runs(
     state_no_sim: SessionState, work_dir: Path
 ):
@@ -401,23 +444,30 @@ async def test_a_log_read_alone_gives_its_measurements_whatever_lies_beside_it(
 # Every recorded pair
 # --------------------------------------------------------------------------
 
-#: The recorded raws LTspice left beside another run's log: XVII's
-#: ``raw/rerun_refused`` is a run that ended, and the log beside it is the
-#: log of the changed deck run after it in the same folder, which XVII
-#: refused. Its log names that deck's title, so it is called another run's,
-#: and what is read from it is withheld. LTspice 26's log of the same case
-#: names the deck's path, which both runs share, so it is not told apart.
-_ANOTHER_RUNS_LOG = {"ltspice17:raw/rerun_refused"}
+#: The recorded raws LTspice left beside another run's log, with why it is
+#: another run's: ``raw/rerun_refused`` is a run that ended, and the log
+#: beside it is the log of the changed deck run after it in the same folder,
+#: which the build refused. XVII's log names that deck's title, which
+#: differs; LTspice 26's names the deck's path, which both runs share, and
+#: holds none of the settings LTspice 26 writes once it has read a deck. What
+#: is read from either is withheld.
+_ANOTHER_RUNS_LOG = {
+    "ltspice17:raw/rerun_refused": "other_run/names_differ",
+    "ltspice26:raw/rerun_refused": "other_run/log_run_wrote_no_results",
+}
 
 #: The recorded raws whose first plot names no run (an empty title, or ``* t``).
 _RAW_NAMES_NO_RUN = {
+    "ltspice26:deck/bsource_v_and_i",
     "ltspice26:deck/element_grid_nothing_i",
     "ltspice26:deck/relative_wavefile_cwd_only",
+    "ltspice26:export/block_and_card_x1",
     "ltspice26:export/hier_top_run",
     "ltspice26:log/cond_grid_step_source_loop",
     "ltspice26:log/err_inductor_loop",
     "ltspice26:log/err_source_loop",
     "ltspice26:log/err_zero_resistance",
+    "ltspice26:raw/fra_flist",
     "ltspice26:raw/op_killed",
     "ltspice17:raw/layout_grid_dc_one_model",
     "ltspice17:raw/layout_grid_dc_one_param",
@@ -453,7 +503,7 @@ def _decoded_logs(raw: Path, log: Path, *, check: bool) -> dict[str, Any]:
 
 def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path: Path):
     """Every recorded raw with the log LTspice wrote beside it, on both builds:
-    none is called another run's but the one LTspice left beside another
+    none is called another run's but those LTspice left beside another
     run's log (``_ANOTHER_RUNS_LOG``), the only ones not checked are the raws
     that name no run, and what is read from each other log is what is read
     with the check off. Includes the titles with bytes outside cp1252 or a UTF-8 BOM, the
@@ -474,9 +524,9 @@ def test_every_recorded_raw_agrees_with_its_own_log_and_reads_as_before(tmp_path
 
     assert len(statuses) > 700
     assert {key for key, status in statuses.items() if status != "agrees/"} == (
-        _RAW_NAMES_NO_RUN | _ANOTHER_RUNS_LOG
+        _RAW_NAMES_NO_RUN | set(_ANOTHER_RUNS_LOG)
     )
-    assert {statuses[key] for key in _ANOTHER_RUNS_LOG} == {"other_run/"}
+    assert {key: statuses[key] for key in _ANOTHER_RUNS_LOG} == _ANOTHER_RUNS_LOG
     assert {statuses[key] for key in _RAW_NAMES_NO_RUN} == {"not_checked/raw_names_no_run"}
     for key in (
         "ltspice17:deck/bytes_outside_cp1252",

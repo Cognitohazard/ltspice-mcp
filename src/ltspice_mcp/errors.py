@@ -514,6 +514,23 @@ class ResultHoldsNoSignalError(ResultHoldsNoPointError):
     code = "raw_holds_no_signal"
 
 
+class ResultCountNotWrittenError(ResultHoldsNoPointError):
+    """An LTspice results file whose first plot declares no point but holds
+    records after its header: the count LTspice writes when such a plot ends
+    was never written, as a run stopped before then leaves it. A kind of
+    holding no point, so a reader that answers from the run's log alone does
+    so for this file too, and says that the points were not read and how many
+    bytes the file holds after its header (``held_bytes``)."""
+
+    code = "raw_count_not_written"
+
+    def __init__(
+        self, *args: object, held_bytes: int | None, show_hint: bool = True
+    ) -> None:
+        super().__init__(*args, show_hint=show_hint)
+        self.held_bytes = held_bytes
+
+
 class PlotNotFoundError(ResultError):
     """A read named a plot (``plot_index``) its results file does not hold:
     the file can be read, and the request is what does not fit it."""

@@ -1,0 +1,14 @@
+* a body that defines one inner subcircuit twice; v(in) is 1000 for the first, 2000 for the second
+I1 0 in 1
+X1 in outer
+.subckt outer 1
+X2 1 twice
+.subckt twice 1
+R1 1 0 1k
+.ends twice
+.subckt twice 1
+R1 1 0 2k
+.ends twice
+.ends outer
+.op
+.end

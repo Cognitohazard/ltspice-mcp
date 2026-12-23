@@ -50,8 +50,11 @@ def _called(node: ast.AST) -> str | None:
 
 def _takes_measurements(nodes: list[ast.AST]) -> bool:
     """Whether a scope reads a decoded log section (``.value(...)`` or
-    ``section_value(...)``) and names the measurements section."""
-    reads = any(_called(node) in ("value", "section", "section_value") for node in nodes)
+    ``section_value(...)``, or ``services.read_log_section``) and names the measurements section."""
+    reads = any(
+        _called(node) in ("value", "section", "section_value", "read_log_section")
+        for node in nodes
+    )
     names = any(isinstance(node, ast.Constant) and node.value == "measurements" for node in nodes)
     return reads and names
 

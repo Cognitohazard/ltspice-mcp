@@ -187,7 +187,10 @@ get them back. A pair the server could not check gives
 `log_pairing_not_checked` with the reason. The check misses three cases: two
 LTspice XVII decks with the same first line agree, titles that differ only in
 characters outside printable ASCII agree, and the same deck run again with
-other step values agrees. `[analysis] check_log_pairing = false` turns it off.
+other step values agrees. A log of an LTspice run refused before it solved
+anything is of another run even when the names agree, since such a run writes
+no results file. `[analysis] check_log_pairing = false` turns it off, and a
+reply that reads a log beside its results then says it was not checked.
 
 ## Reading a deck with `.step`
 

@@ -320,7 +320,7 @@ Codes by kind of failure:
 | `simulation_failed` | the simulator could not be started, or the run failed |
 | `result_unreadable` | a `.raw` or `.log` could not be read |
 | `run_not_finished` | a read named a case of a job whose run has not finished (queued, running, or its end-of-run checks not yet made); the message names the case, what its simulator has written so far and the wait. The job's finished cases are read meanwhile |
-| `result_file_not_found` | no file is at a `.raw` or `.log` path the caller named; the `hint` says to check the path, or to read a run of this server's by its `job_id` |
+| `result_file_not_found` | no file is at a `.raw`, `.log` or `.fail` path the caller named; the `hint` says to check the path, or to read a run of this server's by its `job_id` |
 | `analysis_deadline` | a result read ran past its wall-clock bound and was abandoned |
 | `plot_not_found` | a read named a `plot_index` its results file does not hold; the message says how many plots it holds. The file is readable: the request does not fit it. Given by `inspect(queries=[{"kind": "results", "job_id": <job_id>}])` and `plot_waveform`; `analyze_results` gives such a recipe's failure the code `recipe_failed`, with this message |
 | `no_axis` | the selected plot is a table (an operating point, `.tf` or `.pz` result), so it has no sweep axis to query at |
@@ -1490,7 +1490,7 @@ job's `run_end` where it holds one, and points at
 `jobs(action="status", job_id=<job_id>)`. `run_not_ended` from the files
 first says what they say, as a copy of them does, with their reason as
 `file_reason` (`reason` is the case's failure). The log read for it is the case's
-own: an LTspice run that exited with a failure leaves it as `.fail`. The file
+own: a run that exited with a failure leaves it as `.fail`. The file
 of a case of an attempt that resumed a job, written in the first job's
 folder, is that attempt's case. A file copied out of the job's folder says the
 same of the run's end without the job's facts.
@@ -1641,11 +1641,43 @@ one run: the raw's first `Title:` and the log's `Circuit:` line, compared by
 differ, nothing is taken from the log: its measurements are not read (reason
 `log_of_another_run`), a stepped sweep keeps the raw's steps without values and
 refuses a `step` selection, the build is not read from it, and a
-`log_of_another_run` observation (kind `provenance`) names both runs. A pair
-that could not be checked (a title or `Circuit:` line missing, a simulator
+`log_of_another_run` observation (kind `provenance`) names both runs. Its
+`evidence.reason` is `names_differ`, or `log_run_wrote_no_results` when the
+names agree but the log is of an LTspice run refused before it solved anything,
+which writes no results file (`log_conditions.run_wrote_no_results`). Such a
+log replaced, under the same name, the log of the run that wrote the raw, so
+the observation says that how that run ended is not known instead of asking for
+its log; `LogPairing.other_run_facts` and `other_run_way_on` are the one
+wording of both reasons, in every text that says why. A pair that could not be checked (a title or `Circuit:` line missing, a simulator
 other than LTspice and ngspice, or `[analysis] check_log_pairing` off) gives a
 `log_pairing_not_checked` observation (kind `coverage`) with the reason when
-the reply takes something from that log, except for a job's own files.
+the reply takes something from that log, a `measurements` recipe that found no
+value in it included. Of a job's own files it is said only when the check is
+turned off.
+
+A `.raw` is read up to the points its header declares
+(`raw_header.readable_points`, the one rule, called by the preflight and by the
+cut of a stopped job's raw). LTspice rewrites the count only now and then while
+it runs, so a stopped run's file holds records past it; those bytes are left
+unread and a `results_tail_not_read` observation (kind `coverage`) gives
+`declared_points` and `bytes_not_read`, on every route that reads the file,
+`window` and `signals` included. Its detail states those counts and nothing
+else. Bytes after the declared points are read so only where they end the file:
+a plot header's `Title:`, in any encoding a plot is read in, anywhere in them
+(searched for by `raw_header._plot_opens_in`) refuses the file. Whether a plot
+starts at one offset (right after the declared points, or at the end of a plot)
+is `raw_header.plot_opening_at`, which the preflight and the progress of a
+job's raw both ask. An ngspice file that declares no point (written by a
+run stopped before its plot ended) is read for every whole record it holds, and
+the observation adds `points_read`. An LTspice file that declares no point and
+holds records is refused with `raw_count_not_written`; the refusal names the
+`analyze_results` call that says whether its log shows the run ended, and that
+call's `summary` gives `results_not_read` with the code and
+`bytes_after_header`. A binary file that declares no point, holds bytes, and is
+read with no writer named is refused with the bytes it holds and `dialect` as
+the way to name its writer. How far a stopped job got is cut as before: an
+LTspice raw to the lesser of its count and its whole records, an ngspice raw to
+every whole record, and a file of another writer not at all.
 
 Runs are rendered as `items: [RunRecord]`, each row an object
 with the same keys at every budget.
@@ -2018,8 +2050,8 @@ sources    list[{job_id? | path?, runs?: "all"|[int]|{case_ids}, label?,
                  plot_index?: int|null, dialect?: str|null,
                  other_raw?: "fra_1"|"op"}]
                           path names a file the server did not run: a .log
-                          (in any case) is read alone, any other file as a
-                          RAW with the .log of the same name
+                          or .fail (in any case) is read alone, any other
+                          file as a RAW with the .log of the same name
                           other_raw (job sources only) reads each case's raw
                           of that kind, as its row's other_raws lists it,
                           instead of its raw; a case that wrote none is a
@@ -2050,7 +2082,7 @@ budget     int | null
 
 `plot_index` is null or a strict nonnegative integer; when it is omitted, the
 first plot is selected only if a RAW recipe reads one. A source whose `path`
-is a `.log` refuses plot selection. `dialect` is null or one of `ltspice`, `ngspice`,
+is a `.log` or `.fail` refuses plot selection. `dialect` is null or one of `ltspice`, `ngspice`,
 `qspice`, `xyce`; an explicit dialect must agree with the raw file's header
 and with the simulator the job recorded. `plot_waveform` (with `runs`
 beside a `job_id`) and the attached `run_experiments.analyze` block accept the
@@ -2079,7 +2111,7 @@ the deck's `.step temp` names it, and `step` and `group_by` also take
 `temperature` for it.
 
 The `measurements` recipe reads the `.meas` results in each source's log once,
-including a `.log` `path` source and a finished job case with no RAW. Its rows
+including a `.log` or `.fail` `path` source and a finished job case with no RAW. Its rows
 have no `plot_index`. With neither `step` nor `all_steps`, and no `group_by`
 naming a `.step` axis, a row holds each
 measurement's statistics over every step and no step fields. With `all_steps`, or such a `group_by`, the recipe returns one row per step, and with
@@ -3272,8 +3304,12 @@ answers"):
     (100, the most) is the most of its rows one MCP reply sends; a view of
     more than 100,000 rows fails as `view_too_large` before any row is
     built, naming the count, the bound and `prefix`. For
-    measurements and native_tables, path is a log path, the RAW is
-    optional, and plot_index must be omitted. measurements lists the
+    measurements and native_tables, path is a results file, read with its
+    run's log, or a log read alone, by the rule of analyze_results' path: a
+    path that ends in .log or .fail, in any case, is a log. A results file
+    with no log is refused, naming the log looked for, and one whose log is another
+    run's is refused, naming both runs. plot_index must be omitted.
+    measurements lists the
     recorded values, range and AT points by value_index (not by step), and
     marks a value LTspice printed as failed `failed: true` (a FAIL'ed
     `.meas`, or `failed` in that row of its stepped table); the page's
@@ -3873,7 +3909,7 @@ it, and reported when the caller names it.
 
 | discriminant | run type | own required fields | notes |
 |-|-|-|-|
-| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
+| `summary` | any | — | full summary payload: sim type, ranges, signals, measurements, Fourier, AC bandwidth, diagnostics. Fourier is each `.four` table as the build printed it, phase included; LTspice 26 and XVII print phase in different conventions. What the log says (measurements, `failed_measurements`, Fourier, diagnostics) is the whole run's at any `step`; the step selects the range, `point_count`, `temp_c` and AC bandwidth. `errors`, `warnings` and `meas_errors` are built from the run's conditions, the source of `diagnostics`: each distinct line the simulator wrote an error or a warning word on is listed by that word (`log_conditions.said_lines`, `said_as`), a line with no word is in neither list, and a relayed line carries that word as its `severity`, or none. Past 50 distinct lines of one condition, `lines_left_out` gives how many more there were, by code. For QSPICE and Xyce, with no recorded wording, a line is read by the generic patterns the server used before it had recordings, under `simulator_error` and `simulator_warning`. A run whose results file holds no point (the simulator stopped before its first solution: `ltspice17/log/err_timestep`, `ltspice26/log/err_source_loop`) is summarised from its log alone, with `results_hold_no_point: true` and no plot fields; with no log beside the file, `log_not_found: true`. An LTspice results file whose plot declares no point and holds records (`raw/ac_killed`) is summarised from its log the same way, with `results_not_read: {code: "raw_count_not_written", bytes_after_header}` in place of `results_hold_no_point`. A results file whose plot declares no variable (`ltspice26/raw/save_only_missing`, a `.save` of only a node the circuit lacks) holds no signal and is summarised the same way, with `results_hold_no_signal: true` |
 | `measurements` | any | — | `names?`, `histogram_bins?` (0 = none); per run, `stats` for each `.meas` name, keyed lower-cased as the log reader holds it. A name in `names` or `field` is matched in any case, and one the log does not hold fails the run with the names it holds. A run with one value per name also has `measured` {name: value} and `at`, and a null there is named under `failed_measurements` (LTspice printed it failed) or `unreadable`, and a value printed once for a stepped run carries `printed_once`; its default row shows only those (§3.3) |
 | `value` | any | `expr` — one trace or node pair, not arithmetic | `at`, required when the axis has more than one sample; reads the nearest sample, no interpolation; a bias-point run is read by name; step-aware |
 | `signal_stats` | tran, dc, ac, noise | `signal` | `window?`, on tran and dc only; `quantiles?`, tran only — levels in [0, 1], weighted by time, not by sample; each adds `q<percent>` (0.99 is `q99`, 0.999 is `q99_9`) and two or more add `quantile_peak_to_peak`, all reducible. `min`/`max`/`peak_to_peak` stay the sample extremes. An AC or FRA run gives the magnitude in dB and the phase; a noise run has no `mean`. `metrics.signal_stats_defined` decides which runs it reads, over a window or whole |
