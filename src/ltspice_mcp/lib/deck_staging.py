@@ -290,10 +290,6 @@ def _passed_as_written(raw_path: str, located: Located) -> str:
     )
 
 
-#: The code of the observation that lists the library files staged for a card.
-LIBRARY_FILE_READ = "library_file_read"
-
-
 def _library_file_read(
     read: list[dict[str, Any]], not_searched: list[str], library: LtspiceLibrary | None
 ) -> dict[str, Any]:
@@ -302,7 +298,7 @@ def _library_file_read(
     which were staged from there."""
     build = (library.build if library is not None else None) or "LTspice"
     return {
-        "code": LIBRARY_FILE_READ,
+        "code": "library_file_read",
         "kind": "provenance",
         "detail": (
             f"{len(read)} card(s) name a file by a bare name that is not beside the file "

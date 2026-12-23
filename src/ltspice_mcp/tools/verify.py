@@ -121,7 +121,6 @@ from ltspice_mcp.lib.deck_prep import (
     sheet_export_refusal,
     stage_sheet_copy,
 )
-from ltspice_mcp.lib.deck_staging import LIBRARY_FILE_READ
 from ltspice_mcp.lib.encoding import (
     exported_from_sheet,
     read_spice_text,
@@ -2788,7 +2787,7 @@ async def _preflight(
         )
         for found in preflight.findings
     ]
-    library = [one for one in preflight.observations if one["code"] == LIBRARY_FILE_READ]
+    library = [one for one in preflight.observations if one["code"] == "library_file_read"]
     return _PreflightOutcome(
         findings,
         observations,

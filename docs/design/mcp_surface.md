@@ -1733,8 +1733,8 @@ fact and is left out. A case whose deck changes an instance's model token or an
 include card, and every `pdk_native` case, is checked on its own; a finding
 only it has names it in `evidence.cases`. `suppress` drops a rule of either
 kind: which rule an id names is decided in one place (`rule_ids.rules_named`),
-which the lint, these checks, `verify_circuit` and `inspect(kind="reference")`
-all ask, and an id `verify_circuit` reports a lint rule's fact under
+which the lint, these checks, `verify_circuit` and `inspect` with kind
+`reference` all ask, and an id `verify_circuit` reports a lint rule's fact under
 (`duplicate_parameter` for `duplicate-param`) names that rule too. The checks
 never stop a run. What a check could not read is a
 `not_checked` row `{circuit, check, reason, detail, parts?, symbols?,

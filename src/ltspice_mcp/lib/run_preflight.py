@@ -45,7 +45,7 @@ from ltspice_mcp.lib.lint_rules import (
     lint_deck,  # noqa: TID251 - the one linter of a deck before a run
 )
 from ltspice_mcp.lib.redirect import canonical, same_location
-from ltspice_mcp.lib.spice_lex import SpiceCard, lex, lex_deck
+from ltspice_mcp.lib.spice_lex import lex, lex_deck
 from ltspice_mcp.lib.spice_lex_views import card_as_written
 
 if TYPE_CHECKING:
@@ -449,8 +449,14 @@ class _Quotes:
         if [card.line_start for card in copies] == [card.line_start for card in sources]:
             for copy, written in zip(copies, sources, strict=True):
                 if copy.body != written.body:
+                    # A finding quotes a card by its body, by the body with
+                    # single spaces, or by its first line.
                     cards[copy.line_start].whole.update(
-                        zip(_card_texts(copy), _card_texts(written), strict=True)
+                        {
+                            copy.body: written.body,
+                            " ".join(copy.body.split()): " ".join(written.body.split()),
+                            copy.raw_lines[0].rstrip(): written.raw_lines[0].rstrip(),
+                        }
                     )
         for rewrite in self._rewrites.get(file, ()):
             card = cards.setdefault(rewrite.line, _Card())
@@ -460,9 +466,3 @@ class _Quotes:
                 card.paths |= _with_escapes({staged_path: written_path})
                 card.paths[rewrite.staged] = rewrite.written
         return cards
-
-
-def _card_texts(card: SpiceCard) -> tuple[str, str, str]:
-    """The texts a finding quotes a card by: its body, the body with single
-    spaces, and its first line (``spice_validator``'s ``directive``)."""
-    return card.body, " ".join(card.body.split()), card.raw_lines[0].rstrip()
