@@ -14,6 +14,7 @@ answer open.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import typing
@@ -66,7 +67,13 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.inspect_tools import InspectInput, evaluate_inspect
 from tests import _ltspice_recorded as rec
 from tests._stand_in_pe import stand_in_windows_program
-from tests.conftest import stand_in_program, submit_experiment, symlink_or_skip
+from tests.conftest import (
+    SyncApi,
+    dispatched,
+    stand_in_program,
+    submit_experiment,
+    symlink_or_skip,
+)
 from tests.test_named_executables import RecordingLTspice
 
 CARD, DECK, SUB, CMP = (
@@ -1463,6 +1470,48 @@ class TestEntryPoints:
         assert evidence["looked"] == [str(deck.parent), str(library / "cmp"), str(library / "sub")]
         assert ".ltspice-mcp" not in json.dumps(evidence)
 
+    async def test_verify_circuit_gives_the_library_record_a_run_gives(
+        self,
+        session: tuple[SessionState, Path],
+        work_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        given_order: BareNameSearch,
+    ):
+        """A name found in two folders of the library, by the check, by the
+        run, and by the Python API's check: each card, its line, the file read,
+        the folders looked in and the file of the name that is not read."""
+        state, library = session
+        read, other = (_write(library / at / "amp.lib", AMP) for at in ("sub", "cmp"))
+        deck = _amp_deck(work_dir / "work")
+
+        verified = await dispatched(state, "verify_circuit", path=str(deck), checks=["preflight"])
+        of_api = await asyncio.to_thread(
+            lambda: SyncApi(state).verify_circuit(path=str(deck), checks=["preflight"])
+        )
+        _is_error, receipt = await submit_experiment(
+            state,
+            {
+                "request_id": "library-record",
+                "circuits": [{"path": str(deck), "id": "dut"}],
+                "execution": {"wait_s": 30, "simulator": "ltspice"},
+            },
+        )
+
+        (observed,) = (o for o in receipt["observations"] if o["code"] == "library_file_read")
+        record = verified["library_files_read"]
+        assert record["build"] == "LTspice 26"
+        assert record["read"] == [
+            {
+                "file": str(deck),
+                "line": 2,
+                "reference": "amp.lib",
+                "path": str(read),
+                "looked": [str(deck.parent), str(library / "sub")],
+                "others": [str(other)],
+            }
+        ]
+        assert record == of_api["library_files_read"] == observed["evidence"]
+
     @staticmethod
     def _nested(work_dir: Path, deck_tail: str = "") -> tuple[Path, Path]:
         """A deck that reaches ``inner.inc`` through the staged ``models/outer.inc``."""
@@ -1589,28 +1638,21 @@ class TestStagedFilesAreKnownHoweverSpelled:
     folder is reached by another spelling than the one staging gave it."""
 
     @staticmethod
-    def _lint(work_dir: Path, staging_root: Path) -> list[dict[str, typing.Any]]:
+    def _lint(state: SessionState, work_dir: Path, staging_root: Path) -> list[dict[str, typing.Any]]:
         """Stage and lint a deck whose staged ``models/outer.inc`` holds a card
-        left as written, as ``run_experiments`` does."""
+        left as written, with the function ``run_experiments`` does it with."""
         deck = _write(work_dir / "src" / "d.cir", "* d\n.include models/outer.inc\n.op\n.end\n")
         _write(work_dir / "src" / "models" / "outer.inc", "R1 in 0 1k\n.lib NoSuch.lib\n")
-        staged = stage_deck(
+        return run_preflight.preflight_deck(
+            state,
             deck,
-            staging_root,
-            None,
             origin=deck,
-            dialect="ltspice",
+            staging_root=staging_root,
+            simulator=LTspice,
+            reader=Producer("ltspice", None, None),
+            ngbehavior=None,
             allow_live_includes=True,
-        )
-        return lint_deck(
-            staged.text,
-            staged.staged_deck,
-            "ltspice",
-            LTspice,
-            includes=[(inc.staged_path, inc.text, inc.codec) for inc in staged.includes],
-            codec=staged.codec,
-            authored=staged.authored_files,
-        )
+        ).findings
 
     def _assert_names_the_users_file(
         self, findings: list[dict[str, typing.Any]], work_dir: Path
@@ -1619,19 +1661,23 @@ class TestStagedFilesAreKnownHoweverSpelled:
         assert finding["at"]["file"] == str(work_dir / "src" / "models" / "outer.inc")
         assert finding["evidence"]["looked"] == [str(work_dir / "src" / "models")]
 
-    def test_a_staging_folder_behind_a_symbolic_link(self, work_dir: Path):
+    def test_a_staging_folder_behind_a_symbolic_link(
+        self, state_with_sim: SessionState, work_dir: Path
+    ):
         real = work_dir / "real"
         real.mkdir()
         link = work_dir / "linked"
         symlink_or_skip(link, real, target_is_directory=True)
 
-        findings = self._lint(work_dir, link / "stage")
+        findings = self._lint(state_with_sim, work_dir, link / "stage")
 
         self._assert_names_the_users_file(findings, work_dir)
 
-    def test_a_staging_folder_spelled_through_a_parent_step(self, work_dir: Path):
+    def test_a_staging_folder_spelled_through_a_parent_step(
+        self, state_with_sim: SessionState, work_dir: Path
+    ):
         (work_dir / "detour").mkdir()
 
-        findings = self._lint(work_dir, work_dir / "detour" / ".." / "stage")
+        findings = self._lint(state_with_sim, work_dir, work_dir / "detour" / ".." / "stage")
 
         self._assert_names_the_users_file(findings, work_dir)

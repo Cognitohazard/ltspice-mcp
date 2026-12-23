@@ -564,12 +564,28 @@ def test_a_question_in_words_finds_the_tools_and_no_rule(query: str):
     assert [entry.name for entry in matches if entry.family == "rule"] == []
 
 
-def test_every_lint_and_sheet_rule_has_one_reference_entry():
+#: The rules of the checks that read a deck rather than a sheet, which have no
+#: table of their own: what ``verify_circuit`` and a run's circuit checks report
+#: beside the lint and sheet rules.
+DECK_CHECK_RULES = (
+    "byte_order_mark",
+    "dangling_node",
+    "directive_syntax",
+    "floating_net",
+    "subcircuit_not_read",
+    "undefined_reference",
+    "value_suffix_micro_sign",
+)
+
+
+def test_every_rule_has_one_reference_entry():
     from ltspice_mcp.lib import lint_rules, sheet_findings
     from ltspice_mcp.tools.reference_index import build_index
 
     named = [entry.name for entry in build_index() if entry.family == "rule"]
-    assert sorted(named) == sorted([*lint_rules.RULES_BY_ID, *sheet_findings.RULES])
+    assert sorted(named) == sorted(
+        [*lint_rules.RULES_BY_ID, *sheet_findings.RULES, *DECK_CHECK_RULES]
+    )
 
 
 # ---------------------------------------------------------------------------

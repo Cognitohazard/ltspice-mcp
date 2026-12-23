@@ -117,7 +117,11 @@ calls one of the random functions `rand`, `random`, `gauss`, `agauss`, `unif`,
 does not know is refused the same way. Every
 card of every included library is checked, and a vendor library often fails a
 check. One refusal names the constructs it found, up to twelve, each with its
-file, line and card; fixing those and submitting again lists the rest. On
+file, line and card; fixing those and submitting again lists the rest. When a
+case failed before the server could save its inputs, the refusal is
+`recovery_input_unavailable`: submit the same request without `recoverable`
+(and `simulator_seed`) to see each case's own cause. That runs the other cases
+and uses the `request_id`: give the repaired recoverable request a new one. On
 ngspice, `simulator_seed`, or a deck that fixes its own seed with
 `.options seed=<positive integer>` (a `random` entry with `simulator_draws`
 writes one), allows `agauss`, `gauss`, `aunif`, `unif` and `limit` (guide
@@ -227,8 +231,8 @@ in one `analyze_results` call with the same `sources`.
   is now a different build; submit under a new id to run again. For changed
   arguments, the refusal names the job created under that id, which `jobs`
   reads by its `job_id`. A `skipped` case means lint blocked its deck. Fix the
-  deck, or drop that one rule with `suppress` (the `rule_id` from the finding,
-  such as `"save-meas-coverage"`) rather than setting `lint: "warn"`.
+  deck, or drop that one rule with `suppress` (the `rule_id` of any reply's
+  finding; an unknown id is refused) rather than setting `lint: "warn"`.
   `circuit_checks` lists the run's own checks; they never block, and
   `suppress` drops them too.
 - `jobs`: `{"action": "status", "request_id": "ldo-load-1"}` finds a job whose
