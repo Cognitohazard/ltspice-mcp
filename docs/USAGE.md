@@ -400,8 +400,9 @@ Sweeps and Monte Carlo are set in the `variations` argument of
   on, and `X1:mulu0` is refused, as LTspice does not take it; use a `mismatch`
   rule with an `instance` list instead.
 
-Variations do not set the temperature. Set it in the deck with `.temp`,
-`.step temp` or `.options temp=`. A `.param TEMP` is rejected, because SPICE
+No variation names the temperature. Set it in the deck with `.temp` or
+`.options temp=`, and sweep it with `.step temp` on LTspice, or on ngspice with
+`.temp {tc}` and a variation of the parameter `tc`. A `.param TEMP` is rejected, because SPICE
 never uses it as the simulation temperature.
 
 Every measurement, `inspect` kind, schematic operation and check is listed

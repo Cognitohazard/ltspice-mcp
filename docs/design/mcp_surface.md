@@ -1029,10 +1029,12 @@ analyze              {recipes: list[Recipe], group_by?, step?, all_steps?,
                                         names; `analyze_results` documents
                                         each metric's fields.
 lint                 "block"|"warn"|"off"  (default "block")
-suppress             list[rule_id]      in any spelling a reply reports the
-                                        rule by; an id that names no rule is
-                                        refused before the run, with the
-                                        closest rule id
+suppress             list[rule_id]      as a reply reports the rule; any
+                                        other text is refused before the run,
+                                        with the closest rule id when one is
+                                        close. A request a recorded job
+                                        already answers is replayed whatever
+                                        ids it holds
 allow_live_includes  bool (default false)
 provenance           bool (default false)
 run_fields           list[dotted row path] | null
@@ -1138,7 +1140,9 @@ option of the deck's own that leaves the draws unfixed, since that option
 blocks both. A request with a case that failed before its inputs could be
 saved is refused whole with `recovery_input_unavailable`, whose message gives
 the way on: the same request without `recoverable` (and `simulator_seed`)
-reports each case's own cause. An include read in place is named with the
+reports each case's own cause. That request runs the other cases and its job
+holds the `request_id`, so the repaired recoverable request needs a new one. An
+include read in place is named with the
 reason it was not copied. ngspice runs with `-n` (no user `.spiceinit`) and
 with `SPICE_SCRIPTS`, set only for that subprocess, pointing at a system
 startup file in the job's folder that contains only a comment, so the
@@ -1408,10 +1412,12 @@ an instance name that does not start with its element letter (`R§Load`) is
 removed. Without an exporter, that circuit's cases fail with
 `asc_export_unavailable`.
 
-**Deck-native settings.** Temperature (`.step temp`), `.lib` section selection
+**Deck-native settings.** Temperature (`.temp`, `.step temp` on LTspice), `.lib` section selection
 and `.nodeset`/`.ic` are written in the deck; no tool parameter sets them. The
 linter's `temp-as-param` rule blocks a deck that sweeps temperature as a
-parameter and gives the `.step temp` form. Model-swap corners are a variation
+parameter and gives the form that works on each simulator: `.step temp` on
+LTspice, and on ngspice, which has no `.step` and reads no list on `.temp`, a
+`.temp {tc}` whose parameter `variations` vary. Model-swap corners are a variation
 (Appendix A.1).
 
 **Completeness.** Every case gets a stable `case_id`. The counters are

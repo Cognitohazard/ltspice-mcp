@@ -120,7 +120,8 @@ check. One refusal names the constructs it found, up to twelve, each with its
 file, line and card; fixing those and submitting again lists the rest. When a
 case failed before the server could save its inputs, the refusal is
 `recovery_input_unavailable`: submit the same request without `recoverable`
-(and `simulator_seed`) to see each case's own cause. On
+(and `simulator_seed`) to see each case's own cause. That runs the other cases
+and uses the `request_id`: give the repaired recoverable request a new one. On
 ngspice, `simulator_seed`, or a deck that fixes its own seed with
 `.options seed=<positive integer>` (a `random` entry with `simulator_draws`
 writes one), allows `agauss`, `gauss`, `aunif`, `unif` and `limit` (guide

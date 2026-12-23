@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +29,11 @@ from spicelib.simulators.ltspice_simulator import LTspice
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import wsl
+from ltspice_mcp.lib.deck_staging import unquote
 from ltspice_mcp.lib.lint_rules import RULES_BY_ID
-from ltspice_mcp.lib.run_preflight import preflight_deck
+from ltspice_mcp.lib.run_preflight import Preflight, preflight_deck
+from ltspice_mcp.lib.simulator import detect_simulators
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.state import SessionState
 from tests.conftest import (
@@ -257,6 +261,84 @@ async def test_the_card_the_advice_gives_runs(
 
 
 @needs_ngspice
+async def test_the_mode_the_advice_names_is_read_once_the_server_restarts(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The setting is written where the advice says. The running server still
+    blocks the advised card; one started again on that file runs it."""
+    monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
+    settings = config.config_path
+    assert settings is not None
+
+    def started() -> SessionState:
+        loaded = ServerConfig.load(
+            settings,
+            overrides={
+                "working_dir": work_dir,
+                "allowed_paths": [work_dir],
+                "simulator": "ngspice",
+                "write_config": False,
+            },
+        )
+        return SessionState.create(loaded, detect_simulators(loaded))
+
+    server = started()
+    deck = _deck(work_dir, ".lib corners.lib")
+    advised, reason = await _advice(server, deck)
+    said = re.search(
+        r"set (\[simulator\]) (ngbehavior = \"hsa\") in ltspice-mcp\.toml and restart the server",
+        reason,
+    )
+    assert said is not None, reason
+    deck.write_text(
+        deck.read_text(encoding="utf-8").replace(".lib corners.lib", advised), encoding="utf-8"
+    )
+    settings.write_text(f"{said[1]}\n{said[2]}\n", encoding="utf-8")
+
+    blocked = await terminal_experiment(server, _request(deck, request_id="running"))
+    assert [f["code"] for f in blocked["failures"]] == ["lint_blocked"]
+    assert await _current(started(), deck) == pytest.approx(1e-3)
+
+
+@needs_ngspice
+async def test_the_temperature_sweep_advised_on_ngspice_runs(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``temp-as-param``'s advice for ngspice, copied into the deck. A 1 kOhm
+    resistor with tc1 = 0.01 is 1 kOhm at the nominal 27 C and 2 kOhm at
+    127 C, so 1 V drives 1 mA and 0.5 mA."""
+    state = _session(config, monkeypatch, "ngspice")
+    deck = _write(
+        work_dir / "t.cir", "* t\n.param temp=27\nV1 a 0 1\nR1 a 0 1k tc1=0.01\n.op\n.end\n"
+    )
+    blocked = await terminal_experiment(state, _request(deck, request_id="blocked"))
+    advice = blocked["hint"]
+    card = re.search(
+        r"ngspice has no \.step .*?write '(\.temp \{(\w+)\})' with '(\.param [^']+)'", advice
+    )
+    assert card is not None, advice
+    deck.write_text(
+        deck.read_text(encoding="utf-8").replace(".param temp=27", f"{card[3]}\n{card[1]}"),
+        encoding="utf-8",
+    )
+
+    swept = await terminal_experiment(
+        state,
+        _request(deck, variations=[{"kind": "assign", "assign": {card[2]: [27, 127]}}]),
+    )
+
+    assert swept["status"] == "completed", swept
+    read = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{"job_id": swept["job_id"]}],
+        recipes=[{"key": "i", "metric": "value", "expr": "I(V1)"}],
+    )
+    currents = [abs(row["value"]["value"]) for row in read["results"]["i"]["values"]]
+    assert currents == pytest.approx([1e-3, 0.5e-3])
+
+
+@needs_ngspice
 @pytest.mark.parametrize("card", [".lib corners.lib", ".include ../corners.lib"])
 async def test_the_card_advised_for_an_included_file_runs_in_the_deck(
     card: str, config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -401,6 +483,76 @@ async def test_a_circuit_check_quotes_the_data_file_as_the_deck_names_it(
     assert of_run["rule_id"] == "dangling_node"
     assert of_run["evidence"]["card"] == of_check["evidence"]["card"] == source
     assert STORE not in json.dumps(receipt["circuit_checks"])
+
+
+def _staged(state: SessionState, deck: Path, stage: Path, **options: Any) -> Preflight:
+    found = preflight_deck(
+        state,
+        deck,
+        origin=deck,
+        staging_root=stage,
+        simulator=NGspiceSimulator,
+        reader=Producer("ngspice", None, None),
+        ngbehavior="kiltpsa",
+        **options,
+    )
+    assert found.staged is not None, found.refusal
+    return found
+
+
+@pytest.mark.parametrize("quoted", [str, repr], ids=["plain", "repr"])
+def test_a_text_naming_a_staged_copy_names_the_users_file_however_it_quotes_it(
+    quoted: Callable[[str], str],
+    config: ServerConfig,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """``repr`` doubles the backslashes of a path, which on Windows every path
+    has. Elsewhere a folder's name may hold one, so every platform reads
+    this."""
+    state = _session(config, monkeypatch, "ngspice")
+    deck = _deck(work_dir / "with\\backslash", ".include corners.lib")
+    found = _staged(state, deck, work_dir / "staged\\copies")
+    assert found.staged is not None
+    (library,) = found.staged.includes
+    assert "\\" in str(library.staged_path)
+
+    said = found.as_written(
+        found.staged.staged_deck, 3, f"no section in {quoted(str(library.staged_path))} here"
+    )
+
+    assert said == f"no section in {quoted(str(library.source))} here"
+
+
+def test_a_text_naming_a_staged_data_file_names_it_as_the_card_does(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """And one naming the place a data file is read live from keeps that
+    place: the card gives the path of no copy."""
+    state = _session(config, monkeypatch, "ngspice")
+    live = _write(work_dir / "live.txt", "0 0\n1 1\n")
+    _write(work_dir / "data" / "copied.txt", "0 0\n1 1\n")
+    deck = _write(
+        work_dir / "d.cir",
+        '* data\n.model c filesource(file="data/copied.txt")\n'
+        f'.model l filesource(file="{live.as_posix()}")\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n',
+    )
+    # A simulator started through WSL reads a live file by its Windows path.
+    monkeypatch.setattr(wsl, "to_windows_path", lambda path: f"W:/drive/{Path(path).name}")
+    found = _staged(state, deck, work_dir / "staged", windows_paths=True)
+    assert found.staged is not None
+    staged = found.staged.staged_deck
+    copied, read_live = found.staged.rewrites[staged]
+    assert STORE not in read_live.staged and "W:/drive/live.txt" in read_live.staged
+
+    assert (
+        found.as_written(staged, 2, f"reads {unquote(copied.staged)} first")
+        == "reads data/copied.txt first"
+    )
+    assert (
+        found.as_written(staged, 3, "reads W:/drive/live.txt first")
+        == "reads W:/drive/live.txt first"
+    )
 
 
 #: The rules the recorded decks below give a finding of, on either simulator.

@@ -17,6 +17,8 @@ from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.api import ApiCallError
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import experiment_resume
+from ltspice_mcp.lib.pointers import Way, way_on
 from ltspice_mcp.state import SessionState
 from tests.conftest import (
     LIVENESS_S,
@@ -32,7 +34,9 @@ pytestmark = pytest.mark.skipif(
 
 WAY_ON = (
     "To see each case's own cause, submit the same request without `execution.recoverable` "
-    "(and without `execution.simulator_seed`, which needs it)."
+    "(and without `execution.simulator_seed`, which needs it). That runs the other cases now "
+    "and uses the request_id, so submit the repaired recoverable request under a new "
+    "`request_id`."
 )
 
 
@@ -75,10 +79,70 @@ async def test_the_refusal_says_how_to_see_each_case_s_cause_and_that_works(
 
     # What the text says to do: the same request, less the options. It keeps
     # its id, which nothing was recorded under.
-    del execution["recoverable"], execution["simulator_seed"]
+    options = {name: execution.pop(name) for name in ("recoverable", "simulator_seed")}
     receipt = await terminal_experiment(state, request)
 
     (failure,) = receipt["failures"]
     assert failure["code"] == "include_unstaged"
     assert "gone.inc" in failure["message"]
+    # The other case ran, as the text says.
     assert len(submitted) == 1
+
+    # The cause repaired, the recoverable request again: that run holds the
+    # id, and a new one is taken.
+    (work_dir / "gone.inc").write_text("R1 a 0 1k\n", encoding="utf-8")
+    execution.update(options)
+    again = await dispatch(state, "run_experiments", request)
+    assert again.structured_content is not None
+    assert again.structured_content["error"]["code"] == "idempotency_conflict"
+    repaired = await dispatch(
+        state,
+        "run_experiments",
+        {**request, "request_id": "repaired", "execution": {**execution, "wait_s": 0}},
+    )
+    assert not repaired.is_error, repaired.structured_content
+    assert repaired.structured_content is not None
+    assert repaired.structured_content["completeness"]["expanded"] == 2
+
+
+async def test_a_native_sample_that_cannot_be_prepared_is_refused_with_the_same_way_on(
+    config: ServerConfig, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The other place that refuses for a case's own failure. The PDK such a
+    sample needs is not on every machine, so what its preparation leaves of a
+    case it could not prepare is written here (``prepare_native_cases``)."""
+    fake_simulator(monkeypatch)
+
+    def fails(job: Any, _working_dir: Path, _simulator: type) -> None:
+        job.cases[0].status = "failed"
+
+    monkeypatch.setattr(experiment_resume, "prepare_native_cases", fails)
+    state = SessionState.create(
+        dataclasses.replace(config, simulator="ngspice"), available={"ngspice": NGspiceSimulator}
+    )
+    deck = work_dir / "d.cir"
+    deck.write_text("* d\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n", encoding="utf-8")
+
+    result = await dispatch(
+        state,
+        "run_experiments",
+        {
+            "request_id": "native",
+            "circuits": [{"path": str(deck)}],
+            "execution": {"recoverable": True, "simulator": "ngspice"},
+        },
+    )
+
+    assert result.structured_content is not None
+    refusal = result.structured_content["error"]
+    assert refusal["code"] == "recovery_input_unavailable"
+    assert refusal["message"].startswith("Native preparation failed before admission. Nothing was")
+    assert WAY_ON in refusal["message"]
+
+
+def test_the_pointer_table_gives_the_refusal_its_way_on():
+    way = way_on("recovery_input_unavailable")
+    assert way is not None
+    assert way[0] is Way.OWN_MESSAGE
+    assert "without recoverable" in way[1]
+    assert "new request_id" in way[1]

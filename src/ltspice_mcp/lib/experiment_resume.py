@@ -423,10 +423,13 @@ def recorded_ngbehavior(simulator: type) -> str | None:
 
 #: The way on from ``recovery_input_unavailable``: nothing was submitted, so the
 #: same request without the option reports each case's own failure. A seed is
-#: taken only with the option.
+#: taken only with the option. That request is a submission of its own: it runs
+#: the cases that can run, and its job holds the request_id from then on.
 SEE_EACH_CAUSE = (
     "Nothing was submitted. To see each case's own cause, submit the same request without "
-    "`execution.recoverable` (and without `execution.simulator_seed`, which needs it)."
+    "`execution.recoverable` (and without `execution.simulator_seed`, which needs it). That "
+    "runs the other cases now and uses the request_id, so submit the repaired recoverable "
+    "request under a new `request_id`."
 )
 
 

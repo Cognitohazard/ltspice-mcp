@@ -1035,15 +1035,15 @@ def search_branches(
     """
     phrase = _normalize(query)
     tokens = _tokens(query)
-    # A rule is looked up by the id a finding names, in any spelling a reply
-    # reports it by. Matched on words, the many rules would crowd the tools
-    # out of a question.
-    rules = rules_named(phrase.removesuffix(f" {RULE_FAMILY}"))
+    # A rule is looked up by an id a reply reports it by, or by the words of
+    # its own id, since a query is words. Matched on fewer words, the many
+    # rules would crowd the tools out of a question.
+    rules = rules_named(query.strip())
     scored: list[tuple[int, int, BranchEntry]] = []
     for position, (entry, stacks) in enumerate(zip(build_index(), _haystacks(), strict=True)):
         if tools is not None and entry.tool not in tools:
             continue
-        if entry.family == RULE_FAMILY and entry.name not in rules:
+        if entry.family == RULE_FAMILY and entry.name not in rules and phrase not in stacks.exact:
             continue
         score = _score(stacks, phrase, tokens)
         if score:

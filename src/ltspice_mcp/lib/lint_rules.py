@@ -1922,9 +1922,11 @@ RULES: tuple[LintRule, ...] = (
             "temperature is a simulator axis, not a parameter: a .param "
             "named TEMP is never read as the simulation temperature, so "
             "every point of a temperature sweep solves at the same "
-            "temperature and the rows come back identical. Set it with "
-            "'.temp <value ...>', '.step temp <list>', or "
-            "'.options temp=<value>' instead."
+            "temperature and the rows come back identical. Set one "
+            "temperature with '.temp <value>' or '.options temp=<value>'. "
+            "To sweep it on LTspice, use '.step temp <list>'. ngspice has no "
+            ".step and reads no list on .temp: write '.temp {tc}' with "
+            "'.param tc=27' and vary tc in run_experiments' variations."
         ),
     ),
     # A warning: the deck runs, but a parameter given twice is read one way or

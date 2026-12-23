@@ -774,7 +774,7 @@ def remedies(findings: Iterable[Mapping[str, Any]]) -> list[str]:
         code = finding.get("rule_id") or finding.get("kind")
         if not isinstance(code, str):
             continue
-        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)
+        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)  # noqa: TID251 - the one rule whose remedy it is
         if rule is None or rule not in _RULE_REMEDIES or rule in seen:
             continue
         seen.add(rule)
@@ -1134,7 +1134,8 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "recovery_external_reader": _own("submit without recoverable, or drop the construct"),
     "recovery_input_drift": _ends(_LINEAGE),
     "recovery_input_unavailable": _own(
-        "submit the same request without recoverable to see each case's own cause"
+        "submit the same request without recoverable to see each case's own cause, then the "
+        "repaired one under a new request_id"
     ),
     "recovery_journal_invalid": _ends(_LINEAGE),
     "recovery_journal_missing": _ends(_LINEAGE),
@@ -1394,7 +1395,7 @@ FAMILIES: Final[Mapping[str, Mapping[str, tuple[Way, str]]]] = {
 def way_on(code: str) -> tuple[Way, str] | None:
     """How a reply carrying ``code`` goes on; None for a code the table lacks.
     A lint rule spelled as ``verify_circuit`` writes it is its rule's entry."""
-    from ltspice_mcp.lib.lint_rules import lint_rule_of
+    from ltspice_mcp.lib.lint_rules import lint_rule_of  # noqa: TID251 - the entry a code spells
 
     found = WAY_ON.get(code)
     if found is None and (rule := lint_rule_of(code)) is not None:

@@ -1733,7 +1733,10 @@ def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) 
     # As ngspice gets it: a staged card names the staged copy.
     full = os.path.normpath(reference.source.parent / reference.raw_path)
     if drops_lib_sections(mode):
-        needs.append('in a mode that reads sections ([simulator] ngbehavior = "hsa")')
+        needs.append(
+            'in a mode that reads sections (set [simulator] ngbehavior = "hsa" in '
+            "ltspice-mcp.toml and restart the server, which reads it only when it starts)"
+        )
     if reference.nested:
         path = f'"{full}"'
         needs.append(

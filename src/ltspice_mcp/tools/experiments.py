@@ -14,6 +14,7 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from mcp import types
 from pydantic import (
+    BaseModel,
     BeforeValidator,
     Field,
     SkipValidation,
@@ -662,18 +663,44 @@ class RunExperimentsInput(ToolInput):
         description=response_budget.BUDGET_DESCRIPTION,
     )
 
+    @field_validator("run_fields")
+    @classmethod
+    def _run_fields_name_run_keys(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else resolve_run_fields(value)
+
+
+class _NewSubmission(BaseModel):
+    """What a request must hold to start a job, and need not to be answered
+    from one: an earlier version recorded jobs whose ``suppress`` held any
+    text, and their requests still replay them."""
+
+    suppress: list[str]
+
     @field_validator("suppress")
     @classmethod
-    def _suppress_names_rules(cls, value: list[str]) -> list[str]:
+    def _names_rules(cls, value: list[str]) -> list[str]:
         unknown = [code for code in value if not rules_named(code)]
         if unknown:
             raise ValueError("; ".join(map(unknown_rule, unknown)))
         return value
 
-    @field_validator("run_fields")
-    @classmethod
-    def _run_fields_name_run_keys(cls, value: list[str] | None) -> list[str] | None:
-        return None if value is None else resolve_run_fields(value)
+
+class _ArgumentsRefused(Exception):
+    """An argument no new job can take. The call raises ``error`` as it raises
+    a fault of any other argument, and not as a submission that failed."""
+
+    def __init__(self, error: ValidationError) -> None:
+        self.error = error
+        super().__init__(str(error))
+
+
+def _check_new_submission(args: RunExperimentsInput) -> None:
+    """Refuse what no new job can take. Asked once no recorded job answers the
+    request, and before anything is staged for it."""
+    try:
+        _NewSubmission(suppress=args.suppress)
+    except ValidationError as exc:
+        raise _ArgumentsRefused(exc) from exc
 
 
 @registry.tool(
@@ -734,6 +761,7 @@ async def handle_run_experiments(
                     replay, exc, None, budget=budget, state=state
                 )
 
+        _check_new_submission(args)
         # Chosen only now, after the fingerprint and the replay check have read
         # the caller's own request: a retry of the same seedless request replays
         # the job this one makes, with its seed, instead of a new draw.
@@ -914,6 +942,8 @@ async def handle_run_experiments(
                 budget=budget,
                 state=state,
             )
+    except _ArgumentsRefused as exc:
+        raise exc.error from None
     except SubmissionCommitted as exc:
         if exc.receipt is not None:
             return await _post_submit_error_response(
@@ -1011,34 +1041,11 @@ async def handle_run_experiments(
             budget=budget,
             state=state,
         )
-    except NotPlaced as exc:
-        # The request asks for what its own circuits or simulator rule out.
-        return await _error_response(
-            args.request_id,
-            code=exc.code,
-            failure=exc,
-            stage="validate",
-            retryable=False,
-            commit_state="not_started",
-            budget=budget,
-            state=state,
-        )
-    except RecipeInvalidError as exc:
-        # As analyze_results reports the same recipe: the request is wrong, so
-        # sending it again unchanged fails the same way.
-        return await _error_response(
-            args.request_id,
-            code=exc.code,
-            failure=exc,
-            stage="validate",
-            retryable=False,
-            commit_state="not_started",
-            budget=budget,
-            state=state,
-        )
-    except UnreadableCardError as exc:
-        # A card of the deck cannot be read: sending it again unchanged fails
-        # the same way, and the message names the card and the fix.
+    except (NotPlaced, RecipeInvalidError, UnreadableCardError) as exc:
+        # The request is wrong, so sending it again unchanged fails the same
+        # way: it asks for what its own circuits or simulator rule out, it
+        # holds a recipe analyze_results refuses as well, or a card of its
+        # deck cannot be read, which the message names with the fix.
         return await _error_response(
             args.request_id,
             code=exc.code,
@@ -1297,9 +1304,7 @@ async def _prepare_circuit(
             validate_applies_to=False,
         )
         blocking = preflight.blocking
-        stopped = [
-            finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES
-        ]
+        stopped = [finding for finding in checks.findings if finding["rule_id"] in BLOCKING_RULES]
         if args.lint == "block" and (blocking or stopped):
             _append_terminal_cases(
                 cases,
@@ -1517,11 +1522,7 @@ def _check_cases(
     base = connectivity_of(staged.text)
     for variant in materialized:
         case_includes, differs = _case_includes(staged, variant)
-        if (
-            every_case
-            or differs
-            or connectivity_of(variant.text, _copy_names(variant)) != base
-        ):
+        if every_case or differs or connectivity_of(variant.text, _copy_names(variant)) != base:
             checks.add_case(variant.case_id, variant.text, case_includes)
     checks.settle([variant.case_id for variant in materialized])
     return checks
