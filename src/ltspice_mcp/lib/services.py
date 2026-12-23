@@ -1527,13 +1527,27 @@ def case_run_context(
     a job takes each this way rather than finding it again by its id.
     ``raw_without_point`` is :func:`case_unreadable`'s; it is the raw the read
     takes, so the read finds in it what let the case be read."""
-    job_id = job.job_id
     refusal = case_unreadable(
         job, case, require_raw=require_raw, raw_without_point=raw_without_point
     )
     if refusal is not None:
         raise refusal.error(job, case)
-    raw = case.raw_file or raw_without_point
+    return _case_context(
+        job, case, state, raw=case.raw_file or raw_without_point, other_raw=other_raw
+    )
+
+
+def _case_context(
+    job: ExperimentJob,
+    case: ExperimentCase,
+    state: SessionState,
+    *,
+    raw: Path | None,
+    other_raw: OtherRawKind | None = None,
+) -> RunContext:
+    """``case``'s files and facts as a read takes them, with ``raw`` as its
+    results file; whether the case can be read was answered by the caller."""
+    job_id = job.job_id
     if other_raw is not None:
         if raw is None or other_raw not in case.other_raws:
             raise OtherRawNotWritten(
@@ -1588,11 +1602,14 @@ class CaseUnread:
     """Why a selected case of a job is not read: ``case_refusal``'s reason
     (``run_not_finished`` or ``raw_not_produced``, with what a running case's
     simulator has written so far as ``evidence``), or
-    ``other_raw_not_written``."""
+    ``other_raw_not_written``. ``log`` is the case's log alone, for a summary's
+    read to say how the run ended (``result_run_end``); None for any other
+    read, and for a case that has not ended or kept no log."""
 
     code: str
     detail: str
     evidence: dict[str, Any] | None = None
+    log: AnalysisSource | None = None
 
 
 async def _raw_without_point(
@@ -1660,7 +1677,8 @@ async def read_selected_case(
     chart draws only a raw (True), so a case without one is not drawn.
     ``reads_why_it_ended``: the read is a summary, which also takes a case
     whose run its simulator stopped before its first solution
-    (:func:`case_unreadable`'s ``raw_without_point``).
+    (:func:`case_unreadable`'s ``raw_without_point``), and says of one it
+    leaves out how its run ended (:class:`CaseUnread`'s ``log``).
     """
     raw_without_point = None
     refusal = await case_refusal(job, case, require_raw=require_raw)
@@ -1669,7 +1687,12 @@ async def read_selected_case(
         if raw_without_point is not None:
             refusal = None
     if refusal is not None:
-        return CaseUnread(code=refusal.code, detail=refusal.detail, evidence=refusal.evidence)
+        log = None
+        if reads_why_it_ended and refusal.code == "raw_not_produced" and case.log_file is not None:
+            log = source_for_run(_case_context(job, case, state, raw=None))
+        return CaseUnread(
+            code=refusal.code, detail=refusal.detail, evidence=refusal.evidence, log=log
+        )
     try:
         return case_run_context(
             job,

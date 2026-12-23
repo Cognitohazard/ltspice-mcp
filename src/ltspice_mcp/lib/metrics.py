@@ -964,8 +964,9 @@ async def summary(
     file, ``log_not_found``. A source with no results file (a log read alone)
     is summarized from its log too, and nothing is said of a results file. A
     results file whose plot declares no variable holds no signal and is
-    summarized the same way, with ``results_hold_no_signal``; an LTspice file
-    whose plot declares no point but holds bytes after its header is too, with
+    summarized the same way, with ``results_hold_no_signal``; an LTspice file,
+    or a text file of any writer, whose plot declares no point but holds
+    content after its header is too, with
     ``results_not_read`` giving the refusal's code and those bytes.
     """
     raw: DecodedRaw | None = None

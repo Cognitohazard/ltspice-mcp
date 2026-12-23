@@ -70,13 +70,14 @@ that its job did not count as produced, whose run's end its files do not
 settle, says `case_not_produced`. Each of these but `run_end_unknown` states
 the last axis value the file holds, where the raw was read.
 
-Such a raw is read up to the points its header declares; bytes held after
-them are left unread, and `results_tail_not_read` gives how many, on every
-read, a window or a choice of signals included. An LTspice raw that declares
-no point and holds records (a stopped AC sweep) is refused with
-`raw_count_not_written`; the refusal names the `analyze_results` call that
-reads its log. Read by path with no `dialect`, a raw that declares no point
-and holds bytes is refused until `dialect` names its writer.
+Such a raw is read up to the points its header declares; bytes held after them
+are left unread, and `results_tail_not_read` gives how many, on every read, a
+window or a choice of signals included. An LTspice raw that declares no point
+and holds records (a stopped AC sweep) is refused with `raw_count_not_written`;
+the refusal names the `analyze_results` call that reads its log. A text raw of
+any simulator that declares no point and holds values is refused the same way.
+Read by path with no `dialect`, a binary raw that declares no point and holds
+bytes is refused until `dialect` names its writer.
 
 ## Finding a recipe, op or check and its fields
 

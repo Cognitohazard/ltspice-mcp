@@ -1069,7 +1069,11 @@ def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> servic
 
 
 async def _resolve_sources(
-    inputs: list[AnalyzeSourceInput], state: SessionState, *, summary_only: bool = False
+    inputs: list[AnalyzeSourceInput],
+    state: SessionState,
+    *,
+    summary_only: bool = False,
+    left_out: list[_ResolvedRun] | None = None,
 ) -> tuple[list[_ResolvedRun], list[dict[str, Any]], dict[str, str | None], list[Observation]]:
     runs: list[_ResolvedRun] = []
     missing: list[dict[str, Any]] = []
@@ -1171,6 +1175,15 @@ async def _resolve_sources(
                 if ctx.evidence is not None:
                     row["evidence"] = ctx.evidence
                 missing.append(row)
+                if ctx.log is not None and left_out is not None:
+                    left_out.append(
+                        _ResolvedRun(
+                            f"{source_input.label}:{case.case_id}",
+                            source_input.label,
+                            ctx.log,
+                            job.job_id,
+                        )
+                    )
                 continue
             resolved = services.source_for_run(
                 ctx, plot_index=source_input.plot_index or 0, dialect=source_input.dialect
@@ -1602,6 +1615,8 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
     loop = asyncio.get_running_loop()
     initialization_deadline = max(deadline, loop.time() + _MIN_ITEM_DEADLINE_S)
     work = _work_items(args.recipes)
+    # The cases a summary leaves out whose logs say how their runs ended.
+    left_out: list[_ResolvedRun] = []
     try:
         # Selecting a failed case for a summary can read its results file.
         with services.analysis_deadline(initialization_deadline):
@@ -1609,6 +1624,7 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                 args.sources,
                 state,
                 summary_only=all(item["recipe"].get("metric") == "summary" for item in work),
+                left_out=left_out,
             )
     except AnalysisDeadlineExceeded as exc:
         raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
@@ -1672,9 +1688,18 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                     "digest_error": str(exc),
                 }
             )
-    run_ends, quoted = await _run_end_observations(runs, captured_logs, captures, state)
+    for run in left_out:
+        try:
+            with services.analysis_deadline(initialization_deadline):
+                captured_logs[run.manifest_id] = await services.load_logs(run.source, state)
+        except AnalysisDeadlineExceeded as exc:
+            raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
+        except (LTSpiceMCPError, OSError):
+            continue  # _relay_solve_failures says the log was not read
+    ended = [*runs, *left_out]
+    run_ends, quoted = await _run_end_observations(ended, captured_logs, captures, state)
     observations.extend(run_ends)
-    observations.extend(_relay_solve_failures(runs, captured_logs, quoted))
+    observations.extend(_relay_solve_failures(ended, captured_logs, quoted))
     observations.extend(
         await asyncio.to_thread(_measurements_failed_everywhere, runs, captured_logs)
     )

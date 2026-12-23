@@ -3,7 +3,8 @@
 A run that failed part way, whose simulator was killed, or that met its time
 limit produced no results: its job counts it as failed and no recipe reads
 the file it may have left, so ``summary`` lists the case as missing, as every
-recipe does (``services.case_unreadable``). ``results_hold_no_point`` is said
+recipe does (``services.case_unreadable``), and says beside it what the record
+and the log say of how the run ended. ``results_hold_no_point`` is said
 of a results file that was read and holds none
 (``test_summary_of_a_run_without_points.py``), never of one that was not, and
 a log read alone says nothing of a results file.
@@ -40,6 +41,7 @@ from tests.conftest import (
 from tests.test_run_end import _files_of, _stopped_job
 
 _SUMMARY = {"key": "s", "metric": "summary"}
+_RUN_ENDS = {"run_not_ended", "run_stopped_on_failure", "case_not_produced", "run_end_unknown"}
 _STATS = {"key": "g", "metric": "signal_stats", "signal": "V(in)"}
 
 #: ngspice stops on a time step failure at 1 ms of 5 ms.
@@ -81,9 +83,13 @@ async def _through_both_doors(
     ]
 
 
-async def _says_the_case_is_missing(state: SessionState, job_id: str, failure: str) -> None:
+async def _says_the_case_is_missing(
+    state: SessionState, job_id: str, failure: str, *, run_end: str | None
+) -> None:
     """Each recipe, and both in one call, at both doors: the case is not
-    analyzed, and its row names ``failure``, the code its job gave it."""
+    analyzed, and its row names ``failure``, the code its job gave it. The
+    summary alone says how the run ended with the code ``run_end``, and claims
+    nothing of the results file."""
     source = {"job_id": job_id, "label": "j"}
     for recipes in ([_SUMMARY], [_STATS], [_SUMMARY, _STATS]):
         for reply in await _through_both_doors(state, source, recipes):
@@ -93,6 +99,13 @@ async def _says_the_case_is_missing(state: SessionState, job_id: str, failure: s
             (row,) = reply["coverage"]["missing_cases"]["items"]
             assert row["code"] == "raw_not_produced", row
             assert f"({failure})" in row["detail"], row
+            if recipes == [_SUMMARY]:
+                ends = [o for o in reply.get("observations", []) if o["code"] in _RUN_ENDS]
+                assert [o["code"] for o in ends] == ([run_end] if run_end else []), reply
+                for end in ends:
+                    assert end["evidence"]["job_id"] == job_id, end
+                    assert end["evidence"]["case_id"] == row["case_id"], end
+                    assert "points" not in end["evidence"], end
 
 
 # --------------------------------------------------------------------------
@@ -138,7 +151,9 @@ async def test_a_run_that_failed_part_way_is_missing_from_its_summary(
         ngspice_state, _payload(work_dir, _FAILS_PART_WAY, wait_s=30)
     )
     assert _points_left(ngspice_state, receipt["job_id"]), "the run left no point"
-    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "execution_failed")
+    await _says_the_case_is_missing(
+        ngspice_state, receipt["job_id"], "execution_failed", run_end="case_not_produced"
+    )
 
 
 async def test_a_run_whose_simulator_was_killed_is_missing_from_its_summary(
@@ -157,7 +172,9 @@ async def test_a_run_whose_simulator_was_killed_is_missing_from_its_summary(
     ended = await dispatched(ngspice_state, "jobs", action="wait", job_id=job_id, wait_s=30)
     assert ended["status"] == "completed_with_failures", ended
     assert _points_left(ngspice_state, job_id), "the run left no point"
-    await _says_the_case_is_missing(ngspice_state, job_id, "execution_failed")
+    await _says_the_case_is_missing(
+        ngspice_state, job_id, "execution_failed", run_end="case_not_produced"
+    )
 
 
 async def test_a_run_that_met_its_time_limit_is_missing_from_its_summary(
@@ -169,14 +186,18 @@ async def test_a_run_that_met_its_time_limit_is_missing_from_its_summary(
             work_dir, _RUNS_ON, wait_s=30, run_timeout_s=1
         ),  # timing: the limit the run must meet
     )
-    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "run_timeout")
+    await _says_the_case_is_missing(
+        ngspice_state, receipt["job_id"], "run_timeout", run_end="run_not_ended"
+    )
 
 
 async def test_a_run_that_wrote_no_results_file_is_missing_from_its_summary(
     ngspice_state: SessionState, work_dir: Path
 ):
     receipt = await terminal_experiment(ngspice_state, _payload(work_dir, _REFUSED, wait_s=30))
-    await _says_the_case_is_missing(ngspice_state, receipt["job_id"], "execution_failed")
+    await _says_the_case_is_missing(
+        ngspice_state, receipt["job_id"], "execution_failed", run_end="case_not_produced"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -237,7 +258,7 @@ async def test_a_stopped_run_whose_results_file_holds_no_point_is_missing(
 ):
     """The job stopped it, which its log does not say and its failure does."""
     job_id = _failed_job(state_no_sim, "LTspice", "run_timeout", _without_a_point())
-    await _says_the_case_is_missing(state_no_sim, job_id, "run_timeout")
+    await _says_the_case_is_missing(state_no_sim, job_id, "run_timeout", run_end="run_not_ended")
 
 
 async def test_a_run_killed_before_its_first_point_is_missing(state_no_sim: SessionState):
@@ -253,7 +274,9 @@ async def test_a_run_killed_before_its_first_point_is_missing(state_no_sim: Sess
         header + data,
         log=raw.with_suffix(".log"),
     )
-    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+    await _says_the_case_is_missing(
+        state_no_sim, job_id, "execution_failed", run_end="case_not_produced"
+    )
 
 
 async def test_a_failed_run_whose_file_holds_part_of_a_point_is_missing(
@@ -266,7 +289,9 @@ async def test_a_failed_run_whose_file_holds_part_of_a_point_is_missing(
     data = "Binary:\n".encode("utf-16-le")
     cut = killed[: killed.index(data) + len(data) + 8]
     job_id = _failed_job(state_no_sim, "LTspice", "convergence_failed", cut)
-    await _says_the_case_is_missing(state_no_sim, job_id, "convergence_failed")
+    await _says_the_case_is_missing(
+        state_no_sim, job_id, "convergence_failed", run_end="run_stopped_on_failure"
+    )
 
 
 async def test_a_failed_run_whose_first_plot_ended_is_missing(state_no_sim: SessionState):
@@ -274,24 +299,96 @@ async def test_a_failed_run_whose_first_plot_ended_is_missing(state_no_sim: Sess
     raw = ngspice_binary_raw([(1.0,)], ["V(in)"], plot="Operating Point", declared=1)
     raw += ngspice_binary_raw([], ["time", "V(in)"])
     job_id = _failed_job(state_no_sim, "NGspiceSimulator", "convergence_failed", raw)
-    await _says_the_case_is_missing(state_no_sim, job_id, "convergence_failed")
+    await _says_the_case_is_missing(
+        state_no_sim, job_id, "convergence_failed", run_end="case_not_produced"
+    )
 
 
 async def test_a_failed_run_whose_text_file_holds_points_is_missing(state_no_sim: SessionState):
     """ngspice writes text when its startup file asks for it, as the Windows
     build's does, and the count of an unfinished plot is 0 there too, with
     its points after it."""
-    header = ngspice_binary_raw([], ["time", "V(in)"]).replace(b"Binary:", b"Values:")
-    points = b" 0\t0.0e+00\n\t1.0e+00\n\n 1\t1.0e-06\n\t2.0e+00\n\n"
-    job_id = _failed_job(state_no_sim, "NGspiceSimulator", "execution_failed", header + points)
-    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+    job_id = _failed_job(
+        state_no_sim, "NGspiceSimulator", "execution_failed", _text_header() + _TEXT_POINTS
+    )
+    await _says_the_case_is_missing(
+        state_no_sim, job_id, "execution_failed", run_end="case_not_produced"
+    )
+
+
+async def test_the_summary_of_a_missing_run_relays_what_its_log_says_failed(
+    state_no_sim: SessionState,
+):
+    """The log of a run left out is relayed as that of a run read is: the
+    failed solve it names, or that it was not read."""
+    raw = _text_header() + _TEXT_POINTS
+    job_id = _failed_job(state_no_sim, "NGspiceSimulator", "execution_failed", raw)
+    source = {"job_id": job_id, "label": "j"}
+    for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
+        relayed = [o["evidence"] for o in reply["observations"] if o["code"] == "solve_failure"]
+        assert any("Time step too small" in item["log"] for item in relayed), reply
+        assert all(item["runs"] == ["j"] for item in relayed), reply
+
+    (log,) = [
+        path for path in state_no_sim.working_dir.rglob("*") if path.suffix in {".log", ".fail"}
+    ]
+    log.unlink()
+    for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
+        assert reply["coverage"]["missing_cases"]["items"][0]["code"] == "raw_not_produced", reply
+        assert "log_unread" in [o["code"] for o in reply["observations"]], reply
 
 
 async def test_a_failed_run_that_left_no_log_is_missing(state_no_sim: SessionState):
     """Guards that a case whose summary would have nothing to say keeps its
     failure: its results file holds no point, and there is no log."""
     job_id = _failed_job(state_no_sim, "LTspice", "execution_failed", _without_a_point(), log=None)
-    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed")
+    await _says_the_case_is_missing(state_no_sim, job_id, "execution_failed", run_end=None)
+
+
+# --------------------------------------------------------------------------
+# A text results file read by its path
+# --------------------------------------------------------------------------
+
+_TEXT_POINTS = b" 0\t0.0e+00\n\t1.0e+00\n\n 1\t1.0e-06\n\t2.0e+00\n\n"
+
+
+def _text_header(encoding: str = "ascii") -> bytes:
+    header = ngspice_binary_raw([], ["time", "V(in)"]).replace(b"Binary:", b"Values:")
+    return header.decode("ascii").encode(encoding)
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "utf-16-le"])
+async def test_a_text_file_that_declares_no_point_and_holds_some_is_said_not_to_be_read(
+    encoding: str, state_no_sim: SessionState, work_dir: Path
+):
+    points = _TEXT_POINTS.decode("ascii").encode(encoding)
+    raw = work_dir / "part.raw"
+    raw.write_bytes(_text_header(encoding) + points)
+    source = {"path": str(raw)}
+    for reply in await _through_both_doors(state_no_sim, source, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["results_not_read"] == {
+            "code": "raw_count_not_written",
+            "bytes_after_header": len(points),
+        }, reply
+        assert "results_hold_no_point" not in json.dumps(reply), reply
+    for reply in await _through_both_doors(state_no_sim, source, [_STATS]):
+        assert reply["outcome"] == "failed", reply
+        (failure,) = reply["failures"]
+        assert f"holds {len(points)} bytes of text after its header" in failure["message"], reply
+
+
+@pytest.mark.parametrize("after", [b"", b"\n \r\n\t\n", _text_header()])
+async def test_a_text_file_whose_plot_is_empty_holds_no_point(
+    after: bytes, state_no_sim: SessionState, work_dir: Path
+):
+    """Nothing, blank lines or the next plot's header is no content of it."""
+    raw = work_dir / "empty.raw"
+    raw.write_bytes(_text_header() + after)
+    for reply in await _through_both_doors(state_no_sim, {"path": str(raw)}, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["results_hold_no_point"] is True, reply
+        assert "results_not_read" not in row["value"], reply
 
 
 # --------------------------------------------------------------------------

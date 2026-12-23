@@ -70,7 +70,9 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     stopped before the plot ended leaves it (recorded for an AC sweep on both
     LTspice builds, ``raw/ac_killed``). What LTspice's own reader reads of it
     is not recorded, so nothing is read; the message says what the file
-    holds.
+    holds. So does the text (``Values:``) file of any writer whose plot
+    declares no point and has content after its header, as ngspice leaves one
+    for a run that did not end: its points are not read either.
 
     ``parser_code`` is the code the parser worker reports it under, so the
     caller can say where to learn whether the run ended; ``held_bytes``, the
@@ -958,6 +960,19 @@ def _points_read(
     )
 
 
+def _text_body_held(scanner: _Scanner, encoding: str) -> int:
+    """The bytes after the header of the text plot whose data starts where the
+    scanner stands, or 0 when they are blank or open another plot; the scanner
+    is left where it was."""
+    start = scanner.handle.tell()
+    scanner.skip_text_separators(encoding)
+    content = scanner.handle.tell()
+    scanner.handle.seek(start)
+    if content >= scanner.size or plot_opening_at(scanner.handle, content, scanner.size):
+        return 0
+    return scanner.size - start
+
+
 def _read_plot(
     scanner: _Scanner, explicit: str | None, producing: str | None, previous: str | None
 ) -> RawPlotHeader:
@@ -1016,6 +1031,17 @@ def _read_plot(
     storage = ""
     try:
         variables, storage = _read_variables(scanner, text_codec, count)
+        if no_point is not None and storage == "values":
+            held = _text_body_held(scanner, encoding)
+            if held:
+                no_point = scanner.error(
+                    RawCountNotWrittenError,
+                    f"the first plot declares no point (No. Points: 0) and holds {held} "
+                    "bytes of text after its header, as a run stopped before the plot "
+                    "ended leaves it. Nothing was read",
+                )
+                assert isinstance(no_point, RawCountNotWrittenError)
+                no_point.held_bytes = held
         resolved, evidence = _resolve_dialect(
             scanner, header, tuple(variables), encoding, explicit, producing, previous
         )
