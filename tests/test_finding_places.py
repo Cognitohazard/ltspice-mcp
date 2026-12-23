@@ -582,17 +582,18 @@ def test_a_text_naming_a_staged_data_file_names_it_as_the_card_does(
     found = _staged(state, deck, work_dir / "staged", windows_paths=True)
     assert found.staged is not None
     staged = found.staged.staged_deck
-    copied, read_live = found.staged.rewrites[staged]
-    assert STORE not in read_live.staged and "W:/drive/live.txt" in read_live.staged
+    copied, *read_live = found.staged.rewrites[staged]
+    # A path that names its drive is one a Windows program reads as written,
+    # so on Windows the card of the live file is left alone.
+    assert len(read_live) == (0 if live.drive else 1)
+    place = "W:/drive/live.txt" if read_live else live.as_posix()
+    assert all(place in rewrite.staged for rewrite in read_live)
 
     assert (
         found.as_written(staged, 2, f"reads {unquote(copied.staged)} first")
         == "reads data/copied.txt first"
     )
-    assert (
-        found.as_written(staged, 3, "reads W:/drive/live.txt first")
-        == "reads W:/drive/live.txt first"
-    )
+    assert found.as_written(staged, 3, f"reads {place} first") == f"reads {place} first"
 
 
 #: The rules the recorded decks below give a finding of, on either simulator.
