@@ -1349,7 +1349,7 @@ def _leaving_facts(
     shutil.copyfile(INPUTS / f"{EDITED}.asc", sheet)
     window = desktop.start([str(build.exe), str(sheet), "-ini", str(ini)])
     try:
-        wait_for_window(command, window.pid, sheet)
+        wait_for_window(command, desktop, window.pid, sheet)
         leaving = _BesideALeavingBridge(recording, command, window.pid, sheet)
         leaving.record_how_each_exits()
         leaving.record_the_next_bridge()

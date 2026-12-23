@@ -313,6 +313,45 @@ class TestRecording:
                 True,
             ],
             "no LTspice was started in its place": True,
+            # What a bridge does once its input is closed, and what the next one finds meanwhile.
+            "let go with no LTspice running, a bridge exits by itself within the 2 s the "
+            "server allows it, with these exit codes, and neither adds nor removes a file that "
+            "tells a bridge where an LTspice is": [True, [0], True],
+            "let go with a window open and not attached to it, a bridge exits by itself within "
+            "the 2 s the server allows it, with these exit codes, and neither adds nor removes "
+            "a file that tells a bridge where an LTspice is": [True, [0], True],
+            "let go after an attach, a bridge exits by itself within the 2 s the server allows "
+            "it, with these exit codes, and neither adds nor removes a file that tells a "
+            "bridge where an LTspice is": [True, [0], True],
+            "let go after an attach and a read, a bridge exits by itself within the 2 s the "
+            "server allows it, with these exit codes, and neither adds nor removes a file that "
+            "tells a bridge where an LTspice is": [True, [0], True],
+            "let go after an attach, a read and an edit, a bridge exits by itself within the 2 "
+            "s the server allows it, with these exit codes, and neither adds nor removes a "
+            "file that tells a bridge where an LTspice is": [True, [0], True],
+            "while a bridge that read the sheet is leaving, the next one attaches and reads "
+            "the same, its edit is taken, and once the first has gone it still answers and the "
+            "window still holds the edit": [True, True, True],
+            "while a bridge that edited the sheet is leaving, the next one reads that edit, "
+            "and the window still holds it once the first has gone": [True, True],
+            "a change made in the window while a bridge is leaving is what the next one reads": [
+                True
+            ],
+            "of 10 pairs of bridges let go with no pause between them, each reads what the one "
+            "before it left in the window": True,
+            "of 30 pairs of bridges let go with no pause between them, each reads what the one "
+            "before it left in the window": True,
+            "after bridges ended by force right after an attach, a read and an edit, the next "
+            "one attaches and reads what the window was last handed, LTspice still runs, and "
+            "no file that tells a bridge where an LTspice is came or went": [True, True, True],
+            "when a server exits with its bridge leaving, the bridge ends too, no other "
+            "LTspice is left, and the window takes the next attach": [True, True, True],
+            "when a server is ended by force with its bridge leaving, the bridge ends too, no "
+            "other LTspice is left, and the window takes the next attach": [True, True, True],
+            "as the bridge that put a sheet in front is leaving, the sheet's Visible Traces is "
+            "enabled and opens the results beside it": [True, True],
+            "as the bridge that opened a closed sheet again is leaving, the sheet's Visible "
+            "Traces is enabled and opens the results put beside it meanwhile": [True, True],
         }
 
 
