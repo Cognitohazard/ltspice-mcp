@@ -465,10 +465,18 @@ class BridgeSession:
 
     def close(self) -> None:
         """End the bridge. It leaves the LTspice window it was attached to running."""
+        self._let_go()
+        self._see_out()
+
+    def _let_go(self) -> None:
+        """Ask nothing more of the bridge and close its input, on which it takes
+        its leave of LTspice and exits."""
         self._watchdog.cancel()
         with contextlib.suppress(OSError, ValueError):
             self._stdin.close()
-        # Its input closed, the bridge takes its leave of LTspice and exits.
+
+    def _see_out(self) -> None:
+        """Wait for a bridge that was let go to exit, and end one that does not."""
         with contextlib.suppress(subprocess.TimeoutExpired, OSError):
             self._process.wait(timeout=2.0)
         self._end()
