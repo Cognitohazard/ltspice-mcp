@@ -3090,8 +3090,7 @@ class TestFailureChannel:
         whose lint the caller turned off or whose sectioned .lib arrived through
         an include.
         """
-        # The spicelib default; set explicitly because it is process-wide state
-        # another test may have overridden.
+        # The spicelib default, named because the failure depends on it.
         monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
         state = SessionState.create(config, available={"ngspice": NGspiceSimulator})
         _failing_simulator(

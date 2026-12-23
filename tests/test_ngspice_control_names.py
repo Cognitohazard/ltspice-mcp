@@ -166,16 +166,11 @@ async def test_a_seeded_run_of_a_deck_in_a_folder_with_a_space_completes(tmp_pat
 
 
 @needs_ngspice
-async def test_a_scripted_run_in_a_folder_with_a_space_has_a_raw(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_scripted_run_in_a_folder_with_a_space_has_a_raw(tmp_path: Path):
     """A scripted deck gets its raw from the added ``write``, which must
     reach a run folder whose path has a space, as Windows profiles often do."""
     work_dir = tmp_path / "work dir"
     work_dir.mkdir()
-    monkeypatch.setattr(
-        NGspiceSimulator, "_compatibility_mode", NGspiceSimulator._compatibility_mode
-    )
     config = ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir])
     state = SessionState.create(config, detect_simulators(config))
     deck = work_dir / "ctrl_step.cir"
