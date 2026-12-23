@@ -694,9 +694,8 @@ class BodeCrossingRecipe(VariableRecipe):
     level_deg: float | None = Field(
         default=None,
         description=(
-            "Phase level to cross, in degrees, scanned on the unwrapped phase "
-            "so a crossing past ±180° is found once; exactly one of "
-            "level_db/level_deg."
+            "Phase level to cross, in degrees: an angle; a whole turn away is the "
+            "same angle. Exactly one of level_db/level_deg."
         ),
     )
 

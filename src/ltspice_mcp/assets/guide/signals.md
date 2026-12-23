@@ -140,6 +140,24 @@ h = np.array(
 margins = compute_stability_metrics(f, h)  # h as the loop gain your injection measures
 ```
 
+### What `stability` says
+
+The recipe takes its signal as the loop gain. It gives a phase margin at each
+0 dB crossing and a gain margin wherever the phase passes 180 degrees, on any
+turn, all between `sweep_start_hz` and `sweep_stop_hz`. Its `stability` field
+states the signs of those margins:
+
+- `margin_not_positive`: at least one gain or phase margin found is zero or
+  negative.
+- `no_unity_crossing`: the gain does not cross 0 dB in the sweep, and no gain
+  margin found is zero or negative.
+- `margins_positive`: the gain crosses 0 dB, and every margin found is positive.
+
+None of them says that the closed loop is or is not stable, which margins
+alone do not decide. A loop that is conditionally stable by design has a
+negative worst gain margin, and `gain_margins` lists each margin with its
+frequency and direction.
+
 ### LTspice's `.four` table
 
 LTspice's `.four <freq> [Nharmonics] [Nperiods] <trace>` prints a Fourier

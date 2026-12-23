@@ -2570,7 +2570,7 @@ class TestHeadlineLeafPromotion:
         # This fixture's loop never reaches unity; the leaf says so with a null
         # rather than being absent, which is what makes it readable either way.
         assert row["unity_gain_hz"] is None
-        assert row["stability"] == "always_below_unity"
+        assert row["stability"] == "no_unity_crossing"
 
     @pytest.mark.asyncio
     async def test_stability_reduces_dc_gain_and_specs_the_crossover(

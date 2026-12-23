@@ -201,15 +201,16 @@ _SUMMARIES: dict[tuple[str, str], str] = {
     ("analyze_results", "bode_point"): "Gain in dB and phase in degrees at one frequency.",
     ("analyze_results", "bode_crossing"): (
         "Every frequency where the gain crosses a dB level, absolute or measured from "
-        "the gain at a chosen frequency, or where the unwrapped phase crosses a degree "
-        "level."
+        "the gain at a chosen frequency, or where the phase passes an angle, on any "
+        "turn."
     ),
     ("analyze_results", "bode_slope"): (
         "Average slope in dB per decade between two frequencies — the roll-off rate."
     ),
     ("analyze_results", "stability"): (
         "Loop stability from an .AC sweep: phase margin in degrees, gain margin in "
-        "dB, the unity-gain crossover frequency, and DC gain."
+        "dB, the unity-gain crossover frequency, DC gain, and whether every margin "
+        "found is positive."
     ),
     ("analyze_results", "ac_structure"): (
         "Pole and zero corners read off the .AC magnitude and phase shape, with "

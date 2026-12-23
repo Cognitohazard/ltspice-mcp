@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from ltspice_mcp.lib import chart_style as cs
+from ltspice_mcp.lib.ac_analysis import NO_UNITY_CROSSING
 from ltspice_mcp.lib.points import value_text
 
 #: How the title names each analysis.
@@ -384,9 +385,10 @@ def _reason(value: Mapping[str, Any] | None, failure: str | None, codes: Sequenc
     quality = [q for q in value.get("quality") or () if q in codes]
     if quality:
         return quality[0]
-    label = value.get("stability")
-    if label in ("always_below_unity", "flat_at_unity"):
-        return str(label)
+    # A gain that never crosses 0 dB may have a gain margin that is not positive,
+    # which is then what ``stability`` says, so the crossings decide.
+    if "stability" in value and not value.get("unity_gain_crossovers"):
+        return NO_UNITY_CROSSING
     return "not_returned"
 
 

@@ -611,10 +611,12 @@ class TestStabilityMarks:
         assert widget is not None
         assert not any(w for w in _chart_words(widget, _svg(widget)) if _judgement(w))
 
-    async def test_a_loop_crossing_unity_twice_marks_both_signed(
+    async def test_a_loop_crossing_unity_at_a_peak_marks_each_crossing_signed(
         self, state_no_sim: SessionState, work_dir: Path
     ):
-        raw = work_dir / "conditional.raw"
+        """The gain falls through 0 dB near 100 kHz, and its peak at 2 MHz
+        crosses back over and down again, less than a tenth of a decade apart."""
+        raw = work_dir / "peak.raw"
         h = (
             1000
             / (1 + _S / _w(100))
@@ -625,14 +627,16 @@ class TestStabilityMarks:
         data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_PM_MARK])
         (row,) = data["marks"]
         margins = [pm["margin_deg"] for pm in row["value"]["phase_margins"]]
-        assert len(margins) == 2 and min(margins) < 0 < max(margins)
+        assert len(margins) == 3 and min(margins) < 0 < max(margins)
         spec = _blob(data)
         root = _svg(spec)
         bars = _of_class(root, "line", "mark-bar")
-        assert len(bars) == 2
-        assert min(float(b.get("data-y1", "nan")) for b in bars) == pytest.approx(
-            min(margins) - 180
-        )
+        assert len(bars) == 3
+        # A bar ends on the phase curve, which the delay takes past -360 degrees
+        # by the last crossing: a turn below that margin's own -180.
+        ends = [float(b.get("data-y1", "nan")) for b in bars]
+        assert ends == pytest.approx([margins[0] - 180, margins[1] - 180, margins[2] - 180 - 360])
+        assert min(margins) == margins[1]
         (cells,) = [r["cells"] for r in spec["legend"]["rows"]]
         assert cells[0] == ", ".join(f"{m:.1f}°".replace("-", "−") for m in margins)
         assert not any(w for w in _chart_words(spec, root) if _judgement(w))
@@ -644,7 +648,7 @@ class TestStabilityMarks:
         _write_ac(raw, {"V(loop)": 0.5 / (1 + _S / _w(1e3))})
         data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_PM_MARK])
         assert data["marks_not_drawn"] == [
-            {"key": "pm", "mark": "crossover", "reason": "always_below_unity"}
+            {"key": "pm", "mark": "crossover", "reason": "no_unity_crossing"}
         ]
         spec = _blob(data)
         root = _svg(spec)

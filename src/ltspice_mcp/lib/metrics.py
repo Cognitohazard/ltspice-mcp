@@ -2533,8 +2533,6 @@ async def stability(
     recipe: StabilityRecipe,
     step: int,
     state: SessionState,
-    *,
-    min_separation_decades: float = 0.1,
 ) -> MetricValue:
     """Loop-gain margins: unity-gain crossovers, phase margin, gain margin.
 
@@ -2542,26 +2540,11 @@ async def stability(
     the one LTspice printed for the same analyzer (:func:`_fra_margin_check`).
     """
     resolved, freqs, h = await load_ac_response(source, recipe.signal, step, state)
-    data = await run_metric(
-        source,
-        state,
-        compute_stability_metrics,
-        freqs,
-        h,
-        min_separation_decades=min_separation_decades,
-    )
+    data = await run_metric(source, state, compute_stability_metrics, freqs, h)
     data["signal"] = recipe.signal
     raw = await services.load_raw(source, state)
     if raw.descriptor.analysis == "fra":
-        check = await _fra_margin_check(
-            source,
-            resolved.form,
-            data,
-            (freqs, h),
-            step,
-            state,
-            min_separation_decades=min_separation_decades,
-        )
+        check = await _fra_margin_check(source, resolved.form, data, (freqs, h), step, state)
         if check is not None:
             data.setdefault("observations", []).append(check)
     return await relay_solve_failures(source, data, state)
@@ -2656,7 +2639,6 @@ def _agreeing_forms(
     expression: SignalExpression,
     response: tuple[np.ndarray, np.ndarray],
     printed: Mapping[str, Any],
-    min_separation_decades: float,
 ) -> list[str]:
     """The other three forms of ``expression`` (its negative, reciprocal and
     negative reciprocal), computed from the response already read, whose
@@ -2671,9 +2653,7 @@ def _agreeing_forms(
         if not np.all(np.isfinite(other)):
             continue
         try:
-            other_data = compute_stability_metrics(
-                freqs, other, min_separation_decades=min_separation_decades
-            )
+            other_data = compute_stability_metrics(freqs, other)
         except (ValueError, ResultError):
             continue
         if _agrees(other_data, printed)[2]:
@@ -2688,8 +2668,6 @@ async def _fra_margin_check(
     response: tuple[np.ndarray, np.ndarray],
     step: int,
     state: SessionState,
-    *,
-    min_separation_decades: float,
 ) -> dict[str, Any] | None:
     """Whether ``stability`` read the quantity whose margin LTspice printed.
 
@@ -2726,9 +2704,7 @@ async def _fra_margin_check(
     crossover, margin, agrees = _agrees(data, printed)
     if agrees:
         return None
-    agreeing = await asyncio.to_thread(
-        _agreeing_forms, expression, response, printed, min_separation_decades
-    )
+    agreeing = await asyncio.to_thread(_agreeing_forms, expression, response, printed)
     shown = {key: printed[key] for key in ("analyzer", "crossover_hz", "phase_margin_deg")}
     said = (
         f"LTspice printed a crossover of {printed['crossover_hz']:g} Hz and a phase margin "
