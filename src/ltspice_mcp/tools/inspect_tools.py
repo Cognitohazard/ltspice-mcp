@@ -907,8 +907,8 @@ class ResultsQuery(OptionalRawSelectionFields, OtherRawFields, NotedModel):
         default=None,
         min_length=1,
         description=(
-            "A .raw, read with its .log, or for measurements/native_tables a .log "
-            "alone; pass this or job_id."
+            "A .raw, read with its .log; measurements/native_tables also take a "
+            ".log alone. This or job_id."
         ),
     )
     job_id: str | None = Field(default=None, min_length=1)
