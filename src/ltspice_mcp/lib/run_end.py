@@ -250,6 +250,12 @@ class LoggedRunEnd:
     reason: str | None = None
     line: str | None = None
 
+    @property
+    def by_its_simulator(self) -> bool:
+        """Whether the files show that the simulator itself ended the run, to
+        its end or on a failure, which those of a killed run do not."""
+        return self.status in ("ended", "stopped_on_failure")
+
 
 def logged_run_end(
     logs: DecodedLog | None, producer: Producer, *, declared_points: int | None
@@ -267,8 +273,10 @@ def logged_run_end(
     (``log_conditions.analysis_end_lines``, recorded for 26 and XVII) says the
     run was stopped on a failure; else the end line says it ended, for any
     build; else, for a recorded build, it did not end. Only
-    ``services.result_run_end`` asks this: a job's file is answered by its job
-    (:func:`recorded_run_end`)."""
+    ``services.result_run_end`` answers a read with this: a job's file is
+    answered by its job (:func:`recorded_run_end`). The one other question put
+    to it is whether a failed run's simulator ended it
+    (``services._simulator_ended_run``)."""
     from ltspice_mcp.lib.log_conditions import analysis_end_lines, rules_for
 
     if producer.family is None:

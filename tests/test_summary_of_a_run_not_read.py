@@ -261,22 +261,77 @@ async def test_a_stopped_run_whose_results_file_holds_no_point_is_missing(
     await _says_the_case_is_missing(state_no_sim, job_id, "run_timeout", run_end="run_not_ended")
 
 
-async def test_a_run_killed_before_its_first_point_is_missing(state_no_sim: SessionState):
+@pytest.mark.parametrize(
+    "said",
+    [
+        "",
+        "Note: v9: has no value, DC 0 assumed\n",
+        "No .measure possible in batch mode (-b) with -r rawfile set!\n",
+        "Warning: singular matrix:  check node a\n",
+        "Error: no such vector v(x)\n",
+    ],
+    ids=["nothing", "note", "measurement", "warning", "error"],
+)
+async def test_a_run_killed_before_its_first_point_is_missing(
+    said: str, state_no_sim: SessionState, work_dir: Path
+):
     """The files of the recorded killed run, its results file cut after the
     header, as a kill before the first point leaves it. Its log says nothing
-    of why it ended, so a summary of the log would read as a whole run's."""
+    of why it ended, also when it holds a line ngspice goes on past, so a
+    summary of the log would read as a whole run's."""
     raw = FIXTURES_DIR / "ngspice_runs" / "tran_killed.raw"
     header, data, _ = raw.read_bytes().partition(b"Binary:\n")
+    log = work_dir / "killed.log"
+    log.write_text(raw.with_suffix(".log").read_text(encoding="utf-8") + said, encoding="utf-8")
     job_id = _failed_job(
-        state_no_sim,
-        "NGspiceSimulator",
-        "execution_failed",
-        header + data,
-        log=raw.with_suffix(".log"),
+        state_no_sim, "NGspiceSimulator", "execution_failed", header + data, log=log
     )
     await _says_the_case_is_missing(
         state_no_sim, job_id, "execution_failed", run_end="case_not_produced"
     )
+
+
+@pytest.mark.parametrize(
+    ("build", "log"),
+    [
+        # Lines LTspice goes on past: a run killed after them ends its log there.
+        ("ltspice17", "deck/element_grid_nothing_v"),
+        ("ltspice26", "deck/element_grid_nothing_v"),
+        # The recorded killed operating point: an empty results file.
+        ("ltspice26", "raw/op_killed"),
+    ],
+)
+async def test_an_ltspice_run_killed_before_its_first_point_is_missing(
+    build: str, log: str, state_no_sim: SessionState, work_dir: Path
+):
+    """No line of its log says that LTspice ended the run."""
+    written = rec.recorded(build, f"{log}.log").read_bytes()
+    encoding = "utf-16-le" if written[1:2] == b"\0" else "utf-8"
+    kept = [
+        line
+        for line in written.decode(encoding).splitlines(keepends=True)
+        if not line.startswith("Total elapsed time")
+    ]
+    killed = work_dir / "killed.log"
+    killed.write_bytes("".join(kept).encode(encoding))
+    raw = _without_a_point() if build == "ltspice17" else b""
+    job_id = _failed_job(state_no_sim, "LTspice", "execution_failed", raw, log=killed)
+    await _says_the_case_is_missing(
+        state_no_sim, job_id, "execution_failed", run_end="run_not_ended"
+    )
+
+
+@pytest.mark.parametrize("case_id", ["raw/fra_flist", "log/err_source_loop"])
+async def test_a_run_ltspice_ended_without_a_point_is_summarised(
+    case_id: str, state_no_sim: SessionState
+):
+    """Guards that the end line is enough, also beside a line no rule knows."""
+    raw = rec.recorded("ltspice26", f"{case_id}.raw").read_bytes()
+    log = rec.recorded("ltspice26", f"{case_id}.log")
+    job_id = _failed_job(state_no_sim, "LTspice", "execution_failed", raw, log=log)
+    for reply in await _through_both_doors(state_no_sim, {"job_id": job_id}, [_SUMMARY]):
+        (row,) = reply["results"]["s"]["values"]
+        assert row["value"]["results_hold_no_point"] is True, reply
 
 
 async def test_a_failed_run_whose_file_holds_part_of_a_point_is_missing(

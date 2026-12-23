@@ -54,7 +54,6 @@ from ltspice_mcp.lib.experiment_types import (
     failure_summary,
     partial_raw,
 )
-from ltspice_mcp.lib.log_conditions import UNCLASSIFIED, said_as
 from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.log_parser import (
     LogDiagnostics,
@@ -1300,9 +1299,9 @@ def case_unreadable(
     ``raw_without_point``: the results file the case's run left, which a
     summary's read found to hold no point (:func:`_raw_without_point`). A
     summary takes such a case where its simulator stopped the run before its
-    first solution: the job did not stop it, and its log says what failed
-    (:func:`_log_says_what_failed`), which a run whose simulator was killed
-    leaves out. Every other read leaves the case out, with its failure, and so
+    first solution: the job did not stop it, and its log shows that the
+    simulator ended it (:func:`_simulator_ended_run`), which the log of a
+    killed run does not. Every other read leaves the case out, with its failure, and so
     does a summary of a case that failed any other way: its run may have left
     points, which no read of the job takes.
     """
@@ -1318,24 +1317,11 @@ def case_unreadable(
         raw_without_point is not None
         and not require_raw
         and case.failure_code not in _STOPPED_BY_JOB
-        and _log_says_what_failed(case)
     ):
         return None
     else:
         detail = _failure_detail(case)
     return CaseUnreadable(code="raw_not_produced", detail=detail)
-
-
-def _log_says_what_failed(case: ExperimentCase) -> bool:
-    """Whether the log ``case`` kept names a condition of its run, as the run's
-    row was classified when it ended, other than a warning and a line no rule
-    knows. False for a case that kept no log or whose log was not classified."""
-    if case.log_file is None:
-        return False
-    return any(
-        item["code"] != UNCLASSIFIED and said_as(item) != "warning"
-        for item in (case.log_diagnostics or {}).get("diagnostics", ())
-    )
 
 
 def _failure_detail(case: ExperimentCase) -> str:
@@ -1615,8 +1601,9 @@ class CaseUnread:
 async def _raw_without_point(
     job: ExperimentJob, case: ExperimentCase, state: SessionState
 ) -> Path | None:
-    """The results file ``case``'s run left, when a read of it finds that it
-    holds no point; None where there is none, and for a file that holds points,
+    """The results file ``case``'s run left, when its simulator ended the run
+    (:func:`_simulator_ended_run`) and a read of the file finds that it holds
+    no point; None where there is none, and for a file that holds points,
     holds bytes that are not read as points, or does not read. Whether the
     case is then read is ``case_unreadable``'s answer.
 
@@ -1628,6 +1615,7 @@ async def _raw_without_point(
         raw is None
         or case_unreadable(job, case, raw_without_point=raw) is not None
         or not await asyncio.to_thread(_may_hold_no_point, raw, job.simulator)
+        or not await _simulator_ended_run(job, case, raw, state)
     ):
         return None
     context = case_run_context(job, case, state, require_raw=False, raw_without_point=raw)
@@ -1641,6 +1629,36 @@ async def _raw_without_point(
         # after its header, or no signal.
         return raw if type(exc) is ResultHoldsNoPointError else None
     return None
+
+
+async def _simulator_ended_run(
+    job: ExperimentJob, case: ExperimentCase, raw: Path, state: SessionState
+) -> bool:
+    """Whether the log ``case`` kept shows that its simulator ended the run,
+    whose results file is ``raw``: LTspice's end line, or a line on which it
+    ended an analysis (``run_end.logged_run_end``). A killed run's log has
+    neither, whatever else it says. False for a log that is not there or does
+    not read, one of a deck LTspice refused before it solved anything (a run
+    killed that early leaves the same), and a simulator whose log does not
+    show it."""
+    if case.log_file is None:
+        return False
+    source = source_for_run(_case_context(job, case, state, raw=None))
+    try:
+        logs = await load_logs(source, state)
+    except (AnalysisDeadlineExceeded, ParserCleanupError):
+        raise
+    except (ResultError, OSError):
+        return False
+    producer = run_producer(job, case)
+    if producer.family != "ltspice":
+        return False
+    if producer.build is None:
+        build = await asyncio.to_thread(
+            source_reported_build, replace(source, raw=raw), logs, decoded=True, raw=None
+        )
+        producer = replace(producer, build=build)
+    return logged_run_end(logs, producer, declared_points=None).by_its_simulator
 
 
 def _may_hold_no_point(raw: Path, simulator: str | None) -> bool:
