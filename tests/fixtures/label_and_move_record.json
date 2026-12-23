@@ -143,11 +143,11 @@
    },
    "refused: Refused to add ground at (#,#): the flag would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together and to ground. Put the flag on a point of the one net it is meant for. [ground; 1 at the point, 2 named]": {
     "net": "0",
-    "refused": "Refused to add ground at (96,144): the flag would join nets that each carry a name (['a']; ['b']), shorting them together and to ground. Put the flag on a point of the one net it is meant for.",
-    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_inline_vertex.asc",
+    "refused": "Refused to add ground at (128,128): the flag would join nets that each carry a name (['a']; ['b']), shorting them together and to ground. Put the flag on a point of the one net it is meant for.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc",
     "there": "ground; 1 at the point, 2 named",
-    "x": 96,
-    "y": 144
+    "x": 128,
+    "y": 128
    },
    "refused: Refused to add ground at (#,#): wires of nets that each carry a name cross there (['\u2026']; ['\u2026']). A ground flag on a crossing joins the wires, shorting those nets together and to ground. Put the flag on a point of the one wire it is meant for. [ground; 2 at the point, 2 named]": {
     "net": "0",
@@ -175,11 +175,11 @@
    },
    "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already here; 1 at the point, 2 named]": {
     "net": "a",
-    "refused": "Refused to add net 'a' at (96,144): the label would join nets that each carry a name (['a']; ['b']), shorting them together. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name.",
-    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_inline_vertex.asc",
+    "refused": "Refused to add net 'a' at (128,128): the label would join nets that each carry a name (['a']; ['b']), shorting them together. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc",
     "there": "a name already here; 1 at the point, 2 named",
-    "x": 96,
-    "y": 144
+    "x": 128,
+    "y": 128
    },
    "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already here; 2 at the point, 2 named]": {
     "net": "a",
@@ -191,11 +191,11 @@
    },
    "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a new name; 1 at the point, 2 named]": {
     "net": "a_name_no_sheet_has",
-    "refused": "Refused to add net 'a_name_no_sheet_has' at (96,144): the label would join nets that each carry a name (['a']; ['b']), shorting them together. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name.",
-    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_inline_vertex.asc",
+    "refused": "Refused to add net 'a_name_no_sheet_has' at (128,128): the label would join nets that each carry a name (['a']; ['b']), shorting them together. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc",
     "there": "a new name; 1 at the point, 2 named",
-    "x": 96,
-    "y": 144
+    "x": 128,
+    "y": 128
    },
    "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a new name; 2 at the point, 2 named]": {
     "net": "a_name_no_sheet_has",
@@ -204,6 +204,14 @@
     "there": "a new name; 2 at the point, 2 named",
     "x": 96,
     "y": 96
+   },
+   "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 2 named]": {
+    "net": "c",
+    "refused": "Refused to add net 'c' at (128,128): the label would join nets that each carry a name (['a']; ['b']; ['c']), shorting them together. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc",
+    "there": "a name already elsewhere; 1 at the point, 2 named",
+    "x": 128,
+    "y": 128
    },
    "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 2 at the point, 2 named]": {
     "net": "c",
@@ -238,6 +246,13 @@
     "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_label_at_vertex.asc",
     "x": 96,
     "y": 192
+   },
+   "refused: Refused to move R#: PIN would land at (#,#) on the wire (#,#)->(#,#), which runs straight between two pins of one part and which LTspice leaves out of the netlist. A pin on it keeps the wire, joining nets that each carry a name (['\u2026']; ['\u2026']) and shorting them together. Put the part where the pin is on the one net it is meant for.": {
+    "reference": "R1",
+    "refused": "Refused to move R1: R1.2 would land at (336,144) on the wire (272,80)->(384,192), which runs straight between two pins of one part and which LTspice leaves out of the netlist. A pin on it keeps the wire, joining nets that each carry a name (['c']; ['d']) and shorting them together. Put the part where the pin is on the one net it is meant for.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc",
+    "x": 272,
+    "y": 80
    },
    "refused: Refused to move R#: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": {
     "reference": "R1",
@@ -1940,6 +1955,38 @@
     "sha256": "60ed65d7c6817d9722b398f476bf461a4f67d388600c72ecabae20a6a77105ce",
     "shapes": {
      "moved": 17
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc": {
+   "labels": {
+    "asked_sha256": "e910ceed2285b8a69155d436ec6bfc6167bdf2b55f2f1c664efcb6a1f49486e2",
+    "order": "1 7 7 7 7 7 7 7 4 5 7 1 7 7 7 7 7 7 4 5 7 7 1 7 7 7 7 7 4 5 7 7 7 1 7 7 7 7 4 5 7 7 7 7 1 7 7 7 4 5 7 7 7 7 7 1 7 7 4 5 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 7 1 4 5 0 0 0 0 0 0 0 0 3 2 8 8 10 10 10 10 10 10 6 9 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 7 1 4 5 7 7 7 7 7 7 7 1 4 5 7 7 7 7 7 7 7 1 4 5 7 7 7 7 7 7 7 1 4 5 1 7 7 7 7 7 7 7 4 5 7 1 7 7 7 7 7 7 4 5 7 7 1 7 7 7 7 7 4 5 7 7 7 1 7 7 7 7 4 5 7 7 7 7 1 7 7 7 4 5 7 7 7 7 7 1 7 7 4 5 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 1 7 4 5 7 7 7 7 7 7 7 1 4 5 7 7 7 7 7 7 7 1 4 5",
+    "proposals": 270,
+    "sha256": "424edae2059c124099c783ae78a7eabbd39ca40b3024497f6901bd62575b0a5c",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 8,
+     "placed [a name already here; 1 at the point, 1 named]": 25,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 1 named]": 25,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 25,
+     "refused: Refused to add ground at (#,#): the flag would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together and to ground. Put the flag on a point of the one net it is meant for. [ground; 1 at the point, 2 named]": 1,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 175,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already here; 1 at the point, 2 named]": 2,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a new name; 1 at the point, 2 named]": 1,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 2 named]": 6
+    }
+   },
+   "moves": {
+    "asked_sha256": "45dfc97affd5a8f39bd399256c9670e6df5735521e717a1db8f371d6d9021eaa",
+    "order": "0 0 1 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 1 1 2 0 0 0 0 0 0 0 0 0 1 1 0 2 0 0 0 0 0 0 0 0 0 1 1 0 0 2 0 0 0 0 0 0 0 0 0 1 1 0 0 0 2 0 0 0 0 0 0 0 0 0 1 1 0 0 2 0 0 0 0 0 0 0 0 0 1 1 0 0",
+    "proposals": 223,
+    "sha256": "85016c6df8ea880cb18b4a8c3d021830ebaf23e1f98a483c3499b33e39ac895d",
+    "shapes": {
+     "moved": 195,
+     "refused: Refused to move R#: PIN would land at (#,#) on the wire (#,#)->(#,#), which runs straight between two pins of one part and which LTspice leaves out of the netlist. A pin on it keeps the wire, joining nets that each carry a name (['\u2026']; ['\u2026']) and shorting them together. Put the part where the pin is on the one net it is meant for.": 20,
+     "refused: Refused to move R#: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": 8
     }
    }
   },

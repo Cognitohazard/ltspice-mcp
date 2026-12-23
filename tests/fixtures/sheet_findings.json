@@ -16169,6 +16169,832 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (96,96)->(160,160) joins two pins of the same instance R1 and is not exported",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       96
+      ],
+      [
+       352,
+       160
+      ]
+     ],
+     "detail": "Wire (288,96)->(352,160) joins two pins of the same instance R2 and is not exported",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) joins two pins of the same instance R3 and is not exported",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R3"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (96,96)->(160,160) joins two pins of the same instance R1 and is not exported",
+     "ref": "R1",
+     "to": {
+      "x": 160,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (288,96)->(352,160) joins two pins of the same instance R2 and is not exported",
+     "ref": "R2",
+     "to": {
+      "x": 352,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (592,96)->(528,160) joins two pins of the same instance R3 and is not exported",
+     "ref": "R3",
+     "to": {
+      "x": 528,
+      "y": 160
+     }
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R2.1 at (288,96) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R2",
+     "x": 288,
+     "y": 96
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R2.2 at (352,160) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R2",
+     "x": 352,
+     "y": 160
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,96)->(128,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 128,
+      "y": 128
+     }
+    },
+    {
+     "from": {
+      "x": 128,
+      "y": 128
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (128,128)->(160,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 272,
+      "y": 80
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (272,80)->(384,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 384,
+      "y": 192
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 96
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (592,96)->(528,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 528,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 288
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,288)->(160,352) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 352
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 256
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (288,256)->(352,320) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 352,
+      "y": 320
+     }
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,96)->(128,128) passes through R1's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 128,
+       "y": 128
+      }
+     ],
+     "ref": "R1",
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (128,128)->(160,160) passes through R1's body",
+     "points": [
+      {
+       "x": 128,
+       "y": 128
+      },
+      {
+       "x": 160,
+       "y": 160
+      }
+     ],
+     "ref": "R1",
+     "x": 128,
+     "y": 128
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (272,80)->(384,192) passes through R2's body",
+     "points": [
+      {
+       "x": 272,
+       "y": 80
+      },
+      {
+       "x": 384,
+       "y": 192
+      }
+     ],
+     "ref": "R2",
+     "x": 272,
+     "y": 80
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (592,96)->(528,160) passes through R3's body",
+     "points": [
+      {
+       "x": 592,
+       "y": 96
+      },
+      {
+       "x": 528,
+       "y": 160
+      }
+     ],
+     "ref": "R3",
+     "x": 592,
+     "y": 96
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,240)->(96,336) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 240
+      },
+      {
+       "x": 96,
+       "y": 336
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 240
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,288)->(160,352) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 288
+      },
+      {
+       "x": 160,
+       "y": 352
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 288
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (288,256)->(352,320) passes through R5's body",
+     "points": [
+      {
+       "x": 288,
+       "y": 256
+      },
+      {
+       "x": 352,
+       "y": 320
+      }
+     ],
+     "ref": "R5",
+     "x": 288,
+     "y": 256
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (320,288)->(384,288) passes through R5's body",
+     "points": [
+      {
+       "x": 320,
+       "y": 288
+      },
+      {
+       "x": 384,
+       "y": 288
+      }
+     ],
+     "ref": "R5",
+     "x": 320,
+     "y": 288
+    },
+    {
+     "across": "wire",
+     "kind": "attribute_text_overlap",
+     "message": "R4's text '1k' at (128,320) is drawn across wire (96,288)->(160,352)",
+     "points": [
+      {
+       "x": 128,
+       "y": 320
+      },
+      {
+       "x": 96,
+       "y": 288
+      },
+      {
+       "x": 160,
+       "y": 352
+      }
+     ],
+     "ref": "R4",
+     "text": "1k",
+     "x": 128,
+     "y": 320
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 10,
+    "pins_wired": 10,
+    "wire_segments": 8
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "R2.1 at (288,96) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 352,
+     "y": 160
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       160
+      ]
+     ],
+     "detail": "R2.2 at (352,160) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       128,
+       128
+      ]
+     ],
+     "detail": "Wire (96,96)->(128,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       128
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (128,128)->(160,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(128,128)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 272,
+     "y": 80
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       80
+      ],
+      [
+       384,
+       192
+      ]
+     ],
+     "detail": "Wire (272,80)->(384,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(272,80)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(592,96)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "Wire (96,288)->(160,352) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,288)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       256
+      ],
+      [
+       352,
+       320
+      ]
+     ],
+     "detail": "Wire (288,256)->(352,320) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(288,256)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       128,
+       128
+      ]
+     ],
+     "detail": "Wire (96,96)->(128,128) passes through R1's body",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       128
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (128,128)->(160,160) passes through R1's body",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 272,
+     "y": 80
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       80
+      ],
+      [
+       384,
+       192
+      ]
+     ],
+     "detail": "Wire (272,80)->(384,192) passes through R2's body",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) passes through R3's body",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 240
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       240
+      ],
+      [
+       96,
+       336
+      ]
+     ],
+     "detail": "Wire (96,240)->(96,336) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "Wire (96,288)->(160,352) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       256
+      ],
+      [
+       352,
+       320
+      ]
+     ],
+     "detail": "Wire (288,256)->(352,320) passes through R5's body",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 320,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       288
+      ],
+      [
+       384,
+       288
+      ]
+     ],
+     "detail": "Wire (320,288)->(384,288) passes through R5's body",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 320
+    },
+    "evidence": {
+     "across": "wire",
+     "coords": [
+      [
+       128,
+       320
+      ],
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "R4's text '1k' at (128,320) is drawn across wire (96,288)->(160,352)",
+     "refs": [
+      "R4"
+     ],
+     "text": "1k"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "R4"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/same_instance_ground_inside.asc": {
   "dropped_wire": [],
   "edit": {

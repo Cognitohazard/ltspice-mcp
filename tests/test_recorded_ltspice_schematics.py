@@ -65,6 +65,7 @@ CONNECTIVITY = (
     + rec.cases_of("export-label-on-nothing")
 )
 SAME_INSTANCE = rec.cases_of("same-instance-wire")
+SAME_INSTANCE_DIAGONAL = rec.cases_of("same-instance-diagonal-wire")
 SHARED_POINT = rec.cases_of("pins-of-one-part-on-one-point")
 SHARED_REFERENCE = rec.cases_of("shared-reference")
 PLACEMENTS = ("R0", "R90", "R180", "R270", "M0", "M90", "M180", "M270")
@@ -650,6 +651,31 @@ def test_a_dropped_run_is_the_whole_line_between_the_pins_whatever_wires_draw_it
     scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
     checked = [set(one.points) for one in findings(sheet_view(scene), ["dropped_wire"])]
     assert checked == expected
+
+
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(SAME_INSTANCE_DIAGONAL)))
+def test_a_diagonal_wire_between_two_pins_of_one_part_follows_the_rules_of_a_straight_one(
+    build: str, case_id: str, tmp_path: Path
+):
+    """Dropped whether it is one wire, two that meet on its line or the middle
+    of one that passes both pins, and kept where another wire leaves it; and the
+    end of a diagonal wire keeps a straight run. Both readers of the
+    ``dropped_wire`` rule report exactly the parts whose pins the export keeps
+    apart."""
+    sheet = rec.stage_sheet(build, case_id, tmp_path)
+    assert modelled_groups(sheet) == exported_groups(build, case_id)
+    pins = placed_pins(sheet)
+    apart = {}
+    for reference in pins:
+        first, second = exported_card(build, case_id, reference).nodes
+        if first != second:
+            apart[reference] = {pins[reference][1], pins[reference][2]}
+    assert set(apart) == {"R1", "R2", "R3"} < set(pins)
+
+    scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
+    for found in (sheet_findings(_editor(sheet)), findings(sheet_view(scene), ["dropped_wire"])):
+        dropped = [set(one.points) for one in found if one.rule == "dropped_wire"]
+        assert sorted(map(sorted, dropped)) == sorted(map(sorted, apart.values()))
 
 
 OVERLAPS = [case for case in SAME_INSTANCE if "/same_instance_overlap_" in case]

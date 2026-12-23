@@ -2093,6 +2093,34 @@
         ".net"
       ]
     },
+    "connectivity/same_instance_diagonal": {
+      "behaviour": "same-instance-diagonal-wire",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/same_instance_diagonal.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b",
+        "connectivity/same_instance_diagonal.asc": "97fe11e4167c52bff62549f4034689664af77ad8804cdcd1e6d1d4af035b1133",
+        "connectivity/slant.asy": "584579413d89553f56e5fdfdbd200aca9516b6f7ae4284854540a9c20c5cedc2"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/same_instance_diagonal.net": {
+          "bytes": 150,
+          "sha256": "ff6418a5c146ee72a3734ea18fb07ea34bc193d2f5ea6c37dd77868341d0c5b3"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "connectivity/same_instance_ground_inside": {
       "behaviour": "same-instance-wire",
       "command": [
