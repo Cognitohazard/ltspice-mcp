@@ -649,7 +649,7 @@ def _keys_a_card_by_reference(function: ast.AST) -> bool:
 _INCLUDE_HEAD_USERS: dict[str, str] = {
     "lib/spice_lex.py": "defines them, and splits a library a person wrote for LTspice",
     "lib/deck_staging.py": "keeps the head of a staged copy that every reader of it knows",
-    "lib/spice_lex_ops.py": "skips a path when it looks for numbers, whichever simulator reads it",
+    "lib/pdk_native.py": "finds the cards staging rewrote in a pinned design kit",
     "lib/experiment_inputs.py": "reads frozen copies, whose heads staging wrote",
 }
 

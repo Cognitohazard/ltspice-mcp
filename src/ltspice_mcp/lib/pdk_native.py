@@ -26,7 +26,7 @@ from ltspice_mcp.lib.encoding import decode_spice_bytes
 from ltspice_mcp.lib.ngspice_driver import is_option_card
 from ltspice_mcp.lib.projection import KeepPlan, project_row
 from ltspice_mcp.lib.simulator import NGSPICE_NO_USER_INIT
-from ltspice_mcp.lib.spice_lex import SpiceCard, TokenKind, include_head, lex, tokenize_body
+from ltspice_mcp.lib.spice_lex import INCLUDE_HEADS, SpiceCard, TokenKind, lex, tokenize_body
 from ltspice_mcp.lib.store import is_sha256
 
 PROFILE = "sky130-e6f9c887-ngspice-v1"
@@ -610,7 +610,7 @@ def validate_sample(
         head = original.body.split(maxsplit=1)[0].casefold() if original.body else ""
         if (
             captures[active.source.capture].pdk_relative is not None
-            and include_head(head, "ngspice") is None
+            and head not in INCLUDE_HEADS
             and active.card.body != original.body
         ):
             raise NativeRequestError("final active card modifies protected PDK content")

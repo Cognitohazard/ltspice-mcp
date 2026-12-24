@@ -51,13 +51,13 @@ from dataclasses import dataclass, field
 
 from ltspice_mcp.lib.format import MICRO_SIGNS
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     SpiceLexErrorCategory,
     find_matching_ends,
     lex,
     line_break,
+    names_a_path,
 )
 from ltspice_mcp.lib.spice_lex_views import (
     InstanceLine,
@@ -419,7 +419,7 @@ def _text_spans(card: SpiceCard) -> Iterator[tuple[int, int]]:
     body, and a ``.control`` block has none.
     """
     body = card.body
-    if card.kind == "directive" and body.split(None, 1)[0].casefold() in INCLUDE_HEADS:
+    if card.kind == "directive" and names_a_path(body.split(None, 1)[0].casefold()):
         return
     yield from _unquoted_spans(body)
 

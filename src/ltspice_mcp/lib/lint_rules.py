@@ -20,6 +20,7 @@ from ltspice_mcp.lib.deck_staging import (
     is_absolute_reference,
     library_read,
     locate_reference,
+    read_in_another_mode,
     scan_include_references,
     unreadable_references,
 )
@@ -1105,7 +1106,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         file.path.resolve(strict=False): file.cards for file in context.files[1:]
     }
     reached: set[Path] = set()
-    visited: set[tuple[Path, str | None]] = set()
+    visited: set[tuple[Path, str | None, bool]] = set()
 
     def walk(
         cards: list[SpiceCard],
@@ -1114,7 +1115,11 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         referrer: tuple[Path, IncludeReference] | None,
         *,
         live: bool,
+        other_mode: bool = False,
     ) -> None:
+        # ``other_mode``: ngspice may read the file in another mode than the
+        # run's (``deck_staging.read_in_another_mode``), so what a library card
+        # in it brings in is not known, and no rule about the mode applies.
         nonlocal complete, staged_only
         if live:
             staged_only = False
@@ -1142,9 +1147,14 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         )
         if read.unread is not None and referrer is not None:
             path, reference = referrer
-            unread_libraries.append(
-                _UnreadLibrary(path, reference.card, reference.raw_path, read, reference.section)
-            )
+            if other_mode and directive_head(reference.card).startswith(".lib"):
+                complete = False
+            else:
+                unread_libraries.append(
+                    _UnreadLibrary(
+                        path, reference.card, reference.raw_path, read, reference.section
+                    )
+                )
         cards = [card for card, owner in zip(cards, sections, strict=True) if read.reads(owner)]
         declared.update(_declared_models(cards))
         # A file at the limit is read for its own models, as staging stages it,
@@ -1154,6 +1164,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         for reference in scan_include_references(
             cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
+            within = other_mode or read_in_another_mode(reference, reader) is not None
             located = locate_reference(
                 source,
                 reference.raw_path,
@@ -1168,11 +1179,18 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             if resolved in snapshot:
                 # A staged copy is read from its snapshot, never from disk,
                 # and so is every file it reaches.
-                if (resolved, reference.section) in visited:
+                if (resolved, reference.section, within) in visited:
                     continue
-                visited.add((resolved, reference.section))
+                visited.add((resolved, reference.section, within))
                 reached.add(resolved)
-                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
+                walk(
+                    snapshot[resolved],
+                    resolved,
+                    depth + 1,
+                    (source, reference),
+                    live=False,
+                    other_mode=within,
+                )
                 continue
             # Not staged, so the card is left as written and read live: the
             # file it names is looked for from the file the user wrote, never
@@ -1193,9 +1211,9 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 resolved = located.card_file or located.first.resolve(strict=False)
             except OSError:
                 continue
-            if (resolved, reference.section) in visited:
+            if (resolved, reference.section, within) in visited:
                 continue
-            visited.add((resolved, reference.section))
+            visited.add((resolved, reference.section, within))
             # A name the server refused to settle reads nothing, even where a
             # file of that name is beside the card (``Located.refused``).
             if located.refused is not None or not resolved.is_file():
@@ -1221,7 +1239,14 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             except (OSError, UnicodeError, ValueError):
                 staged_only = False
                 continue
-            walk(nested, resolved, depth + 1, (source, reference), live=True)
+            walk(
+                nested,
+                resolved,
+                depth + 1,
+                (source, reference),
+                live=True,
+                other_mode=within,
+            )
 
     walk(context.cards, context.path, 0, None, live=False)
     for staged_path, cards in snapshot.items():
@@ -1230,7 +1255,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         # A staged file no reference here reaches is read whole, as before;
         # the only thing its scan can find beyond its own models is a live
         # reference nested inside it.
-        visited.add((staged_path, None))
+        visited.add((staged_path, None, False))
         walk(cards, staged_path, 1, None, live=False)
     return _ReachedModels(
         declared, complete, complete and staged_only, unread, unread_libraries

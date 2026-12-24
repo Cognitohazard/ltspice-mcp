@@ -28,7 +28,6 @@ from ltspice_mcp.lib.ngspice_compat import (
 from ltspice_mcp.lib.pathutil import resolve_safe_path
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     KEPT_INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
@@ -38,6 +37,7 @@ from ltspice_mcp.lib.spice_lex import (
     emit,
     include_head,
     lex_for_edit,
+    names_a_path,
     tokenize_body,
     unreadable_cards,
 )
@@ -597,7 +597,6 @@ def stage_deck(
                 )
                 if written is not None:
                     replaced.append(written)
-                _write_head(reference)
 
             for card, error in unreadable_references(parsed.read, dialect):
                 raise DeckStagingError(
@@ -832,6 +831,9 @@ def stage_deck(
                     stated.extend(of_sheet)
             else:
                 stated.extend(readings)
+            # Before the fold, which skips the path of a card it knows for an
+            # include.
+            respelled = _write_known_heads(parsed.read, dialect)
             folded = fold_micro_suffix_cards(parsed.read)
             # The fold changes what a value means only where the cp1252 reader
             # reads the file's sign otherwise (stored_values).
@@ -844,7 +846,7 @@ def stage_deck(
             codec = rewrite_codec(encoding)
             if dialect != "ltspice" and not all(path.staged.isascii() for path in replaced):
                 codec = "utf-8"
-            changed = bool(folded or replaced)
+            changed = bool(folded or replaced or respelled)
             staged_text = emit(parsed.cards) if changed else text
             staged_bytes = encode_spice_text(staged_text, codec) if changed else data
             atomic_write_bytes(destination, staged_bytes, durable=True)
@@ -1222,7 +1224,7 @@ def scan_include_references(
         if (
             head is None
             and family is None
-            and written in KEPT_INCLUDE_HEADS
+            and written.startswith(KEPT_INCLUDE_HEADS)
             and is_absolute_reference(unquote(tokens[1].text))
         ):
             # A staged copy for ngspice, which names each file by its full
@@ -1999,14 +2001,20 @@ def _write_card_path(
     return _replace_reference(reference, path, quoted=quoted, copied=copied)
 
 
-def _write_head(reference: IncludeReference) -> None:
-    """Spell the head of a card that names a staged file as every reader of the
-    staged copy knows it: ngspice takes ``.incl`` for ``.include``
-    (``spice_lex.include_head``), and those readers are not told the simulator.
-    A head that does more than read the file stays."""
-    head = directive_head(reference.card)
-    if head not in INCLUDE_HEADS and head not in KEPT_INCLUDE_HEADS:
-        reference.card.replace_span(0, len(head), reference.head)
+def _write_known_heads(cards: list[SpiceCard], family: str | None) -> bool:
+    """Spell each include and library card of a staged copy, and each card that
+    opens a library section, as every reader of the copy knows it: ngspice
+    takes ``.incl`` for ``.include`` (``spice_lex.include_head``), and those
+    readers are not told the simulator. A head that does more than read the
+    file stays. Returns whether any card changed."""
+    changed = False
+    for card in cards:
+        written = directive_head(card) if card.kind == "directive" else ""
+        head = include_head(written, family)
+        if head is not None and not names_a_path(written):
+            card.replace_span(0, len(written), head)
+            changed = True
+    return changed
 
 
 def _replace_reference(

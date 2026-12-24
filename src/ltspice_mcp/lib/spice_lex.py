@@ -44,10 +44,11 @@ if TYPE_CHECKING:
 #: Which of them a simulator reads is :func:`include_head`'s to say.
 INCLUDE_HEADS = frozenset({".include", ".inc", ".lib", ".libfile"})
 
-#: The heads ngspice does more for than read the file: ``.incpslt`` changes the
-#: mode the file is read in (``deck_staging.read_in_another_mode``), and
-#: ``.libsave`` also writes the section it read to a file.
-KEPT_INCLUDE_HEADS = frozenset({".incpslt", ".libsave"})
+#: The starts of the heads ngspice does more for than read the file:
+#: ``.incpslt`` changes the mode the file is read in
+#: (``deck_staging.read_in_another_mode``), and ``.libsave`` also writes the
+#: section it read to a file. A staged copy keeps such a head as written.
+KEPT_INCLUDE_HEADS = (".incpslt", ".libsave")
 
 
 def include_head(head: str, family: str | None) -> str | None:
@@ -68,6 +69,13 @@ def include_head(head: str, family: str | None) -> str | None:
             return ".include"
         return ".lib" if head.startswith(".lib") else None
     return head if head in INCLUDE_HEADS else None
+
+
+def names_a_path(head: str) -> bool:
+    """Whether the operand of a directive that starts with ``head`` is a path
+    in a copy staging wrote, whichever simulator reads it."""
+    return head in INCLUDE_HEADS or head.startswith(KEPT_INCLUDE_HEADS)
+
 
 #: The heads of an options card, casefolded: LTspice 26 and LTspice XVII read
 #: ``.opt`` as ``.options`` (``deck/card_grid_directive_variants_lower`` and
@@ -1709,7 +1717,9 @@ class DefinitionRule:
 #: A rule that keeps no definition of a name given more than once in one
 #: scope, for a reader of a file as written (a structural diff, a components
 #: listing): it asks only which definitions share a scope and a name.
-AS_WRITTEN = DefinitionRule("a reading as written", "unestablished", "unestablished", "unestablished")
+AS_WRITTEN = DefinitionRule(
+    "a reading as written", "unestablished", "unestablished", "unestablished"
+)
 
 
 def definition_rule(producer: Producer) -> DefinitionRule:

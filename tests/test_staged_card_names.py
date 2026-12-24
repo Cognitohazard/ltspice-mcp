@@ -34,6 +34,7 @@ from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     LibraryReader,
     StagedDeck,
+    card_sections,
     is_absolute_reference,
     locate_reference,
     scan_include_references,
@@ -1362,6 +1363,53 @@ def test_incpslt_reads_its_file_in_another_mode_from_ngspice_47_on(tmp_path: Pat
     if 42 < int(version[1]) < 47:
         pytest.skip(f"which way ngspice-{version[1]} reads .incpslt is not measured")
     assert float(drawn[1]) == pytest.approx(3.0 if int(version[1]) >= 47 else 6.0)
+
+
+@pytest.mark.asyncio
+async def test_a_library_card_in_an_incpslt_file_does_not_stop_the_run_in_hsa(work_dir: Path):
+    """hsa refuses a ``.lib`` with no section, and ngspice-47 reads this one in
+    its ``lt`` mode, which does not. The same card outside the file is still
+    refused, whichever of the two is met first."""
+    project = work_dir / "proj"
+    _write(project / "c.lib", _value("i", BESIDE_THE_CARD))
+    _write(project / "m.inc", "* m\n.lib c.lib\n")
+
+    def blocked(cards: str) -> list[str]:
+        deck = _deck(project, cards, ["i"])
+        found = _preflight(work_dir, deck, work_dir / "stage", "hsa")
+        return [f["rule_id"] for f in found if f["severity"] == "error"]
+
+    assert blocked(".incpslt m.inc\n") == []
+    assert blocked(".include m.inc\n") == ["lib-without-section-ngspice"]
+    assert blocked(".incpslt m.inc\n.include m.inc\n") == ["lib-without-section-ngspice"]
+
+
+@pytest.mark.parametrize("head", [".include", ".incl", ".incpslt", ".INCPSLT2"])
+def test_a_micro_sign_in_the_name_of_a_file_is_not_folded(head: str, tmp_path: Path):
+    project = tmp_path / "proj"
+    _write(project / "10\N{MICRO SIGN}.inc", _value("i", BESIDE_THE_CARD))
+    deck = _deck(project, f"{head} 10\N{MICRO SIGN}.inc\n", ["i"])
+
+    staged = _stage(deck)
+
+    (named,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0)
+    assert named.is_file()
+    # The head that changes the mode the file is read in stays.
+    assert (".INCPSLT2" in staged.text) is (head == ".INCPSLT2")
+
+
+def test_a_section_opened_by_another_spelling_is_one_in_the_copy(tmp_path: Path):
+    project = tmp_path / "proj"
+    text = _section("i", BESIDE_THE_CARD).replace(".lib ff", ".library ff")
+    library = _write(project / "c.lib", text)
+    deck = _deck(project, ".library c.lib ff\n", ["i"])
+
+    staged = _stage(deck, ngbehavior="hsa")
+
+    (path,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0)
+    cards = lex_for_edit(path.read_text(encoding="utf-8"), deck=False).read
+    assert "ff" in card_sections(cards, path, 1)
+    assert library.read_text(encoding="utf-8") == text
 
 
 def test_the_comparison_says_an_incl_file_was_not_compared(tmp_path: Path):
