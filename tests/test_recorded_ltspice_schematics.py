@@ -67,6 +67,7 @@ CONNECTIVITY = (
 SAME_INSTANCE = rec.cases_of("same-instance-wire")
 SHARED_POINT = rec.cases_of("pins-of-one-part-on-one-point")
 SHARED_REFERENCE = rec.cases_of("shared-reference")
+TRANSISTOR_PINS = rec.cases_of("transistor-pin-wires")
 PLACEMENTS = ("R0", "R90", "R180", "R270", "M0", "M90", "M180", "M270")
 
 #: A node an export names itself: N001 for a wired net, P001 where pins only
@@ -232,17 +233,84 @@ def modelled_groups(sheet: Path) -> set[frozenset[str]]:
     return {frozenset(pins) for pins in nodes.values()}
 
 
-@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(CONNECTIVITY)))
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(CONNECTIVITY + TRANSISTOR_PINS)))
 def test_the_nets_connect_what_ltspice_connects(build: str, case_id: str, tmp_path: Path):
     """T-junctions, a point on a wire's interior, crossings, overlapping and
-    diagonal wires, pins that only touch, labels of one name on two wires."""
+    diagonal wires, pins that only touch, labels of one name on two wires,
+    wires at the pins of a transistor from the build's own library."""
     sheet = rec.stage_sheet(build, case_id, tmp_path)
     assert modelled_groups(sheet) == exported_groups(build, case_id)
+
+
+#: The node each build puts each pin of the small transistor sheets on, in the
+#: order of nmos4's and pmos4's own pins: drain, gate, source, bulk. No two pins
+#: of any of them share a node.
+TRANSISTOR_NODES = {
+    # The wire straight from the bulk to the source joins nothing: the source
+    # has its label and the bulk is open.
+    "nmos4_bulk_to_source_straight": ["d", "g", "s", "NC_01"],
+    "pmos4_bulk_to_source_straight": ["d", "g", "s", "NC_01"],
+    # Nor does one straight from the drain to the source over the bulk: a third
+    # pin of the same transistor on the wire does not keep it.
+    "nmos4_drain_to_source_over_bulk": ["d", "g", "NC_01", "NC_02"],
+    # A wire that passes over one pin is on that pin.
+    "wire_over_source_pin": ["d", "g", "w", "0"],
+    "wire_over_gate_pin": ["d", "w", "s", "0"],
+}
+
+#: The pins on each net of the amplifier of ``two_stage_cascode_ota_drawn``, by
+#: its circuit and not by an export of the sheet. The names are the circuit's;
+#: an export numbers the nets the sheet does not label.
+AMPLIFIER = "two_stage_cascode_ota_drawn"
+AMPLIFIER_NETS = {
+    "0": "CL.2 Mbias.3 Mbias.4 Mcasc.4 Mcasco.4 Min.4 Mino.4 Mld2.3 Mld2.4 Mtail.3 Mtail.4",
+    "mir": "Mcasc.1 Mld1.1 Mld1.2 Mld1o.2",
+    "o1": "Mcasco.1 Mld1o.1 Ms2.2",
+    "out": "CL.1 Cc.2 Mld2.1 Ms2.1",
+    "tail": "Min.3 Mino.3 Mtail.1",
+    "vbn": "Iref.2 Mbias.1 Mbias.2 Mld2.2 Mtail.2",
+    "vcas": "Mcasc.2 Mcasco.2",
+    "vdd": "Iref.1 Mld1.3 Mld1.4 Mld1o.3 Mld1o.4 Ms2.3 Ms2.4",
+    "vinn": "Min.2",
+    "vinp": "Mino.2",
+    "xd": "Mcasc.3 Min.1",
+    "xo": "Cc.1 Mcasco.3 Mino.1",
+}
+
+
+@pytest.mark.parametrize("name", sorted(TRANSISTOR_NODES))
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_wire_at_a_transistors_pins_is_exported_so(build: str, name: str):
+    """A wire straight between two pins of one transistor is ignored, as one
+    between the pins of a resistor is (``same_instance_wire``), and one that
+    passes over a pin joins it (``pin_on_wire_interior``)."""
+    case_id = f"connectivity/{name}"
+    assert exported_card(build, case_id, "M1").nodes == TRANSISTOR_NODES[name]
+    assert exported_groups(build, case_id) == {frozenset({f"m1.{n}"}) for n in range(1, 5)}
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_an_amplifier_with_crossing_wires_is_exported_as_its_circuit(build: str):
+    circuit = {frozenset(pins.lower().split()) for pins in AMPLIFIER_NETS.values()}
+    assert exported_groups(build, f"connectivity/{AMPLIFIER}") == circuit
+
+
+def test_every_recorded_transistor_sheet_has_its_groups_pinned():
+    pinned = {f"connectivity/{name}" for name in (*TRANSISTOR_NODES, AMPLIFIER)}
+    assert pinned == set(TRANSISTOR_PINS)
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_the_pins_of_each_builds_own_cap_are_64_apart(build: str):
+    """Where the amplifier's wires to its two capacitors end."""
+    pins = rec.manifest(build)["library"]["symbols"]["cap"]["pins"]
+    assert [(pin["order"], pin["x"], pin["y"]) for pin in pins] == [(1, 16, 0), (2, 16, 64)]
 
 
 #: Recorded sheets the exporter names nets of, unlabelled ones among them.
 EXPORT_NAMED = [
     *CONNECTIVITY,
+    *TRANSISTOR_PINS,
     *rec.cases_of("build-benchmark-export"),
     "export/instance_names",
     "export/instance_prefix",
@@ -740,11 +808,14 @@ def netlisted_groups(sheet: Path) -> set[frozenset[str]]:
     wires = [((x1, y1), (x2, y2)) for x1, y1, x2, y2 in wire_segments_of(editor)]
     drawn = signature(pins, labels, wires)
     assert drawn.uncompared == frozenset(), drawn.uncompared
-    return {frozenset(f"{ref}.{order}" for ref, order in on_net) for on_net, _names in drawn.groups}
+    return {
+        frozenset(f"{ref}.{order}" for ref, order in on_net) for on_net, _names in drawn.groups
+    }
 
 
 @pytest.mark.parametrize(
-    ("build", "case_id"), list(rec.per_build(CONNECTIVITY + SAME_INSTANCE + SHARED_POINT))
+    ("build", "case_id"),
+    list(rec.per_build(CONNECTIVITY + SAME_INSTANCE + SHARED_POINT + TRANSISTOR_PINS)),
 )
 def test_the_signature_is_the_circuit_ltspice_netlists(build: str, case_id: str, tmp_path: Path):
     """Every joining rule at once, with the two a partition cannot hold: the
@@ -936,8 +1007,7 @@ def test_both_tools_call_floating_the_pins_ltspice_left_on_nothing(
 
     scene = build_scene(sheet, SymbolResolver(local_dir=sheet.parent))
     from_the_checker = sorted(
-        found.facts["pin"].lower()
-        for found in findings(sheet_view(scene), ["floating_pin"])
+        found.facts["pin"].lower() for found in findings(sheet_view(scene), ["floating_pin"])
     )
     assert from_the_checker == alone
 
@@ -961,7 +1031,7 @@ def _exported_node(build: str, case_id: str, pin: str) -> str:
     return exported_card(build, case_id, reference).nodes[int(order) - 1]
 
 
-@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES)))
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES + TRANSISTOR_PINS)))
 async def test_inspect_traces_from_each_pin_the_net_ltspice_exports_it_on(
     build: str, case_id: str, state_no_sim: SessionState, work_dir: Path
 ):
@@ -999,7 +1069,7 @@ async def test_the_pin_legend_names_each_net_as_ltspice_exports_it(
     assert [group for group in by_name.values() if frozenset(group) not in exported] == []
 
 
-@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES)))
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES + TRANSISTOR_PINS)))
 def test_both_tools_call_floating_exactly_the_pins_ltspice_exports_unconnected(
     build: str, case_id: str, tmp_path: Path
 ):
@@ -1030,7 +1100,7 @@ def test_both_tools_call_floating_exactly_the_pins_ltspice_exports_unconnected(
     assert from_the_editor == from_the_checker == unconnected
 
 
-@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES)))
+@pytest.mark.parametrize(("build", "case_id"), list(rec.per_build(NET_CASES + TRANSISTOR_PINS)))
 def test_a_net_is_said_to_carry_two_names_only_where_ltspice_exports_one_node(
     build: str, case_id: str, tmp_path: Path
 ):
@@ -1243,7 +1313,9 @@ class TestTheServerFindsASymbolWhereEitherBuildDoes:
             data = await apply_ops(state, relative, edit)
             assert data["commit_state"] == "committed", data.get("error") or data.get("failures")
         else:
-            with pytest.raises(SymbolResolutionError, match="was not found: searched beside the sheet in "):
+            with pytest.raises(
+                SymbolResolutionError, match="was not found: searched beside the sheet in "
+            ):
                 await apply_ops(state, relative, edit)
         query = {"kind": "symbol", "name": name, "path": str(sheet)}
         if either:
@@ -2822,7 +2894,10 @@ def test_every_other_letter_groups_its_open_pins_as_ltspice_exported_them(
         ("export/adevice_prefix_lower_case", {"a1": ("a1.a", "a1.b", "a1.c", "a1.d")}),
         (
             "export/adevice_stacked_pins",
-            {"A1": tuple(f"A1.{n}" for n in "12345678"), "A2": tuple(f"A2.{n}" for n in "12345678")},
+            {
+                "A1": tuple(f"A1.{n}" for n in "12345678"),
+                "A2": tuple(f"A2.{n}" for n in "12345678"),
+            },
         ),
     ],
 )
@@ -2848,9 +2923,7 @@ def test_both_tools_name_the_a_device_pins_ltspice_writes_as_node_0(
         assert {
             one.refs[0]: one.facts["pins"] for one in found if one.rule == "a_device_open_pins"
         } == open_pins
-        assert {
-            one.facts["node"] for one in found if one.rule == "a_device_open_pins"
-        } == {"0"}
+        assert {one.facts["node"] for one in found if one.rule == "a_device_open_pins"} == {"0"}
 
 
 #: Every recorded sheet on which a floating_pin or an a_device_open_pins

@@ -137,6 +137,27 @@ inputs = [
 ]
 extra = ["connectivity/res.asy"]
 
+[behaviour.transistor-pin-wires]
+summary = "Wires at the pins of the builds' own nmos4 and pmos4: one straight from the bulk to the source of one transistor, one from its drain to its source over its bulk, one that passes over a source or a gate pin, and a whole amplifier whose wires cross."
+model = [
+    "lib/connectivity.py",
+    "lib/nets.py",
+    "lib/schematic_scene.py",
+    "lib/schematic_ops.py",
+    "lib/connectivity.py:nets_by_ltspice",
+]
+# The symbols are the build's own, so no .asy is copied beside a sheet. The
+# bulk and the source of nmos4 and pmos4 are on one vertical line with the
+# drain. two_stage_cascode_ota_drawn is an amplifier that a program drew.
+inputs = [
+    "connectivity/nmos4_bulk_to_source_straight.asc",
+    "connectivity/pmos4_bulk_to_source_straight.asc",
+    "connectivity/nmos4_drain_to_source_over_bulk.asc",
+    "connectivity/wire_over_source_pin.asc",
+    "connectivity/wire_over_gate_pin.asc",
+    "connectivity/two_stage_cascode_ota_drawn.asc",
+]
+
 [behaviour.shared-reference]
 summary = "Whether a build netlists a sheet on which two components share one reference, spelled the same and spelled in another case."
 model = ["lib/schematic_ops.py", "lib/sheet_findings.py"]
@@ -9094,6 +9115,7 @@ behaviours = [
     "block-sheet-search",
     "build-benchmark-export",
     "sheet-grid-cells",
+    "transistor-pin-wires",
 ]
 groups = [["joint"], ["name"], ["open_letter"], ["sheet_text"]]
 
@@ -9123,6 +9145,7 @@ groups = [["joint"], ["name"], ["open_letter"], ["sheet_text"]]
 "benchmark/vccs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 "benchmark/vcvs_stage_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 "benchmark/vcvs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"connectivity/two_stage_cascode_ota_drawn" = "A drawn amplifier: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 
 [grid.sheet-net.axis]
 # How the pin meets its node.
@@ -9313,6 +9336,29 @@ cases = ["connectivity/same_instance_bare"]
 [grid.sheet-net.cell.items]
 "R1.1" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
 "R1.2" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_02" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/nmos4_bulk_to_source_straight", "connectivity/pmos4_bulk_to_source_straight"]
+[grid.sheet-net.cell.items]
+"M1.S" = { joint = "same_part_straight", node = "s" }
+"M1.B" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/nmos4_drain_to_source_over_bulk"]
+[grid.sheet-net.cell.items]
+"M1.D" = { joint = "same_part_straight", node = "d" }
+"M1.S" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
+"M1.B" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_02" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_over_source_pin"]
+[grid.sheet-net.cell.items]
+"M1.S" = { joint = "pin_on_interior", node = "w" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_over_gate_pin"]
+[grid.sheet-net.cell.items]
+"M1.G" = { joint = "pin_on_interior", node = "w" }
 
 [[grid.sheet-net.cell]]
 cases = ["connectivity/same_instance_detour"]

@@ -239,6 +239,20 @@
     "x": 96,
     "y": 192
    },
+   "refused: Refused to move Cc: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": {
+    "reference": "Cc",
+    "refused": "Refused to move Cc: Cc.2 would land at (1600,832), where wires of nets that each carry a name cross (['out']; ['vinp']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/two_stage_cascode_ota_drawn.asc",
+    "x": 1568,
+    "y": 832
+   },
+   "refused: Refused to move Mtail: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": {
+    "reference": "Mtail",
+    "refused": "Refused to move Mtail: Mtail.G would land at (1600,832), where wires of nets that each carry a name cross (['out']; ['vinp']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.",
+    "sheet": "fixtures/ltspice_recorded/inputs/connectivity/two_stage_cascode_ota_drawn.asc",
+    "x": 1600,
+    "y": 752
+   },
    "refused: Refused to move R#: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": {
     "reference": "R1",
     "refused": "Refused to move R1: R1.1 would land at (96,96), where wires of nets that each carry a name cross (['b']; ['a']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.",
@@ -1779,6 +1793,64 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/connectivity/nmos4_bulk_to_source_straight.asc": {
+   "labels": {
+    "asked_sha256": "d3f7d6dc4e2861b5640dccad6d2fcfa2ea7b04bb8f7d4967eb8bf7fefb3ed0c8",
+    "order": "2 9 9 7 8 9 2 9 7 8 9 9 2 7 8 0 0 0 5 3 1 1 1 6 4 9 9 2 7 8 2 9 9 7 8 9 2 9 7 8 9 9 2 7 8 1 1 1 6 4",
+    "proposals": 50,
+    "sha256": "df82ff12dbd5aea925234128c351698212d196357496d26530cca8c3b03c6b36",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 3,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 6,
+     "placed [a name already here; 1 at the point, 1 named]": 7,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 2,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 2,
+     "placed [ground; 1 at the point, 1 named]": 7,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 7,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 14
+    }
+   },
+   "moves": {
+    "asked_sha256": "20beaee8f72df00de392164bb91aea3dc40d6861de4c289d157e3d54dedbaee2",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 25,
+    "sha256": "7c11a5b41fc689f200130b48df14b1ff8344cbdc34ae2a81644e8f97b1059f34",
+    "shapes": {
+     "moved": 25
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/nmos4_drain_to_source_over_bulk.asc": {
+   "labels": {
+    "asked_sha256": "ae77d5d82f47a526ce612b8573090fa9da9aaac6df750f7a40afc0be145cad92",
+    "order": "2 9 7 8 9 2 7 8 0 0 5 3 1 1 6 4 1 1 6 4 2 9 7 8 9 2 7 8 1 1 6 4 1 1 6 4",
+    "proposals": 36,
+    "sha256": "767d3f675913c4574735f9246c71857871ea240b7850e30bbce75cb5cb11f9e3",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 2,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 8,
+     "placed [a name already here; 1 at the point, 1 named]": 4,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 4,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 4,
+     "placed [ground; 1 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 4,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 4
+    }
+   },
+   "moves": {
+    "asked_sha256": "de46288ec88de71a5b2d823fa4dd582ee579624061a40b171c85900c440b9f74",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 21,
+    "sha256": "94f3d441aa6a50b3a51c18711838b653d948dede75a70caaf896553ec7904fb1",
+    "shapes": {
+     "moved": 21
+    }
+   }
+  },
   "fixtures/ltspice_recorded/inputs/connectivity/pin_at_crossing.asc": {
    "labels": {
     "asked_sha256": "f95579abed98dcda0360ae56a98b843c5d07471add3dc91fe856eac724a0e692",
@@ -1892,6 +1964,35 @@
     "sha256": "3d8197b9a9c295eba3e5cba32edefa6a7fad0734aff63ec439c833c7272c752f",
     "shapes": {
      "moved": 358
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/pmos4_bulk_to_source_straight.asc": {
+   "labels": {
+    "asked_sha256": "f44348271a18a0a84a33d6fe918001df08d566e166432cc8851a72f66e3c2b81",
+    "order": "2 9 9 7 8 9 2 9 7 8 9 9 2 7 8 0 0 0 5 3 1 1 1 6 4 9 9 2 7 8 2 9 9 7 8 9 2 9 7 8 9 9 2 7 8 1 1 1 6 4",
+    "proposals": 50,
+    "sha256": "80f5f2928c4711723b7444332d7cd9802529d8c475892b2c6c62d1c0af37b288",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 3,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 6,
+     "placed [a name already here; 1 at the point, 1 named]": 7,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 2,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 2,
+     "placed [ground; 1 at the point, 1 named]": 7,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 7,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 14
+    }
+   },
+   "moves": {
+    "asked_sha256": "3603ce68b18ce68bc037807bb46175b4d1bb7a7c891496710521f01c352831be",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 25,
+    "sha256": "7c11a5b41fc689f200130b48df14b1ff8344cbdc34ae2a81644e8f97b1059f34",
+    "shapes": {
+     "moved": 25
     }
    }
   },
@@ -2465,6 +2566,49 @@
     }
    }
   },
+  "fixtures/ltspice_recorded/inputs/connectivity/two_stage_cascode_ota_drawn.asc": {
+   "labels": {
+    "asked_sha256": "6e9e515c1eb6c1680d41ed3adbb4384180db9275dbb4abc894801a8508775790",
+    "order": "11 8 8 8 8 8 10 12 17 9 17 17 17 13 12 17 9 17 17 17 13 12 17 17 17 9 17 13 12 17 17 17 17 9 13 15 18 20 20 20 18 19 6 1 1 1 1 1 4 7 2 16 16 16 16 14 7 16 2 16 16 16 14 7 16 16 2 16 16 14 7 16 16 16 2 16 14 7 16 16 16 16 2 14 6 1 1 1 1 1 4 7 16 16 2 16 16 14 6 1 1 1 1 1 4 6 1 1 1 1 1 4 7 16 16 2 16 16 14 6 1 1 1 1 1 4 6 1 1 1 1 1 4 7 16 16 2 16 16 14 6 1 1 1 1 1 4 6 1 1 1 1 1 4 5 0 0 0 0 0 3 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 6 6 6 6 6 6 6 7 6 6 6 6 6 6 7 6 6 6 7 6 6 7 7 6 6 6 7 7 6 7 6 6 6 7 6 6 7 7 6 6 6 7 7 6 7 7 6 6 7 7 6 6 6 6 7 6 6 6 6 6 6 6 7 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 7 7 7 7 7 6 6 6 6 7 6 6 6 6 6 6 7 6 6 6 7 6 6 7 7 6 6 6 7 7 6 7 6 6 6 7 6 6 7 7 6 6 6 7 7 6 7 7 6 6 7 7 6 6 6 6 7 6 6 6 6 6 6 6 7 7 6 6 6 6 6 6 6 7 7 6 7 6 6 6 7 6 6 6 6 7 7 6 7 6 6 6 7 6 6 7 6 7 7 7 6 6 6 6 6 6 6 6 6 6 6",
+    "proposals": 432,
+    "sha256": "6510b4886ec8405eeef13d0ae7e1d9d693504cee2a37b1d5285567b982ead26e",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 5,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 40,
+     "placed [a name already here; 1 at the point, 1 named]": 8,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 8,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 190,
+     "placed [ground; 1 at the point, 1 named]": 97,
+     "placed | sheet: joined_at_crossing [a name already elsewhere; 2 at the point, 0 named]": 5,
+     "placed | sheet: joined_at_crossing [a name already here; 2 at the point, 1 named]": 4,
+     "placed | sheet: joined_at_crossing [a new name; 2 at the point, 0 named]": 1,
+     "placed | sheet: joined_at_crossing [ground; 2 at the point, 0 named]": 1,
+     "placed | sheet: joined_at_crossing [ground; 2 at the point, 1 named]": 4,
+     "placed | sheet: joined_at_crossing, net_with_two_names [a new name; 2 at the point, 1 named]": 4,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 8,
+     "refused: Refused to add ground at (#,#): wires of nets that each carry a name cross there (['\u2026']; ['\u2026']). A ground flag on a crossing joins the wires, shorting those nets together and to ground. Put the flag on a point of the one wire it is meant for. [ground; 2 at the point, 2 named]": 1,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 32,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 2 at the point, 1 named]": 16,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already here; 2 at the point, 2 named]": 2,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a new name; 2 at the point, 2 named]": 1,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 2 at the point, 2 named]": 3
+    }
+   },
+   "moves": {
+    "asked_sha256": "bc734cbf90c205aeda80aa9fb1a0b2d507c8e07a0c8222da3bb28a1ddf62151a",
+    "order": "1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 3 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 559,
+    "sha256": "483d2ec81c64772abebf0ce8bfca4b6e8137dbfcc86d1ee6927824efe48f5056",
+    "shapes": {
+     "moved": 489,
+     "moved | sheet: joined_at_crossing": 68,
+     "refused: Refused to move Cc: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": 1,
+     "refused: Refused to move Mtail: PIN would land at (#,#), where wires of nets that each carry a name cross (['\u2026']; ['\u2026']). A pin on a crossing joins the wires, shorting those nets together. Put the part where the pin is on the one wire it is meant for.": 1
+    }
+   }
+  },
   "fixtures/ltspice_recorded/inputs/connectivity/unconnected_pins.asc": {
    "labels": {
     "asked_sha256": "d987a5c41c4bc3c821b4c19f1337b0cc35442fe4d7c306cac016c3ae9fc84b17",
@@ -2620,6 +2764,64 @@
     "sha256": "1717b3ab85935437738dae8d2b57431bb9547fa221acf25be6c879d9d254c2c1",
     "shapes": {
      "moved": 85
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/wire_over_gate_pin.asc": {
+   "labels": {
+    "asked_sha256": "b0215798699a8c309c1d349090b3115672d2865abc48557f5328952484c7a03a",
+    "order": "2 9 7 9 8 9 2 7 9 8 1 1 6 1 4 9 9 7 2 8 0 0 5 0 3 9 9 7 2 8 9 9 7 2 8 2 9 7 9 8 9 9 7 2 8 9 2 7 9 8 1 1 6 1 4",
+    "proposals": 55,
+    "sha256": "44e49256cf62e2ce16e56ce5f38d461287ce39bd743d204a50e53d5820907f19",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 3,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 6,
+     "placed [a name already here; 1 at the point, 1 named]": 8,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 2,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 2,
+     "placed [ground; 1 at the point, 1 named]": 8,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 8,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 16
+    }
+   },
+   "moves": {
+    "asked_sha256": "fbca773ab5783e09ef610059fc79b5d93a209e545fe89db728b31482a2a2e9b2",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 29,
+    "sha256": "915ba1e799dc2cac7bd7b86139bd0db2dc343ab9fd5a9cca154817f3cad9b200",
+    "shapes": {
+     "moved": 29
+    }
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/wire_over_source_pin.asc": {
+   "labels": {
+    "asked_sha256": "20bb6a35d7066fef14ff4fb5f95449a3102d1a4fb8b35dac6da6d217273dd386",
+    "order": "2 9 7 9 8 9 2 7 9 8 1 1 6 1 4 9 9 7 2 8 0 0 5 0 3 9 9 7 2 8 9 9 7 2 8 2 9 7 9 8 9 2 7 9 8 9 9 7 2 8 1 1 6 1 4",
+    "proposals": 55,
+    "sha256": "0888723258a007dce047f77c8fc88b4b856cec86174a4e1580ce5e8815f85a22",
+    "shapes": {
+     "placed [a name already elsewhere; 0 at the point, 0 named]": 3,
+     "placed [a name already elsewhere; 1 at the point, 0 named]": 6,
+     "placed [a name already here; 1 at the point, 1 named]": 8,
+     "placed [a new name; 0 at the point, 0 named]": 1,
+     "placed [a new name; 1 at the point, 0 named]": 2,
+     "placed [ground; 0 at the point, 0 named]": 1,
+     "placed [ground; 1 at the point, 0 named]": 2,
+     "placed [ground; 1 at the point, 1 named]": 8,
+     "placed | sheet: net_with_two_names [a new name; 1 at the point, 1 named]": 8,
+     "refused: Refused to add net '\u2026' at (#,#): the label would join nets that each carry a name (['\u2026']; ['\u2026']), shorting them together. To join them on purpose, give both the same name: remove one side'\u2026's name. [a name already elsewhere; 1 at the point, 1 named]": 16
+    }
+   },
+   "moves": {
+    "asked_sha256": "f1934ca4f4e5d7cb99a94026c3ce80ed9377e7a0ef00093b8a1a2b8ab1f1098a",
+    "order": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "proposals": 29,
+    "sha256": "915ba1e799dc2cac7bd7b86139bd0db2dc343ab9fd5a9cca154817f3cad9b200",
+    "shapes": {
+     "moved": 29
     }
    }
   },
