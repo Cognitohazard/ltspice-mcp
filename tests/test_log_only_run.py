@@ -1,7 +1,6 @@
 """Recorded native output completes through the coordinator and public readers."""
 
 import asyncio
-import json
 import subprocess
 import threading
 from pathlib import Path
@@ -17,7 +16,13 @@ from ltspice_mcp.lib.experiment_runner import ExperimentRunner, ExperimentRunReq
 from ltspice_mcp.lib.experiment_types import ExperimentCase, ManifestEntry, SourceRecord
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import inspect_tools
-from tests.conftest import FIXTURES_DIR, LIVENESS_S, coordinator_returned, staged_decks
+from tests.conftest import (
+    FIXTURES_DIR,
+    LIVENESS_S,
+    coordinator_returned,
+    staged_decks,
+    stored_record,
+)
 
 
 async def test_log_only_tf_run_is_produced_reloaded_and_publicly_readable(
@@ -98,7 +103,6 @@ async def test_log_only_tf_run_is_produced_reloaded_and_publicly_readable(
         receipt = await asyncio.wait_for(asyncio.shield(runner.submit(request)), LIVENESS_S)
         job = receipt.job
         await coordinator_returned(state_no_sim, job)
-        await state_no_sim.job_registry.drain_pending()
         assert job.status == "completed", job.failures
         assert case.status == "produced"
         assert case.raw_file is None
@@ -127,7 +131,7 @@ async def test_log_only_tf_run_is_produced_reloaded_and_publicly_readable(
         assert len(mode_probes) == (1 if NGspiceSimulator.spice_exe else 0)
         assert unchecked == (not NGspiceSimulator.spice_exe)
 
-        stored = json.loads(job.store_path.read_text(encoding="utf-8"))
+        stored = await stored_record(state_no_sim, job.job_id)
         assert stored["cases"][0]["status"] == "produced"
         assert stored["cases"][0]["raw_file"] is None
         assert stored["cases"][0]["log_file"] == str(case.log_file)

@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import importlib.abc
 import inspect
+import json
 import os
 import re
 import shutil
@@ -49,6 +50,7 @@ from ltspice_mcp.lib.experiment_types import (
 )
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.job_lifecycle import WaitFor
+from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.runner_base import RunnerBase, RunOutcome, _raw_completion_outcome
 from ltspice_mcp.lib.simulator import platform_key
 from ltspice_mcp.lib.simulator_build import reported_build
@@ -804,6 +806,32 @@ async def coordinator_returned(state: SessionState, job: ExperimentJob) -> None:
     task = state.job_registry.live[job.job_id].task
     assert task is not None
     await asyncio.wait_for(asyncio.shield(task), LIVENESS_S)
+
+
+async def stored_record_bytes(owner: SessionState | JobRegistry, job_id: str) -> bytes:
+    """The file of a job's stored record, once ``owner`` no longer replaces it.
+
+    A tool call returns while writes of its job's record are still queued, and
+    Windows refuses an open that meets a replace of the file. ``owner`` is what
+    started the work on the job: the session, whose work is all awaited, or,
+    for a job the test holds unfinished, the session's ``job_registry``, whose
+    record writes queued so far are awaited. The file is read as it is on disk,
+    not through the product's reader, which settles a stopped owner's job.
+    ``tests/test_test_hygiene.py`` holds the suite's reads of a record to this.
+    """
+    from ltspice_mcp.lib.store import Store
+
+    async with asyncio.timeout(LIVENESS_S):
+        if isinstance(owner, SessionState):
+            await owner.settled()
+        else:
+            await owner.drain_pending()
+    return Store(owner.working_dir).job_record(job_id).read_bytes()
+
+
+async def stored_record(owner: SessionState | JobRegistry, job_id: str) -> dict[str, typing.Any]:
+    """The JSON of a job's stored record (``stored_record_bytes``)."""
+    return json.loads(await stored_record_bytes(owner, job_id))
 
 
 def header(

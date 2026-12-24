@@ -1128,3 +1128,9 @@ committed.
   fires timers early, as Windows does (`tests/schedule_jitter.py`), and prints
   the seed it drew; the same seed usually fails again. No CI job or gate runs
   it.
+- **Reading a job's stored record.** A tool call returns while writes of its
+  job's record are still queued, and Windows refuses a read that meets one.
+  Read the record with `await stored_record(state, job_id)`
+  (`tests/conftest.py`), which awaits the session's work first;
+  `tests/test_test_hygiene.py` fails any other read of the file that it does
+  not list with a reason.

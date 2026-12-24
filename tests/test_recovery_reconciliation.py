@@ -1,7 +1,6 @@
 """An observer cannot overwrite an attempt adopted by another session."""
 
 import asyncio
-import json
 import os
 import threading
 from dataclasses import replace
@@ -16,7 +15,7 @@ from ltspice_mcp.lib.recovery_journal import new_root_journal, save_journal
 from ltspice_mcp.lib.recovery_records import ProcessIdentity
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
-from tests.conftest import LIVENESS_S, coordinator_returned
+from tests.conftest import LIVENESS_S, coordinator_returned, stored_record, stored_record_bytes
 from tests.test_recovery_launch import RecordedNGspice, _process
 from tests.test_recovery_launch import committed as committed
 
@@ -68,11 +67,12 @@ async def test_delayed_reader_cannot_erase_adopted_attempt(
             assert await asyncio.to_thread(launch_entered.wait, LIVENESS_S)
             if checkpoint == "completed":
                 await coordinator_returned(state, job)
-        before = job.store_path.read_bytes()
+        # The job may be held unfinished here, so the session is not settled.
+        before = await stored_record_bytes(state.job_registry, job.job_id)
         reader_release.set()
-        await observer.drain_pending()
+        after = await stored_record_bytes(observer, job.job_id)
         assert "Failed to persist job" not in caplog.text
-        assert job.store_path.read_bytes() == before
+        assert after == before
         saved = experiment_store.load_job(job.job_id, store.working_dir)
         assert saved is not None and saved.owner_pid == os.getpid()
         assert saved.recovery is not None and saved.recovery.owner == job.recovery.owner
@@ -116,10 +116,10 @@ async def test_dead_owner_reconciliation_is_saved(committed, caplog):
     observer = JobRegistry(persist_enabled=True, working_dir=store.working_dir)
 
     loaded = await observer.get_or_load_async(root.job_id)
-    await observer.drain_pending()
+    record = await stored_record(observer, root.job_id)
 
     assert loaded is not None and loaded.restart_reconciled
-    assert json.loads(root.store_path.read_text(encoding="utf-8"))["status"] == "interrupted"
+    assert record["status"] == "interrupted"
     assert "Failed to persist job" not in caplog.text
 
 

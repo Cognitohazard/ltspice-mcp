@@ -29,7 +29,7 @@ from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.jobs import handle_jobs
 from tests._source_scan import PACKAGE, parsed
-from tests.conftest import LIVENESS_S, coordinator_returned, exited_pid
+from tests.conftest import LIVENESS_S, coordinator_returned, exited_pid, stored_record
 from tests.test_jobs_tool import _args, _assert_jobs_schema, _circuit, _experiment
 from tests.test_recovery_launch import RecordedNGspice, _process
 from tests.test_recovery_launch import committed as committed
@@ -93,15 +93,14 @@ async def test_a_record_s_owner_answers_load_wait_and_cancel_alike(
     owner's job is reconciled as it is read, written back, and finished."""
     pid, marker, alive = _owners(live_peer_pid)[kind]
     job_id = f"exp_owner_{kind}"
-    record = _write_running_record(work_dir, job_id, pid, marker)
+    _write_running_record(work_dir, job_id, pid, marker)
 
     status = _assert_jobs_schema(await handle_jobs(_args("status", job_id=job_id), state_no_sim))
     waited = _assert_jobs_schema(
         await handle_jobs(_args("wait", job_id=job_id, wait_s=0), state_no_sim)
     )
     cancel = _assert_jobs_schema(await handle_jobs(_args("cancel", job_id=job_id), state_no_sim))
-    await state_no_sim.job_registry.drain_pending()
-    on_disk = json.loads(record.read_text(encoding="utf-8"))["status"]
+    on_disk = (await stored_record(state_no_sim, job_id))["status"]
 
     if alive:
         assert (status["status"], waited["status"], on_disk) == ("running",) * 3
