@@ -46,6 +46,8 @@ _LEGEND_ROW = 22
 _LEGEND_KEY = 24
 #: The least width of a legend table's label column.
 _MIN_LABEL = 120.0
+#: The space after each value column; the last one's may lie past the edge.
+_COLUMN_GAP = 24
 
 # XML 1.0 cannot carry these at all, escaped or not.
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -307,8 +309,8 @@ def _legend_blocks(legend: Mapping[str, Any], width: float) -> list[Mapping[str,
     equal runs whose heads do. A later table leaves out the rows it has no
     value for."""
     heads = list(legend.get("columns") or ())
-    room = width - 2 * _GUTTER - _key_width(legend) - 6 - _MIN_LABEL
-    widths = [cs.text_width(head, _SIZE["legend_head"]) + 24 for head in heads]
+    room = width - 2 * _GUTTER - _key_width(legend) - 6 - _MIN_LABEL + _COLUMN_GAP
+    widths = [cs.text_width(head, _SIZE["legend_head"]) + _COLUMN_GAP for head in heads]
     size = len(heads)
     for tables in range(1, len(heads) + 1):
         size = math.ceil(len(heads) / tables)
@@ -354,7 +356,7 @@ def _column_widths(legend: Mapping[str, Any]) -> list[float]:
         ]
         widths.append(
             max([cs.text_width(head, _SIZE["legend_head"])]
-                + [cs.text_width(c, _SIZE["legend"]) for c in cells]) + 24
+                + [cs.text_width(c, _SIZE["legend"]) for c in cells]) + _COLUMN_GAP
         )  # fmt: skip
     return widths
 
@@ -362,7 +364,7 @@ def _column_widths(legend: Mapping[str, Any]) -> list[float]:
 def _fit_columns(legend: Mapping[str, Any], widths: list[float], room: float) -> list[float]:
     """``widths`` with the widest columns narrowed to fit ``room`` together,
     none below its head; their cells wrap (:func:`_cell_lines`)."""
-    heads = [cs.text_width(h, _SIZE["legend_head"]) + 24 for h in legend.get("columns") or ()]
+    heads = [cs.text_width(h, _SIZE["legend_head"]) + _COLUMN_GAP for h in legend.get("columns") or ()]
     cap = max(widths, default=0.0)
     while sum(widths) > room and cap > max(heads):
         cap -= 1.0
@@ -373,7 +375,7 @@ def _fit_columns(legend: Mapping[str, Any], widths: list[float], room: float) ->
 def _cell_lines(row: Mapping[str, Any], columns: Sequence[float]) -> list[list[str]]:
     """The lines of each value cell of a legend row in its column's width."""
     return [
-        cs.wrap(str(cell), _SIZE["legend"], w - 24)
+        cs.wrap(str(cell), _SIZE["legend"], w - _COLUMN_GAP)
         for cell, w in zip(row.get("cells") or (), columns, strict=False)
     ]
 
@@ -386,7 +388,7 @@ def _row_lines(row: Mapping[str, Any], label_width: float, columns: Sequence[flo
 
 def _label_width(legend: Mapping[str, Any], width: float) -> tuple[float, list[float]]:
     room = width - 2 * _GUTTER - _key_width(legend) - 6
-    columns = _fit_columns(legend, _column_widths(legend), room - _MIN_LABEL)
+    columns = _fit_columns(legend, _column_widths(legend), room - _MIN_LABEL + _COLUMN_GAP)
     available = room - sum(columns)
     widest = max(
         (cs.text_width(_row_text(r), _SIZE["legend"]) for r in legend.get("rows") or ()),
