@@ -1133,7 +1133,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         context_depth = min(depth, 1)
         # What the card that pulls the file in brings in: one section's cards,
         # the whole file, or nothing (``deck_staging.library_read``).
-        sections = card_sections(cards, source, context_depth)
+        sections = card_sections(cards, source, context_depth, reader=reader)
         read = library_read(
             referrer[1] if referrer else None,
             sections,
@@ -1190,7 +1190,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 # staged copy, so a file beside the user's deck is not read.
                 located = locate_reference(source, reference.raw_path, reader, head=reference.head)
             try:
-                resolved = (located.path or located.first).resolve(strict=False)
+                resolved = located.card_file or located.first.resolve(strict=False)
             except OSError:
                 continue
             if (resolved, reference.section) in visited:

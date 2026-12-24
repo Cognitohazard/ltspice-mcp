@@ -27,7 +27,7 @@ import pytest
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.errors import NetlistError
+from ltspice_mcp.errors import NetlistError, PathSecurityError
 from ltspice_mcp.lib import lint_rules, wsl
 from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
@@ -543,6 +543,18 @@ def _two_files(root: Path, card: str = ".include c.i") -> Path:
 NGSPICE = SemanticProfile("ngspice", "kiltpsa")
 
 
+def _linked(work_dir: Path, *, beside_the_target: bool = True) -> Path:
+    """A deck whose included file is a link to one in another folder, with a
+    ``c.i`` beside the link and, when asked, another beside its target."""
+    project = work_dir / "proj"
+    target = _write(work_dir / "sh" / "s.inc", "* s\n.include c.i\n")
+    _write(project / "parts" / "c.i", _value("i", BESIDE_THE_CARD))
+    if beside_the_target:
+        _write(target.parent / "c.i", _value("i", UNRELATED))
+    symlink_or_skip(project / "parts" / "s.inc", target)
+    return _deck(project, ".include parts/s.inc\n", ["i"])
+
+
 def _read_by(deck: Path) -> dict[str, str]:
     """What each reader of a deck's files answers for it, staging, the
     hierarchy, the lint and the comparison: ``read``, or its refusal."""
@@ -614,6 +626,184 @@ async def test_the_tools_refuse_a_name_with_two_files_alike(work_dir: Path):
     verified = await dispatched(state, "verify_circuit", path=str(deck), checks=["preflight"])
     for reply in (failure, query, verified):
         assert "'c.i' names two files" in str(reply), reply
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "beside",
+    [("library",), ("deck",), ("library", "deck"), ("one folder",)],
+)
+async def test_a_section_line_is_read_past_a_file_of_its_name(
+    beside: tuple[str, ...], work_dir: Path
+):
+    """The library's own ``.lib ff`` opens the section, wherever a file ``ff``
+    is: beside the library, beside the deck, both, or in the one folder they
+    share. The file is staged too, by another card, so the copies lie as the
+    files do."""
+    project = work_dir / "proj"
+    folder = project if beside == ("one folder",) else project / "parts"
+    for place in beside:
+        _write((project if place == "deck" else folder) / "ff", _value("l", UNRELATED))
+    library = _write(folder / "c.lib", _section("l", BESIDE_THE_CARD))
+    named = library.relative_to(project).as_posix()
+    also = "".join(
+        f'.include "{file}"\n' for file in sorted(project.rglob("ff")) if file.parent == folder
+    )
+    deck = _deck(project, f"{also}.lib {named} ff\n", ["l"])
+    state = _session(work_dir, "hsa")
+
+    receipt = await _run(state, deck, variations=[{"kind": "assign", "assign": {"VL": [1, 2]}}])
+
+    assert await _currents(state, receipt, ["l"]) == {
+        "l": [pytest.approx(1.0), pytest.approx(2.0)]
+    }
+    hierarchy = load_hierarchy(str(deck), None, SemanticProfile("ngspice", "hsa"))
+    assert {row.reference for row in hierarchy.instances} == {"Vl", "Rl"}
+
+
+@pytest.mark.parametrize("dialect", ["ngspice", "xyce", None])
+def test_a_closed_section_line_stays_as_written_outside_ltspice(
+    dialect: str | None, tmp_path: Path
+):
+    """In every simulator that has sections. LTspice has none, and reads the
+    name as a file's; so does a line that no ``.endl`` closes, below."""
+    project = tmp_path / "proj"
+    text = "* l\n.lib tt\n.lib ff\n.endl tt\n"
+    library = _write(project / "c.lib", text)
+    for name in ("tt", "ff"):
+        _write(project / name, "* f\n")
+    deck = _deck(project, ".lib c.lib tt\n" if dialect else ".include c.lib\n", [])
+
+    staged = {item.source.name: item.text for item in _stage(deck, dialect).includes}
+
+    lines = staged[library.name].splitlines()
+    assert lines[1] == ".lib tt" and lines[3] == ".endl tt"
+    # ``.endl tt`` closes ``tt``, so ``ff`` in it is a file's name.
+    assert is_absolute_reference(lines[2].removeprefix(".lib ").strip('"'))
+    assert "tt" not in staged
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_two_files_of_the_same_bytes_are_one_reading(work_dir: Path):
+    """The one beside the card is read and recorded; one byte more in either
+    makes them two, and the name is refused with both."""
+    deck = _two_files(work_dir)
+    beside_the_card, beside_the_deck = deck.parent / "parts" / "c.i", deck.parent / "c.i"
+    beside_the_deck.write_bytes(beside_the_card.read_bytes())
+
+    assert set(_read_by(deck).values()) == {"read"}
+    recorded = {entry.path for entry in _stage(deck).manifest}
+    assert beside_the_card.resolve() in recorded and beside_the_deck.resolve() not in recorded
+    state = _session(work_dir)
+    receipt = await _run(state, deck)
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+
+    # The same length, so only the content tells them apart.
+    text = beside_the_card.read_text(encoding="utf-8")
+    beside_the_deck.write_text(text.replace("1k", "2k"), encoding="utf-8", newline="\n")
+    for reader, answer in _read_by(deck).items():
+        assert "'c.i' names two files" in answer, (reader, answer)
+        assert "parts" in answer, reader
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize("beside_the_target", [True, False])
+async def test_a_name_in_a_linked_file_is_read_beside_the_link(
+    beside_the_target: bool, work_dir: Path
+):
+    """ngspice joins the name to the folder of the file as the card names it.
+    The run, its record and every reader answer so."""
+    deck = _linked(work_dir, beside_the_target=beside_the_target)
+    beside_the_link = deck.parent / "parts" / "c.i"
+
+    state = _session(work_dir)
+    receipt = await _run(state, deck)
+
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    staged = _stage(deck)
+    assert [entry.path for entry in staged.manifest if entry.path.name == "c.i"] == [
+        beside_the_link.resolve()
+    ]
+    assert set(_read_by(deck).values()) == {"read"}
+    hierarchy = load_hierarchy(str(deck), None, NGSPICE)
+    assert [item.path for item in hierarchy.inputs if item.path.name == "c.i"] == [
+        beside_the_link.resolve()
+    ]
+
+
+def test_every_reader_follows_a_link_to_the_file_beside_it(tmp_path: Path):
+    """The files differ in what each reader reports: a model, a subcircuit and
+    an option, all only in the file beside the link."""
+    deck = _linked(tmp_path)
+    _write(
+        deck.parent / "parts" / "c.i",
+        "* c\n.model near D\n.subckt here a\nR1 a 0 1\n.ends\n.options interp\n.param i=1\n",
+    )
+
+    assert deck_ngspice_interp(deck) == (True, None)
+    graph = parse_netlist_graph(deck, reader=NGSPICE)
+    assert "here" in graph.subckts and not graph.missing_includes
+    _deck(deck.parent, ".include parts/s.inc\nD1 i 0 near\n", ["i"])
+    findings = lint_deck(deck.read_text(encoding="utf-8"), deck, "ngspice", "ngspice")
+    assert "model-missing" not in {finding["rule_id"] for finding in findings}
+
+
+def test_one_file_behind_two_links_is_a_copy_for_each_folder(tmp_path: Path):
+    """The names on its cards are different files in the two folders."""
+    deck = _linked(tmp_path)
+    other = _write(deck.parent / "other" / "c.i", _value("j", "2k"))
+    symlink_or_skip(other.parent / "s.inc", tmp_path / "sh" / "s.inc")
+    _deck(deck.parent, ".include parts/s.inc\n.include other/s.inc\n", [])
+
+    staged = _stage(deck)
+
+    copies = {item.source: item for item in staged.includes if item.source.name == "s.inc"}
+    parts, others = (deck.parent.resolve() / name / "s.inc" for name in ("parts", "other"))
+    assert set(copies) == {parts, others}
+    for link, copy in copies.items():
+        (named,) = staged_card_reference_targets(
+            lex_for_edit(copy.text, deck=False).read, copy.staged_path, depth=1
+        )
+        assert named.read_bytes() == (link.parent / "c.i").read_bytes()
+
+
+def test_a_link_out_of_the_allowed_folders_is_refused_by_every_reader(tmp_path: Path):
+    """The folder of the link is where names are read from, not what is
+    allowed: that is judged by the file it leads to."""
+    deck = _linked(tmp_path)
+    allowed = [deck.parent]
+
+    with pytest.raises(DeckStagingError, match="outside allowed roots"):
+        stage_deck(deck, tmp_path / "stage", allowed, origin=deck, dialect="ngspice")
+    with pytest.raises(PathSecurityError, match="outside"):
+        load_hierarchy(str(deck), allowed, NGSPICE)
+    assert not list((tmp_path / "stage").rglob("s.inc"))
+
+
+def test_a_link_outside_the_allowed_folders_to_a_file_in_them_is_its_own_copy(tmp_path: Path):
+    """Beside the copy of the file itself, which the deck names too."""
+    project = tmp_path / "proj"
+    target = _write(project / "parts" / "s.inc", "* s\n.param z=1\n")
+    link = tmp_path / "elsewhere" / "s.inc"
+    link.parent.mkdir()
+    symlink_or_skip(link, target)
+    deck = _deck(project, f'.include "{link}"\n.include parts/s.inc\n', [])
+
+    staged = stage_deck(deck, tmp_path / "stage", [project], origin=deck, dialect="ngspice")
+
+    named = [Path(name) for name in _card_names(staged.text, depth=0)]
+    assert len(set(named)) == 2
+    assert [path.read_bytes() for path in named] == [target.read_bytes()] * 2
+
+
+def test_a_link_in_ltspice_is_still_read_beside_its_target(tmp_path: Path):
+    """No recording has a linked file, so its lookup is the one it had."""
+    deck = _linked(tmp_path)
+    recorded = {entry.path for entry in _stage(deck, "ltspice").manifest}
+    assert (tmp_path / "sh" / "c.i").resolve() in recorded
 
 
 def test_one_file_reached_by_both_folders_is_read(tmp_path: Path):
@@ -696,7 +886,7 @@ def test_a_name_in_a_file_read_in_place_is_not_taken_from_beside_the_deck(
     live = _write(tmp_path / "outside" / "live.inc", "* live\n.include c.i\n")
     for place, folder in (("deck", project), ("card", live.parent)):
         if place in beside:
-            _write(folder / "c.i", _value("i", "1k"))
+            _write(folder / "c.i", _value("i", "1k") + f"* {place}\n")
     deck = _deck(project, f'.include "{live}"\n', ["i"])
 
     found = _preflight(work_dir, deck, tmp_path / "stage", "kiltpsa")

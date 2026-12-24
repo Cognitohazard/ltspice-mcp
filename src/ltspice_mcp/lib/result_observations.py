@@ -65,7 +65,6 @@ from ltspice_mcp.lib.deck_staging import (
     DEFAULT_INCLUDE_DEPTH,
     LibraryReader,
     locate_reference,
-    resolve_existing,
     scan_include_references,
 )
 from ltspice_mcp.lib.device_names import (
@@ -427,7 +426,7 @@ def deck_ngspice_interp(netlist: Path) -> tuple[bool | None, str | None]:
                 head=reference.head,
                 deck=None if depth == 0 else netlist,
             )
-            target = resolve_existing(located.path) if located.path is not None else None
+            target = located.card_file
             if located.refused is not None:
                 unread = unread or located.refused
             elif target is None:

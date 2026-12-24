@@ -446,7 +446,8 @@ def stage_deck(
     Which file a reference names is ``locate_reference``'s answer, for an
     LTspice deck with ``library`` and ``search_path`` (the run's build's,
     ``simulator.ltspice_library_of`` and ``ltspice_search_path_of``), for an
-    ngspice deck read in the mode ``ngbehavior`` (``simulator.run_ngbehavior``).
+    ngspice deck read in the mode ``ngbehavior`` (``simulator.run_ngbehavior``),
+    which is said for the reader's own sake: no mode changes which file a name is.
     A file it finds elsewhere than beside the card is staged as a file named by
     its full path is, and reported in one ``library_file_read`` observation. A
     name it does not find is refused (``include_unstaged``), or, with
@@ -524,12 +525,18 @@ def stage_deck(
         the authoring origin, which is not SPICE. It still goes through here so
         it lands in the same bookkeeping: a path staged twice is copied once,
         and the copy the walk wrote is never overwritten by a plain one.
+
+        A link keeps its own path here (``Located.card_file``): the names on
+        its cards are read from the link's folder, so a file reached through
+        two links is two copies, each naming the files of its own folder.
         """
-        resolved = path.resolve(strict=True)
+        resolved = path if path.is_symlink() else path.resolve(strict=True)
         prior = source_destinations.get(resolved)
         if prior is None:
             data = resolved.read_bytes()
-            source_bytes[resolved] = data
+            # Under the path of the file itself too, which is how a reader that
+            # follows links asks for it.
+            source_bytes[resolved] = source_bytes[resolved.resolve()] = data
             source_digest = hashlib.sha256(data).hexdigest()
             source_digests[resolved] = source_digest
             if walk and depth > 0 and source_digest in compact_digests:
@@ -608,7 +615,10 @@ def stage_deck(
                     deck=None if depth == 0 else stands_at,
                 )
                 target = located.path or located.first
-                target_resolved = resolve_existing(located.path) if located.path else None
+                # ``named`` is the file as its cards are read, ``target_resolved``
+                # the one the sandbox judges: a link's target.
+                named = located.card_file
+                target_resolved = resolve_existing(named) if named is not None else None
                 target_root = None
                 if target_resolved is not None:
                     target_root = _containing_root(target_resolved, roots)
@@ -668,7 +678,7 @@ def stage_deck(
                         )
                     # Where a recording shows which file the build reads for
                     # a name refused, the manifest names that file.
-                    live_path = located.build_reads or target_resolved or target
+                    live_path = located.build_reads or named or target
                     # A name LTspice may search its own folders for is left
                     # as written, so it does; any other is named where the
                     # server would read it.
@@ -715,7 +725,7 @@ def stage_deck(
                             "file": str(resolved),
                             "line": reference.card.line_start,
                             "reference": reference.raw_path,
-                            "path": str(target_resolved),
+                            "path": str(named),
                             "looked": [str(folder) for folder in located.looked],
                             **(
                                 {"others": [str(other) for other in located.others]}
@@ -730,23 +740,23 @@ def stage_deck(
                         if sentence not in not_searched_elsewhere
                     )
 
-                assert target_resolved is not None
+                assert named is not None
                 assert target_root is not None
-                target_destination = _destination_for(
-                    target_resolved,
-                    staging_root,
-                    roots,
-                    target_root,
+                named_root = (
+                    target_root if named == target_resolved else _containing_root(named, roots)
                 )
                 actual_destination = snapshot_file(
-                    target_resolved,
-                    target_destination,
+                    named,
+                    _destination_for(named, staging_root, roots, named_root)
+                    if named_root is not None
+                    # A link in a folder outside every root, to a file in one.
+                    else staging_root / f"link-{len(source_destinations)}" / named.name,
                     depth + 1,
                 )
                 add_manifest(
                     ManifestEntry(
-                        path=target_resolved,
-                        sha256=source_digests[target_resolved],
+                        path=named,
+                        sha256=source_digests[named],
                         staged=True,
                         live=False,
                         staged_path=actual_destination,
@@ -1171,6 +1181,7 @@ def scan_include_references(
     ``source`` only.
     """
     probe = reader or _family_reader(family)
+    closed = _closed_sections(cards)
     references: list[IncludeReference] = []
     for card in cards:
         if card.kind != "directive":
@@ -1217,7 +1228,7 @@ def scan_include_references(
             and section is None
             and len(tokens) == 2
             and looks_like_section_declaration(
-                raw_path, source, depth, exists=exists, reader=probe
+                raw_path, source, depth, closed=id(card) in closed, exists=exists, reader=probe
             )
         ):
             continue
@@ -1443,6 +1454,7 @@ def card_sections(
     target that resolves today is refused as ambiguous.
     """
     sections: list[str | None] = []
+    closed = _closed_sections(cards)
     stack: list[str] = []
     for card in cards:
         sections.append(stack[-1] if stack else None)
@@ -1468,7 +1480,7 @@ def card_sections(
         elif head == ".lib" and len(tokens) == 2:
             name = unquote(tokens[1].text)
             if name and looks_like_section_declaration(
-                name, source, depth, exists=exists, reader=reader
+                name, source, depth, closed=id(card) in closed, exists=exists, reader=reader
             ):
                 stack.append(name)
     return sections
@@ -1773,11 +1785,43 @@ def _missing_rule(reference: IncludeReference, reader: LibraryReader) -> str | N
     return None
 
 
+def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
+    """The ``id`` of each ``.lib`` card of one name that an ``.endl`` closes:
+    the last one open of the name the ``.endl`` gives, or of any name when it
+    gives none."""
+    closed: set[int] = set()
+    opened: list[tuple[str, int]] = []
+    for card in cards:
+        head = directive_head(card)
+        if head not in (".lib", ".endl"):
+            continue
+        try:
+            tokens = tokenize_body(card.body)
+        except SpiceLexError:
+            continue  # refused by its line where it is read
+        names = [
+            unquote(token.text).casefold()
+            for token in tokens[1:]
+            if token.kind != TokenKind.COMMENT_TRAIL
+        ]
+        if head == ".lib":
+            if len(names) == 1:
+                opened.append((names[0], id(card)))
+            continue
+        for at in reversed(range(len(opened))):
+            if not names or opened[at][0] == names[0]:
+                closed.add(opened[at][1])
+                del opened[at:]
+                break
+    return closed
+
+
 def looks_like_section_declaration(
     raw_path: str,
     source: Path,
     depth: int = 0,
     *,
+    closed: bool = False,
     exists: Callable[[Path], bool] | None = None,
     reader: LibraryReader | None = None,
 ) -> bool:
@@ -1795,17 +1839,26 @@ def looks_like_section_declaration(
     written elsewhere can disagree, and then one caller reads a file the other
     reads as a section.
 
+    ``closed`` says that an ``.endl`` closes the card (``_closed_sections``).
+    It then opens a section whatever file of that name there is, except for
+    LTspice, which has no sections and reads the name as a file's. ngspice-42
+    and ngspice-47 read the section past such a file, and in a mode that reads
+    ``.lib`` as an include run nothing with or without one (measured).
+
     ``exists`` may supply captured existence facts for immutable readers.
     Omitting it retains the live filesystem classification used by staging.
-    ``reader`` decides whether the name names a file (``locate_reference``),
-    by default looking beside ``source`` only.
+    ``reader`` decides whether the name of a card not closed names a file
+    (``locate_reference``), by default looking beside ``source`` only.
     """
+    reader = reader or UNDECIDED_READER
     if depth == 0 and not any(suffix.casefold() in {".lib", ".sub"} for suffix in source.suffixes):
         return False
     if any(char in raw_path for char in ("/", "\\", ".")):
         return False
+    if closed and reader.family != "ltspice":
+        return True
     return not locate_reference(
-        source, raw_path, reader or UNDECIDED_READER, head=".lib", exists=exists
+        source, raw_path, reader, head=".lib", exists=exists
     ).names_a_file
 
 
@@ -2243,6 +2296,27 @@ class Located:
     #: it runs: LTspice, for a bare name.
     simulator_searches: bool = False
     searched_by: str | None = None
+    #: Whether the simulator reads the names in the file from the folder of
+    #: ``path`` as the card gives it, also where that is a link: ngspice.
+    by_link: bool = False
+
+    @property
+    def card_file(self) -> Path | None:
+        """The file read, by the path that the names on its own cards are read
+        from: what every reader passes as the ``card_file`` of the next lookup.
+        None when no file is read.
+
+        For ngspice, which joins a name to the folder of the file as the card
+        named it (measured on ngspice-42 and ngspice-47), a link stays the
+        link. For any other simulator it is the link's target, whose folder
+        staging has always read from; no recording shows theirs. Any other
+        file is its resolved path, so one file has one path."""
+        if self.path is None:
+            return None
+        resolved = resolve_existing(self.path)
+        if resolved is None or not (self.by_link and self.path.is_symlink()):
+            return resolved
+        return self.path.parent.resolve() / self.path.name
 
     @property
     def names_a_file(self) -> bool:
@@ -2463,6 +2537,16 @@ def _same(one: Path, other: Path) -> bool:
     return same_location(one.absolute(), other.absolute())
 
 
+def _same_bytes(one: Path, other: Path) -> bool:
+    """Whether two files hold the same bytes; not when one cannot be read."""
+    try:
+        return (
+            one.stat().st_size == other.stat().st_size and one.read_bytes() == other.read_bytes()
+        )
+    except OSError:
+        return False
+
+
 def _two_places_refused(
     name: str,
     head: str,
@@ -2520,9 +2604,12 @@ def locate_reference(
     ``reader``: the one answer for every reader of such a file (staging, the
     lint, the hierarchy, the netlist comparison, instance targeting).
 
+    ``card_file`` is the deck, or for a card in an included file the path the
+    lookup that found that file gives (``Located.card_file``).
+
     An absolute name is that file. For ngspice, a name on a card in an
     included file is the one file of that name in the folder of ``card_file``
-    or the deck's, and refused where each holds another
+    or the deck's, and refused where each holds a file of other content
     (``_beside_card_or_deck``). A name for QSPICE, Xyce or no simulator named
     is joined to the folder of ``card_file``. For LTspice, a name is looked for
     in the places the reader's build searches for a name on ``head``
@@ -2546,7 +2633,13 @@ def locate_reference(
     first = _join_reference(card_dir, raw_path)
     bare = is_bare_name(raw_path)
     if is_absolute_reference(raw_path):
-        return Located(raw_path, first if exists(first) else None, first, (first.parent,))
+        return Located(
+            raw_path,
+            first if exists(first) else None,
+            first,
+            (first.parent,),
+            by_link=reader.family == "ngspice",
+        )
     if reader.family == "ngspice":
         return _beside_card_or_deck(card_dir, raw_path, first, deck, reader, exists)
     if reader.family != "ltspice":
@@ -2596,8 +2689,9 @@ def _beside_card_or_deck(
     run: ngspice looks in the folder it was started in first, then ngspice-42
     in the card's folder (``.include``) or the deck's (``.lib`` with a
     section), and ngspice-47 in the deck's, then the card's. A name is taken
-    where those two folders leave one file, whatever the build, and refused
-    where they do not.
+    where those two folders leave one reading, whatever the build, and refused
+    where they do not. Two files of the same bytes are one reading, and the
+    one beside the card is taken.
     """
     folders = [
         card_dir,
@@ -2610,7 +2704,9 @@ def _beside_card_or_deck(
     found: list[Path] = []
     for folder in folders:
         file = _join_reference(folder, raw_path)
-        if exists(file) and not any(_same(file, seen) for seen in found):
+        if exists(file) and not any(
+            _same(file, seen) or _same_bytes(file, seen) for seen in found
+        ):
             found.append(file)
     refused = (
         f"{raw_path!r} names two files, {found[0]} and {found[1]}. Which one ngspice reads "
@@ -2620,7 +2716,12 @@ def _beside_card_or_deck(
         else None
     )
     return Located(
-        raw_path, found[0] if len(found) == 1 else None, first, tuple(folders), refused=refused
+        raw_path,
+        found[0] if len(found) == 1 else None,
+        first,
+        tuple(folders),
+        refused=refused,
+        by_link=True,
     )
 
 

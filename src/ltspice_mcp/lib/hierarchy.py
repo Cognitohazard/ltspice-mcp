@@ -29,7 +29,6 @@ from ltspice_mcp.lib.deck_staging import (
     card_sections,
     library_read,
     locate_reference,
-    resolve_existing,
     scan_include_references,
     unquote,
     unreadable_references,
@@ -664,9 +663,7 @@ def load_hierarchy(
                 deck=None if depth == 0 else root,
                 exists=exists,
             )
-            targets.append(
-                (ref.raw_path, resolve_existing(located.path) if located.path else None)
-            )
+            targets.append((ref.raw_path, located.card_file))
             if located.path is None:
                 missing.append(
                     (ref.raw_path, library_read(ref, None, reader, located).unread or "")

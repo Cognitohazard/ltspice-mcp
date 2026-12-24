@@ -1253,7 +1253,9 @@ def _follow_include(
         head=reference.head,
         deck=None if source is None else registry.deck,
     )
-    path = located.path or located.first
+    # The names in the file are read from the folder of this path, whichever
+    # spelling of it the resolver opens.
+    path = named = located.card_file or located.first
     if include_resolver is not None:
         # Gate the open BEFORE any read: a denied include contributes nothing and
         # its bytes are never touched — the sandbox property the tool layer
@@ -1263,7 +1265,7 @@ def _follow_include(
             return missing("path denied by include resolver")
         path = approved
     try:
-        key = path.resolve()
+        key = named.resolve() if located.path is None else named
     except OSError:
         return missing("unresolvable path")
     selected = (key, section.casefold() if section is not None else None)
@@ -1285,14 +1287,14 @@ def _follow_include(
     included = stored.lexed
     registry.files[selected] = _collect_subckts(
         included.cards,
-        origin=path,
+        origin=named,
         reference=reference,
         referrer=source,
-        base_dir=path.parent,
+        base_dir=named.parent,
         depth=depth + 1,
         registry=registry,
         seen=seen,
-        source=str(path),
+        source=str(named),
         strict=False,
         include_resolver=include_resolver,
         encoding=stored.encoding,

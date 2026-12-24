@@ -214,7 +214,8 @@ def _deck_items(path: Path, *, root: bool, family: str | None) -> _DeckFile:
             id(reference.card): reference
             for reference in scan_include_references(cards, path, family=family, depth=depth)
         }
-        sections = card_sections(cards, path, depth)
+        ltspice = LibraryReader("ltspice") if family == "ltspice" else None
+        sections = card_sections(cards, path, depth, reader=ltspice)
     except SpiceLexError:
         # A malformed include or library card: the simulator's to report.
         references = {}
