@@ -1111,7 +1111,7 @@ def _collect_subckts(
             MissingInclude(target=source, reason=f"malformed directive: {exc}")
         )
         return False
-    read = library_read(reference, sections, registry.reader.library_reader)
+    read = library_read(reference, sections, registry.reader.library_reader, file=origin)
     if read.unread is not None and reference is not None:
         registry.missing.append(
             MissingInclude(

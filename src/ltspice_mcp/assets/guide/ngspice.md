@@ -181,6 +181,14 @@ X1 input output myfilter rval=1k cval=1n
     `LTSPICE_MCP_NGBEHAVIOR=hsa`) and restart to parse the section. A
     `.spiceinit` cannot set the mode: the server runs ngspice with `-n`.
   Unlike `.include`, `.lib` skips global-scope circuit elements.
+- A relative name on a card in an included file is read from that file's folder
+  or the deck's, whichever holds it. With a different file in each, ngspice
+  builds disagree on which they read, and `run_experiments` refuses the name
+  (`include_unstaged`): name the file by its full path.
+- ngspice-42 reads the path of `.lib <file> <section>` up to its first space, in
+  quotes or not (ngspice-47 reads it whole). The run then fails with
+  `ngspice_lib_path_space`: keep spaces out of the server's working folder and
+  of every folder and file name on the library's path. `.include` has no such limit.
 - `.param` inside a subcircuit is local (it masks globals). Subcircuits nest
   up to 10 levels.
 - Subcircuit and model names are global, so they must be unique across the

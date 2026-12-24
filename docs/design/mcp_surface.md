@@ -1305,7 +1305,17 @@ every terminal receipt.
 **Input snapshot and provenance.** At submission the server stages the
 primary deck (content-addressed) and every include and lib it reaches (with a
 sandbox set, those inside it or in the simulator's own library), to a
-recursion depth of 8. Staged copies keep their relative layout. The manifest
+recursion depth of 8. Staged copies keep their relative layout. Every
+include and library card of a staged copy names the staged file by its full
+path, in the deck and in the files it includes, so which file is read does not
+turn on the folder the simulator was started in, where ngspice looks for a
+relative name first. An LTspice card in an included file is the exception: it
+names the copy relative to its own folder, which both recorded builds read
+first, since no recording has a full path on such a card. A file read in place
+(`allow_live_includes`) is not a copy: its cards stay as written, and a relative
+name on one is looked for in ngspice's own order. A copy that names a
+path outside ASCII is written in UTF-8 for every simulator but LTspice, since
+ngspice opens such a path only as UTF-8. The manifest
 records `{path, sha256, staged, live, staged_path, reason, section}` for every
 reference, including `.lib` section selections. Runs read only the staged
 copies, so editing an original afterwards does not change the job, and every
@@ -1313,8 +1323,13 @@ reported number cites the hash of the deck that produced it.
 
 Which file a card names is decided in one place, `deck_staging.locate_reference`,
 for staging, the lint, the hierarchy query of `inspect` and the comparison of
-`verify_circuit` alike. A name with a folder, and any name for a simulator
-other than LTspice, is read from the folder of the file that holds the card.
+`verify_circuit` alike. For ngspice, a relative name on a card in an included
+file is the one file of that name in the card's folder or the deck's; where
+each holds a different file, the name is refused (`include_unstaged`), naming
+both, with or without `allow_live_includes`, since ngspice-42 and ngspice-47
+read different ones and both look first in the folder they were started in.
+For QSPICE and Xyce any name is read from the folder of the file that holds the
+card, and so is a name with a folder on LTspice, but for the cases below.
 For LTspice, a bare name is looked for in the places the recordings of the
 build that runs show it reading a name from on that card head
 (`deck-library-names`), and a file is taken only where the recordings settle

@@ -63,7 +63,7 @@ from ltspice_mcp.errors import ResultError
 from ltspice_mcp.lib.cache import FileCache
 from ltspice_mcp.lib.deck_staging import (
     DEFAULT_INCLUDE_DEPTH,
-    UNDECIDED_READER,
+    LibraryReader,
     locate_reference,
     resolve_existing,
     scan_include_references,
@@ -402,6 +402,8 @@ def deck_ngspice_interp(netlist: Path) -> tuple[bool | None, str | None]:
     unread: str | None = None
     pending: list[tuple[Path, int, bool]] = [(netlist, 0, False)]
     seen: set[Path] = set()
+    # Which file a name is does not turn on the mode.
+    reader = LibraryReader("ngspice", "")
     while pending:
         path, depth, lib = pending.pop()
         if path in seen:
@@ -418,13 +420,17 @@ def deck_ngspice_interp(netlist: Path) -> tuple[bool | None, str | None]:
         if any(card.kind == "control" for card in lexed.read):
             unread = unread or "a .control block can set it as a command, and is not read here"
         for reference in references:
-            # ngspice, as every family but LTspice, finds a name beside the
-            # file holding the card only (``locate_reference``).
             located = locate_reference(
-                path, reference.raw_path, UNDECIDED_READER, head=reference.head
-            ).path
-            target = resolve_existing(located) if located is not None else None
-            if target is None:
+                path,
+                reference.raw_path,
+                reader,
+                head=reference.head,
+                deck=None if depth == 0 else netlist,
+            )
+            target = resolve_existing(located.path) if located.path is not None else None
+            if located.refused is not None:
+                unread = unread or located.refused
+            elif target is None:
                 unread = unread or f"the file {reference.raw_path} the deck reads was not found"
             elif depth + 1 > DEFAULT_INCLUDE_DEPTH:
                 unread = unread or (

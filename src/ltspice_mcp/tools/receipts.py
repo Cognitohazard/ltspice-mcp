@@ -200,9 +200,18 @@ _FAILURE_CODE_HINTS: dict[str, str] = {
         ".lib/.include for it to the deck."
     ),
     "missing_include": (
-        "The deck names an .include or .lib file the simulator could not open. "
-        "A relative path is resolved against the staged deck's directory, so "
-        "give an absolute path or put the file beside the circuit."
+        "The simulator could not open a file that a card names. The message gives "
+        "the name it looked for. Correct that name on the card, or name the file by "
+        "its full path."
+    ),
+    "ngspice_lib_path_space": (
+        "This ngspice reads the path of '.lib <file> <section>' up to its first space, "
+        "in quotes or not (seen on ngspice-42; ngspice-47 reads it). `evidence.library_path` "
+        "is the path it was given: the server's copy, which is under its working folder and "
+        "keeps the names of the library's own folders and file, or the library itself when "
+        "it is read in place. Where the working folder has the space, start the "
+        "server in a folder whose path has no space; where another folder on that path or "
+        "the file has it, rename that one. Or use ngspice-47."
     ),
     "ngspice_lib_section": (
         "ngspice is running in an LTspice/PSPICE-compatibility mode, which reads "

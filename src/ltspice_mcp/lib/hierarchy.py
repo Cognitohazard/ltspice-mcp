@@ -524,7 +524,7 @@ def walk_active(
         sections = card_sections(
             cards, path, len(stack), exists=existence, reader=reader
         )
-        read = library_read(reference, sections, reader)
+        read = library_read(reference, sections, reader, file=path)
         if read.unread is not None:
             raise NetlistError(f"{read.unread} ({path})")
         refs = {

@@ -111,8 +111,10 @@ class TestManifestWalk:
             assert entry.staged and not entry.live, source
             assert entry.sha256 == hashlib.sha256(source.read_bytes()).hexdigest(), source
             assert entry.staged_path is not None and entry.staged_path.is_file(), source
-        # The deck's copy is rewritten to read the copies; the libraries are not.
-        for source in (top, sub, other):
+        # The copies that name a file are rewritten to read its copy; the others are not.
+        staged_top, staged_sub = (by_source[path.resolve()].staged_path for path in (top, sub))
+        assert staged_top is not None and staged_top.read_text() == f".include {staged_sub}\n"
+        for source in (sub, other):
             staged_path = by_source[source.resolve()].staged_path
             assert staged_path is not None and staged_path.read_bytes() == source.read_bytes()
         assert not staged.observations
@@ -138,14 +140,14 @@ class TestManifestWalk:
         assert live[0].path == outside.resolve()
         assert any(item["code"] == "live_include" for item in staged.observations)
 
-    def test_relative_topology_is_preserved(self, tmp_path: Path):
-        """The staged tree mirrors the source layout, and files INSIDE it keep
-        referring to each other relatively so the bundle stays relocatable.
-
-        The root deck is the exception: it is copied out to the simulator's
-        output folder without its siblings, so its own references are absolute
-        (proved necessary by a run that failed with "File not found" on exactly
-        this shape)."""
+    def test_the_source_layout_is_preserved_and_each_card_names_its_copy_in_full(
+        self, tmp_path: Path
+    ):
+        """The staged tree mirrors the source layout, and every card names
+        its copy by its full path: the root deck is copied out to the
+        simulator's output folder without its siblings, and a relative name in
+        an included file would be looked for in the simulator's working folder
+        first."""
         root = tmp_path / "root"
         deck = _write(root / "deck.cir", '* deck\n.include "models/device.lib"\n.op\n.end\n')
         _write(root / "models" / "device.lib", '.include "params.inc"\n.model DFAST D\n')
@@ -162,8 +164,10 @@ class TestManifestWalk:
         assert Path(reference).is_absolute()
         assert Path(reference).resolve() == staged_lib.resolve()
 
-        # A file deeper in the bundle keeps its relative reference.
-        assert '"params.inc"' in staged_lib.read_text()
+        # So does the card of a file deeper in the bundle.
+        nested = staged_lib.read_text().splitlines()[0].split()[1].strip('"')
+        assert nested == str(staged_lib.parent.resolve() / "params.inc")
+        assert Path(nested).is_file()
 
     def test_lib_section_is_recorded(self, tmp_path: Path):
         root = tmp_path / "root"
