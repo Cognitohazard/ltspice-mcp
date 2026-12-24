@@ -2095,6 +2095,58 @@
         ".net"
       ]
     },
+    "connectivity/nmos4_bulk_to_source_straight": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/nmos4_bulk_to_source_straight.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/nmos4_bulk_to_source_straight.asc": "6e2c6efa2d04465ae42785498801efe47da2fa43c51e64bc7e48fc51674109c8"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/nmos4_bulk_to_source_straight.net": {
+          "bytes": 223,
+          "sha256": "9b396d306e19d03f99d3d5c0888709a08008d8fb44ec7e842e6f19f73a1f8266"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/nmos4_drain_to_source_over_bulk": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/nmos4_drain_to_source_over_bulk.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/nmos4_drain_to_source_over_bulk.asc": "64f707d1107344a155bd649b37650b08b3f144633deeaec5f73ea18e50888e0f"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/nmos4_drain_to_source_over_bulk.net": {
+          "bytes": 229,
+          "sha256": "e802c3bf3250fc56d41e681f665de7d8a8eafb0cce905a8939bdd00dd8e0df65"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "connectivity/node_name_case": {
       "behaviour": "node-name-case",
       "command": [
@@ -2229,6 +2281,32 @@
         "connectivity/pins_of_one_part_on_one_point.net": {
           "bytes": 247,
           "sha256": "cc0555becf40b19bf81dd72c643d111bb5550670393a29d23f15f5c97cbe5291"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/pmos4_bulk_to_source_straight": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/pmos4_bulk_to_source_straight.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/pmos4_bulk_to_source_straight.asc": "ab00c399c03e041c16df9300d8a9edc7a66b4526bc5d102e69c8aba0900d45c1"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/pmos4_bulk_to_source_straight.net": {
+          "bytes": 223,
+          "sha256": "ec13be81e0fcf61e079b7f4d31e9e14eb4f90584b5f6ec506f76bacc210abba2"
         }
       },
       "reported_build": "LTspice 26.1.1 for Windows",
@@ -2817,6 +2895,32 @@
         ".net"
       ]
     },
+    "connectivity/two_stage_cascode_ota_drawn": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/two_stage_cascode_ota_drawn.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/two_stage_cascode_ota_drawn.asc": "158bbd3af0288f541e78b5b00157364644818edd001f1066e00a6ce50c51b504"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/two_stage_cascode_ota_drawn.net": {
+          "bytes": 513,
+          "sha256": "142e2d17d24612010547607ebb000b483c6c2d873597c6d19000910a0c0038a8"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "connectivity/unconnected_pins": {
       "behaviour": "net-naming",
       "command": [
@@ -2971,6 +3075,58 @@
         "connectivity/wire_ends_meeting_on_wire_interior.net": {
           "bytes": 142,
           "sha256": "f6426eb77f39da27eaccdefa4e7d195bad70a395647c23cd34ef3976223c412f"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/wire_over_gate_pin": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/wire_over_gate_pin.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/wire_over_gate_pin.asc": "2e2003259438af21feedd82acef3b8e68b593e95853cb108a4b2be105f945122"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/wire_over_gate_pin.net": {
+          "bytes": 208,
+          "sha256": "452c0def3480ec0b6b657ed863afaf45490d28a4f9c64fab96a57b9eac15475e"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/wire_over_source_pin": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/wire_over_source_pin.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/wire_over_source_pin.asc": "079f727244147f95d6b41fa8fe87db571205d59ad5833298ef182bed25d3d3f9"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/wire_over_source_pin.net": {
+          "bytes": 210,
+          "sha256": "fc34b2a8ff8219dd43db7b1b28d67e6455cd0d78fabf77186da1c0a5605f5f12"
         }
       },
       "reported_build": "LTspice 26.1.1 for Windows",
