@@ -705,7 +705,54 @@ async def test_two_files_of_the_same_bytes_are_one_reading(work_dir: Path):
     beside_the_deck.write_text(text.replace("1k", "2k"), encoding="utf-8", newline="\n")
     for reader, answer in _read_by(deck).items():
         assert "'c.i' names two files" in answer, (reader, answer)
+        assert "They are equal" not in answer, (reader, answer)
         assert "parts" in answer, reader
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("started_in", STARTS)
+async def test_equal_files_that_name_a_file_relatively_are_refused_by_every_route(
+    started_in: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Each reads the file beside itself, so the two are two readings: plain
+    ngspice-42 and ngspice-47 differ on this deck. With a full path in them
+    they are one."""
+    project = work_dir / "proj"
+    files = [folder / "x" / "c.i" for folder in (project / "parts", project)]
+    for file, ohms in zip(files, (BESIDE_THE_CARD, UNRELATED), strict=True):
+        _write(file, "* c\n.include d.i\n")
+        _write(file.parent / "d.i", _value("i", ohms))
+    _write(project / "parts" / "s.inc", "* s\n.include x/c.i\n")
+    deck = _deck(project, ".include parts/s.inc\n", ["i"])
+    start = {"deck": project, "parts": project / "parts", "elsewhere": work_dir / "elsewhere"}
+    start[started_in].mkdir(exist_ok=True)
+    monkeypatch.chdir(start[started_in])
+    state = SessionState.create(
+        ServerConfig(simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir]),
+        available={"ngspice": NGspiceSimulator},
+    )
+
+    receipt = await _run(state, deck)
+    assert receipt["status"] == "completed_with_failures", receipt
+    (failure,) = receipt["failures"]
+    assert failure["code"] == "include_unstaged"
+    (query,) = (
+        await dispatched(
+            state,
+            "inspect",
+            queries=[{"kind": "hierarchy", "path": str(deck), "simulator": "ngspice"}],
+        )
+    )["results"]
+    verified = await dispatched(state, "verify_circuit", path=str(deck), checks=["preflight"])
+    said = {"run": failure, "inspect": query, "verify_circuit": verified, **_read_by(deck)}
+    for route, reply in said.items():
+        assert "They are equal, but each names another file relatively" in str(reply), route
+        for file in files:
+            assert repr(str(file))[1:-1] in str(reply) or str(file) in str(reply), route
+
+    for file in files:
+        _write(file, f'* c\n.include "{files[0].parent / "d.i"}"\n')
+    assert set(_read_by(deck).values()) == {"read"}
 
 
 @needs_ngspice

@@ -1324,10 +1324,10 @@ reported number cites the hash of the deck that produced it.
 Which file a card names is decided in one place, `deck_staging.locate_reference`,
 for staging, the lint, the hierarchy query of `inspect` and the comparison of
 `verify_circuit` alike. For ngspice, a relative name on a card in an included
-file is the one file of that name in the card's folder or the deck's (the
-card's when both hold the same bytes), and the folder of a file that is a link
-is the link's, as ngspice has it; where
-each holds a file of other content, the name is refused (`include_unstaged`), naming
+file is the one file of that name in the card's folder or the deck's, and the
+folder of a file that is a link is the link's, as ngspice has it. Where each
+holds one, the card's is read if the two hold the same bytes and name no file
+relatively; otherwise the name is refused (`include_unstaged`), naming
 both, with or without `allow_live_includes`, since ngspice-42 and ngspice-47
 read different ones and both look first in the folder they were started in.
 For QSPICE and Xyce any name is read from the folder of the file that holds the

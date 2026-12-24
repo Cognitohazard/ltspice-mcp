@@ -14,6 +14,7 @@ from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib import atomic_write_bytes, wsl
 from ltspice_mcp.lib.encoding import (
     decode_circuit_bytes,
+    decode_spice_bytes_with_encoding,
     encode_spice_text,
     rewrite_codec,
 )
@@ -2547,6 +2548,25 @@ def _same_bytes(one: Path, other: Path) -> bool:
         return False
 
 
+def _names_a_file_relatively(file: Path) -> bool:
+    """Whether an include or library card of the included ``file`` names a file
+    by a relative path, which each folder the file is in may answer otherwise.
+    A file with a card that cannot be read is refused where it is read, by the
+    card's own reason, so it is not one here."""
+    try:
+        text, _encoding = decode_spice_bytes_with_encoding(file.read_bytes())
+        references = scan_include_references(
+            lex_for_edit(text, deck=False).read,
+            file,
+            family="ngspice",
+            depth=1,
+            exists=lambda _path: True,
+        )
+    except (OSError, ValueError):
+        return False
+    return any(not is_absolute_reference(reference.raw_path) for reference in references)
+
+
 def _two_places_refused(
     name: str,
     head: str,
@@ -2609,8 +2629,8 @@ def locate_reference(
 
     An absolute name is that file. For ngspice, a name on a card in an
     included file is the one file of that name in the folder of ``card_file``
-    or the deck's, and refused where each holds a file of other content
-    (``_beside_card_or_deck``). A name for QSPICE, Xyce or no simulator named
+    or the deck's, and refused where each holds one, unless the two are equal
+    and name no file relatively (``_beside_card_or_deck``). A name for QSPICE, Xyce or no simulator named
     is joined to the folder of ``card_file``. For LTspice, a name is looked for
     in the places the reader's build searches for a name on ``head``
     (``BARE_NAME_SEARCH`` for a bare name, ``search`` replacing that entry;
@@ -2691,7 +2711,9 @@ def _beside_card_or_deck(
     section), and ngspice-47 in the deck's, then the card's. A name is taken
     where those two folders leave one reading, whatever the build, and refused
     where they do not. Two files of the same bytes are one reading, and the
-    one beside the card is taken.
+    one beside the card is taken, unless they name another file relatively:
+    what that names may differ with the folder, so they are refused too, and
+    what they name is not looked up.
     """
     folders = [
         card_dir,
@@ -2704,12 +2726,20 @@ def _beside_card_or_deck(
     found: list[Path] = []
     for folder in folders:
         file = _join_reference(folder, raw_path)
-        if exists(file) and not any(
-            _same(file, seen) or _same_bytes(file, seen) for seen in found
-        ):
+        if exists(file) and not any(_same(file, seen) for seen in found):
             found.append(file)
+    equal = len(found) > 1 and _same_bytes(found[0], found[1])
+    if equal and not _names_a_file_relatively(found[0]):
+        del found[1:]
     refused = (
-        f"{raw_path!r} names two files, {found[0]} and {found[1]}. Which one ngspice reads "
+        f"{raw_path!r} names two files, {found[0]} and {found[1]}. "
+        + (
+            "They are equal, but each names another file relatively, which may be a "
+            "different one in each folder. "
+            if equal
+            else ""
+        )
+        + "Which one ngspice reads "
         "for a card in an included file depends on its version and on the folder it is "
         "started in. Name the file by its full path, or rename one of them"
         if len(found) > 1
