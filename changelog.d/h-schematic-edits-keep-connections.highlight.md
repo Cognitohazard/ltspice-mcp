@@ -1,0 +1,1 @@
+**Schematic edits keep connections and fit work in an open LTspice window.** `edit_schematic` no longer refuses a sheet that LTspice only opened, and `replace_directive` with `find` changes a few words of a directive. A `move` with `drag: true` that would cut a connection is refused, and `remove_component` with `cleanup_wires: true` keeps wires that still join other parts.

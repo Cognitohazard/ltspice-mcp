@@ -1,0 +1,1 @@
+**Read results sooner, and from more runs.** A finished case can be read while other cases of its job still run. A results file left by a run that stopped part-way is read for the points it holds. Results can also be read on macOS, as experimental support.
