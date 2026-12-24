@@ -2910,19 +2910,16 @@ class OpRemoveNetLabel(StrictModel):
 
 
 class OpRemoveWire(StrictModel):
-    """Delete wires, addressed either as one exact segment or as every segment
-    incident on a point. Prefer the segment form to undo one wire_pins call. It
-    also cuts a stretch straight between two pins of one part, which LTspice
-    leaves out of the netlist, out of a longer wire."""
+    """Delete one wire segment, or every segment incident on a point. Prefer the
+    segment form to undo one wire_pins call."""
 
     op: Literal["remove_wire"]
     x1: int | None = Field(
         default=None,
         description=(
-            "Segment form: with y1/x2/y2, removes only this segment, in either "
-            "direction; byte-identical duplicates all go at once and 'removed' "
-            "counts them. With the ends of a dropped_wire finding, cuts that stretch "
-            "out of each wire through it."
+            "Segment form, with y1/x2/y2: removes this segment and its duplicates, "
+            "in either direction; 'removed' counts them. Given a dropped_wire finding's "
+            "ends, cuts that stretch out of longer wires."
         ),
     )
     y1: int | None = None
