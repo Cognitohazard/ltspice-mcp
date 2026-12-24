@@ -1415,20 +1415,28 @@ async def _run_end_observations(
 class _SweepValues:
     """The values of a DC sweep with no point in each run's results
     (``services.sweep_values_without_a_point``), answered from what a recipe
-    read of the run: its raw, or its log alone, whose answer is the one every
-    reader of a log gives. Nothing is read for this answer."""
+    asked to read of the run: its raw, or its log alone, whose answer is the
+    one every reader of a log gives. Nothing is read for this answer."""
 
     def __init__(self) -> None:
         self._from_log: dict[str, services.SweepValuesMissing | None] = {}
         self._from_raw: dict[str, services.SweepValuesMissing | None] = {}
 
     async def note(
-        self, run: _ResolvedRun, artifacts: ParsedArtifacts, state: SessionState
+        self,
+        run: _ResolvedRun,
+        artifacts: ParsedArtifacts,
+        state: SessionState,
+        *,
+        asked_raw: bool,
     ) -> None:
         """Answer for ``run`` from ``artifacts``, once from its log and once
-        from its raw however many recipes read them."""
+        from its raw however many recipes read them. ``asked_raw``: the recipe
+        asked for the raw. A read of the log alone can be handed the raw an
+        earlier read left in the session, and an answer that used it would
+        depend on what was read before."""
         raw = None
-        if artifacts.raw is not None:
+        if asked_raw:
             with contextlib.suppress(ResultError):
                 raw = services.select_raw(artifacts, run.source.plot_index)
         known = self._from_log if raw is None else self._from_raw
@@ -1764,7 +1772,7 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
             with services.analysis_deadline(initialization_deadline):
                 left = await services.load_artifacts(run.source, state, require_raw=False)
                 captured_logs[run.manifest_id] = left.logs
-                await left_out_sweeps.note(run, left, state)
+                await left_out_sweeps.note(run, left, state, asked_raw=False)
         except AnalysisDeadlineExceeded as exc:
             raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
         except (LTSpiceMCPError, OSError):
@@ -3147,7 +3155,7 @@ async def _evaluate_item(
                         ),
                     )
                     assert run.source.captured is not None
-                    await sweeps.note(run, run.source.captured, state)
+                    await sweeps.note(run, run.source.captured, state, asked_raw=False)
                     log_source = replace(
                         run.source,
                         identity={
@@ -3196,7 +3204,7 @@ async def _evaluate_item(
                         run.source, state, captures, require_raw=False
                     )
                     assert log_only.captured is not None
-                    await sweeps.note(run, log_only.captured, state)
+                    await sweeps.note(run, log_only.captured, state, asked_raw=False)
                     held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(
                         Record(
@@ -3212,7 +3220,7 @@ async def _evaluate_item(
                     continue
                 run = replace(run, source=captured)
                 assert captured.captured is not None
-                await sweeps.note(run, captured.captured, state)
+                await sweeps.note(run, captured.captured, state, asked_raw=True)
                 planned = await _step_plan(steps, group_by, run.source, state, step_plans)
                 # A plot or a csv waveform is one row of a run, which no step
                 # axis divides: it reads the steps the request names.

@@ -227,6 +227,31 @@ async def test_every_reader_of_a_cases_log_says_how_many(
         assert entry["evidence"]["reason"] == "results_not_read", route
 
 
+@pytest.mark.parametrize("by", ["job", "path"])
+@pytest.mark.parametrize("build", _BUILDS)
+async def test_a_log_recipe_says_the_same_after_the_session_read_the_raw(
+    config: ServerConfig, work_dir: Path, build: str, by: str
+):
+    """The session keeps a raw it read, and a later read of the log is handed
+    it: the measurements recipe did not ask for it, and gives the count."""
+    state, job, _, raw = await _case_of(config, work_dir, build, _FAILS)
+    where = {"job_id": job.job_id} if by == "job" else {"path": str(raw)}
+
+    async def after(recipe: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
+        if recipe is not None:
+            read = await dispatched(state, "analyze_results", sources=[where], recipes=[recipe])
+            (entry,) = _missing(read["observations"])
+            assert entry["detail"] == _WHICH
+        return await _measured(state, **where)
+
+    fresh = await after(None)
+    summarized = await after({"key": "s", "metric": "summary"})
+    charted = await after({"key": "p", "metric": "plot", "signals": ["V(a)"]})
+    assert fresh == summarized == charted
+    for route, (entry,) in fresh.items():
+        assert entry["detail"] == _how_many(5, "this read did not read the results file"), route
+
+
 @pytest.mark.parametrize("case", ["raw/dc", _FAILS])
 @pytest.mark.parametrize("build", _BUILDS)
 async def test_no_results_file_is_read_for_the_statement_alone(
