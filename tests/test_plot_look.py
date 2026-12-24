@@ -999,7 +999,7 @@ class TestSteepEdge:
         assert all(b <= a + 1e-12 for a, b in pairwise(on_edge))
 
         # The decimation itself is unchanged: each bucket's min, then its max.
-        _, kept = downsample_minmax(_T, _LOAD_STEP, 1400)
+        _, kept = downsample_minmax(_T, _LOAD_STEP, 1400, "linear")
         assert np.all(kept[0::2] <= kept[1::2])
 
 

@@ -141,6 +141,9 @@ def prepare_ac_arrays(freqs_raw: np.ndarray, H_raw: np.ndarray) -> tuple[np.ndar
 
     if not np.all(np.isfinite(freqs)):
         raise ValueError("Frequency axis contains non-finite values")
+    # A chart of a transient or of noise leaves such a point out and says so
+    # (tools/analysis.extract_cases). An AC response is refused: its margins,
+    # corners and crossings are interpolated in log frequency from every sample.
     if np.any(freqs <= 0):
         raise ValueError(
             "AC sweep contains zero or negative frequencies; log-scale "

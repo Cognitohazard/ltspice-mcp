@@ -81,18 +81,23 @@ from ltspice_mcp.lib.raw_parser import (
 )
 from ltspice_mcp.lib.recovery_journal import load_journal
 from ltspice_mcp.lib.recovery_records import RecoveryError
+from ltspice_mcp.lib.result_kinds import plot_analysis
 from ltspice_mcp.lib.result_observations import (
     READ_BY_JOB,
+    SweepValuesMissing,
     coarse_compressed_waveform,
     coarse_waveform_observation,
     compressed_transient,
     compressed_xvii_observation,
+    deck_dc_sweep,
     deck_ngspice_interp,
     deck_tran_max_step,
     eight_bit_names_observation,
     log_pairing_observation,
     results_tail_not_read_observation,
     run_end_observation,
+    sweep_values_missing,  # noqa: TID251 - sweep_values_without_a_point is its one caller
+    sweep_values_missing_observation,
 )
 from ltspice_mcp.lib.run_end import (
     RAW_LEFT_KEY,
@@ -166,8 +171,8 @@ async def resolve_job_async(job_id: str, state: SessionState) -> ExperimentJob:
 
 
 # TERMINAL SPICE solve-failure phrases. When the log carries one, the solve
-# genuinely failed — it taints every value read, not one trace — so a read tool
-# relays it regardless of which signal was asked for. Deliberately terminal-only:
+# genuinely failed — for every trace, though a DC sweep's other points are
+# solved — so a read tool relays it regardless of which signal was asked for. Deliberately terminal-only:
 # a bare "singular matrix" is NOT listed, because a transient can recover from it
 # via gmin/source stepping and still write a valid raw (log_parser classifies it
 # as non-terminal for exactly this reason). Flagging it would be a false
@@ -1073,11 +1078,87 @@ async def run_end_observations(
     raw: DecodedRaw | None = None,
 ) -> list[dict[str, Any]]:
     """What a read says of whether the run that wrote its results ended
-    (:func:`result_run_end`): nothing, or one observation."""
+    (:func:`result_run_end`), and which values of a DC sweep that is not said
+    to have stopped have no point (:func:`sweep_values_without_a_point`):
+    nothing, or an observation of each."""
     read = await result_run_end(source, logs, state, raw=raw)
     held = await asyncio.to_thread(results_held, source, raw) if raw is not None else None
-    found = read.observation(held)
-    return [] if found is None else [found]
+    observations = [] if (found := read.observation(held)) is None else [found]
+    missing = await sweep_values_without_a_point(source, logs, state, read, raw=raw)
+    if missing is not None:
+        read_from = source.raw or source.log
+        log_read = logs is not None and logs.section("diagnostics")["status"] == "parsed"
+        # A read by the job names the job, and a read by a path that path.
+        by_job = await _job_of_file(read_from, state) if source.trusted_job_artifact else None
+        job_id = by_job[0].job_id if by_job is not None else None
+        read_log = (
+            say("sweep_values_log", path=str(read_from), job_id=job_id) if log_read else None
+        )
+        observations.append(
+            dict(sweep_values_missing_observation([({}, missing)], read_log=read_log))
+        )
+    return observations
+
+
+def first_plot_is_dc(raw: Path) -> bool | None:
+    """Whether the first plot of the results file at ``raw`` is a DC sweep, by
+    its header; None when it cannot be read. Blocking."""
+    shape = first_plot_shape(raw)
+    return None if shape is None else plot_analysis(shape.plot_name, shape.first_type) == "dc"
+
+
+def _log_is_of_dc_sweep(source: AnalysisSource, deck: Path | None) -> bool:
+    """Whether the log a read of ``source`` takes, with no raw decoded, is of a
+    DC sweep: by the header of the results file, which describes its first
+    plot, else by the ``.dc`` card of the deck. Blocking."""
+    if source.raw is not None and not source.plot_index:
+        by_header = first_plot_is_dc(source.raw)
+        if by_header is not None:
+            return by_header
+    return deck is not None and deck_dc_sweep(deck) is not None
+
+
+async def sweep_values_without_a_point(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    read: RunEndRead,
+    *,
+    raw: DecodedRaw | None = None,
+) -> SweepValuesMissing | None:
+    """Which values of a DC sweep its results hold no point at
+    (``result_observations.sweep_values_missing``), for every read of a
+    results file or of a log: None for any other analysis, for a run ``read``
+    (:func:`result_run_end`) says stopped or does not know the end of, which
+    has said why its points end, and for one a job stopped with its raw kept.
+
+    A job's file, read by its job or by its path, is answered with the deck
+    its case ran and the simulator the job ran it on. ``raw`` is None for a
+    read of the log alone, which a deck's ``.dc`` card says is a sweep's where
+    no results file does."""
+    stopped_early = read.said is not None or any(
+        item.get("code") == "partial_raw" for item in source.observations
+    )
+    if read.status not in ("ended", "not_produced") or read.no_results_file or stopped_early:
+        return None
+    if raw is not None and raw.descriptor.analysis != "dc":
+        return None
+    if (found := await _job_of_file(source.raw or source.log, state)) is not None:
+        job, case = found
+        deck = case.staged_deck
+        producer = await _case_producer(job, case, source, logs, raw)
+    elif source.trusted_job_artifact:
+        deck, producer = source.netlist, source_producer(source)
+    else:
+        deck, producer = None, await asyncio.to_thread(_bare_producer, source, logs, raw)
+    missing = await asyncio.to_thread(
+        sweep_values_missing, raw, deck, logs, producer, part_read=source.window is not None
+    )
+    # An operating point not found is a value of a sweep only in the log of a
+    # sweep: asked here, so that no other read of a log opens the raw.
+    if missing is None or raw is not None:
+        return missing
+    return missing if await asyncio.to_thread(_log_is_of_dc_sweep, source, deck) else None
 
 
 async def log_read_observations(

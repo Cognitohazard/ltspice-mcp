@@ -72,7 +72,13 @@ images to the user and pass a PNG only to the model. Each unit gets its own
 chart panel, so volts and amps never share a y-axis. The chart plots every
 sample of a trace up to 100,000 points (the `max_points` argument); above that
 it keeps the minimum and maximum of each interval and reports that it
-downsampled. The PNG is off by default (`[analysis] attach_plot`), costs
+downsampled. A logarithmic x axis has no place for a point at or below 0, such
+as the first of a transient drawn with the `plot` recipe's `log_x: true` or
+the 0 Hz point of a noise sweep: the page, the widget and the PNG leave it out
+alike, and the reply counts those points, `plot_waveform` in the observation
+`off_log_axis` and the `plot` recipe in its `warnings`. With no point above 0
+the chart is refused. The chart of an AC response that holds such a frequency
+is refused, as its analysis is. The PNG is off by default (`[analysis] attach_plot`), costs
 about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 
@@ -196,10 +202,10 @@ dispatch `analyze_results` uses, and the chart marks only the values they
 return: for `stability`, a dot at each unity-gain crossover and a bar for its
 phase margin from the −180° line, and a dot at each crossing of an odd multiple
 of 180° and a bar for its gain margin from the 0 dB line (above the line for a
-negative margin), each phase drawn on the turn of its curve. A curve carries at most 12
-gain margins, the smallest in the range drawn, and the table lists its 6
-smallest and counts the rest (`+3 more`); for `transient_response`, the minimum or maximum, the
-settling band, the event and settling times and the levels before and after.
+negative margin), each phase drawn on the turn of its curve. A curve carries at
+most 12 gain margins, those in the range drawn nearest to 0 dB, negative or
+positive, and the table lists the 6 nearest and counts the rest (`+3 more`);
+for `transient_response`, the minimum or maximum, the settling band, the event and settling times and the levels before and after.
 The legend becomes a table of those values, one row per point. Where the
 table is wider than the static picture, its value cells wrap and its columns
 go in tables one below another. The reply's
@@ -1313,7 +1319,17 @@ every terminal receipt.
 **Input snapshot and provenance.** At submission the server stages the
 primary deck (content-addressed) and every include and lib it reaches (with a
 sandbox set, those inside it or in the simulator's own library), to a
-recursion depth of 8. Staged copies keep their relative layout. The manifest
+recursion depth of 8. Staged copies keep their relative layout. Every
+include and library card of a staged copy names the staged file by its full
+path, in the deck and in the files it includes, so which file is read does not
+turn on the folder the simulator was started in, where ngspice looks for a
+relative name first. An LTspice card in an included file is the exception: it
+names the copy relative to its own folder, which both recorded builds read
+first, since no recording has a full path on such a card. A file read in place
+(`allow_live_includes`) is not a copy: its cards stay as written, and a relative
+name on one is looked for in ngspice's own order. A copy that names a
+path outside ASCII is written in UTF-8 for every simulator but LTspice, since
+ngspice opens such a path only as UTF-8. The manifest
 records `{path, sha256, staged, live, staged_path, reason, section}` for every
 reference, including `.lib` section selections. Runs read only the staged
 copies, so editing an original afterwards does not change the job, and every
@@ -1321,8 +1337,15 @@ reported number cites the hash of the deck that produced it.
 
 Which file a card names is decided in one place, `deck_staging.locate_reference`,
 for staging, the lint, the hierarchy query of `inspect` and the comparison of
-`verify_circuit` alike. A name with a folder, and any name for a simulator
-other than LTspice, is read from the folder of the file that holds the card.
+`verify_circuit` alike. For ngspice, a relative name on a card in an included
+file is the one file of that name in the card's folder or the deck's, and the
+folder of a file that is a link is the link's, as ngspice has it. Where each
+holds one, the card's is read if the two hold the same bytes and name no file
+relatively; otherwise the name is refused (`include_unstaged`), naming
+both, with or without `allow_live_includes`, since ngspice-42 and ngspice-47
+read different ones and both look first in the folder they were started in.
+For QSPICE and Xyce any name is read from the folder of the file that holds the
+card, and so is a name with a folder on LTspice, but for the cases below.
 For LTspice, a bare name is looked for in the places the recordings of the
 build that runs show it reading a name from on that card head
 (`deck-library-names`), and a file is taken only where the recordings settle
@@ -1582,6 +1605,39 @@ line it quotes, its case and, where the file was read, what it holds under
 `evidence.held` instead of in the detail; a line stands in the detail and in `evidence.log`
 only when every run's line is the same, character for character. A plot
 descriptor carries `completeness` only when it is `step_metadata_missing`.
+
+**The values of a DC sweep with no point.** LTspice goes on past a value of a
+`.dc` sweep it finds no operating point for, writes no point for it, and ends
+as any run does (`log/dc_sweep_fails_part_way`, LTspice 26 and XVII). Every
+read of such a sweep whose run is not said to have stopped, and whose end is
+known, says `sweep_values_missing` (`coverage`,
+`services.sweep_values_without_a_point`):
+
+- where the deck is known (a job's case, read by its job or at its file's
+  path), its one `.dc` card is `.dc <source> <start> <stop> <step>`,
+  ascending, with a step that divides the range, and every stored value is one
+  the card asks for: the values with no point, as `evidence.card`,
+  `evidence.asked` and `evidence.missing` (the first 20 `values`, and `total`).
+  Where none is missing it says nothing. The entry names the
+  `analyze_results` call that says what the log holds of them, where the log
+  was read;
+  `analyze_results` itself relays those lines and leaves the call out;
+- otherwise, on LTspice 26 and XVII, how many, counted from the line the log
+  holds once for each value given up on, as `evidence.total` and
+  `evidence.reason`: `deck_not_known` (a file copied out of
+  its job's folder, or a deck that is gone), `card_not_in_deck` (its text holds
+  no single `.dc` card, as where an `.include` holds it),
+  `form_not_recorded` (any other form of `.dc`), `stepped`,
+  `values_not_of_card`, `part_read` (a window of the axis) or
+  `results_not_read` (a read of a case's log alone).
+
+A stored value is the card's where it is within a hundredth of a step of it.
+`analyze_results` gives one entry for the runs that share a card or a reason,
+with `runs` and `run_count`, and where they lack different values each run's
+under `evidence.held`, with its `case_id` for a job's case. A log read alone with no deck and no results file says
+nothing, because nothing shows its run was a sweep. An ngspice sweep says
+nothing: ngspice stops at the first value it cannot solve, which
+`run_stopped_on_failure` says.
 
 **Running cases.** While a job runs, receipts from `run_experiments`,
 `jobs(action="status", job_id=<job_id>)` and `jobs(action="wait", job_id=<job_id>)` contain one `run_progress` observation per
@@ -2513,12 +2569,14 @@ the message lists what each source holds and points to the recipe's
   `{path, content_type, sha256, bytes}`. Inline waveform data is always
   decimated to at most `max_points`, with `points_returned` and
   `points_total` reported, and a reply too long for its target thins it
-  further as a series (§1). An inline value is `{format, x, series[{signal, y}],
-  points_returned, points_total}`: every trace of one plot is read at the
-  same points, so the axis is sent once, as `x`. An AC series has
-  `magnitude_db` and `phase_deg` for `y`, and another complex one `real` and
-  `imag`. A 32-bit trace's samples are written in their shortest 32-bit
-  form, which reads back as the same 32-bit value.
+  further as a series (§1). An inline value is `{format, x_scale?, x,
+  series[{signal, y}], points_returned, points_total}`. `x_scale` is `log` for
+  a frequency axis, whose points are thinned in equal ratios of x; any other
+  axis is thinned in equal steps of x and leaves it out. Every trace of one
+  plot is read at the same points, so the axis is sent once, as `x`. An AC
+  series has `magnitude_db` and `phase_deg` for `y`, and another complex one
+  `real` and `imag`. A 32-bit trace's samples are written in their shortest
+  32-bit form, which reads back as the same 32-bit value.
 
 Output: `outcome, coverage {runs_requested, runs_analyzed, runs_running?, missing_cases: Page},
 results {key -> {metric, units, reduced[], groups?, spec?,

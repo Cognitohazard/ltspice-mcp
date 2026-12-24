@@ -22,6 +22,7 @@ import numpy as np
 
 from ltspice_mcp.lib.format import held_to_cap
 from ltspice_mcp.lib.log_types import FAILED, measurement_named
+from ltspice_mcp.lib.result_kinds import AxisScale
 
 _LEVEL_EPSILON = 1e-12
 
@@ -2373,28 +2374,61 @@ def stat_envelope(t: np.ndarray, y: np.ndarray, n_buckets: int) -> StatEnvelopeO
     }
 
 
+def _equal_log_buckets(x: np.ndarray, n_buckets: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Tile an ascending ``x`` into up to ``n_buckets`` spans of equal ratio.
+
+    Returns the left edge, the right edge and the first sample of each
+    non-empty bucket. A coordinate at or below zero has no place on a
+    logarithmic axis: those samples share one bucket of their own, counted in
+    ``n_buckets``, so their extremes are kept and, unless there is only one
+    bucket, no positive sample is thinned with them.
+    """
+    n = max(1, min(n_buckets, len(x)))
+    first_positive = int(np.searchsorted(x, 0.0, side="right"))
+    positive = x[first_positive:]
+    if n == 1 or not len(positive):
+        return x[:1], x[-1:], np.zeros(1, dtype=np.intp)
+    if first_positive:
+        n -= 1
+    edges = np.geomspace(positive[0], positive[-1], n + 1, dtype=float)
+    # As _equal_time_buckets: a sample on an edge falls into the upper bucket.
+    bucket, first = np.unique(
+        np.searchsorted(edges[1:-1], positive, side="right"), return_index=True
+    )
+    left, right, starts = edges[bucket], edges[bucket + 1], first + first_positive
+    if first_positive:
+        left = np.concatenate((x[:1], left))
+        right = np.concatenate((x[first_positive - 1 : first_positive], right))
+        starts = np.concatenate(([0], starts))
+    return left, right, starts
+
+
 def downsample_minmax(
-    x: np.ndarray, y: np.ndarray, target_points: int
+    x: np.ndarray, y: np.ndarray, target_points: int, scale: AxisScale
 ) -> tuple[np.ndarray, np.ndarray]:
     """Downsample ``(x, y)`` to about ``target_points``, preserving min and max.
 
-    Buckets the axis into equal-time spans (:func:`_equal_time_buckets`) and emits
-    two points per non-empty bucket — its ``min`` at the left edge and ``max`` at
-    the right — so a narrow glitch's amplitude survives display decimation, losing
-    only sub-bucket timing. Returns flat ``(x, y)`` arrays in axis order. Computes
-    only per-bucket min/max via ``reduceat`` over the contiguous slices (not the
-    full envelope stats). For an unbucketed view pass ``target_points`` >= the
+    Buckets the axis into spans equal in ``scale``, the scale the axis is drawn
+    in (``result_kinds.axis_scale``), so each covers the same width of a chart:
+    equal differences (:func:`_equal_time_buckets`) or equal ratios
+    (:func:`_equal_log_buckets`). Equal differences of a frequency axis would
+    leave its low decades a point or two. Emits two points per non-empty bucket
+    — its ``min`` at the left edge and ``max`` at the right — so a narrow
+    glitch's amplitude survives display decimation, losing only sub-bucket
+    timing. Returns flat ``(x, y)`` arrays in axis order. Computes only
+    per-bucket min/max via ``reduceat`` over the contiguous slices (not the full
+    envelope stats). For an unbucketed view pass ``target_points`` >= the
     sample count.
 
     Used by ``plot_waveform`` to bound the points handed to the browser; the
     full-resolution data stays on disk (``export_waveform``).
     """
-    xs, (ys,) = downsample_minmax_traces(x, [y], target_points)
+    xs, (ys,) = downsample_minmax_traces(x, [y], target_points, scale)
     return xs, ys
 
 
 def downsample_minmax_traces(
-    x: np.ndarray, traces: Sequence[np.ndarray], target_points: int
+    x: np.ndarray, traces: Sequence[np.ndarray], target_points: int, scale: AxisScale
 ) -> tuple[np.ndarray, list[np.ndarray]]:
     """:func:`downsample_minmax` for several traces on one axis, bucketed once.
 
@@ -2403,7 +2437,7 @@ def downsample_minmax_traces(
     """
     if len(x) == 0:
         return np.empty(0, dtype=float), [np.empty(0, dtype=float) for _ in traces]
-    # _equal_time_buckets needs an ascending axis; a high->low sweep (a .dc 5 0
+    # The buckets need an ascending axis; a high->low sweep (a .dc 5 0
     # or descending .noise) otherwise reads x_end <= x_start and collapses to a
     # single bucket — two output points for the whole curve. Flip to ascending,
     # bucket, then restore the caller's axis order.
@@ -2411,13 +2445,16 @@ def downsample_minmax_traces(
     if flipped:
         x = x[::-1]
         traces = [y[::-1] for y in traces]
-    edges, bounds, _ = _equal_time_buckets(x, max(1, target_points // 2))
-    starts = bounds[:-1]
-    nonempty = bounds[1:] > starts
-    block_starts = starts[nonempty]
+    n_buckets = max(1, target_points // 2)
+    if scale == "log":
+        left, right, block_starts = _equal_log_buckets(x, n_buckets)
+    else:
+        edges, bounds, _ = _equal_time_buckets(x, n_buckets)
+        nonempty = bounds[1:] > bounds[:-1]
+        left, right, block_starts = edges[:-1][nonempty], edges[1:][nonempty], bounds[:-1][nonempty]
     xs = np.empty(2 * len(block_starts), dtype=float)
-    xs[0::2] = edges[:-1][nonempty]
-    xs[1::2] = edges[1:][nonempty]
+    xs[0::2] = left
+    xs[1::2] = right
     kept: list[np.ndarray] = []
     for y in traces:
         ys = np.empty_like(xs)

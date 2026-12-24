@@ -27,7 +27,7 @@ from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_n
 from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
-from ltspice_mcp.lib.redirect import same_location
+from ltspice_mcp.lib.redirect import canonical, same_location
 from ltspice_mcp.lib.simulator import (
     DEFAULT_FAMILY,
     LtspiceLibrary,
@@ -171,10 +171,18 @@ class _LintContext:
         """The file the user wrote that ``path``, a staged file, copies,
         however either is spelled (``redirect.same_location``); ``path``
         itself for a file not staged."""
+        if (found := self._authored_by_location.get(canonical(path))) is not None:
+            return found
         for staged, file in self.authored.items():
             if same_location(path, staged):
                 return file
         return path
+
+    @functools.cached_property
+    def _authored_by_location(self) -> dict[Path, Path]:
+        """``authored`` by the one spelling of each staged file, so finding a
+        file the lint reached does not compare it with every other."""
+        return {canonical(staged): file for staged, file in self.authored.items()}
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -1125,8 +1133,13 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         context_depth = min(depth, 1)
         # What the card that pulls the file in brings in: one section's cards,
         # the whole file, or nothing (``deck_staging.library_read``).
-        sections = card_sections(cards, source, context_depth)
-        read = library_read(referrer[1] if referrer else None, sections, reader)
+        sections = card_sections(cards, source, context_depth, reader=reader)
+        read = library_read(
+            referrer[1] if referrer else None,
+            sections,
+            reader,
+            file=source if live else context.authored_file(source),
+        )
         if read.unread is not None and referrer is not None:
             path, reference = referrer
             unread_libraries.append(
@@ -1171,8 +1184,13 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 head=reference.head,
                 deck=None if source == context.path else context.authored_file(context.path),
             )
+            staged_deck = bool(context.authored)
+            if live and staged_deck and reader.family == "ngspice" and located.refused is None:
+                # Nothing rewrote the card, and the deck ngspice opens is the
+                # staged copy, so a file beside the user's deck is not read.
+                located = locate_reference(source, reference.raw_path, reader, head=reference.head)
             try:
-                resolved = (located.path or located.first).resolve(strict=False)
+                resolved = located.card_file or located.first.resolve(strict=False)
             except OSError:
                 continue
             if (resolved, reference.section) in visited:

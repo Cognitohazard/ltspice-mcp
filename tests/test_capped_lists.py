@@ -161,6 +161,10 @@ _ALLOWED: dict[str, str] = {
     "tools/analyze.py:_relay_solve_failures": "a sample of runs; run_count is the total",
     "tools/analyze.py:_run_end_group": "a sample of runs; run_count is the total",
     "tools/analyze.py:_log_precision_observations": "a sample of runs; run_count is the total",
+    "lib/result_observations.py:sweep_values_missing": (
+        "the first missing values of a DC sweep; total is the total, and the .dc card in the "
+        "same evidence, less the points the results hold, gives the rest"
+    ),
     "tools/jobs.py:_collect_circuit_groups": "a sample of recent jobs; recent_jobs_total is the total",
     "tools/receipts.py:_render_failures": "a row's sample of cases; its count is the total",
     "lib/not_shown.py:worst_bound": (
