@@ -1774,7 +1774,7 @@ inputs = ["log/tran_step_collapse_second.cir"]
 
 [behaviour.run-end-sweep-failure]
 summary = "What a DC sweep leaves when no operating point is found past part of its range: the points its raw holds, what its log says at each value it could not solve, whether the log ends with the end line, and the exit code. An AC sweep could not be made to fail part way (see the note on the case)."
-model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end", "lib/log_conditions.py:operating_points_not_found", "lib/services.py:sweep_values_without_a_point", "lib/result_observations.py", "lib/result_observations.py:dc_sweep", "lib/result_observations.py:sweep_values_missing"]
 # An AC sweep was tried and does not fail part way on either build: a parallel
 # LC tank of L = 1/(4 pi^2) H with Rser=0 and C = 1 F, driven by an AC current
 # source and swept over .ac lin 3 0.5 1.5 through its resonance at 1 Hz,

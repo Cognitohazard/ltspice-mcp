@@ -193,6 +193,9 @@ class LogCondition(TypedDict):
     #: is), in order, at most ``log_conditions.WRITTEN_KEPT``
     #: (``log_conditions.analysis_end_lines``). Never on a run row.
     ends_analysis: NotRequired[list[str]]
+    #: How many of the occurrences say LTspice gave up on an operating point
+    #: (``log_conditions.operating_points_not_found``). Never on a run row.
+    points_not_found: NotRequired[int]
 
 
 class WrittenLine(TypedDict):

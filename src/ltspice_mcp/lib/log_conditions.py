@@ -113,6 +113,10 @@ class _Rule:
     #: line: the simulator wrote no later point of that analysis
     #: (``LogCondition.ends_analysis``).
     ends_analysis: re.Pattern[str] | None = None
+    #: The occurrences LTspice writes once for each operating point it gave up
+    #: on: the last rung of its search failed
+    #: (``LogCondition.points_not_found``).
+    point_not_found: re.Pattern[str] | None = None
     #: A setting LTspice 26 writes once it has read a deck: every recorded
     #: LTspice 26 log beside a results file holds at least one, and the log
     #: of a run it refused before it solved anything holds none
@@ -396,6 +400,9 @@ _RULES: tuple[_Rule, ...] = (
             r"|Pseudo Transient (?:level \d+ )?failed to find the operating point at )"
         ),
         _ONLY_26,
+        # Once for each of the five values log/dc_sweep_fails_part_way does
+        # not solve; the line with no level comes before it, and is not the last.
+        point_not_found=_re(r"^Pseudo Transient level 2 failed to find the operating point at "),
     ),
     _Rule(
         "operating_point_fallback",
@@ -408,6 +415,8 @@ _RULES: tuple[_Rule, ...] = (
             r"|Pseudo Transient failed in finding the operating point at )"
         ),
         _ONLY_17,
+        # Once for each of the five values of the same sweep.
+        point_not_found=_re(r"^Pseudo Transient failed in finding the operating point at "),
     ),
     _Rule(
         "operating_point_fallback",
@@ -911,6 +920,12 @@ def _classified(
                 whole = "\n".join(block)
                 if whole not in ending and len(ending) < WRITTEN_KEPT:
                     ending.append(whole)
+            if (
+                rule is not None
+                and rule.point_not_found is not None
+                and rule.point_not_found.search(block[0].strip())
+            ):
+                entry["points_not_found"] = entry.get("points_not_found", 0) + 1
             line: WrittenLine = {"text": text}
             if strongest is not None:
                 line["severity"] = strongest
@@ -1180,8 +1195,9 @@ def said_as(condition: Mapping[str, Any]) -> Literal["error", "warning"] | None:
 #: The keys of a condition that hold its worded lines, kept off a run row.
 _WRITTEN_KEYS = frozenset({"written", "written_left_out"})
 #: The keys of a condition kept off every reading of it: the lines that end an
-#: analysis are read through :func:`analysis_end_lines`.
-_DECODED_KEYS = frozenset({"ends_analysis"})
+#: analysis are read through :func:`analysis_end_lines`, and the count of the
+#: operating points not found through :func:`operating_points_not_found`.
+_DECODED_KEYS = frozenset({"ends_analysis", "points_not_found"})
 
 
 def said_lines(condition: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -1233,3 +1249,18 @@ def analysis_end_lines(
         if entry["channel"] == "log"
         for line in entry.get("ends_analysis", ())
     ]
+
+
+def operating_points_not_found(
+    conditions: Mapping[str, Sequence[LogCondition]], rules_name: str
+) -> int:
+    """How many operating points the log, read with the rules ``rules_name``,
+    says LTspice gave up on (``points_not_found``). Of a DC sweep that ended
+    each is a value with no point in its results
+    (``log/dc_sweep_fails_part_way`` on LTspice 26 and XVII), which
+    ``result_observations.sweep_values_missing`` answers."""
+    return sum(
+        entry.get("points_not_found", 0)
+        for entry in conditions.get(rules_name, ())
+        if entry["channel"] == "log"
+    )

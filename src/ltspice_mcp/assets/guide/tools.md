@@ -74,7 +74,12 @@ that its job did not count as produced, whose run's end its files do not
 settle, says `case_not_produced`. Each of these but `run_end_unknown` states
 the last axis value the file holds, where the raw was read.
 
-Such a raw is read up to the points its header declares; bytes held after them
+LTspice finishes a DC sweep with no point for a value it could not solve.
+`sweep_values_missing` names those values when the read knows the deck (read by
+`job_id`, or at the job's own path); for a copied file it gives how many. Every
+other point of the sweep is a solved one.
+
+A raw of a run that did not end is read up to the points its header declares; bytes held after them
 are left unread, and `results_tail_not_read` gives how many, on every read, a
 window or a choice of signals included. An LTspice raw that declares no point
 and holds records (a stopped AC sweep) is refused with `raw_count_not_written`;

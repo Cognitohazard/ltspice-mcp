@@ -127,6 +127,7 @@ from ltspice_mcp.lib.result_observations import (
     log_pairing_observation,
     measurements_failed_in_every_run,
     results_tail_not_read_observation,
+    sweep_values_missing_observation,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
 from ltspice_mcp.lib.simulator_build import Producer
@@ -1351,6 +1352,10 @@ async def _run_end_observations(
     manifest, the log line each run's stop quotes, which
     :func:`_relay_solve_failures` does not relay again.
 
+    With it, the values of a DC sweep that ended with no point for them
+    (:func:`_sweep_values_missing`), one observation for the runs that share
+    a card or a reason.
+
     A run whose answer is not that it ended has its raw read, for what it
     holds, and for who wrote it where its answer was not known without it; a raw
     that does not read leaves an ngspice run's answer unsaid, as the read of
@@ -1358,6 +1363,7 @@ async def _run_end_observations(
     holds. A case's own observation (``partial_raw``) is said as its job
     says it."""
     grouped: dict[tuple[Any, ...], list[tuple[services.RunEndRead, str, dict[str, Any] | None]]] = {}
+    missing: dict[tuple[Any, ...], list[tuple[dict[str, Any], services.SweepValuesMissing]]] = {}
     quoted: dict[str, str] = {}
     observations: list[Observation] = []
     for run in runs:
@@ -1387,6 +1393,11 @@ async def _run_end_observations(
                 # log's runs it was.
                 read = await services.result_run_end(run.source, logs, state, raw=raw)
                 held = await asyncio.to_thread(services.results_held, run.source, raw)
+        lacking = await _sweep_values_missing(run.source, logs, read, captures, state)
+        if lacking is not None:
+            case_id = (run.source.identity or {}).get("case_id")
+            named = {"run": run.label, **({"case_id": case_id} if case_id else {})}
+            missing.setdefault((lacking.sweep, lacking.reason), []).append((named, lacking))
         if read.said is not None:
             said = Observation.of(read.said)
             if said not in observations:
@@ -1408,7 +1419,37 @@ async def _run_end_observations(
         grouped.setdefault(key, []).append((read, run.label, held))
     for members in grouped.values():
         observations.append(Observation.of(_run_end_group(members)))
+    observations.extend(
+        Observation.of(sweep_values_missing_observation(members, run_cap=_SOLVE_FAILURE_RUN_CAP))
+        for members in missing.values()
+    )
     return observations, quoted
+
+
+async def _sweep_values_missing(
+    source: services.AnalysisSource,
+    logs: DecodedLog,
+    read: services.RunEndRead,
+    captures: Mapping[_CaptureKey, ParsedArtifacts],
+    state: SessionState,
+) -> services.SweepValuesMissing | None:
+    """``services.sweep_values_without_a_point`` of one run, reading its raw
+    unless its run is said to have stopped or its header says it is no DC
+    sweep. A raw that cannot be read leaves the log's answer: the read of its
+    results says why."""
+    raw = None
+    if source.raw is not None and read.status in ("ended", "not_produced"):
+        if not source.plot_index and not await asyncio.to_thread(
+            services.first_plot_is_dc, source.raw
+        ):
+            return None
+        with contextlib.suppress(ResultError):
+            # Read into a map of its own: a call over many sweeps does not hold
+            # every raw until its last run is read.
+            read_source = await _captured_source(source, state, dict(captures), require_raw=True)
+            assert read_source.captured is not None
+            raw = services.select_raw(read_source.captured, source.plot_index)
+    return await services.sweep_values_without_a_point(source, logs, state, read, raw=raw)
 
 
 def _run_end_group(
@@ -1503,8 +1544,8 @@ def _relay_solve_failures(
             code="solve_failure",
             kind="relay",
             detail=(
-                f"The simulator reported a failed solve on {len(labels)} run(s); "
-                f"every value read from them is affected. Simulator line: {line}"
+                f"The simulator reported a failed solve on {len(labels)} run(s). "
+                f"Simulator line: {line}"
             ),
             evidence={
                 "log": line,
