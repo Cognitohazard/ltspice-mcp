@@ -589,6 +589,7 @@ FROZEN_ERROR_CODES = (
     "multiplier_rewrite_stops",
     "native_log_output",
     "netlist_invalid",
+    "ngspice_lib_path_space",
     "ngspice_lib_section",
     "ngspice_mode_mismatch",
     "ngspice_mode_unverified",

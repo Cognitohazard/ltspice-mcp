@@ -750,7 +750,7 @@ _RESOLVED_COMPARISONS_ALLOWED: dict[tuple[str, str], str] = {
     ("lib/pdk_native.py", "path.is_relative_to(cwd)"): _EXISTING_CONTAINMENT,
     ("lib/pathutil.py", "resolved.is_relative_to(allowed_dir.resolve())"): _SANDBOX,
     ("lib/deck_staging.py", "entry.path == source"): _SOURCE_KEYS,
-    ("lib/deck_staging.py", "expected != actual_destination.resolve()"): _SOURCE_KEYS,
+    ("lib/deck_staging.py", "expected == file.resolve()"): _SOURCE_KEYS,
     ("lib/deck_staging.py", "owner != resolved"): _SOURCE_KEYS,
     ("lib/deck_staging.py", "path != source"): _SOURCE_KEYS,
     ("lib/deck_staging.py", "resolved == source"): _SOURCE_KEYS,

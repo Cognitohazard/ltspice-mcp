@@ -1333,7 +1333,7 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
     (``staged_reference_target``): in the staged deck when ``holder`` is None, else
     in the included file ``holder``, against its folder. None for any other
     card, and for a relative path in the deck: a staged deck names each
-    include by its whole path, and an include names another relative to
+    include by its whole path. An LTspice include may name another relative to
     itself."""
     if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
         return None

@@ -223,6 +223,7 @@ def preflight_deck(
             stated_builds=session_ltspice_builds(state),
             library=library,
             search_path=search_path,
+            ngbehavior=ngbehavior,
         )
     except (DeckStagingError, UnreadableCardError) as exc:
         return _replace(found, refusal=exc)

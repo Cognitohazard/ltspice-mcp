@@ -12,7 +12,7 @@ import contextlib
 import logging
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -214,7 +214,8 @@ def _deck_items(path: Path, *, root: bool, family: str | None) -> _DeckFile:
             id(reference.card): reference
             for reference in scan_include_references(cards, path, family=family, depth=depth)
         }
-        sections = card_sections(cards, path, depth)
+        ltspice = LibraryReader("ltspice") if family == "ltspice" else None
+        sections = card_sections(cards, path, depth, reader=ltspice)
     except SpiceLexError:
         # A malformed include or library card: the simulator's to report.
         references = {}
@@ -405,6 +406,41 @@ def _is_ngspice_lib_section_failure(
     return mode
 
 
+def _library_path_cut_at_a_space(
+    netlist: Path | None, simulator: type | None, missing: Sequence[str]
+) -> str | None:
+    """The full path of the sectioned library of the deck whose start, up to
+    its first space, is a file ngspice says it could not find.
+
+    ngspice-42 reads the path of ``.lib "<path>" <section>`` up to its first
+    space, in quotes or not, and ngspice-47 reads all of it (measured). The
+    cards are the staged deck's and those of the files it includes.
+    """
+    if netlist is None or not is_ngspice(simulator):
+        return None
+    pending: list[tuple[Path, bool]] = [(netlist, True)]
+    seen: set[Path] = set()
+    while pending:
+        path, root = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            items = _deck_items(path, root=root, family="ngspice").items
+        except (OSError, SpiceLexError):
+            continue
+        for item in items:
+            if item.kind != "include":
+                continue
+            library = str(item.value)
+            if item.reference is not None and item.reference.section is not None:
+                start, *rest = library.split(maxsplit=1)
+                if rest and start in missing:
+                    return library
+            pending.append((Path(item.value), False))
+    return None
+
+
 def _with_mode_check(outcome: RunOutcome, check: ModeCheck) -> RunOutcome:
     """Fail a run ngspice read in another compatibility mode than the server
     passed it, and say so on a run with results whose mode went unchecked.
@@ -545,7 +581,7 @@ def collect_run_outcome(
     The RAW metadata fast path runs before capture, in the submission callback.
     No log source is reopened here. Exit status and spicelib's caught exception
     remain separate process facts even when capture or section decoding fails.
-    The deck may still be read to classify ngspice's sectioned-library failure.
+    The deck may still be read to classify ngspice's sectioned-library failures.
     ``left`` is what the run left at its results path (``run_end.left_by_run``),
     which a failure says first and keeps as evidence.
     """
@@ -606,6 +642,11 @@ def collect_run_outcome(
         if mode is not None:
             code = "ngspice_lib_section"
             evidence = {**(evidence or {}), "ngbehavior": mode}
+        elif library := _library_path_cut_at_a_space(
+            netlist, simulator, (evidence or {}).get("missing_includes", ())
+        ):
+            code = "ngspice_lib_path_space"
+            evidence = {**(evidence or {}), "library_path": library}
     if left_evidence := left.evidence():
         evidence = {**(evidence or {}), **left_evidence}
     if exit_code not in (None, 0):
@@ -806,10 +847,12 @@ def inject_ngspice_control_write(
     The ``write`` target is the ABSOLUTE path ``{output_folder}/{job_id}.raw``
     — the same path spicelib's own (suppressed) ``-r`` would use, since it
     derives the rawfile from the staged netlist's own path via
-    ``.with_suffix('.raw')``. It must be absolute: the runner's SimRunner
-    passes no ``cwd``, so ngspice inherits the MCP server's own working
-    directory, not the output folder — a relative ``write`` target would land
-    there instead. Quoted only when it needs to be (``control_path``).
+    ``.with_suffix('.raw')``. It must be absolute: an ordinary run passes no
+    ``cwd``, so ngspice inherits the MCP server's own working directory, not
+    the output folder — a relative ``write`` target would land there instead.
+    (For the same reason a staged ngspice deck and its includes name every
+    file by its full path, ``deck_staging._write_card_path``.) Quoted only
+    when it needs to be (``control_path``).
     Inserted before the block's LAST ``quit``/``exit`` (if any) so it
     actually runs — those commands end script execution, so a ``write``
     placed after one would never fire; otherwise inserted just before
@@ -817,9 +860,8 @@ def inject_ngspice_control_write(
 
     Same per-job sibling-file technique as ``inject_logopinfo`` (see its
     docstring): append-only into a leading-dot, ``job_id``-stamped copy so
-    the user's deck is never touched and relative ``.include``/``.lib``
-    paths still resolve. Returns the original path when injection doesn't
-    apply or the sibling can't be written.
+    the user's deck is never touched. Returns the original path when injection
+    doesn't apply or the sibling can't be written.
 
     Scope: one run at a time — a single job, or one experiment case, each of
     which has a static raw path derived from its own token. A sweep/Monte-Carlo

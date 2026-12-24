@@ -14,6 +14,7 @@ from ltspice_mcp.errors import PathSecurityError
 from ltspice_mcp.lib import atomic_write_bytes, wsl
 from ltspice_mcp.lib.encoding import (
     decode_circuit_bytes,
+    decode_spice_bytes_with_encoding,
     encode_spice_text,
     rewrite_codec,
 )
@@ -371,6 +372,7 @@ def stage_deck(
     stated_builds: SessionBuilds | None = None,
     library: LtspiceLibrary | None = None,
     search_path: SearchPath | None = None,
+    ngbehavior: str | None = None,
 ) -> StagedDeck:
     """Copy a primary deck, its include/lib closure and the data files it
     reads into ``staging_root``.
@@ -385,9 +387,9 @@ def stage_deck(
     folder is the first root, and a reached file outside every root so far
     adds its own folder as another, so every file that exists is staged.
 
-    Relative dependencies retain their topology within their root. An
-    absolute or cross-root reference is rewritten only in the staged copy so
-    the simulator still consumes the snapshot. The authoring files are never
+    The copies retain their topology within their root, and each include and
+    library card of a copy names the copy of its file (``_write_card_path``),
+    so the simulator consumes the snapshot. The authoring files are never
     modified.
 
     ``origin`` is the file the primary deck was generated FROM — an ``.asc``
@@ -417,7 +419,7 @@ def stage_deck(
     live manifest entry, and spelled the Windows way when ``windows_paths``
     is set and it was not.
 
-    ``windows_paths`` renders the root deck's rewritten references in Windows
+    ``windows_paths`` renders every full path written on a card in Windows
     form, for a Windows simulator reached across the WSL boundary: it cannot
     open the ``/mnt/c/...`` spelling of the very file it is being handed.
 
@@ -430,7 +432,9 @@ def stage_deck(
 
     Every staged copy spells a micro-sign scale suffix ``u``, and a copy that
     had to be rewritten is written in its source's encoding, so the characters
-    it did not rewrite keep their bytes. ``cp1252_reader`` names the target
+    it did not rewrite keep their bytes; outside LTspice, a copy that names a
+    path that is not ASCII is written in UTF-8 instead, the only encoding
+    ngspice opens such a path in. ``cp1252_reader`` names the target
     simulator when it decodes decks as cp1252 (``services.cp1252_ltspice``):
     only then, and only for a file whose signs that build reads otherwise
     (``stored_values``: UTF-8, not cp1252 or UTF-16), does the fold change what
@@ -442,9 +446,11 @@ def stage_deck(
 
     Which file a reference names is ``locate_reference``'s answer, for an
     LTspice deck with ``library`` and ``search_path`` (the run's build's,
-    ``simulator.ltspice_library_of`` and ``ltspice_search_path_of``). A file
-    it finds elsewhere than beside the card is staged as a file named by its
-    full path is, and reported in one ``library_file_read`` observation. A
+    ``simulator.ltspice_library_of`` and ``ltspice_search_path_of``), for an
+    ngspice deck read in the mode ``ngbehavior`` (``simulator.run_ngbehavior``),
+    which is said for the reader's own sake: no mode changes which file a name is.
+    A file it finds elsewhere than beside the card is staged as a file named by
+    its full path is, and reported in one ``library_file_read`` observation. A
     name it does not find is refused (``include_unstaged``), or, with
     ``allow_live_includes``, left as written when LTspice may search its own
     folders for it.
@@ -473,13 +479,6 @@ def stage_deck(
             reference=str(outside),
         )
 
-    def _render_absolute(path: Path) -> str:
-        if windows_paths:
-            return wsl.to_windows_path(path)
-        # The platform's own spelling, as the netlister writes it: POSIX off
-        # Windows, backslashes on it.
-        return str(path)
-
     staging_root.mkdir(parents=True, exist_ok=True)
     manifest: list[ManifestEntry] = []
     manifest_keys: set[tuple[Path, str | None]] = set()
@@ -499,11 +498,14 @@ def stage_deck(
     stated: list[OtherReading] = []
     # The data files read in place, each reported once.
     live_data: set[Path] = set()
-    reader = (
-        LibraryReader("ltspice", library=library, search_path=search_path)
-        if dialect == "ltspice"
-        else _family_reader(dialect)
-    )
+    if dialect == "ltspice":
+        reader = LibraryReader("ltspice", library=library, search_path=search_path)
+    elif dialect == "ngspice":
+        from ltspice_mcp.lib.simulator import run_ngbehavior
+
+        reader = LibraryReader("ngspice", run_ngbehavior(mode=ngbehavior))
+    else:
+        reader = UNDECIDED_READER
     # The references found in a library or the search path, for one observation.
     found_elsewhere: list[dict[str, Any]] = []
     not_searched_elsewhere: list[str] = []
@@ -524,12 +526,18 @@ def stage_deck(
         the authoring origin, which is not SPICE. It still goes through here so
         it lands in the same bookkeeping: a path staged twice is copied once,
         and the copy the walk wrote is never overwritten by a plain one.
+
+        A link keeps its own path here (``Located.card_file``): the names on
+        its cards are read from the link's folder, so a file reached through
+        two links is two copies, each naming the files of its own folder.
         """
-        resolved = path.resolve(strict=True)
+        resolved = path if path.is_symlink() else path.resolve(strict=True)
         prior = source_destinations.get(resolved)
         if prior is None:
             data = resolved.read_bytes()
-            source_bytes[resolved] = data
+            # Under the path of the file itself too, which is how a reader that
+            # follows links asks for it.
+            source_bytes[resolved] = source_bytes[resolved.resolve()] = data
             source_digest = hashlib.sha256(data).hexdigest()
             source_digests[resolved] = source_digest
             if walk and depth > 0 and source_digest in compact_digests:
@@ -574,6 +582,19 @@ def stage_deck(
             # Each file is copied from its source anew, so its list is too.
             replaced = rewrites[destination] = []
             anchor = stands_at if resolved == source else resolved
+
+            def name_on_card(reference: IncludeReference, file: Path, *, copied: bool) -> None:
+                written = _write_card_path(
+                    reference,
+                    file,
+                    copied=copied,
+                    holder=destination,
+                    dialect=dialect,
+                    windows_paths=windows_paths,
+                )
+                if written is not None:
+                    replaced.append(written)
+
             for card, error in unreadable_references(parsed.read):
                 raise DeckStagingError(
                     "include_unstaged",
@@ -595,7 +616,10 @@ def stage_deck(
                     deck=None if depth == 0 else stands_at,
                 )
                 target = located.path or located.first
-                target_resolved = resolve_existing(located.path) if located.path else None
+                # ``named`` is the file as its cards are read, ``target_resolved``
+                # the one the sandbox judges: a link's target.
+                named = located.card_file
+                target_resolved = resolve_existing(named) if named is not None else None
                 target_root = None
                 if target_resolved is not None:
                     target_root = _containing_root(target_resolved, roots)
@@ -655,7 +679,7 @@ def stage_deck(
                         )
                     # Where a recording shows which file the build reads for
                     # a name refused, the manifest names that file.
-                    live_path = located.build_reads or target_resolved or target
+                    live_path = located.build_reads or named or target
                     # A name LTspice may search its own folders for is left
                     # as written, so it does; any other is named where the
                     # server would read it.
@@ -671,9 +695,7 @@ def stage_deck(
                         )
                     )
                     if not searched_by_simulator:
-                        replaced.append(
-                            _replace_reference(reference, str(live_path), copied=False)
-                        )
+                        name_on_card(reference, live_path, copied=False)
                     observations.append(
                         {
                             "code": "live_include",
@@ -704,7 +726,7 @@ def stage_deck(
                             "file": str(resolved),
                             "line": reference.card.line_start,
                             "reference": reference.raw_path,
-                            "path": str(target_resolved),
+                            "path": str(named),
                             "looked": [str(folder) for folder in located.looked],
                             **(
                                 {"others": [str(other) for other in located.others]}
@@ -719,65 +741,30 @@ def stage_deck(
                         if sentence not in not_searched_elsewhere
                     )
 
-                assert target_resolved is not None
+                assert named is not None
                 assert target_root is not None
-                target_destination = _destination_for(
-                    target_resolved,
-                    staging_root,
-                    roots,
-                    target_root,
+                named_root = (
+                    target_root if named == target_resolved else _containing_root(named, roots)
                 )
                 actual_destination = snapshot_file(
-                    target_resolved,
-                    target_destination,
+                    named,
+                    _destination_for(named, staging_root, roots, named_root)
+                    if named_root is not None
+                    # A link in a folder outside every root, to a file in one.
+                    else staging_root / f"link-{len(source_destinations)}" / named.name,
                     depth + 1,
                 )
                 add_manifest(
                     ManifestEntry(
-                        path=target_resolved,
-                        sha256=source_digests[target_resolved],
+                        path=named,
+                        sha256=source_digests[named],
                         staged=True,
                         live=False,
                         staged_path=actual_destination,
                         section=reference.section,
                     )
                 )
-                if depth == 0:
-                    # The root deck is what gets handed to the simulator, which
-                    # runs it from its own output folder — the deck moves and
-                    # its siblings do not. EVERY reference it carries must
-                    # therefore be absolute, including a plain same-directory
-                    # ".include core.inc": that one needs no rewrite to be
-                    # correct in the staging tree, which is exactly why it used
-                    # to survive staging and then die at run time.
-                    replaced.append(
-                        _replace_reference(
-                            reference, _render_absolute(actual_destination), copied=True
-                        )
-                    )
-                else:
-                    # Deeper files never move relative to each other, so they
-                    # stay relative and the bundle stays relocatable.
-                    expected = (
-                        destination.parent / _portable_relative(reference.raw_path)
-                    ).resolve()
-                    if (
-                        is_absolute_reference(reference.raw_path)
-                        or expected != actual_destination.resolve()
-                        # An LTspice path of more than one word is written in
-                        # quotes, so every reader of the staged copy reads
-                        # one path (``scan_include_references``).
-                        or _unquoted_words(reference)
-                    ):
-                        replaced.append(
-                            _replace_reference(
-                                reference,
-                                Path(
-                                    os.path.relpath(actual_destination, destination.parent)
-                                ).as_posix(),
-                                copied=True,
-                            )
-                        )
+                name_on_card(reference, actual_destination, copied=True)
 
             data_paths = [
                 (named, rewritten)
@@ -837,6 +824,8 @@ def stage_deck(
             ):
                 observations.append(_micro_fold_observation(resolved, folded, cp1252_reader))
             codec = rewrite_codec(encoding)
+            if dialect != "ltspice" and not all(path.staged.isascii() for path in replaced):
+                codec = "utf-8"
             changed = bool(folded or replaced)
             staged_text = emit(parsed.cards) if changed else text
             staged_bytes = encode_spice_text(staged_text, codec) if changed else data
@@ -922,7 +911,7 @@ def stage_deck(
             if windows_paths and not (
                 _WINDOWS_DRIVE_RE.match(data.raw_path) or data.raw_path.startswith("\\\\")
             ):
-                return _render_path(wsl.to_windows_path(located), data.quoted)
+                return _render_path(_render_absolute(located, windows_paths), data.quoted)
             return None
         root = _containing_root(located, roots)
         if root is None:
@@ -931,7 +920,7 @@ def stage_deck(
         copied = snapshot_file(
             located, _destination_for(located, staging_root, roots, root), depth + 1, walk=False
         )
-        return _render_path(_render_absolute(copied), data.quoted)
+        return _render_path(_render_absolute(copied, windows_paths), data.quoted)
 
     def _snapshot_origin(resolved: Path) -> str:
         """Snapshot the file the primary deck was generated from; return its digest.
@@ -1035,11 +1024,11 @@ def rewrite_staged_references(
     """Repoint include references at renamed copies sitting beside the originals.
 
     Only the reference's final path segment is rewritten, so whatever spelling
-    staging chose for the rest of it — a POSIX relative hop between two deep
-    files, a Windows absolute path handed to LTspice across the WSL boundary —
-    survives untouched. That is why ``renames`` is keyed by resolved path and
-    valued by bare filename: a copy that is not a sibling of its original
-    cannot be addressed this way. At ``depth`` 0 the file is the deck, and a
+    staging chose for the rest of it — a full path, a POSIX relative hop between
+    two deep LTspice files, a Windows path handed to LTspice across the WSL
+    boundary — survives untouched. That is why ``renames`` is keyed by resolved
+    path and valued by bare filename: a copy that is not a sibling of its
+    original cannot be addressed this way. At ``depth`` 0 the file is the deck, and a
     reference in its title or after its ``.END`` is left as it is.
     """
     lexed = lex_for_edit(text, deck=depth == 0)
@@ -1069,7 +1058,11 @@ def rewrite_staged_reference_cards(
         name = renames.get(target)
         if name is None:
             continue
-        _replace_reference(reference, _replace_last_segment(reference.raw_path, name), copied=True)
+        renamed = _replace_last_segment(reference.raw_path, name)
+        # Staging put a name in quotes where it needs them; the copy's needs
+        # them too.
+        quoted = reference.token.kind == TokenKind.QUOTED and _needs_quotes(renamed)
+        _replace_reference(reference, renamed, quoted=quoted, copied=True)
         changed = True
     return changed
 
@@ -1189,6 +1182,7 @@ def scan_include_references(
     ``source`` only.
     """
     probe = reader or _family_reader(family)
+    closed = _closed_sections(cards)
     references: list[IncludeReference] = []
     for card in cards:
         if card.kind != "directive":
@@ -1235,7 +1229,7 @@ def scan_include_references(
             and section is None
             and len(tokens) == 2
             and looks_like_section_declaration(
-                raw_path, source, depth, exists=exists, reader=probe
+                raw_path, source, depth, closed=id(card) in closed, exists=exists, reader=probe
             )
         ):
             continue
@@ -1461,6 +1455,7 @@ def card_sections(
     target that resolves today is refused as ambiguous.
     """
     sections: list[str | None] = []
+    closed = _closed_sections(cards)
     stack: list[str] = []
     for card in cards:
         sections.append(stack[-1] if stack else None)
@@ -1486,7 +1481,7 @@ def card_sections(
         elif head == ".lib" and len(tokens) == 2:
             name = unquote(tokens[1].text)
             if name and looks_like_section_declaration(
-                name, source, depth, exists=exists, reader=reader
+                name, source, depth, closed=id(card) in closed, exists=exists, reader=reader
             ):
                 stack.append(name)
     return sections
@@ -1572,6 +1567,7 @@ def library_read(
     sections: Sequence[str | None] | None,
     reader: LibraryReader,
     located: Located | None = None,
+    file: Path | None = None,
 ) -> LibraryRead:
     """What ``reference`` brings in for ``reader``: one section's cards, the
     whole file, or nothing, with the reason.
@@ -1579,9 +1575,11 @@ def library_read(
     ``reference`` is None for the deck itself, which is read whole.
     ``sections`` are the ``card_sections`` of the file it names, or None when
     no such file is found; ``located`` is then the lookup that found none
-    (``locate_reference``), whose text says why. The one answer every reader of a deck's library
-    cards asks: hierarchy discovery, the linter, the analyses a run expects,
-    the comparison of ``verify_circuit`` and the mismatch plan.
+    (``locate_reference``), whose text says why. ``file`` is the user's file
+    that it names, for the full path an advised card gives. The one answer
+    every reader of a deck's library cards asks: hierarchy discovery, the
+    linter, the analyses a run expects, the comparison of ``verify_circuit``
+    and the mismatch plan.
 
     - LTspice reads the rest of the line as one path
       (``scan_include_references``) and a file by that name whole. No such
@@ -1643,7 +1641,7 @@ def library_read(
         if not named:
             return WHOLE_FILE
         mode = reader.mode or ""
-        fix = f"Read one section with {_section_card(reference, named, mode)}"
+        fix = f"Read one section with {_section_card(reference, named, mode, file)}"
         if reads_lib_as_includes(mode):
             return LibraryRead(
                 unread=(
@@ -1686,7 +1684,7 @@ def library_read(
     if not reads_lib_as_includes(mode):
         named = _sections_named(sections or ())
         fix = (
-            f"Name the section to read: {_section_card(reference, named, mode)}"
+            f"Name the section to read: {_section_card(reference, named, mode, file)}"
             if named
             else f"Use .include {_path_on_card(reference)} for a file with no sections"
             if sections is not None
@@ -1711,7 +1709,7 @@ def library_read(
             f"and the file's own section line (.lib {named[0]}) as an include of a "
             f"file that does not exist, so it drops every card of the file: "
             f"{AFTER_A_MISSING_INCLUDE}. Name the section: "
-            f"{_section_card(reference, named, mode)}"
+            f"{_section_card(reference, named, mode, file)}"
         ),
         rule_id="lib-sections-dropped-ngspice",
     )
@@ -1722,7 +1720,9 @@ def _sections_named(sections: Sequence[str | None]) -> list[str]:
     return sorted({owner for owner in sections if owner is not None}, key=str.casefold)
 
 
-def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) -> str:
+def _section_card(
+    reference: IncludeReference, named: Sequence[str], mode: str, file: Path | None
+) -> str:
     """The card that reads the first section of ``named`` from the file of
     ``reference``, ready to write in the deck, with every section it could
     name, and what else has to change for it to be read: the mode when ngspice
@@ -1730,8 +1730,10 @@ def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) 
     that names a section, a path with a space, quoted or not, and a path
     relative to an included file (``tests/test_finding_places.py``)."""
     path, needs = _path_on_card(reference), []
-    # As ngspice gets it: a staged card names the staged copy.
-    full = os.path.normpath(reference.source.parent / reference.raw_path)
+    full = os.path.normpath(file or reference.source.parent / reference.raw_path)
+    # As ngspice gets it: a staged card names the staged copy, and ``file`` is
+    # then the file it copies.
+    given = reference.raw_path if os.path.isabs(reference.raw_path) else full
     if drops_lib_sections(mode):
         needs.append(
             'in a mode that reads sections (set [simulator] ngbehavior = "hsa" in '
@@ -1744,7 +1746,7 @@ def _section_card(reference: IncludeReference, named: Sequence[str], mode: str) 
             "with a section in the folder it was started in, then in the deck's, and not in "
             "the included file's"
         )
-    if any(char.isspace() for char in full):
+    if any(char.isspace() for char in given):
         needs.append(
             "once no folder or file on the full path of the library, the deck or the server's "
             "working folder has a space in its name, since ngspice-42 stops on one in a .lib "
@@ -1784,11 +1786,43 @@ def _missing_rule(reference: IncludeReference, reader: LibraryReader) -> str | N
     return None
 
 
+def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
+    """The ``id`` of each ``.lib`` card of one name that an ``.endl`` closes:
+    the last one open of the name the ``.endl`` gives, or of any name when it
+    gives none."""
+    closed: set[int] = set()
+    opened: list[tuple[str, int]] = []
+    for card in cards:
+        head = directive_head(card)
+        if head not in (".lib", ".endl"):
+            continue
+        try:
+            tokens = tokenize_body(card.body)
+        except SpiceLexError:
+            continue  # refused by its line where it is read
+        names = [
+            unquote(token.text).casefold()
+            for token in tokens[1:]
+            if token.kind != TokenKind.COMMENT_TRAIL
+        ]
+        if head == ".lib":
+            if len(names) == 1:
+                opened.append((names[0], id(card)))
+            continue
+        for at in reversed(range(len(opened))):
+            if not names or opened[at][0] == names[0]:
+                closed.add(opened[at][1])
+                del opened[at:]
+                break
+    return closed
+
+
 def looks_like_section_declaration(
     raw_path: str,
     source: Path,
     depth: int = 0,
     *,
+    closed: bool = False,
     exists: Callable[[Path], bool] | None = None,
     reader: LibraryReader | None = None,
 ) -> bool:
@@ -1806,17 +1840,26 @@ def looks_like_section_declaration(
     written elsewhere can disagree, and then one caller reads a file the other
     reads as a section.
 
+    ``closed`` says that an ``.endl`` closes the card (``_closed_sections``).
+    It then opens a section whatever file of that name there is, except for
+    LTspice, which has no sections and reads the name as a file's. ngspice-42
+    and ngspice-47 read the section past such a file, and in a mode that reads
+    ``.lib`` as an include run nothing with or without one (measured).
+
     ``exists`` may supply captured existence facts for immutable readers.
     Omitting it retains the live filesystem classification used by staging.
-    ``reader`` decides whether the name names a file (``locate_reference``),
-    by default looking beside ``source`` only.
+    ``reader`` decides whether the name of a card not closed names a file
+    (``locate_reference``), by default looking beside ``source`` only.
     """
+    reader = reader or UNDECIDED_READER
     if depth == 0 and not any(suffix.casefold() in {".lib", ".sub"} for suffix in source.suffixes):
         return False
     if any(char in raw_path for char in ("/", "\\", ".")):
         return False
+    if closed and reader.family != "ltspice":
+        return True
     return not locate_reference(
-        source, raw_path, reader or UNDECIDED_READER, head=".lib", exists=exists
+        source, raw_path, reader, head=".lib", exists=exists
     ).names_a_file
 
 
@@ -1838,13 +1881,78 @@ def _unquoted_words(reference: IncludeReference) -> bool:
     )
 
 
-def _replace_reference(reference: IncludeReference, path: str, *, copied: bool) -> PathRewrite:
-    """Name ``path`` on the card of ``reference`` (:func:`_replace_path`)."""
+def _needs_quotes(path: str) -> bool:
+    """Whether ``path`` out of quotes is read as anything but the one word it
+    is: a ``;`` starts a comment, a comma or a bracket ends the word."""
+    try:
+        (token,) = tokenize_body(path)
+    except (SpiceLexError, ValueError):
+        return True
+    return token.kind != TokenKind.BARE or token.text != path
+
+
+def _render_absolute(path: Path, windows_paths: bool) -> str:
+    """The full path of ``path`` as the simulator opens it: the platform's own
+    spelling, as the netlister writes it, or for a Windows simulator driven
+    from WSL (``windows_paths``) the Windows one."""
+    return wsl.to_windows_path(path) if windows_paths else str(path)
+
+
+def _write_card_path(
+    reference: IncludeReference,
+    file: Path,
+    *,
+    copied: bool,
+    holder: Path,
+    dialect: str | None,
+    windows_paths: bool,
+) -> PathRewrite | None:
+    """Make the card of ``reference`` in the staged copy ``holder`` name
+    ``file``: a staged copy (``copied``) or a file read in place. The one
+    place that decides what an include or library card of a staged copy says;
+    None when the card already says it.
+
+    The card gets the full path, except on an LTspice card in an included
+    file that names a copy.
+    """
+    if dialect == "ltspice" and reference.nested and copied:
+        # LTspice reads a relative name on such a card from the card's own
+        # folder first, on both builds (recorded: nested/nested_lib_inc,
+        # nfolder/nested_folder_inc, nested_sub/nested_sub_lib_inc), and the
+        # copies keep their places relative to each other. No recording has a
+        # full path on such a card, so none is written.
+        expected = (holder.parent / _portable_relative(reference.raw_path)).resolve()
+        if (
+            not is_absolute_reference(reference.raw_path)
+            and expected == file.resolve()
+            # An LTspice path of more than one word is written in quotes, so
+            # every reader of the staged copy reads one path
+            # (``scan_include_references``).
+            and not _unquoted_words(reference)
+        ):
+            return None
+        relative = Path(os.path.relpath(file, holder.parent)).as_posix()
+        return _replace_reference(reference, relative, quoted=False, copied=True)
+    # The deck runs from a copy in the output folder, away from the files it
+    # names. In an included file, ngspice looks for a relative name in the
+    # folder it was started in before any other (ngspice-42 and ngspice-47),
+    # which the server does not choose; how QSPICE and Xyce look one up is not
+    # known. A full path is one file to each of them.
+    path = _render_absolute(file, windows_paths)
+    quoted = dialect != "ltspice" and _needs_quotes(path)
+    return _replace_reference(reference, path, quoted=quoted, copied=copied)
+
+
+def _replace_reference(
+    reference: IncludeReference, path: str, *, quoted: bool, copied: bool
+) -> PathRewrite:
+    """Name ``path`` on the card of ``reference`` (:func:`_replace_path`), in
+    quotes when ``quoted`` or when it holds a space."""
     return _replace_path(
         reference.card,
         reference.token.body_offset,
         reference.token.body_end,
-        _render_path(path, quoted=False),
+        _render_path(path, quoted),
         copied=copied,
     )
 
@@ -1891,6 +1999,12 @@ def _join_reference(parent: Path, raw_path: str) -> Path:
             return Path("/mnt") / drive / Path(*windows.parts[1:])
         if raw_path.startswith("\\\\"):
             windows = PureWindowsPath(raw_path)
+            host, _, distribution = windows.drive[2:].casefold().partition("\\")
+            own = os.environ.get("WSL_DISTRO_NAME", distribution).casefold()
+            if host in ("wsl.localhost", "wsl$") and distribution == own:
+                # A file of this distribution, as ``wslpath`` spells it for a
+                # Windows simulator (``_render_absolute``).
+                return Path("/") / Path(*windows.parts[1:])
             return Path("/") / Path(*windows.parts)
     normalized = _portable_relative(raw_path)
     return normalized if normalized.is_absolute() else parent / normalized
@@ -1900,8 +2014,9 @@ def staged_reference_target(card_file: Path, raw_path: str) -> Path:
     """The staged copy a reference on a staged copy ``card_file`` names.
 
     Staging lays every copy out so that the name joined to the folder of the
-    copy holding the card finds it (absolute at the deck, relative inside the
-    staging tree below it), so this is that join and nothing else. It never
+    copy holding the card finds it (absolute, or for an LTspice card in an
+    included file relative: ``_write_card_path``), so this is that join and
+    nothing else. It never
     searches a library, unlike ``locate_reference``, which answers for a file
     the user wrote: a staged copy that was lost is missing, never replaced by
     a library file of the same name, which would change what a recorded job
@@ -2182,6 +2297,27 @@ class Located:
     #: it runs: LTspice, for a bare name.
     simulator_searches: bool = False
     searched_by: str | None = None
+    #: Whether the simulator reads the names in the file from the folder of
+    #: ``path`` as the card gives it, also where that is a link: ngspice.
+    by_link: bool = False
+
+    @property
+    def card_file(self) -> Path | None:
+        """The file read, by the path that the names on its own cards are read
+        from: what every reader passes as the ``card_file`` of the next lookup.
+        None when no file is read.
+
+        For ngspice, which joins a name to the folder of the file as the card
+        named it (measured on ngspice-42 and ngspice-47), a link stays the
+        link. For any other simulator it is the link's target, whose folder
+        staging has always read from; no recording shows theirs. Any other
+        file is its resolved path, so one file has one path."""
+        if self.path is None:
+            return None
+        resolved = resolve_existing(self.path)
+        if resolved is None or not (self.by_link and self.path.is_symlink()):
+            return resolved
+        return self.path.parent.resolve() / self.path.name
 
     @property
     def names_a_file(self) -> bool:
@@ -2206,6 +2342,12 @@ class Located:
             )
         elif self.simulator_searches:
             text = f"no file {self.raw_path!r} is beside it ({where})"
+        elif len(self.looked) > 1:
+            return (
+                f"no file {self.raw_path!r} exists in the folder of the file that holds the "
+                f"card or in the deck's ({where}). Put the file in one of them, or name it by "
+                "its full path"
+            )
         elif not is_bare_name(self.raw_path):
             # The name's own folder is read from the card's file's folder.
             text = (
@@ -2396,6 +2538,35 @@ def _same(one: Path, other: Path) -> bool:
     return same_location(one.absolute(), other.absolute())
 
 
+def _same_bytes(one: Path, other: Path) -> bool:
+    """Whether two files hold the same bytes; not when one cannot be read."""
+    try:
+        return (
+            one.stat().st_size == other.stat().st_size and one.read_bytes() == other.read_bytes()
+        )
+    except OSError:
+        return False
+
+
+def _names_a_file_relatively(file: Path) -> bool:
+    """Whether an include or library card of the included ``file`` names a file
+    by a relative path, which each folder the file is in may answer otherwise.
+    A file with a card that cannot be read is refused where it is read, by the
+    card's own reason, so it is not one here."""
+    try:
+        text, _encoding = decode_spice_bytes_with_encoding(file.read_bytes())
+        references = scan_include_references(
+            lex_for_edit(text, deck=False).read,
+            file,
+            family="ngspice",
+            depth=1,
+            exists=lambda _path: True,
+        )
+    except (OSError, ValueError):
+        return False
+    return any(not is_absolute_reference(reference.raw_path) for reference in references)
+
+
 def _two_places_refused(
     name: str,
     head: str,
@@ -2453,8 +2624,14 @@ def locate_reference(
     ``reader``: the one answer for every reader of such a file (staging, the
     lint, the hierarchy, the netlist comparison, instance targeting).
 
-    An absolute name is that file. A name for any reader but LTspice is
-    joined to the folder of ``card_file``. For LTspice, a name is looked for
+    ``card_file`` is the deck, or for a card in an included file the path the
+    lookup that found that file gives (``Located.card_file``).
+
+    An absolute name is that file. For ngspice, a name on a card in an
+    included file is the one file of that name in the folder of ``card_file``
+    or the deck's, and refused where each holds one, unless the two are equal
+    and name no file relatively (``_beside_card_or_deck``). A name for QSPICE, Xyce or no simulator named
+    is joined to the folder of ``card_file``. For LTspice, a name is looked for
     in the places the reader's build searches for a name on ``head``
     (``BARE_NAME_SEARCH`` for a bare name, ``search`` replacing that entry;
     ``FOLDER_NAME_SEARCH`` for a name with a folder), in its library
@@ -2476,7 +2653,15 @@ def locate_reference(
     first = _join_reference(card_dir, raw_path)
     bare = is_bare_name(raw_path)
     if is_absolute_reference(raw_path):
-        return Located(raw_path, first if exists(first) else None, first, (first.parent,))
+        return Located(
+            raw_path,
+            first if exists(first) else None,
+            first,
+            (first.parent,),
+            by_link=reader.family == "ngspice",
+        )
+    if reader.family == "ngspice":
+        return _beside_card_or_deck(card_dir, raw_path, first, deck, reader, exists)
     if reader.family != "ltspice":
         return Located(raw_path, first if exists(first) else None, first, (card_dir,))
     library = reader.library
@@ -2508,6 +2693,66 @@ def locate_reference(
             simulator_searches=bare,
         )
     return _search_places(card_file, raw_path, head, reader, deck, exists, search)
+
+
+def _beside_card_or_deck(
+    card_dir: Path,
+    raw_path: str,
+    first: Path,
+    deck: Path | None,
+    reader: LibraryReader,
+    exists: Callable[[Path], bool],
+) -> Located:
+    """``locate_reference`` for an ngspice name.
+
+    It does not follow ngspice's own search, which no caller can state for a
+    run: ngspice looks in the folder it was started in first, then ngspice-42
+    in the card's folder (``.include``) or the deck's (``.lib`` with a
+    section), and ngspice-47 in the deck's, then the card's. A name is taken
+    where those two folders leave one reading, whatever the build, and refused
+    where they do not. Two files of the same bytes are one reading, and the
+    one beside the card is taken, unless they name another file relatively:
+    what that names may differ with the folder, so they are refused too, and
+    what they name is not looked up.
+    """
+    folders = [
+        card_dir,
+        *(
+            folder
+            for folder in _place_folders(_DECK, card_dir, deck, reader)
+            if not _same(folder, card_dir)
+        ),
+    ]
+    found: list[Path] = []
+    for folder in folders:
+        file = _join_reference(folder, raw_path)
+        if exists(file) and not any(_same(file, seen) for seen in found):
+            found.append(file)
+    equal = len(found) > 1 and _same_bytes(found[0], found[1])
+    if equal and not _names_a_file_relatively(found[0]):
+        del found[1:]
+    refused = (
+        f"{raw_path!r} names two files, {found[0]} and {found[1]}. "
+        + (
+            "They are equal, but each names another file relatively, which may be a "
+            "different one in each folder. "
+            if equal
+            else ""
+        )
+        + "Which one ngspice reads "
+        "for a card in an included file depends on its version and on the folder it is "
+        "started in. Name the file by its full path, or rename one of them"
+        if len(found) > 1
+        else None
+    )
+    return Located(
+        raw_path,
+        found[0] if len(found) == 1 else None,
+        first,
+        tuple(folders),
+        refused=refused,
+        by_link=True,
+    )
 
 
 def _search_places(

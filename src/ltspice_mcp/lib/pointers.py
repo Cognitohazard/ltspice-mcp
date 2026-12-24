@@ -1098,6 +1098,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "multiplier_rewrite_stops": _own("vary a target the deck can be rewritten for"),
     "native_log_output": _ends(_COVERAGE),
     "netlist_invalid": _hint("NetlistError"),
+    "ngspice_lib_path_space": _own("start the server in a folder whose path has no space"),
     "ngspice_lib_section": _own('set [simulator] ngbehavior = "hsa" and restart'),
     "ngspice_mode_mismatch": _own("remove the 'set ngbehavior' from ngspice's spinit"),
     "ngspice_mode_unverified": _ends(_COVERAGE),
@@ -1383,7 +1384,7 @@ _SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
 #: validated or prepared.
 _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
     "convergence_failed": _own("add a .OPTIONS that eases convergence"),
-    "missing_include": _own("give the include an absolute path, or put it beside the circuit"),
+    "missing_include": _own("correct the name on the card, or give the file's full path"),
     "missing_model": _own("search the model with inspect, or include its library"),
     "pdk_native_preparation": _own("correct the native statistics input the message names"),
     "pdk_native_validation": _own("correct the native statistics request the message names"),
