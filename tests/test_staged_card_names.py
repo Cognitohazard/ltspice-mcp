@@ -471,6 +471,68 @@ async def test_the_ways_on_from_a_missing_include_work(by_full_path: bool, work_
     assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
 
 
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_a_file_read_in_place_says_its_names_are_not_checked_and_where_they_are_read(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The server does not open a file outside the allowed folders, so it
+    cannot say which file a card of it names. It says so, with the folder
+    ngspice reads that name from, and each way on it names gives the file
+    beside the card."""
+    project, start = work_dir / "proj", work_dir / "start"
+    live = _write(work_dir / "out" / "l.inc", "* live\n.include c.i\n")
+    beside = _write(live.parent / "c.i", _value("i", BESIDE_THE_CARD))
+    _write(start / "c.i", _value("i", "10k"))
+    deck = _deck(project, f'.include "{live}"\n', ["i"])
+    monkeypatch.chdir(start)
+
+    receipt = await _run(_session(project), deck, allow_live_includes=True)
+
+    assert await _currents(_session(project), receipt, ["i"]) == {"i": [pytest.approx(0.1)]}
+    (said,) = [o for o in receipt["observations"] if o["code"] == "live_include"]
+    assert said["evidence"]["started_in"] == str(start)
+    assert "the files its cards name are not checked, not copied" in said["detail"]
+    assert f"first in {start}, the folder it is started in" in said["detail"]
+    assert f"add {live.parent} to [security] allowed_paths" in said["detail"]
+    assert "or write full paths on its cards" in said["detail"]
+
+    config = ServerConfig(
+        simulator="ngspice", working_dir=project, allowed_paths=[project, live.parent]
+    )
+    allowed = SessionState.create(config, detect_simulators(config))
+    receipt = await _run(allowed, deck, allow_live_includes=True, request_id="allowed")
+    assert await _currents(allowed, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    assert "live_include" not in [o["code"] for o in receipt.get("observations", [])]
+
+    _write(live, f'* live\n.include "{beside}"\n')
+    receipt = await _run(
+        _session(project), deck, allow_live_includes=True, request_id="full-paths"
+    )
+    assert await _currents(_session(project), receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+
+
+@pytest.mark.parametrize("dialect", ["ngspice", "ltspice", "qspice", "xyce"])
+def test_only_ngspice_is_said_to_look_where_it_was_started(dialect: str, tmp_path: Path):
+    """No recording says where the others look for a name in such a file."""
+    project = tmp_path / "proj"
+    live = _write(tmp_path / "out" / "l.inc", "* live\n")
+    deck = _deck(project, f'.include "{live}"\n', [])
+
+    staged = stage_deck(
+        deck,
+        tmp_path / "stage",
+        [project],
+        origin=deck,
+        dialect=dialect,
+        allow_live_includes=True,
+    )
+
+    (said,) = [o for o in staged.observations if o["code"] == "live_include"]
+    assert ("started_in" in said["evidence"]) is (dialect == "ngspice")
+    assert said["detail"].endswith("staged snapshot hash.") is (dialect != "ngspice")
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize(

@@ -1,0 +1,1 @@
+For a file read in place (`allow_live_includes`) on ngspice, the `live_include` observation now says that the names on the file's cards were not checked, gives the folder where ngspice looks for them first, and says how to settle which files are read.

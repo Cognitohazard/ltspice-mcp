@@ -76,7 +76,8 @@ _ROOT_ESCAPE_REMEDY = (
     "Either add its directory to [security] allowed_paths "
     "(LTSPICE_MCP_ALLOWED_PATHS) so it is snapshotted with the deck, or pass "
     "allow_live_includes=true to read it in place — a live include is read at "
-    "run time and its content is not covered by the deck's provenance hash."
+    "run time, and neither its content nor the names on its cards are checked or "
+    "covered by the deck's provenance hash."
 )
 
 
@@ -291,6 +292,44 @@ def _passed_as_written(raw_path: str, located: Located) -> str:
         f"The server did not find {raw_path!r}, so the card is passed to LTspice as "
         "written. Where LTspice looks for the file is not recorded, so the server did not "
         "check that it exists; which file it reads, and its content, are not known."
+    )
+
+
+def _ngspice_start_folder() -> Path | None:
+    """The folder ngspice is started in for a run that reads a file in place;
+    None when it no longer exists.
+
+    That run's launch names no folder (``runner_base`` passes ``cwd=None``), so
+    ngspice inherits this process's, which the server never changes. The runs
+    that do name one (native statistics, recoverable execution) refuse a file
+    read in place.
+    """
+    try:
+        return Path.cwd()
+    except OSError:
+        return None
+
+
+def _names_not_checked(resolved: Path, *, escaped: bool, start: Path | None) -> str:
+    """What a ``live_include`` observation says, for ngspice, of the names on
+    the cards of ``resolved``, a file read in place.
+
+    ngspice-42 and ngspice-47 both look for a relative name in the folder they
+    were started in before any other; they differ on where they look next
+    (measured), so that is not said. ``escaped`` says the file is outside the
+    allowed folders, which is when adding its folder has it copied."""
+    where = f"{start}, the folder it is started in" if start else "the folder it is started in"
+    ways = "write full paths on its cards"
+    if escaped:
+        ways = (
+            f"add {resolved.parent} to [security] allowed_paths, so that the file is copied "
+            f"with the deck and its names are checked, or {ways}"
+        )
+    return (
+        " The server did not read this file, so the files its cards name are not checked, "
+        "not copied and not in the record. ngspice looks for a relative name on one of its "
+        f"cards first in {where}, and reads a file of that name there in place of the one "
+        f"beside this file. To settle which files are read, {ways}."
     )
 
 
@@ -713,6 +752,17 @@ def stage_deck(
                     )
                     if not searched_by_simulator:
                         name_on_card(reference, live_path, copied=False)
+                    start = None
+                    names_unchecked = ""
+                    if (
+                        reader.family == "ngspice"
+                        and target_resolved is not None
+                        and target_resolved.is_file()
+                    ):
+                        start = _ngspice_start_folder()
+                        names_unchecked = _names_not_checked(
+                            target_resolved, escaped=target_root is None, start=start
+                        )
                     observations.append(
                         {
                             "code": "live_include",
@@ -722,11 +772,13 @@ def stage_deck(
                                 if searched_by_simulator
                                 else f"Reference {reference.raw_path!r} will be read live; "
                                 "its content is not covered by the staged snapshot hash."
+                                + names_unchecked
                             ),
                             "evidence": {
                                 "file": str(resolved),
                                 "reference": reference.raw_path,
                                 "reason": reason,
+                                **({"started_in": str(start)} if start is not None else {}),
                                 **(
                                     {"looked": [str(folder) for folder in located.looked]}
                                     if missing

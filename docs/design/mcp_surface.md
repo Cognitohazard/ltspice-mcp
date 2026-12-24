@@ -1313,7 +1313,10 @@ relative name first. An LTspice card in an included file is the exception: it
 names the copy relative to its own folder, which both recorded builds read
 first, since no recording has a full path on such a card. A file read in place
 (`allow_live_includes`) is not a copy: its cards stay as written, and a relative
-name on one is looked for in ngspice's own order. A copy that names a
+name on one is looked for in ngspice's own order. The server does not read
+such a file, so its `live_include` observation says that those names were not
+checked and gives the folder ngspice is started in (`evidence.started_in`),
+where it looks first. A copy that names a
 path outside ASCII is written in UTF-8 for every simulator but LTspice, since
 ngspice opens such a path only as UTF-8. The manifest
 records `{path, sha256, staged, live, staged_path, reason, section}` for every
