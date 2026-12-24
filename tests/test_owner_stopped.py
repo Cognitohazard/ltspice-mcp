@@ -45,6 +45,7 @@ from tests.conftest import (
     make_experiment_job,
     needs_controlled_startup,
     patch_stub_bootstrap,
+    stored_record,
     wait_until,
 )
 
@@ -130,16 +131,17 @@ async def _start(session: SessionState, request_id: str, stage: _Stage, **execut
     return job.job_id
 
 
-def _crashed_copy(work_dir: Path, job_id: str) -> str:
+async def _crashed_copy(server: SessionState, job_id: str) -> str:
     """The job's record as its process left it on disk when killed now: a copy
     under a job id of its own, naming a process that has exited."""
-    store = Store(work_dir)
-    record = json.loads(store.job_record(job_id).read_text(encoding="utf-8"))
+    # The job is held unfinished, so only its writes queued so far are awaited.
+    record = await stored_record(server.job_registry, job_id)
     copy_id = f"{job_id}_crashed"
     record["job_id"] = copy_id
     record["pid"] = exited_pid()
     record.pop("owner_start", None)
-    store.job_record(copy_id).write_text(json.dumps(record), encoding="utf-8")
+    copy = Store(server.working_dir).job_record(copy_id)
+    copy.write_text(json.dumps(record), encoding="utf-8")
     return copy_id
 
 
@@ -215,8 +217,7 @@ async def test_a_job_whose_process_stopped_reads_alike_however_the_process_stopp
     # it, is the crash.
     server = _session(config)
     jobs["shutdown"] = await _start(server, "server-shutdown", stage)
-    await server.job_registry.drain_pending()
-    jobs["crash"] = _crashed_copy(work_dir, jobs["shutdown"])
+    jobs["crash"] = await _crashed_copy(server, jobs["shutdown"])
     await server.shutdown()
 
     jobs["api_close"] = await asyncio.to_thread(_closed_api_job, config, stage, monkeypatch)

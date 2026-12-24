@@ -12,7 +12,6 @@ the stored rescue is withdrawn and said so, once.
 from __future__ import annotations
 
 import asyncio
-import json
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +19,7 @@ import pytest
 
 from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.state import SessionState
-from tests.conftest import FIXTURES_DIR, SyncApi, dispatched
+from tests.conftest import FIXTURES_DIR, SyncApi, dispatched, stored_record
 from tests.test_stores_of_earlier_releases import WRITTEN_IN, _relocated, _stored_keys
 
 STORE = FIXTURES_DIR / "store_of_0_8_killed_run"
@@ -42,11 +41,6 @@ async def _status(state: SessionState, route: str) -> dict[str, Any]:
         return await dispatched(state, "jobs", action="status", job_id=JOB_ID)
     api = SyncApi(state)
     return await asyncio.to_thread(lambda: dict(api.jobs(action="status", job_id=JOB_ID)))
-
-
-def _record(work_dir: Path) -> dict[str, Any]:
-    path = work_dir / ".ltspice-mcp" / "experiments" / f"{JOB_ID}.json"
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _check_failed(status: dict[str, Any], raw: Path) -> None:
@@ -112,11 +106,9 @@ async def test_a_withdrawn_rescue_of_0_8_is_written_back_once(
     stored = _stored_keys(work_dir)
 
     await _status(state_no_sim, "tool")
-    await state_no_sim.settled()
-    written = _record(work_dir)
+    written = await stored_record(state_no_sim, JOB_ID)
     assert written["cases"][0]["status"] == "failed"
     assert _stored_keys(work_dir) == stored
 
     await _status(state_no_sim, "tool")
-    await state_no_sim.settled()
-    assert _record(work_dir) == written
+    assert await stored_record(state_no_sim, JOB_ID) == written

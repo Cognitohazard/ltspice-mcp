@@ -34,6 +34,7 @@ from tests.conftest import (
     capabilities_report,
     job_runs,
     stand_in_program,
+    stored_record,
     submit_experiment,
     submit_through_spicelib,
     terminal_experiment,
@@ -481,8 +482,7 @@ class TestRecordedBuild:
 
         assert receipt["status"] == "completed", receipt
         # The durable record: the program at submission, the build per case.
-        await state.job_registry.drain_pending()
-        record = json.loads(store.Store(work_dir).job_record(receipt["job_id"]).read_text())
+        record = await stored_record(state, receipt["job_id"])
         assert record["store_version"] == store.STORE_VERSION
         assert record["simulator_executable"]["path"] == str(program)
         assert record["simulator_executable"]["sha256"] == _sha256(program)
@@ -646,13 +646,17 @@ class TestReplayAcrossBuilds:
     ):
         # Version 2 of the store predates both fields. Its records still load,
         # with the build unknown, and unknown cannot be shown to match.
-        deck, first = await self._first_run(config, work_dir, program, "older-record")
-        path = store.Store(work_dir).job_record(first["job_id"])
-        record = json.loads(path.read_text())
+        state = _state(config, program)
+        deck = work_dir / "rc.cir"
+        deck.write_text(_DECK)
+        first = await terminal_experiment(state, _payload(deck, "older-record"))
+        assert first["status"] == "completed", first
+        record = await stored_record(state, first["job_id"])
         record["store_version"] = 2
         del record["simulator_executable"]
         for case in record["cases"]:
             del case["simulator_version"]
+        path = store.Store(work_dir).job_record(first["job_id"])
         path.write_text(json.dumps(record))
 
         loaded = experiment_store.load_job(first["job_id"], work_dir)

@@ -38,6 +38,7 @@ from tests.conftest import (
     patch_stub_bootstrap,
     recorded_fixture_simulator,
     stand_in_program,
+    stored_record,
     terminal_experiment,
 )
 from tests.test_named_executables import DEFAULT_BUILD, XVII_BUILD, _payload, _state
@@ -79,13 +80,18 @@ class _Door:
         """A job run to its end, its record written."""
         if self.api is None:
             receipt = await terminal_experiment(self.state, payload)
-            await self.state.job_registry.drain_pending()
         else:
-            api = self.api
-            receipt = await asyncio.to_thread(api.run_experiments, **payload)
-            await asyncio.to_thread(lambda: api._call(self.state.job_registry.drain_pending()))
+            receipt = await asyncio.to_thread(self.api.run_experiments, **payload)
+        await self.record(receipt["job_id"])
         assert receipt["status"] == "completed", receipt
         return receipt
+
+    async def record(self, job_id: str) -> dict[str, Any]:
+        """The job's stored record, read on the loop the session works on."""
+        reading = stored_record(self.state, job_id)
+        if self.api is None:
+            return await reading
+        return await asyncio.to_thread(self.api._call, reading)
 
 
 @pytest.fixture(params=DOORS)
@@ -370,10 +376,9 @@ async def test_a_record_without_its_executable_is_compared_by_selector(
     state = _state(config, builds)
     way = door(state)
     first = await way.earlier(_request(deck, "earlier", "ltspice:xvii"))
-    path = _record_path(state, first["job_id"])
-    data = json.loads(path.read_text())
+    data = await way.record(first["job_id"])
     data["simulator_executable"] = None
-    path.write_text(json.dumps(data))
+    _record_path(state, first["job_id"]).write_text(json.dumps(data))
 
     reply = await way.run(_request(deck, "plain", None))
 
@@ -395,10 +400,9 @@ async def test_equal_selectors_on_a_record_without_its_executable_give_no_note(
     executable is taken as another build."""
     state = _state(config, builds)
     first = await _earlier(state, _request(deck, "earlier", None))
-    path = _record_path(state, first["job_id"])
-    data = json.loads(path.read_text())
+    data = await stored_record(state, first["job_id"])
     data["simulator_executable"] = None
-    path.write_text(json.dumps(data))
+    _record_path(state, first["job_id"]).write_text(json.dumps(data))
 
     reply = await _run(state, _request(deck, "plain", None))
 

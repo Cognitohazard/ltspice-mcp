@@ -10,7 +10,6 @@ records on worker threads, never on the event loop.
 
 from __future__ import annotations
 
-import json
 import shutil
 import sys
 import threading
@@ -26,7 +25,7 @@ from ltspice_mcp.lib.run_end import write_run_end
 from ltspice_mcp.lib.runner_base import RunOutcome
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.tools.jobs import handle_jobs
-from tests.conftest import FIXTURES_DIR, exited_pid
+from tests.conftest import FIXTURES_DIR, exited_pid, stored_record
 from tests.test_jobs_tool import _args, _assert_jobs_schema, _circuit, _experiment
 
 _JOB_ID = "exp_restart_sample"
@@ -117,7 +116,7 @@ async def test_startup_recovers_a_stopped_sample_without_a_digest(
         adopted = boot.state.all_jobs[job.job_id]
         assert adopted.status == "interrupted"
         assert [case.result_digest for case in adopted.cases] == ["d" * 64, None]
-        record = json.loads(job.store_path.read_text(encoding="utf-8"))
+        record = await stored_record(boot.state, job.job_id)
         assert record["status"] == "interrupted"
         assert [case["status"] for case in record["cases"]] == ["produced", "produced"]
         assert "result_digest" not in record["cases"][1]
@@ -217,9 +216,8 @@ async def test_a_stopped_sample_found_on_first_use_keeps_no_digest(
         (group,) = listing["circuits"]["items"]
         (listed,) = group["recent_jobs"]
         assert (listed["job_id"], listed["status"]) == (job.job_id, "interrupted")
-        record = json.loads(job.store_path.read_text(encoding="utf-8"))
+        record = await stored_record(boot.state, job.job_id)
         assert "result_digest" not in record["cases"][1]
-        await boot.state.settled()
         jobs, _, _ = experiment_store.load_jobs_for_circuit(circuit.resolve(), work_dir)
         (reloaded,) = [item for item in jobs if item.job_id == job.job_id]
         assert [case.result_digest for case in reloaded.cases] == ["d" * 64, None]

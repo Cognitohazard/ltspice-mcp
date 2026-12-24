@@ -34,7 +34,6 @@ from ltspice_mcp.lib.cursor_codec import encode_cursor
 from ltspice_mcp.lib.pin_legend import encode_page_cursor
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS
 from ltspice_mcp.lib.response_budget import estimate_tokens
-from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import receipts
 from tests._source_scan import modules
@@ -45,6 +44,7 @@ from tests.conftest import (
     make_experiment_job,
     recorded_fixture_simulator,
     stage_recorded_fixture,
+    stored_record,
     submit_experiment,
 )
 from tests.reply_check import refused_reply
@@ -669,7 +669,7 @@ async def test_a_job_s_circuit_findings_cut_read_on_from_its_record(
     assert "verify_circuit reports all" not in data["hint"]
     pages = await _read_on(state, data["cut"], pointer, tool="jobs", budget=4000)
     rows = [*_at(data, pointer), *(row for page in pages for row in _at(page, pointer))]
-    record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
+    record = await stored_record(state, data["job_id"])
     (source,) = record["sources"]
     assert [(row["rule_id"], row["at"]) for row in rows] == [
         (row["rule_id"], row["at"]) for row in source["checks"]["findings"]

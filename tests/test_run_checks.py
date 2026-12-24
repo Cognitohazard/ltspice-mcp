@@ -51,6 +51,7 @@ from tests.conftest import (
     dispatched,
     fake_simulator,
     persist_experiment_record,
+    stored_record,
 )
 from tests.test_native_experiments import native_state  # noqa: F401 - fixture
 
@@ -458,7 +459,7 @@ async def test_many_findings_are_cut_and_say_where_they_all_are(
     # and the reply says so (test_a_cut_receipt_is_within_its_target_or_holds_one_finding).
     if "budget_not_met" in json.dumps(data):
         assert len(findings) == 1
-    record = json.loads(Store(state.working_dir).job_record(data["job_id"]).read_text())
+    record = await stored_record(state, data["job_id"])
     (source,) = record["sources"]
     assert len(source["checks"]["findings"]) == 306
     # What the presenter keeps apart for the words on the findings left out
@@ -652,11 +653,10 @@ async def test_an_old_job_record_of_a_circuit_that_failed_before_staging_says_so
     state.available_simulators["ltspice"] = _Refuses
     data = await _run(state, sheet)
     await dispatched(state, "jobs", action="wait", job_id=data["job_id"], wait_s=LIVENESS_S)
-    await state.settled()
-    path = Store(state.working_dir).job_record(data["job_id"])
-    record = json.loads(path.read_text(encoding="utf-8"))
+    record = await stored_record(state, data["job_id"])
     assert record.pop("unstaged_checks")
     assert record["sources"] == []
+    path = Store(state.working_dir).job_record(data["job_id"])
     path.write_text(json.dumps(record), encoding="utf-8")
     later = await dispatched(_state(config), "jobs", action="status", job_id=data["job_id"])
     assert later["circuit_checks"] == {
